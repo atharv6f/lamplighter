@@ -2857,6 +2857,10 @@ class Rehearsal:
     # The rehearsal run.
     run: Run
 
+    # What the model replied, which a real run would send you. Null when the run ended
+    # with no reply of its own: the run's `detail` then says why.
+    reply: MarkedText | None = None
+
     # Changes, and calls that would have asked first, each refused.
     refused: int
 

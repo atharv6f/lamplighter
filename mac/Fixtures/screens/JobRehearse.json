@@ -356,12 +356,6 @@
             "seen": false,
             "ended_at": "2026-12-09T14:10:48Z",
             "reason": "done",
-            "detail": {
-              "source": "harness",
-              "text": "It would have written work/inbox/older-than-a-week.md, naming 31 files, from boarding-pass-lisbon.pdf to larkspur-4.2.dmg.",
-              "cut": false,
-              "unseen": []
-            },
             "job": {
               "job": "tidy-downloads",
               "private": true,
@@ -380,6 +374,12 @@
               "moved_up": false,
               "skills": []
             }
+          },
+          "reply": {
+            "source": "model",
+            "text": "It would have written work/inbox/older-than-a-week.md, naming 31 files, from boarding-pass-lisbon.pdf to larkspur-4.2.dmg.",
+            "cut": false,
+            "unseen": []
           },
           "refused": 1,
           "saw_nothing": false

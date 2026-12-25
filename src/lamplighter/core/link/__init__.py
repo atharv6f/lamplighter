@@ -82,6 +82,7 @@ from lamplighter.core.link.operations import (
 from lamplighter.core.link.project_message import (
     is_waiting,
     message_image,
+    model_reply,
     waiting_message,
 )
 from lamplighter.core.link.project_notice import notice_of
@@ -180,6 +181,7 @@ __all__ = [
     "level_of",
     "listed",
     "message_image",
+    "model_reply",
     "marked",
     "marked_longer",
     "audit_run",

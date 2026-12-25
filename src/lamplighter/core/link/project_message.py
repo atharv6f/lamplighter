@@ -114,6 +114,17 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
     return Folded(fold, tuple(changes), True)
 
 
+def model_reply(event: Event) -> records.MarkedText | None:
+    """Give what the model replied, from the `reply_ready` that saved it.
+
+    None when that saved a notice of the harness, as for a run that failed.
+    """
+    if event.payload["kind"] != "reply":
+        return None
+    text, footer = str(event.payload["text"]), event.payload["footer"]
+    return marked(above_footer(text, None if footer is None else str(footer)), "model")
+
+
 def _after_steps(text: str, said: Sequence[str]) -> records.MarkedText | None:
     # The loop puts what the model wrote on its way before its last words,
     # each apart by a blank line.
