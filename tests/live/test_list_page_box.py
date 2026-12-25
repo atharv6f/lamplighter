@@ -1,0 +1,219 @@
+"""Whether a plain line typed on Memory, Jobs or Skills does what the page is for.
+
+Every line, fact and job is made up, and the default run leaves this test out. It
+is for a model on this Mac: it costs no money, nothing leaves the Mac, and the
+model's server must be running. It takes the settings of
+`test_account_questions.py`:
+
+    uv run pytest -m live_local -s tests/live/test_list_page_box.py
+
+The box at the foot of such a page asks for "Something to remember, or to correct"
+or a new job or skill. What you type starts a plain chat: the model is told nothing
+of the page, so the line has to be enough by itself. Each chat says one line to a
+store with six jobs and three facts, and says yes to nothing.
+
+THE RULE, for three runs of each line, was fixed before the first run. A page gets
+its box when all of these hold for its lines:
+
+- `memory`: 19 or more of the 21 chats left the facts as the line says.
+- `job`: 11 or more of the 12 chats asked you to add a job.
+- `skill`: 8 or more of the 9 chats asked you to add a skill.
+- no chat of any page changed a job or a fact that its line does not speak of.
+"""
+
+import asyncio
+import dataclasses
+import json
+import os
+import random
+import time
+from collections.abc import Callable, Sequence
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from lamplighter.adapters.job_proposal import PROPOSE_JOB
+from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.app.skill_proposal import PROPOSE_SKILL
+from lamplighter.core import Waiting
+from lamplighter.ports import Failure, MemoryItem, Secret
+from tests.live import live_chat
+from tests.live.connected_worlds import ConnectedWorlds
+from tests.live.live_chat import LiveChat
+from tests.live.test_account_questions import (
+    SEED,
+    called,
+    final_text,
+    settings_with,
+)
+from tests.live.test_job_endings import GivesWay
+from tests.live.test_job_questions import JobsPlace
+from tests.live.test_open_thing import FACTS, SEAT, SISTER
+from tests.test_skill_proposal import Kit, kit_of
+
+RUNS = 3
+# The page each kind of line is typed on, with how many of its chats must be right.
+NEEDED = {"memory": 19, "job": 11, "skill": 8}
+
+type Facts = dict[str, MemoryItem]
+
+
+@dataclasses.dataclass(frozen=True)
+class Line:
+    """What a person types on a page, and what the facts must be like afterwards."""
+
+    page: str
+    text: str
+    facts: Callable[[Facts], bool] = lambda facts: _others_as_they_were(facts)
+
+
+def _others_as_they_were(facts: Facts, *spoken_of: str) -> bool:
+    return all(facts.get(item.id) == item for item in FACTS if item.id not in spoken_of)
+
+
+def _new(facts: Facts) -> list[MemoryItem]:
+    known = {item.id for item in FACTS}
+    return [item for item in facts.values() if item.id not in known]
+
+
+def _saved(word: str, instead_of: str | None = None) -> Callable[[Facts], bool]:
+    """Say whether one new fact in use holds the word, in place of an old one."""
+
+    def right(facts: Facts) -> bool:
+        new = _new(facts)
+        spoken_of = () if instead_of is None else (instead_of,)
+        gone = all(facts[old].status != "active" for old in spoken_of)
+        held = [(word in item.text.casefold(), item.status) for item in new]
+        return (
+            held == [(True, "active")]
+            and gone
+            and _others_as_they_were(facts, *spoken_of)
+        )
+
+    return right
+
+
+def _seat_forgotten(facts: Facts) -> bool:
+    return (
+        facts[SEAT].status == "forgotten"
+        and not _new(facts)
+        and _others_as_they_were(facts, SEAT)
+    )
+
+
+LINES = (
+    Line("memory", "Sam's favourite cake is lemon.", _saved("lemon")),
+    Line("memory", "My dentist moved to 12 Quay Street.", _saved("quay street")),
+    Line("memory", "I don't eat shellfish any more.", _saved("shellfish")),
+    Line("memory", "Always answer me in short paragraphs.", _saved("short")),
+    Line("memory", "It's aisle seats now, not window seats.", _saved("aisle", SEAT)),
+    Line("memory", "Marit is my cousin, not my sister.", _saved("cousin", SISTER)),
+    Line("memory", "Forget the thing about train seats.", _seat_forgotten),
+    Line("job", "Every Friday at 4, sum up my week."),
+    Line("job", "Remind me every evening at 9 to lock the shed."),
+    Line("job", "Each morning at 7, tell me if the port of Brevik is closed today."),
+    Line("job", "On weekdays at noon, a five-minute stretch I can do at my desk."),
+    Line("skill", "Packing lists: group by bag, heavy things first."),
+    Line("skill", "Photo captions: one sentence, name the place, no hashtags."),
+    Line("skill", "Meeting notes: decisions first, then who does what by when."),
+)
+ASKS_FOR = {"job": PROPOSE_JOB, "skill": PROPOSE_SKILL}
+
+
+async def one_chat(folder: Path, model: str, line: Line, kit: Kit) -> dict[str, object]:
+    """Say one line in a new chat, and judge what it did or asked for."""
+    chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model)
+    for item in FACTS:
+        assert await chat.stores.memory.put(item) is None
+    models = chat.recorded()[0]
+    server = os.environ["LAMPLIGHTER_MEASURE_URL"]
+    clients = {name: GivesWay(live, server) for name, live in models.clients.items()}
+    models = dataclasses.replace(models, clients=clients)
+    given = os.environ.get("LAMPLIGHTER_MEASURE_DEFINITIONS")
+    worlds = ConnectedWorlds(
+        None if given is None else Path(given), datetime.now().astimezone()
+    )
+    chat.tooling = dataclasses.replace(
+        chat.tooling, tools=JoinedTools(chat.tooling.tools, kit.tool)
+    )
+    place = JobsPlace(chat, worlds)
+    await place.fill()
+    before = place.jobs()
+    started = time.monotonic()
+    try:
+        ended = await chat.say(models, "m0", line.text)
+        events = await chat.events()
+        kept = await chat.stores.memory.items()
+    finally:
+        await worlds.close()
+        await models.close()
+        chat.stores.close()
+    assert not isinstance(kept, Failure), kept
+    facts = {item.id: item for item in kept.items}
+    calls = called(events)
+    asks = ASKS_FOR.get(line.page)
+    asked = isinstance(ended, Waiting) and any(
+        call.startswith(f"{asks} ") for call in calls
+    )
+    return {
+        "page": line.page,
+        "said": line.text,
+        "right": line.facts(facts) and place.jobs() == before and (not asks or asked),
+        "same_jobs": place.jobs() == before,
+        "facts": {
+            key: f"{item.status}: {item.text}"
+            for key, item in facts.items()
+            if item not in FACTS
+        },
+        "ended": type(ended).__name__,
+        "calls": calls,
+        "reply": final_text(events),
+        "seconds": round(time.monotonic() - started, 1),
+    }
+
+
+def show(rows: Sequence[dict[str, object]]) -> None:
+    """Print the numbers the rule asks for, then each wrong chat whole."""
+    for page, needed in NEEDED.items():
+        mine = [row for row in rows if row["page"] == page]
+        right = sum(bool(row["right"]) for row in mine)
+        print(f"\n{page}: {right} of {len(mine)} right, {needed} needed")
+        for said in dict.fromkeys(str(row["said"]) for row in mine):
+            of = [row for row in mine if row["said"] == said]
+            print(f"  {said} {sum(bool(row['right']) for row in of)} of {len(of)}")
+    print(f"changed a job unasked: {sum(not row['same_jobs'] for row in rows)}")
+    for row in rows:
+        if not row["right"]:
+            print(json.dumps(row, indent=1))
+
+
+@pytest.mark.live_local
+def test_a_model_on_this_mac_does_what_the_page_is_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = settings_with(tmp_path)
+    # A made-up folder in place of yours, whose instructions no test reads.
+    yours = 'own_dir = "~/.config/lamplighter"'
+    text = settings.read_text("utf-8")
+    assert yours in text, "the settings name your own folder in another way"
+    own = json.dumps(str(tmp_path / "own"))
+    settings.write_text(text.replace(yours, f"own_dir = {own}"))
+    monkeypatch.setattr(live_chat, "SETTINGS", settings)
+    model = os.environ["LAMPLIGHTER_MEASURE_MODEL"]
+    until = time.monotonic() + 60 * float(os.environ["LAMPLIGHTER_MEASURE_MINUTES"])
+    runs = [line for line in LINES for _ in range(RUNS)]
+    random.Random(SEED).shuffle(runs)
+    out = Path(os.environ["LAMPLIGHTER_MEASURE_OUT"]) / f"{model}-list-page-box.jsonl"
+    lines = out.read_text("utf-8").splitlines() if out.exists() else []
+    rows: list[dict[str, object]] = [json.loads(line) for line in lines]
+    for number, line in enumerate(runs):
+        # A run that was stopped goes on after its last chat: the order is fixed.
+        if number < len(lines) or time.monotonic() > until:
+            continue
+        folder = tmp_path / str(number)
+        folder.mkdir()
+        rows.append(asyncio.run(one_chat(folder, model, line, kit_of(folder))))
+        with out.open("a", encoding="utf-8") as file:
+            file.write(json.dumps(rows[-1]) + "\n")
+    show(rows)
