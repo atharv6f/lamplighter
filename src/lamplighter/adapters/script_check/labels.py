@@ -2,10 +2,9 @@
 
 from dataclasses import dataclass
 
-from lamplighter.ports import Strength
+from lamplighter.ports import VERIFIES_LINE, Strength
 
 _LABEL_LINES = 5
-VERIFIES_LINE = "# strength: verifies"
 READS_REPLY_LINE = "# reads: reply"
 
 

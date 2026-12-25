@@ -1,4 +1,4 @@
-"""The check that is a script, run by bash behind the check wall."""
+"""The check that is a script, run by bash or Python behind the check wall."""
 
 from lamplighter.adapters.script_check.check import CheckWall, ScriptCheck, script_ran
 from lamplighter.adapters.script_check.folders import remove_folder

@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,8 +20,12 @@ from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.link import JobsParts
 from lamplighter.app.link.checks_parts import CheckRunning, ChecksParts
 from lamplighter.app.link.job_draft import (
+    ASKING,
+    ASKING_AGAIN,
+    ASKING_AGAIN_GOT_WRONG,
     CAP_REACHED,
     FILE_PROBLEM,
+    MOST_DRAFTS,
     NO_CONFIG,
     NO_JOB,
     NO_MODEL,
@@ -47,6 +52,8 @@ from lamplighter.ports import (
     JobsFile,
     ModelRequest,
     OperationRow,
+    TextPart,
+    ToolEntry,
     ToolResultPart,
     read_jobs_file,
 )
@@ -68,6 +75,7 @@ from tests.check_draft_kit import (
 from tests.config_kit import loaded
 from tests.fake_clock import FakeClock
 from tests.link.act_kit import Linked, asked, linked, present, refused
+from tests.loop_kit import note_tools
 from tests.model_by_request import ModelByRequest, model_set
 from tests.planted_kit import TOTAL, planting
 from tests.schedule_kit import RUN_LIMITS
@@ -97,6 +105,10 @@ CODING_LIMITS = dataclasses.replace(
 )
 
 
+# The tools the made-up config has, which only read: `note` and `tick`.
+READING = note_tools(FakeClock()).list_tools()
+
+
 class FakeHealth:
     """A health check that says the model is down, or up once the test says so."""
 
@@ -124,6 +136,10 @@ class Drafting:
     local_up: FakeHealth
     built: list[ModelSet] = field(default_factory=list[ModelSet])
     cannot_run: list[Failure] = field(default_factory=list[Failure])
+    # What the drafting is told of the tools of the config in use.
+    tools_of: list[tuple[ToolEntry, ...] | Failure] = field(
+        default_factory=lambda: [READING]
+    )
 
     async def start(self, form: JobForm = TIDY, request: str = "r-1") -> Any:
         params = JobDraftParams(form=form, request_id=request)
@@ -190,6 +206,7 @@ def drafting(
     local_up = FakeHealth(True)
     built: list[ModelSet] = []
     cannot_run: list[Failure] = []
+    tools_of: list[tuple[ToolEntry, ...] | Failure] = [READING]
 
     def reading() -> JobsReading:
         path = store / JOBS_FILE
@@ -208,6 +225,9 @@ def drafting(
         built.append(made)
         return made
 
+    async def tools(config: Config) -> tuple[ToolEntry, ...] | Failure:
+        return tools_of[0]
+
     async def caps() -> CapsReached | Failure:
         return reached[0]
 
@@ -221,6 +241,7 @@ def drafting(
         caps=caps,
         save=save,
         running=CheckRunning(plant.check_of, plant.parts.scratch_dir),
+        tools=tools,
         ids=CountingIds("draft"),
         code_revision="made-up-revision",
         zone=lambda: zone,
@@ -231,7 +252,16 @@ def drafting(
     checks = ChecksParts(plant.parts.checks_dir, book)
     link = linked(tmp_path / "link", FakeClock(), jobs, checks, parts)
     return Drafting(
-        store, model, config, link, reached, saved, local_up, built, cannot_run
+        store,
+        model,
+        config,
+        link,
+        reached,
+        saved,
+        local_up,
+        built,
+        cannot_run,
+        tools_of,
     )
 
 
@@ -250,7 +280,7 @@ def test_a_drafted_check_is_tried_on_its_cases_and_the_draft_waits_whole(
         assert (result["strength"], result["level"], len(result["planted"])) == (
             "verifies",
             "strong",
-            7,
+            9,
         )
         assert result["check_text"]["text"] == TOTAL.decode()
         (shown,) = await made.listed()
@@ -608,10 +638,9 @@ def test_a_reply_that_drafts_no_usable_check_keeps_nothing(tmp_path: Path) -> No
         assert row.failure.detail == {"reason": "bad_request"}
         assert "cases" in row.failure.message
         assert await made.listed() == ()
-        # It was asked twice, the second time with why, and both calls
-        # were paid for all the same.
-        assert len(made.model.requests) == 2
-        assert len(made.noted()) == 2
+        # It was asked again with why, and each call was paid for all the same.
+        assert len(made.model.requests) == MOST_DRAFTS
+        assert len(made.noted()) == MOST_DRAFTS
 
     scene(test)
 
@@ -641,12 +670,61 @@ def test_a_check_refused_once_is_drafted_again_with_why(tmp_path: Path) -> None:
     scene(test)
 
 
-# Passes a total of 7, so it lets one wrong case through and fails both
-# right ones.
-SEVEN = TOTAL.replace(b"= 6", b"= 7")
+def test_a_drafted_case_no_run_could_be_is_sent_back_with_why(tmp_path: Path) -> None:
+    # `note` only reads, so a check that looks for it among the changes would
+    # pass this case and fail every real run.
+    cases = drafted_cases()
+    cases[-1]["changes"] = [
+        {"tool": "note", "arguments": {}, "happened": True, "is_error": False}
+    ]
+
+    def reply(request: ModelRequest) -> ScriptedReply:
+        first = len(request.messages) == 1
+        return draft_reply(drafted_arguments(cases=cases) if first else None)
+
+    made = drafting(tmp_path, reply)
+
+    async def test() -> None:
+        await made.drafted()
+        first, second = made.model.requests
+        (asked,) = first.messages[0].parts
+        assert isinstance(asked, TextPart)
+        shown = json.loads(asked.text)
+        assert shown["reading_tools"] == ["note", "tick"]
+        assert shown["changing_tools"] == {}
+        (told,) = second.messages[2].parts
+        assert isinstance(told, ToolResultPart)
+        assert "right-long has note in changes, but it only reads" in told.text
+
+    scene(test)
+
+
+def test_with_the_tools_not_known_no_check_is_drafted(tmp_path: Path) -> None:
+    made = drafting(tmp_path)
+    made.tools_of[0] = Failure(
+        kind="invalid_input", effect="none", message="Made up.", source="test"
+    )
+
+    async def test() -> None:
+        row = await made.ended(await made.started())
+        assert row.state == "failed" and row.failure is not None
+        assert row.failure.message == "Made up."
+        assert row.failure.detail == {"reason": "local_model_down"}
+        assert made.model.requests == []
+
+    scene(test)
+
+
+# Passes a total of 7, so it lets one wrong case through and fails every
+# right one.
+SEVEN = TOTAL.replace(b'== "6"', b'== "7"')
 GOT_WRONG = (
-    "Refused: Tried on its planted cases, the check did not fail the wrong"
-    " cases off-by-one and did not pass the right cases right-again, right-total."
+    "Refused: Tried on its planted cases, the check got these wrong:\n"
+    "- off-by-one is wrong, but the check passed it: total.txt holds 6\n"
+    "- right-again is right, but the check failed it: total.txt holds '6', not 6\n"
+    "- right-late is right, but the check failed it: total.txt holds '6', not 6\n"
+    "- right-long is right, but the check failed it: total.txt holds '6', not 6\n"
+    "- right-total is right, but the check failed it: total.txt holds '6', not 6\n"
 )
 
 
@@ -678,10 +756,10 @@ def test_a_check_that_gets_a_planted_case_wrong_is_drafted_again_with_which(
     scene(test)
 
 
-def test_a_check_still_wrong_when_drafted_again_is_shown_with_what_it_got_wrong(
+def test_a_check_still_wrong_after_the_last_draft_is_shown_with_what_it_got_wrong(
     tmp_path: Path,
 ) -> None:
-    # Both drafts are the same check, so the second takes the first's name.
+    # Every draft is the same check, so each takes the first's name.
     made = drafting(tmp_path, lambda request: draft_reply(drafted_arguments(SEVEN)))
     seven = drafted_check_name("tidy-desk", SEVEN.decode())
 
@@ -690,9 +768,11 @@ def test_a_check_still_wrong_when_drafted_again_is_shown_with_what_it_got_wrong(
         assert _got_wrong(result["planted"]) == [
             "off-by-one",
             "right-again",
+            "right-late",
+            "right-long",
             "right-total",
         ]
-        assert len(made.model.requests) == 2
+        assert len(made.model.requests) == MOST_DRAFTS
         checks = draft_checks(made.store, result["draft"])
         assert (checks / f"{seven}.sh").read_bytes() == SEVEN
         assert measured_path(checks, seven).is_file()
@@ -700,7 +780,39 @@ def test_a_check_still_wrong_when_drafted_again_is_shown_with_what_it_got_wrong(
     scene(test)
 
 
-def test_a_check_got_wrong_stays_when_its_second_draft_is_refused(
+def test_the_step_says_why_the_model_is_asked_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The first has too few cases, the second gets some wrong, the third is good.
+    drafts = iter(
+        [
+            drafted_arguments(cases=drafted_cases()[:3]),
+            drafted_arguments(SEVEN),
+            drafted_arguments(),
+        ]
+    )
+    made = drafting(tmp_path, lambda request: draft_reply(next(drafts)))
+    lines: list[str | None] = []
+    store = made.link.context.operations.store
+    save = store.progress
+
+    async def noted(
+        operation_id: str, done: int | None, of: int | None, line: str | None
+    ) -> None | Failure:
+        lines.append(line)
+        return await save(operation_id, done, of, line)
+
+    monkeypatch.setattr(store, "progress", noted)
+
+    async def test() -> None:
+        await made.drafted()
+        asking = [ASKING, ASKING_AGAIN, ASKING_AGAIN_GOT_WRONG]
+        assert [line for line in lines if line in asking] == asking
+
+    scene(test)
+
+
+def test_a_check_got_wrong_stays_when_the_later_drafts_are_refused(
     tmp_path: Path,
 ) -> None:
     too_few = drafted_arguments(cases=drafted_cases()[:3])
@@ -714,8 +826,8 @@ def test_a_check_got_wrong_stays_when_its_second_draft_is_refused(
 
     async def test() -> None:
         result = await made.drafted()
-        assert len(_got_wrong(result["planted"])) == 3
-        assert len(made.model.requests) == 2
+        assert len(_got_wrong(result["planted"])) == 5
+        assert len(made.model.requests) == MOST_DRAFTS
         checks = draft_checks(made.store, result["draft"])
         assert (checks / f"{seven}.sh").read_bytes() == SEVEN
 

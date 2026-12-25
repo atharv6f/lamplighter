@@ -51,6 +51,7 @@ from lamplighter.core.sent_back import sent_back_note
 from lamplighter.core.session_front import shared_texts
 from lamplighter.core.session_images import image_numbers, images_of
 from lamplighter.core.sign_in_wait import signed_in_note
+from lamplighter.core.skill_loads import LOAD_SKILL
 from lamplighter.core.token_estimate import (
     estimate,
     find_anchor,
@@ -95,7 +96,7 @@ STUB_OVER_CHARS = 500
 _NOTE_CHARS = 300
 # The tools whose results hold a skill's instructions, which a run works by to its
 # end, so they are never trimmed.
-_SKILL_TEXTS = ("load_skill", "change_skill")
+_SKILL_TEXTS = (LOAD_SKILL, "change_skill")
 # The media type of the text a request's history is shown under.
 SHOWN_UNDER = "application/json"
 

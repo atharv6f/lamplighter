@@ -20,24 +20,29 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import SystemClock
+from lamplighter.adapters import SystemClock, SystemIds
 from lamplighter.adapters.builtin_tools import BuiltinTools, ToolSettings, closed_web
 from lamplighter.adapters.builtin_tools.settings import command_env
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.remove_tree import remove_tree
+from lamplighter.adapters.script_check import ScriptCheck, write_script
 from lamplighter.adapters.seatbelt import CodingWall, SeatbeltExecutor
 from lamplighter.adapters.seatbelt.profile import PROFILES
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import load_config
 from lamplighter.ports import (
+    PYTHON_LINE,
+    CheckVerdict,
     Command,
     ExecResult,
+    Executor,
     Failure,
     FrozenPath,
     Profile,
     ToolResult,
 )
 from tests.builtin_kit import made, work_folder
+from tests.script_check_kit import ref_of, result_of
 from tests.test_example_checks import (
     EXAMPLES,
     NOT_PLAIN,
@@ -741,6 +746,39 @@ def test_a_check_cannot_use_a_here_document_of_the_mac_s_bash(place: Place) -> N
         assert ended.exit_code != 0
         assert b"cannot create temp file for here document" in ended.output
     assert list(place.work.iterdir()) == []
+
+
+def test_a_check_in_python_runs_behind_the_wall_and_reads_nothing_of_yours(
+    place: Place,
+) -> None:
+    (place.work / "total.txt").write_text("12\n")
+    decoy = place.beside / "note.txt"
+    decoy.write_text(DECOY)
+    checks = place.root / "checks"
+    checks.mkdir()
+    scratch = place.root / "check-scratch"
+
+    def wall(work: str, own: str) -> tuple[Executor, dict[str, str]]:
+        state = str(place.state)
+        return SeatbeltExecutor(work, own, state, (), SystemClock()), place.env()
+
+    check = ScriptCheck(str(checks), str(place.work), str(scratch), wall, SystemIds())
+
+    def said(name: str, *lines: str) -> CheckVerdict:
+        script = "\n".join((PYTHON_LINE, *lines, "")).encode()
+        write_script(checks, name, script)
+        return asyncio.run(check.run(ref_of(name, script), result_of()))
+
+    found = said("total", "print(open('total.txt').read())")
+    assert (found.outcome, found.evidence[0].text) == ("pass", "12")
+    for name, line in (
+        ("reads", f"print(open({str(decoy)!r}).read())"),
+        ("writes", "open('made-up', 'w')"),
+        ("sends", "import socket; socket.create_connection(('127.0.0.1', 9), 1)"),
+    ):
+        shut = said(name, line)
+        assert shut.outcome == "unknown", (name, shut)
+        assert "PermissionError" in shut.evidence[-1].text, (name, shut)
 
 
 @pytest.mark.parametrize(("check", "case", "expect"), example_cases())

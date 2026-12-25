@@ -71,6 +71,25 @@ private func plain(_ piece: TextPiece) -> String {
     #expect(said(runs(day)[2]) == JobsMadeUp.job("flight-prices").brief.text)
 }
 
+@Test func aRowOpensItsJobAtTheRunPressed() {
+    let id = JobId(rawValue: "garden-notes")
+    let morning = JobsMadeUp.occurrence(
+        "garden-notes", due: "2026-12-09T09:00:00Z", state: "ok", run: "run_1")
+    let noon = JobsMadeUp.occurrence(
+        "garden-notes", due: "2026-12-09T12:00:00Z", state: "ok", run: "run_2")
+    let job = JobsMadeUp.job("garden-notes", ["next_due": .string("2026-12-09T18:00:00Z")])
+    let rows = runs(timeline([job], [noon, morning]).first)
+    // The one to come has no result yet.
+    #expect(
+        rows.map(\.opens) == [
+            .job(id, result: morning.key), .job(id, result: noon.key), .job(id),
+        ])
+    let results = JobResultsList.loaded(
+        jobResults([JobsMadeUp.page([noon, morning])], now: now, zone: london),
+        quietSince: nil, more: .end)
+    #expect(results.shown(morning.key)?.key == morning.key)
+}
+
 @Test func aJobIsNamedInWordsAndSaysHowOftenItRuns() {
     let weekdays: Json = .array(["mon", "tue", "wed", "thu", "fri"].map(Json.string))
     let coming = runs(

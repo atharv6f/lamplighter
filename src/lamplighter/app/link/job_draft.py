@@ -13,6 +13,7 @@ import asyncio
 import dataclasses
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from lamplighter.adapters.script_check import (
@@ -51,10 +52,12 @@ from lamplighter.app.link.long_work import Progress
 from lamplighter.app.planted_cases import planted_folder
 from lamplighter.core import (
     DraftedCheck,
+    JobRunTools,
     check_draft_request,
     check_redraft_request,
     form_job,
     got_wrong_problem,
+    job_run_tools,
     keeps_its_check,
     new_job_id,
     read_check_draft,
@@ -105,6 +108,9 @@ ASKING_AGAIN = "Asking the model again, with why its check was refused."
 ASKING_AGAIN_GOT_WRONG = (
     "Asking the model again, with the planted cases its check got wrong."
 )
+# The first draft and two to mend it. Each takes a model on this Mac a minute or
+# two, and one that is still wrong after them is not likely to come right.
+MOST_DRAFTS = 3
 # What a note of a drafter's spend names as the work that spent it.
 SPENT_BY = "job.draft"
 
@@ -220,11 +226,14 @@ async def _config_in_use(
     config = await drafting.config()
     if isinstance(config, Config):
         return config
-    if config.kind == "needs_user":
-        return with_none
-    if config.kind == "invalid_input":
-        return refusal("local_model_down", config.message)
-    return config
+    return with_none if config.kind == "needs_user" else _not_usable(config)
+
+
+def _not_usable(failure: Failure) -> Refusal | Failure:
+    # A config that cannot run here is said; a store's failure stays one.
+    if failure.kind == "invalid_input":
+        return refusal("local_model_down", failure.message)
+    return failure
 
 
 def _in_file(parts: JobsParts) -> JobsFile | None | Refusal | Failure:
@@ -321,6 +330,15 @@ def _tidied(parts: JobsParts) -> Refusal | Failure | None:
 
 
 @dataclass(frozen=True, slots=True)
+class _DraftingFor:
+    """The job a check is drafted for, its run's tools, and the new draft's folder."""
+
+    job: ScheduledJob
+    tools: JobRunTools
+    making: Path
+
+
+@dataclass(frozen=True, slots=True)
 class _SentBack:
     """Why a drafted check goes back to the model, and its name if it was tried."""
 
@@ -333,63 +351,76 @@ async def _check_made(
 ) -> str | Refusal | Failure | None:
     # The name of the check drafted and tried in the new draft's folder.
     # One that breaks a rule, or gets a planted case wrong, is sent back
-    # once with why, since a model often gets all but one thing right,
-    # and a fresh draft from nothing would cost as much again.
+    # with why, since a model often gets all but one thing right, and a
+    # fresh draft from nothing would cost as much again.
     drafting = context.own.get(JobDrafting)
     config = await _config_in_use(drafting, refusal("local_model_down", NO_CONFIG))
     if not isinstance(config, Config):
         return config
-    await progress.step(None, None, ASKING)
-    first = await _asked(
-        context, config, job, progress, lambda p: check_draft_request(job, p)
-    )
-    if not isinstance(first, Drafted):
-        return first
-    tried = await _check_tried(context, (job, making), first.reply, None, progress)
-    if not isinstance(tried, _SentBack):
-        return tried
-    asking = ASKING_AGAIN if tried.tried is None else ASKING_AGAIN_GOT_WRONG
-    await progress.step(None, None, asking)
-    second = await _asked(
-        context,
-        config,
-        job,
-        progress,
-        lambda p: check_redraft_request(job, p, first.reply, tried.problem),
-    )
-    if not isinstance(second, Drafted):
-        return second
-    again = await _check_tried(
-        context, (job, making), second.reply, tried.tried, progress
-    )
-    if not isinstance(again, _SentBack):
-        return again
+    entries = await drafting.tools(config)
+    if isinstance(entries, Failure):
+        return _not_usable(entries)
+    tools = job_run_tools(job, entries)
+    drafting_for = _DraftingFor(job, tools, making)
+    refused: tuple[Reply, _SentBack] | None = None
+    problem, shown = "", None
+    for _ in range(MOST_DRAFTS):
+        await progress.step(None, None, _asking(refused))
+        request = partial(_drafter_request, drafting_for, refused)
+        drafted = await _asked(context, config, job, progress, request)
+        if not isinstance(drafted, Drafted):
+            return drafted
+        tried = await _check_tried(
+            context, drafting_for, drafted.reply, shown, progress
+        )
+        if not isinstance(tried, _SentBack):
+            return tried
+        refused = (drafted.reply, tried)
+        problem, shown = tried.problem, tried.tried or shown
     # Still wrong: the newest check that was tried is shown, with the
     # cases it got wrong, for you to set up or draft again.
-    shown = again.tried or tried.tried
-    if shown is None:
-        return refusal("bad_request", f"{again.problem} {AGAIN}")
-    return shown
+    if shown is not None:
+        return shown
+    return refusal("bad_request", f"{problem} {AGAIN}")
+
+
+def _asking(refused: tuple[Reply, _SentBack] | None) -> str:
+    if refused is None:
+        return ASKING
+    return ASKING_AGAIN if refused[1].tried is None else ASKING_AGAIN_GOT_WRONG
+
+
+def _drafter_request(
+    drafting_for: _DraftingFor,
+    refused: tuple[Reply, _SentBack] | None,
+    profile: ModelProfile,
+) -> ModelRequest:
+    job, tools = drafting_for.job, drafting_for.tools
+    if refused is None:
+        return check_draft_request(job, tools, profile)
+    reply, sent_back = refused
+    return check_redraft_request(job, tools, profile, reply, sent_back.problem)
 
 
 async def _check_tried(
     context: LinkContext,
-    job_and_folder: tuple[ScheduledJob, Path],
+    drafting_for: _DraftingFor,
     reply: Reply,
     earlier: str | None,
     progress: Progress,
 ) -> str | _SentBack | Refusal | Failure | None:
     # The name of the check the reply drafts, once tried on its cases with
     # none got wrong. The check tried `earlier`, if any, gives way to it.
-    job, making = job_and_folder
-    checked = read_check_draft(reply)
+    checked = read_check_draft(reply, drafting_for.tools)
     if isinstance(checked, Failure):
         return _SentBack(checked.message, None)
-    name = drafted_check_name(job.id, checked.script)
-    planted = await _tried(context, making, (name, checked), earlier, progress)
+    name = drafted_check_name(drafting_for.job.id, checked.script)
+    planted = await _tried(
+        context, drafting_for.making, (name, checked), earlier, progress
+    )
     if not isinstance(planted, Planted):
         return planted
-    problem = got_wrong_problem(planted.body.cases)
+    problem = got_wrong_problem(planted.body.cases, planted.said)
     return name if problem is None else _SentBack(problem, name)
 
 

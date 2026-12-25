@@ -427,7 +427,9 @@ class RunningService:
     `model_health()` gives the health check of each model on this Mac, by its
     name, of those the config in use calls, as of the last tick, and
     `models_down` gives each of those that has not answered for three
-    ticks, with since when.
+    ticks, with since when. `tools_in_use()` gives the tools a run started
+    now would have, your accounts' too, or None with no config in use. Only
+    an act that safe mode refuses may ask it.
 
     The workers, the coding they were made with and the connectors of the
     config in use are made after the link is built, and made again later,
@@ -476,6 +478,7 @@ class RunningService:
     holders: Callable[[], Mapping[str, str] | None]
     model_health: Callable[[], Mapping[str, HealthCheck]]
     models_down: Callable[[], Mapping[str, datetime]]
+    tools_in_use: Callable[[], Awaitable[ToolProvider | None | Failure]]
     end_safe_mode: Callable[[], None]
     act_lock: asyncio.Lock
     phone: PhoneDesk
@@ -991,6 +994,7 @@ class _Service:
             holders=self._holders,
             model_health=lambda: self._local,
             models_down=self._models_down,
+            tools_in_use=self._tools_in_use,
             end_safe_mode=self._end_safe_mode,
             act_lock=self._act_lock,
             phone=self._phone,
@@ -1863,6 +1867,15 @@ class _Service:
         if isinstance(found, Failure):
             return found
         return skill_not_in_use(name, found or frozenset())
+
+    async def _tools_in_use(self) -> ToolProvider | None | Failure:
+        # Of the config's parts and not the newest built, since an account
+        # you just connected is in none until they are built again. An act
+        # that starts work is refused until the workers are made with them.
+        if self._config_parts_of is None:
+            raise ValueError("no act may start work before the workers are made")
+        found = await self._of_active(self._config_parts_of)
+        return found.deps.tools if isinstance(found, ConfigRunParts) else found
 
     def _chat_connectors(self) -> Connectors:
         return self._connectors

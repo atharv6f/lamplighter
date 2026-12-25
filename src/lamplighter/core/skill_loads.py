@@ -6,7 +6,7 @@ from lamplighter.core.reply_shape import is_whole, tool_calls
 from lamplighter.ports import Event, ToolCallPart, from_stored
 
 # The tool that loads a skill, as the skills index names it.
-_LOAD_SKILL = "load_skill"
+LOAD_SKILL = "load_skill"
 
 
 class SkillLoads:
@@ -50,6 +50,6 @@ def _skill_body_asked(call: ToolCallPart) -> str | None:
     # of its references, which only the body tells the model to read.
     arguments = call.arguments or {}
     name = arguments.get("name")
-    if call.name != _LOAD_SKILL or arguments.get("file") is not None:
+    if call.name != LOAD_SKILL or arguments.get("file") is not None:
         return None
     return name if isinstance(name, str) else None

@@ -17,10 +17,11 @@ from lamplighter.app.planted_cases import planted_folder, read_cases
 from lamplighter.core import (
     DraftedCase,
     DraftedCheck,
+    JobRunTools,
     check_draft_request,
     cost_micro_dollars,
 )
-from lamplighter.ports import Failure, ScheduledJob, read_jobs_file
+from lamplighter.ports import Failure, ScheduledJob, ToolReads, read_jobs_file
 from tests.check_draft_kit import USAGE, draft_reply
 from tests.config_kit import loaded
 from tests.model_by_request import ModelByRequest, model_set
@@ -40,6 +41,9 @@ class Health:
         if self.up:
             return None
         return Failure(kind="unavailable", effect="none", message="d", source="m")
+
+
+NO_TOOLS = JobRunTools((), {})
 
 
 def job_of(private: bool) -> ScheduledJob:
@@ -98,7 +102,7 @@ def test_the_drafter_s_reply_comes_with_its_cost_and_the_models_are_closed(
             config,
             models_of(model, health, closed),
             job_of(False),
-            lambda profile: check_draft_request(job_of(False), profile),
+            lambda profile: check_draft_request(job_of(False), NO_TOOLS, profile),
         )
     )
     assert drafted is not None
@@ -120,7 +124,7 @@ def test_a_model_on_this_mac_drafts_at_no_cost(tmp_path: Path) -> None:
             config,
             models_of(model, health, closed),
             job_of(True),
-            lambda profile: check_draft_request(job_of(True), profile),
+            lambda profile: check_draft_request(job_of(True), NO_TOOLS, profile),
         )
     )
     assert drafted is not None
@@ -137,7 +141,7 @@ def test_with_the_local_model_down_no_private_check_is_drafted(
             config,
             models_of(model, health, closed),
             job_of(True),
-            lambda profile: check_draft_request(job_of(True), profile),
+            lambda profile: check_draft_request(job_of(True), NO_TOOLS, profile),
         )
     )
     assert drafted is None
@@ -159,28 +163,38 @@ def test_a_drafted_check_is_written_as_the_planted_cases_are_read(
         DraftedCase(
             name="nested",
             expect="wrong",
-            reply="Wrote it.",
             changes=(
                 {
                     "tool": "shell",
-                    "target": "x",
+                    "arguments": {"command": "make total"},
                     "happened": True,
                     "is_error": False,
-                    "command": "make total",
+                },
+                {
+                    "tool": "mail__send",
+                    "arguments": {"to": "made up"},
+                    "happened": False,
+                    "is_error": True,
                 },
             ),
+            reads=({"tool": "mail__find", "worked": 1, "failed": 0},),
             files=(("out/total.txt", "7"),),
         ),
-        DraftedCase(name="empty", expect="right", reply="", changes=(), files=()),
+        DraftedCase(name="empty", expect="right", changes=(), reads=(), files=()),
     )
     write_drafted(tmp_path / "checks", "sums-ok", DraftedCheck("echo ok\n", cases))
     assert (tmp_path / "checks" / "sums-ok.sh").read_text() == "echo ok\n"
     folder = planted_folder(tmp_path / "checks", "sums-ok")
     assert (folder / "nested" / "work" / "out" / "total.txt").read_text() == "7"
     assert not (folder / "empty" / "changes.json").exists()
+    assert not (folder / "empty" / "reads.json").exists()
     read = read_cases(folder)
     assert not isinstance(read, str), read
     assert [(case.name, case.expect) for case in read] == [
         ("empty", "right"),
         ("nested", "wrong"),
     ]
+    made, sent = read[1].result.changes
+    assert (made.command, made.happened) == ("make total", True)
+    assert (sent.command, sent.arguments) == (None, {"to": "made up"})
+    assert read[1].result.reads == (ToolReads("mail__find", 1, 0),)

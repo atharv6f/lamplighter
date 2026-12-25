@@ -1,6 +1,7 @@
 // The jobs page's timeline as the design draws it: times at the left, a line
 // down the page with a dot for each run, and beside it the job's name, what it
-// found and how often it runs. A row opens its job, and its menu deletes it.
+// found and how often it runs. A row opens its job at that run, and its menu
+// deletes the job.
 
 import Core
 import Design
@@ -57,7 +58,7 @@ private struct JobsTimelineRowView: View {
         switch row {
         case .run(let run):
             Button {
-                context.navigation.open(.job(run.job))
+                context.navigation.open(run.opens)
             } label: {
                 JobsRailRow(at: run.at, dot: run.dot) { JobsTimelineRunView(run: run) }
             }

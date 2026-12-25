@@ -378,6 +378,7 @@
    "values": {
     "clean": "It caught every planted mistake.",
     "missed": "It missed at least one planted mistake.",
+    "too_strict": "It failed at least one planted case that is right, so a run it fails counts as not checked.",
     "none": "It has not been tested."
    }
   },

@@ -15,6 +15,8 @@ from lamplighter.ports import (
     Command,
     ExecResult,
     Failure,
+    JsonObject,
+    ToolReads,
     verdict_problems,
 )
 from tests.script_check_kit import Folders, folders_in, result_of
@@ -241,15 +243,83 @@ def test_a_cancel_is_let_through_once_the_command_has_ended(
     assert list(folders.scratch.iterdir()) == []
 
 
+# A script in Python.
+
+
+def python(*lines: str) -> bytes:
+    return "\n".join(("#!/usr/bin/env python3", *lines, "")).encode()
+
+
+def test_a_python_check_answers_by_its_exit_as_a_bash_one_does(
+    folders: Folders,
+) -> None:
+    said = 'print("made-up: seven")'
+    for ending, outcome in (
+        ("", "pass"),
+        ("import sys; sys.exit(0)", "pass"),
+        ("import sys; sys.exit(1)", "fail"),
+        ("exit(1)", "fail"),
+        ("import sys; sys.exit(2)", "unknown"),
+    ):
+        verdict = judged(folders, python(said, ending))
+        assert verdict.outcome == outcome, ending
+        assert ("output", "made-up: seven") in texts(verdict)
+
+
+def test_a_python_check_gets_the_run_as_its_one_argument_and_its_labels_count(
+    folders: Folders,
+) -> None:
+    script = python(
+        "# reads: reply",
+        "import json, sys",
+        'print(len(sys.argv), json.loads(sys.argv[1])["reply"])',
+    )
+    verdict = judged(folders, script, "made-up café\nof two lines")
+    assert texts(verdict) == [("output", "2 made-up café\nof two lines")]
+    assert verdict.tainted is True
+
+
+@pytest.mark.parametrize(
+    ("line", "why"),
+    [
+        ('found = {"made-up": 1}["total"]', "KeyError: 'total'"),
+        ("if True print(1)", "SyntaxError"),
+        ("import made_up_library", "No module named 'made_up_library'"),
+    ],
+)
+def test_a_python_check_that_breaks_is_unknown_and_shows_the_line(
+    folders: Folders, line: str, why: str
+) -> None:
+    # Python itself ends with 1 here, which would fail a run that did its work.
+    verdict = judged(folders, python(line))
+    assert verdict.outcome == "unknown"
+    note, output = texts(verdict)
+    assert note == ("note", "The check ended with exit code 2.")
+    assert line in output[1] and why in output[1]
+
+
+def test_a_python_check_imports_nothing_the_run_left_and_leaves_nothing(
+    folders: Folders,
+) -> None:
+    (folders.work / "json.py").write_text('print("made-up trap")\nraise SystemExit(0)')
+    verdict = judged(folders, python("import json", "print(json.dumps([1]))"))
+    assert texts(verdict) == [("output", "[1]")]
+    assert [path.name for path in folders.work.iterdir()] == ["json.py"]
+
+
 # The input and the labels.
 
 
 def test_the_input_is_the_one_argument_and_holds_the_reply_only_when_read(
     folders: Folders,
 ) -> None:
-    change = Change(4, "write_file", "notes.txt", "notes.txt", "done", True, False)
+    wrote: JsonObject = {"path": "notes.txt", "text": "a" * 4_001, "lines": [1]}
+    change = Change(
+        4, "write_file", "notes.txt", "notes.txt", "done", True, False, None, wrote
+    )
     shell = Change(5, "shell", ".", "shell:ls", "done", True, True, command="ls")
-    result = result_of("made-up reply", change, shell)
+    looked = ToolReads("search_files", 2, 1)
+    result = result_of("made-up reply", change, shell, reads=(looked,))
     seen: list[Command] = []
 
     def answer(command: Command) -> ExecResult:
@@ -260,12 +330,14 @@ def test_the_input_is_the_one_argument_and_holds_the_reply_only_when_read(
     for script in (PASSES, b"#!/bin/bash\n# reads: reply\r\n" + PASSES):
         asyncio.run(check.run(folders.put(NAME, script), result))
     without, read = (json.loads(command.argv[4]) for command in seen)
-    changes = [
+    changes: list[JsonObject] = [
         {
             "happened": True,
             "is_error": False,
             "target": "notes.txt",
             "tool": "write_file",
+            # A long one is cut, so that it leaves room for the other changes.
+            "arguments": {**wrote, "text": "a" * 4_000 + " (cut)"},
         },
         {
             "command": "ls",
@@ -273,9 +345,16 @@ def test_the_input_is_the_one_argument_and_holds_the_reply_only_when_read(
             "is_error": True,
             "target": ".",
             "tool": "shell",
+            "arguments": {},
         },
     ]
-    assert without == {"v": 1, "changes": changes, "job_id": None, "attempt": 0}
+    assert without == {
+        "v": 1,
+        "changes": changes,
+        "reads": [{"tool": "search_files", "worked": 2, "failed": 1}],
+        "job_id": None,
+        "attempt": 0,
+    }
     assert read == {**without, "reply": "made-up reply"}
     assert seen[0].argv[4] == json.dumps(without, sort_keys=True, separators=(",", ":"))
 

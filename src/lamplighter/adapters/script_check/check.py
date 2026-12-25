@@ -4,7 +4,9 @@ A wake test runs the same way, and its exit is read as whether to run.
 """
 
 import asyncio
+import os
 import stat
+import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
@@ -20,6 +22,7 @@ from lamplighter.adapters.script_check.script import read_script
 from lamplighter.ports import (
     MOST_EVIDENCE_CHARS,
     MOST_WAKE_EVIDENCE_CHARS,
+    PYTHON_LINE,
     CheckOutcome,
     CheckRef,
     CheckVerdict,
@@ -40,6 +43,7 @@ from lamplighter.ports import (
 )
 
 BASH = "/bin/bash"
+_RUN_PYTHON = Path(__file__).with_name("run_python.py").read_text(encoding="utf-8")
 CHECK_WALL_MS = 60_000
 # A wake test runs before every time of its job, so it gets half as long.
 WAKE_WALL_MS = 30_000
@@ -61,10 +65,12 @@ type CheckWall = Callable[[str, str], tuple[Executor, Mapping[str, str]]]
 
 
 class ScriptCheck:
-    """Runs `<checks>/<name>.sh` with bash, under the `check` wall. Satisfies Check.
+    """Runs `<checks>/<name>.sh` under the `check` wall. Satisfies Check.
 
+    A script whose first line is `PYTHON_LINE` is run by the Python that runs
+    this app, and any other by bash. So its bytes alone say how it is read.
     The script is never run from the store, which the wall closes: its
-    bytes are read here, hashed, and passed to bash as the command's text,
+    bytes are read here, hashed, and passed on as the command's text,
     so the hash on the verdict is the hash of what ran. Each run gets a new,
     empty scratch folder of its own, with its own home and temp folders,
     removed after it, so nothing a run wrote is read as a program's
@@ -98,7 +104,7 @@ class ScriptCheck:
         if isinstance(script, Evidence):
             return _verdict(ref, "unknown", (script,), _UNMEASURED, tainted=False)
         labels = labels_of(script)
-        argv = (BASH, "-c", script, "check", check_input(result, labels.reads_reply))
+        argv = _command(script, "check", check_input(result, labels.reads_reply))
         ran = await self._run_in_new_folder(argv, CHECK_WALL_MS)
         if isinstance(ran, Failure):
             # No word of the script is read, so the verdict rests on nothing
@@ -124,7 +130,7 @@ class ScriptCheck:
         script = self._script(ref)
         if isinstance(script, Evidence):
             return _wake_answer("unclear", script.text)
-        argv = (BASH, "-c", script, "wake", wake_input(job_id, due_at))
+        argv = _command(script, "wake", wake_input(job_id, due_at))
         ran = await self._run_in_new_folder(argv, WAKE_WALL_MS)
         if isinstance(ran, Failure):
             why = ran.message.rstrip(".")
@@ -173,6 +179,17 @@ class ScriptCheck:
         if task is not None and task.cancelling():
             raise asyncio.CancelledError
         return ran
+
+
+def _command(script: str, name: str, given: str) -> tuple[str, ...]:
+    """Give the command that runs the script on its one argument, `given`."""
+    if script.partition("\n")[0] != PYTHON_LINE:
+        return (BASH, "-c", script, name, given)
+    # The program itself and not a virtual environment's link to it, since the
+    # wall opens the folder it is installed in and no other. `-I` keeps out
+    # whatever module the run left in the work folder.
+    python = os.path.realpath(sys.executable)
+    return (python, "-I", "-c", _RUN_PYTHON, script, given)
 
 
 def script_ran(verdict: CheckVerdict) -> bool:

@@ -41,6 +41,8 @@ from lamplighter.ports.channel import Capabilities, Channel
 from lamplighter.ports.check import (
     MOST_SCRIPT_BYTES,
     MOST_WAKE_EVIDENCE_CHARS,
+    PYTHON_LINE,
+    VERIFIES_LINE,
     Check,
     CheckRef,
     WakeAnswer,
@@ -237,7 +239,7 @@ from lamplighter.ports.job_ledger import (
     check_tick_rows,
     sign_in_wait_reason,
 )
-from lamplighter.ports.job_result import Change, JobResult, group_of
+from lamplighter.ports.job_result import Change, JobResult, ToolReads, group_of
 from lamplighter.ports.jobs_file import (
     DEFAULT_WAIT_HOURS,
     WEEKDAYS,
@@ -785,6 +787,8 @@ __all__ = [
     "CheckOutcome",
     "CheckRef",
     "MOST_SCRIPT_BYTES",
+    "PYTHON_LINE",
+    "VERIFIES_LINE",
     "MOST_WAKE_EVIDENCE_CHARS",
     "WakeAnswer",
     "WakeResult",
@@ -792,6 +796,7 @@ __all__ = [
     "Evidence",
     "EvidenceKind",
     "JobResult",
+    "ToolReads",
     "Measured",
     "Strength",
     "is_check_name",

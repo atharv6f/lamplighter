@@ -77,17 +77,19 @@ def _saved(path: Path) -> JsonValue:
 
 
 def measured_of(path: Path, check_hash: str) -> Measured:
-    """Say what the planted cases of this hash measured: clean, missed or none.
+    """Say what the planted cases of this hash measured.
 
-    Clean is every wrong case caught and every right case passed, and none
-    is no counts for this hash, as `measured_counts` says.
+    Clean is every wrong case caught and every right case passed. A check
+    that failed a right case is too strict, also when it missed a wrong one:
+    its fails say nothing then, which matters more than what it lets pass.
+    None is no counts for this hash, as `measured_counts` says.
     """
     counts = measured_counts(path, check_hash)
     if counts is None:
         return "none"
-    if (counts.caught, counts.passed) == (counts.wrong, counts.right):
-        return "clean"
-    return "missed"
+    if counts.passed < counts.right:
+        return "too_strict"
+    return "clean" if counts.caught == counts.wrong else "missed"
 
 
 def write_measured(path: Path, body: PlantedBody, row_id: str) -> None:
