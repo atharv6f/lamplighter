@@ -198,6 +198,32 @@ def test_an_app_that_cannot_be_put_in_place_puts_both_clones_back(
     assert app_revision(both.app_clone / APP) == before
 
 
+def test_an_app_put_aside_by_an_update_that_was_cut_off_is_put_back(
+    both: Clones,
+) -> None:
+    newest = newer(both)
+    app = both.app_clone / APP
+    app.rename(app.with_name(REPLACED))
+    assert update(both.mac(), idle) == 0
+    assert app_revision(app) == newest
+
+
+def test_a_clone_that_could_not_go_back_is_updated_again(clones: Clones) -> None:
+    newest = newer(clones)
+
+    def stuck(line: list[str], folder: Path | None, seconds: float) -> Ran:
+        if line[0] == "uv" or line[:2] == ["git", "reset"]:
+            return Ran(1, "Made-up: the disk is full.\n")
+        return clones.run(line, folder, seconds)
+
+    assert update(dataclasses.replace(clones.mac(), run=stuck), idle) == 1
+    # The new code is there, without its packages, and the service runs the old.
+    assert clones.head() == newest
+    clones.lines.clear()
+    assert update(clones.mac(), idle) == 0
+    assert clones.programs()[-1] == "launchctl kickstart"
+
+
 def test_an_update_cut_off_before_the_restart_is_finished_by_the_next(
     both: Clones,
 ) -> None:
