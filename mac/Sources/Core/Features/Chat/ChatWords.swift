@@ -14,6 +14,13 @@ public enum ChatWords {
     public static let onHoldWhy: AppWords = "Can't do this while all work is kept on this Mac"
     /// Under that, the way to the switch.
     public static let changeKeepHere: AppWords = "Change"
+    /// In a run's working line's place, before the account whose sign-in it
+    /// waits for.
+    static let waitsForSignIn: AppWords = "Waiting for you to sign in to "
+    /// After it.
+    static let again: AppWords = " again"
+    /// Under that, the way to the account's page.
+    public static let signIn: AppWords = "Sign in"
     /// Beside the title of a chat whose model read text from outside.
     static let readOutside: AppWords = "Has read outside text"
     /// Beside the title of a chat begun on the phone.

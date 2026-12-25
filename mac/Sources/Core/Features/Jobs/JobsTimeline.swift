@@ -194,6 +194,9 @@ private func jobsSaid(
 /// What a time the job was due came to: how the job went in its own words, or
 /// the app's words where it said none.
 func jobsFound(_ occurrence: Occurrence, run: Run?) -> JobsLine {
+    if let account = signInAwaited(occurrence) {
+        return JobsLine("Needs a new sign-in to ") + account.name
+    }
     if occurrence.state == .waiting { return JobsLine("Needs your answer") }
     if occurrence.state == .skipped { return JobsLine(jobsSkipped(occurrence.reason)) }
     if occurrence.state == .ok, let said = run?.jobEnding {

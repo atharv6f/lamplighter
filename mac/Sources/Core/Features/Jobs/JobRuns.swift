@@ -55,7 +55,9 @@ func jobRunFailedWhy(_ run: Run?) -> MarkedText? {
 func jobRunWords(_ occurrence: Occurrence) -> AppWords {
     switch occurrence.state {
     case .running: return "Running now."
-    case .waiting: return "Waiting for your answer."
+    case .waiting:
+        return signInAwaited(occurrence) == nil
+            ? "Waiting for your answer." : "Waiting for you to sign in again."
     case .expired: return "It asked you a question, and nobody answered in time."
     case .deliveryFailed: return "It ran, and its reply could not be delivered."
     case .refused: return jobRunRefused(occurrence.reason)
