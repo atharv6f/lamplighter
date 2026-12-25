@@ -1,5 +1,5 @@
 // Above a chat's first row while the service holds older items: the page
-// asks for them as this line comes into view, and says so. A read that
+// asks for them as this line comes near the window, and says so. A read that
 // failed offers "Try again", and scrolling to it again tries again too.
 
 import Core
@@ -13,10 +13,6 @@ struct ChatEarlier: View {
     /// Reads the page before the first row.
     let read: () -> Void
 
-    /// Any of the line in view counts, so a short line at the very top is
-    /// never missed.
-    private static let anyOfIt = 0.01
-
     var body: some View {
         Group {
             if case .failed = older {
@@ -29,8 +25,10 @@ struct ChatEarlier: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .onScrollVisibilityChange(threshold: Self.anyOfIt) { shown in
-            if shown, older != .reading { read() }
+        // The talk makes the line only as it comes near the window, and
+        // makes it again each time it comes back.
+        .onAppear {
+            if older != .reading { read() }
         }
     }
 }
