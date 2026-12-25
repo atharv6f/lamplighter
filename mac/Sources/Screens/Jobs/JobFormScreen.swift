@@ -318,14 +318,10 @@ private struct JobFormScheduleControl: View {
                 }
             }
             if case .atTimes(let times, let days) = schedule {
-                TextField(
-                    JobFormWords.timeOfDay.text,
-                    text: Binding(
+                JobTimeField(
+                    time: Binding(
                         get: { times.first ?? "" },
-                        set: { schedule = .atTimes([$0], days: days) })
-                )
-                .fieldLook()
-                .frame(width: 84)
+                        set: { schedule = .atTimes([$0], days: days) }))
             }
         }
     }
@@ -354,6 +350,35 @@ private struct JobFormScheduleControl: View {
     }
 }
 
+/// The time a job runs at, typed as the owner writes it. The form holds it as
+/// the service reads it, "07:30", and what is no time as it was typed, so the
+/// form can say so.
+private struct JobTimeField: View {
+    @Binding var time: String
+    /// What the owner is typing. Nil once they are done, so the field then
+    /// shows the time that was read from it.
+    @State private var typed: String?
+    @FocusState private var isTyping: Bool
+
+    var body: some View {
+        TextField(
+            JobFormWords.timeOfDay.text,
+            text: Binding(
+                get: { typed ?? String(JobsLineView.drawn(jobsTimeShown(time)).characters) },
+                set: { words in
+                    typed = words
+                    time = jobsTimeTyped(words) ?? words
+                })
+        )
+        .fieldLook()
+        .frame(width: 96)
+        .focused($isTyping)
+        .onChange(of: isTyping) {
+            if !isTyping { typed = nil }
+        }
+    }
+}
+
 /// The form's own words.
 enum JobFormWords {
     static let lead: AppWords =
@@ -369,7 +394,7 @@ enum JobFormWords {
     static let runs: AppWords = "Runs"
     static let timeOfDay: AppWords = "Time"
     static let timeDoesNotExist: AppWords =
-        "Type a time of day from 00:00 to 23:59, like 07:30."
+        "Type a time of day like 7:30 AM."
     static let ifMissed: AppWords = "If a time is missed"
     static let ifMissedDetail: AppWords = "For example while the Mac sleeps"
     static let theReply: AppWords = "The reply"

@@ -39,7 +39,7 @@ public struct AuditRunFacts: Sendable, Equatable {
     public let run: RunId
     /// The job's name, or the chat's.
     public let title: ActivityName
-    /// When it started: "Tuesday 07:30".
+    /// When it started: "Tuesday 7:30 AM".
     public let when: AppWords
     /// What started it, when the service kept it.
     public let firstMessage: MarkedText?
@@ -109,16 +109,14 @@ public struct AuditRateRow: Sendable, Equatable, Identifiable {
         verdict: auditVerdict(run), evidence: run.verdict?.evidence.map(\.text) ?? [])
 }
 
-/// The day and time a sampled run started: "Tuesday 07:30" in the last
+/// The day and time a sampled run started: "Tuesday 7:30 AM" in the last
 /// week, else its date, since a sample can be of an earlier week.
 func auditWhen(_ moment: Date, now: Date, in zone: DrawingZone) -> AppWords {
-    let day: AppWords =
-        switch activityDaysFromToday(moment, now: now, in: zone) {
-        case 0: ActivityWords.today
-        case -6 ... -1: activityLongWeekday(moment, in: zone)
-        default: activityDayOfMonth(moment, in: zone)
-        }
-    return day + " " + clockTime(moment, in: zone)
+    switch activityDaysFromToday(moment, now: now, in: zone) {
+    case 0: ActivityWords.today + " " + clockTime(moment, in: zone)
+    case -6 ... -1: activityLongWeekday(moment, in: zone) + " " + clockTime(moment, in: zone)
+    default: dayAndTime(moment, in: zone)
+    }
 }
 
 /// Why the check passed the run: the built-in check, or the run's own

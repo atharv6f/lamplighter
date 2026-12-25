@@ -10,7 +10,7 @@ import Words
 
 @MainActor struct ActivityListTests {
     private let zone = DrawingZone(ownerZone: "UTC", orThisMacs: "UTC")
-    /// Wednesday 9 December 2026, 14:16.
+    /// Wednesday, December 9, 2026, 2:16 PM.
     private let now = Time(text: "2026-12-09T14:16:00Z")!.date
 
     @Test func todayIsWhatIsStoppedAndThenWhatWentWrong() {
@@ -65,7 +65,7 @@ import Words
             "ask", .question, "2026-12-09T10:00:00Z",
             fields: #""put_off_until": "2026-12-10T09:00:00Z","#)
         #expect(list([away]).today.isEmpty)
-        #expect(list([away]).canWait.first?.rows.first?.back?.text == "Back tomorrow at 09:00")
+        #expect(list([away]).canWait.first?.rows.first?.back?.text == "Back tomorrow at 9:00 AM")
         let morning = Time(text: "2026-12-10T09:00:00Z")!.date
         let back = activityNow(store([away]), now: morning, zone: zone)
         #expect(back.today.map(\.back) == [nil])
@@ -105,7 +105,7 @@ import Words
         #expect(title(row) == line("", "Inbox digest", " couldn't finish"))
         #expect(row.detail == .marked(ActivityMadeUp.decoded(said)))
         #expect(row.from == line("Job: ", "Inbox digest"))
-        #expect(row.since == ", since 09:00")
+        #expect(row.since == ", since 9:00 AM")
         #expect(row.answer == .here("Open"))
     }
 
@@ -120,7 +120,7 @@ import Words
         let row = activityNow(store, now: now, zone: zone).today[0]
         #expect(row.title == .question(question.heading))
         #expect(row.from == line("Job: ", "Flat rota"))
-        #expect(row.since == ", since 10:00")
+        #expect(row.since == ", since 10:00 AM")
         #expect(row.answer == .here("Answer"))
     }
 
@@ -174,7 +174,7 @@ import Words
         #expect(ended?.answer == .page(.connector(server: "google-calendar"), "Sign in"))
         #expect(
             row("2026-12-11T09:00:00Z")?.detail
-                == .line(JobsLine("The sign-in ends Fri at 09:00")))
+                == .line(JobsLine("The sign-in ends Fri at 9:00 AM")))
     }
 
     @Test func aFactToKeepIsShownWithTheQuestion() {

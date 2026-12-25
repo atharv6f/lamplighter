@@ -53,7 +53,7 @@ public struct CandidateShown: Sendable, Equatable {
 
 /// The band of a candidate the wait will put in use by itself.
 public struct CandidateWait: Sendable, Equatable {
-    /// When: "Will be put in use on Thursday 10 December at 16:40, unless you
+    /// When: "Will be put in use on Thursday, December 10 at 4:40 PM, unless you
     /// say no".
     public let when: AppWords
     /// Why it will.

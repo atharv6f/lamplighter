@@ -1,4 +1,5 @@
-// Times, as the app draws them: in the owner's zone from their settings, or
+// Times, as the app draws them, the way people in the US write them: "2:02 PM"
+// and "Dec 9". They are in the owner's zone from their settings, or
 // in this Mac's zone while there is none or this Mac does not know its name.
 // Every time on screen is in that one zone, so no time names its zone.
 
@@ -27,14 +28,22 @@ public struct DrawingZone: Sendable, Equatable {
     }
 }
 
-/// The time of day, as "14:02".
+/// The time of day, as "2:02 PM".
 public func clockTime(_ date: Date, in zone: DrawingZone) -> AppWords {
     let parts = zone.parts(of: date)
-    return "\(AppWords(parts.hour ?? 0, digits: 2)):\(AppWords(parts.minute ?? 0, digits: 2))"
+    return clockTime(hour: parts.hour ?? 0, minute: parts.minute ?? 0)
+}
+
+/// The time of day at an hour from 0 to 23, as "2:02 PM".
+func clockTime(hour: Int, minute: Int) -> AppWords {
+    // A clock of twelve hours has no 0: midnight and noon are both 12.
+    let onTheClock = hour % 12 == 0 ? 12 : hour % 12
+    let half: AppWords = hour < 12 ? "AM" : "PM"
+    return "\(onTheClock):\(AppWords(minute, digits: 2)) \(half)"
 }
 
 /// The time of day as `clockTime` gives it, but "midnight" at the very
-/// start of a day, which a clock would show as "00:00".
+/// start of a day, which a clock would show as "12:00 AM".
 public func clockTimeOrMidnight(_ date: Date, in zone: DrawingZone) -> AppWords {
     let parts = zone.parts(of: date)
     guard parts.hour == 0, parts.minute == 0 else { return clockTime(date, in: zone) }
@@ -46,16 +55,28 @@ public func hourOfDay(_ date: Date, in zone: DrawingZone) -> Int {
     zone.parts(of: date).hour ?? 0
 }
 
-/// The day and the time, as "9 Dec, 14:02".
+/// The day and the time, as "Dec 9, 2:02 PM".
 public func dayAndTime(_ date: Date, in zone: DrawingZone) -> AppWords {
     dayAndMonth(date, in: zone) + ", " + clockTime(date, in: zone)
 }
 
-/// The day of the month and the month, as "9 Dec".
+/// The month and the day of the month, as "Dec 9".
 public func dayAndMonth(_ date: Date, in zone: DrawingZone) -> AppWords {
     let parts = zone.parts(of: date)
     let month = monthNames[(parts.month ?? 1) - 1]
-    return "\(parts.day ?? 1) \(AppWords(month))"
+    return "\(AppWords(month)) \(parts.day ?? 1)"
+}
+
+/// The day as `dayAndMonth` gives it, with the month's whole name: "December
+/// 9".
+public func dayAndWholeMonth(_ date: Date, in zone: DrawingZone) -> AppWords {
+    let parts = zone.parts(of: date)
+    return "\(wholeMonth(parts.month ?? 1)) \(parts.day ?? 1)"
+}
+
+/// A month's whole name, from 1 for January.
+func wholeMonth(_ month: Int) -> AppWords {
+    AppWords(wholeMonthNames[month - 1])
 }
 
 /// The owner's day now, for a call that takes a `Day`: "2026-12-09".
@@ -86,14 +107,14 @@ public func dayStart(_ day: Day) -> Date? {
     return utcCalendar.date(from: DateComponents(year: year, month: month, day: date))
 }
 
-/// A day the service wrote, as "9 Dec". A day that does not read as a date
+/// A day the service wrote, as "Dec 9". A day that does not read as a date
 /// is drawn as the service wrote it.
 public func dayWords(_ day: Day) -> ShownValue {
     guard let start = dayStart(day) else {
         return .notKnown(RecordText(day.rawValue, look: .mono))
     }
     let parts = utcCalendar.dateComponents([.month, .day], from: start)
-    return .words("\(parts.day ?? 1) \(AppWords(monthNames[(parts.month ?? 1) - 1]))")
+    return .words("\(AppWords(monthNames[(parts.month ?? 1) - 1])) \(parts.day ?? 1)")
 }
 
 /// The calendar a day the service wrote is read in: a day is a date, not a
@@ -106,4 +127,9 @@ private let utcCalendar: Calendar = {
 
 private let monthNames: [StaticString] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+]
+
+private let wholeMonthNames: [StaticString] = [
+    "January", "February", "March", "April", "May", "June", "July", "August", "September",
+    "October", "November", "December",
 ]

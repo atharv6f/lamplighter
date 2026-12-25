@@ -10,7 +10,7 @@ import Words
 
 /// What a job's page draws for its last run that failed.
 public struct JobFailedFacts: Sendable, Equatable {
-    /// "What it tried, today at 09:00", over the tries.
+    /// "What it tried, today at 9:00 AM", over the tries.
     public let heading: AppWords
     /// The line over it all: how many repairs it had, that its reply was
     /// marked as failed, and whether it changed anything.

@@ -52,7 +52,7 @@ private func listed(_ state: ProtectionsState) -> ProtectionsListed? {
     #expect(shown?.walls == [line("The sandbox")])
     #expect(
         shown?.nets == [
-            ProtectionsNet(line: line("The detector"), rate: .caught("92.5%", on: .words("9 Dec"))),
+            ProtectionsNet(line: line("The detector"), rate: .caught("92.5%", on: .words("Dec 9"))),
             ProtectionsNet(line: line("The scan"), rate: .notMeasured),
         ])
     #expect(

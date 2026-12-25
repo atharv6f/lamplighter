@@ -9,7 +9,7 @@ import Words
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// Wednesday 9 December 2026, 14:16 in London.
+/// Wednesday, December 9, 2026, 2:16 PM in London.
 private let now = Time(text: "2026-12-09T14:16:00Z")!.date
 
 private func timeline(
@@ -63,9 +63,9 @@ private func plain(_ piece: TextPiece) -> String {
         ]
     ).first
     #expect(day?.title == "Today")
-    #expect(runs(day).map(\.at) == ["07:30", "09:00", "18:00"])
+    #expect(runs(day).map(\.at) == ["7:30 AM", "9:00 AM", "6:00 PM"])
     #expect(runs(day).map(\.dot) == [.done, .done, .coming])
-    #expect(day?.rows[2] == .now("14:16"))
+    #expect(day?.rows[2] == .now("2:16 PM"))
     #expect(said(runs(day)[0]) == "$212, the lowest since October")
     // A run to come says what the job was asked to do.
     #expect(said(runs(day)[2]) == JobsMadeUp.job("flight-prices").brief.text)
@@ -100,7 +100,7 @@ private func plain(_ piece: TextPiece) -> String {
         JobsMadeUp.ended("run_10", "done", "Version 2.4 is out"),
     ]
     let shown = runs(timeline([job], quiet, runs: ended).first)
-    #expect(shown.map(\.at) == ["10:00", "14:00"])
+    #expect(shown.map(\.at) == ["10:00 AM", "2:00 PM"])
     #expect(shown.map(said) == ["Version 2.4 is out", "Nothing new"])
     // The newest look found something, so no quiet one has a row.
     let found = runs(timeline([job], Array(quiet.dropFirst(2)), runs: ended).first)
@@ -155,16 +155,16 @@ private func plain(_ piece: TextPiece) -> String {
                 "old-job",
                 ["enabled": .bool(false), "next_due": .string("2026-12-12T18:00:00Z")]),
         ], ran)
-    #expect(days.map(\.title) == ["Today", "Tomorrow", "Sunday 13 Dec"])
+    #expect(days.map(\.title) == ["Today", "Tomorrow", "Sunday, Dec 13"])
     let again = JobsLine([
         .record(RecordText("Ferry times")), .words(" and "), .record(RecordText("Inbox digest")),
         .words(", at the same times as today"),
     ])
-    #expect(days[1].rows.first == .again(at: "06:00", line: again))
+    #expect(days[1].rows.first == .again(at: "6:00 AM", line: again))
     #expect(runs(days[1]).map(\.name) == [RecordText("Week review")])
     // One repeat alone is a row like any other.
     let alone = timeline([daily("inbox-digest", "09:00")], ran)
-    #expect(runs(alone[1]).map(\.at) == ["09:00"])
+    #expect(runs(alone[1]).map(\.at) == ["9:00 AM"])
 }
 
 @Test func rehearsalsAndRemovedJobsHaveNoRow() {
@@ -176,7 +176,7 @@ private func plain(_ piece: TextPiece) -> String {
             JobsMadeUp.occurrence("removed-job", due: "2026-12-09T09:00:00Z", state: "ok"),
         ]
     ).first
-    #expect(day?.rows == [.now("14:16")])
+    #expect(day?.rows == [.now("2:16 PM")])
 }
 
 @Test func aFailedRunSaysWhatItsCheckFoundOrWhatEndedIt() {

@@ -148,7 +148,7 @@ private func accountRow(_ connector: Connector, _ offered: OfferedConnector?, zo
 }
 
 private func expired(_ connector: Connector, zone: DrawingZone) -> AppWords? {
-    connector.signInEnds.map { "Sign-in expired on \(MemoryDays.day($0.date, in: zone))" }
+    connector.signInEnds.map { "Sign-in expired on \(dayAndWholeMonth($0.date, in: zone))" }
 }
 
 /// The names a sign-in may pass to its command: the ones `connector.list`

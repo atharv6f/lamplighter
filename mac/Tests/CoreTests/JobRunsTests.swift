@@ -9,7 +9,7 @@ import Words
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// Wednesday 9 December 2026, 14:16 in London.
+/// Wednesday, December 9, 2026, 2:16 PM in London.
 private let now = Time(text: "2026-12-09T14:16:00Z")!.date
 
 private func occurrence(
@@ -50,8 +50,8 @@ private func occurrence(
     ]
     #expect(
         jobRunsSkipped(skipped, zone: london).text
-            == "Looked 2 times and found nothing new, so no run started. The 01:00 and 03:00"
-            + " times were skipped while the Mac was asleep or off. The 21:00 time was"
+            == "Looked 2 times and found nothing new, so no run started. The 1:00 AM and 3:00 AM"
+            + " times were skipped while the Mac was asleep or off. The 9:00 PM time was"
             + " skipped, as you asked.")
 }
 
@@ -75,14 +75,14 @@ private func occurrence(
         return
     }
     #expect(facts.on && facts.onWords == "On")
-    #expect(plain(facts.when) == "Every day at 14:15. Next: tomorrow 14:15")
+    #expect(plain(facts.when) == "Every day at 2:15 PM. Next: tomorrow 2:15 PM")
     #expect(plain(facts.mode) == "Ask mode")
     #expect(results == .loading)
     let paused = jobFacts(
         JobsMadeUp.job("inbox-digest", ["enabled": .bool(false)]), sessions: [:], now: now,
         zone: london)
     #expect(!paused.on && paused.onWords == "Paused")
-    #expect(plain(paused.when) == "Every day at 14:15. Paused")
+    #expect(plain(paused.when) == "Every day at 2:15 PM. Paused")
 }
 
 @Test func thePageWaitsForTheJobAndSaysWhyItFailed() {

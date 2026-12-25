@@ -6,7 +6,7 @@ import LinkRecords
 
 @testable import Core
 
-/// A moment the tests call now: Saturday 12 December 2026, 14:15 UTC.
+/// A moment the tests call now: Saturday, December 12, 2026, 2:15 PM UTC.
 let memoryNow = Date(timeIntervalSince1970: 1_797_084_900)
 
 /// The owner's zone in the tests.

@@ -11,7 +11,7 @@ import Words
 public struct JobResult: Sendable, Equatable {
     /// The time's own key, which stays the same as newer results come in.
     public let key: OccurrenceKey
-    /// When: "Today 09:00".
+    /// When: "Today 9:00 AM".
     public let when: AppWords
     /// Its line in the list of results: what it found, or what stopped it.
     public let line: JobsLine

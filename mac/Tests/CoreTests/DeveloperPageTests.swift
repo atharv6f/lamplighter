@@ -98,7 +98,7 @@ private func trialRow(_ trial: TrialState?) -> DeveloperTrialRow {
 }
 
 @Test func todaysReportIsAskedForByTheUTCDay() {
-    // 00:30 UTC on 10 December is still 9 December in New York, and the
+    // 12:30 AM UTC on December 10 is still December 9 in New York, and the
     // report counts by the UTC day.
     let justAfterMidnight = Date(timeIntervalSince1970: 1_796_862_600)
     #expect(developerToday(justAfterMidnight) == Day(rawValue: "2026-12-10"))
@@ -110,7 +110,8 @@ private func trialRow(_ trial: TrialState?) -> DeveloperTrialRow {
     let named = developerRunName(
         job, sessions: [SessionId(rawValue: "s1"): MadeUp.session("s1")], now: developerNow,
         zone: developerZone)
-    #expect(named == DeveloperRunName(who: .job(RecordText("bills-reminder")), when: "today 09:00"))
+    #expect(
+        named == DeveloperRunName(who: .job(RecordText("bills-reminder")), when: "today 9:00 AM"))
     let chat = MadeUp.session("s1", with: ["name": .string("Invoices for 2026")])
     let chatRun = developerRun("r2", began: "14:02")
     #expect(
@@ -162,7 +163,7 @@ private func trialRow(_ trial: TrialState?) -> DeveloperTrialRow {
             zone: developerZone)
             == DeveloperRunName(
                 who: .chat(.named(RecordText("Invoices for 2026"))), rehearsal: true,
-                when: "today 20:57"))
+                when: "today 8:57 PM"))
     let jobs = MadeUp.run(
         "r4", session: "s8",
         with: [
@@ -176,12 +177,12 @@ private func trialRow(_ trial: TrialState?) -> DeveloperTrialRow {
             jobs, sessions: [SessionId(rawValue: "s1"): chat], now: developerNow,
             zone: developerZone)
             == DeveloperRunName(
-                who: .job(RecordText("bills-reminder")), rehearsal: true, when: "today 08:00"))
+                who: .job(RecordText("bills-reminder")), rehearsal: true, when: "today 8:00 AM"))
 }
 
 @Test func aRunOfAnotherDayIsNamedWithItsDay() {
     let earlier = developerRun("r1", began: "15:00", day: "2026-12-07")
     #expect(
         developerRunName(earlier, sessions: [:], now: developerNow, zone: developerZone).when
-            == "7 Dec, 15:00")
+            == "Dec 7, 3:00 PM")
 }

@@ -11,7 +11,7 @@ import Testing
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// Midday on Wednesday 9 December 2026, in London.
+/// Midday on Wednesday, December 9, 2026, in London.
 private let now = Date(timeIntervalSince1970: 1_796_817_600)
 private let lit = Lamp(light: .lit, line: "Running", tone: .quiet)
 

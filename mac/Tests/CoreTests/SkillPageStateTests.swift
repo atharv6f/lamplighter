@@ -76,13 +76,13 @@ private func shown(
     let page = try shown(.loaded(answer(earlierText)))
     #expect(page.name == RecordText("Invoice names"))
     #expect(page.writtenBy == .words("Lamplighter"))
-    #expect(page.changed == "Changed 23 November")
+    #expect(page.changed == "Changed November 23")
     #expect(!page.notTried)
     let yours = madeUpSkill("weekly-summary", author: .you, notMeasured: true)
     let first = SkillGetReturns(skill: yours, text: earlierText, versions: [], atPos: 7)
     let added = try shown(.loaded(first))
     #expect(added.writtenBy == .words("You"))
-    #expect(added.changed == "Added 23 November")
+    #expect(added.changed == "Added November 23")
     #expect(added.notTried)
 }
 
@@ -114,7 +114,7 @@ private func shown(
     #expect(page.lines.map(\.mark) == [.same, .removed, .added])
     #expect(
         page.saved
-            == "Saved at 14:20. In use from the next run, and a run that is open keeps the old text. What you changed is marked below."
+            == "Saved at 2:20 PM. In use from the next run, and a run that is open keeps the old text. What you changed is marked below."
     )
     #expect(page.goBackTo == Rev(rawValue: "rev-earlier"))
 }

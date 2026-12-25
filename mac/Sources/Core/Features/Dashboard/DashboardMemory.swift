@@ -20,7 +20,7 @@ public struct DashboardFact: Sendable, Equatable, Identifiable {
     public let id: MemoryId
     /// Its words.
     public let text: MarkedText
-    /// "You last confirmed it on 14 September."
+    /// "You last confirmed it on September 14."
     public let line: AppWords
 }
 

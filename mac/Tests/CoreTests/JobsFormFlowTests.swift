@@ -331,9 +331,7 @@ func aDraftLeftEarlierOpensAtItsReviewWithItsFormBehindIt() async {
     #expect(jobsChosen(PermissionMode.auto, in: jobsModeChoices) == "Auto")
     #expect(jobsChosen(7, in: jobsEveryChoices) == nil)
     let sundays = jobsFormWhen(.atTimes(["18:00"], days: [.sun]))
-    #expect(sundays.pieces.count == 3)
-    #expect(sundays.pieces.first == .words("Sundays"))
-    #expect(sundays.pieces.last == .record(RecordText("18:00")))
+    #expect(sundays.pieces == ["Sundays", " at ", "6:00 PM"].map { .words($0) })
     #expect(jobsFormWhen(.every(minutes: 120)) == JobsLine("Every 2 hours"))
 }
 

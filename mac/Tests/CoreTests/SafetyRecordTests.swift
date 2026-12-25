@@ -89,7 +89,7 @@ private func page(_ rows: [DecisionRow], rules: [String: Int]) -> RecordDecision
         row.opens
             == .runStep(
                 SessionId(rawValue: "s1"), RunId(rawValue: "r1"), ItemId(rawValue: "i4")))
-    #expect(row.at == "14:02")
+    #expect(row.at == "2:02 PM")
     let privateChat = MadeUp.session(
         "s1", with: ["name": .string("Tax papers"), "private": .bool(true)])
     let other = safetyRecordRow(
@@ -150,7 +150,7 @@ private func page(_ rows: [DecisionRow], rules: [String: Int]) -> RecordDecision
             #"{"at": "2026-12-08T21:00:00Z", "session": "s1", "flagged": true, "decision": "allow"}"#
         ),
         session: nil, now: developerNow, zone: developerZone)
-    #expect(row.at == "8 Dec, 21:00")
+    #expect(row.at == "Dec 8, 9:00 PM")
     #expect(row.flagged)
 }
 

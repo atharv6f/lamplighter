@@ -10,7 +10,7 @@ import Words
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// 14:16:04 on Wednesday 9 December 2026, in London.
+/// 2:16:04 PM on Wednesday, December 9, 2026, in London.
 private let now = Date(timeIntervalSince1970: 1_796_825_764)
 
 private func asked(
@@ -87,7 +87,7 @@ private func page(_ questions: [String]) -> QuestionHistoryReturns {
             .words(ActivityWords.unnamed), .words(ActivityWords.unnamed),
             .words(ActivityWords.unnamed),
         ])
-    #expect(rows.map(\.when) == ["today", "yesterday", "Monday", "last Wednesday", "25 Nov"])
+    #expect(rows.map(\.when) == ["today", "yesterday", "Monday", "last Wednesday", "Nov 25"])
     #expect(
         rows.map(\.ending) == [
             .words("You said yes."), .words("You said no, and that you did not expect it."),

@@ -77,7 +77,7 @@ private func jobRunRefused(_ reason: String?) -> AppWords {
 }
 
 /// The skipped times of one day, in one line: "Looked 4 times and found
-/// nothing new, so no run started. The 01:00 and 03:00 times were skipped
+/// nothing new, so no run started. The 1:00 AM and 3:00 AM times were skipped
 /// while the Mac was asleep or off."
 func jobRunsSkipped(_ skipped: [Occurrence], zone: DrawingZone) -> AppWords {
     let lookedNothingNew = skipped.filter { $0.reason == "nothing_new" }.count
@@ -113,7 +113,7 @@ func jobsSkipped(_ reason: String?) -> AppWords {
     return "Skipped" + (why ?? "")
 }
 
-/// Why a time was skipped, after "The 01:00 time was skipped", in the
+/// Why a time was skipped, after "The 1:00 AM time was skipped", in the
 /// order a folded row says them.
 private let jobRunsSkipReasons: [(String, AppWords)] = [
     ("collapsed", " while the Mac was asleep or off"),

@@ -473,7 +473,7 @@
               "status": "active",
               "text": {
                 "source": "you",
-                "text": "Sam's birthday is on 14 March.",
+                "text": "Sam's birthday is on March 14.",
                 "cut": false,
                 "unseen": []
               },
@@ -594,7 +594,7 @@
               "status": "active",
               "text": {
                 "source": "you",
-                "text": "Larkspur's launch is on 19 January.",
+                "text": "Larkspur's launch is on January 19.",
                 "cut": false,
                 "unseen": []
               },

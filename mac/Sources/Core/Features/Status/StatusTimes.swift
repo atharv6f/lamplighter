@@ -1,6 +1,6 @@
 // The times the status area draws: when a notice was saved, at the start of
 // its row, since when the service has run, and when work was held. Each is said by how far back
-// it is on the owner's own days, so a row reads "Today 13:21" or "Tue 16:40"
+// it is on the owner's own days, so a row reads "Today 1:21 PM" or "Tue 4:40 PM"
 // rather than a full date.
 
 import Foundation
@@ -9,9 +9,9 @@ import Words
 
 /// The status area's times.
 public enum StatusTimes {
-    /// When a notice was saved, as the start of its row says it: "Today 13:21"
-    /// on the owner's day, "Tue 16:40" on one of the six days before it, and
-    /// "3 Dec, 09:00" before that. A time after now, which a clock set wrong
+    /// When a notice was saved, as the start of its row says it: "Today 1:21 PM"
+    /// on the owner's day, "Tue 4:40 PM" on one of the six days before it, and
+    /// "Dec 3, 9:00 AM" before that. A time after now, which a clock set wrong
     /// can give, is said as a full date too, so it never reads as today.
     public static func notice(_ date: Date, now: Date, zone: DrawingZone) -> AppWords {
         switch daysBack(from: date, to: now, in: zone) {
@@ -21,7 +21,7 @@ public enum StatusTimes {
         }
     }
 
-    /// "Since 13:21 today." on the owner's day, and "Since 9 Dec, 13:21."
+    /// "Since 1:21 PM today." on the owner's day, and "Since Dec 9, 1:21 PM."
     /// before it.
     public static func since(_ date: Date, now: Date, zone: DrawingZone) -> AppWords {
         if daysBack(from: date, to: now, in: zone) == 0 {
@@ -30,7 +30,7 @@ public enum StatusTimes {
         return "Since " + dayAndTime(date, in: zone) + "."
     }
 
-    /// "at 14:15" on the owner's day, and "on 9 Dec, 14:15" before it.
+    /// "at 2:15 PM" on the owner's day, and "on Dec 9, 2:15 PM" before it.
     static func at(_ date: Date, now: Date, zone: DrawingZone) -> AppWords {
         if daysBack(from: date, to: now, in: zone) == 0 {
             return "at " + clockTime(date, in: zone)
@@ -38,7 +38,7 @@ public enum StatusTimes {
         return "on " + dayAndTime(date, in: zone)
     }
 
-    /// "14:10" on the owner's day, and "9 Dec, 14:10" on any other, before
+    /// "2:10 PM" on the owner's day, and "Dec 9, 2:10 PM" on any other, before
     /// or after it.
     static func short(_ date: Date, now: Date, zone: DrawingZone) -> AppWords {
         if daysBack(from: date, to: now, in: zone) == 0 {

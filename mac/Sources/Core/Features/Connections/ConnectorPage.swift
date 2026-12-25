@@ -67,7 +67,7 @@ public struct ConnectedPage: Sendable, Equatable {
 
 /// A connector's sign-in.
 public struct ConnectorSignInRow: Sendable, Equatable {
-    /// "Signed in on 2 November".
+    /// "Signed in on November 2".
     public let title: AppWords
     /// When it ends, when that is known.
     public let detail: AppWords?
@@ -190,11 +190,11 @@ private func trouble(_ state: ConnectorState) -> AppWords? {
 
 private func signInRow(_ connector: Connector, zone: DrawingZone) -> ConnectorSignInRow {
     let title: AppWords =
-        connector.signedInSince.map { "Signed in on \(MemoryDays.day($0.date, in: zone))" }
+        connector.signedInSince.map { "Signed in on \(dayAndWholeMonth($0.date, in: zone))" }
         ?? "No sign-in needed"
     return ConnectorSignInRow(
         title: title,
-        detail: connector.signInEnds.map { "Expires on \(MemoryDays.day($0.date, in: zone))" },
+        detail: connector.signInEnds.map { "Expires on \(dayAndWholeMonth($0.date, in: zone))" },
         canSignIn: connector.signedInSince != nil)
 }
 

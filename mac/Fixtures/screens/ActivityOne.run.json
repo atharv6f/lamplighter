@@ -1424,7 +1424,7 @@
               "reply_kind": "reply",
               "text": {
                 "source": "model",
-                "text": "I couldn't write this morning's mail summary. This job can't reach your mail, because no Gmail account is connected.\n\n## What would fix it\n\nConnect Gmail in Connections, then let this job read it. It runs next tomorrow at 8:00.",
+                "text": "I couldn't write this morning's mail summary. This job can't reach your mail, because no Gmail account is connected.\n\n## What would fix it\n\nConnect Gmail in Connections, then let this job read it. It runs next tomorrow at 8:00 AM.",
                 "cut": false,
                 "unseen": []
               },

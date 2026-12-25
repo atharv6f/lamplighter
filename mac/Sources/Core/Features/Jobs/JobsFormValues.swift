@@ -87,17 +87,6 @@ public func jobsNameMakesAnId(_ name: String) -> Bool {
     }
 }
 
-/// Whether the text is a time of day as the service reads one: two digits
-/// for the hour, 00 to 23, a colon, and two for the minute, 00 to 59.
-public func jobsTimeExists(_ text: String) -> Bool {
-    let parts = text.split(separator: ":", omittingEmptySubsequences: false)
-    guard parts.count == 2,
-        parts.allSatisfy({ $0.count == 2 && $0.allSatisfy { $0.isASCII && $0.isNumber } }),
-        let hour = Int(parts[0]), let minute = Int(parts[1])
-    else { return false }
-    return hour < 24 && minute < 60
-}
-
 /// When a job on the form runs: at times of day, every so many minutes, or
 /// once.
 public enum JobsFormSchedule: Sendable, Equatable {

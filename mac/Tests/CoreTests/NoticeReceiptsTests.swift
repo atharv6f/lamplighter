@@ -13,7 +13,7 @@ import Testing
 /// A notice's row, with its outbox row when it has one.
 private func row(_ id: String, outId: String?) -> SavedNoticeRow {
     SavedNoticeRow(
-        id: ItemId(rawValue: id), when: "Today 13:21",
+        id: ItemId(rawValue: id), when: "Today 1:21 PM",
         text: MarkedText(text: "made-up notice", source: .harness, unseen: [], cut: false),
         outId: outId.map { OutId(rawValue: $0) }, toPhone: false, opens: nil)
 }
