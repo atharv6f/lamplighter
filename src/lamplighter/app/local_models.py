@@ -64,6 +64,33 @@ def not_fetched(places: Mapping[str, ServerPlace], home: Path) -> frozenset[str]
     )
 
 
+def without_file(
+    places: Mapping[str, ServerPlace], downloads: Collection[str]
+) -> frozenset[str]:
+    """Give the models Lamplighter runs from a file whose file is not there.
+
+    You may delete one, and your settings still name it. `downloads` holds
+    the paths of the files that are being downloaded or failed to be: those
+    have a line of their own that says so.
+    """
+    return frozenset(
+        name
+        for name, place in places.items()
+        if place.file and place.file not in downloads and _is_gone(place.file)
+    )
+
+
+def _is_gone(file: str) -> bool:
+    try:
+        Path(file).stat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        # One that cannot be looked at may still be there.
+        return False
+    return False
+
+
 def told_names(models: Collection[str]) -> dict[str, str]:
     """Give the name you are told of each model on this Mac, by its own."""
     if len(models) == 1:

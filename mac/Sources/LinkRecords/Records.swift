@@ -5129,8 +5129,8 @@ public struct Model: Codable, Sendable, Equatable {
     /// Whether its calls have a price.
     public let priced: Bool
 
-    /// For a model on this Mac, false when the settings name it and it was never downloaded, so it
-    /// cannot answer. Null for a paid model.
+    /// For a model on this Mac, false when the settings name it and it was never downloaded or its
+    /// file is gone, so it cannot answer. Null for a paid model.
     public let here: Bool?
 
     /// For a model on this Mac, whether its server answers now.

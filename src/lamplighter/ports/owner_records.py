@@ -3704,7 +3704,7 @@ class Model:
     priced: bool
 
     # For a model on this Mac, false when the settings name it and it was never
-    # downloaded, so it cannot answer. Null for a paid model.
+    # downloaded or its file is gone, so it cannot answer. Null for a paid model.
     here: bool | None = None
 
     # For a model on this Mac, whether its server answers now.
