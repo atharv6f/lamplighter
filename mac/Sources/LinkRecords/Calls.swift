@@ -115,6 +115,30 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// Put one thing that needs the owner off until a time. It stays in the list with that time on
+    /// it. It is back sooner if the same thing happens again. An open question still closes at its
+    /// own time.
+    public static let attentionPutOff =
+        Call<AttentionPutOffParams, AttentionPutOffReturns>(
+        row: CallRow(
+            name: "attention.put_off",
+            kind: CallKind.act,
+            capability: "watch",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Bring back now one thing that was put off. Nothing changes when it was not.
+    public static let attentionBringBack =
+        Call<AttentionBringBackParams, AttentionBringBackReturns>(
+        row: CallRow(
+            name: "attention.bring_back",
+            kind: CallKind.act,
+            capability: "watch",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
     /// The service's notices, newest first. New ones also arrive on the stream.
     public static let noticeList =
         Call<NoticeListParams, NoticeListReturns>(
@@ -1976,6 +2000,8 @@ public enum Calls {
         watchClose.row,
         deliveryShown.row,
         attentionList.row,
+        attentionPutOff.row,
+        attentionBringBack.row,
         noticeList.row,
         operationList.row,
         operationGet.row,

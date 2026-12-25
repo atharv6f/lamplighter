@@ -10,6 +10,7 @@ from collections.abc import Mapping
 
 from lamplighter.ports import (
     CLAIMS,
+    DEFAULT_WAIT_HOURS,
     WEEKDAYS,
     JobLimits,
     JsonValue,
@@ -17,9 +18,8 @@ from lamplighter.ports import (
     toml_value,
 )
 
-# The defaults the jobs file fills in for a key that is not written.
+# What the jobs file fills in for a late start that is not written.
 _CATCH_UP_HOURS = 12
-_WAIT_HOURS = 12
 
 
 def job_keys(job: ScheduledJob, limits: JobLimits) -> dict[str, JsonValue]:
@@ -37,7 +37,7 @@ def job_keys(job: ScheduledJob, limits: JobLimits) -> dict[str, JsonValue]:
     keys.update(_flag("private", job.private, False))
     keys.update(_flag("outside", job.outside, False))
     keys.update(_flag("catch_up_hours", job.catch_up_hours, _CATCH_UP_HOURS))
-    keys.update(_flag("wait_hours", job.wait_hours, _WAIT_HOURS))
+    keys.update(_flag("wait_hours", job.wait_hours, DEFAULT_WAIT_HOURS))
     keys.update(_flag("max_steps", job.max_steps, bound.max_steps))
     keys.update(_flag("max_seconds", job.max_seconds, bound.max_seconds))
     if job.max_micro_dollars != bound.max_micro_dollars:

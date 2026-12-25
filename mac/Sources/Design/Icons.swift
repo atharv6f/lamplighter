@@ -8,6 +8,7 @@ public enum Icon: CaseIterable, Sendable {
     case newChat
     case search
     case activity
+    case dashboard
     case clock
     case settings
     case send
@@ -68,6 +69,7 @@ extension Icon {
         case .newChat: "square.and.pencil"
         case .search: "magnifyingglass"
         case .activity: "waveform.path.ecg"
+        case .dashboard: "square.grid.2x2"
         case .clock: "clock"
         case .settings: "gearshape"
         case .send: "arrow.up"

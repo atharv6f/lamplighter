@@ -51,6 +51,18 @@ enum JobsMadeUp {
             ])
     }
 
+    /// A run that ended and said how its job went, in a headline.
+    static func ended(_ id: String, _ ending: String, _ headline: String) -> Run {
+        MadeUp.run(
+            id, session: "ses_\(id)",
+            with: [
+                "state": .string("ended"), "reason": .string("done"),
+                "job_ending": .object([
+                    "ending": .string(ending), "headline": jobsMarked(headline),
+                ]),
+            ])
+    }
+
     /// One thing that needs the owner, about a job.
     static func attention(_ id: String, kind: String, job: String) -> AttentionEntry {
         record(

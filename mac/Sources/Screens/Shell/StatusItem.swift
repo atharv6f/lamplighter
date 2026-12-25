@@ -39,7 +39,7 @@ import Words
     /// The menu bar's lamp: the main source's, never the trial copy's.
     private var lamp: Lamp {
         menuBarLamp(
-            app.watcher.state, LampFacts(of: app.main), needsYou: app.main.store.attention.count)
+            app.watcher.state, LampFacts(of: app.main), needsYou: app.needsYouToday)
     }
 
     /// Draws the lamp now, and again each time what it reads changes.

@@ -18,14 +18,15 @@ public struct AskWords: Sendable, Equatable {
     public let no: AppWords
 }
 
-/// The words for the question's card, with its closing time in the zone given.
-public func askWords(for question: Question, in zone: DrawingZone) -> AskWords {
+/// The words for the question's card, with its closing time as it stands from
+/// now in the zone given: a question may stay open for days.
+public func askWords(for question: Question, now: Date, in zone: DrawingZone) -> AskWords {
     let kind = AskKind(of: question)
     let strong = question.level == .strong
     let answers = kind.answers(strong: strong)
     let middle = strong ? strongWords(question, kind: kind) : pressWords(question)
     let closes: AppWords =
-        "No answer by " + clockTime(question.expiresAt.date, in: zone)
+        "No answer by " + activityMoment(question.expiresAt.date, now: now, in: zone)
         + " means no."
     return AskWords(
         sentence: .joined(

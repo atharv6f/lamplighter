@@ -1,9 +1,9 @@
 // The home page in the service's state: the greeting for the owner's time of
-// day, the line of what needs the owner with the place of each, and the
-// composer's words and whether it sends, and what the state means for a
-// message sent now. "Main", "MainLocal", "Starting", "Reading", "SafeMode",
-// "ModelDown", "ModelDownLocal" and the home under "Not running" are the
-// canvas's; the states nobody drew follow the same rules.
+// day, the line of what needs the owner today, the composer's words and
+// whether it sends, and what the state means for a message sent now. "Main",
+// "MainLocal", "Starting", "Reading", "SafeMode", "ModelDown",
+// "ModelDownLocal" and the home under "Not running" are the canvas's; the
+// states nobody drew follow the same rules.
 
 import Foundation
 import LinkRecords
@@ -40,7 +40,8 @@ public enum NeedsYouPiece: Sendable, Equatable {
 ) -> HomeState {
     HomeState(
         greeting: greeting(at: hourOfDay(now, in: zone)),
-        needsYou: saysWhatNeedsYou(state) ? needsYouLine(store.attention) : nil,
+        needsYou: saysWhatNeedsYou(state)
+            ? needsYouLine(activityTodayCount(store, now: now, zone: zone)) : nil,
         sentNow: sentNow(state, modelDown: modelDown),
         prompt: prompt(state),
         composer: state.maySend(Calls.sessionStart.row, offered: store.facts))
@@ -91,67 +92,20 @@ private func sentNow(_ state: WatcherState, modelDown: ModelDown?) -> AppWords? 
     }
 }
 
-/// "Eight things need you: six in Activity, and one each in Memory and
-/// Connections.", counted once with the place of each. Places that hold the
-/// same number are named together. Nil when nothing needs the owner, since
-/// the page never says that all is well unless it is so.
-func needsYouLine(_ entries: [AttentionEntry]) -> [NeedsYouPiece]? {
-    guard !entries.isEmpty else { return nil }
-    let head =
-        spelled(entries.count, capital: true)
-        + (entries.count == 1 ? " thing needs you" : " things need you")
-    let groups = placesByCount(entries)
-    if groups.count == 1, groups[0].places.count == 1 {
-        return [.words(head + ", in "), .place(groups[0].places[0]), .words(".")]
-    }
-    var pieces: [NeedsYouPiece] = [.words(head + ": ")]
-    for (index, group) in groups.enumerated() {
-        if index > 0 { pieces.append(.words(index == groups.count - 1 ? ", and " : ", ")) }
-        pieces.append(
-            .words(spelled(group.count) + (group.places.count == 1 ? " in " : " each in ")))
-        pieces += named(group.places)
-    }
-    return pieces + [.words(".")]
+/// "Five things need you today, in Activity.", with the page it opens. Nil
+/// when nothing does, since the page never says that all is well.
+func needsYouLine(_ count: Int) -> [NeedsYouPiece]? {
+    guard count > 0 else { return nil }
+    let head = spelled(count) + (count == 1 ? " thing needs" : " things need") + " you today, in "
+    return [.words(head), .place(.activity), .words(".")]
 }
 
-/// The places in the side menu's order, each with how many entries it
-/// holds, and places with the same number gathered in the order they come.
-private func placesByCount(_ entries: [AttentionEntry]) -> [(count: Int, places: [SidePlace])] {
-    var counts: [SidePlace: Int] = [:]
-    for entry in entries { counts[place(of: entry.kind), default: 0] += 1 }
-    var groups: [(count: Int, places: [SidePlace])] = []
-    for side in SidePlace.allCases {
-        guard let count = counts[side] else { continue }
-        if let at = groups.firstIndex(where: { $0.count == count }) {
-            groups[at].places.append(side)
-        } else {
-            groups.append((count, [side]))
-        }
-    }
-    return groups
-}
-
-/// "Memory and Connections", or "Activity, Memory and Connections".
-private func named(_ places: [SidePlace]) -> [NeedsYouPiece] {
-    var pieces: [NeedsYouPiece] = []
-    for (index, side) in places.enumerated() {
-        if index > 0 { pieces.append(.words(index == places.count - 1 ? " and " : ", ")) }
-        pieces.append(.place(side))
-    }
-    return pieces
-}
-
-/// A count as a sentence says it: in words up to twelve, as "six", and in
+/// A count as a sentence starts: in words up to twelve, as "Six", and in
 /// figures above, as "1,204".
-private func spelled(_ number: Int, capital: Bool = false) -> AppWords {
-    let small: [StaticString] = [
-        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-        "eleven", "twelve",
-    ]
-    let capitals: [StaticString] = [
+private func spelled(_ number: Int) -> AppWords {
+    let words: [StaticString] = [
         "Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
         "Eleven", "Twelve",
     ]
-    guard (0...12).contains(number) else { return countWords(number) }
-    return AppWords((capital ? capitals : small)[number])
+    return words.indices.contains(number) ? AppWords(words[number]) : countWords(number)
 }

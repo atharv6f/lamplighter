@@ -62,7 +62,8 @@ public enum PartKind: String, Sendable, Hashable, CaseIterable {
     /// In the side menu: the chats and the folders, and a small control at
     /// the right of the chats' heading, such as the new folder's.
     case sideChats, sideFolders, sideChatsHeading
-    /// The body of an ask card for a field a question carries.
+    /// The body of an ask card for a field a question carries. It is
+    /// plugged in on every page, whatever route its line names.
     case cardBody
     /// In a chat: its header's menu, its side panel, the line above its
     /// composer, the list that opens over its composer, a control in its
