@@ -152,8 +152,9 @@ READS: Mapping[str, frozenset[str]] = {
     ),
     "Conversations": frozenset({"current"}),
     "ProofCheck": frozenset({"signed"}),
-    # Opens an image in a program that ends with the call, and saves nothing.
+    # Each opens a file in a program that ends with the call, and saves nothing.
     "ImagePreparer": frozenset({"prepare", "prepare_part"}),
+    "PdfReader": frozenset({"read", "draw"}),
     "Anchor": frozenset({"kind", "read"}),
     "KeyFile": frozenset({"read"}),
     # Asks the provider for a page that costs nothing.

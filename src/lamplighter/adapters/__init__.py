@@ -15,6 +15,7 @@ from lamplighter.adapters.fake_key_check import FakeKeyCheck
 from lamplighter.adapters.fake_model_list import FakeModelList
 from lamplighter.adapters.fake_model_servers import FakeModelServers
 from lamplighter.adapters.fake_name_finder import FakeNameFinder
+from lamplighter.adapters.fake_pdf_reader import FakePdfReader
 from lamplighter.adapters.fake_proofs import FakeProofs, made_up_signature
 from lamplighter.adapters.fake_screen import AIMED_MARKER, FakeScreen
 from lamplighter.adapters.fake_secrets import FakeSecrets
@@ -96,6 +97,7 @@ __all__ = [
     "SearchInTurn",
     "FakeBroker",
     "FakeCompensator",
+    "FakePdfReader",
     "FakeProofs",
     "made_up_signature",
     "NotifyingInbox",
