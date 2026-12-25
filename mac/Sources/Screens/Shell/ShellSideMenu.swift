@@ -80,7 +80,7 @@ struct ShellSideMenu: View {
             .deletable(context.canDelete(by: Calls.folderRemove), inset: Space.related) {
                 context.askToDelete(folder: folder.id)
             }
-            .id(SideRow.folder(folder.id))
+            .sideMenuRow(SideRow.folder(folder.id))
             ForEach(state.showsChats ? folder.chats : [], id: \.id) { chat in
                 chatRow(chat, level: .chatInFolder)
             }
@@ -108,7 +108,7 @@ struct ShellSideMenu: View {
                     context: context
                 )
                 .sideItemField(level: level)
-                .id(SideRow.chat(chat.id))
+                .sideMenuRow(SideRow.chat(chat.id))
             } else {
                 chatItem(chat, level: level)
                     .rowMenu(ChatWords.more, inset: Space.related) {
@@ -117,10 +117,10 @@ struct ShellSideMenu: View {
                         }
                         DeleteEntry { context.askToDelete(chat: chat.id) }
                     }
-                    .id(SideRow.chat(chat.id))
+                    .sideMenuRow(SideRow.chat(chat.id))
             }
         } else {
-            chatItem(chat, level: level).id(SideRow.chat(chat.id))
+            chatItem(chat, level: level).sideMenuRow(SideRow.chat(chat.id))
         }
     }
 

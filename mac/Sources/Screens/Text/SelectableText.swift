@@ -181,6 +181,11 @@ final class SelectableTextView: NSTextView {
     /// Centres the words in their lines.
     private let centredLines = CentredLines()
 
+    /// The words can be selected with the pointer, but they are no stop for
+    /// Tab: a stop must show where the keyboard is, and a text view that
+    /// cannot be typed in draws no focus ring.
+    override var canBecomeKeyView: Bool { false }
+
     /// VoiceOver's list of the headings in the text.
     private lazy var headingRotor = HeadingRotor(view: self)
 

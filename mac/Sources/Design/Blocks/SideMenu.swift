@@ -63,6 +63,13 @@ public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: 
                     guard let shown else { return }
                     scroller.scrollTo(shown)
                 }
+                // The row Tab moved onto is scrolled to in the same way.
+                .backgroundPreferenceValue(SideRowWithTheKeyboard.self) { row in
+                    Color.clear.onChange(of: row) { _, row in
+                        guard let row else { return }
+                        scroller.scrollTo(row)
+                    }
+                }
             }
             .scrollIndicators(.never)
             // A list cut by the foot fades out, so the cut reads as the
@@ -292,6 +299,7 @@ public struct SideItem<Label: View>: View {
             .contentShape(RoundedRectangle(cornerRadius: Radius.control))
         }
         .buttonStyle(.press(.card(radius: Radius.control)))
+        .tellsTheSideMenuOfTheKeyboard()
     }
 
     @ViewBuilder private var marks: some View {
@@ -394,6 +402,9 @@ public struct SideHeading<Trailing: View>: View {
         .padding(.leading, Space.blocks)
         .padding(.trailing, Space.related)
         .padding(.bottom, Space.related)
+        // A control at its right, such as the new folder's, is brought into
+        // sight with the heading when Tab moves onto it.
+        .sideMenuRow(words)
     }
 }
 

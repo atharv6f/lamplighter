@@ -13,6 +13,7 @@ from lamplighter.adapters.owner_socket_server import MAX_PATH_BYTES, SOCKET_FILE
 from lamplighter.app.config import Config, Instance, command_of, store_folder
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.launchd import (
+    CANNOT_RUN,
     EXIT_TIMEOUT_S,
     LAUNCHCTL_S,
     Ran,
@@ -744,6 +745,11 @@ def _said_failed(mac: Mac, line: Sequence[str], ran: Ran, seconds: float) -> Non
         refused(
             mac, "program_failed", f"{shown} did not end within {seconds:.0f} seconds."
         )
+        return
+    if ran.status == CANNOT_RUN:
+        # The app shows only these words, so they name the program to look for.
+        why = f"{line[0]} could not be run, so {shown} did nothing: {ran.output}."
+        refused(mac, "program_failed", why)
         return
     refused(mac, "program_failed", f"{shown} failed with status {ran.status}.")
     if ran.output.strip():
