@@ -20,6 +20,7 @@ What a handler expects to fail, and what each becomes:
 from collections.abc import Awaitable, Callable, Mapping
 
 from lamplighter.app.connector_approval import approved
+from lamplighter.app.connector_changed import LiveRead
 from lamplighter.app.connector_file import (
     MappedRow,
     MappingFile,
@@ -50,7 +51,7 @@ from lamplighter.app.link.connector_shown import (
     tools_hash,
 )
 from lamplighter.app.link.context import LinkContext
-from lamplighter.app.link.wire_connectors import ConnectorParts, LiveRead
+from lamplighter.app.link.wire_connectors import ConnectorParts
 from lamplighter.core import escaped
 from lamplighter.core.link import Difference, marked
 from lamplighter.ports import Failure, utc_text

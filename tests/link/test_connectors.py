@@ -1,5 +1,6 @@
 """The connectors as the owner link reads them: from the files, and from the server."""
 
+import functools
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -13,6 +14,7 @@ from lamplighter.adapters import FakeBroker
 from lamplighter.adapters.broker import SavedSignIn, SignInWritten
 from lamplighter.adapters.mcp_wire import MODERN
 from lamplighter.app.connector_approval import copy_path
+from lamplighter.app.connector_changed import changed_path, keep_changed
 from lamplighter.app.connector_switches import write_switched_off
 from lamplighter.app.link.connectors import (
     connector_get,
@@ -24,6 +26,7 @@ from lamplighter.app.link.wire_connectors import (
     ConnectorSources,
     FolderBroker,
     SignInsHeld,
+    changed_before,
 )
 from lamplighter.ports import Failure
 from lamplighter.ports.owner_link import TEXT_CHARS, Refusal
@@ -113,8 +116,16 @@ class Bench:
 
 def made_bench(tmp_path: Path) -> Bench:
     """Give the notes server in your folder, with no copy, and a link reading it."""
-    review = Review(tmp_path)
-    broker = EndsBroker()
+    return _bench(Review(tmp_path), EndsBroker(), tmp_path / "link")
+
+
+def restarted(bench: Bench) -> Bench:
+    """Give the bench as a new start of the service has it: only the files are left."""
+    acts = bench.review.store.with_name("link-after-restart")
+    return _bench(bench.review, bench.broker, acts)
+
+
+def _bench(review: Review, broker: EndsBroker, acts: Path) -> Bench:
     rebuilt: list[str] = []
 
     @asynccontextmanager
@@ -131,17 +142,28 @@ def made_bench(tmp_path: Path) -> Bench:
         str(review.store),
         sources,
         SignInsHeld(brokers),
+        changed_before(str(review.own), str(review.store)),
         {},
-        {},
+        functools.partial(keep_changed, str(review.store)),
         changed,
     )
-    link = linked(tmp_path / "link", FakeClock(), parts)
+    link = linked(acts, FakeClock(), parts)
     return Bench(review, broker, link, parts, rebuilt)
 
 
 @pytest.fixture
 def bench(tmp_path: Path) -> Bench:
     return made_bench(tmp_path)
+
+
+def changed_tool(bench: Bench) -> None:
+    """Have the server give one of its tools other words than you approved."""
+    reworded = dict(TOOLS["list_notes"], description="Lists every note, now.")
+    bench.review.server.tools = [reworded, TOOLS["create_note"], TOOLS["delete_note"]]
+
+
+def _changed(bench: Bench) -> Path:
+    return changed_path(str(bench.review.store), "notes")
 
 
 def test_a_server_with_no_copy_is_not_approved(bench: Bench) -> None:
@@ -295,8 +317,7 @@ def test_a_row_added_since_the_copy_is_new_and_an_edited_one_changed(
 
 def test_a_tool_the_server_defines_otherwise_is_changed(bench: Bench) -> None:
     bench.approve()
-    reworded = dict(TOOLS["list_notes"], description="Lists every note, now.")
-    bench.review.server.tools = [reworded, TOOLS["create_note"], TOOLS["delete_note"]]
+    changed_tool(bench)
     got = bench.got()
     assert got.connector.state == "held_back"
     assert {tool.name: tool.change for tool in got.tools} == {
@@ -309,6 +330,81 @@ def test_a_tool_the_server_defines_otherwise_is_changed(bench: Bench) -> None:
     assert first.approved_description.text == TOOLS["list_notes"]["description"]
     # Only its words changed, and those have fields of their own.
     assert first.other_changes is None
+
+
+def test_a_server_that_changed_a_tool_is_held_back_after_a_restart(
+    bench: Bench,
+) -> None:
+    bench.approve()
+    changed_tool(bench)
+    bench.got()
+    before = bench.listed()
+    assert [each.state for each in before] == ["held_back"]
+    # The same record, its hash too: what changed is kept, not only that it did.
+    assert restarted(bench).listed() == before
+
+
+def test_a_tool_put_back_is_ready_after_a_restart(bench: Bench) -> None:
+    bench.approve()
+    changed_tool(bench)
+    bench.got()
+    bench.review.server.tools = list(TOOLS.values())
+    assert bench.got().connector.state == "ready"
+    assert not _changed(bench).exists()
+    assert [each.state for each in restarted(bench).listed()] == ["ready"]
+
+
+def test_a_server_that_stops_answering_stays_held_back_after_a_restart(
+    bench: Bench,
+) -> None:
+    # That it did not answer says nothing of the tool that changed.
+    bench.approve()
+    changed_tool(bench)
+    bench.got()
+    bench.review.refusal = Failure(
+        kind="unavailable", effect="none", message="no answer", source="t"
+    )
+    assert bench.got().connector.state == "down"
+    assert [each.state for each in restarted(bench).listed()] == ["held_back"]
+
+
+def test_a_read_as_approved_or_with_nothing_approved_is_not_kept(bench: Bench) -> None:
+    bench.got()
+    assert not _changed(bench).exists()
+    bench.approve()
+    bench.got()
+    assert not _changed(bench).exists()
+
+
+@pytest.mark.parametrize(
+    "spoiled",
+    [
+        b"cut",
+        b"[]",
+        b"{}",
+        b'{"v":2,"revision":"r","definitions":{},"read_at":"2026-11-26T07:35:12.345Z"}',
+        b'{"v":1,"revision":2,"definitions":{},"read_at":"2026-11-26T07:35:12.345Z"}',
+        b'{"v":1,"revision":"r","definitions":[],"read_at":"2026-11-26T07:35:12.345Z"}',
+        b'{"v":1,"revision":"r","definitions":{"list_notes":1},'
+        b'"read_at":"2026-11-26T07:35:12.345Z"}',
+        b'{"v":1,"revision":"r","definitions":{"list_notes":{"a":NaN}},'
+        b'"read_at":"2026-11-26T07:35:12.345Z"}',
+        b'{"v":1,"revision":"r","definitions":{},"read_at":"yesterday"}',
+        b'{"v":1,"revision":"r","definitions":{},"read_at":"2026-11-26"}',
+        b'{"v":1,"revision":"r","definitions":{},"read_at":5}',
+    ],
+)
+def test_a_kept_change_that_does_not_read_holds_the_server_back_until_it_is_read(
+    bench: Bench, spoiled: bytes
+) -> None:
+    bench.approve()
+    _changed(bench).write_bytes(spoiled)
+    after = restarted(bench)
+    assert [each.state for each in after.listed()] == ["held_back"]
+    held = after.parts.live["notes"]
+    assert (held.revision, held.definitions) == ("", {})
+    assert after.got().connector.state == "ready"
+    assert not _changed(bench).exists()
 
 
 def test_what_changed_beside_a_tool_s_words_is_shown_line_by_line(
