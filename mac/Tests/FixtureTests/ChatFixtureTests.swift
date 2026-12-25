@@ -436,6 +436,10 @@ private struct FixtureNotAChat: Error {}
 @MainActor @Test func aChatNamesTheModelItWaitsForAndTheOneThatSteppedIn() throws {
     let (source, session) = try chatSource("ChatWorking.downloading")
     #expect(source.modelWait(of: session)?.name == RecordText("Qwen4 35B"))
+    // The card says what is going on, and no line says that a model works.
+    let waits = try chat("ChatWorking.downloading")
+    #expect(waits.rows.count == 1)
+    #expect(waits.composer.prompt == "Add to this while it waits")
     let (atWork, running) = try chatSource("ChatWorking")
     #expect(atWork.modelWait(of: running) == nil)
     guard case .runLine(let line) = try chat("Chat.tookOver").rows.last else {

@@ -75,6 +75,7 @@ func afterRun(
 ) {
     let steps = items.steps[run.id] ?? []
     guard run.state == .ended else {
+        guard !input.waitsForModel else { return }
         let working = workingNow(
             run, session: input.session, steps: steps, replied: items.replied.contains(run.id),
             writing: input.writing)

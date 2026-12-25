@@ -47,6 +47,7 @@ class Place:
         self.clock = HeldClock()
         self.told = 0
         self.arrived: list[str] = []
+        self.coming_at_ends: list[int] = []
         self.downloads = self.new()
 
     def new(self) -> ModelDownloads:
@@ -70,6 +71,9 @@ class Place:
         assert name in [each.name for each in self.new_downloads().all()]
         self.arrived.append(name)
 
+    def ends(self) -> None:
+        self.coming_at_ends.append(len(self.downloads.coming()))
+
     def begin(self, file: str = FILE) -> Stop | None:
         return self.downloads.begin(model_of(REPO, self.files, file))
 
@@ -87,7 +91,9 @@ class Place:
             self.told += 1
 
         async def run() -> None:
-            running = asyncio.ensure_future(self.downloads.run(tell, self.arrives))
+            running = asyncio.ensure_future(
+                self.downloads.run(tell, self.arrives, self.ends)
+            )
             await asyncio.sleep(0)
             try:
                 await test()
@@ -210,6 +216,33 @@ def test_a_model_on_its_way_is_given_as_it_will_be_found(tmp_path: Path) -> None
     assert place.new().coming() == (found,)
     place.hub.damaged = True
     place.served(fails)
+
+
+def test_what_waits_for_a_model_is_told_once_it_is_no_longer_on_its_way(
+    tmp_path: Path,
+) -> None:
+    place = Place(tmp_path)
+    place.hub.cuts[FILE] = [1_000]
+
+    async def cancelled_then_here() -> None:
+        place.begin()
+        await place.until(lambda all_: all_[0].state == "waiting")
+        assert place.coming_at_ends == []
+        place.downloads.cancel(str(place.path()))
+        assert place.coming_at_ends == [0]
+        place.begin()
+        await place.done()
+        assert place.coming_at_ends == [0, 0]
+
+    async def failed() -> None:
+        place.begin()
+        await place.until(lambda all_: all_[0].state == "failed")
+
+    place.served(cancelled_then_here)
+    place.path().unlink()
+    place.hub.damaged = True
+    place.served(failed)
+    assert place.coming_at_ends == [0, 0, 0]
 
 
 def test_one_asked_for_before_the_service_is_up_starts_with_it(tmp_path: Path) -> None:

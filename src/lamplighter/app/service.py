@@ -76,7 +76,7 @@ from lamplighter.app.link.key_notices import keys_settled
 from lamplighter.app.link.live_replies import LiveReplies
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
-from lamplighter.app.local_models import local_in_use, told_names
+from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ServerPlace
@@ -708,7 +708,7 @@ class _Service:
         self._local = self._local_checks(config, self._models)
         # Apart from the runs' parts: a look at the models needs no tools, and
         # a config whose tools cannot be built stops its run, not the watch.
-        self._local_of = BuiltConfigs[Mapping[str, HealthCheck]](
+        self._local_of = BuiltConfigs[Mapping[str, HereOrComing]](
             lambda each: self._local_checks(each, self._models_of(each)),
             parts.configs,
             parts.place,
@@ -1446,7 +1446,7 @@ class _Service:
 
     async def _active_local_models(
         self,
-    ) -> Mapping[str, HealthCheck] | None | Failure:
+    ) -> Mapping[str, HereOrComing] | None | Failure:
         # A private job's first run takes the active config, so that
         # config's models on this Mac decide whether the job may start.
         # None when no config is in use: the job is refused, and the
@@ -1467,7 +1467,7 @@ class _Service:
 
     def _local_checks(
         self, config: Config, models: ModelSet
-    ) -> Mapping[str, HealthCheck]:
+    ) -> Mapping[str, HereOrComing]:
         profiles = {entry.name: entry.profile for entry in config.models}
         coming = self._parts.coming
         return local_in_use(config.routes, profiles, models.health, coming)
@@ -1488,12 +1488,13 @@ class _Service:
         if self._models.screen_health is not None:
             checks["Screen"] = self._models.screen_health
         labels = told_names(self._local)
-        # One you never downloaded has no server to be down.
+        # One you never downloaded has no server to be down, and one on its
+        # way does not answer yet.
         absent = self._parts.not_fetched()
         return checks | {
             labels[name]: check
             for name, check in self._local.items()
-            if name not in absent
+            if name not in absent and not check.on_its_way()
         }
 
     def _config_parts(self, config: Config, models: ModelSet) -> ConfigRunParts:

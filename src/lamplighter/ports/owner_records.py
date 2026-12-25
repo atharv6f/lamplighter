@@ -1804,6 +1804,10 @@ class Run:
     # When it began.
     started_at: Time
 
+    # When it first had a model to call. Null until then: a run waits for a model that
+    # is being downloaded.
+    model_chosen_at: Time | None = None
+
     # When it ended.
     ended_at: Time | None = None
 

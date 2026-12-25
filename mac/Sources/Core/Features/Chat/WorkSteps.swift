@@ -122,7 +122,7 @@ private let readOnlyRule = "mode_read_only"
 private let leastThought = 1.0
 
 /// How long the model thought before each step that began a model call: the
-/// time since the step before it ended, or since the run started. Nothing is
+/// time since the step before it ended, or since the run's work began. Nothing is
 /// said of a call whose start is not held here, of one that wrote to the
 /// owner before its step, or of the first one after a mark in the run, such
 /// as a restart, whose time was not all thinking.
@@ -141,7 +141,7 @@ func thoughtBefore(_ items: [Item], runs: [RunId: Run]) -> [ItemId: Double] {
         guard case .step(let step) = item else { continue }
         let wroteFirst = wrote.remove(step.run) != nil || step.said != nil
         var before = reached[step.run]
-        if before == nil, step.step == 1 { before = runs[step.run].map { (0, $0.startedAt.date) } }
+        if before == nil, step.step == 1 { before = runs[step.run].map { (0, $0.workSince.date) } }
         if let before, before.call != step.step {
             let seconds = step.at.date.timeIntervalSince(before.at)
             if seconds >= leastThought, !wroteFirst { thought[step.id] = seconds }

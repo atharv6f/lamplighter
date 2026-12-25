@@ -13,6 +13,7 @@ from lamplighter.app.app_models import AppModelsParts
 from lamplighter.app.hub_files import SPARE_DISK_BYTES
 from lamplighter.app.link import LinkService, OwnParts, WireSources
 from lamplighter.app.link.app_models import model_on_apps
+from lamplighter.app.link.chat_parts import ChatParts, DayUse
 from lamplighter.app.link.model_hub import MARKS, model_downloads, model_search
 from lamplighter.app.link.wire_model_hub import wire_model_hub
 from lamplighter.app.link.wiring import WIRES
@@ -55,7 +56,9 @@ def site(**more: Repo) -> MadeUpHub:
     return MadeUpHub({REPO: Repo({FILE: weights(500)}), **more})
 
 
-def link_on(tmp_path: Path, hub: MadeUpHub, here: bool = True) -> VersionLink:
+def link_on(
+    tmp_path: Path, hub: MadeUpHub, here: bool = True, chat: ChatParts | None = None
+) -> VersionLink:
     folder = tmp_path / "downloads"
     free = SPARE_DISK_BYTES * 2
     parts = DownloadParts(hub.client, PacedClock(), folder, lambda _: free)
@@ -66,7 +69,9 @@ def link_on(tmp_path: Path, hub: MadeUpHub, here: bool = True) -> VersionLink:
         FakeModelServers(()), lambda: files, (), MEMORY, own.downloads.coming
     )
     stores = version_stores(tmp_path)
-    link = version_link(tmp_path, stores=stores, more=[own, apps])
+    link = version_link(
+        tmp_path, stores=stores, more=[own, apps, *(() if chat is None else (chat,))]
+    )
     link.draft_put_in_use()
     return link
 
@@ -238,11 +243,20 @@ def test_a_model_that_cannot_be_had_is_refused_at_once(
     assert downloads(link).downloads == ()
 
 
-def test_downloads_go_on_while_the_link_is_served_and_its_watches_are_told(
+def test_downloads_go_on_while_the_link_is_served_and_their_end_is_told(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    link = link_on(tmp_path, site())
+    # How many models are on their way each time the workers are woken.
+    woken: list[int] = []
+    chat = ChatParts(
+        wake_lanes=lambda: woken.append(len(hub.downloads.coming())),
+        ask_stop=lambda session: None,
+        day=cast(DayUse, SimpleNamespace()),
+        max_record_bytes=0,
+    )
+    link = link_on(tmp_path, site(), chat=chat)
     link.act("model.download", repo=REPO, file=FILE)
+    hub = link.context.own.get(ModelHub)
     told: list[object] = []
     monkeypatch.setattr(link.context.signals, "collections_changed", told.append)
 
@@ -254,13 +268,16 @@ def test_downloads_go_on_while_the_link_is_served_and_its_watches_are_told(
 
     async def scene() -> None:
         running = asyncio.ensure_future(service.until_failed())
-        while not path(tmp_path).exists():
+        while hub.downloads.all():
             assert not running.done()
             await asyncio.sleep(0.002)
         running.cancel()
 
     asyncio.run(asyncio.wait_for(scene(), 5))
+    assert path(tmp_path).exists()
     assert ("downloads",) in told
+    # A chat that waited for the model goes on at once.
+    assert woken == [0]
 
 
 def test_a_name_that_is_no_model_file_s_is_refused(tmp_path: Path) -> None:

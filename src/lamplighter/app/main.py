@@ -726,13 +726,18 @@ def _file_model(
     profile: ModelProfile, path: Path, clock: Clock, blobs: BlobStore
 ) -> FileModel:
     server = file_server()
-    # Settings written before a model's images could be read say it sees none.
-    projector = projector_of(path) if profile.images else None
-    file = ServedFile(path, profile.model, profile.window, projector)
+
+    def file() -> ServedFile:
+        # Looked up at each call: a model can be chosen while it is being
+        # downloaded, before the file it sees images with is here. Settings
+        # written before a model's images could be read say it sees none.
+        projector = projector_of(path) if profile.images else None
+        return ServedFile(path, profile.model, profile.window, projector)
+
     return FileModel(
         profile,
-        functools.partial(server.serving, file),
-        functools.partial(server.ready, file),
+        lambda seconds: server.serving(file(), seconds),
+        lambda: server.ready(file()),
         clock,
         blobs,
         call_markers=KNOWN_CALL_MARKERS,

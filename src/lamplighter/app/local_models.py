@@ -23,9 +23,13 @@ class HereOrComing:
     called: str
     coming: Coming
 
+    def on_its_way(self) -> bool:
+        """Say whether the model is being downloaded now."""
+        return self.called in self.coming()
+
     async def health(self) -> Failure | None:
         """Give why no run can use the model, or None."""
-        return None if self.called in self.coming() else await self.check.health()
+        return None if self.on_its_way() else await self.check.health()
 
 
 def local_in_use(
@@ -33,7 +37,7 @@ def local_in_use(
     profiles: Mapping[str, ModelProfile],
     health: Mapping[str, HealthCheck],
     coming: Coming,
-) -> dict[str, HealthCheck]:
+) -> dict[str, HereOrComing]:
     """Give the checks of the models on this Mac that a route names, by their names.
 
     One that your settings hold but no route names is left out: nothing
