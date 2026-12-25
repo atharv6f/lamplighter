@@ -52,6 +52,25 @@ private func screenFixture(_ name: String) throws -> Fixture {
     #expect(resting.isEmpty && drafts.isEmpty)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func theTrialAppShowsTheWeekOfItsFixture() async throws {
+    let fixture = try screenFixture("Jobs.week")
+    let shell = TrialShell(fixture: fixture, clock: HandClock(startingAt: fixture.now.date))
+    #expect(shell.switches.value(of: .jobsAsWeek))
+    // Its other reads are not waited for: the fixture leaves some unanswered.
+    Task { await shell.open(socket: "/made-up/fixture.sock") }
+    while shell.source.store.facts == nil, !Task.isCancelled {
+        await Task.yield()
+    }
+    let frame = shell.frame
+    let loader = shell.source.loader
+    let week = jobsWeekParams(now: frame.now(), zone: frame.zone)
+    await loader.openList(Calls.jobRuns, week)
+    guard case .loaded = loader.list(Calls.jobRuns, week) else {
+        Issue.record("The week's read is \(loader.list(Calls.jobRuns, week))")
+        return
+    }
+}
+
 @MainActor @Test func theWeeksPictureShowsEachJobsDaysWithTheOneThatCouldNotFinish() throws {
     let frame = try screenFixture("Jobs.week").pictureFrame()
     #expect(frame.services.switches.value(of: .jobsAsWeek))
