@@ -217,17 +217,9 @@ struct ChatView: View {
             }
             let found = state.foundRow(word: word)
             let rows = Array(zip(state.rows, [nil] + state.rows))
-            let first = madeAtOnce(state)
-            if first > 0 {
-                LazyVStack(alignment: .leading, spacing: Space.cards) {
-                    talkRows(rows[..<first], session: state.session, found: found)
-                }
-                // A stack that makes its rows late is an element of its own,
-                // which VoiceOver names.
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(Text(verbatim: ChatWords.earlierMessages.text))
-            }
-            talkRows(rows[first...], session: state.session, found: found)
+            // Throwaway: every row goes into the page's list, which makes
+            // only the rows near the window.
+            talkRows(rows[...], session: state.session, found: found)
         } above: {
             if state.stretch != nil {
                 Button(ChatWords.goToNewest.text, action: goToNewest)
