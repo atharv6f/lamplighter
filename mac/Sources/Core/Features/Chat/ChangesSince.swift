@@ -124,7 +124,8 @@ public struct ChangeThatStays: Sendable, Equatable {
 
     /// The read of the facts. Nil when none was saved since.
     public var facts: MemoryListParams? {
-        offersMemory && steps.contains { $0.label == rememberedFact } ? MemoryListParams() : nil
+        let savedOne = steps.contains { rememberedFacts.contains($0.label) }
+        return offersMemory && savedOne ? MemoryListParams() : nil
     }
 
     /// What will be undone. Nil while it is read, and when nothing is left to
