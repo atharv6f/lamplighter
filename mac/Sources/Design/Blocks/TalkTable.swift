@@ -39,7 +39,8 @@ public struct TalkRow {
 ///   as rows come in or grow and as the window changes height, until the
 ///   owner scrolls away from it. Once the owner scrolls back to it, it
 ///   stays again.
-/// - Each change of `toEnd` brings the owner to the end.
+/// - Each change of `toEnd` brings the owner to the end, whether the talk
+///   follows or not, and the end stays in view until the owner scrolls.
 /// - Each change of `aim` scrolls to the place it names, and holds the
 ///   place there as rows near it are measured, until the owner scrolls.
 /// - `farFromTheEnd` hears whether a way back to the end is needed: the
@@ -201,10 +202,15 @@ struct TalkEndRule {
     /// Whether the aim still holds the window, which it does until the
     /// owner scrolls.
     private var aimHolds = false
+    /// Whether the table was told to go to the end, which holds the end in
+    /// view, though the talk does not follow, until the owner scrolls.
+    private var endAsked = false
     private var farTold = false
-    /// Where the window's top was the last time it moved, and whether this
-    /// code is moving it now: a move it did not make is the owner's.
+    /// Where the window's top was the last time it moved, and the talk's
+    /// height then, and whether this code is moving it now: a move it did
+    /// not make is the owner's.
     private var lastTop: CGFloat = 0
+    private var lastHeight: CGFloat = 0
     private var movingByCode = false
     /// How tall a row stands until its view is measured.
     private let guess: CGFloat = 80
@@ -268,6 +274,7 @@ struct TalkEndRule {
     private func take(_ end: TalkEndRule) {
         if end.toEnd != rule.toEnd {
             ownerIsAtTheEnd = true
+            endAsked = true
             aimHolds = false
         }
         if end.aim != rule.aim { aimHolds = end.aim != nil }
@@ -390,7 +397,7 @@ struct TalkEndRule {
     private func place(_ table: NSTableView) {
         if aimHolds, let aim = rule.aim {
             go(to: aim, in: table)
-        } else if rule.follows, ownerIsAtTheEnd {
+        } else if rule.follows || endAsked, ownerIsAtTheEnd {
             scroll(table, to: endTop(of: table))
         }
         tellFarFromTheEnd()
@@ -456,13 +463,21 @@ struct TalkEndRule {
     /// the end is followed again only if the owner is back at it.
     @objc private func windowMoved() {
         guard let table, let clip = table.enclosingScrollView?.contentView else { return }
-        if !movingByCode, clip.bounds.minY != lastTop {
+        if !movingByCode, clip.bounds.minY != lastTop, !pulledUpByAShorterTalk(table) {
             aimHolds = false
+            endAsked = false
             ownerIsAtTheEnd = showsTheEnd(table)
         }
         lastTop = clip.bounds.minY
+        lastHeight = table.frame.height
         tellRowsOnScreen()
         tellFarFromTheEnd()
+    }
+
+    /// Whether the window moved because the talk got shorter than where it
+    /// stood: AppKit then pulls it up to the new end, with no hand on it.
+    private func pulledUpByAShorterTalk(_ table: NSTableView) -> Bool {
+        table.frame.height < lastHeight && showsTheEnd(table)
     }
 
     /// The window, or the talk, changed height: a line came under the

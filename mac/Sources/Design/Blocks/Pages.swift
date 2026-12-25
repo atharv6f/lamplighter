@@ -315,7 +315,7 @@ public struct ChatPage<
     /// none of the words.
     private var talkColumn: some View {
         TalkTable(
-            rows: rows.map(Self.inTheColumn), follows: follows, toEnd: toEnd + pressedToEnd,
+            rows: Self.inTheColumn(rows), follows: follows, toEnd: toEnd + pressedToEnd,
             aim: aim, shown: shown
         ) { farFromTheEnd = $0 }
         .overlay(alignment: .bottom) {
@@ -326,16 +326,20 @@ public struct ChatPage<
         }
     }
 
-    /// A row in the reading column, with the room above it that stands
-    /// between two rows.
-    private static func inTheColumn(_ row: TalkRow) -> TalkRow {
-        TalkRow(
-            id: row.id,
-            view: row.view
-                .frame(maxWidth: PageWidth.reading.rawValue, alignment: .leading)
-                .frame(maxWidth: .infinity)
-                .padding(.top, Space.cards)
-                .padding(.horizontal, Space.parts))
+    /// The rows in the reading column. The room between two rows is under
+    /// the upper one, inside its own view, so that what a row shows in that
+    /// room, such as a message's controls, can be pressed there.
+    private static func inTheColumn(_ rows: [TalkRow]) -> [TalkRow] {
+        rows.enumerated().map { at, row in
+            TalkRow(
+                id: row.id,
+                view: row.view
+                    .frame(maxWidth: PageWidth.reading.rawValue, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, at == 0 ? Space.cards : 0)
+                    .padding(.bottom, Space.cards)
+                    .padding(.horizontal, Space.parts))
+        }
     }
 
     private var composerColumn: some View {

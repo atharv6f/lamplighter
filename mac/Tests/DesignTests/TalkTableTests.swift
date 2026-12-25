@@ -1,8 +1,8 @@
 // The talk's table makes only the rows near the window, gives each row the
 // height its view wants and a view of its own, keeps the rows the owner
 // reads in place as others come in or are measured above them, tells
-// accessibility of the rows on screen alone, and says which rows are on
-// screen.
+// accessibility of the rows on screen alone, says which rows are on screen,
+// goes where it is aimed, and goes to its end when told to.
 
 import AppKit
 import SwiftUI
@@ -19,6 +19,11 @@ import Testing
     /// The line above the rows, as a chat's while older items can be read.
     /// A new one for each page that comes in.
     var lineAbove: String?
+    var follows = true
+    var toEnd = 0
+    var aim: TalkAim?
+    /// The row whose view has a marked part, 310 points from its top.
+    var rowWithAPart: String?
 
     init(rows: Int, height: CGFloat) {
         heights = Array(repeating: height, count: rows)
@@ -28,8 +33,21 @@ import Testing
         let line = lineAbove.map { [TalkRow(id: $0, view: Color.clear.frame(height: 40))] } ?? []
         return line
             + heights.indices.map { at in
-                TalkRow(id: "row \(oldest + at)", view: Color.clear.frame(height: heights[at]))
+                let id = "row \(oldest + at)"
+                return id == rowWithAPart
+                    ? TalkRow(id: id, view: Self.withAPart)
+                    : TalkRow(id: id, view: Color.clear.frame(height: heights[at]))
             }
+    }
+
+    /// A row 620 points tall, its marked part 300 points from its top and
+    /// 20 tall.
+    private static var withAPart: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: 300)
+            Color.clear.frame(height: 20).aimedInTheTalk()
+            Color.clear.frame(height: 300)
+        }
     }
 
     /// Puts `count` rows of `height` above the oldest.
@@ -84,6 +102,12 @@ import Testing
         table.enclosingScrollView?.reflectScrolledClipView(clip)
     }
 
+    /// How far the talk's end is below the window's foot.
+    func belowTheWindow() throws -> CGFloat {
+        let table = try table()
+        return table.frame.height - table.visibleRect.maxY
+    }
+
     /// The ids of the rows with any part in the window.
     func idsInTheWindow() throws -> Set<String> {
         let table = try table()
@@ -126,7 +150,9 @@ private struct MadeUpTable: View {
     let heard: Heard
 
     var body: some View {
-        TalkTable(rows: talk.rows) { heard.shown = $0 }
+        TalkTable(
+            rows: talk.rows, follows: talk.follows, toEnd: talk.toEnd, aim: talk.aim
+        ) { heard.shown = $0 }
     }
 }
 
@@ -217,4 +243,81 @@ private struct MadeUpTable: View {
     try page.scroll(toRow: "row 0", offset: 0)
     try await page.settle()
     #expect(try page.cell(of: "row 0") === first)
+}
+
+@MainActor @Test func anAimAtARowsTopHoldsItThereAsRowsAreMeasured() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    page.talk.follows = false
+    try await page.settle()
+    page.talk.aim = TalkAim(row: "row 100", place: .top)
+    try await page.settle()
+    #expect(try abs(page.top(of: "row 100")) <= 1)
+    // Rows that come in above it, which stand as tall as a guess until they
+    // are measured, leave it there.
+    page.talk.comeInAbove(30, height: 30)
+    try await page.settle()
+    #expect(try abs(page.top(of: "row 100")) <= 1)
+}
+
+@MainActor @Test func anAimAtARowsMiddlePutsItInTheMiddleOfTheWindow() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    page.talk.follows = false
+    page.talk.heights[100] = 200
+    try await page.settle()
+    page.talk.aim = TalkAim(row: "row 100", place: .middle)
+    try await page.settle()
+    // The window is 600 tall: the row's middle, 100 below its top, at 300.
+    #expect(try abs(page.top(of: "row 100") - 200) <= 1)
+}
+
+@MainActor @Test func anAimAtAMarkedPartPutsThePartInTheMiddleOfTheWindow() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    page.talk.follows = false
+    page.talk.rowWithAPart = "row 100"
+    try await page.settle()
+    page.talk.aim = TalkAim(row: "row 100", place: .markedPart)
+    try await page.settle()
+    // The part's middle is 310 below the row's top, and stands at 300.
+    #expect(try abs(page.top(of: "row 100") + 10) <= 1)
+}
+
+@MainActor @Test func theOwnersScrollEndsAnAim() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    page.talk.follows = false
+    try await page.settle()
+    page.talk.aim = TalkAim(row: "row 100", place: .top)
+    try await page.settle()
+    try page.scroll(toRow: "row 50", offset: 0)
+    try await page.settle()
+    page.talk.heights[100] = 90
+    try await page.settle()
+    #expect(try abs(page.top(of: "row 50")) <= 1)
+}
+
+@MainActor @Test func aTalkThatDoesNotFollowGoesToItsEndWhenToldTo() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    page.talk.follows = false
+    try await page.settle()
+    #expect(try page.belowTheWindow() > 1_000)
+    page.talk.toEnd += 1
+    try await page.settle()
+    #expect(try abs(page.belowTheWindow()) <= 1)
+    // The end stays in view as a row comes in, until the owner scrolls.
+    page.talk.heights.append(40)
+    try await page.settle()
+    #expect(try abs(page.belowTheWindow()) <= 1)
+}
+
+@MainActor @Test func aShorterTalkThatPullsTheWindowUpLeavesTheAimHeld() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    page.talk.follows = false
+    try await page.settle()
+    page.talk.aim = TalkAim(row: "row 150", place: .top)
+    try await page.settle()
+    // The talk ends above the window's foot, and AppKit pulls the window up.
+    page.talk.heights.removeLast(40)
+    try await page.settle()
+    page.talk.heights += Array(repeating: 40, count: 40)
+    try await page.settle()
+    #expect(try abs(page.top(of: "row 150")) <= 1)
 }

@@ -29,6 +29,10 @@ struct ChatView: View {
     /// went from a stretch to the newest items, which keeps the page and its
     /// place in the talk.
     @State private var toldToEnd = 0
+    /// Whether the page goes to the message whose version was turned. A
+    /// turn on this page sets it, and a search hit opened since ends it: the
+    /// chat keeps the turned message after the owner moves on.
+    @State private var versionAim = false
 
     let panel: ChatPanelPlace?
     /// The item a search found, when the page is the stretch read around it.
@@ -84,6 +88,7 @@ struct ChatView: View {
             chat.show(version: ItemId(rawValue: message))
         }
         _chat = State(initialValue: chat)
+        _versionAim = State(initialValue: chat.turnedTo != nil)
         // A picture's fixture may also hold the head's menu open, so the
         // menu's entries, which other areas plug in, can be drawn.
         _menuOpen = State(initialValue: context.local["chat.menu_open"] == .bool(true))
@@ -104,7 +109,11 @@ struct ChatView: View {
             .onChange(of: chat.model.own.adding.isGiven) {
                 Task { await chat.model.own.added() }
             }
-            .onChange(of: around) { if around == nil { toldToEnd += 1 } }
+            .onChange(of: around) {
+                versionAim = false
+                if around == nil { toldToEnd += 1 }
+            }
+            .onChange(of: chat.turnedTo) { versionAim = chat.turnedTo != nil }
             // Nothing is confirmed, or sent again, on a page the owner left.
             .onDisappear {
                 chat.close()
@@ -159,7 +168,7 @@ struct ChatView: View {
     /// until a long reply is in its forms and the part that holds the word
     /// can be brought into view.
     private func aim(_ state: ChatState) -> TalkAim? {
-        if let message = chat.turnedTo {
+        if versionAim, let message = chat.turnedTo {
             return TalkAim(row: "message:" + message.rawValue, place: .middle)
         }
         switch chatFoundPlace(state, word: word, forms: chat.replyForms) {
@@ -268,13 +277,15 @@ extension ChatView {
             ]
             : []
         return earlier
-            + zip(state.rows, [nil] + state.rows).map { row, above in
+            + zip(state.rows, state.rows.dropFirst().map(Optional.some) + [nil]).map { row, below in
                 TalkRow(
                     id: row.id,
                     view: ChatRowView(
                         row: row, session: state.session, chat: chat, context: context
                     )
-                    .padding(.top, row.tie(to: above).closer)
+                    // The room between two rows is under the upper one, so
+                    // a row that stands closer takes it from the row above.
+                    .padding(.bottom, below?.tie(to: row).closer ?? 0)
                     .environment(\.foundWord, row.id == found ? word : nil)
                     .opacity(fading.contains(row.id) ? 0.4 : 1))
             }
@@ -284,11 +295,11 @@ extension ChatView {
     /// the next page is asked for only once the owner scrolls up to the new
     /// line.
     private var earlierRow: String {
-        "earlier:\(chat.timeline.oldest)"
+        "earlier:\(chat.timeline.oldest ?? "")"
     }
 
     /// Tells the receipts' tracker which of the rows the service sent are on
-    /// screen, each time the rows on screen change.
+    /// screen, each time the talk tells which rows are.
     fileprivate func rowsShown(_ state: ChatState) -> (Set<String>) -> Void {
         let sent = Dictionary(
             state.rows.compactMap { row in row.outId.map { (row.id, $0) } }
