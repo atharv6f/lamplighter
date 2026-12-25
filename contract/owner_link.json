@@ -10717,6 +10717,11 @@
      "limit",
      "int?",
      "How many bytes at most."
+    ],
+    [
+     "as_base64",
+     "bool?",
+     "True for a client that needs the bytes and not the words, as to open a file: a text comes as base64 too."
     ]
    ],
    "result": [
@@ -10728,7 +10733,7 @@
     [
      "base64",
      "string?",
-     "The piece, when the body is not text."
+     "The piece, when the body is not text or was asked for as base64."
     ],
     [
      "next_offset",

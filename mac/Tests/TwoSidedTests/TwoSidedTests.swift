@@ -50,6 +50,31 @@ func theTrialAppLinksToTheTrial(served: Served) async throws {
     }
 }
 
+@MainActor @Test(.timeLimit(.minutes(2)))
+func aTextFileAddedComesBackWithItsOwnBytes() async throws {
+    try await withServed(.service, role: "service") { path in
+        let log = LogList()
+        let source = Source(
+            role: LinkRole(rawValue: "service"), transport: SocketTransport(),
+            clock: SystemClock(), log: log, appVersion: "0.0.1")
+        #expect(await source.client.connect(path: path) == .linked, "The log: \(log.events)")
+        let acts = ActRunner(
+            client: source.client, ids: SystemIds(), clock: SystemClock(), log: log,
+            presence: ScriptedPresence(), signer: KeysInMemory(), maySend: { _ in true })
+        // A line's end of two characters, and more than one piece of text.
+        let table = Data(String(repeating: "green tea,12\r\n", count: 3_000).utf8)
+        let added = acts.attachments()
+        await added.add([PickedFile(name: "tins.csv", kind: .file, data: table)])
+        if let file = added.all.first?.file {
+            #expect(file.fileKind == .text)
+            #expect(await source.imageFiles.data(of: file) == table)
+        } else {
+            Issue.record("The file was not added: \(added.all). The log: \(log.events)")
+        }
+        await source.client.close()
+    }
+}
+
 /// What answers the app: the Python fake, which keeps the link's gates and
 /// shapes, or the whole service, which keeps its rules too.
 enum Served: String, CaseIterable, Sendable {

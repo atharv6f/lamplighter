@@ -50,7 +50,8 @@ import LinkRecords
         var offset: Int? = 0
         while let start = offset {
             let answer = await client.read(
-                Calls.recordBlob, RecordBlobParams(blob: blob, offset: start)
+                // Asked for, since a text file would come as its words.
+                Calls.recordBlob, RecordBlobParams(blob: blob, offset: start, asBase64: true)
             ) { _ in }
             guard case .answered(let piece) = answer, let coded = piece.base64,
                 let bytes = Data(base64Encoded: coded)

@@ -9237,6 +9237,10 @@ class RecordBlobParams:
     # How many bytes at most.
     limit: int | None = None
 
+    # True for a client that needs the bytes and not the words, as to open a file: a
+    # text comes as base64 too.
+    as_base64: bool | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RecordBlobReturns:
@@ -9246,7 +9250,7 @@ class RecordBlobReturns:
     # The piece, when the body is text. Its marks are worked out for this piece.
     text: MarkedText | None = None
 
-    # The piece, when the body is not text.
+    # The piece, when the body is not text or was asked for as base64.
     base64: str | None = None
 
     # Where the next piece starts. Null at the end.
