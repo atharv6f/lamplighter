@@ -87,6 +87,10 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(navigation.current == .job(watch))
     navigation.deleted(.job(watch))
     #expect(navigation.trail == [.jobs])
+    // Opened at one of its runs, it is the same job.
+    navigation.open(.job(watch, result: OccurrenceKey(rawValue: "release-watch@9")))
+    navigation.deleted(.job(watch))
+    #expect(navigation.trail == [.jobs])
     navigation.openTop(.skill(SkillName(rawValue: "trip-plans")))
     navigation.deleted(.skill(SkillName(rawValue: "trip-plans")))
     #expect(navigation.trail == [.skills])

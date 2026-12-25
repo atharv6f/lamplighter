@@ -33,8 +33,11 @@ public enum JobsTimelineRow: Sendable, Equatable {
 
 /// One run on the timeline.
 public struct JobsTimelineRun: Sendable, Equatable {
-    /// The job, which the row opens.
+    /// The job.
     public let job: JobId
+    /// What the row opens: the job at this run's result, or for a run to come
+    /// at its newest one.
+    public let opens: Route
     /// The time it was or is due: "9:00 AM".
     public let at: AppWords
     /// The job's name.
@@ -159,7 +162,8 @@ private func jobsRanRun(
     _ job: Job, _ occurrence: Occurrence, run: Run?, facts: JobsTimelineFacts
 ) -> JobsTimelineRun {
     JobsTimelineRun(
-        job: job.id, at: clockTime(occurrence.dueAt.date, in: facts.zone), name: jobsName(job.id),
+        job: job.id, opens: .job(job.id, result: occurrence.key),
+        at: clockTime(occurrence.dueAt.date, in: facts.zone), name: jobsName(job.id),
         said: jobsSaid(
             occurrence, run: run, question: facts.questions[job.id], working: facts.working[job.id]),
         often: jobsOften(job), dot: jobsDot(occurrence, run: run))
@@ -214,7 +218,7 @@ func jobsFound(_ occurrence: Occurrence, run: Run?) -> JobsLine {
 /// A run still to come: what the job was asked to do, as the owner wrote it.
 private func jobsComingRun(_ job: Job, due: Date, zone: DrawingZone) -> JobsTimelineRun {
     JobsTimelineRun(
-        job: job.id, at: clockTime(due, in: zone), name: jobsName(job.id),
+        job: job.id, opens: .job(job.id), at: clockTime(due, in: zone), name: jobsName(job.id),
         said: .line(JobsLine([.record(RecordText(job.brief.text))])), often: jobsOften(job),
         dot: .coming)
 }

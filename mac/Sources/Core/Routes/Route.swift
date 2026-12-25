@@ -32,7 +32,9 @@ public enum Route: Sendable, Hashable {
     case dashboard(DashboardView)
     // Jobs.
     case jobs
-    case job(JobId)
+    /// A job, at the result of one of its times, or else at the newest one it
+    /// has when the page draws.
+    case job(JobId, result: OccurrenceKey? = nil)
     case jobEdit(JobId)
     case jobCheck(JobId)
     case jobRehearse(JobId)

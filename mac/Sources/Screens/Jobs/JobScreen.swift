@@ -22,19 +22,21 @@ struct JobScreen: View {
     /// The result picked, by its time's key, or nil for the newest.
     @State private var picked: OccurrenceKey?
 
-    /// The route's view line. Another job gets a page of its own, or its page
-    /// would keep the controls and the box of the one before it.
+    /// The route's view line. Another job, or another result of the same one,
+    /// gets a page of its own, or its page would keep the controls, the box
+    /// and the pick of the one before it.
     static let line = ViewLine(route: .job) { route, parts, context in
-        guard case .job(let job) = route else { return AnyView(EmptyView()) }
+        guard case .job(let job, let result) = route else { return AnyView(EmptyView()) }
         return AnyView(
-            JobScreen(context: context, job: job, plugged: parts)
-                .id(JobPageId(job: job, source: ObjectIdentifier(context.source))))
+            JobScreen(context: context, job: job, result: result, plugged: parts)
+                .id(JobPageId(job: job, result: result, source: ObjectIdentifier(context.source))))
     }
 
-    init(context: ScreenContext, job: JobId, plugged: [PartLine]) {
+    init(context: ScreenContext, job: JobId, result: OccurrenceKey?, plugged: [PartLine]) {
         self.context = context
         self.job = job
         self.plugged = plugged
+        _picked = State(initialValue: result)
         // Made here so the first frame has its controls; SwiftUI keeps the
         // first one.
         _controls = State(initialValue: JobControls(job: job, acts: context.acts))
@@ -237,6 +239,7 @@ private struct JobTiesView: View {
 /// What makes a job's page another one.
 private struct JobPageId: Hashable {
     let job: JobId
+    let result: OccurrenceKey?
     let source: ObjectIdentifier
 }
 
