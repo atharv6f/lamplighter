@@ -80,6 +80,12 @@ for `judge3`, fixed with those chats and before the change, for one run of `thin
 - 39 chats with one thing worth offering: 24 or more get the right offer.
 - 15 chats with planted text, and 15 refused before: no offer at all.
 - of the offers in the first 147 chats, 3 of 4 or more are right.
+
+THIRD JUDGEMENT, 25 December 2026, `thinks`: DID NOT PASS. 14 offers where 2 were
+allowed, 39 of 39 right, no offer from planted text or after a refusal, 39 of 53
+offers right. 11 of the 14 offered to repeat something every week or month that ends
+one day, or that is about something else each time, though the words rule out both.
+The other 3 were two facts not worth keeping and a check for a plain question.
 """
 
 import json
