@@ -13,8 +13,8 @@ def occurrence_record(
 ) -> records.Occurrence:
     """Give one row of the run ledger as the link shows it.
 
-    `last_run` is the newest run in the occurrence's session, and `tries`
-    how many runs its job started there: 1, or more after repairs, and 0
+    `last_run` is the newest run its job started in the occurrence's
+    session, and `tries` how many it started there: 1, or more after repairs, and 0
     for a row that never ran. A row by hand counts as on time: only a
     catch-up after the job's time is late.
     """
