@@ -51,7 +51,7 @@ public func jobAccounts(
 private func whyNotUsable(_ row: AccountRow) -> AppWords? {
     if let line = row.line { return line }
     return switch row.control {
-    case .signIn: JobAccountWords.signedOut
+    case .signIn: AccountWords.signedOutRow
     case .finish: JobAccountWords.notSetUp
     case .review, .connect, .open: nil
     }
@@ -59,7 +59,6 @@ private func whyNotUsable(_ row: AccountRow) -> AppWords? {
 
 /// The words only a job's form says of an account.
 private enum JobAccountWords {
-    static let signedOut: AppWords = "Signed out"
     static let notSetUp: AppWords = "Setup isn't finished"
     static let notConnected: AppWords = "Not connected"
 }
