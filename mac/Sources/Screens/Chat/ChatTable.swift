@@ -73,8 +73,24 @@ struct ChatTable: NSViewRepresentable {
         self.readOlder = readOlder
         guard let table, let clip = table.enclosingScrollView?.contentView else { return }
         let kept = firstShown(in: table)
+        let before = rows.map(\.id)
+        let after = new.map(\.id)
         rows = new
-        table.reloadData()
+        // Only rows that changed are drawn again: a reload of every row on
+        // each change of the chat would be timed as the table's own cost.
+        if after == before {
+            redrawShown(in: table)
+            return
+        } else if after.count > before.count, Array(after.suffix(before.count)) == before {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                table.insertRows(
+                    at: IndexSet(integersIn: 0..<(after.count - before.count)), withAnimation: [])
+            }
+            redrawShown(in: table)
+        } else {
+            table.reloadData()
+        }
         if !opened, !rows.isEmpty {
             opened = true
             toEnd(table)
@@ -90,6 +106,18 @@ struct ChatTable: NSViewRepresentable {
             let top = table.rect(ofRow: at).minY + kept.offset
             clip.scroll(to: NSPoint(x: clip.bounds.minX, y: top))
             table.enclosingScrollView?.reflectScrolledClipView(clip)
+        }
+    }
+
+    /// Hands the rows in the window their views again, as they are now.
+    private func redrawShown(in table: NSTableView) {
+        let shownRows = table.rows(in: table.visibleRect)
+        for row in shownRows.lowerBound..<shownRows.upperBound where rows.indices.contains(row) {
+            guard
+                let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false)
+                    as? NSHostingView<AnyView>
+            else { continue }
+            cell.rootView = shown(rows[row].view)
         }
     }
 

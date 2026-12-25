@@ -263,9 +263,9 @@ final class ChatScrollUITests: XCTestCase {
         while !turned.reached, Date() < stop {
             if frames != nil { Thread.sleep(forTimeInterval: recordWritten) }
             let before = frames.map { frameTimes(in: $0).count } ?? 0
+            let turnsBefore = frames.map { turnsWithRoom(beside: $0) } ?? 0
             Thread.sleep(forTimeInterval: turningBetweenLooks)
             var batchFrames: [Double] = []
-            let movedBefore = frames.map { moved(beside: $0) } ?? 0
             if let frames {
                 Thread.sleep(forTimeInterval: recordWritten)
                 batchFrames = Array(frameTimes(in: frames).dropFirst(before))
@@ -284,7 +284,8 @@ final class ChatScrollUITests: XCTestCase {
                     + " line \(measuring ? "not looked at" : line.exists ? (line.isHittable ? "in view" : "out of view") : "gone"),"
                     + " \(sortedBatch.count) frames, nine in ten within \(Int(batchTenth)) ms,"
                     + " longest \(Int(sortedBatch.last ?? 0)) ms,"
-                    + " moved \((frames.map { moved(beside: $0) } ?? 0) - movedBefore) pt"
+                    + " \((frames.map { turnsWithRoom(beside: $0) } ?? 0) - turnsBefore)"
+                    + " turns with room to scroll up"
             )
             turned.reached =
                 measuring
@@ -323,8 +324,8 @@ final class ChatScrollUITests: XCTestCase {
         }
     }
 
-    /// Throwaway: how far the trial app's wheel has moved the chat.
-    private func moved(beside frames: URL) -> Int {
+    /// Throwaway: how many of the trial app's wheel turns had room to scroll.
+    private func turnsWithRoom(beside frames: URL) -> Int {
         FileManager.default.contents(atPath: frames.path + ".moved")
             .flatMap { Int(String(decoding: $0, as: UTF8.self)) } ?? 0
     }
