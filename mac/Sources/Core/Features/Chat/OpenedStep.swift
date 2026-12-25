@@ -145,7 +145,7 @@ struct EditArguments {
     static func of(label: String?) -> EditArguments? {
         switch label {
         case "edited_file": EditArguments(old: "old_text", new: "new_text")
-        case "changed_skill":
+        case changedSkillLabel:
             // The service puts the last two in. The question's own line says
             // why it asks, and a private chat has no such call.
             EditArguments(

@@ -24,7 +24,7 @@ public func askWords(for question: Question, now: Date, in zone: DrawingZone) ->
     let kind = AskKind(of: question)
     let strong = question.level == .strong
     let answers = kind.answers(strong: strong)
-    let middle = strong ? strongWords(question, kind: kind) : pressWords(question)
+    let middle = strong ? strongWords(question, kind: kind) : pressWords(question, kind: kind)
     let closes: AppWords =
         "No answer by " + activityMoment(question.expiresAt.date, now: now, in: zone)
         + " means no."
@@ -39,7 +39,7 @@ public func askWords(for question: Question, now: Date, in zone: DrawingZone) ->
 /// What a question asks to do, as far as its words go. A field a part is
 /// plugged in for wins over the class of the act.
 private enum AskKind {
-    case push, job, skill, post, read, other
+    case push, job, skill, skillChange, post, read, other
     /// A change to a job there is, with the words of its yes.
     case jobChange(yes: AppWords)
 
@@ -50,6 +50,8 @@ private enum AskKind {
             self = draft.before == nil ? .job : .jobChange(yes: jobsChangeYes(draft))
         } else if question.proposesSkill != nil {
             self = .skill
+        } else if question.label == changedSkillLabel {
+            self = .skillChange
         } else if question.actionClass == .externalMessage {
             self = .post
         } else if question.actionClass == .read {
@@ -65,6 +67,7 @@ private enum AskKind {
         case .job: ("Set up", "Don't")
         case .jobChange(let yes): (yes, "Don't")
         case .skill: ("Keep and try it", "Don't")
+        case .skillChange: ("Change", "Don't")
         case .post: ("Post", "Don't post")
         // "once" says a press is for this act alone. The strong yes says how
         // it is given instead.
@@ -87,7 +90,12 @@ private func whatItIs(_ question: Question, kind: AskKind) -> AppWords {
 }
 
 /// Why one press is enough.
-private func pressWords(_ question: Question) -> AppWords {
+private func pressWords(_ question: Question, kind: AskKind) -> AppWords {
+    if case .skillChange = kind {
+        // The tool has no undo of its own. The skill's page lists each
+        // earlier text, with the way back to it.
+        return "The skill's page keeps the old text, so one press is enough."
+    }
     if question.actionClass == .read {
         return "Nothing on your Mac changes, so one press is enough."
     }

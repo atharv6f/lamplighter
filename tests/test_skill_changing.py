@@ -24,7 +24,7 @@ from lamplighter.app.skill_changing import (
 )
 from lamplighter.app.skill_draft import write_skill_text
 from lamplighter.app.skill_header import read_skill_file, with_outside_mark
-from lamplighter.app.skill_history import skill_texts
+from lamplighter.app.skill_history import read_skill_history, skill_texts
 from lamplighter.core import NO_CONFIG, Turned, TurnEnd, Waiting, run_turn
 from lamplighter.core.skill_lines import NOT_FOUND, PART_OF_A_LINE
 from lamplighter.ports import (
@@ -156,6 +156,16 @@ def test_a_changed_line_is_in_use_and_in_your_folder(tmp_path: Path) -> None:
     assert told.text.startswith(CHANGED.format(name="letters"))
     assert NEW in told.text and OLD not in told.text
     assert told.clean and kit.told == 1
+
+
+def test_the_old_text_is_kept_for_the_way_back(tmp_path: Path) -> None:
+    kit = Kit(tmp_path)
+    kit.changed()
+    found = asyncio.run(read_skill_history(kit.stores.configs, rows_of(kit.stores)))
+    assert not isinstance(found, Failure), found
+    held = found["letters"]
+    assert held.current is not None and held.current.text == CHANGED_LETTERS
+    assert [text.text for text in held.earlier] == [LETTERS]
 
 
 def test_a_line_is_added_and_taken_out(tmp_path: Path) -> None:
