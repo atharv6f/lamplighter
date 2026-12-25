@@ -8,6 +8,7 @@ import LinkRecords
 import Ports
 import TestKit
 import Testing
+import Words
 
 @testable import Core
 
