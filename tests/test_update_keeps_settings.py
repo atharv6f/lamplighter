@@ -9,7 +9,7 @@ import pytest
 from lamplighter.app.launchd import Ran
 from lamplighter.app.service_commands import MAIN_SETTINGS, Mac
 from lamplighter.app.service_update import update
-from tests.update_clones import SETTINGS, Clones, commit, git, made_clones
+from tests.update_clones import SETTINGS, Clones, commit, git, idle, made_clones
 
 
 @pytest.fixture
@@ -24,7 +24,7 @@ def test_an_update_keeps_your_lines_and_takes_the_new_version_s(
     (clones.clone / MAIN_SETTINGS).write_text(yours)
     new = SETTINGS.replace("ask_first = true", "ask_first = true\nask_twice = false")
     commit(clones.upstream, {MAIN_SETTINGS: new, "made_up.py": "x = 2\n"})
-    assert update(clones.mac()) == 0
+    assert update(clones.mac(), idle) == 0
     assert git(clones.clone, "rev-parse", "HEAD") == git(
         clones.upstream, "rev-parse", "HEAD"
     )
@@ -51,7 +51,7 @@ def test_settings_the_new_code_does_not_load_put_the_clone_back(
     before = git(clones.clone, "rev-parse", "HEAD")
     clones.check = Ran(1, "ValueError: made-up.\n")
     mac = clones.mac()
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     assert [reason for reason, _ in mac.failures] == ["settings_do_not_load"]
     assert git(clones.clone, "rev-parse", "HEAD") == before
     assert (clones.clone / "made_up.py").read_text() == "x = 1\n"
@@ -72,7 +72,7 @@ def test_a_sync_that_fails_puts_the_clone_back(clones: Clones) -> None:
         return syncs.pop(0) if list(line[:2]) == ["uv", "sync"] else ran
 
     mac = Mac(clones.home, clones.clone, 501, failing_sync, lambda _: None, *_io())
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     assert [reason for reason, _ in mac.failures] == ["program_failed"]
     assert git(clones.clone, "rev-parse", "HEAD") == before
     assert clones.settings() == yours
@@ -87,7 +87,7 @@ def test_a_clash_with_your_lines_changes_nothing(clones: Clones) -> None:
     commit(clones.upstream, {MAIN_SETTINGS: SETTINGS.replace('"info"', '"warning"')})
     before = git(clones.clone, "rev-parse", "HEAD")
     mac = clones.mac()
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     new = clones.clone / ".git" / "lamplighter-settings-join" / "new.toml"
     assert [reason for reason, _ in mac.failures] == ["settings_clash"]
     assert f"kept at {new}," in mac.failures[0][1]
@@ -104,7 +104,7 @@ def test_another_changed_file_stops_the_update_before_it_fetches(
     (clones.clone / MAIN_SETTINGS).write_text(SETTINGS + "# your own note\n")
     (clones.clone / "made_up.py").write_text("x = 3\n")
     mac = clones.mac()
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     assert clones.programs() == ["git status"]
     assert mac.failures == [
         (
@@ -128,7 +128,7 @@ def test_a_clone_that_cannot_move_gets_your_own_file_back(clones: Clones) -> Non
         return clones.run(line, folder, seconds)
 
     mac = Mac(clones.home, clones.clone, 501, no_merge, lambda _: None, *_io())
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     assert [reason for reason, _ in mac.failures] == ["program_failed"]
     assert "git merge --ff-only" in mac.failures[0][1]
     assert clones.head() == before
@@ -153,7 +153,7 @@ def test_a_joined_file_that_cannot_be_written_says_where_yours_is(
         return ran
 
     mac = Mac(clones.home, clones.clone, 501, blocked, lambda _: None, *_io())
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     reason, words = mac.failures[0]
     kept = clones.clone / ".git" / "lamplighter-settings-join" / "yours.toml"
     assert (reason, words.endswith(f"Your own file is kept at {kept}.")) == (

@@ -8,6 +8,7 @@ leaves a made-up app that says which commit it was built from.
 
 import io
 import plistlib
+import shutil
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -51,6 +52,8 @@ def commit(folder: Path, files: dict[str, str]) -> None:
 
 def write_app(app: Path, revision: str, checkout: str) -> None:
     """Write a made-up built app, whose only file says what it was built from."""
+    # A build replaces the app of an earlier one whole.
+    shutil.rmtree(app, ignore_errors=True)
     (app / "Contents").mkdir(parents=True)
     said = {"LamplighterRevision": revision, "LamplighterCheckout": checkout}
     (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps(said))
@@ -123,3 +126,8 @@ def made_clones(tmp_path: Path) -> Clones:
     home = tmp_path / "home"
     home.mkdir()
     return Clones(upstream, tmp_path / "clone", home, tmp_path / "clone")
+
+
+def idle() -> bool:
+    """Say, as a service with nothing to do would, that no work runs."""
+    return False

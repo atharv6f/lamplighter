@@ -3,6 +3,7 @@
 import dataclasses
 import json
 import plistlib
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,15 @@ from lamplighter.app.main import main
 from lamplighter.app.service_commands import REASONS, Mac
 from lamplighter.app.service_update import CHECK_S, GIT_S, SYNC_S, update
 from tests.settings_text import with_local
-from tests.update_clones import SETTINGS, Clones, commit, git, made_clones, write_app
+from tests.update_clones import (
+    SETTINGS,
+    Clones,
+    commit,
+    git,
+    idle,
+    made_clones,
+    write_app,
+)
 
 SIGNER = "Developer ID Application: Made Up (MADEUP0000)"
 
@@ -58,7 +67,7 @@ def test_with_no_app_built_only_the_service_s_clone_moves(clones: Clones) -> Non
         return clones.run(line, folder, given)
 
     mac = dataclasses.replace(clones.mac(), run=timed)
-    assert update(mac) == 0
+    assert update(mac, idle) == 0
     assert clones.head() == newest
     assert clones.programs()[-5:] == [
         "git merge",
@@ -75,7 +84,7 @@ def test_with_no_app_built_only_the_service_s_clone_moves(clones: Clones) -> Non
 
 def test_with_nothing_new_nothing_is_built_and_nothing_restarts(both: Clones) -> None:
     mac = both.mac()
-    assert update(mac) == 0
+    assert update(mac, idle) == 0
     assert mac.result == {"updated": False, "new_app": False}
     assert set(line[0] for line in both.lines) == {"git"}
     assert both.out.getvalue() == "You have the newest version.\n"
@@ -95,7 +104,7 @@ def test_the_app_is_built_first_then_both_move_and_the_service_restarts(
         return both.run(line, folder, seconds)
 
     mac = dataclasses.replace(both.mac(), run=watched)
-    assert update(mac) == 0
+    assert update(mac, idle) == 0
     # Neither clone had moved when the app was built.
     assert built_at == [(before, before, BUILD_S)]
     assert both.head() == both.head(both.app_clone) == newest
@@ -115,13 +124,13 @@ def test_the_next_update_builds_in_the_same_folder_and_drops_the_older_app(
     both: Clones,
 ) -> None:
     second = newer(both)
-    assert update(both.mac()) == 0
+    assert update(both.mac(), idle) == 0
     kept = both.app_clone / NEXT / "mac" / "build" / "made-up-compiled"
     kept.write_text("made up\n")
     commit(both.upstream, {"made_up.py": "x = 3\n"})
     # Left by a build that was cut off.
     (both.app_clone / NEXT / "made_up.py").write_text("half\n")
-    assert update(both.mac()) == 0
+    assert update(both.mac(), idle) == 0
     assert kept.exists()
     app = both.app_clone / APP
     assert app_revision(app) == both.head(both.upstream)
@@ -131,7 +140,7 @@ def test_the_next_update_builds_in_the_same_folder_and_drops_the_older_app(
 def test_the_new_app_is_signed_as_the_one_it_replaces(both: Clones) -> None:
     newer(both)
     both.signed = Ran(0, f"Authority={SIGNER}\nAuthority=Made Up Root\n")
-    assert update(both.mac()) == 0
+    assert update(both.mac(), idle) == 0
     built = str(both.app_clone / NEXT / APP)
     signing = [line for line in both.lines if line[0] == "codesign"]
     assert signing[1][-3:] == ["--sign", SIGNER, built]
@@ -140,7 +149,7 @@ def test_the_new_app_is_signed_as_the_one_it_replaces(both: Clones) -> None:
 
 def test_an_app_signed_for_this_mac_only_stays_so(both: Clones) -> None:
     newer(both)
-    assert update(both.mac()) == 0
+    assert update(both.mac(), idle) == 0
     signing = [line[1] for line in both.lines if line[0] == "codesign"]
     assert signing == ["-dvv", "--verify"]
 
@@ -150,7 +159,7 @@ def test_an_app_that_does_not_build_leaves_everything_as_it_was(both: Clones) ->
     newer(both)
     both.make = Ran(2, "Made-up compiler error.\n")
     mac = both.mac()
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     assert mac.failures[0][0] == "program_failed"
     assert mac.failures[0][1].startswith("make mac-app ")
     assert both.head() == both.head(both.app_clone) == before
@@ -165,7 +174,7 @@ def test_when_one_clone_cannot_take_the_new_code_both_go_back(both: Clones) -> N
     newer(both)
     both.checks[both.app_clone] = Ran(1, "ValueError: made-up.\n")
     mac = both.mac()
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     assert [reason for reason, _ in mac.failures] == ["settings_do_not_load"]
     assert both.head() == both.head(both.app_clone) == before
     assert both.settings() == yours
@@ -183,7 +192,7 @@ def test_an_app_that_cannot_be_put_in_place_puts_both_clones_back(
     # A file where the replaced app is kept can't be cleared as a folder is.
     (both.app_clone / APP).with_name(REPLACED).write_text("made up\n")
     mac = both.mac()
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     assert [reason for reason, _ in mac.failures] == ["write_failed"]
     assert both.head() == both.head(both.app_clone) == before
     assert app_revision(both.app_clone / APP) == before
@@ -200,17 +209,34 @@ def test_an_update_cut_off_before_the_restart_is_finished_by_the_next(
         return both.run(line, folder, seconds)
 
     with pytest.raises(KeyboardInterrupt):
-        update(dataclasses.replace(both.mac(), run=killed))
+        update(dataclasses.replace(both.mac(), run=killed), idle)
     assert both.head() == newest
     both.lines.clear()
     mac = both.mac()
     # Everything is on the newest commit, but the service still runs the old.
-    assert update(mac) == 0
+    assert update(mac, idle) == 0
     assert mac.result == {"updated": True, "new_app": False}
     assert both.programs()[-1] == "launchctl kickstart"
     both.lines.clear()
-    assert update(both.mac()) == 0
+    assert update(both.mac(), idle) == 0
     assert "launchctl kickstart" not in both.programs()
+
+
+def test_work_that_started_during_the_build_is_not_cut_off(both: Clones) -> None:
+    before, newest = both.head(), newer(both)
+    mac = both.mac()
+
+    def started_meanwhile() -> bool:
+        # Asked once the app is built: it can start until then.
+        return app_revision(both.app_clone / NEXT / APP) == newest
+
+    assert update(mac, started_meanwhile) == 1
+    assert [reason for reason, _ in mac.failures] == ["working"]
+    assert both.head() == both.head(both.app_clone) == before
+    assert app_revision(both.app_clone / APP) == before
+    assert "launchctl" not in {line[0] for line in both.lines}
+    assert update(both.mac(), idle) == 0
+    assert both.head() == newest
 
 
 def test_commits_of_your_own_in_either_clone_stop_the_update(both: Clones) -> None:
@@ -218,7 +244,7 @@ def test_commits_of_your_own_in_either_clone_stop_the_update(both: Clones) -> No
     commit(both.app_clone, {"made_up.py": "x = 4\n"})
     before = both.head()
     mac = both.mac()
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     assert [reason for reason, _ in mac.failures] == ["clone_ahead"]
     assert str(both.app_clone) in mac.failures[0][1]
     assert both.head() == before
@@ -232,7 +258,7 @@ def test_a_service_you_stopped_stays_stopped(clones: Clones) -> None:
         ran = clones.run(line, folder, seconds)
         return Ran(113, "") if line[0] == "launchctl" else ran
 
-    assert update(dataclasses.replace(clones.mac(), run=stopped)) == 0
+    assert update(dataclasses.replace(clones.mac(), run=stopped), idle) == 0
     assert clones.head() == newest
     assert "launchctl kickstart" not in clones.programs()
     assert "It starts on the new version." in clones.out.getvalue()
@@ -246,7 +272,7 @@ def test_a_program_that_cannot_run_is_named(clones: Clones) -> None:
         return Ran(CANNOT_RUN, "No such file or directory") if line[0] == "uv" else ran
 
     mac = dataclasses.replace(clones.mac(), run=no_uv)
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     # The first failure is the one the app shows.
     assert mac.failures[0] == (
         "program_failed",
@@ -267,7 +293,7 @@ def test_an_app_whose_signature_cannot_be_read_is_not_replaced(both: Clones) -> 
 def test_the_app_is_told_what_was_updated(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def made_up_update(mac: Mac) -> int:
+    def made_up_update(mac: Mac, _: Callable[[], bool]) -> int:
         mac.result.update(updated=True, new_app=True)
         return 0
 

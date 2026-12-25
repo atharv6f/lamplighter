@@ -350,7 +350,7 @@ from lamplighter.app.link.wire_model_tests import FreeMemory
 from lamplighter.app.link.wire_self_tests import SelfTestPlace
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
-from lamplighter.app.link_status import ask_status
+from lamplighter.app.link_status import ask_status, is_working
 from lamplighter.app.llama_cpp import llama_server
 from lamplighter.app.local_models import not_fetched
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
@@ -2117,10 +2117,11 @@ def _service_step(args: argparse.Namespace, config: Config, mac: Mac) -> int:
         return stop(mac, args.agent)
     if args.action == "start":
         return start(mac, args.agent)
+    if args.action == "update":
+        return update(mac, lambda: asyncio.run(is_working(store / SOCKET_FILE)))
     steps: dict[str, Callable[[Mac], int]] = {
         "uninstall": uninstall,
         "restart": restart,
-        "update": update,
     }
     return steps[args.action](mac)
 

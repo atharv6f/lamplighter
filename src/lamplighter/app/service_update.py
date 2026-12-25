@@ -1,6 +1,6 @@
 """`service update`: bring your service and the app to the newest code together."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -55,7 +55,7 @@ class _Clone:
     yours: _Settings | None = None
 
 
-def update(mac: Mac) -> int:
+def update(mac: Mac, working: Callable[[], bool]) -> int:
     """Bring your service, and the app built on this Mac, to the newest code.
 
     The service runs from the clone its plist starts it in. The app runs
@@ -71,6 +71,10 @@ def update(mac: Mac) -> int:
     was on. Then the new app takes the old one's place, and the service
     restarts. The app that is open goes on as it is until it is opened
     again: `mac.result` says whether anything was updated, and the app with it.
+
+    `working` says whether the service does the work of a chat or a job. It
+    is asked after the build, since one can start in those minutes, and the
+    restart would cut it off. The next update then has little left to build.
 
     An edit of your settings file, which each clone tracks, does not stop
     the update, as `_moved` says. Any other change in a clone does, before
@@ -105,6 +109,13 @@ def update(mac: Mac) -> int:
     built = next_app(mac, mac.clone, app, newest) if app and app_is_old else None
     if app_is_old and built is None:
         return 1
+    if working():
+        return refused(
+            mac,
+            "working",
+            "A chat or a job is running, and an update restarts Lamplighter, so"
+            " nothing was updated. Update again when it's done.",
+        )
     # Kept until the service has restarted, so an update that was cut off
     # is done again, though its clones may be on the newest commit already.
     mark.touch()

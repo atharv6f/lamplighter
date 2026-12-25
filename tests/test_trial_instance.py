@@ -61,6 +61,7 @@ from tests.fake_clock import FakeClock
 from tests.service_kit import place_of, served
 from tests.settings_text import GOOD
 from tests.test_launchd import UID, Launchctl
+from tests.update_clones import idle
 
 TRIAL = "local.lamplighter.trial"
 # What trial.toml changes of lamplighter.toml, and nothing else.
@@ -328,7 +329,7 @@ def test_resume_restarts_the_trial(scene: Scene) -> None:
 def test_update_is_refused_for_the_trial_which_shares_your_clone(
     scene: Scene,
 ) -> None:
-    assert update(scene.mac()) == 1
+    assert update(scene.mac(), idle) == 1
     assert scene.err.getvalue() == (
         "The trial shares your clone. Update it with your own settings,"
         " then restart the trial.\n"

@@ -59,6 +59,7 @@ from lamplighter.app.service_commands import (
 from lamplighter.app.service_update import update
 from tests.fake_clock import START
 from tests.settings_text import with_local
+from tests.update_clones import idle
 
 UID = 501
 YOU = Path("/Users/you")
@@ -542,8 +543,8 @@ def test_each_failure_keeps_its_reason_and_the_words_it_wrote(scene: Scene) -> N
     scene.launchd.refused["launchctl kickstart"] = Ran(37, "")
     assert restart(mac) == 1
     scene.launchd.changes = " M made_up.py\n"
-    assert update(mac) == 1
-    assert update(dataclasses.replace(mac, instance="trial")) == 1
+    assert update(mac, idle) == 1
+    assert update(dataclasses.replace(mac, instance="trial"), idle) == 1
     assert [reason for reason, _ in mac.failures] == [
         "not_loaded",
         "not_installed",
@@ -562,7 +563,7 @@ def test_update_refuses_when_the_service_s_plist_does_not_read(scene: Scene) -> 
     plist.parent.mkdir(parents=True)
     plist.write_bytes(b"not a plist")
     mac = scene.mac()
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     assert scene.lines() == []
     assert mac.failures == [
         ("plist_unreadable", f"Your service's plist {plist} could not be read.")

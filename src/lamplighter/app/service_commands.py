@@ -105,6 +105,8 @@ REASONS = (
     "clone_changed",
     # A clone has commits the newest version does not, so nothing was updated.
     "clone_ahead",
+    # A chat or a job was running, which the restart would cut off.
+    "working",
     # Your settings and the new version change the same lines, so nothing moved.
     "settings_clash",
     # The updated code does not load your settings, so the service was not restarted.
