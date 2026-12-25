@@ -124,6 +124,16 @@ def test_a_message_shows_what_was_open_where_it_was_typed() -> None:
     assert waiting.message.about == records.OpenThing(about_kind="job", id="notes")
 
 
+def test_a_changed_message_names_the_one_it_replaces_as_it_waits_and_after() -> None:
+    log = Log()
+    folded = fold(_started(log), _said(log, replaces="in_earlier"))
+    assert _item(folded, MessageItem).replaces == "in_earlier"
+    waiting = waiting_message(
+        _row(replaces="in_earlier"), new_fold(SESSION, Outside()), "auto"
+    )
+    assert waiting.message.replaces == "in_earlier"
+
+
 def test_a_forwarded_message_is_marked_outside() -> None:
     log = Log()
     folded = fold(_started(log), log.message("Forwarded words", outside=True))

@@ -1994,6 +1994,12 @@ class MessageItem:
     # What was open where it was typed, which it is about. Left out when nothing was.
     about: OpenThing | None = None
 
+    # The message it was sent in place of, when the owner changed one. All from that
+    # message up to this one is an earlier version of the session: it stays in the
+    # record, and the model no longer reads it. A client shows it only when asked. Left
+    # out for any other message.
+    replaces: ItemId | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class OpenThing:
@@ -2485,6 +2491,10 @@ class SearchHit:
 
     # Whether it is from a private session or job.
     private: bool
+
+    # True when the words are in an earlier version of the session: the owner has
+    # changed a message since. Left out otherwise.
+    replaced: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4979,6 +4989,13 @@ class SessionSendParams:
     # The ids of the images to send with it, in order, each as `image.add` gave it in
     # `image.blob.id`.
     images: tuple[str, ...] | None = None
+
+    # The message this one is sent in place of, when the owner changed it: one that
+    # started a run and is not in an earlier version. A run that is open is stopped, and
+    # all from that message on becomes an earlier version. It stays about the same
+    # thing. `images` may name that message's own. Refused with nothing saved at the
+    # cap, or when a private session's model is not answering.
+    replaces: ItemId | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -9695,6 +9712,7 @@ CALLS = {
         reasons=(
             "local_model_down",
             "cap_reached",
+            "changed_since_shown",
             "session_gone",
         ),
     ),

@@ -728,12 +728,20 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// `image.blob.id`.
     public let images: [String]?
 
+    /// The message this one is sent in place of, when the owner changed it: one that started a run
+    /// and is not in an earlier version. A run that is open is stopped, and all from that message
+    /// on becomes an earlier version. It stays about the same thing. `images` may name that
+    /// message's own. Refused with nothing saved at the cap, or when a private session's model is
+    /// not answering.
+    public let replaces: ItemId?
+
     /// Makes the record from its fields.
-    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil) {
+    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, replaces: ItemId? = nil) {
         self.session = session
         self.text = text
         self.skill = skill
         self.images = images
+        self.replaces = replaces
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -741,6 +749,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         case text
         case skill
         case images
+        case replaces
     }
 }
 

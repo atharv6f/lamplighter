@@ -12,7 +12,11 @@ from lamplighter.app.link.run_get import run_get
 from lamplighter.app.link.run_mark_seen import run_mark_seen
 from lamplighter.app.link.session_list import session_list
 from lamplighter.app.link.session_now import session_now
-from lamplighter.app.link.session_send import after_send, session_send
+from lamplighter.app.link.session_send import (
+    after_send,
+    after_session_send,
+    session_send,
+)
 from lamplighter.app.link.session_start import session_start
 from lamplighter.app.link.session_stop import after_stop, session_stop
 from lamplighter.app.link.watch import waiting_at
@@ -163,7 +167,7 @@ READS: Mapping[str, ReadHandler] = {
 
 ACTS: Mapping[str, ActRow] = {
     "session.start": ActRow(handler=session_start, after_save=after_send),
-    "session.send": ActRow(handler=session_send, after_save=after_send),
+    "session.send": ActRow(handler=session_send, after_save=after_session_send),
     "session.stop": ActRow(handler=session_stop, after_save=after_stop),
     "question.answer": ActRow(
         handler=question_answer, after_save=after_answer, on_repeat=after_answer

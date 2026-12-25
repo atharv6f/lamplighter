@@ -2,9 +2,9 @@
 
 import pytest
 
-from lamplighter.core.live_path import live_path
+from lamplighter.core.live_path import Replaceable, live_path, replaceable
 from lamplighter.core.run_view import RunView, view_of
-from lamplighter.ports import TextPart
+from lamplighter.ports import TextPart, inbound_event_id
 from tests.run_history import History, call
 
 
@@ -131,3 +131,58 @@ def test_the_size_of_a_replaced_request_is_not_the_session_s() -> None:
             history.start("Read it all.", "m2", "run-2")
     history.start("Read a page.", "m3", "run-3", replaces="m2")
     assert seen(history).session_size == 100
+
+
+def may_replace(history: History, native_id: str) -> Replaceable | None:
+    return replaceable(history.events, inbound_event_id("terminal", native_id))
+
+
+def test_each_message_that_started_a_run_may_be_replaced() -> None:
+    history = chat("Tea?")
+    history.start("Milk?", "m2", "run-2", on_this_mac=True)
+    first, second = may_replace(history, "m1"), may_replace(history, "m2")
+    assert first is not None and second is not None
+    assert (first.message.payload["text"], first.on_this_mac) == ("Tea?", False)
+    assert (second.message.payload["text"], second.on_this_mac) == ("Milk?", True)
+    assert may_replace(history, "never sent") is None
+
+
+def test_a_message_that_joined_an_open_run_may_not_be_replaced() -> None:
+    history = History().start("Tea?", "m1")
+    history.said("With milk.", "m2")
+    history.answered()
+    assert may_replace(history, "m1") is not None
+    assert may_replace(history, "m2") is None
+
+
+def test_a_message_already_replaced_may_not_be_replaced_again() -> None:
+    history = chat("Tea?", "Milk?")
+    change(history, "Coffee?", "m3", of="m1")
+    assert may_replace(history, "m1") is None and may_replace(history, "m2") is None
+    assert may_replace(history, "m3") is not None
+
+
+def test_words_from_outside_may_not_be_replaced() -> None:
+    history = History()
+    history.start("Tea?", "m1").answered()
+    history.run_id = "run-2"
+    history.add("run_started", {"trigger": "message", "attempt": 0})
+    history.said("A forwarded text.", "m2", outside=True)
+    assert may_replace(history, "m2") is None
+
+
+def test_a_job_s_result_is_never_taken_out_with_a_message_before_it() -> None:
+    history = chat("Tea?")
+    history.start("The brief.", "m2", "run-2", trigger="job").answered()
+    history.start("And why?", "m3", "run-3").answered()
+    assert may_replace(history, "m1") is None and may_replace(history, "m2") is None
+    assert may_replace(history, "m3") is not None
+
+
+def test_a_review_s_first_message_is_not_your_own() -> None:
+    history = History()
+    history.run_id = "run-1"
+    asked = {"review": {"pull": 7}}
+    history.add("run_started", {"trigger": "message", "attempt": 0, "asked": asked})
+    history.said("Look at the change.", "m1")
+    assert may_replace(history, "m1") is None
