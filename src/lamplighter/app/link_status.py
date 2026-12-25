@@ -1,4 +1,4 @@
-"""The status command's ask of the running service, over the owner link."""
+"""What the service commands ask of the running service, over the owner link."""
 
 import asyncio
 from pathlib import Path
@@ -35,6 +35,31 @@ async def ask_status(path: Path) -> str | None:
         return NO_STATUS
     finally:
         await link.close()
+
+
+async def is_working(path: Path) -> bool:
+    """Say whether the running service does the work of a chat or a job now.
+
+    A service that is down, or that gives no status this version can read,
+    counts as doing none: an update is what mends it.
+    """
+    link = OwnerSocketClient(path)
+    try:
+        return await asyncio.wait_for(_working(link), STATUS_S)
+    except TimeoutError:
+        return False
+    finally:
+        await link.close()
+
+
+async def _working(link: OwnerSocketClient) -> bool:
+    if await greeted(link) is not None:
+        return False
+    status = await link.read("status.get", {})
+    if isinstance(status, Refusal):
+        return False
+    read = owner_wire.read_result(StatusGetReturns, status)
+    return isinstance(read, StatusGetReturns) and bool(read.status.working)
 
 
 async def _status(link: OwnerSocketClient) -> str | None:

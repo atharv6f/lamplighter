@@ -45,6 +45,8 @@ OUTSIDE = (
     "The service must run from a folder outside Documents, Desktop and"
     " Downloads, such as ~/lamplighter-service."
 )
+# The settings file your instance's service reads, in the clone it starts in.
+MAIN_SETTINGS = "lamplighter.toml"
 # A launchd agent that runs code from these fails with no prompt.
 _PROTECTED = ("Documents", "Desktop", "Downloads")
 # `bootout` can return before the agent has stopped, and a `bootstrap`
@@ -55,11 +57,6 @@ _GONE_POLL_S = 0.5
 # has exited, which for the service is its polite stop, so either may take
 # the agent's whole exit time.
 BOOTOUT_S = EXIT_TIMEOUT_S + 5.0
-# A pull and a sync may fetch from the network, so they get longer.
-GIT_S = 120.0
-SYNC_S = 600.0
-# A check of the settings starts Python on the new code, slow the first time.
-CHECK_S = 120.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,7 +67,8 @@ class Mac:
     run. `pause` waits that many seconds. `instance` is the one the
     settings file names: the commands act on its agents only. `failures`
     gets each failure a command met, as its reason, one of `REASONS`, and
-    the words it writes to `err`.
+    the words it writes to `err`. `result` gets what a step gives the app
+    besides that it worked.
     """
 
     home: Path
@@ -82,6 +80,7 @@ class Mac:
     err: TextIO
     instance: Instance = "main"
     failures: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
+    result: dict[str, bool] = field(default_factory=dict[str, bool])
 
 
 # Why a command failed, as its JSON form names it for the app.
@@ -92,7 +91,7 @@ REASONS = (
     "bad_trial_settings",
     # A folder, a plist or a file could not be read, written or deleted.
     "write_failed",
-    # launchctl, git or uv ended with a failure, or did not end in time.
+    # launchctl, git, uv, make or codesign ended with a failure, or did not end in time.
     "program_failed",
     # launchd still held an agent after it was stopped.
     "still_loaded",
@@ -104,6 +103,10 @@ REASONS = (
     "not_this_instance",
     # The clone has changes of its own besides your settings, so it was not updated.
     "clone_changed",
+    # A clone has commits the newest version does not, so nothing was updated.
+    "clone_ahead",
+    # A chat or a job was running, which the restart would cut off.
+    "working",
     # Your settings and the new version change the same lines, so nothing moved.
     "settings_clash",
     # The updated code does not load your settings, so the service was not restarted.
@@ -283,7 +286,7 @@ def _installed_agents(mac: Mac, programs: dict[str, list[str]]) -> int:
         return refused(mac, "write_failed", why)
     for agent, program in programs.items():
         # Written again over one already loaded, which is stopped first.
-        if _is_loaded(mac, agent) and not _booted_out(mac, agent):
+        if is_loaded(mac, agent) and not _booted_out(mac, agent):
             return 1
         plist = agent_plist(mac.instance, agent, program, clone, mac.home)
         try:
@@ -291,7 +294,7 @@ def _installed_agents(mac: Mac, programs: dict[str, list[str]]) -> int:
         except OSError as error:
             why = f"The plist of {agent} could not be written: {error.strerror}."
             return refused(mac, "write_failed", why)
-        if not _ran(mac, bootstrap_line(mac.uid, _plist(mac, agent))):
+        if not ran_well(mac, bootstrap_line(mac.uid, _plist(mac, agent))):
             return 1
     mac.out.write(f"Installed and started: {', '.join(programs)}.\n")
     mac.out.write("macOS may show a notice that background items were added.\n")
@@ -302,7 +305,7 @@ def uninstall(mac: Mac) -> int:
     """Stop each agent, wait until launchd has let it go, and delete its plist."""
     installed = _installed(mac)
     for agent in installed:
-        if _is_loaded(mac, agent) and not _booted_out(mac, agent):
+        if is_loaded(mac, agent) and not _booted_out(mac, agent):
             return 1
         try:
             _plist(mac, agent).unlink()
@@ -322,7 +325,7 @@ def stop(mac: Mac, name: str | None) -> int:
     if agents is None:
         return 1
     for each in agents:
-        if not _is_loaded(mac, each):
+        if not is_loaded(mac, each):
             mac.out.write(f"{each} was not running.\n")
         elif not _booted_out(mac, each):
             return 1
@@ -348,7 +351,7 @@ def start(mac: Mac, name: str | None) -> int:
             if state is None
             else start_line(mac.uid, unit(mac.instance, each))
         )
-        if not _ran(mac, line):
+        if not ran_well(mac, line):
             return 1
         mac.out.write(f"Started {each}.\n")
     return 0
@@ -364,9 +367,9 @@ def restart(mac: Mac) -> int:
         return 0
     # launchd answers a kill of an agent it does not hold with a bare status
     # number, so the plain reason is given instead.
-    if not _is_loaded(mac, "service"):
+    if not is_loaded(mac, "service"):
         return refused(mac, "not_loaded", not_loaded(mac.instance))
-    _said_failed(mac, line, ran, BOOTOUT_S)
+    said_failed(mac, line, ran, BOOTOUT_S)
     return 1
 
 
@@ -425,207 +428,6 @@ def _weights_on_mac(home: Path) -> bool:
     return isinstance(weights, str) and Path(weights).exists()
 
 
-@dataclass(frozen=True, slots=True)
-class _Settings:
-    # Your own file, as read and as copied to git's folder, and the joined one.
-    yours: str
-    copy: Path
-    joined: str
-
-
-def update(mac: Mac) -> int:
-    """Pull the clone your service runs from, sync its packages, and restart it.
-
-    The clone is the one the service's plist starts it in, which may not be
-    the clone this command runs from: the app runs it from the clone it was
-    built from. Only your instance updates: the trial shares your clone, so
-    a pull for it would change the code your service runs too.
-
-    Your settings file is tracked in the clone and holds your own lines, so
-    an edit of it does not stop the update: its lines are joined with the
-    new version's file, as `_pull_keeping_settings` does. Any other change
-    in the clone stops the update before anything changes. The new code
-    must sync its packages and load the settings before the restart; when
-    it does not, the clone goes back to the commit the service runs, with
-    your own file.
-    """
-    if mac.instance != "main":
-        return refused(
-            mac,
-            "not_this_instance",
-            "The trial shares your clone. Update it with your own settings,"
-            " then restart the trial.",
-        )
-    clone = installed_clone(mac.home, mac.clone)
-    if isinstance(clone, str):
-        return refused(mac, "plist_unreadable", clone)
-    changes = _changes_of_yours(mac, clone)
-    if changes is None:
-        return 1
-    # The commit the service runs, to go back to if the new code fails.
-    before = _answer(mac, clone, ["git", "rev-parse", "HEAD"])
-    if before is None:
-        return 1
-    settings: _Settings | None = None
-    if changes:
-        settings = _pull_keeping_settings(mac, clone)
-        pulled = settings is not None
-    else:
-        pulled = _ran(mac, ["git", "pull", "--ff-only"], clone, GIT_S)
-    if not pulled:
-        return 1
-    # New code without its packages, or that cannot load your settings,
-    # must not be in the clone when the service next starts.
-    if not _ran(mac, _SYNC, clone, SYNC_S) or not _loads_settings(mac, clone):
-        _go_back(mac, clone, before.strip(), settings)
-        return 1
-    mac.out.write(f"Updated the clone at {clone}.\n")
-    return restart(mac)
-
-
-def _changes_of_yours(mac: Mac, clone: Path) -> str | None:
-    # The clone's changes, when your settings file is the only one changed.
-    changes = _answer(mac, clone, ["git", "status", "--porcelain"])
-    if changes is None:
-        return None
-    others = [entry[3:] for entry in changes.splitlines() if entry not in _EDITED]
-    if others:
-        refused(
-            mac,
-            "clone_changed",
-            f"The clone at {clone} has changed files besides your settings, so it"
-            f" was not updated: {', '.join(others)}. Commit them or put them aside,"
-            " then update again.",
-        )
-        return None
-    return changes
-
-
-def _loads_settings(mac: Mac, clone: Path) -> bool:
-    # The new code reads the settings before the service restarts on them,
-    # since a service that cannot start is worse than one still running
-    # the version it started with.
-    ran = mac.run(_CHECK, clone, CHECK_S)
-    if ran.status == 0:
-        return True
-    lines = ran.output.strip().splitlines()
-    if ran.status is None or not lines:
-        _said_failed(mac, _CHECK, ran, CHECK_S)
-        return False
-    refused(
-        mac,
-        "settings_do_not_load",
-        f"The new version does not load your settings in {clone / MAIN_SETTINGS},"
-        " so the service was not restarted and the clone goes back to the"
-        f" version it runs. It said: {lines[-1]}",
-    )
-    return False
-
-
-def _go_back(mac: Mac, clone: Path, before: str, settings: _Settings | None) -> None:
-    # The running service is safe on the old code only until its next start,
-    # after a crash or a reboot, which would run whatever the clone holds.
-    # So the clone goes back to the commit it was on, with your own file.
-    back = _ran(
-        mac, ["git", "checkout", "HEAD", "--", MAIN_SETTINGS], clone, GIT_S
-    ) and _ran(mac, ["git", "reset", "--keep", before], clone, GIT_S)
-    if back and settings is not None:
-        back = _wrote_settings(mac, clone, settings.yours, settings.copy)
-    if back and _ran(mac, _SYNC, clone, SYNC_S):
-        mac.out.write(
-            f"The clone at {clone} is back on the version your service runs.\n"
-        )
-
-
-def _pull_keeping_settings(mac: Mac, clone: Path) -> _Settings | None:
-    # Your lines are joined with the new version's file before the clone
-    # moves, so a clash stops the update with nothing changed. The clone then
-    # moves with the file as committed, since a fast-forward will not replace
-    # a file with changes, and the joined file is written over it.
-    if not _ran(mac, ["git", "fetch"], clone, GIT_S):
-        return None
-    target = _answer(mac, clone, ["git", "rev-parse", "@{upstream}"])
-    folder = _answer(mac, clone, ["git", "rev-parse", "--git-path", _JOIN_FOLDER])
-    if target is None or folder is None:
-        return None
-    settings = _joined_settings(mac, clone, clone / folder.strip(), target.strip())
-    if settings is None:
-        return None
-    moved = _ran(
-        mac, ["git", "checkout", "HEAD", "--", MAIN_SETTINGS], clone, GIT_S
-    ) and _ran(mac, ["git", "merge", "--ff-only", target.strip()], clone, GIT_S)
-    # When the clone did not move, your own file goes back as it was.
-    kept = settings.joined if moved else settings.yours
-    written = _wrote_settings(mac, clone, kept, settings.copy)
-    return settings if written and moved else None
-
-
-def _joined_settings(
-    mac: Mac, clone: Path, folder: Path, target: str
-) -> _Settings | None:
-    # Git joins files, not text, so the three forms are written to `folder`
-    # first: yours, the one your clone is on, and the target's.
-    before = _answer(mac, clone, ["git", "show", f"HEAD:{MAIN_SETTINGS}"])
-    new = _answer(mac, clone, ["git", "show", f"{target}:{MAIN_SETTINGS}"])
-    if before is None or new is None:
-        return None
-    forms = [folder / name for name in ("yours.toml", "before.toml", "new.toml")]
-    try:
-        # Yours is read last, right before the clone changes, so an edit made
-        # while the new version was fetched is the one kept.
-        yours = (clone / MAIN_SETTINGS).read_text(encoding="utf-8")
-        folder.mkdir(exist_ok=True)
-        for form, text in zip(forms, (yours, before, new), strict=True):
-            replace_flushed(form, text.encode())
-    except OSError as error:
-        refused(
-            mac,
-            "write_failed",
-            f"Your settings could not be copied to {folder}: {error.strerror}.",
-        )
-        return None
-    line = ["git", "merge-file", "-p", *(str(form) for form in forms)]
-    joined = mac.run(line, clone, GIT_S)
-    if joined.status == 0:
-        return _Settings(yours, forms[0], joined.output)
-    # Git gives the count of clashes, at most 127, or 255 when it failed.
-    if joined.status is not None and joined.status < 128:
-        refused(
-            mac,
-            "settings_clash",
-            f"Your settings in {clone / MAIN_SETTINGS} and the new version's"
-            " change the same lines, so the clone was not updated. Make those"
-            f" lines of yours match the new version's, kept at {forms[2]}, then"
-            " update again and set them back.",
-        )
-        return None
-    _said_failed(mac, line, joined, GIT_S)
-    return None
-
-
-def _wrote_settings(mac: Mac, clone: Path, text: str, yours: Path) -> bool:
-    try:
-        replace_flushed(clone / MAIN_SETTINGS, text.encode())
-    except OSError as error:
-        refused(
-            mac,
-            "write_failed",
-            f"Your settings could not be written to {clone / MAIN_SETTINGS}:"
-            f" {error.strerror}. Your own file is kept at {yours}.",
-        )
-        return False
-    return True
-
-
-def _answer(mac: Mac, clone: Path, line: list[str]) -> str | None:
-    # The output of a git line run in the clone, or None when it failed.
-    ran = mac.run(line, clone, GIT_S)
-    if ran.status == 0:
-        return ran.output
-    _said_failed(mac, line, ran, GIT_S)
-    return None
-
-
 def resume(mac: Mac, store: Path) -> int:
     """Leave safe mode: empty the count of starts, then start the service again."""
     cleared = clear_starts(store)
@@ -633,19 +435,6 @@ def resume(mac: Mac, store: Path) -> int:
         return refused(mac, "write_failed", cleared.message)
     mac.out.write("The count of starts is empty.\n")
     return restart(mac)
-
-
-_SYNC = ["uv", "sync", "--frozen"]
-# The updated code's own check of the settings file in the folder it runs in.
-_CHECK = ["uv", "run", "--frozen", "lamplighter", "service", "check"]
-# The settings file your instance's service reads, in the clone it starts in.
-MAIN_SETTINGS = "lamplighter.toml"
-# How `git status --porcelain` shows your settings file edited, staged or not.
-_EDITED = {f"{letters} {MAIN_SETTINGS}" for letters in (" M", "M ", "MM")}
-# Where an update keeps the three forms of your settings it joins, inside
-# git's own folder so they are not changes of the clone. Yours stays there
-# until the next update, in case the joined file cannot be written back.
-_JOIN_FOLDER = "lamplighter-settings-join"
 
 
 def _protected(home: Path, path: Path) -> bool:
@@ -688,7 +477,8 @@ def _chosen(mac: Mac, name: str | None) -> tuple[str, ...] | None:
     return agents
 
 
-def _is_loaded(mac: Mac, agent: str) -> bool:
+def is_loaded(mac: Mac, agent: str) -> bool:
+    """Give whether launchd holds an agent, running or not."""
     line = print_line(mac.uid, unit(mac.instance, agent))
     return mac.run(line, None, LAUNCHCTL_S).status == 0
 
@@ -702,13 +492,13 @@ def _state(mac: Mac, agent: str) -> str | None:
 
 def _booted_out(mac: Mac, agent: str) -> bool:
     line = bootout_line(mac.uid, unit(mac.instance, agent))
-    if not _ran(mac, line, seconds=BOOTOUT_S):
+    if not ran_well(mac, line, seconds=BOOTOUT_S):
         return False
     for _ in range(int(GONE_WAIT_S / _GONE_POLL_S)):
-        if not _is_loaded(mac, agent):
+        if not is_loaded(mac, agent):
             return True
         mac.pause(_GONE_POLL_S)
-    if not _is_loaded(mac, agent):
+    if not is_loaded(mac, agent):
         return True
     refused(
         mac,
@@ -726,20 +516,22 @@ def _agent_state(mac: Mac, agent: str, installed: Sequence[str]) -> str:
     return "not loaded" if state is None else state
 
 
-def _ran(
+def ran_well(
     mac: Mac,
     line: Sequence[str],
     folder: Path | None = None,
     seconds: float = LAUNCHCTL_S,
 ) -> bool:
+    """Run a line, and give whether it ended well. Why it did not is said."""
     ran = mac.run(line, folder, seconds)
     if ran.status == 0:
         return True
-    _said_failed(mac, line, ran, seconds)
+    said_failed(mac, line, ran, seconds)
     return False
 
 
-def _said_failed(mac: Mac, line: Sequence[str], ran: Ran, seconds: float) -> None:
+def said_failed(mac: Mac, line: Sequence[str], ran: Ran, seconds: float) -> None:
+    """Say how a line failed: it did not start, took too long, or its status."""
     shown = " ".join(line)
     if ran.status is None:
         refused(

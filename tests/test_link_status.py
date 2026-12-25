@@ -1,4 +1,4 @@
-"""The status command asks the running service over the owner link."""
+"""The service commands ask the running service over the owner link."""
 
 import asyncio
 from collections.abc import Mapping
@@ -8,7 +8,7 @@ import pytest
 
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app import link_status
-from lamplighter.app.link_status import NO_STATUS, UNREAD, ask_status
+from lamplighter.app.link_status import NO_STATUS, UNREAD, ask_status, is_working
 from lamplighter.app.service import run_service
 from lamplighter.core import status_text
 from lamplighter.core.link import status_record
@@ -137,3 +137,25 @@ def test_a_made_up_service_s_status_reads_as_its_facts_say(short_tmp: Path) -> N
     assert text == status_text(BUSY)
     idle = made_up(short_tmp / "idle.sock", status_answers(FACTS))
     assert asyncio.run(with_server(idle, ask_status(idle.path))) == status_text(FACTS)
+
+
+def test_a_service_says_whether_it_works(short_tmp: Path) -> None:
+    busy = made_up(short_tmp / SOCKET_FILE, status_answers(BUSY))
+    assert asyncio.run(with_server(busy, is_working(busy.path)))
+    idle = made_up(short_tmp / "idle.sock", status_answers(FACTS))
+    assert not asyncio.run(with_server(idle, is_working(idle.path)))
+
+
+def test_a_service_that_cannot_say_does_not_hold_an_update(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(link_status, "STATUS_S", 0.05)
+    assert not asyncio.run(is_working(short_tmp / "none.sock"))
+    answers: dict[str, dict[str, Frame]] = {
+        "refuses": {**HELLOED, "status.get": refused("not_ready", "Made-up.")},
+        "other": {**HELLOED, "status.get": {"result": {"status": "made-up"}}},
+        "silent": HELLOED,
+    }
+    for name, given in answers.items():
+        played = made_up(short_tmp / f"{name}.sock", given)
+        assert not asyncio.run(with_server(played, is_working(played.path))), name

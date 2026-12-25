@@ -305,12 +305,17 @@ private struct NoHomeFolder: FileFacts {
     // One key set-up for the run, so leaving the page never loses a key.
     #expect(services.keySetUp === rig.app.keySetUp)
     #expect(rig.app.frame.services.keySetUp === services.keySetUp)
+    // One update for the run: a page opened again shows the one that runs.
+    #expect(services.update === rig.app.update)
+    #expect(rig.app.frame.services.update === services.update)
     #expect(services.appVersion == "0.0.1")
     #expect(services.ids.newId().hasPrefix("made-up-id-"))
     #expect(services.homeFolder == "/Users/made-up")
     #expect(frame.macZone() == "Europe/Lisbon")
     #expect(await services.opener?.showSettingsFile() == .opened)
-    #expect(await rig.opener.opened == ["/Users/made-up/Lamplighter/lamplighter.toml"])
+    #expect(await services.reopenApp())
+    #expect(
+        await rig.opener.opened == ["/Users/made-up/Lamplighter/lamplighter.toml", "this app"])
 }
 
 @MainActor @Test func theReaderIsHandedNoRowsSeen() {
@@ -324,6 +329,9 @@ private struct NoHomeFolder: FileFacts {
     // And its key set-up: the key signs for the owner's own service alone.
     #expect(rig.app.services(for: .reader(lastAlive: since)).keySetUp == nil)
     #expect(rig.app.services(for: .trial).keySetUp == nil)
+    // And the update, which neither may run.
+    #expect(rig.app.services(for: .reader(lastAlive: since)).update == nil)
+    #expect(rig.app.services(for: .trial).update == nil)
 }
 
 @MainActor @Test func aStepRunsAsTheShellDrawnAndAsSetUpOnItsPages() {

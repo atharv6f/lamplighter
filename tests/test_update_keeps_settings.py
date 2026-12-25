@@ -1,94 +1,20 @@
-"""`service update` on a clone whose settings file holds your own lines.
-
-Git is real: a made-up "upstream" repository takes the new version's
-commits, and the clone the service runs from fetches them. launchctl and
-uv are written down only, so no test touches launchd or installs packages.
-"""
+"""`service update` on a clone whose settings file holds your own lines."""
 
 import io
-import subprocess
 from collections.abc import Sequence
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
 
-from lamplighter.app.launchd import Ran, run_program
-from lamplighter.app.service_commands import MAIN_SETTINGS, Mac, update
-
-SETTINGS = """\
-[models.main]
-name = "made-up-model"
-
-[models.backup]
-name = "made-up-backup"
-
-[service]
-log_level = "info"
-
-[rules]
-ask_first = true
-"""
-
-
-def git(folder: Path, *args: str) -> str:
-    """Run git in a folder as a made-up author, and give what it printed."""
-    line = ["git", "-c", "user.name=Made Up", "-c", "user.email=made@up.invalid"]
-    done = subprocess.run(
-        [*line, *args], cwd=folder, capture_output=True, text=True, check=True
-    )
-    return done.stdout
-
-
-def commit(folder: Path, files: dict[str, str]) -> None:
-    """Write files in a repository and commit them."""
-    for name, text in files.items():
-        (folder / name).write_text(text)
-    git(folder, "add", *files)
-    git(folder, "commit", "-q", "-m", "made-up change")
-
-
-@dataclass
-class Clones:
-    """The upstream repository, the clone, and every line the update ran."""
-
-    upstream: Path
-    clone: Path
-    home: Path
-    lines: list[list[str]] = field(default_factory=lambda: list[list[str]]())
-    out: io.StringIO = field(default_factory=io.StringIO)
-    err: io.StringIO = field(default_factory=io.StringIO)
-    # How the new code's check of the settings ends.
-    check: Ran = Ran(0, "")
-
-    def run(self, line: Sequence[str], folder: Path | None, seconds: float) -> Ran:
-        self.lines.append(list(line))
-        if line[0] == "git":
-            return run_program(line, folder, seconds)
-        return self.check if line[:2] == ["uv", "run"] else Ran(0, "")
-
-    def mac(self) -> Mac:
-        return Mac(
-            self.home, self.clone, 501, self.run, lambda _: None, self.out, self.err
-        )
-
-    def programs(self) -> list[str]:
-        return [" ".join(line[:2]) for line in self.lines]
-
-    def settings(self) -> str:
-        return (self.clone / MAIN_SETTINGS).read_text()
+from lamplighter.app.launchd import Ran
+from lamplighter.app.service_commands import MAIN_SETTINGS, Mac
+from lamplighter.app.service_update import update
+from tests.update_clones import SETTINGS, Clones, commit, git, idle, made_clones
 
 
 @pytest.fixture
 def clones(tmp_path: Path) -> Clones:
-    upstream = tmp_path / "upstream"
-    upstream.mkdir()
-    git(upstream, "init", "-q", "-b", "main")
-    commit(upstream, {MAIN_SETTINGS: SETTINGS, "made_up.py": "x = 1\n"})
-    git(tmp_path, "clone", "-q", str(upstream), "clone")
-    home = tmp_path / "home"
-    home.mkdir()
-    return Clones(upstream, tmp_path / "clone", home)
+    return made_clones(tmp_path)
 
 
 def test_an_update_keeps_your_lines_and_takes_the_new_version_s(
@@ -98,7 +24,7 @@ def test_an_update_keeps_your_lines_and_takes_the_new_version_s(
     (clones.clone / MAIN_SETTINGS).write_text(yours)
     new = SETTINGS.replace("ask_first = true", "ask_first = true\nask_twice = false")
     commit(clones.upstream, {MAIN_SETTINGS: new, "made_up.py": "x = 2\n"})
-    assert update(clones.mac()) == 0
+    assert update(clones.mac(), idle) == 0
     assert git(clones.clone, "rev-parse", "HEAD") == git(
         clones.upstream, "rev-parse", "HEAD"
     )
@@ -108,7 +34,12 @@ def test_an_update_keeps_your_lines_and_takes_the_new_version_s(
     assert git(clones.clone, "status", "--porcelain") == f" M {MAIN_SETTINGS}\n"
     kept = clones.clone / ".git" / "lamplighter-settings-join" / "yours.toml"
     assert kept.read_text() == yours
-    assert clones.programs()[-3:] == ["uv sync", "uv run", "launchctl kickstart"]
+    assert clones.programs()[-4:] == [
+        "uv sync",
+        "uv run",
+        "launchctl print",
+        "launchctl kickstart",
+    ]
 
 
 def test_settings_the_new_code_does_not_load_put_the_clone_back(
@@ -120,13 +51,13 @@ def test_settings_the_new_code_does_not_load_put_the_clone_back(
     before = git(clones.clone, "rev-parse", "HEAD")
     clones.check = Ran(1, "ValueError: made-up.\n")
     mac = clones.mac()
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     assert [reason for reason, _ in mac.failures] == ["settings_do_not_load"]
     assert git(clones.clone, "rev-parse", "HEAD") == before
     assert (clones.clone / "made_up.py").read_text() == "x = 1\n"
     assert clones.settings() == yours
     assert clones.programs()[-2:] == ["git reset", "uv sync"]
-    assert "is back on the version your service runs" in clones.out.getvalue()
+    assert "is back on the version it had" in clones.out.getvalue()
 
 
 def test_a_sync_that_fails_puts_the_clone_back(clones: Clones) -> None:
@@ -141,7 +72,7 @@ def test_a_sync_that_fails_puts_the_clone_back(clones: Clones) -> None:
         return syncs.pop(0) if list(line[:2]) == ["uv", "sync"] else ran
 
     mac = Mac(clones.home, clones.clone, 501, failing_sync, lambda _: None, *_io())
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     assert [reason for reason, _ in mac.failures] == ["program_failed"]
     assert git(clones.clone, "rev-parse", "HEAD") == before
     assert clones.settings() == yours
@@ -156,7 +87,7 @@ def test_a_clash_with_your_lines_changes_nothing(clones: Clones) -> None:
     commit(clones.upstream, {MAIN_SETTINGS: SETTINGS.replace('"info"', '"warning"')})
     before = git(clones.clone, "rev-parse", "HEAD")
     mac = clones.mac()
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     new = clones.clone / ".git" / "lamplighter-settings-join" / "new.toml"
     assert [reason for reason, _ in mac.failures] == ["settings_clash"]
     assert f"kept at {new}," in mac.failures[0][1]
@@ -173,7 +104,7 @@ def test_another_changed_file_stops_the_update_before_it_fetches(
     (clones.clone / MAIN_SETTINGS).write_text(SETTINGS + "# your own note\n")
     (clones.clone / "made_up.py").write_text("x = 3\n")
     mac = clones.mac()
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     assert clones.programs() == ["git status"]
     assert mac.failures == [
         (
@@ -186,19 +117,23 @@ def test_another_changed_file_stops_the_update_before_it_fetches(
 
 
 def test_a_clone_that_cannot_move_gets_your_own_file_back(clones: Clones) -> None:
-    # A commit of the clone's own means the new version is no fast-forward.
-    commit(clones.clone, {"made_up.py": "x = 4\n"})
     yours = SETTINGS.replace('"made-up-backup"', '"your-own-backup"')
     (clones.clone / MAIN_SETTINGS).write_text(yours)
     commit(clones.upstream, {MAIN_SETTINGS: SETTINGS + "[jobs]\n"})
-    before = git(clones.clone, "rev-parse", "HEAD")
-    mac = clones.mac()
-    assert update(mac) == 1
+    before = clones.head()
+
+    def no_merge(line: Sequence[str], folder: Path | None, seconds: float) -> Ran:
+        if list(line[:2]) == ["git", "merge"]:
+            return Ran(1, "Made-up: the disk is full.\n")
+        return clones.run(line, folder, seconds)
+
+    mac = Mac(clones.home, clones.clone, 501, no_merge, lambda _: None, *_io())
+    assert update(mac, idle) == 1
     assert [reason for reason, _ in mac.failures] == ["program_failed"]
     assert "git merge --ff-only" in mac.failures[0][1]
-    assert git(clones.clone, "rev-parse", "HEAD") == before
+    assert clones.head() == before
     assert clones.settings() == yours
-    assert "uv sync" not in clones.programs()
+    assert "launchctl kickstart" not in clones.programs()
 
 
 def test_a_joined_file_that_cannot_be_written_says_where_yours_is(
@@ -218,7 +153,7 @@ def test_a_joined_file_that_cannot_be_written_says_where_yours_is(
         return ran
 
     mac = Mac(clones.home, clones.clone, 501, blocked, lambda _: None, *_io())
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     reason, words = mac.failures[0]
     kept = clones.clone / ".git" / "lamplighter-settings-join" / "yours.toml"
     assert (reason, words.endswith(f"Your own file is kept at {kept}.")) == (
@@ -231,3 +166,41 @@ def test_a_joined_file_that_cannot_be_written_says_where_yours_is(
 
 def _io() -> tuple[io.StringIO, io.StringIO]:
     return io.StringIO(), io.StringIO()
+
+
+@pytest.mark.parametrize("cut_off_at", ["checkout", "merge", "reset"])
+def test_lines_that_were_out_when_an_update_was_killed_come_back(
+    clones: Clones, cut_off_at: str
+) -> None:
+    yours = SETTINGS.replace('"made-up-model"', '"your-own-model"')
+    (clones.clone / MAIN_SETTINGS).write_text(yours)
+    new = SETTINGS.replace("ask_first = true", "ask_first = true\nask_twice = false")
+    commit(clones.upstream, {MAIN_SETTINGS: new, "made_up.py": "x = 2\n"})
+    if cut_off_at == "reset":
+        # Settings the new code does not load are what makes a clone go back.
+        clones.check = Ran(1, "ValueError: made-up.\n")
+
+    def killed(line: Sequence[str], folder: Path | None, seconds: float) -> Ran:
+        ran = clones.run(line, folder, seconds)
+        if list(line[:2]) == ["git", cut_off_at]:
+            raise KeyboardInterrupt
+        return ran
+
+    mac = Mac(clones.home, clones.clone, 501, killed, lambda _: None, *_io())
+    with pytest.raises(KeyboardInterrupt):
+        update(mac, idle)
+    assert "your-own-model" not in clones.settings()
+    clones.check = Ran(0, "")
+    assert update(clones.mac(), idle) == 0
+    assert clones.settings() == new.replace('"made-up-model"', '"your-own-model"')
+
+
+def test_lines_you_take_out_yourself_do_not_come_back(clones: Clones) -> None:
+    yours = SETTINGS.replace('"made-up-model"', '"your-own-model"')
+    (clones.clone / MAIN_SETTINGS).write_text(yours)
+    commit(clones.upstream, {"made_up.py": "x = 2\n"})
+    assert update(clones.mac(), idle) == 0
+    (clones.clone / MAIN_SETTINGS).write_text(SETTINGS)
+    commit(clones.upstream, {"made_up.py": "x = 3\n"})
+    assert update(clones.mac(), idle) == 0
+    assert clones.settings() == SETTINGS

@@ -23,13 +23,15 @@ import Ports
 
     /// The presses of a page drawn from a source with this act runner and
     /// this step runner. `alerting` is the main source's, when the app
-    /// raises notifications at all.
+    /// raises notifications at all, and `update` the app's one update, where
+    /// the source has it.
     public init(
         acts: ActRunner?, steps: StepRunner?, source: StepSource, switches: AppSwitches,
-        alerting: Alerting?
+        alerting: Alerting?, update: SettingsStepPress? = nil
     ) {
         zone = acts?.control(for: Calls.settingsSet)
-        update = SettingsStepPress(.serviceUpdate, steps: steps, from: source)
+        self.update =
+            update ?? SettingsStepPress(.serviceUpdate, steps: steps, from: source)
         uninstall = SettingsStepPress(.serviceUninstall, steps: steps, from: source)
         self.switches = switches
         self.alerting = alerting

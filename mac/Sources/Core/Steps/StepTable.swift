@@ -147,7 +147,9 @@ extension Step {
         case .serviceStop: StepRow(words("service", "stop", "--json"), .short(seconds: 30))
         case .serviceRestart: StepRow(words("service", "restart", "--json"), .short(seconds: 30))
         case .serviceUpdate:
-            StepRow(words("service", "update", "--json"), .long(seconds: tenMinutes))
+            // It builds the app, which takes minutes, and far longer the first
+            // time on a slow Mac.
+            StepRow(words("service", "update", "--json"), .long(seconds: 45 * 60))
         case .setupSettings:
             StepRow(
                 words("setup", "write", "--route") + [.argument(.choice(setupRoutes))]
