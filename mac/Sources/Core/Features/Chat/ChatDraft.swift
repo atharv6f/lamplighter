@@ -19,4 +19,9 @@ import Observation
         self.text = text
         self.images = images
     }
+
+    /// Whether the owner wrote or added anything.
+    var isWritten: Bool {
+        images?.images.isEmpty == false || text.contains { !$0.isWhitespace }
+    }
 }

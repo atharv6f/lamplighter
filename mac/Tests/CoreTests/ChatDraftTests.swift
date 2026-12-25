@@ -51,3 +51,17 @@ import Testing
     first.draft = ""
     #expect(chats.open("s1", typed: "made-up words").draft == "")
 }
+
+@MainActor @Test func aMessageNotSentIsKnownInAChatAndForANewOne() {
+    let chats = TwoChats()
+    #expect(!chats.acts.holdsUnsent)
+    let chat = chats.open("s1", typed: " \n")
+    #expect(!chats.acts.holdsUnsent)
+    chat.draft = "A made-up message, half"
+    chat.close()
+    #expect(chats.acts.holdsUnsent)
+    chats.open("s1").draft = ""
+    #expect(!chats.acts.holdsUnsent)
+    chats.acts.newChat.text = "A made-up start"
+    #expect(chats.acts.holdsUnsent)
+}

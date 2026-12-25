@@ -63,6 +63,12 @@ import Ports
         return draft
     }
 
+    /// Whether the owner wrote a message they have not sent, in a chat or for
+    /// a new one. It is held in memory only, so it goes when the app closes.
+    public var holdsUnsent: Bool {
+        newChat.isWritten || drafts.values.contains { $0.isWritten }
+    }
+
     /// The Mac is going to sleep. No act whose last press came before it is
     /// sent again by itself.
     public func macWillSleep() {

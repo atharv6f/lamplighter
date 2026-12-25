@@ -81,8 +81,10 @@ public enum SetGeneralWords {
         return stage.done("updated") ? "Updated" : "You have the newest version"
     }
     /// The control that opens the new app, for an update that ended while the
-    /// owner was on another page.
+    /// owner was on another page, or had a message they had not sent.
     public static let reopen: AppWords = "Reopen"
+    /// Beside it, while there is such a message.
+    public static let losesUnsent: AppWords = "Reopening deletes the message you haven't sent."
     /// When macOS did not open it.
     public static let notReopened: AppWords =
         "The app couldn't reopen. Quit Lamplighter and open it again."

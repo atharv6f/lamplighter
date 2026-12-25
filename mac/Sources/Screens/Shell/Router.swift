@@ -87,7 +87,7 @@ struct NeedsNewerPage: View {
             Phrase(NeedsNewerWords.reason(why), .lead)
             wayOn
         }
-        .reopens(onNewAppOf: control, context?.services)
+        .reopens(onNewAppOf: control, context)
         .onDisappear { update?.cancel() }
     }
 
@@ -108,7 +108,7 @@ struct NeedsNewerPage: View {
                 confirm: { await update.confirm() }, cancel: { update.cancel() }
             )
             if control.newAppIsIn {
-                UpdateReopen(services: context.services)
+                UpdateReopen(context: context)
             }
         } else {
             Phrase(NeedsNewerWords.typeTheUpdate, .note)

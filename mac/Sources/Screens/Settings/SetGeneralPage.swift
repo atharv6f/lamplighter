@@ -57,7 +57,7 @@ struct SetGeneralPage: View {
                 }
             }
         }
-        .reopens(onNewAppOf: state.update, context.services)
+        .reopens(onNewAppOf: state.update, context)
         .onDisappear {
             presses.zone?.leave()
             // The update is the app's own and stays; its card goes with the page.
@@ -242,7 +242,7 @@ private struct SetGeneralLamplighter: View {
             )
             .id(SetGeneralCard.update)
             if state.update.newAppIsIn {
-                UpdateReopen(services: context.services)
+                UpdateReopen(context: context)
             }
         }
         if case .drawn(let stage) = state.uninstall {

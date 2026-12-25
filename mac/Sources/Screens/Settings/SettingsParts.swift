@@ -147,13 +147,16 @@ extension SettingsStepWords {
 
 /// Under an update that put a new app in place: the control that opens it.
 struct UpdateReopen: View {
-    let services: ShellServices
+    let context: ScreenContext
     @State private var refused = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.related) {
+            if context.acts?.holdsUnsent == true {
+                Phrase(SetGeneralWords.losesUnsent, .note)
+            }
             Button(SetGeneralWords.reopen.text) {
-                Task { refused = await !services.reopenApp() }
+                Task { refused = await !context.services.reopenApp() }
             }
             .buttonStyle(.canvas(.ink, height: .small))
             if refused {
@@ -165,12 +168,13 @@ struct UpdateReopen: View {
 
 extension View {
     /// Opens the new app as soon as an update has put it in place, while the
-    /// owner waits on the page that runs the update. On another page they
-    /// may be writing a message, which would be lost, so there it waits for
-    /// `UpdateReopen`.
-    func reopens(onNewAppOf update: SettingsStepControl, _ services: ShellServices?) -> some View {
+    /// owner waits on the page that runs the update. A message they have not
+    /// sent would be lost, and on another page they may be writing one, so
+    /// then it waits for `UpdateReopen`.
+    func reopens(onNewAppOf update: SettingsStepControl, _ context: ScreenContext?) -> some View {
         onChange(of: update.newAppIsIn) { _, isIn in
-            if isIn { Task { _ = await services?.reopenApp() } }
+            guard isIn, let context, context.acts?.holdsUnsent != true else { return }
+            Task { _ = await context.services.reopenApp() }
         }
     }
 }
