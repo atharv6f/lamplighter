@@ -312,6 +312,7 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
 type AttentionKind = Literal[
     "question",
     "failed_run",
+    "unfinished_run",
     "unchecked_run",
     "candidate_ready",
     "held_fact",
@@ -322,6 +323,7 @@ type AttentionKind = Literal[
 ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
     "question",
     "failed_run",
+    "unfinished_run",
     "unchecked_run",
     "candidate_ready",
     "held_fact",
@@ -1436,6 +1438,9 @@ class AttentionEntry:
 
     # One line that names it, in the harness's words.
     line: MarkedText
+
+    # What was missing, in the run's own words, for a run that said it couldn't finish.
+    said: MarkedText | None = None
 
     # The session, when it is about one.
     session: SessionId | None = None

@@ -6,6 +6,7 @@ from datetime import datetime, tzinfo
 from lamplighter.core.harness_texts import (
     FORWARDED_NOTE,
     IMAGE_WORDS_NOTE,
+    picked_skill,
 )
 from lamplighter.core.session_images import shown_images
 from lamplighter.core.worker_queue import CHAT_CHANNELS
@@ -76,8 +77,9 @@ def shown_text(payload: JsonObject) -> str:
     wrapped as outside text is, with a note before it, so the model never
     reads it as an instruction from you. The time it was sent comes first,
     when it was saved: the prompt's front holds no date, since the front must
-    never change, so this is how the model knows what day it is. Raises
-    ValueError for a payload with no text.
+    never change, so this is how the model knows what day it is. The skill
+    you picked for the message comes next, since your text says nothing of
+    it. Raises ValueError for a payload with no text.
     """
     text = payload.get("text")
     if not isinstance(text, str):
@@ -86,7 +88,9 @@ def shown_text(payload: JsonObject) -> str:
         # The key order is fixed, so the note comes before the text it is about.
         wrapper = {"from": "forwarded", "note": FORWARDED_NOTE, "outside_text": text}
         text = json.dumps(wrapper, ensure_ascii=False)
-    told_time = payload.get("told_time")
+    skill, told_time = payload.get("skill"), payload.get("told_time")
+    if isinstance(skill, str):
+        text = f"{picked_skill(skill)}\n{text}"
     return f"[{told_time}]\n{text}" if isinstance(told_time, str) else text
 
 
