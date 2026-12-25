@@ -26,6 +26,7 @@ from lamplighter.app.skill_draft import write_skill_text
 from lamplighter.app.skill_header import read_skill_file, with_outside_mark
 from lamplighter.app.skill_history import read_skill_history, skill_texts
 from lamplighter.core import NO_CONFIG, Turned, TurnEnd, Waiting, run_turn
+from lamplighter.core.arguments_check import problems
 from lamplighter.core.skill_lines import NOT_FOUND, PART_OF_A_LINE
 from lamplighter.ports import (
     Event,
@@ -174,9 +175,13 @@ def test_a_line_is_added_and_taken_out(tmp_path: Path) -> None:
     assert kit.in_use() == LETTERS + "- Add the date.\n"
     kit.changed(old=OLD, new="")
     assert OLD not in kit.in_use() and "- Add the date." in kit.in_use()
-    # No `old` at all is as an empty one.
-    arguments = {key: value for key, value in asked(new="x").items() if key != "old"}
-    assert isinstance(asyncio.run(kit.tool.plan(CHANGE_SKILL, arguments)), Plan)
+
+
+def test_the_model_has_to_say_which_line_it_replaces(tmp_path: Path) -> None:
+    [entry] = Kit(tmp_path).tool.list_tools()
+    given: JsonObject = {"skill": "letters", "new": NEW}
+    schema = entry.spec.arguments_schema
+    assert problems(schema, given) and not problems(schema, {**given, "old": ""})
 
 
 def test_references_stay_and_are_named_to_the_model(tmp_path: Path) -> None:
