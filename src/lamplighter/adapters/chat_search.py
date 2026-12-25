@@ -183,7 +183,8 @@ class ChatSearch:
         kept: list[FoundText] = []
         for each in found:
             full = from_chat[each.session_id] == MOST_FROM_ONE_CHAT
-            if full or not self._may_give(each):
+            # What you replaced is no longer what you say, so no chat hears it.
+            if full or each.replaced or not self._may_give(each):
                 continue
             from_chat[each.session_id] += 1
             kept.append(each)

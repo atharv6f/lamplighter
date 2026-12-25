@@ -1,6 +1,7 @@
 """`session.send`: your message to a session, saved as its inbox row on `mac`."""
 
 from lamplighter.app.link.act_runner import Plan, Saved, SavedRefusal
+from lamplighter.app.link.changed_message import send_changed
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
@@ -39,9 +40,9 @@ async def session_send(
     the inbox's bound. At the cap, or in a private session with the model
     on this Mac down, the message is saved and the answer says so. In safe
     mode it is saved and kept, and nothing is refused for what holds now.
+    A message you changed is planned by `send_changed`, with its refusals.
     """
     del client
-    parts = context.own.get(ChatParts)
     head = await context.log.head()
     if isinstance(head, Failure):
         return head
@@ -53,6 +54,17 @@ async def session_send(
     session = found.session
     if session.session_kind in _NOT_YOURS:
         return refusal("bad_request", _NOT_YOURS[session.session_kind])
+    if params.replaces is not None:
+        return await send_changed(context, params, session, params.replaces)
+    return await _send_new(context, params, session, head)
+
+
+async def _send_new(
+    context: LinkContext,
+    params: records.SessionSendParams,
+    session: records.Session,
+    head: int,
+) -> Plan | Refusal | Failure:
     images = await images_named(context, params.images)
     if isinstance(images, Refusal | Failure):
         return images
@@ -66,7 +78,7 @@ async def session_send(
         now,
         images,
     )
-    problem = unfit(row, parts.max_record_bytes)
+    problem = unfit(row, context.own.get(ChatParts).max_record_bytes)
     if problem is not None:
         return problem
     service = await context.feed.parts.service_now()
@@ -99,12 +111,26 @@ async def after_send(
     """Wake the lanes for the saved row, and tell the watches a message waits.
 
     It runs after a message saved at the cap too: the row waits all the
-    same, and the lane ends its run. `session.start` ends the same way.
+    same, and the lane ends its run. Every act that starts a session ends
+    the same way.
     """
     del params
     context.own.get(ChatParts).wake_lanes()
     context.signals.waiting_changed()
     return answer
+
+
+async def after_session_send(
+    context: LinkContext, params: records.SessionSendParams, answer: JsonObject
+) -> JsonObject:
+    """End as `after_send` does, once a changed message has cut the open run.
+
+    The stop flag cuts a model call in flight at once, as `session.stop`
+    does, so nothing more is spent on an answer that is replaced.
+    """
+    if params.replaces is not None:
+        context.own.get(ChatParts).ask_stop(params.session)
+    return await after_send(context, params, answer)
 
 
 async def _no_session(context: LinkContext, session_id: str) -> Refusal | Failure:

@@ -46,6 +46,9 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         return None
     if skill is not None and not isinstance(skill, str):
         return None
+    replaces = event.payload.get("replaces")
+    if replaces is not None and not isinstance(replaces, str):
+        return None
     try:
         images = images_of(event.payload)
         about = about_of(event.payload)
@@ -63,6 +66,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         skill=skill,
         images=image_records(images),
         about=None if _its_own_job(session, about) else about_record(about),
+        replaces=replaces,
     )
     changes: list[records.Change] = [
         records.ItemChange(session=session.id, item=message)
@@ -204,5 +208,6 @@ def waiting_message(
         skill=row.skill,
         images=image_records(row.images),
         about=about_record(row.about),
+        replaces=row.replaces,
     )
     return records.WaitingMessage(session=session, message=message)
