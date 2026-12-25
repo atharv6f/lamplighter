@@ -118,8 +118,9 @@ class AboutThing:
     """The thing that was open where you typed a message, which it is about.
 
     `id` is the job's or the fact's id. `words` is what the fact said then,
-    and None for a job, which the model looks up. `outside` is set for a fact that came after text from outside this
-    Mac: its words are read as that text is.
+    and None for a job, which the model looks up. `outside` is set for a
+    fact that came after text from outside this Mac: its words are read as
+    that text is.
     """
 
     kind: AboutKind
