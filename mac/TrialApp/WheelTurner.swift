@@ -49,8 +49,14 @@ final class WheelTurnerView: NSView {
                 wheel2: 0, wheel3: 0),
             let event = NSEvent(cgEvent: made)
         else { return }
+        let before = scroller.contentView.bounds.minY
         scroller.scrollWheel(with: event)
+        Self.moved += before - scroller.contentView.bounds.minY
     }
+
+    /// Throwaway: how far the wheel has moved the chat, in points, so the
+    /// measuring test can tell a still chat from a scrolling one.
+    static var moved: CGFloat = 0
 
     /// The long chat's scrolling view, once the window shows it. Nothing
     /// turns before then, so the window opens as it would for the owner. It

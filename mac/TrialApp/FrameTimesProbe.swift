@@ -63,6 +63,9 @@ final class FrameTimesView: NSView {
     private func write() {
         do {
             try Data(times.text.utf8).write(to: file, options: .atomic)
+            // Throwaway: the wheel's distance beside the frames.
+            try Data("\(Int(WheelTurnerView.moved))".utf8).write(
+                to: file.appendingPathExtension("moved"), options: .atomic)
         } catch {
             // Only a measuring test names the file, and a measure with no
             // file is that test's mistake.

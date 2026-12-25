@@ -175,7 +175,7 @@ struct ChatView: View {
         ChatPage(
             scroll: scroll, toEnd: (chat.sends?.sends.count ?? 0) + toldToEnd,
             follows: state.stretch == nil, toEndWords: ChatWords.goToNewest,
-            talkScrolls: false
+            talkScrolls: !ChatTable.drawn
         ) {
             HStack(spacing: Space.related) {
                 if state.isPrivate {
@@ -208,11 +208,32 @@ struct ChatView: View {
         } banner: {
             PartsHost(kind: .chatBand, plugged: parts, context: context)
         } talk: {
-            // Throwaway: the talk in AppKit's table.
-            ChatTable(
-                rows: tableRows(state),
-                readOlder: state.earlier && chat.timeline.older != .reading
-                    ? { Task { await chat.timeline.readOlder() } } : nil)
+            // Throwaway: the talk in AppKit's table, or with `--stack-talk` in
+            // the page's own stack, so one run times both.
+            if ChatTable.drawn {
+                ChatTable(
+                    rows: tableRows(state),
+                    readOlder: state.earlier && chat.timeline.older != .reading
+                        ? { Task { await chat.timeline.readOlder() } } : nil)
+            } else {
+                if state.earlier {
+                    ChatEarlier(older: chat.timeline.older) {
+                        Task { await chat.timeline.readOlder() }
+                    }
+                    .id(state.rows.first?.id)
+                }
+                let found = state.foundRow(word: word)
+                let rows = Array(zip(state.rows, [nil] + state.rows))
+                let first = madeAtOnce(state)
+                if first > 0 {
+                    LazyVStack(alignment: .leading, spacing: Space.cards) {
+                        talkRows(rows[..<first], session: state.session, found: found)
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(Text(verbatim: ChatWords.earlierMessages.text))
+                }
+                talkRows(rows[first...], session: state.session, found: found)
+            }
         } above: {
             if state.stretch != nil {
                 Button(ChatWords.goToNewest.text, action: goToNewest)

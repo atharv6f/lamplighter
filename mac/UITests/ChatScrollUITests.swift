@@ -40,7 +40,16 @@ final class ChatScrollUITests: XCTestCase {
     /// The trial app writes its record of frames once a second.
     private let recordWritten: TimeInterval = 1.5
 
+    /// Throwaway: the same, with the talk in the page's own stack.
+    @MainActor func testAChatOfFiveThousandItemsScrollsSmoothlyInTheStack() throws {
+        try measureScrolling(stack: true)
+    }
+
     @MainActor func testAChatOfFiveThousandItemsScrollsSmoothly() throws {
+        try measureScrolling(stack: false)
+    }
+
+    @MainActor private func measureScrolling(stack: Bool) throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("chat-scroll-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -53,10 +62,11 @@ final class ChatScrollUITests: XCTestCase {
         // arguments as pairs of a name and a value, and a flag just before
         // the persistence pair would take its name as a value, so a window
         // state an earlier test left would be kept.
-        app.launchArguments = [
-            "--fixture", fixture.path, "--frame-times", frames.path, "--book", book.path,
-            "-ApplePersistenceIgnoreState", "YES", "--turn-wheel",
-        ]
+        app.launchArguments =
+            [
+                "--fixture", fixture.path, "--frame-times", frames.path, "--book", book.path,
+                "-ApplePersistenceIgnoreState", "YES",
+            ] + (stack ? ["--stack-talk"] : []) + ["--turn-wheel"]
         app.launch()
         let newest = app.showing("Made-up reply number \(items / 2).")
         XCTAssertTrue(newest.waitForExistence(timeout: drawn))
@@ -75,7 +85,7 @@ final class ChatScrollUITests: XCTestCase {
         let reach = "\(wheel.pages) of \(items / pageItems) pages read, in \(wheel.batches) batches"
         let reachNote = XCTAttachment(
             string: ([reach] + wheel.log).joined(separator: "\n"))
-        reachNote.name = "chat_scroll_reach"
+        reachNote.name = stack ? "chat_scroll_reach_stack" : "chat_scroll_reach"
         reachNote.lifetime = .keepAlways
         add(reachNote)
         XCTAssertTrue(
@@ -92,7 +102,7 @@ final class ChatScrollUITests: XCTestCase {
             format: "%d frames: nine in ten within %.1f ms, the longest %.1f ms",
             scrolled.count, ninthTenth, scrolled.last ?? 0)
         let note = XCTAttachment(string: summary)
-        note.name = "chat_scroll"
+        note.name = stack ? "chat_scroll_stack" : "chat_scroll"
         note.lifetime = .keepAlways
         add(note)
         XCTAssertLessThanOrEqual(ninthTenth, 16.7, summary)
@@ -255,6 +265,7 @@ final class ChatScrollUITests: XCTestCase {
             let before = frames.map { frameTimes(in: $0).count } ?? 0
             Thread.sleep(forTimeInterval: turningBetweenLooks)
             var batchFrames: [Double] = []
+            let movedBefore = frames.map { moved(beside: $0) } ?? 0
             if let frames {
                 Thread.sleep(forTimeInterval: recordWritten)
                 batchFrames = Array(frameTimes(in: frames).dropFirst(before))
@@ -272,7 +283,8 @@ final class ChatScrollUITests: XCTestCase {
                     + " newest at y \(Int(newestAt)) in a window to y \(Int(window.maxY)),"
                     + " line \(measuring ? "not looked at" : line.exists ? (line.isHittable ? "in view" : "out of view") : "gone"),"
                     + " \(sortedBatch.count) frames, nine in ten within \(Int(batchTenth)) ms,"
-                    + " longest \(Int(sortedBatch.last ?? 0)) ms"
+                    + " longest \(Int(sortedBatch.last ?? 0)) ms,"
+                    + " moved \((frames.map { moved(beside: $0) } ?? 0) - movedBefore) pt"
             )
             turned.reached =
                 measuring
@@ -309,6 +321,12 @@ final class ChatScrollUITests: XCTestCase {
             }
             return count + (lines?.filter { $0.contains("\"session.timeline\"") }.count ?? 0)
         }
+    }
+
+    /// Throwaway: how far the trial app's wheel has moved the chat.
+    private func moved(beside frames: URL) -> Int {
+        FileManager.default.contents(atPath: frames.path + ".moved")
+            .flatMap { Int(String(decoding: $0, as: UTF8.self)) } ?? 0
     }
 
     /// The times between frames the trial app wrote, in milliseconds.

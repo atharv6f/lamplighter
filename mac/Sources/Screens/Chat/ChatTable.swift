@@ -15,6 +15,10 @@ struct ChatTable: NSViewRepresentable {
         let view: AnyView
     }
 
+    /// Whether the talk is drawn in the table: unless `--stack-talk` asks
+    /// for the page's own stack.
+    static let drawn = !CommandLine.arguments.contains("--stack-talk")
+
     let rows: [Row]
     /// Asks for the page before the first row, as the first row shows.
     let readOlder: (() -> Void)?
