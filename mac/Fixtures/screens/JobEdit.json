@@ -23,6 +23,7 @@
       "rehearsal",
       "sessions",
       "settings",
+      "skills",
       "watch"
     ],
     "limits": {
@@ -910,6 +911,135 @@
           "drafts": [],
           "rev": "made-up-jobs",
           "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "skill.list",
+      "params": {},
+      "answer": {
+        "result": {
+          "skills": [
+            {
+              "name": "release-notes",
+              "description": {
+                "source": "model",
+                "text": "How to summarise release notes.",
+                "cut": false,
+                "unseen": []
+              },
+              "author": "lamplighter",
+              "state": "waiting",
+              "not_measured": false,
+              "read_outside": true,
+              "skill_rev": "rev_made_up_release-notes",
+              "candidate": "cfg_made_up_release_notes"
+            },
+            {
+              "name": "invoice-names",
+              "description": {
+                "source": "model",
+                "text": "How to name an invoice file: date, sender, amount.",
+                "cut": false,
+                "unseen": []
+              },
+              "author": "lamplighter",
+              "state": "in_use",
+              "not_measured": false,
+              "read_outside": false,
+              "skill_rev": "rev_made_up_invoice-names",
+              "in_use_since": "2026-11-23T09:00:00Z",
+              "loaded": 6,
+              "asked": 2,
+              "last_used": {
+                "session": "ses_made_up_1",
+                "at": "2026-12-08T10:12:00Z",
+                "asked": false
+              }
+            },
+            {
+              "name": "weekly-summary",
+              "description": {
+                "source": "model",
+                "text": "How to write the Friday summary of the week.",
+                "cut": false,
+                "unseen": []
+              },
+              "author": "you",
+              "state": "in_use",
+              "not_measured": false,
+              "read_outside": false,
+              "skill_rev": "rev_made_up_weekly-summary",
+              "in_use_since": "2026-11-23T09:00:00Z"
+            },
+            {
+              "name": "meeting-notes",
+              "description": {
+                "source": "model",
+                "text": "How to turn rough notes into decisions and next steps.",
+                "cut": false,
+                "unseen": []
+              },
+              "author": "you",
+              "state": "in_use",
+              "not_measured": false,
+              "read_outside": false,
+              "skill_rev": "rev_made_up_meeting-notes",
+              "in_use_since": "2026-11-23T09:00:00Z"
+            },
+            {
+              "name": "commit-messages",
+              "description": {
+                "source": "model",
+                "text": "How to write a commit message for site-tools.",
+                "cut": false,
+                "unseen": []
+              },
+              "author": "you",
+              "state": "in_use",
+              "not_measured": false,
+              "read_outside": false,
+              "skill_rev": "rev_made_up_commit-messages",
+              "in_use_since": "2026-11-23T09:00:00Z"
+            },
+            {
+              "name": "trip-plans",
+              "description": {
+                "source": "model",
+                "text": "How to plan a trip: trains first, then a place to stay near the station.",
+                "cut": false,
+                "unseen": []
+              },
+              "author": "lamplighter",
+              "state": "on_trial",
+              "not_measured": false,
+              "read_outside": false,
+              "skill_rev": "rev_made_up_trip-plans",
+              "candidate": "cfg_made_up_trip_plans"
+            },
+            {
+              "name": "reading-lists",
+              "description": {
+                "source": "model",
+                "text": "How to sort links you save into a list to read later.",
+                "cut": false,
+                "unseen": []
+              },
+              "author": "you",
+              "state": "left_out",
+              "not_measured": false,
+              "read_outside": false,
+              "skill_rev": "rev_made_up_reading-lists",
+              "problem": {
+                "source": "harness",
+                "text": "Its SKILL.md has no description.",
+                "cut": false,
+                "unseen": []
+              }
+            }
+          ],
+          "rev": "rev_made_up_skills",
+          "at_pos": 40
         }
       }
     }

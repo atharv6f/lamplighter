@@ -39,6 +39,9 @@ public func jobsCardLines(
         JobsCardLine(name: "Replies to", value: .line(jobsCardReply(job))),
         JobsCardLine(name: "Mode", value: .line(jobsCardMode(job.mode))),
     ]
+    if job.skill != nil {
+        lines.append(JobsCardLine(name: "Skill", value: .line(jobsCardSkill(job))))
+    }
     // One line for each account, so that what each allows is read by itself.
     lines += jobsCardAccounts(job.connectorTools).map {
         JobsCardLine(name: "May use", value: .line($0))

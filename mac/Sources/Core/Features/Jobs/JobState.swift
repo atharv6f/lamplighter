@@ -31,6 +31,10 @@ public struct JobFacts: Sendable, Equatable {
     public let when: JobsLine
     /// "Auto mode": the mode it runs in, since nobody watches it.
     public let mode: JobsLine
+    /// The skill it works by, when it has one.
+    public let skill: JobSkill?
+    /// The chat it was set up in, when a chat did and is still there.
+    public let setUpIn: JobSetUpIn?
     /// The job as shown, sent with a press that turns it back on.
     public let jobHash: Hash
 }
@@ -48,25 +52,28 @@ public enum JobResultsList: Sendable, Equatable {
 
 /// The page of one job, from its read and its runs' list.
 public func jobState(
-    job: ReadState<JobGetReturns>, runs: ReadState<PagedList<JobRunsReturns>>, now: Date,
-    zone: DrawingZone
+    job: ReadState<JobGetReturns>, runs: ReadState<PagedList<JobRunsReturns>>,
+    sessions: [SessionId: Session], now: Date, zone: DrawingZone
 ) -> JobState {
     switch job {
     case .notAsked, .loading: return .loading
     case .failed(let failure): return .failed(failure)
     case .loaded(let answer):
         return .loaded(
-            jobFacts(answer.job, now: now, zone: zone),
+            jobFacts(answer.job, sessions: sessions, now: now, zone: zone),
             results: jobResultsList(runs, now: now, zone: zone))
     }
 }
 
-func jobFacts(_ job: Job, now: Date, zone: DrawingZone) -> JobFacts {
+func jobFacts(
+    _ job: Job, sessions: [SessionId: Session], now: Date, zone: DrawingZone
+) -> JobFacts {
     JobFacts(
         name: jobsName(job.id), on: job.enabled, onWords: job.enabled ? "On" : "Paused",
         brief: job.brief,
         when: jobsSchedule(job, ownerZone: zone) + jobsNext(job, now: now, zone: zone),
         mode: jobsCardMode(job.mode) + " mode",
+        skill: jobSkill(job), setUpIn: jobSetUpIn(job, sessions: sessions),
         jobHash: job.jobHash)
 }
 

@@ -16,6 +16,26 @@ struct SkillEditPage: View {
     let saved: (Rev) -> Void
     let removed: () -> Void
     let cancel: () -> Void
+    @State private var askingToRemove: Bool
+
+    init(
+        form: SkillForm, context: ScreenContext, saved: @escaping (Rev) -> Void,
+        removed: @escaping () -> Void, cancel: @escaping () -> Void
+    ) {
+        self.form = form
+        self.context = context
+        self.saved = saved
+        self.removed = removed
+        self.cancel = cancel
+        _askingToRemove = State(initialValue: context.local["skills.removing"] == .bool(true))
+    }
+
+    /// What stops when the skill goes, or nil when no job works by it.
+    private var stops: JobsLine? {
+        jobsStopWithout(
+            skill: SkillName(rawValue: form.name),
+            in: context.source.loader.state(Calls.jobList, JobListParams()))
+    }
 
     var body: some View {
         PlacePage(
@@ -32,11 +52,57 @@ struct SkillEditPage: View {
         ) {
             SkillFormView(
                 form: form, foot: SkillsWords.editFoot, zone: context.zone, saved: saved,
-                cancel: cancel, removed: removed)
+                cancel: cancel,
+                askToRemove: {
+                    // The text is kept and can be put back, so the page asks
+                    // only when a job would stop with it.
+                    if stops == nil { remove() } else { askingToRemove = true }
+                }, removed: removed)
+        }
+        .overlay {
+            if askingToRemove, let stops {
+                RemoveSkillQuestion(
+                    name: SkillName(rawValue: form.name), stops: stops, isAsked: $askingToRemove,
+                    remove: remove)
+            }
         }
         .onDisappear {
             form.save?.leave()
             form.remove?.leave()
+        }
+    }
+
+    private func remove() {
+        askingToRemove = false
+        Task { await form.pressRemove() }
+    }
+}
+
+/// "Remove Invoice names?", with the jobs that won't run without it.
+private struct RemoveSkillQuestion: View {
+    let name: SkillName
+    let stops: JobsLine
+    @Binding var isAsked: Bool
+    let remove: () -> Void
+
+    var body: some View {
+        PageQuestion {
+            isAsked = false
+        } title: {
+            JobsLineView(
+                JobsLine(SkillsWords.remove + " ") + JobsLine([.record(skillName(name))]) + "?",
+                role: .askTitle)
+        } line: {
+            JobsLineView(stops, role: .askWhy)
+        } actions: {
+            Button {
+                isAsked = false
+            } label: {
+                Text(verbatim: SkillsWords.keepIt.text)
+            }
+            .buttonStyle(.canvas(.line))
+            Button(action: remove) { Text(verbatim: SkillsWords.remove.text) }
+                .buttonStyle(.canvas(.remove))
         }
     }
 }
@@ -67,7 +133,7 @@ struct SkillWritePage: View {
                 form: form, foot: SkillsWords.writeFoot, zone: context.zone,
                 saved: { _ in navigation.open(.skill(SkillName(rawValue: form.name))) },
                 cancel: { navigation.canGoBack ? navigation.back() : navigation.openTop(.skills) },
-                removed: {})
+                askToRemove: {}, removed: {})
         }
         .onDisappear { form.save?.leave() }
     }
@@ -81,6 +147,9 @@ private struct SkillFormView: View {
     let zone: DrawingZone
     let saved: (Rev) -> Void
     let cancel: () -> Void
+    /// What "Remove this skill" does. The page around the form asks first when
+    /// a job would stop.
+    let askToRemove: () -> Void
     let removed: () -> Void
 
     var body: some View {
@@ -125,7 +194,7 @@ private struct SkillFormView: View {
                 if form.nameIsFixed {
                     ActButton(
                         SkillsWords.removeSkill, kind: .line,
-                        state: skillsButtonState(form.remove), action: pressRemove
+                        state: skillsButtonState(form.remove), action: askToRemove
                     )
                     .off(form.whyRemoveIsOff)
                 }

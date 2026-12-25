@@ -21,6 +21,7 @@
       "models",
       "sessions",
       "settings",
+      "skills",
       "watch"
     ],
     "limits": {
@@ -391,7 +392,9 @@
               "mon",
               "wed"
             ],
-            "next_due": "2026-12-14T09:00:00Z"
+            "next_due": "2026-12-14T09:00:00Z",
+            "skill": "invoice-names",
+            "from_chat": "ses_made_up_1"
           },
           "upcoming": [],
           "if_resumed": null,

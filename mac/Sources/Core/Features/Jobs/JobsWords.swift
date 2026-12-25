@@ -18,6 +18,12 @@ public enum JobsWords {
     public static let view: AppWords = "View"
     /// The view of what ran today and what is to come.
     public static let timeline: AppWords = "Timeline"
+    /// Before the jobs that use a skill or an account.
+    public static let usedBy: AppWords = "Used by"
+    /// Before the skill a job works by, on its page and on its form.
+    public static let skill: AppWords = "Skill"
+    /// Before the chat a job was set up in.
+    public static let setUpIn: AppWords = "Set up in"
     /// The view of each job's week.
     public static let week: AppWords = "Week"
     /// The week with no job that ran or is to run in it.

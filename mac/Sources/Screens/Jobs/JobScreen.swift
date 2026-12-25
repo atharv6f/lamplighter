@@ -39,7 +39,8 @@ struct JobScreen: View {
         let loader = context.source.loader
         let state = jobState(
             job: loader.state(Calls.jobGet, JobGetParams(job: job)),
-            runs: loader.list(Calls.jobRuns, runs), now: context.now(), zone: context.zone)
+            runs: loader.list(Calls.jobRuns, runs), sessions: context.source.store.sessions,
+            now: context.now(), zone: context.zone)
         Group {
             switch state {
             case .loading:
@@ -112,6 +113,7 @@ struct JobScreen: View {
                     }
                 }
             }
+            JobTiesView(facts: facts, context: context)
             if changeWaits {
                 Notice(JobsWords.changeWaiting) {
                     TextLink(JobsWords.openTheChange) { context.navigation.open(.jobEdit(job)) }
@@ -176,6 +178,36 @@ struct JobScreen: View {
                     }
                 }
             })
+    }
+}
+
+/// What the job is tied to, for one that is: the skill it works by, and the
+/// chat it was set up in. Each name opens its page.
+private struct JobTiesView: View {
+    let facts: JobFacts
+    let context: ScreenContext
+
+    var body: some View {
+        if facts.skill != nil || facts.setUpIn != nil {
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                if let skill = facts.skill {
+                    NameValue(JobsWords.skill) {
+                        JobsRecordLink(name: skill.name, opens: skill.opens, context: context)
+                    }
+                }
+                if let chat = facts.setUpIn {
+                    NameValue(JobsWords.setUpIn) {
+                        Button {
+                            context.navigation.open(chat.opens)
+                        } label: {
+                            ChatsInOrderChatName(name: chat.name, role: .rowLink)
+                        }
+                        .buttonStyle(.press(.link))
+                        .disabled(!context.opens(chat.opens))
+                    }
+                }
+            }
+        }
     }
 }
 

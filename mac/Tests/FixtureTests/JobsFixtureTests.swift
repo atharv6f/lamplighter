@@ -116,8 +116,8 @@ private func said(_ row: JobsTimelineRow) -> String {
     let job = JobId(rawValue: "release-watch")
     let state = jobState(
         job: loader.state(Calls.jobGet, JobGetParams(job: job)),
-        runs: loader.list(Calls.jobRuns, JobRunsParams(job: job)), now: frame.now(),
-        zone: frame.zone)
+        runs: loader.list(Calls.jobRuns, JobRunsParams(job: job)),
+        sessions: frame.source.store.sessions, now: frame.now(), zone: frame.zone)
     guard case .loaded(let facts, .loaded(let results, let quietSince, let more)) = state else {
         Issue.record("The page is \(state)")
         return

@@ -40,6 +40,10 @@ func jobsChangeLines(
     if whenBefore != when {
         lines += jobsChange("When", from: [whenBefore], to: [when])
     }
+    if before.skill != after.skill {
+        lines += jobsChange(
+            "Skill", from: [.line(jobsCardSkill(before))], to: [.line(jobsCardSkill(after))])
+    }
     if before.connectorTools != after.connectorTools {
         lines += jobsChange(
             "May use", from: jobsUses(before.connectorTools), to: jobsUses(after.connectorTools))
