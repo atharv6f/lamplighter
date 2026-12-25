@@ -9,7 +9,7 @@ import Words
 
 /// The week that today is in.
 public struct JobsWeek: Sendable, Equatable {
-    /// "7 Dec to 13 Dec".
+    /// "Dec 7 to Dec 13".
     public let span: AppWords
     /// Its days, from Monday.
     public let days: [JobsWeekDay]
@@ -33,7 +33,7 @@ public struct JobsWeekRow: Sendable, Equatable {
     public let job: JobId
     /// Its name.
     public let name: RecordText
-    /// When it runs: "Weekdays at 09:00".
+    /// When it runs: "Weekdays at 9:00 AM".
     public let when: JobsLine
     /// How it stands on each day from Monday, or nil on a day with no run.
     public let cells: [JobsDot?]

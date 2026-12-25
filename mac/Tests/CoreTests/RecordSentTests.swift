@@ -59,7 +59,7 @@ private func sent() throws -> RecordSentReturns {
     #expect(state(2, .loading).later == nil)
     #expect(state(2, .loading).earlier == 1)
     #expect(state(2, .loading).run == nil)
-    #expect(state(2, .loaded(run)).run?.when == "today 09:00")
+    #expect(state(2, .loaded(run)).run?.when == "today 9:00 AM")
 }
 
 @Test func theRunsTraceIsALinkOnceItsAddressPassesAndTheWhyNotOtherwise() throws {

@@ -10,7 +10,7 @@ import Words
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// 14:16:04 on Wednesday 9 December 2026, in London.
+/// 2:16:04 PM on Wednesday, December 9, 2026, in London.
 private let now = Date(timeIntervalSince1970: 1_796_825_764)
 
 private func sampled(_ id: String, label: String? = nil, fields: String = "") -> String {
@@ -104,7 +104,7 @@ private func shownRun(_ state: AuditState) -> String? {
         job + verdict(check: "notes-open", strength: "verifies", evidence: ["one", "two"])
             + #""started_at": "2026-12-08T07:30:00Z", "changes": 3,"#)
     #expect(ownCheck?.title == .record(RecordText("Morning notes")))
-    #expect(ownCheck?.when == "Tuesday 07:30")
+    #expect(ownCheck?.when == "Tuesday 7:30 AM")
     #expect(ownCheck?.firstMessage?.text == "made-up ask")
     #expect(ownCheck?.reply.text == "made-up reply")
     #expect(ownCheck?.changed == "3 changes")
@@ -136,8 +136,8 @@ private func shownRun(_ state: AuditState) -> String? {
     let minute: TimeInterval = 60
     let today = now.addingTimeInterval(-400 * minute)
     let earlier = now.addingTimeInterval(-10 * 24 * 60 * minute)
-    #expect(auditWhen(today, now: now, in: london) == "Today 07:36")
-    #expect(auditWhen(earlier, now: now, in: london) == "29 Nov 14:16")
+    #expect(auditWhen(today, now: now, in: london) == "Today 7:36 AM")
+    #expect(auditWhen(earlier, now: now, in: london) == "Nov 29, 2:16 PM")
 }
 
 @Test func soFarAddsTheChecksUpAndGivesEachItsRange() {

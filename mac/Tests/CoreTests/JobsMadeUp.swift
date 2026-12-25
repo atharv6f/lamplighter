@@ -8,7 +8,7 @@ import TestKit
 
 /// Builders of made-up jobs records.
 enum JobsMadeUp {
-    /// A job that is on, runs every day at 14:15 in London, and is next due
+    /// A job that is on, runs every day at 2:15 PM in London, and is next due
     /// at the time given.
     static func job(_ id: String, _ fields: [String: Json] = [:]) -> Job {
         record(jobBase, fields.merging(["id": .string(id)]) { given, _ in given })

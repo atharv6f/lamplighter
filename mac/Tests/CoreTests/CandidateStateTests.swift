@@ -31,7 +31,7 @@ private func shown(
     #expect(page.reason == modelText("release-watch named an older release 3 times."))
     #expect(
         page.lead
-            == "Its trial finished on Tuesday at 16:40, and it has waited for you since. Those runs read text from outside, so read every line."
+            == "Its trial finished on Tuesday at 4:40 PM, and it has waited for you since. Those runs read text from outside, so read every line."
     )
     #expect(page.presses == .promoteOrWithdraw)
     #expect(page.wait == nil)
@@ -43,7 +43,7 @@ private func shown(
 
 @Test func withoutTheOwnersEntryTheLeadDoesNotSayItWaitsForThem() throws {
     let page = try shown(madeUpCandidateAnswer(madeUpCandidate(readOutside: false)))
-    #expect(page.lead == "Its trial finished on Tuesday at 16:40.")
+    #expect(page.lead == "Its trial finished on Tuesday at 4:40 PM.")
 }
 
 @Test func theEvidenceIsEachGateDecisionThenEachStagesReport() throws {
@@ -108,7 +108,7 @@ private func shown(
     #expect(page.presses == .promoteNowOrWithdraw)
     #expect(
         page.wait?.when
-            == "Will be put in use on Thursday 10 December at 16:40, unless you say no")
+            == "Will be put in use on Thursday, December 10 at 4:40 PM, unless you say no")
     #expect(
         page.foot
             == "If the wait puts it in use, the history says \"Put in use by the wait\", never \"Promoted by you\". You can still go back to the earlier version afterwards."

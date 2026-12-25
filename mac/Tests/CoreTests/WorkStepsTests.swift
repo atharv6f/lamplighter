@@ -228,7 +228,7 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
     #expect(row([step("a", "edited_file", .refused)])?.notes == [])
 }
 
-/// A step of a model call that ran between these seconds after 22:15, or that
+/// A step of a model call that ran between these seconds after 10:15 PM, or that
 /// still runs. The made-up run started at 22:15:04.
 private func timed(_ id: String, call: Int, from start: String, to end: String?) throws -> Item {
     let ended = end.map { #", "ended_at": "2026-12-09T22:15:\#($0)Z""# } ?? ""

@@ -395,6 +395,6 @@
     }
   ],
   "local": {
-    "memory.correcting": "Prefers early flights, but none before 07:00."
+    "memory.correcting": "Prefers early flights, but none before 7:00 AM."
   }
 }

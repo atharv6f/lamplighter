@@ -9,7 +9,7 @@ import Words
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// Wednesday 9 December 2026, 14:16 in London.
+/// Wednesday, December 9, 2026, 2:16 PM in London.
 private let now = Time(text: "2026-12-09T14:16:00Z")!.date
 
 private func time(
@@ -51,7 +51,7 @@ private func words(_ line: JobsLine) -> String {
             JobsMadeUp.ended("r9", "done", "Larkspur 4.2 is out"),
             JobsMadeUp.ended("r8", "could_not_finish", "The changelog did not answer"),
         ])
-    #expect(shown.map(\.when.text) == ["Today 09:00", "Tue 21:00"])
+    #expect(shown.map(\.when.text) == ["Today 9:00 AM", "Tue 9:00 PM"])
     #expect(
         shown.map { words($0.line) } == [
             "Larkspur 4.2 is out", "Couldn't finish. The changelog did not answer",
@@ -101,6 +101,30 @@ private func words(_ line: JobsLine) -> String {
             .asks(SessionId(rawValue: "ses_9")), .failed(failed, SessionId(rawValue: "ses_8")),
             .words("Not run: the model on this Mac was not running."),
         ])
+}
+
+@Test func aMessageGoesToTheResultsChatButNeverToOneThatWaitsWithAQuestion() {
+    let shown = results([
+        time("2026-12-09T09:00:00Z", "ok", run: "r9", session: "ses_9"),
+        time("2026-12-09T08:00:00Z", "failed", run: "r8", session: "ses_8"),
+        time("2026-12-09T07:00:00Z", "waiting", session: "ses_7"),
+        time("2026-12-09T06:00:00Z", "refused", reason: "local_model_down"),
+    ])
+    #expect(shown.map { $0.chat?.rawValue } == ["ses_9", "ses_8", nil, nil])
+}
+
+@Test func thePageShowsTheResultPickedOrElseTheNewest() {
+    let two = results([
+        time("2026-12-09T09:00:00Z", "ok", run: "r9", session: "ses_9"),
+        time("2026-12-09T08:00:00Z", "ok", run: "r8", session: "ses_8"),
+    ])
+    let list = JobResultsList.loaded(two, quietSince: nil, more: .end)
+    #expect(list.shown(nil) == two[0])
+    #expect(list.shown(two[1].key) == two[1])
+    // A result that newer pages no longer hold gives way to the newest.
+    #expect(
+        JobResultsList.loaded([two[0]], quietSince: nil, more: .end).shown(two[1].key) == two[0])
+    #expect(JobResultsList.loading.shown(nil) == nil)
 }
 
 @Test func theQuietLooksOfTodaySinceTheNewestResultAreOneLine() {

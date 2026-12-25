@@ -20,7 +20,7 @@ public struct PanelState: Sendable, Equatable {
     public let working: [PanelWorking]
     /// Whether all work is kept on this Mac, as the status says.
     public let keepHere: Bool
-    /// The foot: "Running. Next: release-watch at 15:00".
+    /// The foot: "Running. Next: release-watch at 3:00 PM".
     public let foot: PanelFoot
 }
 
@@ -38,7 +38,7 @@ public struct PanelFoot: Sendable, Equatable {
 public struct PanelNextJob: Sendable, Equatable {
     /// Its name, as the jobs file gives it.
     public let job: RecordText
-    /// "15:00".
+    /// "3:00 PM".
     public let at: AppWords
 }
 
@@ -49,7 +49,7 @@ public struct PanelNeed: Sendable, Equatable {
     public let line: MarkedText
     /// The chat it is in, when it is in one.
     public let chat: SideChatName?
-    /// "Closes at 14:38", for a question.
+    /// "Closes at 2:38 PM", for a question.
     public let closes: AppWords?
     /// Where a press opens the main window.
     public let opens: Route
@@ -62,7 +62,7 @@ public struct PanelWorking: Sendable, Equatable {
     public let session: SessionId
     /// Its job's name, or its chat's.
     public let name: PanelWorkName
-    /// "Step 3, began at 14:02".
+    /// "Step 3, began at 2:02 PM".
     public let line: AppWords
     /// What "Stop" sends: the run that is drawn. Nil while the store holds
     /// no run for it, so there is no "Stop" to press.

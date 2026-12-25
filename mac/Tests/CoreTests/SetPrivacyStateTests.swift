@@ -64,7 +64,7 @@ private func page(
 }
 
 @Test func thePeriodIsTheOwnersDaysToTheEndOfToday() {
-    // 2026-12-09 at 23:30 in Lisbon, which is UTC in winter.
+    // 2026-12-09 at 11:30 PM in Lisbon, which is UTC in winter.
     let now = Date(timeIntervalSince1970: 1_796_945_400 - 86_400)
     let today = privacyLeftParams(.today, kind: nil, now: now, zone: zone)
     #expect(today.from.date == Date(timeIntervalSince1970: 1_796_947_200 - 2 * 86_400))

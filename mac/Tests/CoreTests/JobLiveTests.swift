@@ -52,7 +52,7 @@ private func lines(_ facts: JobLiveFacts) -> [String] {
             "now: Editing work/digest.md",
             "next: Then its check",
         ])
-    #expect(facts.since == "Running now, since 14:15")
+    #expect(facts.since == "Running now, since 2:15 PM")
     #expect(facts.run == RunId(rawValue: "run_live"))
 }
 
@@ -117,7 +117,7 @@ func status(working: [Working]) -> Status {
     let open = jobLiveOpenRun(session, in: store)
     #expect(open == RunId(rawValue: "run_live"))
     let facts = jobLiveFactsUnread(working, job: job, openRun: open, now: now, zone: london)
-    #expect(facts.since == "Running now, since 14:15")
+    #expect(facts.since == "Running now, since 2:15 PM")
     #expect(facts.steps.isEmpty)
     #expect(facts.used == "Step 3 of 10. 1 minute of its 5.")
     #expect(facts.run == RunId(rawValue: "run_live"))

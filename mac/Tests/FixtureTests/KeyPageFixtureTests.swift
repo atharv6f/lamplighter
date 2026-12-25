@@ -50,5 +50,5 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     }
     #expect(done.keys.map(\.shortName) == [RecordText("4f2a 91c7")])
     #expect(done.keys.map(\.onThisMac) == [true])
-    #expect(done.notice?.line == "At 14:15. It shows here.")
+    #expect(done.notice?.line == "At 2:15 PM. It shows here.")
 }

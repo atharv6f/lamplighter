@@ -38,7 +38,7 @@ struct JobsTimelineView: View {
 /// Where the timeline's parts stand across the page, in points.
 private enum JobsRail {
     /// The column of times.
-    static let time: CGFloat = 56
+    static let time: CGFloat = 64
     /// The room a dot stands in.
     static let dot: CGFloat = Space.page
     /// Where the words begin.

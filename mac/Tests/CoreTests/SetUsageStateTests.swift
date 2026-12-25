@@ -14,7 +14,7 @@ import Words
 
 private let facts = LinkFacts(hello: MadeUp.hello(["link", "watch", "usage", "models"]))
 private let zone = DrawingZone(ownerZone: "America/Los_Angeles", orThisMacs: "UTC")
-/// Midnight UTC, which is 16:00 the day before in the owner's zone.
+/// Midnight UTC, which is 4:00 PM the day before in the owner's zone.
 private let resets = Time(Date(timeIntervalSince1970: 1_796_947_200))
 
 private let usage = ReadState<UsageGetReturns>.loaded(
@@ -67,7 +67,7 @@ private func read(_ state: SetUsageState) -> SetUsageRead? {
         shown?.spend
             == SetUsageMeter(
                 count: "$0.40", ofCap: "of $3.00 today", share: 400_000.0 / 3_000_000,
-                resets: "Starts again at 16:00"))
+                resets: "Starts again at 4:00 PM"))
     #expect(shown?.runs.count == "14")
     #expect(shown?.runs.ofCap == "of 100 runs today")
     #expect(shown?.unpricedToday == "11 calls today had no price, and are in no sum.")
@@ -190,7 +190,7 @@ private let raiseChallenge = Challenge(
 @MainActor @Test func countsThatStartAgainAtMidnightSaySo() {
     guard case .loaded(let answer) = usage else { return }
     let today = answer.today
-    // The service's next midnight in the owner's zone: 08:00 UTC.
+    // The service's next midnight in the owner's zone: 8:00 AM UTC.
     let midnight = Time(Date(timeIntervalSince1970: 1_796_976_000))
     let atMidnight = UsageGetReturns(
         today: DayUse(

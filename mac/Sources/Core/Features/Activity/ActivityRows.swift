@@ -15,7 +15,7 @@ public struct ActivityRow: Sendable, Equatable, Identifiable {
     public let detail: ActivityRowDetail?
     /// Who asks: "Job: Shared spending".
     public let from: JobsLine
-    /// Since when, after who asks: ", since 09:12". It is apart, so that a
+    /// Since when, after who asks: ", since 9:12 AM". It is apart, so that a
     /// long name is cut and not the time.
     public let since: AppWords?
     /// When it is back, for a thing the owner put off.

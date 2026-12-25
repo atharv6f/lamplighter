@@ -55,17 +55,16 @@ public func jobsChosen<Value>(_ value: Value, in choices: [JobsChoice<Value>]) -
     choices.first { $0.value == value }?.words
 }
 
-/// When a job on the form runs, as its pick shows it: "Sundays at 18:00",
-/// "Every 2 hours", "Once, at 2026-12-20 09:00". The times are what the
-/// owner typed, so they are drawn as record text.
+/// When a job on the form runs, as its pick shows it: "Sundays at 6:00 PM",
+/// "Every 2 hours", "Once, on Dec 20, 2026 at 9:00 AM".
 public func jobsFormWhen(_ schedule: JobsFormSchedule) -> JobsLine {
     switch schedule {
     case .every(let minutes):
         return JobsLine(jobsInterval(minutes))
     case .once(let time):
-        return JobsLine("Once, at ") + JobsLine([.record(RecordText(time))])
+        return JobsLine("Once, on ") + jobsOnceShown(time)
     case .atTimes(let times, let days):
-        let shown = times.map { JobsLine([.record(RecordText($0))]) }
+        let shown = times.map(jobsTimeShown)
         return JobsLine(jobsDays(days)) + " at " + jobsList(shown)
     }
 }

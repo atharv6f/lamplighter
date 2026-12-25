@@ -385,7 +385,7 @@
         "notice_kind": "jobs_file",
         "text": {
           "source": "harness",
-          "text": "bills-reminder, due 09:00: not run, because its check could not be read.",
+          "text": "bills-reminder, due 9:00 AM: not run, because its check could not be read.",
           "cut": false,
           "unseen": []
         },
@@ -413,7 +413,7 @@
         "notice_kind": "program_down",
         "text": {
           "source": "harness",
-          "text": "tidy-downloads, due 02:00: not run, because the model on this Mac is not answering.",
+          "text": "tidy-downloads, due 2:00 AM: not run, because the model on this Mac is not answering.",
           "cut": false,
           "unseen": []
         },

@@ -187,7 +187,7 @@ public enum ActivityWords {
     static let aChat: AppWords = "Chat"
     /// Before when it began to wait.
     static let since: AppWords = ", since "
-    /// Before when a thing put off returns: "Back tomorrow at 09:00".
+    /// Before when a thing put off returns: "Back tomorrow at 9:00 AM".
     static let back: AppWords = "Back "
 
     /// A row's button, to a question's card.

@@ -15,7 +15,7 @@ func skillsAt(_ text: String) -> Date {
     ISO8601DateFormatter().date(from: text) ?? .distantPast
 }
 
-/// Wednesday 9 December 2026, 10:00: "now" in these tests.
+/// Wednesday, December 9, 2026, 10:00: "now" in these tests.
 let skillsNow = skillsAt("2026-12-09T10:00:00Z")
 
 /// Text as the model wrote it.

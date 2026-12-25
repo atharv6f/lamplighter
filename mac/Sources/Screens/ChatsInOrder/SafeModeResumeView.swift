@@ -115,7 +115,7 @@ private struct SafeModeResumeRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.inCard) {
-            // A column of times, as "13:42".
+            // A column of times, as "1:42 PM".
             When(row.time, width: 72)
             VStack(alignment: .leading, spacing: Space.inControl) {
                 switch row.chat {

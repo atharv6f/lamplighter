@@ -1,6 +1,6 @@
-// Times as the activity pages say them, near to the owner's now: "15:00"
-// today, "Tue 21:00" in the week around today, and the day of the month
-// further off. What is due next says "at 15:00" and "tomorrow at 02:00". All
+// Times as the activity pages say them, near to the owner's now: "3:00
+// PM" today, "Tue 9:00 PM" in the week around today, and the day of the month
+// further off. What is due next says "at 3:00 PM" and "tomorrow at 2:00 AM". All
 // in the owner's zone, as every time is.
 
 import Foundation
@@ -16,8 +16,8 @@ public func activityDaysFromToday(_ moment: Date, now: Date, in zone: DrawingZon
     return calendar.dateComponents([.day], from: today, to: day).day ?? 0
 }
 
-/// A moment as a card or a row says it: "15:00" today, "Tue 21:00" within
-/// six days either side, else "9 Dec, 14:02".
+/// A moment as a card or a row says it: "3:00 PM" today, "Tue 9:00 PM"
+/// within six days either side, else "Dec 9, 2:02 PM".
 public func activityMoment(_ moment: Date, now: Date, in zone: DrawingZone) -> AppWords {
     switch activityDaysFromToday(moment, now: now, in: zone) {
     case 0: clockTime(moment, in: zone)
@@ -26,8 +26,8 @@ public func activityMoment(_ moment: Date, now: Date, in zone: DrawingZone) -> A
     }
 }
 
-/// When something is due, inside a sentence: "at 15:00" today, "tomorrow
-/// at 02:00", "Thu at 02:00" within the week, else "on 9 Dec, 14:02".
+/// When something is due, inside a sentence: "at 3:00 PM" today, "tomorrow
+/// at 2:00 AM", "Thu at 2:00 AM" within the week, else "on Dec 9, 2:02 PM".
 public func activityDueInSentence(_ moment: Date, now: Date, in zone: DrawingZone) -> AppWords {
     let clock = clockTime(moment, in: zone)
     switch activityDaysFromToday(moment, now: now, in: zone) {
@@ -68,13 +68,4 @@ private func activityCalendar(_ zone: DrawingZone) -> Calendar {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = zone.zone
     return calendar
-}
-
-/// The day of the month and its month, short: "7 Dec".
-public func activityDayOfMonth(_ moment: Date, in zone: DrawingZone) -> AppWords {
-    let months: [AppWords] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ]
-    let parts = activityCalendar(zone).dateComponents([.day, .month], from: moment)
-    return AppWords(parts.day ?? 1) + " " + months[((parts.month ?? 1) - 1) % 12]
 }

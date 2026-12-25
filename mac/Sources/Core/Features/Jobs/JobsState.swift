@@ -73,14 +73,14 @@ private func jobsResting(_ facts: JobsTimelineFacts) -> [JobsRow] {
     }
 }
 
-/// "Every day at 02:00. Private. Next: tomorrow 02:00", or "Paused" in place
+/// "Every day at 2:00 AM. Private. Next: tomorrow 2:00 AM", or "Paused" in place
 /// of what is next.
 func jobsDetail(_ job: Job, now: Date, zone: DrawingZone) -> JobsLine {
     let line = jobsSchedule(job, ownerZone: zone)
     return (job.private ? line + ". Private" : line) + jobsNext(job, now: now, zone: zone)
 }
 
-/// What a line about a job ends with: ". Next: tomorrow 14:15", ". Paused",
+/// What a line about a job ends with: ". Next: tomorrow 2:15 PM", ". Paused",
 /// or nothing when no time is due.
 func jobsNext(_ job: Job, now: Date, zone: DrawingZone) -> AppWords {
     guard job.enabled else { return ". Paused" }

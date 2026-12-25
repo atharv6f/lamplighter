@@ -42,7 +42,7 @@ private func line(_ line: JobsLine?) -> String? {
     let words = jobsPrivateWaiting(jobs, now: now, zone: london)
     #expect(
         line(words)
-            == "tidy-downloads is a private job. Its next run, tomorrow 02:00, will not start"
+            == "tidy-downloads is a private job. Its next run, tomorrow 2:00 AM, will not start"
             + " unless the model on this Mac is back by then.")
 }
 
@@ -54,7 +54,7 @@ private func line(_ line: JobsLine?) -> String? {
     ]
     let words = jobsPrivateWaiting(jobs, now: now, zone: london)
     #expect(
-        line(words)?.contains("and 1 other private job wait. The next run, 21:00, will not start")
+        line(words)?.contains("and 1 other private job wait. The next run, 9:00 PM, will not start")
             == true)
     #expect(
         jobsPrivateWaiting([job("inbox-digest", private: false, due: nil)], now: now, zone: london)

@@ -36,13 +36,13 @@ private let tries = [
         runs: tries, now: morning, zone: london)
     #expect(
         facts.tries.map { "\($0.when.text) | \($0.who.text) | \($0.text?.text ?? "-")" } == [
-            "09:00 | First try | The reminder names $240.00.",
-            "09:02 | Repair 1, moved up a model | The reminder names no amount at all.",
-            "09:03 | Repair 2, moved up a model | The reminder names $420.00, for the wrong invoice.",
+            "9:00 AM | First try | The reminder names $240.00.",
+            "9:02 AM | Repair 1, moved up a model | The reminder names no amount at all.",
+            "9:03 AM | Repair 2, moved up a model | The reminder names $420.00, for the wrong invoice.",
         ])
     #expect(facts.tries.allSatisfy { $0.outcome == JobsOutcome(.fail, "Check failed") })
     #expect(facts.cost == "$0.06")
-    #expect(facts.heading == "What it tried, today at 09:00")
+    #expect(facts.heading == "What it tried, today at 9:00 AM")
     #expect(facts.reply?.text == "Reminder: made-up invoice.")
     #expect(
         facts.notice.text
@@ -56,8 +56,8 @@ private let tries = [
         found: "One page did not answer.", cost: nil, changes: 2)
     let nextWeek = morning.addingTimeInterval(7 * 24 * 3600)
     let facts = jobFailedFacts(failed, items: [], runs: [unpriced], now: nextWeek, zone: london)
-    #expect(facts.heading == "What it tried, on 9 Dec at 09:00")
-    #expect(facts.notice.text.hasPrefix("The run on 9 Dec failed after 2 repairs."))
+    #expect(facts.heading == "What it tried, on Dec 9 at 9:00 AM")
+    #expect(facts.notice.text.hasPrefix("The run on Dec 9 failed after 2 repairs."))
     #expect(facts.cost == nil)
     #expect(facts.reply == nil)
     #expect(facts.tries.first?.outcome == JobsOutcome(.unknown, "Could not be checked"))

@@ -32,7 +32,7 @@ private let partDown: Json = .array([
     let rows: [(WatcherState, AppWordsAndTone)] = [
         (.notSetUp(.neverRan), ("Not set up yet", .quiet)),
         (.starting, ("Starting", .quiet)),
-        (.notRunning(since: since), ("Not running since 14:16", .failure)),
+        (.notRunning(since: since), ("Not running since 2:16 PM", .failure)),
         (.connecting, ("Connecting", .quiet)),
         (.reconnecting, ("Reconnecting", .quiet)),
         (.catchingUp, ("Catching up", .quiet)),

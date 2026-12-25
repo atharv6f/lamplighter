@@ -27,7 +27,7 @@ public struct JobFacts: Sendable, Equatable {
     public let onWords: AppWords
     /// What it does, in the owner's words.
     public let brief: MarkedText
-    /// When it runs and what is next: "Every day at 14:15. Next: 15:00".
+    /// When it runs and what is next: "Every day at 2:15 PM. Next: 3:00 PM".
     public let when: JobsLine
     /// "Auto mode": the mode it runs in, since nobody watches it.
     public let mode: JobsLine
@@ -44,6 +44,13 @@ public enum JobResultsList: Sendable, Equatable {
     /// The results read so far, what it did since the newest, and whether
     /// there are more to read.
     case loaded([JobResult], quietSince: AppWords?, more: MorePages)
+
+    /// The result the page shows: the one picked by its time's key, or else
+    /// the newest.
+    public func shown(_ picked: OccurrenceKey?) -> JobResult? {
+        guard case .loaded(let results, _, _) = self else { return nil }
+        return results.first { $0.key == picked } ?? results.first
+    }
 }
 
 /// The page of one job, from its read and its runs' list.

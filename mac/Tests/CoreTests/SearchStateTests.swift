@@ -11,7 +11,7 @@ import Words
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// Wednesday 9 December 2026, 14:15 in London.
+/// Wednesday, December 9, 2026, 2:15 PM in London.
 private let wednesday = Date(timeIntervalSince1970: 1_796_825_700)
 
 private func line(_ text: String) -> MarkedText {

@@ -10,7 +10,7 @@ import Words
 
 /// A day of the timeline, with its rows in the order of the clock.
 public struct JobsTimelineDay: Sendable, Equatable {
-    /// "Today", "Tomorrow", or "Sunday 27 Dec".
+    /// "Today", "Tomorrow", or "Sunday, Dec 27".
     public let title: AppWords
     /// Its rows.
     public let rows: [JobsTimelineRow]
@@ -35,7 +35,7 @@ public enum JobsTimelineRow: Sendable, Equatable {
 public struct JobsTimelineRun: Sendable, Equatable {
     /// The job, which the row opens.
     public let job: JobId
-    /// The time it was or is due: "09:00".
+    /// The time it was or is due: "9:00 AM".
     public let at: AppWords
     /// The job's name.
     public let name: RecordText

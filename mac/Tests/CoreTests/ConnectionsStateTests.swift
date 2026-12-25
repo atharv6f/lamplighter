@@ -45,7 +45,7 @@ private func toAdd(_ list: AccountsList) -> [AccountRow] {
     #expect(rows.map(\.waits) == [true, true, true, false, false])
     #expect(
         rows.map(\.line) == [
-            "Its tools have changed", "Sign-in expired on 11 December", nil, nil,
+            "Its tools have changed", "Sign-in expired on December 11", nil, nil,
             "It isn't responding",
         ])
 }
@@ -173,7 +173,7 @@ private let threeSteps = [
         return
     }
     #expect(page.added)
-    #expect(page.ended == "Your sign-in expired on 10 December")
+    #expect(page.ended == "Your sign-in expired on December 10")
     #expect(page.parts.last?.control == .signIn("Connect"))
     #expect(page.foot == AccountWords.keptInKeychain)
 }
@@ -202,7 +202,7 @@ private let threeSteps = [
     #expect(
         github.signIn
             == ConnectorSignInRow(
-                title: "Signed in on 2 November", detail: "Expires on 14 December",
+                title: "Signed in on November 2", detail: "Expires on December 14",
                 canSignIn: true))
     #expect(github.renew?.typed == .token && github.renew?.ended == nil)
     #expect(github.trouble == nil && github.example != nil)

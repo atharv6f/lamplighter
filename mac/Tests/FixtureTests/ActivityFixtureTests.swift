@@ -27,10 +27,11 @@ private func screenFixture(_ name: String) throws -> Fixture {
     let shown = list(frame)
     #expect(
         shown.today.map { row in row.since.map { row.from + $0 } ?? row.from } == [
-            from("Job: ", "Flat rota", "09:00"),
-            from("Chat: ", "Fix the failing date test", "13:58"),
-            from("Chat: ", "Larkspur release", "14:01"), from("Job: ", "Bills reminder", "09:00"),
-            from("Job: ", "Morning mail", "08:00"),
+            from("Job: ", "Flat rota", "9:00 AM"),
+            from("Chat: ", "Fix the failing date test", "1:58 PM"),
+            from("Chat: ", "Larkspur release", "2:01 PM"),
+            from("Job: ", "Bills reminder", "9:00 AM"),
+            from("Job: ", "Morning mail", "8:00 AM"),
         ])
     #expect(shown.canWait.flatMap(\.rows).count == 5)
 }

@@ -28,7 +28,7 @@ public struct SafeModeResumeState: Sendable, Equatable {
 public struct SafeModeResumeRow: Sendable, Equatable {
     /// The message.
     public let id: ItemId
-    /// When it was saved, as "13:42".
+    /// When it was saved, as "1:42 PM".
     public let time: AppWords
     /// Its chat.
     public let chat: SafeModeResumeChat
