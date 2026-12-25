@@ -51,7 +51,7 @@ public enum ActivityWords {
     /// What a thing that needs the owner is, on its card's foot, when no
     /// session or job says it.
     public static let attentionKind = WordTable<AttentionKind>([
-        .question: "Question", .failedRun: "Run", .uncheckedRun: "Run",
+        .question: "Question", .failedRun: "Run", .unfinishedRun: "Run", .uncheckedRun: "Run",
         .candidateReady: "Improvement",
         .heldFact: "Memory", .connectorHeldBack: "Connection", .signInEnding: "Connection",
         .keptMessage: "Chat",
@@ -64,6 +64,7 @@ public enum ActivityWords {
     /// connector names it.
     public static let attentionTitle: [AttentionKind: AppWords] = [
         .question: "A question", .failedRun: "A run that failed",
+        .unfinishedRun: "A run that couldn't finish",
         .uncheckedRun: "A run that was not checked", .candidateReady: "A change to try",
         .heldFact: "A fact to keep", .keptMessage: "A kept message",
     ]
@@ -136,6 +137,8 @@ public enum ActivityWords {
     public static let answered: AppWords = "Answered"
     /// A run whose check failed.
     public static let failed: AppWords = "Failed"
+    /// A job's run that said it couldn't do its work.
+    public static let couldNotFinish: AppWords = "Couldn't finish"
     /// A run whose check could not say.
     public static let notChecked: AppWords = "Not checked"
     /// The same, once the owner marked it as seen.

@@ -94,6 +94,29 @@ private func read(_ fields: String = "") -> ReadState<RunGetReturns> {
     #expect(failed.run == .failed)
 }
 
+@MainActor @Test func anUnfinishedRunSaysWhatWasMissingAndNeverThatItPassed() {
+    let missing =
+        #"{"source": "model", "text": "No Gmail account", "cut": false, "unseen": []}"#
+    let entry: AttentionEntry = ActivityMadeUp.decoded(
+        ActivityMadeUp.entry(
+            "att_mail", kind: "unfinished_run", since: "2026-12-08T09:00:00Z",
+            fields:
+                #", "session": "ses_mail", "run": "run_mail", "job": "mail-digest", "said": \#(missing)"#
+        ))
+    let run = ActivityMadeUp.run("run_mail", session: "ses_mail", outcome: "pass")
+    let drawer = activityUncheckedState(
+        entry, run: .loaded(ActivityMadeUp.decoded(#"{"run": \#(run), "at_pos": 1}"#)),
+        store: auditStore(), now: now, zone: london, jobsInForce: [JobId(rawValue: "mail-digest")])
+    guard case .read(let facts) = drawer.run else {
+        Issue.record("the run was read")
+        return
+    }
+    #expect(facts.mark == .needs && facts.check == "Couldn't finish")
+    #expect(facts.detail?.text == "No Gmail account")
+    #expect(facts.acts == [.markSeen, .runAgain])
+    #expect(!facts.labels)
+}
+
 @MainActor @Test func aRemovedJobsFailedRunOffersOnlyMarkAsSeenAndItsChat() {
     let entry: AttentionEntry = ActivityMadeUp.decoded(
         ActivityMadeUp.entry(
@@ -205,6 +228,10 @@ private func read(_ fields: String = "") -> ReadState<RunGetReturns> {
     #expect(
         opened.flatMap { activityDrawer($0, on: failed) }
             == .unchecked(ActivityMadeUp.decoded(failedEntry), RunId(rawValue: "run_watch")))
+    let unfinished = ActivityMadeUp.board(needsYou: [
+        ActivityMadeUp.entry("att_watch", kind: "unfinished_run", fields: #", "run": "run_watch""#)
+    ])
+    #expect(opened.flatMap { activityDrawer($0, on: unfinished) } != nil)
     let other = ActivityMadeUp.board(needsYou: [
         ActivityMadeUp.entry("att_other", kind: "question", fields: #", "run": "run_watch""#)
     ])
