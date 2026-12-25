@@ -1067,7 +1067,8 @@ public struct OccurrenceState: RawRepresentable, Codable, Sendable, Hashable {
     /// Its run is open.
     public static let running = OccurrenceState(rawValue: "running")
 
-    /// It waits on a question.
+    /// It waits for the owner: for an answer to a question, or for a new sign-in, which `reason`
+    /// says.
     public static let waiting = OccurrenceState(rawValue: "waiting")
 
     /// It ran and its result reached the owner.

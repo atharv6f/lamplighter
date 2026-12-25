@@ -3327,10 +3327,11 @@ public struct Occurrence: Codable, Sendable, Equatable {
     /// How it stands.
     public let state: OccurrenceState
 
-    /// Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`,
-    /// `nothing_new`, `check_missing`, `skill_missing`, `no_config`, `local_model_down`,
-    /// `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner
-    /// skipped.
+    /// Why it was skipped or refused, or waits for a new sign-in. Known values: `collapsed`,
+    /// `overlap`, `too_late`, `nothing_new`, `check_missing`, `skill_missing`, `no_config`,
+    /// `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you`
+    /// for one the owner skipped. One that waits for a sign-in has `sign_in_needed:` and the
+    /// account's name.
     public let reason: String?
 
     /// True when it ran as a catch-up after its time.

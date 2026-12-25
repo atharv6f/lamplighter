@@ -201,6 +201,22 @@ def test_running_and_waiting_move_to_each_other_and_stay_unsettled(
     assert ok(run(ledger.unsettled())) == (claimed,)
 
 
+def test_a_waiting_row_keeps_why_it_waits_until_it_waits_for_something_else(
+    ledger: JobLedger,
+) -> None:
+    claimed, signed_out = row(), "sign_in_needed:notes"
+    tick(ledger, [claimed])
+    assert run(ledger.move(claimed.key, "waiting", signed_out, LATER)) is None
+    (saved,) = ok(run(ledger.unsettled()))
+    assert (saved.reason, saved.ended_at) == (signed_out, None)
+    assert run(ledger.move(claimed.key, "waiting", None, LATER)) is None
+    assert [r.reason for r in ok(run(ledger.unsettled()))] == [None]
+    assert run(ledger.move(claimed.key, "waiting", signed_out, LATER)) is None
+    # It has no reason once it runs again.
+    assert run(ledger.move(claimed.key, "running", signed_out, LATER)) is None
+    assert ok(run(ledger.unsettled())) == (claimed,)
+
+
 def test_a_move_to_the_state_a_row_has_changes_nothing_an_end_state_too(
     ledger: JobLedger,
 ) -> None:

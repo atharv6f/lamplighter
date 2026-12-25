@@ -560,6 +560,13 @@ def test_a_kill_after_the_skill_s_notice_still_refuses_once_the_skill_is_back(
     assert len(notices(jobs)) == 1
 
 
+def state_of(jobs: Jobs, key: str) -> tuple[str, str | None]:
+    rows = run(jobs.ledger.rows("", 1_000))
+    assert not isinstance(rows, Failure)
+    (row,) = [row for row in rows if row.key == key]
+    return row.state, row.reason
+
+
 def signed_in(broker: Broker) -> Connectors:
     return Connectors(sets=(NOTES,), broker=broker, signed_in=frozenset({"notes"}))
 
@@ -609,7 +616,7 @@ def test_a_job_is_refused_when_one_of_its_servers_offers_none_of_its_tools(
     assert "it names mail__read, which" in notices(jobs)[0]
 
 
-def test_a_job_whose_server_needs_a_sign_in_is_refused_and_says_how(
+def test_a_job_whose_server_needs_a_sign_in_waits_and_starts_after_it(
     tmp_path: Path,
 ) -> None:
     broker = Broker("needs_user")
@@ -619,16 +626,61 @@ def test_a_job_whose_server_needs_a_sign_in_is_refused_and_says_how(
     jobs.at(5)
     jobs.tick()
     (row,) = jobs.rows()
-    assert (row.state, row.reason) == ("refused", "sign_in_needed")
+    assert (row.state, row.reason) == ("waiting", "sign_in_needed:notes")
+    assert run(jobs.inbox.pending()) == () and notices(jobs) == []
+    broker.state = "fresh"
+    jobs.at(60)
+    jobs.tick()
+    assert state_of(jobs, row.key) == ("running", None)
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure)
+    assert [one.inbound.native_id for one in pending] == [row.key]
+
+
+def test_a_job_that_waits_for_a_sign_in_lets_no_later_time_of_it_start(
+    tmp_path: Path,
+) -> None:
+    broker = Broker("needs_user")
+    jobs = Jobs(tmp_path, connectors=signed_in(broker))
+    jobs.write(HEAD + EVERY + 'connector_tools = ["notes__find"]\n')
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    first = len(jobs.rows())
+    jobs.at(65)
+    jobs.tick()
+    states = [(row.state, row.reason) for row in jobs.rows()]
+    assert states.count(("waiting", "sign_in_needed:notes")) == 1
+    assert len(states) > first and ("skipped", "overlap") in states
+
+
+def test_a_job_nobody_signs_in_for_is_refused_when_it_can_no_longer_catch_up(
+    tmp_path: Path,
+) -> None:
+    broker = Broker("needs_user")
+    jobs = Jobs(tmp_path, connectors=signed_in(broker))
+    jobs.write(HEAD + NAMED)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    # The sign-in must hold through the run from its start: its seconds,
+    # capped by the run settings, and one wait for your yes.
+    wait = timedelta(seconds=LIMITS.max_seconds, hours=12)
+    assert broker.asked == [("notes", jobs.clock.now() + wait)]
+    # A minute before its twelve hours to catch up end, it still waits.
+    (first,) = jobs.rows()
+    jobs.at(12 * 60 - 1)
+    jobs.tick()
+    assert state_of(jobs, first.key) == ("waiting", "sign_in_needed:notes")
+    assert notices(jobs) == []
+    jobs.at(1)
+    jobs.tick()
+    assert state_of(jobs, first.key) == ("refused", "sign_in_needed")
     assert notices(jobs) == [
         "Job notes, due 7:40 AM: not run, because notes needs you to sign in"
         " again in the app, under Connections, or with"
         " lamplighter connectors sign-in notes."
     ]
-    # The sign-in must hold through the run from its start: its seconds,
-    # capped by the run settings, and one wait for your yes.
-    wait = timedelta(seconds=LIMITS.max_seconds, hours=12)
-    assert broker.asked == [("notes", jobs.clock.now() + wait)]
     # A job's own lower budget is the one counted.
     short = Jobs(tmp_path / "short", connectors=signed_in(Broker("needs_user")))
     (tmp_path / "short").mkdir()
@@ -707,6 +759,9 @@ def test_a_kill_after_a_sign_in_notice_still_refuses_with_its_reason(
     jobs = Jobs(tmp_path, connectors=signed_in(broker))
     jobs.write(HEAD + NAMED)
     started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
     move = jobs.ledger.move
 
     async def killed(*args: Any) -> None | Failure:
@@ -714,14 +769,13 @@ def test_a_kill_after_a_sign_in_notice_still_refuses_with_its_reason(
         raise Killed
 
     jobs.ledger.move = killed  # type: ignore[method-assign]  # a kill
-    jobs.at(5)
+    jobs.at(12 * 60)
     with pytest.raises(Killed):
         run(jobs.ticker.tick())
     # You signed in again while the service was down.
     broker.state = "fresh"
     jobs.tick()
-    (row,) = jobs.rows()
-    assert (row.state, row.reason) == ("refused", "sign_in_needed")
+    assert state_of(jobs, row.key) == ("refused", "sign_in_needed")
     assert run(jobs.inbox.pending()) == ()
     assert len(notices(jobs)) == 1
 
