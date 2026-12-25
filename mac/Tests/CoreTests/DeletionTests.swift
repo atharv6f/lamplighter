@@ -38,16 +38,21 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 @MainActor @Test(.timeLimit(.minutes(1))) func oneYesSendsTheOneActForEachKind() async {
     let job = await sent { deletion(ofJob: watch, acts: $0) }
     #expect(job.method == .string("job.remove"))
-    #expect(job.params == ["job": .string("release-watch")])
+    #expect(
+        job.params == ["job": .string("release-watch"), "request_id": .string("made-up-id-1")])
     let draft = JobsDraftRow(
         draft: "drf_1", opens: .jobForm(draft: "drf_1"), name: RecordText("Bins"),
         words: "Not saved: check not read yet", isHeld: true)
     let unsaved = await sent { deletion(ofJobDraft: draft, acts: $0) }
     #expect(unsaved.method == .string("job.discard_draft"))
-    #expect(unsaved.params == ["draft": .string("drf_1")])
+    #expect(
+        unsaved.params == ["draft": .string("drf_1"), "request_id": .string("made-up-id-1")])
     let folder = await sent { deletion(ofFolder: larkspur, acts: $0) }
     #expect(folder.method == .string("folder.remove"))
-    #expect(folder.params == ["folder": .string("fld_made_up_1")])
+    #expect(
+        folder.params == [
+            "folder": .string("fld_made_up_1"), "request_id": .string("made-up-id-1"),
+        ])
     let fact = await sent {
         deletion(
             ofFact: MemoryId(rawValue: "mem_1"), saying: tea, acts: $0)
