@@ -244,7 +244,10 @@ final class ChatScrollUITests: XCTestCase {
         let line = app.showing("Reading earlier messages")
         var turned = WheelTurned()
         var pages = pagesRead(in: book)
-        var newestAt = newest.exists ? newest.frame.minY : -1
+        // Throwaway: while frames are timed, nothing asks the app's views,
+        // since a table answers for every row it holds and makes each.
+        let measuring = frames != nil
+        var newestAt = measuring ? -1 : (newest.exists ? newest.frame.minY : -1)
         let window = app.windows.firstMatch.frame
         let stop = Date().addingTimeInterval(seconds)
         while !turned.reached, Date() < stop {
@@ -262,16 +265,18 @@ final class ChatScrollUITests: XCTestCase {
             let pagesBefore = pages
             let newestWasAt = newestAt
             pages = pagesRead(in: book)
-            newestAt = newest.exists ? newest.frame.minY : -1
+            newestAt = measuring ? -1 : (newest.exists ? newest.frame.minY : -1)
             turned.batches += 1
             turned.log.append(
                 "batch \(turned.batches): \(pages) pages,"
                     + " newest at y \(Int(newestAt)) in a window to y \(Int(window.maxY)),"
-                    + " line \(line.exists ? (line.isHittable ? "in view" : "out of view") : "gone"),"
+                    + " line \(measuring ? "not looked at" : line.exists ? (line.isHittable ? "in view" : "out of view") : "gone"),"
                     + " \(sortedBatch.count) frames, nine in ten within \(Int(batchTenth)) ms,"
                     + " longest \(Int(sortedBatch.last ?? 0)) ms"
             )
-            turned.reached = oldest.exists && oldest.isHittable
+            turned.reached =
+                measuring
+                ? pages == pagesBefore && pages > 1 : oldest.exists && oldest.isHittable
             // A batch that read no page and left the newest reply where it
             // was scrolled nothing, and more time would not either.
             if !turned.reached, pages == pagesBefore, newestAt == newestWasAt, newestAt != -1 {

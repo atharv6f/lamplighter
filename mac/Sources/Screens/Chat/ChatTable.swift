@@ -58,6 +58,8 @@ struct ChatTable: NSViewRepresentable {
     private var ground: Ground = .day
     private var readOlder: (() -> Void)?
     private var opened = false
+    /// Older pages are asked for only once the table stands at its end.
+    private var atTheEndOnce = false
     private let guess: CGFloat = 80
     private let sizer = NSHostingController(rootView: AnyView(EmptyView()))
     private let cellId = NSUserInterfaceItemIdentifier("row")
@@ -72,7 +74,10 @@ struct ChatTable: NSViewRepresentable {
         if !opened, !rows.isEmpty {
             opened = true
             toEnd(table)
-            DispatchQueue.main.async { self.toEnd(table) }
+            DispatchQueue.main.async {
+                self.toEnd(table)
+                self.atTheEndOnce = true
+            }
             return
         }
         // The row that was at the top of the window stays there, as rows
@@ -122,7 +127,7 @@ struct ChatTable: NSViewRepresentable {
             }()
         cell.rootView = view
         measure(row, view, in: tableView)
-        if row == 0, let readOlder { DispatchQueue.main.async { readOlder() } }
+        if row == 0, atTheEndOnce, let readOlder { DispatchQueue.main.async { readOlder() } }
         return cell
     }
 
