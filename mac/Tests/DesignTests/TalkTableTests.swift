@@ -167,8 +167,14 @@ private struct MadeUpTable: View {
 @MainActor @Test func rowsThatComeInAboveLeaveTheWindowWhereItWas() async throws {
     let page = TableInAWindow(rows: 200, height: 40)
     try await page.settle()
-    try page.scroll(toRow: "row 100", offset: 10)
-    try await page.settle()
+    // Rows far down stand at a guess until they are made, and the row a
+    // window opens inside keeps the rows under it in place as it is
+    // measured, so the window goes there twice.
+    for _ in 0..<2 {
+        try page.scroll(toRow: "row 100", offset: 10)
+        try await page.settle()
+    }
+    #expect(try abs(page.top(of: "row 100") + 10) <= 1)
     page.talk.comeInAbove(50, height: 40)
     try await page.settle()
     #expect(try abs(page.top(of: "row 100") + 10) <= 1)
