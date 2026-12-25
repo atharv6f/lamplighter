@@ -391,6 +391,7 @@ from lamplighter.core.share_report import (
     share_verdict,
 )
 from lamplighter.core.share_runs import share_run_of
+from lamplighter.core.sign_in_wait import AwaitingSignIn, SignInState
 from lamplighter.core.stage_verdict import StageVerdict
 from lamplighter.core.starting_mode import job_mode, saves_no_mode
 from lamplighter.core.status_of_record import status_facts_of
@@ -571,6 +572,8 @@ __all__ = [
     "HeldOutUses",
     "Holding",
     "AwaitingModel",
+    "AwaitingSignIn",
+    "SignInState",
     "PAUSED",
     "none_coming",
     "Paused",

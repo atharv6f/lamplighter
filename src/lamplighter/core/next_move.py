@@ -78,6 +78,7 @@ from lamplighter.core.run_view import (
 )
 from lamplighter.core.screen_pending import UnscreenedResult
 from lamplighter.core.shadow_report import SHADOW_BUDGET
+from lamplighter.core.sign_in_wait import SignInState
 from lamplighter.core.signed_texts import question_text
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
@@ -95,6 +96,7 @@ from lamplighter.ports import (
 )
 
 STOP_COMMAND = "stop"
+_NO_SIGN_INS: Mapping[str, SignInState] = {}
 
 
 # The replies in a row cut at the output limit that end a run.
@@ -363,6 +365,26 @@ class MakeWay:
 
 
 @dataclass(frozen=True, slots=True)
+class AwaitSignIn:
+    """Wait for you to sign in again to `servers`, before the model is asked.
+
+    Nothing the refused calls would have done was done. `until` is when the
+    wait lapses, for a job's run, and None for one that waits until you sign
+    in or send a message.
+    """
+
+    servers: tuple[str, ...]
+    until: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class SaveSignedIn:
+    """Save that you signed in again to `servers`, so the model makes its calls."""
+
+    servers: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class TakeMessages:
     """Add the waiting messages to the open run."""
 
@@ -422,6 +444,8 @@ type Move = (
     | Hold
     | LapseHold
     | MakeWay
+    | AwaitSignIn
+    | SaveSignedIn
     | TakeMessages
     | ScreenResults
     | CallModel
@@ -445,6 +469,7 @@ def next_move(
     keep_here: bool = False,
     *,
     proofs: ProofsNow = NO_KEY,
+    sign_ins: Mapping[str, SignInState] = _NO_SIGN_INS,
 ) -> Move:
     """Pick the next move. `rows` are the session's pending inbox rows, oldest first.
 
@@ -456,7 +481,9 @@ def next_move(
     `keep_here` says you keep all work on this Mac, read once for the pass:
     a call that would send something off it is held, not run. `proofs`
     say what a yes to a strong question from the app is taken with now,
-    read once for the pass, and check a signature it carries.
+    read once for the pass, and check a signature it carries. `sign_ins`
+    say of each account the view's `sign_in_need` names whether you have
+    signed in since, read once for the pass.
 
     Raises ValueError for a row that is not a message, a stop or a press,
     because the intake lets nothing else in, so such a row is a bug.
@@ -490,6 +517,7 @@ def next_move(
     # run sees it as no message waiting: it sets no question aside.
     yours = [row for row in rows if not _is_job_brief(row)]
     move = _in_open_run(view, yours, spec, entries, now, (caps, out_of_use, proofs))
+    move = _after_a_sign_in(move, view, spec, now, sign_ins)
     if keep_here:
         move = _kept_here(move, bool(yours), spec, entries, now)
     elif isinstance(move, RunCall):
@@ -560,6 +588,33 @@ def _kept_here(
     if spec.kind == "shadow" or (lapses is not None and now >= lapses):
         return LapseHold(move.call)
     return Hold(move.call, lapses)
+
+
+def _after_a_sign_in(
+    move: Move,
+    view: RunView,
+    spec: RunSpec,
+    now: str,
+    sign_ins: Mapping[str, SignInState],
+) -> Move:
+    # A run whose call was refused for want of a sign-in would go on without
+    # what it was asked to look at, so it waits where it would ask its model.
+    # A stop, a limit or a message comes first, and a message sets the wait
+    # aside: the model then answers you, knowing the call was refused. A
+    # rehearsal never waits, and a job's wait ends with its time to catch up.
+    need = view.sign_in_need
+    if need is None or not isinstance(move, CallModel | ScreenResults):
+        return move
+    if spec.kind == "shadow":
+        return move
+    waits = tuple(name for name, _ in need.accounts if sign_ins[name] == "needed")
+    if waits:
+        lapses = spec.hold_lapses_at
+        lapsed = lapses is not None and now >= lapses
+        return move if lapsed else AwaitSignIn(waits, lapses)
+    made = tuple(name for name, _ in need.accounts if sign_ins[name] == "made")
+    # An account you removed is not waited for, and the model is told nothing.
+    return SaveSignedIn(made) if made else move
 
 
 def is_answer(row: InboxEntry, request: Request, open_requests: int) -> Answer | None:

@@ -47,6 +47,7 @@ from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.screen_pending import UnscreenedResult, unscreened_results
 from lamplighter.core.server_questions import AskedQuestion, server_questions
 from lamplighter.core.session_images import session_images
+from lamplighter.core.sign_in_wait import SignInNeed, sign_in_need
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
@@ -398,7 +399,9 @@ class RunView:
     that also made calls, oldest first: what the model told you on its way,
     which its last reply alone would leave out. `sent_back` is the seq of
     the open run's `reply_sent_back`, or 0: the whole reply before it was
-    given back to the model and answers nothing.
+    given back to the model and answers nothing. `sign_in_need` names the
+    accounts the open run's newest results asked you to sign in to again, or
+    is None.
     """
 
     last_seq: int
@@ -458,6 +461,7 @@ class RunView:
     saved_copy: SavedCopy | None = None
     said_before: tuple[str, ...] = ()
     sent_back: int = 0
+    sign_in_need: SignInNeed | None = None
 
 
 @dataclass
@@ -681,6 +685,7 @@ def _run_view(
         saved_copy=tally.saved_copy,
         said_before=tuple(tally.said_before),
         sent_back=tally.sent_back,
+        sign_in_need=sign_in_need(run),
     )
 
 

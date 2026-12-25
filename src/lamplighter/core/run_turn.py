@@ -29,12 +29,13 @@ from lamplighter.core.harness_texts import (
     no_model_notice,
     private_no_model_notice,
 )
-from lamplighter.core.hold_step import hold
+from lamplighter.core.hold_step import Holding, hold
 from lamplighter.core.job_ending import END_JOB, WithJobEnd, with_end_job
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.model_wait import AwaitingModel, awaiting
 from lamplighter.core.next_move import (
     AnswerCall,
+    AwaitSignIn,
     CallModel,
     CarryChild,
     CloseRun,
@@ -56,6 +57,7 @@ from lamplighter.core.next_move import (
     RunCheck,
     RunReads,
     SaveAnswer,
+    SaveSignedIn,
     SaveWorkspace,
     ScreenResults,
     SetAside,
@@ -87,6 +89,12 @@ from lamplighter.core.save_step import mark_workspace, save_workspace
 from lamplighter.core.screen_move import screen_results
 from lamplighter.core.send_back_step import send_back
 from lamplighter.core.shared_words import leaving
+from lamplighter.core.sign_in_step import (
+    await_sign_in,
+    save_signed_in,
+    sign_ins_now,
+)
+from lamplighter.core.sign_in_wait import AwaitingSignIn
 from lamplighter.core.sub_run_carry import carry_child
 from lamplighter.core.tests_check import run_tests_check
 from lamplighter.core.tool_descriptions import described
@@ -145,6 +153,12 @@ async def run_turn(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
       run may use is on `deps.coming`. The caller calls again once that
       model is here or its download failed, or when a message arrives. A
       rehearsal never waits.
+    - It returns `AwaitingSignIn` when a call was refused because the sign-in
+      of its account ended, once the wait is saved. The caller calls again
+      after you may have signed in, when a message arrives, or at the wait's
+      `until`. Signed in, the model is told so and makes the call again; after
+      a message, or at `until`, the run goes on without it. A rehearsal never
+      waits, and nor does a caller with no `deps.sign_in_state`.
     - A rehearsal, a run whose spec's kind is `shadow`, never waits and
       puts nothing in the outbox: its questions are answered no as they are
       put, and its reply and notices stay in its log.
@@ -213,8 +227,18 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
         )
         entries = _by_name(run_entries(listed, spec, loaded_sets(*granted, events)))
         caps, out_of_use, keep_here, proofs = read_limits
+        sign_ins = await sign_ins_now(view.sign_in_need, deps)
         move = next_move(
-            view, rows, spec, shown, now, caps, out_of_use, keep_here, proofs=proofs
+            view,
+            rows,
+            spec,
+            shown,
+            now,
+            caps,
+            out_of_use,
+            keep_here,
+            proofs=proofs,
+            sign_ins=sign_ins,
         )
         if isinstance(move, Idle):
             return None
@@ -222,10 +246,8 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
             return await close_run(
                 session_id, view, move.ending, move.stops, spec, deps
             )
-        if isinstance(move, Wait):
-            return await _wait(session_id, view, move, spec, deps)
-        if isinstance(move, Hold):
-            return await hold(session_id, view, move, spec, deps)
+        if isinstance(move, Wait | Hold | AwaitSignIn):
+            return await _wait_for_you(session_id, view, move, spec, deps)
         if isinstance(move, CarryChild):
             # The child's question is this run's: its wait is given back.
             carried = await carry_child(session_id, view, move, spec, deps, run_turn)
@@ -311,7 +333,7 @@ async def _carry_out(
             | TakeMessages()
         ):
             return await _routing_move(session_id, view, move, spec, deps)
-        case CallModel() | Escalate() | ScreenResults():
+        case CallModel() | Escalate() | ScreenResults() | SaveSignedIn():
             return await _model_move(session_id, view, move, events, tools, spec, deps)
         case RunCall() | RunReads() | SettleEffect():
             return await _tool_move(
@@ -331,8 +353,26 @@ async def _carry_out(
             return await _closing_move(session_id, view, move, spec, deps)
         case MarkWorkspace() | SaveWorkspace():
             return await _copy_move(session_id, view, move, spec, deps)
-        case Idle() | CloseRun() | Wait() | Hold() | CarryChild():
+        case Idle() | CloseRun() | Wait() | Hold() | AwaitSignIn() | CarryChild():
             raise ValueError("the loop itself handles this move")
+
+
+async def _wait_for_you(
+    session_id: str,
+    view: RunView,
+    move: Wait | Hold | AwaitSignIn,
+    spec: RunSpec,
+    deps: Deps,
+) -> Waiting | Holding | AwaitingSignIn | Failure:
+    # The moves after which the run can only wait: for your answer, for the
+    # end of the hold, or for your sign-in.
+    match move:
+        case Wait():
+            return await _wait(session_id, view, move, spec, deps)
+        case Hold():
+            return await hold(session_id, view, move, spec, deps)
+        case AwaitSignIn():
+            return await await_sign_in(session_id, view, move, deps)
 
 
 async def _closing_move(
@@ -398,7 +438,7 @@ async def _copy_move(
 async def _model_move(
     session_id: str,
     view: RunView,
-    move: CallModel | Escalate | ScreenResults,
+    move: CallModel | Escalate | ScreenResults | SaveSignedIn,
     events: tuple[Event, ...],
     tools: tuple[ToolSpec, ...],
     spec: RunSpec,
@@ -406,6 +446,8 @@ async def _model_move(
 ) -> AwaitingModel | Failure | None:
     if isinstance(move, Escalate):
         return await _escalate(session_id, view, move, spec, deps)
+    if isinstance(move, SaveSignedIn):
+        return await save_signed_in(session_id, view, move, deps)
     # The screen reads each new tainting result before any model sees it.
     if isinstance(move, ScreenResults):
         return await screen_results(session_id, view, move, spec, deps)

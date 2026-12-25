@@ -44,6 +44,11 @@ class WorkerLanes:
         self.chat.wake.wake()
         self.code.wake.wake()
 
+    def look_at_sign_ins(self) -> None:
+        """Have each lane's runs that wait for a sign-in look for it now."""
+        self.chat.look_at_sign_ins()
+        self.code.look_at_sign_ins()
+
     async def mark_unfinished(self) -> Failure | None:
         """Make ready, each in its own lane, the sessions a kill left open."""
         failed = await self.chat.mark_unfinished()
