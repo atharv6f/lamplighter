@@ -1,10 +1,10 @@
-// Apple's accessibility audit on a list and on a form: the jobs page and a
-// new job's form, each started in the trial app on its screen's fixture; a
-// pick on the form, which opens its list and takes a choice; and a job's page
-// while a run works, which offers Stop and Edit and not a second run. Each
-// audit judges the page only; the side menu beside it is the shell's, and its
-// audit is the shell's. Contrast is left to the Design tests' contrast check,
-// which reads the colours the blocks draw.
+// Apple's accessibility audit on a list and on a form: the jobs page's two
+// views and a new job's form, each started in the trial app on its screen's
+// fixture; a pick on the form, which opens its list and takes a choice; and a
+// job's page while a run works, which offers Stop and Edit and not a second
+// run. Each audit judges the page only; the side menu beside it is the shell's,
+// and its audit is the shell's. Contrast is left to the Design tests' contrast
+// check, which reads the colours the blocks draw.
 
 import XCTest
 
@@ -23,7 +23,14 @@ final class JobsUITests: XCTestCase {
 
     @MainActor func testTheJobsListPassesTheAudit() throws {
         let app = launched(on: "Jobs")
-        let row = app.showing("bills-reminder")
+        let row = app.showing("Bills reminder")
+        XCTAssertTrue(row.waitForExistence(timeout: drawn))
+        try auditThePage(holding: row, in: app)
+    }
+
+    @MainActor func testTheJobsWeekPassesTheAudit() throws {
+        let app = launched(on: "Jobs.week")
+        let row = app.showing("Bills reminder")
         XCTAssertTrue(row.waitForExistence(timeout: drawn))
         try auditThePage(holding: row, in: app)
     }

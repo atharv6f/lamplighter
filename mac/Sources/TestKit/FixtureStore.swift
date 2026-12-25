@@ -73,10 +73,10 @@ extension Fixture {
         records.fill(source.store, hello: hello, caughtUp: watcher.caughtUp)
         source.loader.holdAnswers(reads.map(\.held))
         // A picture draws the trial copy's entry as the owner first sees it,
-        // and its switches as they start.
+        // and its switches as they start, but for the one its `local` names.
         let services = ShellServices.reachingNothing(
             shell: shellSource, at: route.route, trial: TrialEntry(state: .off, open: {}),
-            switches: AppSwitches(settings: SettingsTable()), appVersion: "fixture",
+            switches: switches, appVersion: "fixture",
             ids: CountingIds())
         let state = watcher.state
         let acts =
@@ -89,6 +89,14 @@ extension Fixture {
         return ShellFrame(
             source: source, shell: shellSource, state: state, main: source, acts: acts,
             navigation: navigation, clock: clock, services: services, local: local)
+    }
+
+    /// The app's switches as they start. A jobs page whose `local` says so in
+    /// `jobs.week` shows the week, as the owner left it.
+    @MainActor private var switches: AppSwitches {
+        let switches = AppSwitches(settings: SettingsTable())
+        if case .bool(let asWeek) = local["jobs.week"] { switches.set(.jobsAsWeek, to: asWeek) }
+        return switches
     }
 
     /// The fixture's route open. A home page whose `local` names a start in

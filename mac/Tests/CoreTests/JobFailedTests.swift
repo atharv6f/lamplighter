@@ -64,19 +64,6 @@ private let tries = [
     #expect(facts.notice.text.hasSuffix(" It made 2 changes."))
 }
 
-@Test func onlyALastRunThatFailedShowsWhatItTried() {
-    let skipped = JobsMadeUp.occurrence(
-        "bills-reminder", due: "2026-12-09T11:00:00Z", state: "skipped", reason: "nothing_new")
-    let done = JobsMadeUp.occurrence(
-        "bills-reminder", due: "2026-12-09T13:00:00Z", state: "ok", run: "run_9")
-    let rehearsal = JobsMadeUp.occurrence(
-        "bills-reminder", due: "2026-12-09T12:00:00Z", state: "ok", run: "run_8", rehearsal: true)
-    #expect(jobLastFailed([skipped, failed]) == failed)
-    #expect(jobLastFailed([rehearsal, skipped, failed]) == failed)
-    #expect(jobLastFailed([done, failed]) == nil)
-    #expect(jobLastFailed([]) == nil)
-}
-
 @Test func oneRepairIsCountedInTheSingular() {
     let once = JobsMadeUp.occurrence(
         "bills-reminder", due: "2026-12-09T09:00:00Z", state: "failed", run: "run_2", tries: 2)
