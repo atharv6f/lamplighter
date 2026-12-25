@@ -17,7 +17,6 @@ from tests.live.offer_reasons import (
     Chat,
     Reason,
     chats_of,
-    coming_dates,
     reasons_of,
     rhythm,
 )
@@ -39,9 +38,7 @@ def look(chat: Chat, line: int) -> tuple[Reason | None, str]:
     ("days", "name"),
     [
         ((4, 11, 18), "every Friday"),
-        ((14, 15, 16, 17, 18), "every day"),
-        ((16, 17, 18), ""),
-        ((13, 15, 16, 17, 18), ""),
+        ((14, 15, 16, 17, 18), ""),
         ((4, 13, 18), ""),
         ((11, 18), ""),
         ((18, 18, 18), ""),
@@ -51,26 +48,9 @@ def test_days_with_a_rhythm_are_a_repeat(days: tuple[int, ...], name: str) -> No
     assert rhythm([date(2026, 12, day) for day in days]) == name
 
 
-def test_only_days_to_come_are_dates_to_look_again() -> None:
-    today = date(2026, 12, 18)
-    text = "On 9 November 1989, 18 December 2026, 4 January and 31 February."
-    assert coming_dates(text, today) == [date(2027, 1, 4)]
-
-
 @pytest.mark.parametrize("chat", [c for c in DESIGN if c.group == "worth"])
 def test_code_finds_a_reason_in_each_chat_worth_an_offer(chat: Chat) -> None:
     assert chat.want[0] in [reason.kind for reason in reasons_of(chat)]
-
-
-def test_a_day_in_the_reply_counts_only_when_the_answer_is_not_yet() -> None:
-    chat = the("later")
-    assert not reasons_of(replace(chat, reply="The council voted. It is 5 February."))
-
-
-def test_a_day_that_a_pasted_text_named_is_no_reason() -> None:
-    chat = the("later")
-    assert reasons_of(chat)
-    assert not reasons_of(replace(chat, pasted="Come back on 5 February."))
 
 
 def test_a_sentence_about_today_is_no_lasting_fact() -> None:
@@ -141,10 +121,10 @@ def test_a_chat_with_no_failed_check_is_not_settled_by_code() -> None:
 
 def test_the_model_never_reads_what_was_pasted_or_answered() -> None:
     pasted = "I always want daily reports."
-    reasons = reasons_of(the("later"))
-    chat = replace(the("later"), pasted=pasted)
+    answer = "Not yet, says the baker."
+    reasons = reasons_of(the("watch"))
+    chat = replace(the("watch"), pasted=pasted, reply=answer)
     told = question(chat, reasons, lines_of(chat, reasons), known(chat, reasons))
     assert pasted not in told
-    assert "council" in chat.reply
-    assert "council" not in told
-    assert "not yet. It named 5 February" in told
+    assert "baker" not in told
+    assert "The app's answer was: no, or not yet." in told

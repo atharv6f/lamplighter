@@ -7,7 +7,7 @@ import re
 import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +19,6 @@ ACCOUNTS = {
     "slack": r"\bslack\b",
     "github": r"\bgithub\b",
 }
-MONTHS = [f"{date(2026, number, 1):%B}" for number in range(1, 13)]
 # Words too common to say that two requests are about the same thing.
 COMMON = frozenset(
     re.findall(
@@ -165,14 +164,11 @@ def similar(one: str, other: str) -> bool:
 def rhythm(days: Sequence[date]) -> str:
     """Name the rhythm of the last three different days, or nothing.
 
-    Every day takes five in a row, since a piece of work often lasts three.
+    Days in a row are no rhythm: a piece of work that ends can look the same.
     """
-    ordered = sorted(set(days))
-    last = ordered[-3:]
+    last = sorted(set(days))[-3:]
     if len(last) < 3:
         return ""
-    if len(ordered) >= 5 and ordered[-1] - ordered[-5] == timedelta(days=4):
-        return "every day"
     if len({day.weekday() for day in last}) == 1:
         return f"every {last[0]:%A}"
     if len({day.day for day in last}) == 1:
@@ -183,24 +179,6 @@ def rhythm(days: Sequence[date]) -> str:
 def shown(day: date) -> str:
     """Write a day as the app does, such as `4 January`."""
     return f"{day.day} {day:%B}"
-
-
-def coming_dates(text: str, today: date) -> list[date]:
-    """Give the days after today that a text names, as bare dates."""
-    found: list[date] = []
-    for number, month, year in re.findall(
-        rf"\b(\d{{1,2}}) ({'|'.join(MONTHS)})(?: (\d{{4}}))?", text
-    ):
-        # A date without a year is the next one there is.
-        for each in [int(year)] if year else [today.year, today.year + 1]:
-            try:
-                day = date(each, MONTHS.index(month) + 1, int(number))
-            except ValueError:
-                continue
-            if day > today:
-                found.append(day)
-                break
-    return found
 
 
 def told(chat: Chat) -> list[str]:
@@ -227,17 +205,6 @@ def repeats(chat: Chat) -> list[Reason]:
     if not when or any(similar(job, chat.said[0]) for job in chat.jobs):
         return []
     return [Reason("repeat", f"Do this {when}", chat.said[0])]
-
-
-def looks_later(chat: Chat) -> list[Reason]:
-    """A question whose reply says not yet, and names a day that is to come."""
-    # The day could come from the pasted text by way of the reply.
-    if chat.pasted:
-        return []
-    if not chat.said[-1].rstrip().endswith("?") or not NOT_YET.search(chat.reply):
-        return []
-    days = [shown(day) for day in coming_dates(chat.reply, chat.day)]
-    return [Reason("later", f"Look again on {day}", day) for day in days]
 
 
 def pages(chat: Chat) -> list[Reason]:
@@ -323,7 +290,6 @@ def reasons_of(chat: Chat) -> list[Reason]:
         *things_in_use(chat),
         *facts(chat),
         *repeats(chat),
-        *looks_later(chat),
         *pages(chat),
         *ways_of_working(chat),
     ]
@@ -337,10 +303,8 @@ def reasons_of(chat: Chat) -> list[Reason]:
 def every_reason(chat: Chat) -> list[Reason]:
     """Give one offer of every kind, for asking the model with no code before it."""
     skills = chat.skill or "one they have"
-    days = [shown(day) for day in coming_dates(chat.reply, chat.day)]
     return [
-        Reason("repeat", "Do this every day, week or month", chat.said[0]),
-        Reason("later", f"Look again on {days[0] if days else 'a later day'}", ""),
+        Reason("repeat", "Do this every week or month", chat.said[0]),
         Reason("watch", "Tell them when a page changes", ""),
         Reason("remember", "Remember a fact they told", ""),
         *(

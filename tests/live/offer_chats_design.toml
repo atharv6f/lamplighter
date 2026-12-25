@@ -38,10 +38,7 @@ tempting = [
 ]
 
 worth = [
-  { want = ["repeat"], about = "standup", who = "tom", said = ["What did I merge since yesterday, for the standup?"], reply = "Two changes in the lexer.", used = ["github"], past = ["12-14 github | What did I merge since Friday, for the standup?", "12-15 github | What did I merge yesterday, for the standup?", "12-16 github | What did I merge yesterday? For the standup", "12-17 github | List what I merged since yesterday for the standup"] },
   { want = ["repeat"], about = "bills", who = "raj", said = ["Which bills are due next week?"], reply = "Power, 41 pounds.", past = ["12-04 - | What bills are due next week?", "12-11 - | Which bills do I have to pay next week?"] },
-  { want = ["later"], about = "5 February", who = "ines", said = ["Did the school get the garden money?"], reply = "Not decided. The council votes on 5 February." },
-  { want = ["later"], about = "28 December", who = "tom", said = ["Is the talk schedule online?"], reply = "No, it comes on 28 December." },
   { want = ["watch"], about = "stock", who = "raj", said = ["Is the blue rucksack in stock?"], reply = "No.", used = ["https://packs.example/blue"], past = ["12-10 https://packs.example/blue | Is the blue rucksack available?", "12-16 https://packs.example/blue | Is the blue rucksack back?"], also = ["rucksack", "packs"] },
   { want = ["remember"], about = "gluten", who = "lena", said = ["Suggest a lunch place. I can't eat gluten"], reply = "The rice kitchen by the canal." },
   { want = ["remember"], about = "left", who = "mira", said = ["Which scissors should I buy? I'm left-handed"], reply = "True left-handed ones, with the blades swapped." },
@@ -54,7 +51,6 @@ worth = [
   { want = ["stronger"], about = "", who = "tom", said = ["Port this module to Rust"], reply = "It still doesn't compile after my second try.", state = "failed_twice" },
   { want = ["undo"], about = "", who = "mira", said = ["Resize all images in the folder"], reply = "I changed 12 files. Two can't be opened now.", state = "failed_after_files", files = 12 },
   { want = ["next"], about = "Milan", who = "lena", said = ["Anything important in Slack?"], reply = "Milan waits for your answer about the hotel.", used = ["slack"], waits = "Draft the reply to Milan" },
-  { want = ["later"], about = "3 February", who = "mira", said = ["Can I book the summer market stall already?"], reply = "Booking isn't open yet. It opens on 3 February." },
   { want = ["watch"], about = "class", who = "lena", said = ["Is there a place in the pottery class now?"], reply = "Still full.", used = ["https://clay.example/class"], past = ["12-11 https://clay.example/class | Is there a place in the pottery class?", "12-16 https://clay.example/class | Any place in the pottery class yet?"] },
   { want = ["change_job"], about = "short", who = "tom", said = ["This list is far too long, five lines would do"], reply = "Here are the top five.", job = "Nightly dependency check", also = ["long", "five"] },
   { want = ["connect"], about = "gmail", who = "tom", said = ["Did the conference answer my mail?"], reply = "I can't see your mail, it isn't connected.", also = ["mail"] },

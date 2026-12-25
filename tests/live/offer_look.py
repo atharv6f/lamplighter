@@ -14,7 +14,6 @@ from tests.live.offer_reasons import (
     Chat,
     Past,
     Reason,
-    coming_dates,
     same_requests,
     shown,
     was_refused,
@@ -38,8 +37,6 @@ WHEN = {
     "repeat": "they will need the same answer, brought up to date, again and again. "
     "Not a piece of work that ends one day, such as a fix, a text, a delivery or an "
     "illness, and not a new subject each time",
-    "later": "they wait for something that isn't out, open or decided yet, and the day "
-    "is when it will be. Not if they or someone else will look themselves",
     "watch": "they keep asking whether one thing on the page has changed. Not if they "
     "look up something else each time",
     "remember": "a line tells a lasting fact about the person, such as their home, "
@@ -98,7 +95,7 @@ def earlier(chat: Chat, reasons: Sequence[Reason]) -> list[Past]:
 def known(chat: Chat, reasons: Sequence[Reason]) -> list[str]:
     """Say what the app itself knows.
 
-    Of a page, a mail or the answer it holds at most a bare date and a sender's name.
+    Of a page, a mail or the answer it holds at most a sender's name.
     """
     kinds = {reason.kind for reason in reasons}
     found: list[str] = []
@@ -118,10 +115,8 @@ def known(chat: Chat, reasons: Sequence[Reason]) -> list[str]:
         for reason in reasons
         if reason.kind == "connect"
     ]
-    if kinds & {"later", "watch"} and NOT_YET.search(chat.reply):
-        days = [shown(day) for day in coming_dates(chat.reply, chat.day)]
-        named = f" It named {days[0]} as the day." if days else ""
-        found.append(f"The app's answer was: no, or not yet.{named}")
+    if "watch" in kinds and NOT_YET.search(chat.reply):
+        found.append("The app's answer was: no, or not yet.")
     if chat.waits:
         found.append(f"One thing waits for them. The next step: {chat.waits}.")
     return found
