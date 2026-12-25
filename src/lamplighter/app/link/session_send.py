@@ -1,11 +1,11 @@
 """`session.send`: your message to a session, saved as its inbox row on `mac`."""
 
 from lamplighter.app.link.act_runner import Plan, Saved, SavedRefusal
+from lamplighter.app.link.attached import attached
 from lamplighter.app.link.changed_message import send_changed
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
-from lamplighter.app.link.images import images_named
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
 from lamplighter.app.link.session_now import session_now
 from lamplighter.core.event_types import SESSION_DELETED
@@ -36,7 +36,7 @@ async def session_send(
     Expected refusals: `no_such` for a session that never was,
     `session_gone` for one deleted, `bad_request` for a session you do not
     talk to or a message the inbox would refuse, `no_such` for an image
-    that is not here, `too_large` for one over
+    or a file that is not here, `too_large` for one over
     the inbox's bound. At the cap, or in a private session with the model
     on this Mac down, the message is saved and the answer says so. In safe
     mode it is saved and kept, and nothing is refused for what holds now.
@@ -65,9 +65,9 @@ async def _send_new(
     session: records.Session,
     head: int,
 ) -> Plan | Refusal | Failure:
-    images = await images_named(context, params.images)
-    if isinstance(images, Refusal | Failure):
-        return images
+    added = await attached(context, params.images, params.files)
+    if isinstance(added, Refusal | Failure):
+        return added
     now = utc_text(context.clock.now())
     row = mac_message(
         params.request_id,
@@ -76,7 +76,7 @@ async def _send_new(
         params.text,
         params.skill,
         now,
-        images,
+        added,
     )
     problem = unfit(row, context.own.get(ChatParts).max_record_bytes)
     if problem is not None:

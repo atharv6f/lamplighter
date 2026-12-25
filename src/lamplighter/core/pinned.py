@@ -9,9 +9,11 @@ from collections.abc import Sequence
 
 from lamplighter.core import harness_texts
 from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT
+from lamplighter.core.session_files import shown_files, with_files_left_out
 from lamplighter.core.session_images import (
-    image_numbers,
-    images_of,
+    FirstNumbers,
+    first_numbers,
+    image_labels,
     shown_images,
 )
 from lamplighter.core.token_estimate import Rate, part_bytes, tokens_at
@@ -66,11 +68,14 @@ def _messages(
     lines = [harness_texts.PINNED_MESSAGES_LINE]
     if len(chosen) < len(messages):
         lines.append(harness_texts.messages_left_out(len(messages) - len(chosen)))
-    numbers = image_numbers(below)
+    numbers = first_numbers(below)
     for event in chosen:
         # The labels stay with the words, so the model knows an image was
-        # there even when the image itself is no longer shown.
-        said = [*_labels(event, numbers[event.seq]), shown_text(event.payload)]
+        # there even when the image itself is no longer shown. A file's note
+        # stays too, which says how to read the file again.
+        first = numbers[event.seq]
+        labels = image_labels(event.payload, first)
+        said = [*labels, *_file_notes(event, first), shown_text(event.payload)]
         lines.append(f"<user_message>{'\n'.join(said)}</user_message>")
     return "\n".join(lines)
 
@@ -89,7 +94,7 @@ def pinned_images(
     messages = [e for e in events if e.seq < cut and e.type == USER_MESSAGE]
     chosen = _chosen(messages, _open_run_start(events), most_user_tokens, fixed)
     left = most_user_tokens - sum(_tokens(event, fixed) for event in chosen)
-    numbers = image_numbers(events)
+    numbers = first_numbers(events)
     parts: tuple[Part, ...] = ()
     for event in reversed(chosen):
         shown = shown_images(event.payload, numbers[event.seq])
@@ -100,11 +105,9 @@ def pinned_images(
     return parts
 
 
-def _labels(event: Event, first_number: int) -> list[str]:
-    return [
-        harness_texts.image_label(number, image.width, image.height)
-        for number, image in enumerate(images_of(event.payload), first_number)
-    ]
+def _file_notes(event: Event, first: FirstNumbers) -> list[str]:
+    files = shown_files(with_files_left_out(event.payload), first.file)
+    return [part.text for part in files]
 
 
 def _chosen(
@@ -198,7 +201,9 @@ def _open_run_start(events: Sequence[Event]) -> int | None:
 
 
 def _tokens(event: Event, fixed: Rate) -> int:
-    return tokens_at(fixed, len(shown_text(event.payload).encode("utf-8")))
+    # A file's note is as long whatever the file's number is.
+    said = [*_file_notes(event, FirstNumbers(1, 1)), shown_text(event.payload)]
+    return tokens_at(fixed, sum(len(text.encode("utf-8")) for text in said))
 
 
 def _text(payload: JsonObject, name: str) -> str:

@@ -16,6 +16,7 @@ from lamplighter.app.link.wire_coding import wire_coding
 from lamplighter.app.link.wire_compare import wire_compare
 from lamplighter.app.link.wire_connectors import wire_connectors
 from lamplighter.app.link.wire_developer import wire_developer
+from lamplighter.app.link.wire_files import wire_files
 from lamplighter.app.link.wire_folders import wire_folders
 from lamplighter.app.link.wire_images import wire_images
 from lamplighter.app.link.wire_improvement import wire_improvement
@@ -54,6 +55,7 @@ WIRES: tuple[Wire, ...] = (
     wire_folders,
     wire_put_off,
     wire_images,
+    wire_files,
     wire_run_record,
     wire_idle_folds,
     wire_quiet_lanes,

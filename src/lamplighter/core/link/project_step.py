@@ -33,6 +33,7 @@ LABELS = {
     "search_files": "searched_files",
     "read_file": "read_file",
     "zoom_image": "zoomed_image",
+    "look_at_page": "looked_at_page",
     "edit_file": "edited_file",
     "write_file": "wrote_file",
     "web_fetch": "read_web_page",

@@ -19,6 +19,17 @@ from lamplighter.ports.act_store import (
     SessionDelete,
     SideLogEvents,
 )
+from lamplighter.ports.attached_file import (
+    MOST_FILE_BYTES,
+    MOST_FILE_CHARS,
+    MOST_FILE_NAME,
+    MOST_MESSAGE_FILES,
+    AttachedFile,
+    KeepPage,
+    PagePicture,
+    PageStart,
+    SentFile,
+)
 from lamplighter.ports.bench_jobs import (
     AgentSpec,
     BenchJobs,
@@ -1139,6 +1150,15 @@ __all__ = [
     "ImageMediaType",
     "ImagePreparer",
     "ImageRegion",
+    "AttachedFile",
+    "KeepPage",
+    "MOST_FILE_BYTES",
+    "MOST_FILE_CHARS",
+    "MOST_FILE_NAME",
+    "MOST_MESSAGE_FILES",
+    "PagePicture",
+    "PageStart",
+    "SentFile",
     "KeepImage",
     "KeepImagePart",
     "MOST_ENLARGED",

@@ -10,8 +10,8 @@ def holds_outside_text(event: Event) -> bool:
 
     That is a tool result marked tainted, a message that is not your own
     words, such as one you forwarded, a message about a fact that came after
-    text from outside, a message with an image, whose words
-    you may never have read, a repair's first message, which the
+    text from outside, a message with an image or a file, whose
+    words you may never have read, a repair's first message, which the
     model reads with the last attempt's reply and its check's evidence, or
     the start of a run that lists connector tools from its first request,
     as a job's does, or that works in a copy marked tainted, which another
@@ -22,6 +22,7 @@ def holds_outside_text(event: Event) -> bool:
             has_outside_words(event.payload)
             or event.payload.get("repair") is not None
             or bool(event.payload.get("images"))
+            or bool(event.payload.get("files"))
         )
     if event.type == RUN_STARTED:
         copy = event.payload.get("workspace")

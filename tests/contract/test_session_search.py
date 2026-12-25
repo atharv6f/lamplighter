@@ -188,6 +188,7 @@ MARKING: tuple[tuple[str, JsonObject, JsonObject], ...] = (
     (USER_MESSAGE, {"text": "tide", "outside": True}, {"text": "tide"}),
     (USER_MESSAGE, {"text": "tide", "repair": 1}, {"text": "tide", "repair": None}),
     (USER_MESSAGE, {"text": "tide", "images": [{}]}, {"text": "tide", "images": []}),
+    (USER_MESSAGE, {"text": "tide", "files": [{}]}, {"text": "tide", "files": []}),
     (RUN_STARTED, {"preloaded_sets": ["made-up"]}, {"preloaded_sets": []}),
     (RUN_STARTED, {"preloaded_sets": ["made-up"]}, {"preloaded_sets": None}),
     (RUN_STARTED, {"workspace": {"tainted": True}}, {"workspace": {"tainted": False}}),
