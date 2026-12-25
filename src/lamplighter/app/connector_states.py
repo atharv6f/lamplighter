@@ -1,15 +1,17 @@
 """The daily report's line for each connector server that needs you now.
 
-A server needs you when it is held back, has no sign-in, or has one that
-ends within a week. These are read from your folder, the store and the
-Keychain when the report runs, so they say how things are now, whatever
-day the report is of. Nothing is sent to any server.
+A server needs you when it is held back, was last seen with a tool changed
+since you approved it, has no sign-in, or has one that ends within a week.
+These are read from your folder, the store and the Keychain when the
+report runs, so they say how things are now, whatever day the report is
+of. Nothing is sent to any server.
 """
 
 from datetime import datetime, timedelta
 
 from lamplighter.adapters.broker import OAuthBroker, SavedSignIn, last_day
 from lamplighter.app.connector_approval import held_back_line, read_connector
+from lamplighter.app.connector_changed import changed_line
 from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
 from lamplighter.core import escaped
 from lamplighter.ports import Failure
@@ -32,6 +34,10 @@ async def states_needing_you(
         record = read_connector(own_dir, store_dir, server, limits)
         if isinstance(record, str):
             lines.append(_held_back(server, record))
+            continue
+        changed = changed_line(store_dir, record)
+        if changed is not None:
+            lines.append(changed)
         elif record.sign_in.kind != "none":
             line = _sign_in_line(server, await broker.saved_sign_in(server), now)
             lines += [] if line is None else [line]
