@@ -122,6 +122,8 @@ func backToTheFormKeepsWhatWasTypedAndTheDraft() async {
     #expect(flow.values == typed)
     #expect(navigation.current == .jobForm(draft: nil))
     // Nothing was thrown away, so the job is still among those not saved yet.
+    // A send of its own would come late, so it is given time to.
+    for _ in 0..<100 { await Task.yield() }
     #expect(await rig.link.nextIsOnlyARead(farEnd))
 }
 
