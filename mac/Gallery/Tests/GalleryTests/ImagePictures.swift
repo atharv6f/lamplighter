@@ -47,7 +47,7 @@ private func madeUpPicture(_ width: Int, _ height: Int) -> CGImage {
     return Composer(
         "Message", prompt: "Reply to Lamplighter", text: .constant("What is wrong here?"),
         onReturn: {},
-        added: { AddedImagesView(added: added, files: noImages) },
+        added: { AddedImagesView(images: added.images, files: noImages, remove: added.remove) },
         note: { if let note { ImagesNoteLine(note: note, changeModel: {}) } },
         controls: {
             IconButton(.plus, ImageWords.add) {}

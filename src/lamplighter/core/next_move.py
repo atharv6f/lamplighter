@@ -224,7 +224,8 @@ STOPPED = EndRun("cancelled", "", "notice", STOPPED_NOTICE)
 class RunCheck:
     """Check the run whose whole reply would end it as `end`, and save the verdict.
 
-    `stop_pending` says a stop of yours waits in the inbox. The claim check
+    `stop_pending` says a stop of yours waits in the inbox, or a message you
+    changed, which ends the run as a stop does. The claim check
     runs all the same, as the reply is whole; a check by the tests runs
     none, since your stop would cut them at once. `may_send_back` says the
     run can still make a model call, so a reply its record does not bear
@@ -274,8 +275,8 @@ class RunReads:
 class CarryChild:
     """Carry on the child of a call whose intent holds a sub-run's brief.
 
-    `stop_pending` says a stop waits for the parent, which the child is
-    given too.
+    `stop_pending` says a stop waits for the parent, or a message you
+    changed, and the child is given a stop too.
     """
 
     call: OpenCall
@@ -433,6 +434,16 @@ type Move = (
 def is_stop(inbound: Inbound) -> bool:
     """Say whether an inbox row is a stop: the command named `stop`."""
     return inbound.kind == "command" and inbound.command == STOP_COMMAND
+
+
+def ends_the_open_run(inbound: Inbound) -> bool:
+    """Say whether an inbox row ends the run it finds open, as a stop does.
+
+    A message you changed replaces all that came after the one it is sent
+    in place of, and the open run is always part of that. So the run ends
+    as at a stop, and the message then starts a run of its own.
+    """
+    return is_stop(inbound) or inbound.replaces is not None
 
 
 def next_move(
@@ -612,13 +623,7 @@ def _with_no_run(view: RunView, rows: Sequence[InboxEntry], spec: RunSpec) -> Mo
         # job's: the brief that was first when it was picked is used up, as
         # when its wake test found nothing new. It waits for its own turn.
         return Idle()
-    front: list[InboxEntry] = []
-    for row in rows:
-        if is_stop(row.inbound) != leading_stop or _is_press(row):
-            break
-        if _is_job_brief(row):
-            break
-        front.append(row)
+    front = _front(rows, leading_stop)
     if leading_stop:
         return DropStops(tuple(front), new_session=not view.session_exists)
     asks_a_copy = front[0].inbound.workspace is not None
@@ -628,6 +633,21 @@ def _with_no_run(view: RunView, rows: Sequence[InboxEntry], spec: RunSpec) -> Mo
         # for the coding lane's turn.
         return Idle()
     return StartRun(tuple(front), new_session=not view.session_exists)
+
+
+def _front(rows: Sequence[InboxEntry], stops: bool) -> list[InboxEntry]:
+    # The rows used up together: the stops the queue starts with, or the
+    # messages that start one run.
+    front: list[InboxEntry] = []
+    for row in rows:
+        if is_stop(row.inbound) != stops or _is_press(row) or _is_job_brief(row):
+            break
+        if front and row.inbound.replaces is not None:
+            # A message you changed replaces the run it would join. That run
+            # starts, ends with no model call, and stays in the log.
+            break
+        front.append(row)
+    return front
 
 
 def _config_end(
@@ -689,7 +709,7 @@ def _in_open_run(
     # and the proofs taken now.
     caps, out_of_use, proofs = read
     first = view.open_calls[0] if view.open_calls else None
-    stop_pending = any(is_stop(row.inbound) for row in rows)
+    stop_pending = any(ends_the_open_run(row.inbound) for row in rows)
     if first is not None and first.intents:
         return _for_started_call(view, first, spec, entries, stop_pending, out_of_use)
     if first is None:

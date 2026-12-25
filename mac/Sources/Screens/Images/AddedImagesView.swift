@@ -17,8 +17,10 @@ struct DraftImages: View {
 
     var body: some View {
         if let added, !added.images.isEmpty {
-            AddedImagesView(added: added, files: context.source.imageFiles)
-                .holdingRead(Calls.modelList, ModelListParams(), in: context.source.loader)
+            AddedImagesView(
+                images: added.images, files: context.source.imageFiles, remove: added.remove
+            )
+            .holdingRead(Calls.modelList, ModelListParams(), in: context.source.loader)
         }
     }
 }
@@ -40,15 +42,17 @@ extension ScreenContext {
     }
 }
 
-/// The row of images.
+/// The row of images that go with a message.
 struct AddedImagesView: View {
-    let added: AddedImages
+    let images: [AddedImage]
     let files: ImageFiles
+    /// The owner took one out.
+    let remove: (AddedImage.ID) -> Void
     @Environment(\.openedImages) private var openedImages
 
     var body: some View {
         FlowRow(spacing: Space.blocks) {
-            ForEach(added.images) { tile($0) }
+            ForEach(images) { tile($0) }
         }
         .padding(.top, Space.inControl)
         .padding(.leading, Space.inControl)
@@ -73,7 +77,7 @@ struct AddedImagesView: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            RemoveMark { added.remove(tile.id) }
+            RemoveMark { remove(tile.id) }
                 .offset(x: Space.related, y: -Space.related)
         }
     }
@@ -88,7 +92,7 @@ struct AddedImagesView: View {
     }
 
     private func open(_ id: AddedImage.ID) {
-        let ready = added.images.filter { $0.image != nil }
+        let ready = images.filter { $0.image != nil }
         guard let index = ready.firstIndex(where: { $0.id == id }) else { return }
         openedImages?.wrappedValue = OpenedImages(images: ready.compactMap(\.image), index: index)
     }

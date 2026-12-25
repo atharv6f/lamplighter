@@ -112,6 +112,7 @@ def _text_hit(found: FoundText, word: str) -> SearchHit:
         line=line_around(found.text, word, found.source),
         at=found.at,
         private=found.private,
+        replaced=True if found.replaced else None,
     )
 
 

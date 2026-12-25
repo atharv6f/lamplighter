@@ -19,13 +19,19 @@ struct CopyButton<Look: View>: View {
     /// Whether the control says "Copied".
     @State private var copied = false
 
+    /// What the control says now.
+    private var shown: AppWords { copied ? TextWords.copied : words }
+
     var body: some View {
         Button {
             copied = copyForThisMacOnly(text(), to: NSPasteboard.general)
             if copied { announce(TextWords.copied) }
         } label: {
-            look(copied ? .check : .copy, copied ? TextWords.copied : words)
+            look(copied ? .check : .copy, shown)
         }
+        // On the button, so it has a name where the look is an icon alone:
+        // VoiceOver skips the icon, and a name on the icon goes with it.
+        .accessibilityLabel(Text(verbatim: shown.text))
         .task(id: copied) {
             guard copied else { return }
             // The sleep fails only when the control goes, and then the words
