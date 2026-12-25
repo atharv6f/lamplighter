@@ -228,14 +228,17 @@ from lamplighter.ports.job_ledger import (
     END_STATES,
     MISSING_CHECK,
     NOTHING_NEW,
+    SIGN_IN_NEEDED,
     JobLedger,
     JobSkip,
     OccurrenceMode,
     OccurrenceRow,
     OccurrenceState,
     RowsQuery,
+    awaited_account,
     check_move,
     check_tick_rows,
+    sign_in_wait_reason,
 )
 from lamplighter.ports.job_result import Change, JobResult, ToolReads, group_of
 from lamplighter.ports.jobs_file import (
@@ -844,6 +847,9 @@ __all__ = [
     "END_STATES",
     "MISSING_CHECK",
     "NOTHING_NEW",
+    "SIGN_IN_NEEDED",
+    "awaited_account",
+    "sign_in_wait_reason",
     "CHECKED_ROW_VERSION",
     "check_move",
     "check_tick_rows",

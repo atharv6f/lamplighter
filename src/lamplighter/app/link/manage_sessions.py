@@ -13,11 +13,15 @@ A delete always exports first, the same way, then removes the session
 from every table in one transaction that also saves `session_deleted`
 and its notice. The transaction writes nothing unless the rows still
 match the export, so nothing added after the export is lost unseen.
+
+A reply no client on the Mac has shown yet goes with its session: you
+need not open a chat to delete it. A message on its way to the phone
+still holds it.
 """
 
 import logging
 import os
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Set
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -94,15 +98,17 @@ class ManageSessionsParts:
     the same one.
 
     `delete_refused` gives the store's refusal of a session's delete now,
-    or None. `clear_after_delete` clears what still holds a deleted
-    session's words outside its rows, and says whether all of it went.
+    or None. It takes the out ids of the session's replies that only wait
+    for the Mac, which do not hold it. `clear_after_delete` clears what
+    still holds a deleted session's words outside its rows, and says
+    whether all of it went.
     `files_left` is told the export's folder of a deleted session, whose
     files are now removed from the store where nothing else uses them.
     """
 
     export: Callable[[str, Path], Awaitable[Exported | Refusal | Failure]]
     folder_for: Callable[[str, str], str]
-    delete_refused: Callable[[str], Failure | None]
+    delete_refused: Callable[[str, Set[str]], Failure | None]
     clear_after_delete: Callable[[str], bool]
     files_left: Callable[[Path], None]
 
@@ -216,7 +222,10 @@ async def session_delete(
     if not isinstance(session, records.Session):
         return session
     parts = context.own.get(ManageSessionsParts)
-    kept = _kept_by(parts.delete_refused(params.session))
+    unshown = await _unshown_on_mac(context, params.session)
+    if isinstance(unshown, Failure):
+        return unshown
+    kept = _kept_by(parts.delete_refused(params.session, unshown))
     if kept is not None:
         return kept
     if session.newest_pos != params.expect:
@@ -232,7 +241,7 @@ async def session_delete(
         bytes=_bytes_of_rows(exported),
         at_pos=0,
     )
-    change = _deleted(params.session, exported, at)
+    change = _deleted(params.session, exported, unshown, at)
     clash = refusal("changed_since_shown", _CHANGED)
     return Plan(Saved(change, result, clash=clash), state="")
 
@@ -280,12 +289,37 @@ def _kept_by(refused: Failure | None) -> Refusal | Failure | None:
     return refused
 
 
-def _deleted(session_id: str, exported: Exported, at: str) -> ActChange:
+async def _unshown_on_mac(
+    context: LinkContext, session_id: str
+) -> frozenset[str] | Failure:
+    # The session's replies that only wait for a client on the Mac to show
+    # them. The sender marks any other message for the Mac sent within
+    # moments, and ends the service if its row is gone by then, so such a
+    # message holds the session. The store itself holds a reply whose send
+    # to the phone is going on from before the session moved to the Mac.
+    due = await context.outbox.due()
+    if isinstance(due, Failure):
+        return due
+    unshown: set[str] = set()
+    for out in due:
+        if out.session_id != session_id or out.kind != "reply":
+            continue
+        on_the_link = await context.places.on_the_link(session_id, out.place)
+        if isinstance(on_the_link, Failure):
+            return on_the_link
+        if on_the_link:
+            unshown.add(out.out_id)
+    return frozenset(unshown)
+
+
+def _deleted(
+    session_id: str, exported: Exported, unshown: frozenset[str], at: str
+) -> ActChange:
     # The delete, and the record that it happened, which is its own notice.
     folder = str(exported.folder)
     event = deleted_event(session_id, exported.events, folder, at)
     return ActChange(
-        delete=SessionDelete(session_id, exported.files_sha256),
+        delete=SessionDelete(session_id, exported.files_sha256, unshown),
         service=ServiceEvents(started=service_session_started(at), events=(event,)),
         enqueue=(deleted_notice(session_id, folder),),
     )

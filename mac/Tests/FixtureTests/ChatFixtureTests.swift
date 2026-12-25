@@ -142,6 +142,17 @@ private struct FixtureNotAChat: Error {}
     #expect(working.held?.target?.text == "made-up.example/ferries")
 }
 
+@MainActor @Test func aRunWaitingForASignInNamesTheAccountAndNeverSaysItWorks() throws {
+    let state = try chat("ChatWorking.signIn")
+    #expect(state.note == nil)
+    guard case .working(let working) = state.rows.last else {
+        Issue.record("no line for the run")
+        return
+    }
+    #expect(working.held == nil)
+    #expect(working.signIns.map(\.server) == ["google-calendar"])
+}
+
 @MainActor @Test func chatWaitingSaysTheJobItWaitsBehind() throws {
     let state = try chat("ChatWaiting")
     #expect(state.note == nil)

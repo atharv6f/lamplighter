@@ -66,8 +66,9 @@ public enum ActivityAnswer: Sendable, Equatable {
             entry: entry, title: title(entry, question), detail: detail(entry, question),
             from: who(entry, question),
             // The service counts a sign-in from a week before it ends, which
-            // would read as if it had stopped then.
-            since: entry.kind == .signInEnding
+            // would read as if it had stopped then. Only what waits for one
+            // stopped.
+            since: entry.kind == .signInEnding && entry.holdsUp == nil
                 ? nil : ActivityWords.since + activityMoment(entry.since.date, now: now, in: zone),
             back: isPutOff(entry, now: now) ? back(entry) : nil,
             answer: answer(entry, question))
@@ -125,11 +126,30 @@ public enum ActivityAnswer: Sendable, Equatable {
     }
 
     private func signInDetail(_ entry: AttentionEntry) -> ActivityRowDetail? {
+        if let held = entry.holdsUp, !held.isEmpty { return .line(waiting(held)) }
         guard let due = entry.due else { return nil }
         guard due.date > now else { return .line(JobsLine(ActivityWords.signInEnded)) }
         return .line(
             JobsLine(
                 ActivityWords.signInEnds + activityDueInSentence(due.date, now: now, in: zone)))
+    }
+
+    /// "Morning mail is waiting", or "Morning mail, Lisbon trip and 2 more
+    /// are waiting". A chat the app has not read is one of the others.
+    private func waiting(_ held: [HeldUp]) -> JobsLine {
+        let names = held.compactMap(name).prefix(2)
+        let others = held.count - names.count
+        guard !names.isEmpty else { return JobsLine(ActivityWords.workWaits(held.count)) }
+        let last = others == 0 ? names.last : JobsLine(ActivityWords.more(others))
+        let first = others == 0 ? names.dropLast() : names
+        guard let last, !first.isEmpty else { return names[0] + ActivityWords.isWaiting }
+        return JobsLine.joined(Array(first), separator: ActivityWords.comma)
+            + ActivityWords.and + last + ActivityWords.areWaiting
+    }
+
+    private func name(_ held: HeldUp) -> JobsLine? {
+        if let job = held.job { return JobsLine([.record(jobsName(job.job))]) }
+        return held.session.flatMap { store.sessions[$0] }.map { activityChatName($0) }
     }
 
     /// "Job: Shared spending", "Chat: Invoices for 2026", or what kind of

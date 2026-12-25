@@ -63,7 +63,8 @@ func aFormLeftWhileItsCheckIsDraftedStaysInTheJobs() async {
         left.rows == [
             JobsDraftRow(
                 draft: "op_draft", opens: .jobForm(draft: "op_draft"),
-                name: RecordText("Garden water"), words: "Not saved: its check is being drafted")
+                name: RecordText("Garden water"), words: "Not saved: its check is being drafted",
+                isHeld: false)
         ])
     #expect(left.form(drafting: "op_draft") === flow)
     #expect(left.form(drafting: nil) == nil)

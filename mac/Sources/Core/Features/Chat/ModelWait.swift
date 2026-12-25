@@ -35,7 +35,7 @@ func modelWait(
 
 /// Whether the chat has a run, and nothing the app knows of keeps it.
 private func standsStill(_ session: Session, working: [Working]) -> Bool {
-    session.state == .working && session.held == nil
+    session.state == .working && session.held == nil && session.signInWait == nil
         && !working.contains { $0.session == session.id }
 }
 

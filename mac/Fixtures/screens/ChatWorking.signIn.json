@@ -1,8 +1,8 @@
 {
-  "screen": "SkillEdit",
+  "screen": "ChatWorking",
   "route": {
-    "skill": {
-      "skill": "invoice-names"
+    "chat": {
+      "session": "ses_made_up_1"
     }
   },
   "now": "2026-12-09T14:15:04Z",
@@ -19,8 +19,7 @@
       "folders",
       "jobs",
       "models",
-      "skills",
-      "improvement"
+      "connectors"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -38,7 +37,13 @@
       "state": "serving",
       "now": "2026-12-09T14:15:04Z",
       "up_since": "2026-12-09T08:02:11Z",
-      "working": [],
+      "working": [
+        {
+          "session": "ses_made_up_1",
+          "step": 1,
+          "since": "2026-12-09T14:01:00Z"
+        }
+      ],
       "asking": [],
       "today": {
         "day": "2026-12-09",
@@ -65,7 +70,7 @@
       {
         "id": "ses_made_up_1",
         "session_kind": "chat",
-        "name": "Invoices for 2026",
+        "name": "Next week",
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
@@ -73,7 +78,14 @@
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
         "last_at": "2026-12-09T13:59:00Z",
-        "state": "idle"
+        "state": "working",
+        "run": "run_made_up_2",
+        "sign_in_wait": {
+          "accounts": [
+            "google-calendar"
+          ],
+          "since": "2026-12-09T14:01:04Z"
+        }
       },
       {
         "id": "ses_made_up_2",
@@ -327,154 +339,48 @@
         },
         "connector": "made-up-connector"
       }
-    ]
+    ],
+    "runs": [
+      {
+        "id": "run_made_up_2",
+        "session": "ses_made_up_1",
+        "trigger": "message",
+        "attempt": 1,
+        "state": "working",
+        "started_at": "2026-12-09T14:01:00Z",
+        "differs": false,
+        "private": false,
+        "mode": "auto",
+        "config": "cfg_made_up",
+        "code_revision": "8873a0c4e91b",
+        "changes": 0,
+        "can_undo": false,
+        "second_look": [],
+        "seen": true
+      }
+    ],
+    "timelines": {
+      "ses_made_up_1": [
+        {
+          "kind": "message",
+          "id": "itm_made_up_1",
+          "at": "2026-12-09T14:01:00Z",
+          "text": {
+            "text": "What do I have on Tuesday?",
+            "source": "you",
+            "unseen": [],
+            "cut": false
+          },
+          "sent_from": "mac",
+          "run": "run_made_up_2",
+          "kept": false,
+          "taken_back": false
+        }
+      ]
+    }
   },
   "app": {
     "width": 1440,
-    "height": 1000
-  },
-  "reads": [
-    {
-      "method": "settings.get",
-      "answer": {
-        "result": {
-          "at_pos": 40,
-          "rev": "made-up-rev",
-          "settings": {
-            "day_follows_zone": true,
-            "default_mode": "auto",
-            "notices_to_phone": true,
-            "trace_port": 6006,
-            "trace_viewer_up": true,
-            "zone": "Europe/London"
-          }
-        }
-      }
-    },
-    {
-      "method": "skill.get",
-      "params": {
-        "name": "invoice-names"
-      },
-      "answer": {
-        "result": {
-          "skill": {
-            "name": "invoice-names",
-            "description": {
-              "source": "model",
-              "text": "How to name an invoice file: date, sender, amount.",
-              "cut": false,
-              "unseen": []
-            },
-            "author": "lamplighter",
-            "state": "in_use",
-            "not_measured": false,
-            "read_outside": false,
-            "skill_rev": "rev_made_up_invoice-names",
-            "in_use_since": "2026-11-23T09:00:00Z",
-            "loaded": 6,
-            "asked": 2,
-            "last_used": {
-              "session": "ses_made_up_1",
-              "at": "2026-12-08T10:12:00Z",
-              "asked": false
-            }
-          },
-          "text": {
-            "source": "model",
-            "text": "Name the file as date, sender, amount: 2026-03-14 Brightwater 84.20.pdf\nTake the date from the invoice itself, not from the day the file was saved.\nWrite the sender as the invoice does, without Ltd or Inc.\nIf the amount cannot be read, leave it out and say which file.\nNever rename a file that is not an invoice.",
-            "cut": false,
-            "unseen": []
-          },
-          "versions": [],
-          "at_pos": 40
-        }
-      }
-    },
-    {
-      "method": "job.list",
-      "answer": {
-        "result": {
-          "jobs": [
-            {
-              "id": "bills-reminder",
-              "job_hash": "hash-bills-reminder",
-              "brief": {
-                "source": "you",
-                "text": "Remind me of each invoice in work/invoices that is due this week.",
-                "cut": false,
-                "unseen": []
-              },
-              "zone": "Europe/London",
-              "reply_place": "mac",
-              "private": false,
-              "read_outside": false,
-              "catch_up_hours": 12,
-              "wait_hours": 12,
-              "limits": {
-                "steps": 40,
-                "seconds": 1200,
-                "cost": 1000000
-              },
-              "enabled": true,
-              "check": "check-bills-reminder",
-              "connector_tools": [],
-              "mode": "auto",
-              "telling": "always",
-              "times": [
-                "09:00"
-              ],
-              "days": [
-                "mon",
-                "wed"
-              ],
-              "next_due": "2026-12-14T09:00:00Z",
-              "skill": "invoice-names",
-              "from_chat": "ses_made_up_1"
-            },
-            {
-              "id": "flat-rota",
-              "job_hash": "hash-flat-rota",
-              "brief": {
-                "source": "you",
-                "text": "Say whose turn it is for each chore in the flat this week.",
-                "cut": false,
-                "unseen": []
-              },
-              "zone": "Europe/London",
-              "reply_place": "mac",
-              "private": false,
-              "read_outside": false,
-              "catch_up_hours": 12,
-              "wait_hours": 12,
-              "limits": {
-                "steps": 40,
-                "seconds": 1200,
-                "cost": 1000000
-              },
-              "enabled": true,
-              "check": "check-flat-rota",
-              "connector_tools": [],
-              "mode": "auto",
-              "telling": "always",
-              "times": [
-                "09:00"
-              ],
-              "days": [
-                "wed"
-              ],
-              "next_due": "2026-12-16T09:00:00Z"
-            }
-          ],
-          "drafts": [],
-          "rev": "made-up-jobs",
-          "at_pos": 1
-        }
-      }
-    }
-  ],
-  "local": {
-    "skills.editing": true,
-    "skills.removing": true
+    "height": 900
   }
 }

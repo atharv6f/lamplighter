@@ -10,7 +10,7 @@ spec, so a test can compare two prompts on the same code.
 import dataclasses
 import os
 import shutil
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from datetime import UTC
 from pathlib import Path
 
@@ -33,9 +33,11 @@ from lamplighter.core import (
     run_turn,
 )
 from lamplighter.core.job_runs import JOB_SENDER
+from lamplighter.core.sign_in_wait import SignInState, never_awaited
 from lamplighter.ports import (
     JOBS_CHANNEL,
     AboutThing,
+    Clock,
     Event,
     Failure,
     Inbound,
@@ -112,7 +114,7 @@ class LiveChat:
         for found in seed:
             shutil.copyfile(found, items / found.name)
         self.key = key
-        self.clock = SystemClock()
+        self.clock: Clock = SystemClock()
         opened = sqlite_stores(real / "store", self.config, self.clock, guarded(key))
         assert not isinstance(opened, Failure), opened
         self.stores: Stores = opened
@@ -128,6 +130,8 @@ class LiveChat:
         assert not missing, "a text to take out is not in the run's spec"
         kept = tuple(text for text in spec.system_texts if text not in drop_texts)
         self.spec: RunSpec = dataclasses.replace(spec, system_texts=kept)
+        # A test whose account ends its sign-in says here whether it was made.
+        self.sign_in_state: Callable[[str, str], Awaitable[SignInState]] = never_awaited
 
     def write(self, name: str, text: str) -> None:
         path = Path(self.config.tools.work_dir) / "notes" / name
@@ -189,6 +193,10 @@ class LiveChat:
     async def _turn(self, models: ModelSet, inbound: Inbound) -> Turned:
         accepted = await self.stores.inbox.accept(inbound)
         assert not isinstance(accepted, Failure), accepted
+        return await self.go_on(models)
+
+    async def go_on(self, models: ModelSet) -> Turned:
+        """Run the next turn with no new message, as after something it waited for."""
         deps = Deps(
             log=self.stores.log,
             inbox=self.stores.inbox,
@@ -206,6 +214,7 @@ class LiveChat:
             looks_secret=self.stores.looks_secret,
             # So the model is told the day, as it is in the app.
             zone=lambda: UTC,
+            sign_in_state=self.sign_in_state,
         )
         return await run_turn(SESSION, self.spec, deps)
 

@@ -1,6 +1,6 @@
 // The jobs page's timeline as the design draws it: times at the left, a line
 // down the page with a dot for each run, and beside it the job's name, what it
-// found and how often it runs. A row opens its job.
+// found and how often it runs. A row opens its job, and its menu deletes it.
 
 import Core
 import Design
@@ -11,7 +11,7 @@ import Words
 /// The days of the timeline, one under another on one line.
 struct JobsTimelineView: View {
     let days: [JobsTimelineDay]
-    let open: (JobId) -> Void
+    let context: ScreenContext
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.cards) {
@@ -19,7 +19,7 @@ struct JobsTimelineView: View {
                 VStack(alignment: .leading, spacing: Space.inControl) {
                     Phrase(day.title, .jobsDayTitle).padding(.leading, JobsRail.text)
                     ForEach(Array(day.rows.enumerated()), id: \.offset) { _, row in
-                        JobsTimelineRowView(row: row, open: open)
+                        JobsTimelineRowView(row: row, context: context)
                     }
                 }
             }
@@ -51,17 +51,20 @@ private enum JobsRail {
 
 private struct JobsTimelineRowView: View {
     let row: JobsTimelineRow
-    let open: (JobId) -> Void
+    let context: ScreenContext
 
     var body: some View {
         switch row {
         case .run(let run):
             Button {
-                open(run.job)
+                context.navigation.open(.job(run.job))
             } label: {
                 JobsRailRow(at: run.at, dot: run.dot) { JobsTimelineRunView(run: run) }
             }
             .buttonStyle(.press(.row))
+            .deletable(context.canDelete(by: Calls.jobRemove)) {
+                context.askToDelete(job: run.job)
+            }
         case .again(let at, let line):
             JobsRailRow(at: at, dot: .coming) { JobsLineView(line, role: .jobsSaid) }
         case .now(let time):
@@ -104,7 +107,7 @@ private struct JobsTimelineRunView: View {
                 said.lineLimit(1).truncationMode(.tail)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Phrase(run.often, .jobsOften)
+            Phrase(run.often, .jobsOften).givesWayToRowDots()
         }
     }
 

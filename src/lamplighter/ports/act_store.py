@@ -84,10 +84,15 @@ class SessionDelete:
 
     `export_sha256` is the export's own list: a file's name and the SHA-256
     of its text. A session that changed after its export is not deleted.
+
+    A session with a message to you still to be sent is not deleted either,
+    except for those `unshown` names by their `out_id`: replies that only
+    wait for a client on the Mac to show them, and go with their session.
     """
 
     session_id: str
     export_sha256: Mapping[str, str]
+    unshown: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)

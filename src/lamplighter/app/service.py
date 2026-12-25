@@ -103,6 +103,8 @@ from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
 from lamplighter.app.service_log import log_shown
 from lamplighter.app.service_revision import write_service_revision
 from lamplighter.app.service_status import StatusParts, link_status, status_of
+from lamplighter.app.sign_in_notices import SignInNotices
+from lamplighter.app.sign_in_state import sign_in_state, signed_in_at
 from lamplighter.app.signing_keys import KeySources, SigningKeys
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.ticker import TickerParts, run_ticker
@@ -144,6 +146,7 @@ from lamplighter.core import (
     SenderParts,
     SessionLanes,
     SessionRoots,
+    SignInState,
     TraceProjector,
     UndoDeps,
     Wake,
@@ -428,7 +431,8 @@ class RunningService:
     so each is given as a function that gives it as it is now: `workers`
     gives None in safe mode and before they are made. `connectors_changed`
     builds your connectors again after a change to one, for the runs that
-    start from then on. `wake_lanes` wakes the sender and the workers, as
+    start from then on. `sign_in_seen` has the runs that wait for a sign-in
+    look for it at once. `wake_lanes` wakes the sender and the workers, as
     a message saved for them does. `end_safe_mode` stops the service in
     safe mode with `EXIT_LEFT_SAFE_MODE`, once the count of starts is
     empty, so launchd starts it again. `undo` gives what the service's
@@ -463,6 +467,7 @@ class RunningService:
     coding: Callable[[], CodingBuild | NoCoding]
     connectors: Callable[[], Connectors]
     connectors_changed: Callable[[], Awaitable[None]]
+    sign_in_seen: Callable[[], None]
     wake_lanes: Callable[[], None]
     undo: Callable[[], UndoDeps | None]
     holders: Callable[[], Mapping[str, str] | None]
@@ -806,6 +811,9 @@ class _Service:
                 saved=self._notice_saved,
             )
         )
+        self._sign_in_notices = SignInNotices(
+            self._teller, self._signed_in_at, self._sign_in_seen
+        )
         # The trace viewer's health, at the address in force: watched here,
         # and given with your settings.
         self._viewer = self._phoenix()
@@ -973,6 +981,7 @@ class _Service:
             coding=lambda: self._coding,
             connectors=self._chat_connectors,
             connectors_changed=self._connectors_changed,
+            sign_in_seen=self._sign_in_seen,
             wake_lanes=self._woken,
             undo=lambda: self._undo,
             holders=self._holders,
@@ -1594,6 +1603,7 @@ class _Service:
             default_mode=self._default_mode,
             keep_here=self._keep_here,
             coming=parts.coming,
+            sign_in_state=self._sign_in_state,
             undoer=tooling.undoer,
             screen=models.screen,
             compensator=tooling.connectors.compensator,
@@ -1720,7 +1730,20 @@ class _Service:
         moved = await self._rollout.tick()
         if moved is not None:
             return moved
-        return await self._jobs.tick()
+        failed = await self._jobs.tick()
+        return await self._sign_ins_told() if failed is None else failed
+
+    async def _sign_ins_told(self) -> Failure | None:
+        # After the jobs' tick, so a job that has just begun to wait is told
+        # in the same one, and one found signed in to is not.
+        now = utc_text(self._parts.clock.now())
+        awaited = {(account, now) for account in self._jobs.awaited_accounts}
+        if self._workers is not None:
+            awaited.update(self._workers.awaited_accounts())
+        return await self._sign_in_notices.look(awaited)
+
+    async def _signed_in_at(self, server: str) -> datetime | None | Failure:
+        return await signed_in_at(self._connectors, server)
 
     def _notice_saved(self) -> None:
         # The watches show it, and the sender pushes its phone copy.
@@ -1828,6 +1851,13 @@ class _Service:
 
     def _chat_connectors(self) -> Connectors:
         return self._connectors
+
+    async def _sign_in_state(self, server: str, since: str) -> SignInState:
+        return await sign_in_state(self._connectors, server, since)
+
+    def _sign_in_seen(self) -> None:
+        if self._workers is not None:
+            self._workers.look_at_sign_ins()
 
     async def _connectors_changed(self) -> None:
         # Your connectors built again: the job ticker checks against them at

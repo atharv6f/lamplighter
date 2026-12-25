@@ -36,6 +36,14 @@ public struct JobsDraftRow: Sendable, Equatable {
     public let name: RecordText
     /// Why it is not in force.
     public let words: AppWords
+    /// Whether the service holds it, so it can be deleted there. The form of
+    /// one whose check is still being drafted is only in the app.
+    public let isHeld: Bool
+
+    /// Whether it changes a job rather than makes one.
+    public var isChange: Bool {
+        if case .jobEdit = opens { true } else { false }
+    }
 }
 
 /// The list from `job.list`, today's pages of `job.runs`, and what is open and
@@ -95,10 +103,11 @@ private func jobsDraftRow(_ draft: JobDraft, jobs: [Job]) -> JobsDraftRow? {
         guard jobsCanSaveChange(draft, to: jobs) else { return nil }
         return JobsDraftRow(
             draft: draft.draft, opens: .jobEdit(draft.job.id), name: name,
-            words: "A change that isn't saved")
+            words: "A change that isn't saved", isHeld: true)
     }
     return JobsDraftRow(
         draft: draft.draft, opens: .jobForm(draft: draft.draft), name: name,
         words: draft.checkText == nil
-            ? "Not saved: its check is being drafted" : "Not saved: check not read yet")
+            ? "Not saved: its check is being drafted" : "Not saved: check not read yet",
+        isHeld: true)
 }

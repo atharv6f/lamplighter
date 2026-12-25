@@ -33,6 +33,7 @@ from lamplighter.ports import (
     SecretStore,
     ServerTransport,
     SignIn,
+    is_missing,
     utc_text,
     where_to_sign_in,
 )
@@ -218,20 +219,24 @@ class OAuthBroker:
 
         A typed token ends at the start of the day after its date in UTC.
 
-        It reads the item only and sends nothing. A failed read is given as
-        it is, and an item not made for what the file pins now is
-        `needs_user`.
+        It reads the item only and sends nothing. A missing item, and one
+        not made for what the file pins now, is `needs_user`.
         """
         record = self._record(server)
         if isinstance(record, Failure):
             return record
         item = await self._old_item(server, record)
         if isinstance(item, Failure):
-            return item
+            return item if is_missing(item) else _unreadable(item)
         if isinstance(item, _Unused):
             return _failed("needs_user", f"{server} has no sign-in for its file now.")
         ends = _static_end(item) if isinstance(item, StaticItem) else _held_end(item)
         return SavedSignIn(datetime.fromisoformat(item.signed_in_at), ends)
+
+    async def signed_in_at(self, server: str) -> datetime | Failure:
+        """Give when the saved sign-in was made, as `saved_sign_in` reads it."""
+        saved = await self.saved_sign_in(server)
+        return saved if isinstance(saved, Failure) else saved.since
 
     async def save_sign_in(self, server: str, item: Item) -> SignInWritten | Failure:
         """Save a new sign-in's item under both locks, then end the old grant if safe.
@@ -400,15 +405,14 @@ class OAuthBroker:
                 if saved is not None:
                     return saved
                 found = unsaved.value
-        if isinstance(found, Failure) and found.kind != "needs_user":
-            return found
-        if isinstance(found, Failure):
+        if isinstance(found, Failure) and is_missing(found):
             return _failed(
                 "needs_user",
-                f"There is no saved sign-in of {server} that can be read. Unlock the"
-                f" Keychain if it is locked, or sign in: lamplighter connectors"
-                f" sign-in {server}.",
+                f"There is no saved sign-in of {server}. Sign in"
+                f" {where_to_sign_in(server)}.",
             )
+        if isinstance(found, Failure):
+            return _unreadable(found)
         item = decoded(server, found)
         if isinstance(item, str):
             return _failed("needs_user", item)
@@ -744,6 +748,12 @@ def _secrets_of(item: Item) -> list[Secret]:
         return [item.token]
     held = [item.refresh_token, item.client_secret, item.access_token]
     return [secret for secret in held if secret is not None]
+
+
+def _unreadable(found: Failure) -> Failure:
+    # A locked Keychain opens again by itself with the Mac, and a new sign-in
+    # would not help, so it is never said to need you.
+    return replace(found, kind="unavailable")
 
 
 def _failed(kind: FailureKind, message: str) -> Failure:

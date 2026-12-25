@@ -162,7 +162,14 @@ def fold(state: SessionFold, event: Event) -> Folded:
         folded = unplaced
     if on_side:
         return folded
-    return project_session.held(project_session.read_outside(folded, event), event)
+    # Each of these reads any event, whatever its own case made of it.
+    for also in (
+        project_session.read_outside,
+        project_session.held,
+        project_session.awaiting_sign_in,
+    ):
+        folded = also(folded, event)
+    return folded
 
 
 def _fits_its_stream(state: SessionFold, event: Event) -> bool:

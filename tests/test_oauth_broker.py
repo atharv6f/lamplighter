@@ -398,6 +398,15 @@ def test_an_unsaved_refresh_is_never_saved_after_a_sign_out(tmp_path: Path) -> N
     assert item_name("notes") not in world.secrets.saved
 
 
+def test_a_sign_in_that_can_not_be_read_now_is_not_a_missing_one(
+    tmp_path: Path,
+) -> None:
+    world = World(tmp_path, oauth_item())
+    world.secrets.unreadable = {item_name("notes")}
+    got = asyncio.run(world.broker().signed_in_at("notes"))
+    assert isinstance(got, Failure) and got.kind == "unavailable"
+
+
 @pytest.mark.parametrize("kind", ["needs_user", "unavailable"])
 def test_an_unsaved_refresh_is_kept_through_a_read_that_fails(
     tmp_path: Path, kind: FailureKind
@@ -415,7 +424,8 @@ def test_an_unsaved_refresh_is_kept_through_a_read_that_fails(
 
     first, locked, unlocked = asyncio.run(scenario())
     assert isinstance(first, Failure) and isinstance(locked, Failure)
-    assert locked.kind == kind
+    # No new sign-in would open it, so it is never said to need one.
+    assert locked.kind == "unavailable"
     assert value(unlocked) == "made-up-access-1"
     assert len(world.endpoint.forms) == 1
     item = saved(world)

@@ -30,6 +30,7 @@ type HarnessKind = Literal[
     "shadow_skipped",
     "server_asks",
     "lapsed",
+    "late_yes",
     "must_report",
     "over_the_most",
 ]
@@ -253,6 +254,19 @@ def lapsed(name: str) -> str:
     )
 
 
+def late_yes(name: str, hours: int) -> str:
+    """Tell the model a yes came late, so it looks before the call is made."""
+    return (
+        f"{name} has not run yet: the user said yes, but {hours} hours have passed"
+        " since the question, and things may have changed. The yes has not expired."
+        " First read what the call is about as it is now, with a tool, before you"
+        " write anything. If the call is still right, then make it again with"
+        " exactly the same arguments, and it runs on that yes. If something has"
+        " changed, do not make it: tell the user what changed, or make the call"
+        " that is right now, which asks them again."
+    )
+
+
 def superseded(name: str) -> str:
     """Tell the model a message of yours came before the call could run."""
     return (
@@ -392,6 +406,15 @@ def sent_back(reasons: Sequence[str]) -> str:
         "Note from the harness, not from the user: your last reply hasn't been sent."
         f" {' '.join(reasons)} Then write the whole reply again, and don't mention"
         " this one."
+    )
+
+
+def signed_in_again(servers: Sequence[str]) -> str:
+    """Give the note a run that waited for your sign-in goes on with."""
+    return (
+        "Note from the harness, not from the user: the user has signed in to"
+        f" {' and '.join(servers)} again. The call that needed it did nothing."
+        " Make it again now if the work still needs it."
     )
 
 

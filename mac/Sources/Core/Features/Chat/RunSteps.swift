@@ -21,6 +21,9 @@ public struct WorkingNow: Sendable, Equatable {
     /// The step it waits at, when it is held to keep all work on this Mac.
     /// Then nothing works, and no line says that something does.
     public let held: StepLine?
+    /// The accounts it waits for the owner to sign in to again. Then
+    /// nothing works either.
+    public let signIns: [SignInAwaited]
 }
 
 extension Run {
@@ -63,7 +66,8 @@ func workingNow(
     return WorkingNow(
         run: run.id, session: session.id, since: run.workSince,
         theme: workingTheme(steps, kind: session.sessionKind), showsText: showsText,
-        held: session.held.map(heldLine))
+        held: session.held.map(heldLine),
+        signIns: (session.signInWait?.accounts ?? []).map(SignInAwaited.init))
 }
 
 /// The kind of work: that of the step at work or the newest step, when the

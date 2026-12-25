@@ -266,6 +266,7 @@ def test_an_intent_saved_again_after_a_restart_counts_its_change_once() -> None:
         ({"is_error": True, "harness": "declined"}, "refused"),
         ({"is_error": True, "harness": "unknown_tool"}, "refused"),
         ({"is_error": True, "harness": "not_run"}, "skipped"),
+        ({"is_error": True, "harness": "late_yes"}, "skipped"),
     ],
 )
 def test_a_result_ends_its_step_by_its_own_outcome(

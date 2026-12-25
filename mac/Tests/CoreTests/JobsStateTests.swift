@@ -98,7 +98,7 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
         drafts == [
             JobsDraftRow(
                 draft: "drf_1", opens: .jobForm(draft: "drf_1"), name: RecordText("Garden water"),
-                words: "Not saved: check not read yet")
+                words: "Not saved: check not read yet", isHeld: true)
         ])
 }
 
@@ -125,8 +125,9 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
         drafts == [
             JobsDraftRow(
                 draft: "drf_now", opens: .jobEdit(rota.id), name: RecordText("Flat rota"),
-                words: "A change that isn't saved")
+                words: "A change that isn't saved", isHeld: true)
         ])
+    #expect(drafts.map(\.isChange) == [true])
 }
 
 @MainActor @Test func theListWaitsForBothReadsAndSaysWhyOneFailed() {
@@ -145,7 +146,7 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
 @MainActor @Test func aFormLeftWhileItsCheckIsDraftedStandsAfterTheDrafts() {
     let left = JobsDraftRow(
         draft: "op_draft", opens: .jobForm(draft: "op_draft"), name: RecordText("Bins"),
-        words: "Not saved: its check is being drafted")
+        words: "Not saved: its check is being drafted", isHeld: false)
     let state = jobsListState(
         list: list(
             [], drafts: [JobsMadeUp.draft("drf_2", job: "garden-water", checkDrafted: true)]),

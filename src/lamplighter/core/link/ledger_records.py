@@ -40,13 +40,13 @@ def job_runs_mark(
     """Give the mark of the run ledger: it moves when a row comes, ends or moves on.
 
     `rows` is how many rows the ledger holds, which grows with each new
-    one, as no row is removed. A row still open is named with its state
-    and its newest run, so a move between running and waiting, or a
-    repair's new run, moves the mark. An ending row leaves the open ones,
+    one, as no row is removed. A row still open is named with its state,
+    what it waits for and its newest run, so a move between running and
+    waiting, or a repair's new run, moves the mark. An ending row leaves the open ones,
     which moves it too, and an ended row never changes again.
     """
     still_open = [
-        [row.key, row.state, None if run is None else [run.id, run.state]]
+        [row.key, row.state, row.reason, None if run is None else [run.id, run.state]]
         for row, run in unsettled
     ]
     shown = [rows, still_open]

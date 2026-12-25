@@ -39,6 +39,26 @@ struct JobsRecordLink: View {
     }
 }
 
+/// Before a skill goes, the jobs that won't run without it. The jobs may be
+/// read, or change, while this is on screen.
+struct JobsStopWithoutLine: View {
+    let skill: SkillName
+    let context: ScreenContext
+
+    var body: some View {
+        let loader = context.source.loader
+        // A stack holds the read, since a line with nothing to say is no view.
+        VStack(alignment: .leading, spacing: 0) {
+            if let stops = jobsStopWithout(
+                skill: skill, in: loader.state(Calls.jobList, JobListParams()))
+            {
+                JobsLineView(stops, role: .askWhy)
+            }
+        }
+        .holdingJobs(in: loader)
+    }
+}
+
 extension View {
     /// Holds the list of jobs, while a page that names the jobs using
     /// something is on screen.

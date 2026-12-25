@@ -199,6 +199,8 @@ class ToolProvider(Protocol):
       for a probe whose `apply` this provider has started and not ended.
     - No method raises for bad arguments. A mistake the model can fix is a
       ToolResult with `is_error` set. An expected failure is a Failure.
+    - A Failure of kind `needs_user` from a connector's tool means one thing:
+      the call ran nothing, since only a new sign-in to its server helps.
     - The UTF-8 form of a tool's text is at most 26,214,400 bytes.
     - `call` and `apply` may give a `ServerQuestion`: the tool's server
       asked you to confirm the call first, so nothing happened, and the

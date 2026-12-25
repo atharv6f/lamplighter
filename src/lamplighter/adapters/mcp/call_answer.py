@@ -121,10 +121,11 @@ def sign_in_missing(server: str) -> Failure:
 def cannot_answer(server: str) -> Failure:
     """Give the failure of a call whose server asked, before running it, for input.
 
-    It is input your yes cannot give. Nothing ran, so its effect is "none"
+    It is input your yes cannot give, and nothing you do here would change
+    that, so the kind is `denied`. Nothing ran, so its effect is "none"
     whatever the row's class.
     """
-    return Failure("needs_user", "none", _asked_for_input(server), SOURCE)
+    return Failure("denied", "none", _asked_for_input(server), SOURCE)
 
 
 def unsent(server: str, got: SessionFailure) -> Failure:
@@ -207,7 +208,7 @@ def _read_failed(server: str, got: SessionFailure) -> Failure:
     if got.kind == "timed_out":
         return _failure("timeout", "none", f"{server} did not answer in time.", detail)
     if got.kind == "input_required":
-        return _failure("needs_user", "none", _asked_for_input(server), detail)
+        return _failure("denied", "none", _asked_for_input(server), detail)
     if got.kind == "server_ended":
         return _failure(
             "unavailable",
@@ -229,7 +230,7 @@ def _change_failed(server: str, got: SessionFailure) -> Failure:
             detail,
         )
     if got.kind == "input_required":
-        return _failure("needs_user", "unknown", _asked_for_input(server), detail)
+        return _failure("denied", "unknown", _asked_for_input(server), detail)
     if got.kind == "server_ended":
         return _failure(
             "unavailable",

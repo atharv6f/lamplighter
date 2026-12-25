@@ -3,8 +3,8 @@
 // the facts that came from them. The chats are those the shell already reads
 // to the end for the side menu; the facts are read here. "Rename" in
 // the menu turns the title into a field, saved with Return and dropped with
-// Escape. "Remove folder" removes only the folder, after the service's card
-// is pressed; its chats go back to the list and the page goes home.
+// Escape. "Delete folder" asks first, and deletes only the folder: its chats
+// go back to the list and the page goes home.
 
 import Core
 import Design
@@ -33,7 +33,7 @@ struct FolderView: View {
         self.folder = folder
         // Made here so the first frame already has its acts. SwiftUI keeps
         // the first one; one made by a redraw is dropped.
-        let edits = FolderEdits(folder, acts: context.acts, navigation: context.navigation)
+        let edits = FolderEdits(folder, acts: context.acts)
         // A picture of the rename seeds its field with the folder's name.
         if context.local["folders.renaming"] == .bool(true),
             let page = folderState(
@@ -57,9 +57,6 @@ struct FolderView: View {
                 EmptyView()
             } content: {
                 VStack(alignment: .leading, spacing: Space.parts) {
-                    if let remove = edits.remove {
-                        FolderRemoveAfter(edits: edits, control: remove, zone: context.zone)
-                    }
                     if !page.openNow.isEmpty {
                         ActivityRowsView(
                             heading: ChatsInOrderWords.openNow, rows: page.openNow,
@@ -74,12 +71,9 @@ struct FolderView: View {
             .overlayPreferenceValue(FolderMenuPlace.self, alignment: .topLeading) { dots in
                 openMenu(page, under: dots)
             }
-            .onDisappear {
-                edits.rename?.leave()
-                edits.remove?.leave()
-            }
+            .onDisappear { edits.rename?.leave() }
         } else {
-            // Removed from another app, or from the phone. Until the store
+            // Deleted from another app, or from the phone. Until the store
             // has caught up it may simply not hold the folders yet.
             PlainPage {
                 if context.source.store.caughtUp {
@@ -147,12 +141,9 @@ struct FolderView: View {
                 menuOpen = false
                 edits.beginRename(from: page.savedName)
             }
-            FolderMenuEntry(
-                ChatsInOrderWords.removeFolder,
-                detail: ChatsInOrderWords.removeKeeps(chats: page.filed)
-            ) {
+            MenuEntry(ChatsInOrderWords.deleteFolder) {
                 menuOpen = false
-                Task { await edits.removeFolder() }
+                context.askToDelete(folder: folder)
             }
         }
         .fixedSize()
@@ -168,6 +159,9 @@ struct FolderView: View {
                     ForEach(page.chats, id: \.id) { chat in
                         FolderChatRow(chat: chat) {
                             context.navigation.open(.chat(chat.id))
+                        }
+                        .deletable(context.canDelete(by: Calls.sessionDelete)) {
+                            context.askToDelete(chat: chat.id)
                         }
                     }
                 }
@@ -231,11 +225,14 @@ private struct FolderFactRow: View {
                     inRow: row.text, role: .memoryFact, outsideLabel: ShellWords.fromOutside
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Phrase(row.day, .memoryDay)
+                Phrase(row.day, .memoryDay).givesWayToRowDots()
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.press(.row))
+        .deletable(context.canDelete(by: Calls.memoryForget)) {
+            context.askToDelete(fact: row.id, saying: row.text)
+        }
     }
 }
 
@@ -271,45 +268,11 @@ private struct FolderChatRow: View {
                     Phrase(chat.line, .itemDetail)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Chevron()
+                Chevron().givesWayToRowDots()
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.press(.row))
-    }
-}
-
-/// An entry of the folder's menu with a quiet line under its words, as
-/// "Remove folder" says what happens to the chats.
-private struct FolderMenuEntry: View {
-    let words: AppWords
-    let detail: AppWords
-    let action: () -> Void
-
-    init(_ words: AppWords, detail: AppWords, action: @escaping () -> Void) {
-        self.words = words
-        self.detail = detail
-        self.action = action
-    }
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: Space.inControl) {
-                Text(verbatim: words.text)
-                    .textStyle(.body)
-                    .foregroundStyle(Palette.ink)
-                Text(verbatim: detail.text)
-                    .textStyle(.small)
-                    .foregroundStyle(Palette.ink3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, Space.related)
-            .padding(.horizontal, Space.blocks)
-            .contentShape(RoundedRectangle(cornerRadius: Radius.small))
-        }
-        .buttonStyle(.press(.row))
-        .menuChoice(action: action)
     }
 }
 
@@ -338,33 +301,5 @@ private struct FolderNameField: View {
         // The menu the rename was chosen from held the keyboard; the field
         // takes it as it opens.
         .takesTheKeysAsItOpens()
-    }
-}
-
-/// The removal's card from the service, and the lines after the act.
-private struct FolderRemoveAfter: View {
-    let edits: FolderEdits
-    let control: ActControl<FolderRemoveParams, FolderRemoveReturns>
-    let zone: DrawingZone
-
-    var body: some View {
-        if let card = control.card {
-            ChallengeCardView(
-                card: card, state: control.state, zone: zone,
-                confirm: { Task { await edits.confirmRemove() } }, cancel: { control.cancel() })
-        }
-        if let after = actAfter(
-            control.state, canTryAgain: control.canTryAgain,
-            proofNotPossible: control.proofNotPossible)
-        {
-            ActAfterLines(after, drawing: [.pressAgain, .tryAgain, .seeWhatWasSaved]) { offer in
-                switch offer {
-                case .pressAgain: Task { await edits.removeFolder() }
-                case .tryAgain: Task { await edits.tryRemoveAgain() }
-                case .seeWhatWasSaved: control.seeWhatWasSaved()
-                case .openWorkingChat: break
-                }
-            }
-        }
     }
 }
