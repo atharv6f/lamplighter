@@ -1115,6 +1115,9 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     /// One line that names it, in the harness's words.
     public let line: MarkedText
 
+    /// What was missing, in the run's own words, for a run that said it couldn't finish.
+    public let said: MarkedText?
+
     /// The session, when it is about one.
     public let session: SessionId?
 
@@ -1137,11 +1140,12 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     public let connector: String?
 
     /// Makes the record from its fields.
-    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil) {
+    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, said: MarkedText? = nil, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil) {
         self.id = id
         self.kind = kind
         self.since = since
         self.line = line
+        self.said = said
         self.session = session
         self.run = run
         self.job = job
@@ -1156,6 +1160,7 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
         case kind
         case since
         case line
+        case said
         case session
         case run
         case job

@@ -62,7 +62,7 @@ public func activityDrawer(_ opened: ActivityOpened, on board: ActivityBoardRetu
         board.upNext.first { $0.job.job == job && $0.at.date == at.date }.map { .upNext($0) }
     case .unchecked(let run):
         board.needsYou.first {
-            ($0.kind == .uncheckedRun || $0.kind == .failedRun) && $0.run == run
+            [.failedRun, .unfinishedRun, .uncheckedRun].contains($0.kind) && $0.run == run
         }
         .map { .unchecked($0, run) }
     case .running(let stop):
