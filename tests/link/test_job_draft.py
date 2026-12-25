@@ -445,7 +445,9 @@ def test_a_job_whose_skill_has_gone_can_still_be_changed(tmp_path: Path) -> None
     file.write_text(f'{TEXT}skill = "trips"\n')
 
     async def test() -> None:
-        (before,) = (await job_list(made.link.context, JobListParams())).jobs  # type: ignore[union-attr]
+        found = await job_list(made.link.context, JobListParams())
+        assert not isinstance(found, Failure), found
+        (before,) = found.jobs
         form = JobForm(
             id=before.id,
             brief=before.brief.text,
