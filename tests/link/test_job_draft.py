@@ -120,6 +120,7 @@ class Drafting:
     saved: list[ActChange]
     local_up: FakeHealth
     built: list[ModelSet] = field(default_factory=list[ModelSet])
+    cannot_run: list[Failure] = field(default_factory=list[Failure])
 
     async def start(self, form: JobForm = TIDY, request: str = "r-1") -> Any:
         params = JobDraftParams(form=form, request_id=request)
@@ -181,6 +182,7 @@ def drafting(
     saved: list[ActChange] = []
     local_up = FakeHealth(True)
     built: list[ModelSet] = []
+    cannot_run: list[Failure] = []
 
     def reading() -> JobsReading:
         path = store / JOBS_FILE
@@ -191,7 +193,7 @@ def drafting(
         return JobsReading(found, None, None)
 
     async def config_now() -> Config | Failure:
-        return config
+        return cannot_run[0] if cannot_run else config
 
     def models(config: Config) -> ModelSet:
         made = model_set(config, model)
@@ -221,7 +223,9 @@ def drafting(
     )
     checks = ChecksParts(plant.parts.checks_dir, book)
     link = linked(tmp_path / "link", FakeClock(), jobs, checks, parts)
-    return Drafting(store, model, config, link, reached, saved, local_up, built)
+    return Drafting(
+        store, model, config, link, reached, saved, local_up, built, cannot_run
+    )
 
 
 def scene(test: Callable[[], Awaitable[None]]) -> None:
@@ -477,6 +481,29 @@ def test_a_day_at_its_cap_drafts_no_check(tmp_path: Path) -> None:
     async def test() -> None:
         assert refused(await made.start(), "cap_reached").message.text == CAP_REACHED
         assert made.model.requests == []
+
+    scene(test)
+
+
+def test_a_config_that_cannot_run_here_ends_the_draft_with_why(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path)
+    why = "The config in use cannot run here: made up."
+    made.cannot_run.append(
+        Failure(kind="invalid_input", effect="none", message=why, source="config")
+    )
+
+    async def test() -> None:
+        row = await made.ended(await made.started())
+        assert row.state == "failed", row
+        assert row.failure is not None
+        assert row.failure.message == why
+        assert made.model.requests == []
+        assert (await made.listed()) == ()
+        # The next draft is made as soon as the config can run again.
+        made.cannot_run.clear()
+        assert (await made.drafted(request="r-2"))["draft"]
 
     scene(test)
 

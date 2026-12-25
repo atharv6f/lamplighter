@@ -299,10 +299,12 @@ async def _check_made(
     drafting = context.own.get(JobDrafting)
     config = await drafting.config()
     if isinstance(config, Failure):
-        # With no config in use no model is set up; any other failure is
-        # a store's.
+        # With no config in use, or one that cannot run here, no model is
+        # set up; any other failure is a store's.
         if config.kind == "needs_user":
             return refusal("local_model_down", NO_CONFIG)
+        if config.kind == "invalid_input":
+            return refusal("local_model_down", config.message)
         return config
     await progress.step(None, None, ASKING)
     first = await _asked(
