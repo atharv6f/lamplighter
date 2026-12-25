@@ -72,13 +72,18 @@ final class FocusRingUITests: XCTestCase {
                 stops.append(Stop(what: "a control that does not say", frame: .zero, ring: ring))
                 continue
             }
-            if let first = stops.first(where: { $0.frame != .zero }), first.frame == focused.frame {
+            let what = "\(focused.elementType.rawValue) '\(focused.label)'"
+            // The round is over when the keyboard is back on the first stop.
+            // The place alone does not say so: the side menu scrolls each
+            // low row it brings into sight to the same place.
+            if let first = stops.first(where: { $0.frame != .zero }),
+                first.frame == focused.frame, first.what == what
+            {
                 break
             }
             // A field the owner types in shows where the keyboard is by its
             // blinking insertion point, as on every Mac.
             if focused.elementType == .textView { continue }
-            let what = "\(focused.elementType.rawValue) '\(focused.label)'"
             let ring = try ringPoints(
                 round: focused, in: app, named: "focus_stop_\(press)", outside: true)
             stops.append(Stop(what: what, frame: focused.frame, ring: ring))

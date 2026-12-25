@@ -24,6 +24,12 @@ extension View {
     /// Makes this view a row of the side menu's chats, under `row`: the
     /// menu can scroll to it, for the open chat or for the keyboard.
     public func sideMenuRow<Row: Hashable>(_ row: Row) -> some View {
-        id(row).environment(\.sideMenuRow, AnyHashable(row))
+        background(alignment: .top) {
+            // The place the menu scrolls to reaches below the row by the
+            // fade's height, so a row scrolled up from below the foot stops
+            // clear of the fade, its ring drawn whole.
+            Color.clear.id(row).padding(.bottom, -sideMenuChatsFade)
+        }
+        .environment(\.sideMenuRow, AnyHashable(row))
     }
 }
