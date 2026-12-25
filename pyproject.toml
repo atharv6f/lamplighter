@@ -12,6 +12,7 @@ dependencies = [
     "opentelemetry-proto==1.45.2",
     "pillow>=13.0.0,<14",
     "pypdf>=7.4.2,<8",
+    "pypdfium2>=5.16.0,<6",
 ]
 
 [project.scripts]
@@ -110,6 +111,7 @@ modules = [
     "lamplighter.adapters.model_servers",
     "lamplighter.adapters.ollama",
     "lamplighter.adapters.openai_chat",
+    "lamplighter.adapters.pdfium_reader",
     "lamplighter.adapters.phoenix",
     "lamplighter.adapters.pillow_images",
     "lamplighter.adapters.redacting",
@@ -148,22 +150,27 @@ ignore_imports = [
     "lamplighter.adapters.ecdsa_proofs -> cryptography",
 ]
 
-# Pillow opens images from outside, so it is imported only by the program that
-# runs behind a wall, and never into the service itself.
+# Pillow and PDFium open files from outside, so they are imported only by the
+# programs that run behind a wall, and never into the service itself.
 [[tool.importlinter.contracts]]
-name = "only the image program uses Pillow"
+name = "only the walled programs use Pillow and PDFium"
 type = "forbidden"
 source_modules = ["lamplighter"]
-forbidden_modules = ["PIL"]
+forbidden_modules = ["PIL", "pypdfium2"]
 ignore_imports = [
+    "lamplighter.adapters.pdfium_reader.child -> PIL",
+    "lamplighter.adapters.pdfium_reader.child -> pypdfium2",
     "lamplighter.adapters.pillow_images.child -> PIL",
 ]
 
 [[tool.importlinter.contracts]]
-name = "nothing in the harness imports the image program"
+name = "nothing in the harness imports the walled programs"
 type = "forbidden"
 source_modules = ["lamplighter"]
-forbidden_modules = ["lamplighter.adapters.pillow_images.child"]
+forbidden_modules = [
+    "lamplighter.adapters.pdfium_reader.child",
+    "lamplighter.adapters.pillow_images.child",
+]
 
 [[tool.importlinter.contracts]]
 name = "core does not import the bench"
