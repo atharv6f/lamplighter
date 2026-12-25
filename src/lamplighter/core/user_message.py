@@ -20,7 +20,7 @@ from lamplighter.ports import (
     Inbound,
     JsonObject,
     TextPart,
-    from_plain,
+    from_stored,
     to_plain,
 )
 
@@ -108,7 +108,7 @@ def shown_text(payload: JsonObject) -> str:
 def about_of(payload: JsonObject) -> AboutThing | None:
     """Give what a saved message is about, or None when nothing was open."""
     about = payload.get("about")
-    return None if about is None else from_plain(AboutThing, about)
+    return None if about is None else from_stored(AboutThing, about)
 
 
 def _about_line(about: AboutThing) -> str:
@@ -150,6 +150,17 @@ def has_outside_words(payload: JsonObject) -> bool:
     about = payload.get("about")
     from_outside = isinstance(about, dict) and about.get("outside") is True
     return is_outside(payload) or from_outside
+
+
+def outside_words(payload: JsonObject) -> str:
+    """Give the words shown with a message that are not yours, or an empty text."""
+    found: list[str] = []
+    text, about = payload.get("text"), payload.get("about")
+    if is_outside(payload) and isinstance(text, str):
+        found.append(text)
+    if isinstance(about, dict) and about.get("outside") is True:
+        found.append(str(about.get("words") or ""))
+    return "\n".join(found)
 
 
 def is_outside(payload: JsonObject) -> bool:

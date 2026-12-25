@@ -62,7 +62,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         taken_back=False,
         skill=skill,
         images=image_records(images),
-        about=about_record(about),
+        about=None if _its_own_job(session, about) else about_record(about),
     )
     changes: list[records.Change] = [
         records.ItemChange(session=session.id, item=message)
@@ -140,6 +140,13 @@ def _after_steps(text: str, said: Sequence[str]) -> records.MarkedText | None:
     if not text.startswith(on_the_way + "\n\n"):
         return None
     return marked(text.removeprefix(on_the_way + "\n\n"), "model")
+
+
+def _its_own_job(session: records.Session, about: AboutThing | None) -> bool:
+    # A reply under a job's result is always about that job, so its page
+    # doesn't say so again over each message.
+    job = session.job.job if session.job is not None else None
+    return about is not None and about.kind == "job" and about.id == job
 
 
 def about_record(about: AboutThing | None) -> records.OpenThing | None:
