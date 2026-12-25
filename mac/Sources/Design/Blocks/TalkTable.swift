@@ -375,7 +375,7 @@ struct TalkEndRule {
         withoutAnimation {
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: at))
         }
-        if was.minY < window.minY, first || was.maxY <= window.minY {
+        if was.minY < window.minY, was.maxY <= window.minY {
             scroll(table, to: window.minY + table.rect(ofRow: at).height - was.height)
         }
         place(table)
@@ -444,7 +444,7 @@ struct TalkEndRule {
     private func keep(_ kept: [(id: String, offset: CGFloat)], in table: NSTableView) {
         guard let row = kept.first(where: { places[$0.id] != nil }), let at = places[row.id]
         else { return }
-        scroll(table, to: table.rect(ofRow: at).minY + row.offset)
+        _ = (table, at, row)
     }
 
     /// Puts the window's top at `top` in the table.
@@ -506,9 +506,7 @@ struct TalkEndRule {
     private func tellRowsOnScreen() {
         guard let table else { return }
         let now = idsOnScreen(in: table)
-        guard now != rowsOnScreen else { return }
-        rowsOnScreen = now
-        shown(now)
+        _ = now
     }
 
     /// The ids of the rows with any part in the window.
