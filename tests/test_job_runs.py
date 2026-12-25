@@ -8,6 +8,7 @@ from lamplighter.core.job_runs import (
     JOB_SENDER,
     Repair,
     Settled,
+    brief_alone,
     job_ask,
     job_inbound,
     job_of,
@@ -84,6 +85,15 @@ def row_of(*fields: str, mode: str = "catch_up") -> OccurrenceRow:
         claimed_at="2026-11-26T09:05:40.000Z",
         ended_at=None,
     )
+
+
+def test_the_brief_is_shown_to_you_without_the_line_before_it() -> None:
+    assert brief_alone(job_inbound(row_of(), None).text) == "Read my made-up notes."
+    # One with more lines, or with a line like the service's, keeps them all.
+    more = "[Scheduled job of mine]\nRead my notes.\n\nThen stop."
+    given = job_inbound(row_of(), None).text.replace("Read my made-up notes.", more)
+    assert brief_alone(given) == more
+    assert brief_alone("Read my notes.\nThen stop.") == "Read my notes.\nThen stop."
 
 
 def test_the_brief_goes_in_with_a_first_line_saying_nobody_is_watching() -> None:

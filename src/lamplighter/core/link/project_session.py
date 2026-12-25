@@ -11,6 +11,7 @@ from lamplighter.core import harness_texts
 from lamplighter.core.deleted_session import SERVICE_CHANNEL
 from lamplighter.core.event_types import OUTWARD_HELD, RUN_END, SIGN_IN_AWAITED
 from lamplighter.core.hold_step import wants_text
+from lamplighter.core.job_runs import brief_alone
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.session_fold import (
     UNSENT_STATE,
@@ -266,7 +267,7 @@ def waiting_session(
         id=side.session_id,
         session_kind=kind,
         name=side.named,
-        first_words=first_words(row.text, row.outside, row.images),
+        first_words=first_words(typed_text(row), row.outside, row.images),
         began_on=began,
         reply_place=side.moved_to or side.outside.place or began,
         private=row.private,
@@ -281,6 +282,11 @@ def waiting_session(
         last_at=row.received_at,
         state=UNSENT_STATE,
     )
+
+
+def typed_text(row: Inbound) -> str:
+    """Give a waiting message as you wrote it: a job's without the service's line."""
+    return brief_alone(row.text) if row.channel == JOBS_CHANNEL else row.text
 
 
 def first_words(

@@ -61,6 +61,9 @@ JOB_SENDER = Sender(id="jobs", verified=True)
 NO_CONFIG_REASON = "no_config"
 NO_CONFIG_WHY = "no config is in use: type lamplighter config use at the Mac"
 
+# How the line before a brief begins.
+_FIRST_WORDS = "[Scheduled job "
+
 
 @dataclass(frozen=True, slots=True)
 class Settled:
@@ -229,10 +232,21 @@ def first_line(
     if ask is not None and ask.request is not None:
         coding = f" Coding in {ask.request.repo}, workspace {ask.workspace_id}."
     return (
-        f"[Scheduled job {job.id}, due {due:%Y-%m-%d %H:%M} {zone.key}, run at"
+        f"{_FIRST_WORDS}{job.id}, due {due:%Y-%m-%d %H:%M} {zone.key}, run at"
         f" {run_at:%H:%M} {mode}. Nobody is watching.{coding} A question for a"
         f" yes waits up to {counted(job.wait_hours, 'hour')}.]"
     )
+
+
+def brief_alone(text: str) -> str:
+    """Give a job's brief as you wrote it, from the text its run is given.
+
+    The line before it is for the model: you are shown the job's name and its
+    times already. A repair's text is kept whole, since its line says why the
+    same brief is there again.
+    """
+    line, _, brief = text.partition("\n")
+    return brief if line.startswith(_FIRST_WORDS) else text
 
 
 def run_is_open(events: Sequence[Event]) -> bool:
