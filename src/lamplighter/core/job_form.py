@@ -72,7 +72,10 @@ def form_job(
     )
     keys.pop("check", None)
     keys.update(_form_keys(form))
-    return job_from_keys(_without_none(keys), zone, limits)
+    made = job_from_keys(_without_none(keys), zone, limits)
+    if isinstance(made, str) or before is None or not keeps_its_check(before, made):
+        return made
+    return dataclasses.replace(made, check=before.check)
 
 
 def job_from_keys(
@@ -83,10 +86,7 @@ def job_from_keys(
     read = read_jobs_file(text.encode("utf-8"), limits)
     if isinstance(read, Failure):
         return read.message
-    made = read.jobs[0]
-    if before is not None and keeps_its_check(before, made):
-        return dataclasses.replace(made, check=before.check)
-    return made
+    return read.jobs[0]
 
 
 def keeps_its_check(before: ScheduledJob, after: ScheduledJob) -> bool:
