@@ -72,6 +72,8 @@ extension Fixture {
             log: LogList(), appVersion: "fixture")
         records.fill(source.store, hello: hello, caughtUp: watcher.caughtUp)
         source.loader.holdAnswers(reads.map(\.held))
+        let switches = AppSwitches(settings: SettingsTable())
+        setSwitches(in: switches)
         // A picture draws the trial copy's entry as the owner first sees it,
         // and its switches as they start, but for the one its `local` names.
         let services = ShellServices.reachingNothing(
@@ -91,16 +93,14 @@ extension Fixture {
             navigation: navigation, clock: clock, services: services, local: local)
     }
 
-    /// The app's switches as they start. A jobs page whose `local` says so in
-    /// `jobs.week` shows the week, and a memory page by `memory.byDate` its
-    /// facts by date, as the owner left them.
-    @MainActor private var switches: AppSwitches {
-        let switches = AppSwitches(settings: SettingsTable())
+    /// Sets the switches the owner left as the fixture's `local` says. A jobs
+    /// page shows the week by `jobs.week`, and a memory page its facts by date
+    /// by `memory.byDate`.
+    @MainActor func setSwitches(in switches: AppSwitches) {
         if case .bool(let asWeek) = local["jobs.week"] { switches.set(.jobsAsWeek, to: asWeek) }
         if case .bool(let byDate) = local["memory.byDate"] {
             switches.set(.memoryByDate, to: byDate)
         }
-        return switches
     }
 
     /// The fixture's route open. A home page whose `local` names a start in

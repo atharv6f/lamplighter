@@ -16,7 +16,7 @@ import Observation
     public let forget: ActControl<MemoryForgetParams, MemoryForgetReturns>?
     /// "It still holds".
     public let confirm: ActControl<MemoryConfirmParams, MemoryConfirmReturns>?
-    /// The correction: the field in place under "Correct it", whose new fact
+    /// The correction: the field in place under "Change", whose new fact
     /// is added before this one is forgotten.
     public let correcting: MemoryAdding
     @ObservationIgnored private let loader: ReadLoader
@@ -82,7 +82,7 @@ import Observation
         correcting.isPrivate = page.isPrivate
     }
 
-    /// The owner pressed "Save" under "Correct it". The contract has no
+    /// The owner pressed "Save" under "Change". The contract has no
     /// call that replaces a fact, so the corrected fact is added first and
     /// this one forgotten only once it is saved: a correction that fails
     /// half way leaves both facts, never neither.
