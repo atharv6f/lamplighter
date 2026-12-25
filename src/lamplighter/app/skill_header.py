@@ -17,6 +17,12 @@ _KEY = re.compile(r"[a-z][a-z0-9-]*")
 _METADATA_KEY = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 _LONGEST_DESCRIPTION = 1_024
 _LONGEST_COMPATIBILITY = 500
+# The mark of a skill with words that were written after text from outside was
+# read. It stands in the file's own metadata, so it goes wherever the text goes:
+# into each stored config, back to an earlier text, and through your own edits.
+_OUTSIDE_KEY = "written-after-outside-text"
+_OUTSIDE_LINE = f'  {_OUTSIDE_KEY}: "yes"'
+_METADATA = "metadata:"
 _KEYS = frozenset(
     {"name", "description", "license", "compatibility", "allowed-tools", "metadata"}
 )
@@ -49,11 +55,16 @@ _NOT_IN_A_LINE = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029\ufeff\ufffe\uffff]"
 
 @dataclass(frozen=True, slots=True)
 class SkillFile:
-    """A SKILL.md read whole: the two header values the harness uses, and the body."""
+    """A SKILL.md read whole: the header values the harness uses, and the body.
+
+    `outside` says some of its words were written after a chat had read text
+    from outside, as its metadata says.
+    """
 
     name: str
     description: str
     body: str
+    outside: bool = False
 
 
 def read_skill_file(text: str) -> SkillFile | str:
@@ -74,10 +85,13 @@ def read_skill_file(text: str) -> SkillFile | str:
     read = _read_lines([_line(line) for line in lines[1 : ends[0]]])
     if isinstance(read, str):
         return read
-    problem = _key_problem(read)
+    values, metadata = read
+    problem = _key_problem(values)
     if problem is not None:
         return problem
-    return SkillFile(read["name"], read["description"], "\n".join(lines[ends[0] + 1 :]))
+    body = "\n".join(lines[ends[0] + 1 :])
+    outside = metadata.get(_OUTSIDE_KEY) == "yes"
+    return SkillFile(values["name"], values["description"], body, outside)
 
 
 def skill_file_text(
@@ -102,12 +116,27 @@ def other_header_lines(text: str) -> tuple[str, ...]:
     their order, so an edit of the name and description keeps them.
     """
     lines = text.split("\n")
-    end = next(
-        place for place in range(1, len(lines)) if _line(lines[place]) == _DELIMITER
-    )
     return tuple(
-        line for line in lines[1:end] if not line.startswith(("name:", "description:"))
+        line
+        for line in lines[1 : _header_end(lines)]
+        if not line.startswith(("name:", "description:"))
     )
+
+
+def with_outside_mark(text: str) -> str:
+    """Give a SKILL.md that reads with the mark of words written after outside text.
+
+    A file that has the mark is given as it is.
+    """
+    lines = text.split("\n")
+    header = [_line(line).rstrip() for line in lines[1 : _header_end(lines)]]
+    if _OUTSIDE_LINE in header:
+        return text
+    if _METADATA in header:
+        place = header.index(_METADATA) + 2
+        return "\n".join([*lines[:place], _OUTSIDE_LINE, *lines[place:]])
+    end = _header_end(lines)
+    return "\n".join([*lines[:end], _METADATA, _OUTSIDE_LINE, *lines[end:]])
 
 
 def name_problem(name: str) -> str | None:
@@ -120,14 +149,22 @@ def name_problem(name: str) -> str | None:
     return None
 
 
+def _header_end(lines: Sequence[str]) -> int:
+    # The place of the line that closes the header of a file that reads.
+    return next(
+        place for place in range(1, len(lines)) if _line(lines[place]) == _DELIMITER
+    )
+
+
 def _line(line: str) -> str:
     # A file saved with Windows line breaks ends each line in a carriage return.
     return line.removesuffix("\r")
 
 
-def _read_lines(lines: list[str]) -> dict[str, str] | str:
+def _read_lines(lines: list[str]) -> tuple[dict[str, str], dict[str, str]] | str:
+    # The header's own keys, and those of its metadata map.
     values: dict[str, str] = {}
-    metadata: set[str] = set()
+    metadata: dict[str, str] = {}
     in_metadata = False
     for line in lines:
         if _NOT_IN_A_LINE.search(line) is not None:
@@ -139,14 +176,14 @@ def _read_lines(lines: list[str]) -> dict[str, str] | str:
             if problem is not None:
                 return problem
             continue
-        in_metadata = line.rstrip() == "metadata:"
+        in_metadata = line.rstrip() == _METADATA
         problem = _top_line(line, values)
         if problem is not None:
             return problem
-    return values
+    return values, metadata
 
 
-def _metadata_line(line: str, seen: set[str]) -> str | None:
+def _metadata_line(line: str, seen: dict[str, str]) -> str | None:
     read = _key_value(line, _METADATA_KEY, "metadata.")
     if isinstance(read, str):
         return read
@@ -154,12 +191,12 @@ def _metadata_line(line: str, seen: set[str]) -> str | None:
         return f"the metadata key {read[0]} is one YAML may not read as plain text"
     if read[0] in seen:
         return f"the header has metadata.{read[0]} twice"
-    seen.add(read[0])
+    seen[read[0]] = read[1]
     return None
 
 
 def _top_line(line: str, values: dict[str, str]) -> str | None:
-    if line.rstrip() == "metadata:":
+    if line.rstrip() == _METADATA:
         if "metadata" in values:
             return "the header has metadata twice"
         values["metadata"] = ""

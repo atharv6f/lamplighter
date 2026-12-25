@@ -125,11 +125,10 @@ class LmStudioModel:
         # Cache hints have no field in this format, so they are not sent.
         sent, images = await with_images(self._blobs, self._profile, request)
         body = render_request(self._profile.model, sent, images)
-        has_tools = bool(request.tools)
         events = self._calls.stream(
             self._base + _CHAT_PATH,
             body,
-            lambda: ReplyAssembler(self._reading, body, has_tools, self._markers),
+            lambda: ReplyAssembler(self._reading, body, request.tools, self._markers),
             request.retries,
             deadline,
         )

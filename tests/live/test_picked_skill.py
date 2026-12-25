@@ -152,15 +152,15 @@ async def one_chat(
     }
 
 
-def settings_with_skills(folder: Path) -> Path:
-    """Give the measured model's settings, with the made-up skills as your own."""
+def settings_with_skills(folder: Path, skills: Sequence[MadeUpSkill] = SKILLS) -> Path:
+    """Give the measured model's settings, with made-up skills as your own."""
     path = settings_with(folder)
     yours = 'own_dir = "~/.config/lamplighter"'
     own = folder / "own"
     text = path.read_text("utf-8")
     assert yours in text, "the settings name your own folder in another way"
     path.write_text(text.replace(yours, f"own_dir = {json.dumps(str(own))}"))
-    for skill in SKILLS:
+    for skill in skills:
         made = own / "skills" / skill.name
         made.mkdir(parents=True)
         file = skill_file_text(skill.name, skill.description, f"{skill.body}\n")

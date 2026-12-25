@@ -12,7 +12,7 @@ from lamplighter.app.folder_writes import write_own_file
 from lamplighter.app.link import skills
 from lamplighter.app.link.configs import VERSION_COLLECTIONS
 from lamplighter.app.link.skills import skill_get, skill_list, skills_mark
-from lamplighter.app.skill_header import skill_file_text
+from lamplighter.app.skill_header import skill_file_text, with_outside_mark
 from lamplighter.app.skill_history import skill_rev, skill_texts
 from lamplighter.core.link import SkillUses
 from lamplighter.ports import (
@@ -107,6 +107,22 @@ def saved_skill(found: object) -> JsonObject:
 
 
 # Saving.
+
+
+def test_your_edit_keeps_the_mark_of_words_written_after_outside_text(
+    tmp_path: Path,
+) -> None:
+    link = in_use_link(tmp_path)
+    file = with_outside_mark(skill_file_text("careful", LINE, WORDS))
+    skill_file(link).parent.mkdir(parents=True)
+    skill_file(link).write_text(file)
+    link.draft_put_in_use()
+    save(link, name="plain")
+    shown = got(link).skill
+    assert shown.read_outside and not got(link, "plain").skill.read_outside
+    save(link, OTHER_WORDS, shown.skill_rev)
+    assert got(link).text.text == OTHER_WORDS
+    assert got(link).skill.read_outside
 
 
 def test_a_new_skill_is_in_use_at_once_with_no_yes(tmp_path: Path) -> None:

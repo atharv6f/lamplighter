@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from typing import cast
 
 from lamplighter.app.config_change import Change, apply_change
-from lamplighter.app.skill_header import skill_file_text
+from lamplighter.app.skill_header import skill_file_text, with_outside_mark
 from lamplighter.core import NO_CONFIG
 from lamplighter.ports import (
     CandidateBody,
@@ -62,7 +62,8 @@ _SCHEMA: JsonObject = {
             "minLength": 1,
             "maxLength": 40,
             "description": "1 to 40 of a-z, 0-9 and -, with no - at the start or"
-            " the end and no --. Not a skill you have already.",
+            " the end and no --. Not a skill you have already: change_skill"
+            " changes that one.",
         },
         "description": {
             "type": "string",
@@ -245,14 +246,14 @@ class SkillProposals:
             return _refused("The description is one line, with no tab or break.")
         if name in cast(Mapping[str, object], parent["skills"]):
             return _refused(
-                f"The config in use has a skill named {name} already. Pick"
-                " another name."
+                f"A skill named {name} is in use already, so nothing was saved."
+                " change_skill changes that one. A new skill needs another name."
             )
+        text = skill_file_text(name, description, _text(arguments, "body"))
+        if _from_outside(arguments):
+            text = with_outside_mark(text)
         change = Change(
-            surface="skill",
-            target=name,
-            replaces_sha256=None,
-            new_text=skill_file_text(name, description, _text(arguments, "body")),
+            surface="skill", target=name, replaces_sha256=None, new_text=text
         )
         # Only a tool's description needs the code's tool names.
         record = apply_change(parent, change, frozenset())
@@ -291,9 +292,7 @@ class SkillProposals:
                 cases=(),
                 proposer=_AGENT,
                 reason=_text(arguments, "description"),
-                # Put in by the harness, and never by the model: the session's
-                # own outside mark.
-                from_outside=arguments.get("outside") is True,
+                from_outside=_from_outside(arguments),
                 unmeasured=True,
                 check_note=None,
             ),
@@ -313,6 +312,11 @@ def _text(arguments: JsonObject, key: str) -> str:
     # The schema's check has run, so this is the text the call gave.
     value = arguments.get(key)
     return value if isinstance(value, str) else ""
+
+
+def _from_outside(arguments: JsonObject) -> bool:
+    # Put in by the harness, and never by the model: the session's own mark.
+    return arguments.get("outside") is True
 
 
 def _refused(text: str) -> ToolResult:

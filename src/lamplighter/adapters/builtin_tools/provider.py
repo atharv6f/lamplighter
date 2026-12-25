@@ -256,7 +256,9 @@ def builtin_entries(
     others, as a page's owner sees a fetch's address and a search service
     its query, so `seen_by_others` is `outward` for each of them.
     `load_skill` is one of them only when there is a skill. It reads text
-    from your own folder, which no tool can write, so it has no flag.
+    from your own folder, so it has no flag, unless a skill there holds words
+    written after text from outside was read. Then it taints, and says of each
+    other skill that it is clean.
     `zoom_image` is one, and `read_file` says it reads images, only when a
     model `sees_images`.
     """
@@ -273,7 +275,8 @@ def builtin_entries(
         (web_search.SPEC, "read", True, True, True),
     ]
     if skills:
-        kinds.append((load_skill.SPEC, "read", False, False, False))
+        taints = any(skill.outside for skill in skills)
+        kinds.append((load_skill.SPEC, "read", taints, False, False))
     if sees_images:
         kinds.append((zoom_image.SPEC, "read", True, False, False))
     cap = settings.output_cap_chars

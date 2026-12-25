@@ -21,7 +21,6 @@ import asyncio
 import hashlib
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
-from typing import cast
 
 from lamplighter.app.config_record import Draft, DraftReader, refused_config
 from lamplighter.app.draft_in_use import VersionNow, VersionStores, version_now
@@ -31,6 +30,12 @@ from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.draft_act import DraftChange, draft_plan
 from lamplighter.app.own_files import SKILL_FILE, SKILLS, left_out_skill
+from lamplighter.app.skill_draft import (
+    skill_files,
+    with_skill_text,
+    without_skill,
+    write_skill_text,
+)
 from lamplighter.app.skill_header import (
     SkillFile,
     other_header_lines,
@@ -51,7 +56,6 @@ from lamplighter.ports import (
     CandidateRow,
     ConfigStore,
     Failure,
-    JsonObject,
     RolloutRow,
     RolloutState,
     canonical_json,
@@ -175,7 +179,7 @@ async def skill_save(
     # The checks of a stored config take in every rule of a skill's name,
     # header and length, so a name is never a path, and a saved skill is
     # never one the reading of your folder leaves out.
-    after = _with_skill(draft.record, params.name, file)
+    after = with_skill_text(draft.record, params.name, file)
     refused = refused_config(after)
     if refused is not None:
         return refusal("bad_skill", refused.message)
@@ -249,8 +253,8 @@ async def skill_remove(
     draft = _loaded(now)
     if isinstance(draft, Refusal):
         return draft
-    files = _draft_files(draft, params.name)
-    in_use = _files_of(_skills_of(now.active).get(params.name))
+    files = skill_files(draft.record, params.name)
+    in_use = skill_files(now.active, params.name)
     if any(in_use.get(path) != text for path, text in files.items()):
         # A file of your draft's copy that is not the one in use is nowhere
         # else, so removing it would lose it. Files the copy lacks are the
@@ -259,7 +263,7 @@ async def skill_remove(
             f"Your draft's copy of the skill {params.name} differs from the one in"
             " use. Put your draft in use, or take the edit out, first."
         )
-    after = _without_skill(draft.record, params.name)
+    after = without_skill(draft.record, params.name)
     change = DraftChange(
         after=after,
         write=_remove_skill(stores, params.name, files),
@@ -377,13 +381,14 @@ def _offered_skill(body: CandidateBody, state: SkillState, text: str) -> Skill:
 
 
 def _in_use(name: str, held: SkillText) -> Skill:
+    header = _header(held.text)
     return Skill(
         name=name,
-        description=marked(_header(held.text).description, _SOURCE[held.author]),
+        description=marked(header.description, _SOURCE[held.author]),
         author=held.author,
         state="in_use",
         not_measured=held.unmeasured,
-        read_outside=held.from_outside,
+        read_outside=held.from_outside or header.outside,
         in_use_since=held.since,
         skill_rev=held.rev,
     )
@@ -449,7 +454,7 @@ def _go_back_plan(
         unseen = _unseen_copy(draft, name, current and current.text, old)
         if unseen is not None:
             return unseen
-    after = _with_skill(draft.record, name, target.text)
+    after = with_skill_text(draft.record, name, target.text)
     refused = refused_config(after)
     if refused is not None:
         return _changed(
@@ -517,17 +522,9 @@ def _write_skill(
     stores: VersionStores, name: str, old: str | None, new: str
 ) -> Callable[[], Awaitable[Refusal | Failure | None]]:
     async def write() -> Refusal | Failure | None:
-        written = await asyncio.to_thread(
-            write_own_file,
-            stores.own_dir,
-            f"{SKILLS}/{name}/{SKILL_FILE}",
-            old,
-            new,
-            stores.ids,
-        )
         # A file left as it was, because it changed since it was read, is
         # found when the draft is read again before it goes in use.
-        return written if isinstance(written, Failure) else None
+        return await write_skill_text(stores, name, old, new)
 
     return write
 
@@ -554,35 +551,8 @@ def _remove_skill(
     return write
 
 
-def _with_skill(record: JsonObject, name: str, file: str) -> JsonObject:
-    # The skill's SKILL.md changed, and its other files as your draft holds them.
-    skills = dict(_skills_of(record))
-    files = {**_files_of(skills.get(name)), SKILL_FILE: file}
-    skills[name] = {"files": files}
-    return {**record, "skills": skills}
-
-
-def _without_skill(record: JsonObject, name: str) -> JsonObject:
-    skills = {key: value for key, value in _skills_of(record).items() if key != name}
-    return {**record, "skills": skills}
-
-
-def _draft_files(draft: Draft, name: str) -> dict[str, str]:
-    return _files_of(_skills_of(draft.record).get(name))
-
-
 def _draft_text(draft: Draft, name: str) -> str | None:
-    return _draft_files(draft, name).get(SKILL_FILE)
-
-
-def _skills_of(record: JsonObject) -> Mapping[str, JsonObject]:
-    return cast(Mapping[str, JsonObject], record["skills"])
-
-
-def _files_of(skill: JsonObject | None) -> dict[str, str]:
-    if skill is None:
-        return {}
-    return dict(cast(Mapping[str, str], skill["files"]))
+    return skill_files(draft.record, name).get(SKILL_FILE)
 
 
 def _is_left_out(draft: Draft, name: str) -> bool:

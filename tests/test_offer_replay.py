@@ -205,6 +205,7 @@ def test_a_skill_counts_when_picked_or_loaded() -> None:
         (("forget", None), {"replace_fact"}),
         (("change_job", "sums"), {"repeat", "watch", "change_job", "check"}),
         (("propose_skill", "skill:plain-words"), {"skill", "change_skill"}),
+        (("change_skill", "skill:plain-words"), {"skill", "change_skill"}),
         (("write_file", "/made-up/plain-words/SKILL.md"), {"skill", "change_skill"}),
         (("write_file", "/made-up/notes.md"), set[str]()),
     ],

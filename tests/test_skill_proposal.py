@@ -182,6 +182,8 @@ def test_a_session_that_read_outside_text_marks_its_candidate(tmp_path: Path) ->
     propose(kit, proposed(outside=True))
     (row,) = kit.candidates()
     assert row.body.from_outside
+    # The text has the mark too, so each run that loads it is marked.
+    assert skill_of(kit.record(row.body.candidate), "whole-log").outside
 
 
 def test_a_description_with_quotes_and_marks_reads_back_as_written(
@@ -241,7 +243,8 @@ def test_a_name_the_config_has_is_refused(tmp_path: Path) -> None:
     kit.append(override(row.body.candidate, kit.active, candidate=row.body.candidate))
     found = planned(kit, proposed(body="Another made-up body.\n"))
     assert refused(found) == (
-        "The config in use has a skill named whole-log already. Pick another name."
+        "A skill named whole-log is in use already, so nothing was saved."
+        " change_skill changes that one. A new skill needs another name."
     )
 
 

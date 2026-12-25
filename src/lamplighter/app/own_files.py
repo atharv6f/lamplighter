@@ -54,7 +54,8 @@ class ReadSkill:
     `references` are pairs of a file name and its text, sorted by name.
     `files` are pairs of a path relative to your own folder and the SHA-256
     of that file's bytes, for the config id. `text` is the whole of
-    SKILL.md, header and body, as a stored config keeps it.
+    SKILL.md, header and body, as a stored config keeps it. `outside` says
+    some of it was written after a chat had read text from outside.
     """
 
     name: str
@@ -63,6 +64,7 @@ class ReadSkill:
     references: tuple[tuple[str, str], ...]
     files: tuple[FileHash, ...]
     text: str
+    outside: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -299,6 +301,7 @@ def _read_skill(
         tuple(texts),
         tuple(files),
         data.decode("utf-8"),
+        read.outside,
     )
 
 

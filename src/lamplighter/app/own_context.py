@@ -212,7 +212,8 @@ def _tool_of(path: str) -> str:
 def loadable(skills: Sequence[ReadSkill]) -> tuple[LoadableSkill, ...]:
     """Give each skill as the load_skill tool serves it."""
     return tuple(
-        LoadableSkill(skill.name, skill.body, skill.references) for skill in skills
+        LoadableSkill(skill.name, skill.body, skill.references, skill.outside)
+        for skill in skills
     )
 
 

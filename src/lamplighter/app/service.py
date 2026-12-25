@@ -36,6 +36,8 @@ from lamplighter.app.copies_at_start import (
     finish_discards,
     log_unused,
 )
+from lamplighter.app.draft_in_use import VersionStores
+from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
@@ -76,6 +78,7 @@ from lamplighter.app.link import (
     listed_capabilities,
     wired,
 )
+from lamplighter.app.link.configs import VERSION_COLLECTIONS
 from lamplighter.app.link.key_notices import keys_settled
 from lamplighter.app.link.live_replies import LiveReplies
 from lamplighter.app.link.settings_parts import SettingsParts
@@ -107,6 +110,7 @@ from lamplighter.app.sign_in_notices import SignInNotices
 from lamplighter.app.sign_in_state import sign_in_state, signed_in_at
 from lamplighter.app.signing_keys import KeySources, SigningKeys
 from lamplighter.app.single_instance import lock_store
+from lamplighter.app.skill_changing import SkillChanges
 from lamplighter.app.ticker import TickerParts, run_ticker
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.trace_address import trace_url
@@ -270,8 +274,9 @@ class ServiceStores:
 class StoreTools:
     """The tools on the store that each kind of session has.
 
-    Only an ordinary one may propose a skill, since a candidate's text goes
-    to the bench's hosted model and to the proposer. Only a private one's
+    Only an ordinary one may propose or change a skill, since a skill's text
+    goes to every model that loads it, and a candidate's to the bench's hosted
+    model and to the proposer. Only a private one's
     chat search reads private chats, and only its tools on the jobs see the
     private jobs, since an ordinary session's model may not be on this Mac.
     """
@@ -631,19 +636,21 @@ def store_tools(
     zone: Callable[[], str | None],
     phone_paired: Callable[[], bool],
     on_jobs: JobToolsParts,
+    skill_changes: tuple[ToolProvider, ...],
 ) -> StoreTools:
     """Give the tools on the store, which are the same whatever the config.
 
     `on_jobs` is what the tools on the jobs set up already are built from,
     with every job in sight: an ordinary session's are kept to the jobs that
-    are not private.
+    are not private. `skill_changes` is the tool that changes a skill, or
+    nothing in a service that has no settings file.
     """
     jobs = parts.job_tools(
         opened.jobs, zone, phone_paired, on_jobs.account_tools, on_jobs.skill_problem
     )
     ordinary = tools_on_jobs(replace(on_jobs, may_see=not_private))
     return StoreTools(
-        (jobs, *ordinary, opened.chat_search, parts.skill_tools),
+        (jobs, *ordinary, opened.chat_search, parts.skill_tools, *skill_changes),
         (jobs, *tools_on_jobs(on_jobs), opened.private_chat_search),
     )
 
@@ -1826,7 +1833,28 @@ class _Service:
                 skill_problem=self._skill_problem,
                 may_see=any_job,
             ),
+            self._skill_changes(),
         )
+
+    def _skill_changes(self) -> tuple[ToolProvider, ...]:
+        # The tool that changes a skill writes your draft too. A service a test
+        # builds with no wiring has no settings file to read a draft from.
+        wiring = self._parts.wiring
+        if wiring is None:
+            return ()
+        stores = VersionStores(
+            settings=wiring.settings_file,
+            own_dir=Path(self._config.context.own_dir),
+            writes_done=writes_done_file(self._config.store.dir),
+            configs=self._parts.configs,
+            rollout=self._parts.rollout,
+            ids=self._parts.ids,
+            clock=self._parts.clock,
+            revision=self._parts.code_revision,
+        )
+        # A client with a page of any of these open hears of the change.
+        told = partial(self._opened.signals.collections_changed, VERSION_COLLECTIONS)
+        return (SkillChanges(stores, told),)
 
     async def _skill_problem(self, name: str) -> str | Failure | None:
         # A job runs on the active config, whatever the chat that sets it up
