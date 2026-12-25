@@ -69,19 +69,23 @@ private func folderChat(_ session: Session, now: Date, zone: DrawingZone) -> Fol
         line: AppWords.joined(said, separator: ". "))
 }
 
-/// The facts that the memory page puts under this folder: those about the
-/// owner's work, or about where something is, that came from its chats.
+/// The facts that came from the folder's chats, the newest first. The memory
+/// page puts those about the owner under "You", since they hold everywhere;
+/// here they are listed with the rest, since this chat is where they were said.
 @MainActor public func folderFacts(
     _ read: ReadState<PagedList<MemoryListReturns>>, in folder: FolderId, store: Store,
     now: Date, zone: DrawingZone
 ) -> SkillsRead<[MemoryRow]> {
-    switch memoryState(read, by: .subject, store: store, now: now, zone: zone).list {
-    case .loading: return .loading
+    switch read {
+    case .notAsked, .loading: return .loading
     case .failed(let failure): return .failed(failure)
-    case .groups(let groups, more: _):
-        let own = groups.first { group in
-            if case .folder(folder, _) = group.heading { true } else { false }
+    case .loaded(let held):
+        let own = held.pages.flatMap(\.facts).filter { fact in
+            fact.status != .quarantined
+                && fact.session.flatMap { store.sessions[$0]?.folder } == folder
         }
-        return .shown(own?.rows ?? [])
+        let grouping = MemoryGrouping(
+            facts: own, lookAgain: Set(held.pages.flatMap(\.lookAgain)), now: now, zone: zone)
+        return .shown(grouping.newestFirst.map(grouping.row))
     }
 }

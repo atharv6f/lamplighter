@@ -1,5 +1,5 @@
-// The dashboard's view of the jobs: a tile for each job that is on, with the
-// last thing it found. A tile opens its job.
+// The dashboard's view of the jobs: a tile for each job, with the last thing
+// it found. A tile opens its job.
 
 import Core
 import Design
@@ -26,8 +26,8 @@ struct DashboardJobsView: View {
                 if jobs.isEmpty {
                     Phrase(DashboardWords.noJobs, .note)
                 } else {
-                    TileGrid(items: jobs.map(DashboardJobTile.init), columns: 2) {
-                        DashboardJobView(job: $0.id, context: context)
+                    TileGrid(items: jobs, columns: 2) {
+                        DashboardJobView(job: $0.id, isPaused: $0.isPaused, context: context)
                     }
                 }
             }
@@ -36,15 +36,11 @@ struct DashboardJobsView: View {
     }
 }
 
-/// A job as the grid tells its tiles apart.
-private struct DashboardJobTile: Identifiable {
-    let id: JobId
-}
-
 /// One job's tile, which holds its own read, so one that fails says so and
 /// the others stay.
 private struct DashboardJobView: View {
     let job: JobId
+    let isPaused: Bool
     let context: ScreenContext
 
     var body: some View {
@@ -53,7 +49,11 @@ private struct DashboardJobView: View {
         TileButton(isOpen: context.opens(.job(job))) {
             context.navigation.open(.job(job))
         } words: {
-            RecordTextView(jobsName(job), role: .note)
+            HStack(spacing: Space.related) {
+                RecordTextView(jobsName(job), role: .note)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if isPaused { Phrase(DashboardWords.paused, .dashboardDay) }
+            }
             switch dashboardFound(
                 loader.state(Calls.jobRuns, runs), now: context.now(), zone: context.zone)
             {

@@ -34,6 +34,12 @@ struct ActivityScreen: View {
     }
 
     var body: some View {
+        // "Activity" pressed in the side menu gives the list, also while a
+        // row is open on this page.
+        shown.onChange(of: context.navigation.moves) { opened = nil }
+    }
+
+    @ViewBuilder private var shown: some View {
         let list = activityNow(context.source.store, now: context.now(), zone: context.zone)
         if let opened, let one = activityOne(opened, in: list) {
             ActivityOnePage(

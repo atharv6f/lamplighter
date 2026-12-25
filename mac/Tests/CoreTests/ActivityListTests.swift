@@ -104,7 +104,8 @@ import Words
         ]).today[0]
         #expect(title(row) == line("", "Inbox digest", " couldn't finish"))
         #expect(row.detail == .marked(ActivityMadeUp.decoded(said)))
-        #expect(row.from == line("Job: ", "Inbox digest", ", since 09:00"))
+        #expect(row.from == line("Job: ", "Inbox digest"))
+        #expect(row.since == ", since 09:00")
         #expect(row.answer == .here("Open"))
     }
 
@@ -118,7 +119,8 @@ import Words
         store.openQuestions[question.id] = question
         let row = activityNow(store, now: now, zone: zone).today[0]
         #expect(row.title == .question(question.heading))
-        #expect(row.from == line("Job: ", "Flat rota", ", since 10:00"))
+        #expect(row.from == line("Job: ", "Flat rota"))
+        #expect(row.since == ", since 10:00")
         #expect(row.answer == .here("Answer"))
     }
 
@@ -168,10 +170,40 @@ import Words
         #expect(ended?.detail == .line(JobsLine("Chats and jobs can't use it until you do")))
         // The service counts it from a week before, which is not when it stopped.
         #expect(ended?.from == JobsLine("Connection"))
+        #expect(ended != nil && ended?.since == nil)
         #expect(ended?.answer == .page(.connector(server: "google-calendar"), "Sign in"))
         #expect(
             row("2026-12-11T09:00:00Z")?.detail
                 == .line(JobsLine("The sign-in ends Fri at 09:00")))
+    }
+
+    @Test func aFactToKeepIsShownWithTheQuestion() {
+        let fact = """
+            {"source": "model", "text": "Waters the pear tree", "cut": false, "unseen": []}
+            """
+        let row = list([
+            entry(
+                "fact", .heldFact, "2026-12-09T10:00:00Z",
+                fields: #""memory": "m-tree", "said": \#(fact),"#)
+        ]).canWait.flatMap(\.rows).first
+        #expect(row.flatMap(title) == JobsLine("Keep this fact?"))
+        #expect(row?.detail == .marked(ActivityMadeUp.decoded(fact)))
+    }
+
+    @Test func aQuestionThatClosesBeforeItWouldBeBackIsNotPutOff() {
+        func canWait(_ kind: AttentionKind, due: String) -> Bool {
+            let entries = [
+                entry("one", kind, "2026-12-09T10:00:00Z", fields: #""due": "\#(due)","#)
+            ]
+            let list = list(entries)
+            return (list.today + list.canWait.flatMap(\.rows)).allSatisfy {
+                activityCanWait($0, now: now, zone: zone)
+            }
+        }
+        #expect(!canWait(.question, due: "2026-12-10T08:59:00Z"))
+        #expect(canWait(.question, due: "2026-12-10T09:01:00Z"))
+        // A sign-in that has ended stays there to be done.
+        #expect(canWait(.signInEnding, due: "2026-12-09T09:00:00Z"))
     }
 
     @Test func laterIsNineTomorrowByTheOwnersClock() {

@@ -67,9 +67,12 @@ private struct ActivityQuestionsGroup: View {
                 ListRow {
                     QuestionHeadingView(heading: row.title, role: .itemTitle, inRow: true)
                 } detail: {
-                    HStack(spacing: 0) {
+                    // A chat's name is often a whole sentence, so the day
+                    // stands apart from it and is never cut.
+                    HStack(spacing: Space.blocks) {
                         ActivityNameView(name: row.name, role: .itemDetail)
-                        Phrase(", " + row.when, .itemDetail)
+                            .lineLimit(1).truncationMode(.tail)
+                        Phrase(row.when, .itemDetail).fixedSize()
                     }
                 } mark: {
                     Dot(activityDot(row.mark))

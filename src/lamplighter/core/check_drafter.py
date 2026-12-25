@@ -9,6 +9,7 @@ cases, before a save can put it to work.
 """
 
 import dataclasses
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import PurePosixPath
@@ -53,6 +54,8 @@ MAX_OUTPUT = 16_000
 DEADLINE_MS = 300_000
 RETRIES = 2
 SOURCE = "check_drafter"
+# What models write between a name's words where a case's name has a dash.
+_NAME_GAP = re.compile(r"[\s_]+")
 # A reply cut at its output limit may have lost the end of its call.
 _WHOLE_ENDS = frozenset({"tool_calls", "end"})
 
@@ -260,7 +263,9 @@ def _drafted(arguments: JsonObject) -> DraftedCheck:
 def _case(case: JsonObject) -> DraftedCase:
     files = cast(list[JsonObject], case["files"])
     return DraftedCase(
-        name=str(case["name"]),
+        # A name is only a label, and a draft takes minutes: `Wrong_total` is
+        # spelled as a case's name is, rather than the whole draft refused.
+        name=_NAME_GAP.sub("-", str(case["name"]).strip().lower()),
         expect="wrong" if case["expect"] == "wrong" else "right",
         reply=str(case["reply"]),
         changes=tuple(cast(list[JsonObject], case["changes"])),

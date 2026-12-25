@@ -1440,7 +1440,7 @@ class AttentionEntry:
     line: MarkedText
 
     # What a run that couldn't finish said was missing, or why a run failed: the
-    # harness's sentence, or else what its check found.
+    # harness's sentence, or else what its check found. For a held fact, the fact.
     said: MarkedText | None = None
 
     # When it is too late: an open question closes, or a sign-in ends. Null when nothing
@@ -2869,6 +2869,10 @@ class Rehearsal:
 
     # The rehearsal run.
     run: Run
+
+    # What the model replied, which a real run would send you. Null when the run ended
+    # with no reply of its own: the run's `detail` then says why.
+    reply: MarkedText | None = None
 
     # Changes, and calls that would have asked first, each refused.
     refused: int

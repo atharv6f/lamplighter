@@ -67,13 +67,18 @@ private func ran(_ due: String, _ run: String, state: String = "ok", rehearsal: 
     #expect(jobFound([quiet, failed], runs: [nothingNew]) == .nothing(failed: false))
 }
 
-@Test func onlyJobsThatAreOnHaveATile() {
+@Test func theJobsThatAreOnHaveTheirTilesFirst() {
     let jobs = [
-        JobsMadeUp.job("release-watch"), JobsMadeUp.job("old-one", ["enabled": .bool(false)]),
+        JobsMadeUp.job("old-one", ["enabled": .bool(false)]), JobsMadeUp.job("release-watch"),
     ]
     let state = dashboardJobs(
         .loaded(JobListReturns(jobs: jobs, drafts: [], rev: Rev(rawValue: "j"), atPos: 1)))
-    #expect(state == .shown([JobId(rawValue: "release-watch")]))
+    #expect(
+        state
+            == .shown([
+                DashboardJob(id: JobId(rawValue: "release-watch"), isPaused: false),
+                DashboardJob(id: JobId(rawValue: "old-one"), isPaused: true),
+            ]))
     #expect(dashboardJobs(.loading) == .loading)
     #expect(dashboardJobs(.failed(.notReadable)) == .failed(.notReadable))
 }

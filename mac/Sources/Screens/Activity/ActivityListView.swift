@@ -56,11 +56,12 @@ private struct ActivityRowView: View {
                 if let detail = row.detail {
                     ActivityDetailView(detail: detail).lineLimit(2)
                 }
-                JobsLineView(row.from, role: .activityFrom)
-                    .lineLimit(1).truncationMode(.tail)
+                ActivityFromView(row: row)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let acts = context.acts {
+            if let acts = context.acts,
+                activityCanWait(row, now: context.now(), zone: context.zone)
+            {
                 ActivityLaterButton(row: row, now: context.now, zone: context.zone, acts: acts)
                     .focused($focused)
                     .opacity(pointed || focused ? 1 : 0)
@@ -70,6 +71,19 @@ private struct ActivityRowView: View {
         .padding(.vertical, Space.blocks)
         .contentShape(Rectangle())
         .onHover { pointed = $0 }
+    }
+}
+
+/// Who a row is from and since when, on one line. A long name is cut, and
+/// the time never is.
+struct ActivityFromView: View {
+    let row: ActivityRow
+
+    var body: some View {
+        HStack(spacing: 0) {
+            JobsLineView(row.from, role: .activityFrom).lineLimit(1).truncationMode(.tail)
+            if let since = row.since { Phrase(since, .activityFrom).fixedSize() }
+        }
     }
 }
 
@@ -189,7 +203,8 @@ struct ActivityCanWaitView: View {
     }
 }
 
-/// A row of what can wait, on one line.
+/// A row of what can wait: what it is, and a line of what the service said of
+/// it, such as the fact to keep.
 private struct ActivitySmallRow: View {
     let row: ActivityRow
     let context: ScreenContext
@@ -197,17 +212,22 @@ private struct ActivitySmallRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: Space.inCard) {
-            ActivityTitleView(title: row.title, role: .activitySmallTitle)
-                .lineLimit(1).truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Group {
-                if let back = row.back {
-                    Phrase(back, .activityFrom)
-                } else {
-                    JobsLineView(row.from, role: .activityFrom)
+            VStack(alignment: .leading, spacing: 0) {
+                ActivityTitleView(title: row.title, role: .activitySmallTitle)
+                if case .marked = row.detail, let detail = row.detail {
+                    ActivityDetailView(detail: detail)
                 }
             }
             .lineLimit(1).truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                if let back = row.back {
+                    JobsLineView(row.from, role: .activityFrom).lineLimit(1).truncationMode(.tail)
+                    Phrase(back, .activityFrom)
+                } else {
+                    ActivityFromView(row: row)
+                }
+            }
             .frame(width: ActivityColumns.from, alignment: .leading)
             Group {
                 if row.back != nil, let acts = context.acts {

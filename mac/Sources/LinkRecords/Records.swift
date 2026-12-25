@@ -1116,7 +1116,7 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     public let line: MarkedText
 
     /// What a run that couldn't finish said was missing, or why a run failed: the harness's
-    /// sentence, or else what its check found.
+    /// sentence, or else what its check found. For a held fact, the fact.
     public let said: MarkedText?
 
     /// When it is too late: an open question closes, or a sign-in ends. Null when nothing ends.
@@ -3733,6 +3733,10 @@ public struct Rehearsal: Codable, Sendable, Equatable {
     /// The rehearsal run.
     public let run: Run
 
+    /// What the model replied, which a real run would send you. Null when the run ended with no
+    /// reply of its own: the run's `detail` then says why.
+    public let reply: MarkedText?
+
     /// Changes, and calls that would have asked first, each refused.
     public let refused: Int
 
@@ -3740,9 +3744,10 @@ public struct Rehearsal: Codable, Sendable, Equatable {
     public let sawNothing: Bool
 
     /// Makes the record from its fields.
-    public init(session: SessionId, run: Run, refused: Int, sawNothing: Bool) {
+    public init(session: SessionId, run: Run, reply: MarkedText? = nil, refused: Int, sawNothing: Bool) {
         self.session = session
         self.run = run
+        self.reply = reply
         self.refused = refused
         self.sawNothing = sawNothing
     }
@@ -3750,6 +3755,7 @@ public struct Rehearsal: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case session
         case run
+        case reply
         case refused
         case sawNothing = "saw_nothing"
     }

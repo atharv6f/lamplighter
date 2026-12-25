@@ -33,7 +33,8 @@ struct MemoryGrouping {
         }
     }
 
-    private var newestFirst: [Fact] {
+    /// The facts, newest first.
+    var newestFirst: [Fact] {
         facts.sorted { $0.createdAt.date > $1.createdAt.date }
     }
 
@@ -46,7 +47,8 @@ struct MemoryGrouping {
         }
     }
 
-    private func row(_ fact: Fact) -> MemoryRow {
+    /// One fact as a row.
+    func row(_ fact: Fact) -> MemoryRow {
         let note: AppWords? =
             if lookAgain.contains(fact.id) {
                 MemoryWords.looksAgain

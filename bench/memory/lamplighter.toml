@@ -166,8 +166,10 @@ scratch_dir = "~/Library/Caches/Lamplighter-checks"
 # is refused; and a session that has read text you did not type sends nothing
 # off this Mac without your yes, but for a web page read under the mode auto.
 [policy]
-# How long a question for your yes stays open, in minutes, from 1 to 1440.
-approval_minutes = 30
+# How long a question for your yes stays open, in minutes, from 1 to 10080,
+# which is a week. 4320 is three days, so one you put off until tomorrow is
+# still there. A yes covers only the one action the question showed.
+approval_minutes = 4320
 
 # The rule table. Each rule has an id, a decision (allow, ask or deny), and
 # a tool, an action_class or both. A rule for shell or read_only_shell may

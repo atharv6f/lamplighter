@@ -1,6 +1,6 @@
-// The dashboard's view of the jobs: a tile for each job that is on, with the
-// last thing it found, however long ago that was. The timeline on "Jobs" says
-// what ran today; this says what each job knows now.
+// The dashboard's view of the jobs: a tile for each job, with the last thing
+// it found, however long ago that was. The timeline on "Jobs" says what ran
+// today; this says what each job knows now.
 
 import Foundation
 import LinkRecords
@@ -10,8 +10,17 @@ import Words
 public enum DashboardJobs: Sendable, Equatable {
     case loading
     case failed(ReadFailure)
-    /// The jobs that are on, in the jobs file's order, so each keeps its place.
-    case shown([JobId])
+    /// The jobs that are on and then the paused ones, each in the jobs file's
+    /// order, so a tile keeps its place.
+    case shown([DashboardJob])
+}
+
+/// A job that has a tile.
+public struct DashboardJob: Sendable, Equatable, Identifiable {
+    /// The job.
+    public let id: JobId
+    /// Whether it is paused. What it last found is still worth reading.
+    public let isPaused: Bool
 }
 
 /// The jobs that have a tile.
@@ -19,7 +28,10 @@ public func dashboardJobs(_ read: ReadState<JobListReturns>) -> DashboardJobs {
     switch read {
     case .notAsked, .loading: .loading
     case .failed(let failure): .failed(failure)
-    case .loaded(let answer): .shown(answer.jobs.filter(\.enabled).map(\.id))
+    case .loaded(let answer):
+        .shown(
+            (answer.jobs.filter(\.enabled) + answer.jobs.filter { !$0.enabled })
+                .map { DashboardJob(id: $0.id, isPaused: !$0.enabled) })
     }
 }
 

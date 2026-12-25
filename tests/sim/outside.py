@@ -55,6 +55,7 @@ from tests.sim.call_faults import CallFaults
 from tests.sim.clock import START, SimClock, TrueClock
 from tests.sim.loop import LoopTime
 from tests.sim.stretch import (
+    APPROVAL_MINUTES,
     DAY_S,
     Answer,
     Call,
@@ -188,6 +189,8 @@ class Outside:
 def new_outside(stretch: Stretch, root: Path) -> Outside:
     """Give the world of `stretch` in the empty folder `root`, your messages waiting."""
     config = service_config(root)
+    policy = dataclasses.replace(config.policy, approval_minutes=APPROVAL_MINUTES)
+    config = dataclasses.replace(config, policy=policy)
     store = Path(config.store.dir)
     store.mkdir(mode=0o700, parents=True)
     assert write_owner(store, Owner(OWNER_ID, stretch.zone)) is None

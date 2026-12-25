@@ -135,10 +135,13 @@ private struct JobRehearsalView: View {
         if let sawNothing = facts.sawNothing {
             Notice(sawNothing)
         }
-        if let line = facts.line {
+        if let ended = facts.endedEarly {
+            MarkedTextView(ended, role: .note, outsideLabel: JobsWords.fromTheService)
+        }
+        if let reply = facts.reply {
             LabelledPart(JobRehearseWords.wouldHaveSaid) {
                 WrittenText(
-                    line, roles: .written(body: .jobsRunLine),
+                    reply, roles: .written(body: .jobsRunLine),
                     outsideLabel: JobsWords.fromOutside)
             }
         }

@@ -40,7 +40,7 @@ public enum SetPermissionsWords {
     /// The group of rules the service offers.
     public static let offered: AppWords = "Offered for a yes you keep giving"
     /// The fixed rules' group.
-    public static let fixed: AppWords = "The three fixed rules"
+    public static let fixed: AppWords = "The fixed rules"
     /// Under it.
     public static let fixedNote: AppWords =
         "Nobody can change these, in any mode: not you from the app, and never Lamplighter."

@@ -26,7 +26,7 @@ private func screenFixture(_ name: String) throws -> Fixture {
     let frame = try screenFixture("Activity").pictureFrame()
     let shown = list(frame)
     #expect(
-        shown.today.map(\.from) == [
+        shown.today.map { row in row.since.map { row.from + $0 } ?? row.from } == [
             from("Job: ", "Flat rota", "09:00"),
             from("Chat: ", "Fix the failing date test", "13:58"),
             from("Chat: ", "Larkspur release", "14:01"), from("Job: ", "Bills reminder", "09:00"),
@@ -55,13 +55,17 @@ private func screenFixture(_ name: String) throws -> Fixture {
     #expect(shown.canWait.flatMap(\.rows).map(\.id) == ["att_watch", "att_notes"])
 }
 
-@MainActor @Test(arguments: [("ActivityOne", "att_rota"), ("ActivityOne.run", "att_mail")])
-func thePictureOfOneRowOpensIt(name: String, id: String) throws {
+@MainActor
+@Test(arguments: [
+    ("ActivityOne", "att_rota", 5), ("ActivityOne.run", "att_mail", 5),
+    ("ActivityOne.job", "att_job", 6),
+])
+func thePictureOfOneRowOpensIt(name: String, id: String, of count: Int) throws {
     let frame = try screenFixture(name).pictureFrame()
     let shown = list(frame)
     let opened = try #require(activityOpenRow(frame.local["activity.open"], in: shown))
     let one = try #require(activityOne(opened, in: shown))
-    #expect(one.row.id == id && one.count == 5)
+    #expect(one.row.id == id && one.count == count)
 }
 
 /// Who a row is from, and since when.

@@ -65,6 +65,10 @@ struct JobScreen: View {
         }
     }
 
+    private var isAtWork: Bool {
+        jobWorking(job, in: context.source.store.status) != nil
+    }
+
     /// Whether a change to the job was drafted and not saved. It is saved
     /// from Edit, so nothing is said where Edit can't be opened.
     private var changeWaits: Bool {
@@ -99,11 +103,12 @@ struct JobScreen: View {
                     JobsLineView(facts.mode, role: .itemDetail)
                     // While a run works its Stop is in the box under this
                     // line, as on the board, and a second run is not offered.
-                    if let running = controls.runningNow,
-                        jobWorking(job, in: context.source.store.status) == nil
-                    {
-                        TextLink(JobsWords.runNow) { Task { await controls.runNow() } }
-                            .disabled(running.state == .sending)
+                    if controls.runningNow != nil, !isAtWork {
+                        if controls.isStarting(context.source.loader.list(Calls.jobRuns, runs)) {
+                            Phrase(JobsWords.starting, .itemDetail)
+                        } else {
+                            TextLink(JobsWords.runNow) { Task { await controls.runNow() } }
+                        }
                     }
                 }
             }
@@ -127,6 +132,9 @@ struct JobScreen: View {
                 })
         }
         .onChange(of: facts.jobHash) { controls.resuming?.recordChanged() }
+        .onChange(of: isAtWork) { _, atWork in
+            if atWork { controls.runIsAtWork() }
+        }
     }
 
     /// The head's right side: whether it is on, its switch, and Edit when
