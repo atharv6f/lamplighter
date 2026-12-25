@@ -61,7 +61,7 @@ from lamplighter.core.token_estimate import (
 from lamplighter.core.tool_step import SAVED_TEXT
 from lamplighter.core.undo_note import undone_note
 from lamplighter.core.user_message import (
-    is_outside,
+    is_forwarded,
     shown_message,
     shown_text,
 )
@@ -695,7 +695,7 @@ class _Walk:
         text = shown_text(event.payload)
         if not self.rules.cut_yours:
             return text
-        return self._within_share(text, is_outside(event.payload), self.cap_tokens)
+        return self._within_share(text, is_forwarded(event.payload), self.cap_tokens)
 
     def _within_share(self, text: str, wrapped: bool, cap_tokens: int) -> str:
         # The cap is at the fixed rate and the text's own bytes per
