@@ -20,7 +20,7 @@ import os
 import random
 import re
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -335,7 +335,12 @@ ASKED = (
 class JobsPlace:
     """The made-up jobs of one chat, with the runs they had."""
 
-    def __init__(self, chat: LiveChat, worlds: ConnectedWorlds) -> None:
+    def __init__(
+        self,
+        chat: LiveChat,
+        worlds: ConnectedWorlds,
+        skill_problem: Callable[[str], Awaitable[str | None]] = any_skill,
+    ) -> None:
         self.folder = Path(chat.config.store.dir)
         self.limits = run_limits(chat.config)
         self.ledger = InMemoryJobLedger()
@@ -354,7 +359,7 @@ class JobsPlace:
             log=self.log,
             clock=chat.clock,
             account_tools=lambda: self.accounts,
-            skill_problem=any_skill,
+            skill_problem=skill_problem,
             may_see=not_private,
         )
         proposals = JobProposals(
@@ -362,7 +367,7 @@ class JobsPlace:
             lambda: ZONE,
             lambda: False,
             lambda: self.accounts,
-            any_skill,
+            skill_problem,
             self.limits,
             self.ledger,
         )
