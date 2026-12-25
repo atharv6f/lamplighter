@@ -1,6 +1,12 @@
 // The page "Skills": a card for each skill that waits for the owner, then a
 // tile for each one that works. A card's button and a tile open the skill, or
-// the suggestion it is part of.
+// the suggestion it is part of. "Add a skill" opens the form.
+// In the box at the foot the owner says a skill in their own words, and
+// Lamplighter writes it in that chat.
+//
+// That box opens with "New skill:" in it. Given a line such as "Packing lists:
+// heavy things first", a model on this Mac offered no skill in any of 9 chats and
+// mostly saved a fact. With those words before it, it offered one in all 9.
 
 import Core
 import Design
@@ -25,18 +31,20 @@ struct SkillsPage: View {
         PlacePage(
             SkillsWords.skills,
             action: {
-                // A chat in which the owner says what to learn, from the home
-                // page's composer.
                 HStack(spacing: Space.blocks) {
                     DashboardLink(view: .skills, context: context)
-                    Button(action: {
-                        context.navigation.openHome(choosing: SkillsStart.name)
-                    }) {
-                        Text(verbatim: SkillsWords.newSkill.text)
+                    if context.opens(.newSkill) {
+                        Button(action: { context.navigation.open(.newSkill) }) {
+                            Text(verbatim: SkillsWords.newSkill.text)
+                        }
+                        .buttonStyle(.canvas(.line))
+                        .off(context.acts == nil ? ActWords.notRunning : nil)
                     }
-                    .buttonStyle(.canvas(.line))
-                    .off(context.acts == nil ? ActWords.notRunning : nil)
                 }
+            },
+            foot: {
+                ListPageChatBox(
+                    SkillsWords.sayASkill, beginning: SkillsWords.newSkillIs, context: context)
             }
         ) {
             SkillsShown(read: state.skills, tryAgain: tryAgain) { shelf in

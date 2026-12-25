@@ -10,11 +10,10 @@
 // page reads only the book (`experiments`). A skill's page reads, saves and
 // goes back on skills (`skills`) and starts a chat (`sessions`); writing a
 // new one only saves a skill. A suggestion's page reads, tries, promotes and
-// withdraws it, all calls of `improvement`. The start "New skill" draws the
-// home page's centre and starts a chat, so it needs `sessions`. In a chat,
-// the list over the composer reads the skills, the body on a question's
-// card shows a skill to save, and the links and the control by that card
-// open skills' pages and put a suggestion in use: each needs `skills`.
+// withdraws it, all calls of `improvement`. In a chat, the list over the
+// composer reads the skills, the body on a question's card shows a skill to
+// save, and the links and the control by that card open skills' pages and put a
+// suggestion in use: each needs `skills`.
 
 /// The skills and improvement area's lines.
 public enum SkillsRoutes {
@@ -40,7 +39,7 @@ public enum SkillsRoutes {
     ]
     /// Its part lines.
     public static let parts: [PartLine] = [
-        newSkillStart, pickList, picked, homePickList, homePicked, cardBodyPart, byTheCard,
+        pickList, picked, homePickList, homePicked, cardBodyPart, byTheCard,
     ]
 
     /// The list of skills over a chat's composer, opened by "/".
@@ -71,10 +70,4 @@ public enum SkillsRoutes {
     /// presses.
     public static let byTheCard = PartLine(
         into: .chat, kind: .chatItem, screens: ["SkillUnmeasured"], needs: "skills")
-
-    /// The start "New skill", drawn in the home page's centre while chosen.
-    /// The canvas draws the chat after its first message, not the start, so
-    /// it names no screen.
-    public static let newSkillStart = PartLine(
-        into: .home, kind: .homeCentre, screens: [], needs: "sessions")
 }
