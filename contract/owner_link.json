@@ -252,6 +252,7 @@
    "values": {
     "question": "A question is open.",
     "failed_run": "A run failed, or its check failed.",
+    "unfinished_run": "A job's run ended and said it couldn't finish. It stays until the owner marks it as seen or the job runs again.",
     "unchecked_run": "A run ended and could not be checked. It stays until the owner marks it as seen, runs it again or labels it. New to build.",
     "candidate_ready": "A change Lamplighter suggests has finished its trial and waits for the owner.",
     "held_fact": "A fact is held until the owner says it may be used.",
@@ -496,7 +497,7 @@
    "doc": "When a job tells the owner about a run. New to build.",
    "values": {
     "always": "After every run.",
-    "news_or_problem": "Only when there is news or a problem. Silence then means it ran and passed."
+    "news_or_problem": "Only when there is news or a problem. Silence then means it ran, passed and said it found nothing new."
    }
   },
   "MemoryType": {
@@ -1484,6 +1485,21 @@
      "line",
      "MarkedText",
      "One line that names it, in the harness's words."
+    ],
+    [
+     "said",
+     "MarkedText?",
+     "What a run that couldn't finish said was missing, or why a run failed: the harness's sentence, or else what its check found."
+    ],
+    [
+     "due",
+     "Time?",
+     "When it is too late: an open question closes, or a sign-in ends. Null when nothing ends."
+    ],
+    [
+     "put_off_until",
+     "Time?",
+     "Until when the owner put it off. Null once that time has come."
     ],
     [
      "session",
@@ -3652,6 +3668,26 @@
     ]
    ]
   },
+  "FactLookUp": {
+   "doc": "A fact in use, and where a run looked it up last.",
+   "fields": [
+    [
+     "fact",
+     "Fact",
+     "The fact."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The chat or the job's run that looked it up."
+    ],
+    [
+     "at",
+     "Time",
+     "When."
+    ]
+   ]
+  },
   "MemoryTestResult": {
    "doc": "What a memory test showed. The counts are kept only when the questions come from the owner's own facts.",
    "fields": [
@@ -3733,7 +3769,17 @@
     [
      "loaded",
      "int?",
-     "How many runs loaded it. Null when the service does not count it."
+     "How many runs loaded it. Null when the answer does not count it."
+    ],
+    [
+     "asked",
+     "int?",
+     "In how many of those the owner's message named it. Null when `loaded` is."
+    ],
+    [
+     "last_used",
+     "SkillUse?",
+     "Its newest use."
     ],
     [
      "problem",
@@ -3744,6 +3790,26 @@
      "skill_rev",
      "Rev",
      "Changes whenever its text does."
+    ]
+   ]
+  },
+  "SkillUse": {
+   "doc": "One run that loaded a skill.",
+   "fields": [
+    [
+     "session",
+     "SessionId",
+     "The chat or the job's run it was used in. A helper's use names the one that started the helper."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was loaded."
+    ],
+    [
+     "asked",
+     "bool",
+     "True when the owner's message named it. False when Lamplighter picked it."
     ]
    ]
   },
@@ -6422,6 +6488,39 @@
     ]
    ]
   },
+  "attention.put_off": {
+   "kind": "act",
+   "needs": "watch",
+   "doc": "Put one thing that needs the owner off until a time. It stays in the list with that time on it. It is back sooner if the same thing happens again. An open question still closes at its own time.",
+   "params": [
+    [
+     "entry",
+     "string",
+     "The entry's id."
+    ],
+    [
+     "until",
+     "Time",
+     "When it is back. A time to come."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "attention.bring_back": {
+   "kind": "act",
+   "needs": "watch",
+   "doc": "Bring back now one thing that was put off. Nothing changes when it was not.",
+   "params": [
+    [
+     "entry",
+     "string",
+     "The entry's id."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
   "notice.list": {
    "kind": "read",
    "needs": "notices",
@@ -8033,6 +8132,11 @@
      "Facts not confirmed for 90 days, offered for another look."
     ],
     [
+     "looked_up",
+     "[FactLookUp]",
+     "The facts in use that runs looked up last, the newest first, five at most. Every page gives the same."
+    ],
+    [
      "unreadable",
      "[string]",
      "A line for each file in the memory folder that could not be read."
@@ -9320,7 +9424,7 @@
     [
      "question_minutes",
      "int",
-     "How long a question stays open. The settings ship with 30."
+     "How long a question stays open. The settings ship with 4320, three days."
     ],
     [
      "suggested",

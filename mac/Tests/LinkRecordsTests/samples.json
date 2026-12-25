@@ -167,6 +167,7 @@
    {
     "candidate": "made-up ConfigId",
     "connector": "made-up text",
+    "due": "2026-12-09T22:15:04Z",
     "id": "made-up text",
     "job": "made-up JobId",
     "kind": "kept_message",
@@ -181,8 +182,19 @@
      }
     },
     "memory": "made-up MemoryId",
+    "put_off_until": "2026-12-09T22:15:04Z",
     "question": "made-up QuestionId",
     "run": "made-up RunId",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "session": "made-up SessionId",
     "since": "2026-12-09T22:15:04Z"
    }
@@ -312,9 +324,16 @@
   "session": "made-up SessionId",
   "tool": "made-up text"
  },
+ "AttentionBringBackParams": {
+  "entry": "made-up text"
+ },
+ "AttentionBringBackReturns": {
+  "at_pos": 7
+ },
  "AttentionEntry": {
   "candidate": "made-up ConfigId",
   "connector": "made-up text",
+  "due": "2026-12-09T22:15:04Z",
   "id": "made-up text",
   "job": "made-up JobId",
   "kind": "kept_message",
@@ -335,8 +354,25 @@
    }
   },
   "memory": "made-up MemoryId",
+  "put_off_until": "2026-12-09T22:15:04Z",
   "question": "made-up QuestionId",
   "run": "made-up RunId",
+  "said": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "session": "made-up SessionId",
   "since": "2026-12-09T22:15:04Z"
  },
@@ -347,6 +383,7 @@
    {
     "candidate": "made-up ConfigId",
     "connector": "made-up text",
+    "due": "2026-12-09T22:15:04Z",
     "id": "made-up text",
     "job": "made-up JobId",
     "kind": "kept_message",
@@ -361,13 +398,31 @@
      }
     },
     "memory": "made-up MemoryId",
+    "put_off_until": "2026-12-09T22:15:04Z",
     "question": "made-up QuestionId",
     "run": "made-up RunId",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "session": "made-up SessionId",
     "since": "2026-12-09T22:15:04Z"
    }
   ],
   "rev": "made-up Rev"
+ },
+ "AttentionPutOffParams": {
+  "entry": "made-up text",
+  "until": "2026-12-09T22:15:04Z"
+ },
+ "AttentionPutOffReturns": {
+  "at_pos": 7
  },
  "AuditLabelParams": {
   "label": "made-up text",
@@ -2224,6 +2279,73 @@
   "kind": "fact",
   "memory": "made-up MemoryId",
   "run": "made-up RunId"
+ },
+ "FactLookUp": {
+  "at": "2026-12-09T22:15:04Z",
+  "fact": {
+   "confirmed_at": "2026-12-09T22:15:04Z",
+   "created_at": "2026-12-09T22:15:04Z",
+   "discard_at": "2026-12-09T22:15:04Z",
+   "fact_rev": "made-up Rev",
+   "id": "made-up MemoryId",
+   "memory_type": "reference",
+   "private": true,
+   "quote": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "read_outside": true,
+   "reason": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "replaced_by": "made-up MemoryId",
+   "replaces": "made-up MemoryId",
+   "said_by": "made-up text",
+   "session": "made-up SessionId",
+   "status": "replaced",
+   "text": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  },
+  "session": "made-up SessionId"
  },
  "FactUse": {
   "at": "2026-12-09T22:15:04Z",
@@ -4112,6 +4234,45 @@
   ],
   "look_again": [
    "made-up MemoryId"
+  ],
+  "looked_up": [
+   {
+    "at": "2026-12-09T22:15:04Z",
+    "fact": {
+     "confirmed_at": "2026-12-09T22:15:04Z",
+     "created_at": "2026-12-09T22:15:04Z",
+     "discard_at": "2026-12-09T22:15:04Z",
+     "fact_rev": "made-up Rev",
+     "id": "made-up MemoryId",
+     "memory_type": "reference",
+     "private": true,
+     "quote": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "read_outside": true,
+     "reason": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "replaced_by": "made-up MemoryId",
+     "replaces": "made-up MemoryId",
+     "said_by": "made-up text",
+     "session": "made-up SessionId",
+     "status": "replaced",
+     "text": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
+    "session": "made-up SessionId"
+   }
   ],
   "next": "made-up Cursor",
   "rev": "made-up Rev",
@@ -8950,6 +9111,7 @@
   "at_pos": 7
  },
  "Skill": {
+  "asked": 7,
   "author": "lamplighter",
   "candidate": "made-up ConfigId",
   "description": {
@@ -8969,6 +9131,11 @@
    }
   },
   "in_use_since": "2026-12-09T22:15:04Z",
+  "last_used": {
+   "asked": true,
+   "at": "2026-12-09T22:15:04Z",
+   "session": "made-up SessionId"
+  },
   "loaded": 7,
   "name": "made-up SkillName",
   "not_measured": true,
@@ -8998,6 +9165,7 @@
  "SkillGetReturns": {
   "at_pos": 7,
   "skill": {
+   "asked": 7,
    "author": "lamplighter",
    "candidate": "made-up ConfigId",
    "description": {
@@ -9017,6 +9185,11 @@
     }
    },
    "in_use_since": "2026-12-09T22:15:04Z",
+   "last_used": {
+    "asked": true,
+    "at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId"
+   },
    "loaded": 7,
    "name": "made-up SkillName",
    "not_measured": true,
@@ -9081,6 +9254,7 @@
  "SkillGoBackReturns": {
   "at_pos": 7,
   "skill": {
+   "asked": 7,
    "author": "lamplighter",
    "candidate": "made-up ConfigId",
    "description": {
@@ -9100,6 +9274,11 @@
     }
    },
    "in_use_since": "2026-12-09T22:15:04Z",
+   "last_used": {
+    "asked": true,
+    "at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId"
+   },
    "loaded": 7,
    "name": "made-up SkillName",
    "not_measured": true,
@@ -9130,6 +9309,7 @@
   "rev": "made-up Rev",
   "skills": [
    {
+    "asked": 7,
     "author": "lamplighter",
     "candidate": "made-up ConfigId",
     "description": {
@@ -9143,6 +9323,11 @@
      }
     },
     "in_use_since": "2026-12-09T22:15:04Z",
+    "last_used": {
+     "asked": true,
+     "at": "2026-12-09T22:15:04Z",
+     "session": "made-up SessionId"
+    },
     "loaded": 7,
     "name": "made-up SkillName",
     "not_measured": true,
@@ -9177,6 +9362,7 @@
  "SkillSaveReturns": {
   "at_pos": 7,
   "skill": {
+   "asked": 7,
    "author": "lamplighter",
    "candidate": "made-up ConfigId",
    "description": {
@@ -9196,6 +9382,11 @@
     }
    },
    "in_use_since": "2026-12-09T22:15:04Z",
+   "last_used": {
+    "asked": true,
+    "at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId"
+   },
    "loaded": 7,
    "name": "made-up SkillName",
    "not_measured": true,
@@ -9219,6 +9410,11 @@
    "skill_rev": "made-up Rev",
    "state": "left_out"
   }
+ },
+ "SkillUse": {
+  "asked": true,
+  "at": "2026-12-09T22:15:04Z",
+  "session": "made-up SessionId"
  },
  "SkillVersion": {
   "author": "lamplighter",
@@ -10365,6 +10561,7 @@
    {
     "candidate": "made-up ConfigId",
     "connector": "made-up text",
+    "due": "2026-12-09T22:15:04Z",
     "id": "made-up text",
     "job": "made-up JobId",
     "kind": "kept_message",
@@ -10379,8 +10576,19 @@
      }
     },
     "memory": "made-up MemoryId",
+    "put_off_until": "2026-12-09T22:15:04Z",
     "question": "made-up QuestionId",
     "run": "made-up RunId",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "session": "made-up SessionId",
     "since": "2026-12-09T22:15:04Z"
    }

@@ -42,6 +42,36 @@ public enum MemoryDays {
         return words == "today" || words == "yesterday" ? words : "on " + words
     }
 
+    /// The day a fact was made, at its row's end: "Today", "3 Nov", or with
+    /// its year once that isn't this one.
+    static func short(_ date: Date, now: Date, in zone: DrawingZone) -> AppWords {
+        if near(date, now: now, in: zone) == "today" { return "Today" }
+        let day = dayAndMonth(date, in: zone)
+        let year = calendar(zone).component(.year, from: date)
+        return year == calendar(zone).component(.year, from: now) ? day : day + " \(year)"
+    }
+
+    /// The heading a day goes under in a list by date: today, the six days
+    /// before it, the rest of this month, then a heading for each month.
+    static func period(_ date: Date, now: Date, in zone: DrawingZone) -> AppWords {
+        let calendar = calendar(zone)
+        let back =
+            calendar.dateComponents(
+                [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)
+            ).day ?? 0
+        switch back {
+        // A clock that ran ahead must not put a fact under a month to come.
+        case ...0: return "Today"
+        case 1...6: return "Past week"
+        default: break
+        }
+        let made = calendar.dateComponents([.year, .month], from: date)
+        let today = calendar.dateComponents([.year, .month], from: now)
+        let month = AppWords(monthNames[(made.month ?? 1) - 1])
+        if made == today { return "Earlier in " + month }
+        return made.year == today.year ? month : month + " \(made.year ?? 0)"
+    }
+
     /// Whole days from one moment to a later one, by the owner's calendar:
     /// "Unused for 6 days" counts days, not periods of 24 hours.
     public static func days(from start: Date, to end: Date, in zone: DrawingZone) -> Int {

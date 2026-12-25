@@ -96,6 +96,7 @@ def test_a_sign_in_ending_within_a_week_needs_you(
         "notes",
     )
     assert entry.since == utc_text(end - timedelta(days=7))
+    assert entry.due == utc_text(end)
     assert entry.line.text == f"The sign-in of notes {said}. Sign in again at the Mac."
 
 

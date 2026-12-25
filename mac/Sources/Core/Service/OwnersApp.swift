@@ -129,6 +129,11 @@ public struct BuiltWith: Sendable, Equatable {
     /// window hands it in when it first opens.
     public var bringWindowForward: @MainActor () -> Void = {}
 
+    /// How many things need the owner today, for the menu bar's lamp.
+    public var needsYouToday: Int {
+        activityTodayCount(main.store, now: ports.clock.now(), zone: LampFacts(of: main).zone)
+    }
+
     /// The ports `main` built; the frame reads the clock.
     let ports: AppPorts
     /// What the app was built with; the screens read its version.

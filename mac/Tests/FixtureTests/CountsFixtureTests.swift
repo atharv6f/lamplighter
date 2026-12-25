@@ -1,7 +1,6 @@
 // The counts of what needs the owner, on every fixture: Home's line, the
-// menu bar's panel, the side menu's Activity count and lit places, and the
-// Activity page's Needs you all count the same entries, the service's list
-// of what needs the owner. A page that counts differently sends the owner
+// menu bar's panel and the side menu's count all say how many rows the
+// Activity page has under Today. A page that counts differently sends the owner
 // to look for something that is not there.
 
 import Core
@@ -43,7 +42,7 @@ private func firstWords(_ pieces: [NeedsYouPiece]?) -> String? {
 func everyPageCountsWhatNeedsTheOwnerAlike(path: String) throws {
     let frame = try Fixture(contentsOf: URL(fileURLWithPath: path)).pictureFrame()
     let store = frame.source.store
-    let count = store.attention.count
+    let count = activityNow(store, now: frame.now(), zone: frame.zone).today.count
     let now = frame.now()
 
     let home = homeState(state: frame.state, store: store, now: now, zone: frame.zone)
@@ -63,10 +62,8 @@ func everyPageCountsWhatNeedsTheOwnerAlike(path: String) throws {
         from: SideMenuSources(
             main: store, chats: store,
             chatsRead: frame.source.loader.list(Calls.sessionList, SessionListParams())),
-        lamp: frame.lamp, live: frame.live, route: frame.navigation.current,
+        now: now, zone: frame.zone, lamp: frame.lamp, live: frame.live,
+        route: frame.navigation.current,
         showsDeveloper: false, opens: { _ in true })
-    let activity = activityNeedsYouWithoutJobs(store).needsYou.count
-    #expect(side.needsYou == activity)
-    // What is not counted on Activity lights its own place's dot.
-    #expect(side.waitingAt.isEmpty == (activity == count))
+    #expect(side.needsYou == count)
 }

@@ -11,6 +11,7 @@ from lamplighter.adapters.sqlite.inbox import insert_inbound
 from lamplighter.adapters.sqlite.job_ledger import insert_occurrences
 from lamplighter.adapters.sqlite.operation_store import ask_cancel, start_operations
 from lamplighter.adapters.sqlite.outbox import insert_outbound, mark_open_row_sent
+from lamplighter.adapters.sqlite.put_off_store import save_put_off
 from lamplighter.adapters.sqlite.retention import has_waiting_message, remove_session
 from lamplighter.adapters.sqlite.transaction import read, write
 from lamplighter.ports import (
@@ -206,6 +207,7 @@ def _write_rows(c: sqlite3.Connection, change: ActChange, at: str) -> Failure | 
         gone = c.execute("DELETE FROM folders WHERE folder_id = ?", (folder_id,))
         if gone.rowcount == 0:
             return _unknown(f"No folder has the id {folder_id}.")
+    save_put_off(c, change.put_off, change.bring_back, at)
     # A due time skipped twice is skipped once.
     c.executemany(
         "INSERT INTO job_skips (job_id, due_at, saved_at, v) VALUES (?, ?, ?, 1)"

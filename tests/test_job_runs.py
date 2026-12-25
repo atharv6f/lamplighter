@@ -377,7 +377,7 @@ def test_a_coding_job_s_brief_asks_for_the_job_s_copy_and_names_it() -> None:
     assert arrived.text == (
         "[Scheduled job morning-notes, due 2026-11-26 21:15 Pacific/Chatham, run at"
         " 22:50 as a catch-up. Nobody is watching. Coding in shop, workspace"
-        f" {ask.workspace_id}. A question for a yes waits up to 12 hours.]\n"
+        f" {ask.workspace_id}. A question for a yes waits up to 72 hours.]\n"
         "Read my made-up notes."
     )
 

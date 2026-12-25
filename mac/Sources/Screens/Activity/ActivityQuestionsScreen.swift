@@ -22,8 +22,8 @@ struct ActivityQuestionsScreen: View {
         PlacePage(
             ActivityWords.pastQuestionsTitle,
             back: {
-                BackLink(ActivityWords.backToActivity) {
-                    context.navigation.openTop(.activity)
+                BackLink(SetPermissionsWords.title) {
+                    context.navigation.openTop(.settings(.permissions))
                 }
             },
             lead: { Phrase(ActivityWords.pastQuestionsLead, .lead) }
@@ -77,6 +77,38 @@ private struct ActivityQuestionsGroup: View {
                     ActivityShownValue(value: row.ending, role: .questionEnding)
                 }
             }
+        }
+    }
+}
+
+/// A value in the app's words, or one this app does not know as its own
+/// text in mono.
+private struct ActivityShownValue: View {
+    let value: ShownValue
+    let role: TextRole
+
+    var body: some View {
+        switch value {
+        case .words(let words): Phrase(words, role)
+        case .notKnown(let text): RecordTextView(text, role: role)
+        }
+    }
+}
+
+/// The end of a list read a page at a time: it reads the next page when the
+/// owner comes near it, and says when that failed.
+private struct ActivityListEnd: View {
+    let more: MorePages
+    let readMore: @MainActor () -> Void
+
+    var body: some View {
+        switch more {
+        case .end, .loading:
+            EmptyView()
+        case .ready:
+            Spacer(minLength: 0).frame(height: 1).onAppear(perform: readMore)
+        case .failed:
+            ActivityCouldNotRead(tryAgain: readMore)
         }
     }
 }

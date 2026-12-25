@@ -28,9 +28,21 @@ private func asked(_ fields: [String: Json]) -> Question {
         with: fields.merging(["expires_at": .string("2026-12-09T14:41:00Z")]) { given, _ in given })
 }
 
+/// An hour before the made-up questions close.
+private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
+
+@Test func aQuestionOpenForDaysSaysWhichDayItCloses() {
+    let question = asked(["action_class": .string("read")])
+    let daysBefore = askedOn.addingTimeInterval(-3 * 86_400)
+    #expect(
+        askWords(for: question, now: daysBefore, in: london).sentence.text
+            .hasSuffix("No answer by Wed 14:41 means no."))
+}
+
 @Test func anOutwardReadAsksForOnePress() {
     let words = askWords(
-        for: asked(["action_class": .string("read"), "outward": .bool(true)]), in: london)
+        for: asked(["action_class": .string("read"), "outward": .bool(true)]), now: askedOn,
+        in: london)
     #expect(
         words.sentence.text
             == "A read that sends something off this Mac: the other side sees what is asked for."
@@ -45,7 +57,7 @@ private func asked(_ fields: [String: Json]) -> Question {
             "action_class": .string("irreversible"), "outward": .bool(true),
             "level": .string("strong"),
             "why_strong": .string("cannot_undo"), "change": madeUpText,
-        ]), in: london)
+        ]), now: askedOn, in: london)
     #expect(
         words.sentence.text
             == "A push cannot be undone, so this yes needs the stronger confirmation. No answer"
@@ -59,15 +71,16 @@ private func asked(_ fields: [String: Json]) -> Question {
         "level": .string("strong"), "why_strong": .string("standing_change"),
     ]
     let job = askWords(
-        for: asked(strong.merging(["proposes_job": madeUpJob]) { $1 }), in: london)
+        for: asked(strong.merging(["proposes_job": madeUpJob]) { $1 }), now: askedOn, in: london)
     let skill = askWords(
-        for: asked(strong.merging(["proposes_skill": madeUpText]) { $1 }), in: london)
+        for: asked(strong.merging(["proposes_skill": madeUpText]) { $1 }), now: askedOn, in: london)
     let post = askWords(
         for: asked([
             "action_class": .string("external_message"), "level": .string("strong"),
             "why_strong": .string("cannot_undo"),
-        ]), in: london)
-    let write = askWords(for: asked(["action_class": .string("reversible_write")]), in: london)
+        ]), now: askedOn, in: london)
+    let write = askWords(
+        for: asked(["action_class": .string("reversible_write")]), now: askedOn, in: london)
     #expect([job.yes.text, job.no.text] == ["Set up, with Touch ID", "Don't"])
     #expect([skill.yes.text, skill.no.text] == ["Keep and try it, with Touch ID", "Don't"])
     #expect([post.yes.text, post.no.text] == ["Post, with Touch ID", "Don't post"])
@@ -83,7 +96,7 @@ private func asked(_ fields: [String: Json]) -> Question {
             "action_class": .string("compensable"), "level": .string("strong"),
             "why_strong": .string("adds_power"),
         ]),
-        in: london)
+        now: askedOn, in: london)
     #expect(words.yes.text == "Allow, with Touch ID")
     #expect(
         words.sentence.text
@@ -94,9 +107,10 @@ private func asked(_ fields: [String: Json]) -> Question {
 @Test func aPressSaysWhetherAnUndoCanPutItBack() {
     let undone = askWords(
         for: asked(["action_class": .string("reversible_write"), "can_undo": .bool(true)]),
-        in: london)
+        now: askedOn, in: london)
     let kept = askWords(
-        for: asked(["action_class": .string("compensable"), "can_undo": .bool(false)]), in: london)
+        for: asked(["action_class": .string("compensable"), "can_undo": .bool(false)]),
+        now: askedOn, in: london)
     #expect(
         undone.sentence.text
             == "An undo can put it back, so one press is enough. No answer by 14:41 means no.")
@@ -111,9 +125,10 @@ private func asked(_ fields: [String: Json]) -> Question {
             "action_class": .string("read"), "level": .string("strong"),
             "why_strong": .string("outside_text"),
         ]),
-        in: london)
+        now: askedOn, in: london)
     let none = askWords(
-        for: asked(["action_class": .string("compensable"), "level": .string("strong")]), in: london
+        for: asked(["action_class": .string("compensable"), "level": .string("strong")]),
+        now: askedOn, in: london
     )
     #expect(
         outside.sentence.text
@@ -129,7 +144,7 @@ private func asked(_ fields: [String: Json]) -> Question {
         for: asked([
             "action_class": .string("reversible_write"), "outward": .bool(true),
             "can_undo": .bool(true),
-        ]), in: london)
+        ]), now: askedOn, in: london)
     #expect(
         words.sentence.text
             == "It sends something off this Mac. An undo can put it back, so one press is enough."

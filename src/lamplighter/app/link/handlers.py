@@ -124,6 +124,7 @@ READS: Mapping[str, ReadHandler] = {
 }
 
 ACTS: Mapping[str, ActRow] = {
+    **attention.ACTS,
     **audit.ACTS,
     **chat_model.ACTS,
     **chat_privacy.ACTS,
