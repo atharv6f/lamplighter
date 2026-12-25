@@ -40,6 +40,12 @@ OF_TODAY = re.compile(
     r"\b(today|tonight|yesterday|tomorrow|this (morning|afternoon|evening|week))\b",
     re.I,
 )
+# Said of a piece of work that goes on or ends, so not of something to repeat.
+GOES_ON_OR_ENDS = re.compile(
+    r"\b(again|still|yet|once more|one more|final|finally|"
+    r"last(?! (night|week|month|year|[a-z]+day)))\b",
+    re.I,
+)
 CORRECTS = re.compile(
     r"\b(no|not|wrong|instead|again|too|rather|always|never|leave out|left out|"
     r"first|last time|next time|from now on|in future|missing|should)\b",
@@ -47,6 +53,8 @@ CORRECTS = re.compile(
 )
 # The kinds that save something they typed, as `remember` does too.
 SAVES_THEIR_WORDS = ("replace_fact", "change_job", "change_skill")
+# Both are about one job, so a no to one is a no to the other.
+ABOUT_A_JOB = ("change_job", "check")
 # A reply that says no or not yet. The model is told only that, never the reply.
 NOT_YET = re.compile(r"\b(no|not|none|still|yet)\b|n't\b", re.I)
 
@@ -212,6 +220,8 @@ def same_requests(chat: Chat) -> list[Past]:
 
 def repeats(chat: Chat) -> list[Reason]:
     """The same request on days with a rhythm, and no job that does it."""
+    if any(GOES_ON_OR_ENDS.search(s) for s in chat.said):
+        return []
     earlier = same_requests(chat)
     when = rhythm([*(p.day for p in earlier), chat.day])
     if not when or any(similar(job, chat.said[0]) for job in chat.jobs):
@@ -299,8 +309,9 @@ def ways_on(chat: Chat) -> list[Reason]:
 
 def was_refused(chat: Chat, kind: str, about: str) -> bool:
     """Say whether they said no to this kind of offer about the same thing."""
+    same = ABOUT_A_JOB if kind in ABOUT_A_JOB else (kind,)
     return any(
-        kind == refused and (about == key or similar(about, key))
+        refused in same and (about == key or similar(about, key))
         for refused, key in chat.refused
     )
 

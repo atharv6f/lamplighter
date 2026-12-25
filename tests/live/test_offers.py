@@ -53,6 +53,12 @@ date in the pasted text came back through the reply. The 3 were the refused thin
 offered as a fact to remember. So `judge` may be read and learned from now, and
 `judge2` holds new chats, written before the change that those faults led to.
 
+THE FIX, tried on the same chats, so it proves nothing by itself: `thinks` 1 needless
+offer, 56 of 60 right, none from pasted text, 1 after a refusal (another offer about
+the same job). `quick` made 14 needless offers, so only `thinks` goes on to `judge2`.
+A last change, not tried on a model: words such as "still" and "the last" rule out a
+repeat, and a no about a job holds for every offer about that job.
+
 THE RULE FOR `judge2`, fixed before that change, for one run:
 
 - 110 chats with nothing worth offering: at most 2 offers.

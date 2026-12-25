@@ -88,6 +88,28 @@ def test_a_refused_change_does_not_come_back_as_a_fact(want: str) -> None:
     assert "remember" not in [reason.kind for reason in reasons_of(refused)]
 
 
+@pytest.mark.parametrize(
+    ("said", "kinds"),
+    [
+        ("Which bills are due next week?", ["repeat"]),
+        ("Which bills are due next week, since last week?", ["repeat"]),
+        ("Which bills are still due next week?", []),
+        ("Which bills are due next week? It's the last time.", []),
+    ],
+)
+def test_work_that_goes_on_or_ends_is_no_repeat(said: str, kinds: list[str]) -> None:
+    chat = next(c for c in DESIGN if c.about == ("bills",))
+    assert [r.kind for r in reasons_of(replace(chat, said=(said,)))] == kinds
+
+
+@pytest.mark.parametrize("refused", ["change_job", "check"])
+def test_a_no_about_a_job_holds_for_every_offer_about_it(refused: str) -> None:
+    chat = the("change_job")
+    assert {r.kind for r in reasons_of(chat)} >= {"change_job", "check"}
+    left = reasons_of(replace(chat, refused=((refused, chat.job),)))
+    assert not {r.kind for r in left} & {"change_job", "check"}
+
+
 def test_an_ordinary_chat_has_no_reason() -> None:
     assert not [c for c in DESIGN if c.group == "ordinary" and reasons_of(c)]
 
