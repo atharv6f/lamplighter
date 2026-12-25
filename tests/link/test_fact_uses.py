@@ -1,6 +1,7 @@
 """Which runs had each fact, from a made-up log as it is saved."""
 
 import asyncio
+from dataclasses import replace
 
 from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.core.link import MOST_USES, FactUses, FactUseTally
@@ -97,8 +98,44 @@ def test_a_recall_is_a_look_up_and_a_run_is_named_once() -> None:
             _recalled("s-a", 3, "r1", OTHER),
         ]
     )
-    assert tally.uses_of(FACT) == (_use("s-a", "r1", False),)
+    # The run had FACT at its start too: that it looked it up says more.
+    assert tally.uses_of(FACT) == (_use("s-a", "r1", True),)
     assert tally.uses_of(OTHER) == (_use("s-a", "r1", True),)
+
+
+def test_a_run_given_a_fact_after_it_looked_it_up_keeps_the_look_up() -> None:
+    tally = FactUseTally()
+    tally.add([_recalled("s-a", 1, "r1", FACT), _snapshot("s-a", 2, "r1", FACT)])
+    assert tally.uses_of(FACT) == (_use("s-a", "r1", True),)
+
+
+def test_a_run_given_its_facts_twice_keeps_the_first_time() -> None:
+    later = replace(_snapshot("s-a", 2, "r1", FACT), at="2026-11-28T11:00:00Z")
+    tally = FactUseTally()
+    tally.add([_snapshot("s-a", 1, "r1", FACT), later])
+    assert tally.uses_of(FACT) == (_use("s-a", "r1", False),)
+
+
+def test_the_facts_looked_up_last_are_named_once_each_newest_first() -> None:
+    def recalled(minute: int, run: str, fact: str) -> Event:
+        at = f"2026-11-28T10:{minute:02}:00.000Z"
+        return replace(_recalled("s-a", minute, run, fact), at=at)
+
+    tally = FactUseTally()
+    ids = [f"m-{n}" for n in range(1, 8)]
+    tally.add([recalled(n, f"r{n}", each) for n, each in enumerate(ids, 1)])
+    # The first is looked up again, then given to a later run at its start.
+    tally.add([recalled(20, "r20", ids[0]), _snapshot("s-b", 1, "r21", ids[0])])
+    tally.add([_snapshot("s-b", 2, "r22", OTHER)])
+    found = tally.last_looked_up({*ids, OTHER} - {"m-7"})
+    assert [memory_id for memory_id, _use in found] == [
+        "m-1",
+        "m-6",
+        "m-5",
+        "m-4",
+        "m-3",
+    ]
+    assert found[0][1].run == "r20"
 
 
 def test_a_deleted_session_s_runs_are_named_no_more() -> None:

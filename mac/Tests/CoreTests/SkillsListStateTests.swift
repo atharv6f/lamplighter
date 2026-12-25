@@ -1,6 +1,5 @@
-// The page "Skills": what stands at the right of each row, the line of a
-// skill being tried, a skill left out at the top with its reason, and the
-// page each row opens.
+// The page "Skills": a card for each skill that waits and why, a tile for
+// each one that works, and the page each of them opens.
 
 import LinkRecords
 import Testing
@@ -8,72 +7,73 @@ import Words
 
 @testable import Core
 
-private func rows(_ skills: [Skill], candidates: [Candidate] = []) throws -> [SkillsRow] {
+private func shelf(_ skills: [Skill], candidates: [Candidate] = []) throws -> SkillsShelf {
     let state = skillsListState(
         skills: .loaded(SkillListReturns(skills: skills, rev: Rev(rawValue: "s"), atPos: 1)),
         candidates: .loaded(
             CandidateListReturns(candidates: candidates, rev: Rev(rawValue: "c"), atPos: 1)))
-    guard case .shown(let rows) = state.skills else {
+    guard case .shown(let shelf) = state.skills else {
         Issue.record("the skills are not shown: \(state)")
         throw CancellationError()
     }
-    return rows
+    return shelf
 }
 
-@Test func eachRowSaysWhoWroteItOrWhereItStands() throws {
-    let list = try rows([
-        madeUpSkill("invoice-names"),
+@Test func aSkillInUseIsATileWithItsNameInWordsThatOpensItsPage() throws {
+    let shelf = try shelf([
+        madeUpSkill("invoice-names", candidate: "cfg-old"),
         madeUpSkill("weekly-summary", author: .you),
-        madeUpSkill("quick-notes", author: .you, notMeasured: true),
-        madeUpSkill("trip-plans", state: .suggested, candidate: "cfg-trip"),
     ])
+    #expect(shelf.cards.isEmpty)
+    #expect(shelf.tiles.map(\.name) == [RecordText("Invoice names"), RecordText("Weekly summary")])
+    #expect(shelf.tiles.first?.opens == .skill(SkillName(rawValue: "invoice-names")))
+    #expect(shelf.tiles.first?.description == modelText("How to do one made-up thing."))
+    #expect(shelf.tiles.map(\.standing) == [nil, nil])
+}
+
+@Test func aSkillBeingTriedIsATileThatSaysSoAndOpensItsTrial() throws {
+    let shelf = try shelf(
+        [madeUpSkill("release-notes", state: .onTrial, candidate: "cfg-release-notes")])
+    #expect(shelf.tiles.first?.standing == .words("Being tried"))
+    #expect(shelf.tiles.first?.opens == .candidate(ConfigId(rawValue: "cfg-release-notes")))
+}
+
+@Test func aSuggestionAndADoneTrialAreCardsThatOpenTheChange() throws {
+    let shelf = try shelf(
+        [
+            madeUpSkill("invoice-names"),
+            madeUpSkill("trip-plans", state: .suggested, candidate: "cfg-trip"),
+            madeUpSkill("release-notes", state: .waiting, candidate: "cfg-release-notes"),
+        ],
+        candidates: [madeUpCandidate(readOutside: true)])
+    #expect(shelf.tiles.map(\.name) == [RecordText("Invoice names")])
     #expect(
-        list.map(\.tag) == [
-            .said(.words("By Lamplighter")), .said(.words("Yours")),
-            .said(.words("Not measured")), .said(.words("Suggested")),
+        shelf.cards.map(\.why) == [
+            .words("Suggested. It hasn't been tried yet."),
+            .words("Its trial is done, and it needs your OK."),
         ])
-    #expect(list.map(\.stage) == [nil, nil, nil, "Suggested: its trial has not started."])
-}
-
-@Test func aSkillWaitingForItsPromotionOpensTheSuggestionAndSaysSo() throws {
-    let list = try rows(
-        [madeUpSkill("release-notes", state: .waiting, candidate: "cfg-release-notes")],
-        candidates: [madeUpCandidate()])
-    #expect(list[0].tag == .waitsForYou)
-    #expect(list[0].opens == .candidate(ConfigId(rawValue: "cfg-release-notes")))
     #expect(
-        list[0].stage
-            == "Being tried: its trial is done, and it waits for your promotion in Activity. It was written after its chat read text from outside."
-    )
+        shelf.cards.map(\.opens) == [
+            .candidate(ConfigId(rawValue: "cfg-trip")),
+            .candidate(ConfigId(rawValue: "cfg-release-notes")),
+        ])
+    // The mark comes from the skill or from the change it is part of.
+    #expect(shelf.cards.map(\.readOutside) == [false, true])
 }
 
-@Test func aSkillOnTrialSaysItsCandidatesStage() throws {
-    let list = try rows(
-        [madeUpSkill("release-notes", state: .onTrial, candidate: "cfg-release-notes")],
-        candidates: [madeUpCandidate(stage: .shadow, readOutside: false)])
-    #expect(list[0].stage == "Being tried: in a rehearsal beside real runs.")
-    #expect(list[0].tag == .said(.words("Being tried")))
-}
-
-@Test func aSkillInUseOpensItsOwnPageEvenWithACandidateOfItsOwn() throws {
-    let list = try rows([madeUpSkill("invoice-names", candidate: "cfg-old")])
-    #expect(list[0].opens == .skill(SkillName(rawValue: "invoice-names")))
-}
-
-@Test func aSkillLeftOutComesFirstWithTheServicesReason() throws {
-    let list = try rows([
-        madeUpSkill("invoice-names"),
-        madeUpSkill("broken-one", state: .leftOut, problem: "Its one line is missing."),
+@Test func aSkillLeftOutSaysTheServicesReasonAndOpensNothing() throws {
+    let shelf = try shelf([
+        madeUpSkill("broken-one", state: .leftOut, problem: "Its one line is missing.")
     ])
-    #expect(list.map(\.name) == [RecordText("broken-one"), RecordText("invoice-names")])
-    #expect(list[0].problem == modelText("Its one line is missing."))
-    #expect(list[0].tag == .said(.words("Left out")))
-    #expect(list[1].problem == nil)
+    #expect(shelf.tiles.isEmpty)
+    #expect(shelf.cards.first?.detail == modelText("Its one line is missing."))
+    #expect(shelf.cards.first?.why == .words("It isn't in use, because its file breaks a rule."))
+    #expect(shelf.cards.first?.opens == nil)
 }
 
 @Test func aStateTheAppDoesNotKnowIsItsOwnTextInMono() throws {
-    let list = try rows([madeUpSkill("odd-one", state: SkillState(rawValue: "paused"))])
-    #expect(list[0].tag == .said(.notKnown(RecordText("paused", look: .mono))))
+    let shelf = try shelf([madeUpSkill("odd-one", state: SkillState(rawValue: "paused"))])
+    #expect(shelf.tiles.first?.standing == .notKnown(RecordText("paused", look: .mono)))
 }
 
 @Test func thePageWaitsForBothReads() {
@@ -91,7 +91,7 @@ private func rows(_ skills: [Skill], candidates: [Candidate] = []) throws -> [Sk
             CandidateListReturns(candidates: [], rev: Rev(rawValue: "c"), atPos: 1)))
     #expect(
         empty.noSkills
-            == "No skills yet. New skill opens a chat: say what Lamplighter should learn, and it writes the skill."
+            == "No skills yet. Say in a chat how you like something done, and it can be saved as one."
     )
     let loading = skillsListState(skills: .loading, candidates: .loading)
     #expect(loading.noSkills == nil)

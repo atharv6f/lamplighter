@@ -250,7 +250,9 @@ private func heading(_ question: Question) -> String? {
 
 /// The words on the button that says yes.
 private func yes(_ question: Question) -> String {
-    askWords(for: question, in: DrawingZone(ownerZone: nil, orThisMacs: "UTC")).yes.text
+    askWords(
+        for: question, now: question.at.date, in: DrawingZone(ownerZone: nil, orThisMacs: "UTC")
+    ).yes.text
 }
 
 @MainActor @Test func aChangedJobShowsOnlyWhatChangesAsItIsAndAsItBecomes() {

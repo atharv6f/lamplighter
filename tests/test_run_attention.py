@@ -49,6 +49,10 @@ def fold(
         started_at=started_at,
         ended_at=ended_at,
         reason=reason,
+        # As the service gives it: a run that ended on its own has none.
+        detail=None
+        if reason == "done"
+        else marked("The model gave no answer.", "harness"),
         verdict=None if outcome is None else verdict(outcome),
         seen=seen,
         job_ending=None if said is None else ending(said),
@@ -86,6 +90,20 @@ def test_a_failed_run_and_a_run_whose_check_failed_each_need_you() -> None:
     )
     assert first.line.source == "harness"
     assert first.line.text == "A run in a chat failed."
+
+
+def test_a_failed_run_says_what_ended_it_or_what_its_check_found() -> None:
+    failed = fold("a" * 64, reason="failed", outcome="unknown")
+    check_failed = fold("b" * 64, outcome="fail")
+    said = [one.said for one in run_entries((failed, check_failed), NOW)]
+    evidence = sample_record(records.Verdict).evidence
+    assert said == [marked("The model gave no answer.", "harness"), evidence[0].text]
+
+    assert check_failed.run is not None
+    silent = dataclasses.replace(verdict("fail"), evidence=())
+    run = dataclasses.replace(check_failed.run, verdict=silent)
+    [entry] = run_entries((dataclasses.replace(check_failed, run=run),), NOW)
+    assert entry.said is None
 
 
 def test_a_run_no_check_could_judge_needs_you_once_it_ended_by_itself() -> None:
@@ -236,7 +254,13 @@ def test_a_helper_s_run_needs_you_only_through_its_parent() -> None:
     assert kinds(helper) == []
 
 
-def test_only_an_unfinished_run_s_entry_carries_its_words() -> None:
-    failed = fold("a" * 64, outcome="fail", job=job("mail"), said="done")
-    (entry,) = run_entries((failed,), NOW)
-    assert (entry.kind, entry.said) == ("failed_run", None)
+def test_a_failed_run_s_entry_says_how_it_ended_and_an_unchecked_one_s_nothing() -> (
+    None
+):
+    failed = fold("a" * 64, reason="failed", job=job("mail"), said="done")
+    unchecked = fold("b" * 64, outcome="unknown")
+    entries = run_entries((failed, unchecked), NOW)
+    assert [(one.kind, one.said) for one in entries] == [
+        ("failed_run", marked("The model gave no answer.", "harness")),
+        ("unchecked_run", None),
+    ]

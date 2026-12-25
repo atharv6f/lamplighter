@@ -160,6 +160,7 @@ READS: Mapping[str, frozenset[str]] = {
     "KeyCheck": frozenset({"check"}),
     "ActStore": frozenset({"find"}),
     "FolderStore": frozenset({"all", "filed"}),
+    "PutOffStore": frozenset({"after"}),
     "SessionSearch": frozenset({"names", "texts"}),
     "MissedRunSearch": frozenset({"missed"}),
     "WebSearch": frozenset({"search"}),
@@ -319,6 +320,7 @@ _POINTS = {f"{write.short}.{write.method}" for write in WRITES}
 _SHORTS = {write.port: write.short for write in WRITES} | {
     "Check": "check",
     "FolderStore": "folders",
+    "PutOffStore": "put_off",
     "SessionSearch": "search",
     "MissedRunSearch": "missed",
     "WebSearch": "web_search",

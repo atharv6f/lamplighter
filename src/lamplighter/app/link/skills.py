@@ -20,6 +20,7 @@ Any other failure of a store is a fault.
 import asyncio
 import hashlib
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import replace
 from typing import cast
 
 from lamplighter.app.config_record import Draft, DraftReader, refused_config
@@ -43,7 +44,7 @@ from lamplighter.app.skill_history import (
     skill_rev,
     skill_texts,
 )
-from lamplighter.core.link import marked
+from lamplighter.core.link import SkillUses, SkillUseTally, marked
 from lamplighter.core.link.candidate_stage import candidate_stage
 from lamplighter.ports import (
     CandidateBody,
@@ -103,7 +104,7 @@ async def skill_list(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    skills = await _skills_now(version_stores(context), context.draft)
+    skills = await _skills_now(context, version_stores(context), context.draft)
     if isinstance(skills, Failure):
         return skills
     return SkillListReturns(skills=skills, rev=skills_mark(skills), at_pos=at_pos)
@@ -126,9 +127,12 @@ async def skill_get(
     held = history.get(params.name)
     if held is None or held.current is None:
         return refusal("no_such", f"No skill named {params.name} is in use.")
+    uses = await _uses(context)
+    if isinstance(uses, Failure):
+        return uses
     current = held.current
     return SkillGetReturns(
-        skill=_in_use(params.name, current),
+        skill=_with_uses(_in_use(params.name, current), uses),
         text=_body(current),
         versions=tuple(
             SkillVersion(
@@ -272,7 +276,7 @@ def skills_mark(skills: tuple[Skill, ...]) -> str:
 
 
 async def _skills_now(
-    stores: VersionStores, read: DraftReader
+    context: LinkContext, stores: VersionStores, read: DraftReader
 ) -> tuple[Skill, ...] | Failure:
     now = await version_now(stores, read)
     if isinstance(now, Failure):
@@ -283,13 +287,34 @@ async def _skills_now(
     offered = await _offered(stores.configs, now.rows)
     if isinstance(offered, Failure):
         return offered
+    uses = await _uses(context)
+    if isinstance(uses, Failure):
+        return uses
     in_use = [
-        _in_use(name, held.current)
+        _with_uses(_in_use(name, held.current), uses)
         for name, held in history.items()
         if held.current is not None
     ]
     every = [*offered, *in_use, *_left_out(now.draft)]
     return tuple(sorted(every, key=lambda skill: (_ORDER[skill.state], skill.name)))
+
+
+async def _uses(context: LinkContext) -> SkillUseTally | Failure | None:
+    # None on a link built with no part that counts them, as a test's is.
+    kept = context.own.find(SkillUses)
+    return None if kept is None else await kept.caught_up()
+
+
+def _with_uses(skill: Skill, tally: SkillUseTally | None) -> Skill:
+    if tally is None:
+        return skill
+    uses = tally.uses_of(skill.name)
+    return replace(
+        skill,
+        loaded=len(uses),
+        asked=sum(use.asked for use in uses),
+        last_used=uses[0] if uses else None,
+    )
 
 
 async def _offered(
@@ -592,7 +617,7 @@ async def _skills_rev(context: LinkContext) -> str | Failure:
     stores = context.own.find(VersionStores)
     if stores is None:
         return skills_mark(())
-    skills = await _skills_now(stores, context.draft)
+    skills = await _skills_now(context, stores, context.draft)
     if isinstance(skills, Failure):
         return skills
     return skills_mark(skills)

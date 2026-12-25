@@ -110,7 +110,7 @@ def _check_sizes(
 ) -> Failure | None:
     # Each row is measured as JSON, so text that cannot be written as UTF-8
     # is refused here and never reaches the file.
-    rows: list[object] = [*change.folders, *change.operations]
+    rows: list[object] = [*change.folders, *change.put_off, *change.operations]
     if change.ledger_row is not None:
         rows.append(change.ledger_row)
     for row in rows:
@@ -178,7 +178,21 @@ def _rows_problem(change: ActChange) -> str | None:
     for skip in change.skips:
         if not (is_job_id(skip.job_id) and is_time_text(skip.due_at)):
             return "A skip names a job id and a due time in the saved form."
+    problem = _put_off_problem(change)
+    if problem is not None:
+        return problem
     return next(filter(None, map(_start_problem, change.operations)), None)
+
+
+def _put_off_problem(change: ActChange) -> str | None:
+    if not all(map(is_native_text, change.bring_back)):
+        return "What is brought back must be named by an id 1 to 256 long."
+    for row in change.put_off:
+        if not is_native_text(row.entry_id) or row.v < 1:
+            return "What is put off needs an id 1 to 256 long, and v 1 or more."
+        if not (is_time_text(row.since) and is_time_text(row.until)):
+            return "The times of what is put off must be in the saved form."
+    return None
 
 
 def _start_problem(start: OperationStart) -> str | None:

@@ -2,29 +2,17 @@
 // every other area's; a route with no line here says it needs a newer
 // Lamplighter.
 //
-// The board reads `activity.board`, which needs the jobs. Without them the
-// page still opens on what needs the owner, from the watched records, since
-// the side menu counts those for Activity; so the page needs only the watch
-// and the sessions, and draws its jobs' columns when the service offers
-// jobs. A run that could not be checked is labelled from its drawer only
-// where the service keeps the audit. Its drawers, a job's run at work among
-// them, and a job's question's page are the board's own state, not routes,
-// so their screens are on its line.
+// What needs the owner comes from the watched records, which the side menu
+// counts too, so the Activity page needs only the watch and the sessions.
+// What finished is drawn when the service offers jobs, whose board tells it.
+// A row opened on its own is the page's state, not a route.
 
 /// The activity area's lines.
 public enum ActivityRoutes {
     /// Its route lines.
     public static let lines: [RouteLine] = [
         RouteLine(
-            route: .activity,
-            screens: [
-                "Activity", "ActivityUpNext", "ActivityUnchecked", "ActivityAsk", "ActivityCard",
-            ],
-            needs: ["watch", "sessions"]),
-        // The week's times reads `job.runs`, and the page sends no act.
-        RouteLine(route: .activityMissed, screens: ["ActivityMissed"], needs: ["watch", "jobs"]),
-        // The day hour by hour reads `job.day` and opens each job's page.
-        RouteLine(route: .jobsDay, screens: ["JobsDay"], needs: ["watch", "jobs"]),
+            route: .activity, screens: ["Activity", "ActivityOne"], needs: ["watch", "sessions"]),
         RouteLine(route: .audit, screens: ["Audit"], needs: ["watch", "audit"]),
         // Past questions names each by its job or its chat.
         RouteLine(

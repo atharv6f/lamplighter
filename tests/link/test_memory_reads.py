@@ -8,7 +8,13 @@ from lamplighter.adapters.in_memory.memory_store import InMemoryMemoryStore
 from lamplighter.app.link.marks import marks_of
 from lamplighter.app.link.memory import held_facts, memory_get, memory_list
 from lamplighter.core.link import memory_mark
-from lamplighter.ports import Failure, MemoryItem, NewEvent, StoredItems
+from lamplighter.ports import (
+    Failure,
+    JsonObject,
+    MemoryItem,
+    NewEvent,
+    StoredItems,
+)
 from lamplighter.ports.owner_link import PAGE, TEXT_CHARS, Refusal
 from lamplighter.ports.owner_records import (
     MemoryGetParams,
@@ -219,6 +225,24 @@ def test_the_runs_that_had_a_fact_are_given_newest_first() -> None:
     run(save())
     used = _got(bench, fact.id).used_in
     assert [(use.run, use.looked_up) for use in used] == [("r2", True), ("r1", False)]
+
+
+def test_the_list_names_the_facts_in_use_that_runs_looked_up() -> None:
+    fact, forgotten = _numbered(1), _numbered(2, status="rejected")
+    bench = memory_bench(fact, forgotten)
+
+    async def save() -> None:
+        found: JsonObject = {"memory": {"item_ids": [fact.id, forgotten.id]}}
+        events = [
+            NewEvent(type="session_started", v=1, payload={}, at=AT),
+            NewEvent(type="tool_result", v=1, payload=found, at=AT, run_id="r1"),
+        ]
+        assert isinstance(await bench.log.append("s-9", events, 0), int)
+
+    assert _listed(bench).looked_up == ()
+    run(save())
+    [looked_up] = _listed(bench).looked_up
+    assert (looked_up.fact.id, looked_up.session, looked_up.at) == (fact.id, "s-9", AT)
 
 
 def test_each_held_fact_needs_you_and_no_other_does() -> None:
