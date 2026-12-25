@@ -7,28 +7,25 @@ from collections.abc import Sequence
 import pytest
 
 from lamplighter.core.day_tally import NONE_REACHED
-from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.job_ending import END_JOB, job_run_spec
 from lamplighter.core.job_runs import Repair, job_inbound, repair_inbound
 from lamplighter.core.next_move import Idle, StartRun, WakeTest, next_move
-from lamplighter.core.routing import start_run
+from lamplighter.core.routing import session_started, start_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import view_of
-from lamplighter.core.user_message import about_of, user_message_payload
+from lamplighter.core.user_message import about_of
 from lamplighter.core.whose_run import is_your_run
 from lamplighter.ports import (
     RUN_STARTED,
+    SHADOW_CHANNEL,
     USER_MESSAGE,
     AboutThing,
     CheckRef,
     Event,
     Failure,
     Inbound,
-    NewEvent,
     OccurrenceRow,
-    inbound_event_id,
 )
-from lamplighter.ports.json_value import JsonObject
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import DONE
@@ -42,7 +39,6 @@ REPAIR = repair_inbound(row_of(), Repair(1, 7))
 REPLY = inbound("n1", "And the one before?", session=SESSION)
 JOB = job_run_spec(SPEC)
 YOURS = dataclasses.replace(SPEC, leaves_job_briefs=True)
-OTHER = AboutThing("job", "another-job")
 NOW = "2026-11-26T09:10:00.000Z"
 
 
@@ -105,35 +101,38 @@ def test_the_session_s_job_is_known_with_a_run_open_and_with_none() -> None:
         assert view.session_job == "morning-notes"
 
 
-@pytest.mark.parametrize(
-    ("channel", "sent"), [("terminal", None), ("jobs", OTHER), ("shadow", None)]
-)
-def test_only_a_plain_message_in_a_job_s_own_session_gets_the_job(
-    channel: str, sent: AboutThing | None
-) -> None:
+def about_when_started(began: Inbound, first: Inbound) -> AboutThing | None:
+    """Give what the message that starts a run is about, once it is saved.
+
+    `began` is the row that began the session, which was used up with no run.
+    """
+
     async def scenario() -> Sequence[Event]:
         loop = in_memory(ModelByRequest(in_order(DONE)), JumpingClock())
-        began: JsonObject = {"channel": channel, "conversation": SESSION, "mode": None}
-        brief = user_message_payload(BRIEF)
-        events = (
-            NewEvent(SESSION_STARTED, READ_VERSION[SESSION_STARTED], began, NOW),
-            NewEvent(
-                USER_MESSAGE,
-                READ_VERSION[USER_MESSAGE],
-                brief,
-                NOW,
-                event_id=inbound_event_id(BRIEF.channel, BRIEF.native_id),
-            ),
-        )
-        assert not isinstance(await loop.log.append(SESSION, events, 0), Failure)
+        opened = session_started(began, NOW, "auto")
+        assert not isinstance(await loop.log.append(SESSION, [opened], 0), Failure)
         view = view_of(await loop.events(SESSION))
         assert not isinstance(view, Failure)
-        rows = [row(1, dataclasses.replace(REPLY, about=sent))]
+        rows = [row(1, first)]
         assert await start_run(SESSION, view, rows, False, SPEC, loop.deps) is None
         return await loop.events(SESSION)
 
     saved = asyncio.run(scenario())[-1]
-    assert (saved.type, about_of(saved.payload)) == (USER_MESSAGE, sent)
+    assert saved.type == USER_MESSAGE
+    return about_of(saved.payload)
+
+
+def test_only_a_reply_in_a_job_s_own_session_gets_the_job() -> None:
+    this = AboutThing("job", "morning-notes")
+    another = AboutThing("job", "another-job")
+    # The brief never ran, so nothing else in the session names the job.
+    assert about_when_started(BRIEF, REPLY) == this
+    assert about_when_started(BRIEF, BRIEF) is None
+    assert about_when_started(REPLY, inbound("n2", session=SESSION)) is None
+    rehearsal = dataclasses.replace(BRIEF, channel=SHADOW_CHANNEL)
+    assert about_when_started(rehearsal, REPLY) is None
+    about_another = dataclasses.replace(REPLY, about=another)
+    assert about_when_started(BRIEF, about_another) == another
 
 
 def test_a_reply_under_a_private_job_is_private() -> None:

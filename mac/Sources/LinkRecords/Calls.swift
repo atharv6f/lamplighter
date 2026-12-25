@@ -421,8 +421,8 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
-    /// Run a job's occurrence or a chat's last message again, as a new run. The old run stays in
-    /// the record.
+    /// Run a job's occurrence or your last message again, as a new run. A run your reply started in
+    /// a job's session is your message, not the job. The old run stays in the record.
     public static let runAgain =
         Call<RunAgainParams, RunAgainReturns>(
         row: CallRow(

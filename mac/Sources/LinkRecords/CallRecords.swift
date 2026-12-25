@@ -1448,8 +1448,8 @@ public struct RunMarkSeenReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Run a job's occurrence or a chat's last message again, as a new run. The old run stays in the
-/// record.
+/// Run a job's occurrence or your last message again, as a new run. A run your reply started in a
+/// job's session is your message, not the job. The old run stays in the record.
 public struct RunAgainParams: Codable, Sendable, Equatable {
     /// The run to do again.
     public let run: RunId
@@ -1469,8 +1469,8 @@ public struct RunAgainParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Run a job's occurrence or a chat's last message again, as a new run. The old run stays in the
-/// record.
+/// Run a job's occurrence or your last message again, as a new run. A run your reply started in a
+/// job's session is your message, not the job. The old run stays in the record.
 public struct RunAgainReturns: Codable, Sendable, Equatable {
     /// The session the new run is in.
     public let session: SessionId
