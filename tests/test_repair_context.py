@@ -10,7 +10,7 @@ from lamplighter.adapters import FakeCheck, HeldCheck, ScriptedReply
 from lamplighter.core import harness_texts, run_turn
 from lamplighter.core.check_step import verdict_payload
 from lamplighter.core.context_build import build_with, rules_in_force
-from lamplighter.core.context_plan import Compact, plan_context
+from lamplighter.core.context_plan import Compact
 from lamplighter.core.job_runs import Repair, job_inbound, repair_inbound, settle
 from lamplighter.core.repair_context import repair_shown, shown_events
 from lamplighter.core.run_view import RunView, view_of
@@ -26,6 +26,7 @@ from lamplighter.ports import (
 )
 from tests.loop_kit import in_memory
 from tests.model_by_request import ModelByRequest
+from tests.planned import planned
 from tests.run_history import CONTEXT, SESSION, History, call
 from tests.summary_log import log_lines, texts_from
 from tests.test_context_build import FRONT, LIMIT, MODEL
@@ -243,7 +244,7 @@ def test_a_repair_s_summary_request_shows_the_check_s_message() -> None:
     shown = repair_shown(history.events)
     assert shown is not None
     seen = [e for e in history.events if e.seq >= shown.start]
-    plan = plan_context(seen, dataclasses.replace(given(), repair=shown))
+    plan = planned(seen, dataclasses.replace(given(), repair=shown))
     assert isinstance(plan, Compact), plan
     assert shown.check_message in texts_from(log_lines(plan.request.messages), "user")
 

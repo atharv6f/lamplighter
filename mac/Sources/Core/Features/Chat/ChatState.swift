@@ -122,17 +122,21 @@ public struct ChatInputs: Sendable, Equatable {
     let sends: [MessageRow]
     /// The runs whose ending the owner chose to leave as it is.
     let leftAlone: Set<RunId>
+    /// Whether the chat waits for its model to download.
+    let waitsForModel: Bool
 
     /// Gathers the inputs.
     public init(
         session: SessionId, sessionRead: ReadState<InTheStore>,
-        timelineRead: ReadState<InTheStore>, sends: [MessageRow], leftAlone: Set<RunId>
+        timelineRead: ReadState<InTheStore>, sends: [MessageRow], leftAlone: Set<RunId>,
+        waitsForModel: Bool = false
     ) {
         self.session = session
         self.sessionRead = sessionRead
         self.timelineRead = timelineRead
         self.sends = sends
         self.leftAlone = leftAlone
+        self.waitsForModel = waitsForModel
     }
 }
 
@@ -154,14 +158,15 @@ public struct ChatInputs: Sendable, Equatable {
             waiting: store.waiting.filter { $0.session.id == session.id }.map(\.message),
             sends: inputs.sends, runs: store.runs, session: session, ahead: ahead,
             leftAlone: inputs.leftAlone, holdsStart: timeline.earlier == nil,
-            writing: store.writing.calls[session.id]))
+            writing: store.writing.calls[session.id], waitsForModel: inputs.waitsForModel))
     let stuck = takeStuck(from: &rows)
     return .shown(
         ChatState(
             session: session.id, title: chatTitle(session),
             note: headNote(session),
             isPrivate: session.private, rows: rows, stuck: stuck,
-            earlier: timeline.earlier != nil, composer: composer(session)))
+            earlier: timeline.earlier != nil,
+            composer: composer(session, waitsForModel: inputs.waitsForModel)))
 }
 
 /// Takes the notice of a run that got no answer out of the rows. Only the
@@ -196,11 +201,13 @@ private func takeStuck(from rows: inout [ChatRow]) -> NoticeRow? {
         ChatRowsInput(
             items: page.items, waiting: [], sends: [],
             runs: told.merging(store.runs) { _, held in held }, session: session, ahead: nil,
-            leftAlone: inputs.leftAlone, holdsStart: page.earlier == nil))
+            leftAlone: inputs.leftAlone, holdsStart: page.earlier == nil,
+            waitsForModel: inputs.waitsForModel))
     var state = ChatState(
         session: session.id, title: chatTitle(session),
         note: headNote(session),
-        isPrivate: session.private, rows: rows, earlier: false, composer: composer(session))
+        isPrivate: session.private, rows: rows, earlier: false,
+        composer: composer(session, waitsForModel: inputs.waitsForModel))
     state.stretch = ChatStretch(found: rows.first { $0.shows(item) }?.id)
     return .shown(state)
 }
@@ -236,10 +243,12 @@ private func chatTitle(_ session: Session) -> SideChatName {
     return .job(RecordText(job.job.rawValue))
 }
 
-private func composer(_ session: Session) -> ChatComposer {
+private func composer(_ session: Session, waitsForModel: Bool) -> ChatComposer {
     switch session.state {
     case .working, .asking:
-        ChatComposer(prompt: ChatWords.workingPrompt, stops: session.run)
+        ChatComposer(
+            prompt: waitsForModel ? ChatWords.waitingPrompt : ChatWords.workingPrompt,
+            stops: session.run)
     case .waiting, .kept:
         ChatComposer(prompt: ChatWords.waitingPrompt, stops: nil)
     default:

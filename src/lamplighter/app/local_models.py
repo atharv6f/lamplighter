@@ -23,9 +23,13 @@ class HereOrComing:
     called: str
     coming: Coming
 
+    def on_its_way(self) -> bool:
+        """Say whether the model is being downloaded now."""
+        return self.called in self.coming()
+
     async def health(self) -> Failure | None:
         """Give why no run can use the model, or None."""
-        return None if self.called in self.coming() else await self.check.health()
+        return None if self.on_its_way() else await self.check.health()
 
 
 def local_in_use(
@@ -33,7 +37,7 @@ def local_in_use(
     profiles: Mapping[str, ModelProfile],
     health: Mapping[str, HealthCheck],
     coming: Coming,
-) -> dict[str, HealthCheck]:
+) -> dict[str, HereOrComing]:
     """Give the checks of the models on this Mac that a route names, by their names.
 
     One that your settings hold but no route names is left out: nothing
@@ -58,6 +62,33 @@ def not_fetched(places: Mapping[str, ServerPlace], home: Path) -> frozenset[str]
         for name, place in places.items()
         if place.weights is not None and not place.weights.kept_in(home).is_dir()
     )
+
+
+def without_file(
+    places: Mapping[str, ServerPlace], downloads: Collection[str]
+) -> frozenset[str]:
+    """Give the models Lamplighter runs from a file whose file is not there.
+
+    You may delete one, and your settings still name it. `downloads` holds
+    the paths of the files that are being downloaded or failed to be: those
+    have a line of their own that says so.
+    """
+    return frozenset(
+        name
+        for name, place in places.items()
+        if place.file and place.file not in downloads and _is_gone(place.file)
+    )
+
+
+def _is_gone(file: str) -> bool:
+    try:
+        Path(file).stat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        # One that cannot be looked at may still be there.
+        return False
+    return False
 
 
 def told_names(models: Collection[str]) -> dict[str, str]:

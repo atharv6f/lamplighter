@@ -158,7 +158,7 @@ def test_an_account_that_did_not_open_sends_nothing_back() -> None:
     events = ran(
         opens("notes"),
         says("I can't open your notes."),
-        tools=accounts(description="x" * 120_000),
+        tools=accounts(description="x" * 300_000),
     )
     assert [e.payload["is_error"] for e in events if e.type == "tool_result"] == [True]
     assert notes_of(events) == []

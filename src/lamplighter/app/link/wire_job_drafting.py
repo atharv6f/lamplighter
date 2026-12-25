@@ -3,9 +3,11 @@
 from functools import partial
 
 from lamplighter.app.active_config import active_config
+from lamplighter.app.config import Config, with_servers
 from lamplighter.app.link.checks_parts import CheckRunning
 from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.own_parts import WireSources
+from lamplighter.ports import Failure
 
 
 def wire_job_drafting(sources: WireSources) -> JobDrafting | None:
@@ -19,8 +21,24 @@ def wire_job_drafting(sources: WireSources) -> JobDrafting | None:
         return None
     parts = service.parts
     settings = service.settings
+
+    async def config_now() -> Config | Failure:
+        # A model you added since the service started is in the settings file
+        # and not in the place it started with.
+        place = with_servers(parts.place, parts.servers_now())
+        try:
+            return await active_config(parts.rollout, parts.configs, place)
+        except ValueError as error:
+            # A value, not a raise: it stops this draft, not the service.
+            return Failure(
+                kind="invalid_input",
+                effect="none",
+                message=f"The config in use cannot run here: {error}",
+                source="config",
+            )
+
     return JobDrafting(
-        config=partial(active_config, parts.rollout, parts.configs, parts.place),
+        config=config_now,
         models=parts.models,
         caps=service.caps,
         save=partial(service.opened.acts.save, None),

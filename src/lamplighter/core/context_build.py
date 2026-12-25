@@ -190,9 +190,16 @@ def rules_in_force(events: Sequence[Event]) -> HistoryRules:
 
 
 def room_of(front: Front, context: ContextSettings, limit: int) -> int:
-    """Give what the history may hold: the limit less the front at the fixed rate."""
+    """Give what the history may hold: the limit less the front at the fixed rate.
+
+    It is never under a quarter of the limit. The fixed rate can take the
+    front for twice its real size, and a job that has several accounts'
+    tools would then be shown none of what it reads. No request rests on
+    the room for its size: the plan holds each one to the limit.
+    """
     fixed = fixed_rate(context.estimate_bytes_per_token)
-    return limit - tokens_at(fixed, front_bytes(front.tools, front.system))
+    left = limit - tokens_at(fixed, front_bytes(front.tools, front.system))
+    return max(left, limit // 4)
 
 
 def built_under(front: Front, context: ContextSettings, limit: int) -> str:
