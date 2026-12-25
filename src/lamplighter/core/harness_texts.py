@@ -1071,6 +1071,22 @@ def mode_follows_parent(was: str, to: str) -> str:
     )
 
 
+def mode_for_your_reply(was: str, to: str) -> str:
+    """Say in a job's timeline that your reply runs in the mode of your chats."""
+    return (
+        f"The mode changed from {_MODE_WORDS[was]} to {_MODE_WORDS[to]}"
+        " for your reply, to match your chats."
+    )
+
+
+def mode_back_for_the_job(was: str, to: str) -> str:
+    """Say in a job's timeline that the job goes on in its own mode after yours."""
+    return (
+        f"The mode changed back from {_MODE_WORDS[was]} to {_MODE_WORDS[to]}"
+        " for the job."
+    )
+
+
 def mode_change_asked(was: str, to: str) -> str:
     """Say in a challenge which change of mode a yes makes."""
     return f"Change this session's mode from {_MODE_WORDS[was]} to {_MODE_WORDS[to]}."
