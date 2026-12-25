@@ -10,6 +10,7 @@ takes its parent's.
 import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved
 from lamplighter.app.link.context import LinkContext
@@ -36,6 +37,26 @@ from lamplighter.ports.owner_records import (
     SessionSetModeParams,
     SessionSetModeReturns,
 )
+
+
+def mode_event(
+    session_id: str,
+    was: PermissionMode | None,
+    to: PermissionMode,
+    client: str,
+    at: str,
+    *,
+    by: Literal["you", "parent"] = "you",
+) -> NewEvent:
+    """Give the change of a session's mode for its side log. `was` is None at first."""
+    payload: JsonObject = {
+        "session": session_id,
+        "to": to,
+        "was": was,
+        "by": by,
+        "client": client,
+    }
+    return NewEvent(MODE_CHANGED, READ_VERSION[MODE_CHANGED], payload, at)
 
 
 @dataclass(frozen=True)
@@ -147,7 +168,16 @@ def _change(
     logs = tuple(
         SideLogEvents(
             one.session_id,
-            (_mode_changed(one, params, client, at),),
+            (
+                mode_event(
+                    one.session_id,
+                    one.was,
+                    params.mode,
+                    client,
+                    at,
+                    by="you" if one.session_id == params.session else "parent",
+                ),
+            ),
         )
         for one in moved
     )
@@ -164,19 +194,6 @@ def _holds(moved: tuple[_Moved, ...], to: PermissionMode) -> tuple[Hold, ...]:
     if not any(looser(to, one.was) for one in moved):
         return ()
     return tuple(LogUnchanged(one.session_id, one.seq) for one in moved)
-
-
-def _mode_changed(
-    one: _Moved, params: SessionSetModeParams, client: str, at: str
-) -> NewEvent:
-    payload: JsonObject = {
-        "session": one.session_id,
-        "to": params.mode,
-        "was": one.was,
-        "by": "you" if one.session_id == params.session else "parent",
-        "client": client,
-    }
-    return NewEvent(MODE_CHANGED, READ_VERSION[MODE_CHANGED], payload, at)
 
 
 def _statement(
