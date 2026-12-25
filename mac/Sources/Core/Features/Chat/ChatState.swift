@@ -261,10 +261,12 @@ private func headNote(_ session: Session) -> AppWords? {
 /// message itself stands right under it.
 private let titleCharacters = 40
 
-/// The chat's name over its page: the owner's name for it, else a few of its
-/// first words.
+/// The chat's name over its page, with only a few of its first words when it
+/// has no other name.
 private func chatTitle(_ session: Session) -> SideChatName {
-    guard session.name == nil, let words = session.firstWords else { return chatName(session) }
+    guard case .firstWords = chatName(session), let words = session.firstWords else {
+        return chatName(session)
+    }
     return .firstWords(firstWords(of: asChatText(words), within: titleCharacters))
 }
 
