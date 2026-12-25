@@ -2701,6 +2701,7 @@
     }
    }
   },
+  "from_chat": "made-up SessionId",
   "id": "made-up JobId",
   "job_hash": "made-up Hash",
   "limits": {
@@ -2715,6 +2716,7 @@
   "read_outside": true,
   "reply_place": "phone",
   "repo": "made-up text",
+  "skill": "made-up SkillName",
   "telling": "news_or_problem",
   "times": [
    "made-up text"
@@ -2808,6 +2810,7 @@
      }
     }
    },
+   "from_chat": "made-up SessionId",
    "id": "made-up JobId",
    "job_hash": "made-up Hash",
    "limits": {
@@ -2822,6 +2825,7 @@
    "read_outside": true,
    "reply_place": "phone",
    "repo": "made-up text",
+   "skill": "made-up SkillName",
    "telling": "news_or_problem",
    "times": [
     "made-up text"
@@ -2910,6 +2914,7 @@
      }
     }
    },
+   "from_chat": "made-up SessionId",
    "id": "made-up JobId",
    "job_hash": "made-up Hash",
    "limits": {
@@ -2924,6 +2929,7 @@
    "read_outside": true,
    "reply_place": "phone",
    "repo": "made-up text",
+   "skill": "made-up SkillName",
    "telling": "news_or_problem",
    "times": [
     "made-up text"
@@ -2970,6 +2976,7 @@
    "private": true,
    "reply_place": "phone",
    "repo": "made-up text",
+   "skill": "made-up text",
    "telling": "news_or_problem",
    "times": [
     "made-up text"
@@ -3089,6 +3096,7 @@
   "private": true,
   "reply_place": "phone",
   "repo": "made-up text",
+  "skill": "made-up text",
   "telling": "news_or_problem",
   "times": [
    "made-up text"
@@ -3160,6 +3168,7 @@
      }
     }
    },
+   "from_chat": "made-up SessionId",
    "id": "made-up JobId",
    "job_hash": "made-up Hash",
    "limits": {
@@ -3174,6 +3183,7 @@
    "read_outside": true,
    "reply_place": "phone",
    "repo": "made-up text",
+   "skill": "made-up SkillName",
    "telling": "news_or_problem",
    "times": [
     "made-up text"
@@ -3220,6 +3230,7 @@
      "first_look": {
       "addresses": []
      },
+     "from_chat": "made-up SessionId",
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
      "limits": {
@@ -3234,6 +3245,7 @@
      "read_outside": true,
      "reply_place": "phone",
      "repo": "made-up text",
+     "skill": "made-up SkillName",
      "telling": "news_or_problem",
      "times": [],
      "wait_hours": 7,
@@ -3282,6 +3294,7 @@
      "first_look": {
       "addresses": []
      },
+     "from_chat": "made-up SessionId",
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
      "limits": {
@@ -3296,6 +3309,7 @@
      "read_outside": true,
      "reply_place": "phone",
      "repo": "made-up text",
+     "skill": "made-up SkillName",
      "telling": "news_or_problem",
      "times": [],
      "wait_hours": 7,
@@ -3346,6 +3360,7 @@
       "unseen": []
      }
     },
+    "from_chat": "made-up SessionId",
     "id": "made-up JobId",
     "job_hash": "made-up Hash",
     "limits": {
@@ -3360,6 +3375,7 @@
     "read_outside": true,
     "reply_place": "phone",
     "repo": "made-up text",
+    "skill": "made-up SkillName",
     "telling": "news_or_problem",
     "times": [
      "made-up text"
@@ -3684,6 +3700,7 @@
      }
     }
    },
+   "from_chat": "made-up SessionId",
    "id": "made-up JobId",
    "job_hash": "made-up Hash",
    "limits": {
@@ -3698,6 +3715,7 @@
    "read_outside": true,
    "reply_place": "phone",
    "repo": "made-up text",
+   "skill": "made-up SkillName",
    "telling": "news_or_problem",
    "times": [
     "made-up text"
@@ -5690,6 +5708,7 @@
       "unseen": []
      }
     },
+    "from_chat": "made-up SessionId",
     "id": "made-up JobId",
     "job_hash": "made-up Hash",
     "limits": {
@@ -5704,6 +5723,7 @@
     "read_outside": true,
     "reply_place": "phone",
     "repo": "made-up text",
+    "skill": "made-up SkillName",
     "telling": "news_or_problem",
     "times": [
      "made-up text"
@@ -5780,6 +5800,7 @@
       "unseen": []
      }
     },
+    "from_chat": "made-up SessionId",
     "id": "made-up JobId",
     "job_hash": "made-up Hash",
     "limits": {
@@ -5794,6 +5815,7 @@
     "read_outside": true,
     "reply_place": "phone",
     "repo": "made-up text",
+    "skill": "made-up SkillName",
     "telling": "news_or_problem",
     "times": [
      "made-up text"
@@ -5983,6 +6005,7 @@
      "first_look": {
       "addresses": []
      },
+     "from_chat": "made-up SessionId",
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
      "limits": {
@@ -5997,6 +6020,7 @@
      "read_outside": true,
      "reply_place": "phone",
      "repo": "made-up text",
+     "skill": "made-up SkillName",
      "telling": "news_or_problem",
      "times": [],
      "wait_hours": 7,
@@ -6045,6 +6069,7 @@
      "first_look": {
       "addresses": []
      },
+     "from_chat": "made-up SessionId",
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
      "limits": {
@@ -6059,6 +6084,7 @@
      "read_outside": true,
      "reply_place": "phone",
      "repo": "made-up text",
+     "skill": "made-up SkillName",
      "telling": "news_or_problem",
      "times": [],
      "wait_hours": 7,

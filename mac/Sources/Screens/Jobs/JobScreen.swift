@@ -1,9 +1,10 @@
 // One job: its name with the switch that turns it on or off and Edit, what it
-// does, when and in which mode, "Run now" while no run works, its run with
-// Stop while one does, its results, one at a time, and the box that asks about
-// the one shown or about the job. Turning it back on takes the service's
-// stronger confirmation, whose card is drawn under the head; a job that
-// changes while that card is up takes the prompt back.
+// does, when and in which mode, its skill and the chat it was set up in, "Run
+// now" while no run works, its run with Stop while one does, its results, one
+// at a time, and the box that asks about the one shown or about the job.
+// Turning it back on takes the service's stronger confirmation, whose card is
+// drawn under the head; a job that changes while that card is up takes the
+// prompt back.
 
 import Core
 import Design
@@ -48,7 +49,8 @@ struct JobScreen: View {
         let loader = context.source.loader
         let state = jobState(
             job: loader.state(Calls.jobGet, JobGetParams(job: job)),
-            runs: loader.list(Calls.jobRuns, runs), now: context.now(), zone: context.zone)
+            runs: loader.list(Calls.jobRuns, runs), sessions: context.source.store.sessions,
+            now: context.now(), zone: context.zone)
         Group {
             switch state {
             case .loading:
@@ -126,6 +128,7 @@ struct JobScreen: View {
                     }
                 }
             }
+            JobTiesView(facts: facts, context: context)
             if changeWaits {
                 Notice(JobsWords.changeWaiting) {
                     TextLink(JobsWords.openTheChange) { context.navigation.open(.jobEdit(job)) }
@@ -190,6 +193,36 @@ struct JobScreen: View {
                     }
                 }
             })
+    }
+}
+
+/// What the job is tied to, for one that is: the skill it works by, and the
+/// chat it was set up in. Each name opens its page.
+private struct JobTiesView: View {
+    let facts: JobFacts
+    let context: ScreenContext
+
+    var body: some View {
+        if facts.skill != nil || facts.setUpIn != nil {
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                if let skill = facts.skill {
+                    NameValue(JobsWords.skill) {
+                        JobsRecordLink(name: skill.name, opens: skill.opens, context: context)
+                    }
+                }
+                if let chat = facts.setUpIn {
+                    NameValue(JobsWords.setUpIn) {
+                        Button {
+                            context.navigation.open(chat.opens)
+                        } label: {
+                            ChatsInOrderChatName(name: chat.name, role: .rowLink)
+                        }
+                        .buttonStyle(.press(.link))
+                        .disabled(!context.opens(chat.opens))
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -390,6 +390,87 @@
           "at_pos": 40
         }
       }
+    },
+    {
+      "method": "job.list",
+      "answer": {
+        "result": {
+          "jobs": [
+            {
+              "id": "bills-reminder",
+              "job_hash": "hash-bills-reminder",
+              "brief": {
+                "source": "you",
+                "text": "Remind me of each invoice in work/invoices that is due this week.",
+                "cut": false,
+                "unseen": []
+              },
+              "zone": "Europe/London",
+              "reply_place": "mac",
+              "private": false,
+              "read_outside": false,
+              "catch_up_hours": 12,
+              "wait_hours": 12,
+              "limits": {
+                "steps": 40,
+                "seconds": 1200,
+                "cost": 1000000
+              },
+              "enabled": true,
+              "check": "check-bills-reminder",
+              "connector_tools": [],
+              "mode": "auto",
+              "telling": "always",
+              "times": [
+                "09:00"
+              ],
+              "days": [
+                "mon",
+                "wed"
+              ],
+              "next_due": "2026-12-14T09:00:00Z",
+              "skill": "invoice-names",
+              "from_chat": "ses_made_up_1"
+            },
+            {
+              "id": "flat-rota",
+              "job_hash": "hash-flat-rota",
+              "brief": {
+                "source": "you",
+                "text": "Say whose turn it is for each chore in the flat this week.",
+                "cut": false,
+                "unseen": []
+              },
+              "zone": "Europe/London",
+              "reply_place": "mac",
+              "private": false,
+              "read_outside": false,
+              "catch_up_hours": 12,
+              "wait_hours": 12,
+              "limits": {
+                "steps": 40,
+                "seconds": 1200,
+                "cost": 1000000
+              },
+              "enabled": true,
+              "check": "check-flat-rota",
+              "connector_tools": [],
+              "mode": "auto",
+              "telling": "always",
+              "times": [
+                "09:00"
+              ],
+              "days": [
+                "wed"
+              ],
+              "next_due": "2026-12-16T09:00:00Z"
+            }
+          ],
+          "drafts": [],
+          "rev": "made-up-jobs",
+          "at_pos": 1
+        }
+      }
     }
   ],
   "local": {

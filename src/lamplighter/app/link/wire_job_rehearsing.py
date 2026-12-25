@@ -12,6 +12,7 @@ def wire_job_rehearsing(sources: WireSources) -> JobRehearsing | None:
     return JobRehearsing(
         caps=service.caps,
         local_models=service.job_parts.local_models,
+        skills=service.job_parts.skills,
         wake=service.wake_lanes,
         stop=service.running.ask_stop,
     )

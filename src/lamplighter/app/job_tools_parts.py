@@ -1,6 +1,6 @@
 """What the tools that look up, change and run your jobs from a chat are built from."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +23,7 @@ FILE_PROBLEM = (
     " The person can see it on the Jobs page."
 )
 NO_JOBS = "No job is set up."
+NO_SUCH_SKILL = "No skill named {name} is in use. The ones in use: {others}."
 SOME_PRIVATE = (
     "Private jobs are left out here. The person can ask about those in a private chat."
 )
@@ -45,7 +46,8 @@ class JobToolsParts:
 
     `folder` is the store's, which holds the jobs file, and `limits` are the
     ones the file is read with. `account_tools` gives the names of the tools
-    of each account connected now, by the account's name. `may_see` says
+    of each account connected now, by the account's name. `skill_problem`
+    says why no job can work by a skill, or None when one can. `may_see` says
     whether this chat may know of a job: `not_private` for an ordinary chat,
     whose model may be off this Mac, and `any_job` for a private one.
     """
@@ -56,6 +58,7 @@ class JobToolsParts:
     log: EventLog
     clock: Clock
     account_tools: Callable[[], Mapping[str, Sequence[str]]]
+    skill_problem: Callable[[str], Awaitable[str | Failure | None]]
     may_see: Callable[[ScheduledJob], bool]
 
 
@@ -94,6 +97,13 @@ def no_such_job(parts: JobToolsParts, jobs: JobsFile, job_id: str) -> ToolResult
     seen = [job.id for job in jobs.jobs if parts.may_see(job)]
     text = f"No job has the id {job_id}. The ids: {', '.join(seen) or 'none'}."
     return refused(text + left_out_words(parts, jobs))
+
+
+def skill_not_in_use(name: str, in_use: Collection[str]) -> str | None:
+    """Say why no job can work by the skill of that name, or None when it's in use."""
+    if name in in_use:
+        return None
+    return NO_SUCH_SKILL.format(name=name, others=", ".join(sorted(in_use)) or "none")
 
 
 def left_out_words(parts: JobToolsParts, jobs: JobsFile) -> str:

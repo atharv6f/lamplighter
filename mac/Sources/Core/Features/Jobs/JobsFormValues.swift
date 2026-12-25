@@ -1,7 +1,8 @@
 // What the owner fills in on a job's form, new or a change, and the form the
 // service drafts from it. On a new job a field left as it was sends nothing,
 // so the service's own default stands, except how late a missed time may
-// run, which the form shows as its hours. A change starts from the job, every
+// run, which the form shows as its hours, and the skill, where an empty text
+// says none. A change starts from the job, every
 // field filled in, so a field the page does not show goes back as it was.
 // A new job is sent with its name, from which the service makes its id; a
 // change is sent by its id alone.
@@ -36,6 +37,8 @@ public struct JobsFormValues: Sendable, Equatable {
     public var waitHours: Int?
     /// When it tells the owner, or the usual.
     public var telling: Telling?
+    /// The name of the skill its runs work by, or an empty text for none.
+    public var skill = ""
     /// The account tools it may use, or none.
     public var connectorTools: [String]?
     /// The repository of a coding job.
@@ -55,8 +58,8 @@ public struct JobsFormValues: Sendable, Equatable {
             days: schedule.days,
             everyMinutes: schedule.everyMinutes, once: schedule.once, replyPlace: replyPlace,
             private: isPrivate, catchUpHours: catchUpHours, waitHours: waitHours, limits: limits,
-            mode: mode, telling: telling, connectorTools: connectorTools, repo: repo, base: base,
-            firstLookAddresses: firstLookAddresses)
+            mode: mode, telling: telling, skill: skill, connectorTools: connectorTools, repo: repo,
+            base: base, firstLookAddresses: firstLookAddresses)
     }
 
     /// Whether there is something to draft: a brief with more than spaces,
@@ -139,6 +142,7 @@ extension JobsFormValues {
         limits = job.limits
         waitHours = job.waitHours
         telling = job.telling
+        skill = job.skill?.rawValue ?? ""
         connectorTools = job.connectorTools
         repo = job.repo
         base = job.base
