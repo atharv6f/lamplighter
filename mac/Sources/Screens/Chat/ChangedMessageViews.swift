@@ -35,7 +35,6 @@ struct MessageTools: View {
                             .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
                             .padding(Space.inControl)
                             .contentShape(Rectangle())
-                            .accessibilityLabel(Text(verbatim: words.text))
                             .help(Text(verbatim: words.text))
                     }
                     .buttonStyle(.press(.mark(radius: Radius.small)))
