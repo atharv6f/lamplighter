@@ -128,13 +128,13 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
     let farEnd = await rig.link.connect()
     let (window, navigation, job) = askedOnItsPage(rig)
-    async let pressed: Void = job.delete()
+    let pressed = Task { await job.delete() }
     let line = await sentCall(farEnd)
     window.cancel()
     window.came(to: state(of: job), navigation: navigation)
     #expect(window.shown(acts: rig.runner, in: Store())?.thing == .job(watch))
     await farEnd.write(resultLine(callNumber(line), JobRemoveReturns(atPos: 43)))
-    await pressed
+    await pressed.value
     window.came(to: state(of: job), navigation: navigation)
     #expect(window.shown(acts: rig.runner, in: Store()) == nil)
     #expect(navigation.trail == [.jobs])
@@ -145,10 +145,10 @@ func withNoAnswerTheQuestionStaysUntilTheOwnerClosesItOrLooks() async {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
     let farEnd = await rig.link.connect()
     let (window, navigation, job) = askedOnItsPage(rig)
-    async let pressed: Void = job.delete()
+    let pressed = Task { await job.delete() }
     _ = await sentCall(farEnd)
     await farEnd.close()
-    await pressed
+    await pressed.value
     #expect(state(of: job) == .notConfirmed)
     window.came(to: state(of: job), navigation: navigation)
     #expect(window.shown(acts: rig.runner, in: Store())?.thing == .job(watch))
