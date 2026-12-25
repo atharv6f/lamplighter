@@ -3311,7 +3311,8 @@ public struct Occurrence: Codable, Sendable, Equatable {
     /// Its session, when it ran.
     public let session: SessionId?
 
-    /// Its last run, when it ran.
+    /// The last run its job started, when it ran. A run your reply started in its session is not
+    /// one.
     public let run: RunId?
 
     /// How many runs it took: 1, or more after repairs.

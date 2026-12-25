@@ -80,3 +80,10 @@ def test_only_a_message_is_about_something() -> None:
     assert check_accept(unfit, 9_000, "t") is not None
     no_id = dataclasses.replace(inbound("n1"), about=AboutThing("job", ""))
     assert check_accept(no_id, 9_000, "t") is not None
+
+
+def test_what_older_or_newer_code_saved_is_still_read() -> None:
+    saved: JsonObject = {"kind": "job", "id": "notes"}
+    assert about_of({"about": saved}) == AboutThing("job", "notes")
+    newer: JsonObject = {**saved, "words": None, "outside": False, "colour": "blue"}
+    assert about_of({"about": newer}) == AboutThing("job", "notes")

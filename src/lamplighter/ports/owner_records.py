@@ -2624,7 +2624,8 @@ class Occurrence:
     # Its session, when it ran.
     session: SessionId | None = None
 
-    # Its last run, when it ran.
+    # The last run its job started, when it ran. A run your reply started in its session
+    # is not one.
     run: RunId | None = None
 
     # How many runs it took: 1, or more after repairs.
@@ -5437,8 +5438,9 @@ class RunMarkSeenReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RunAgainParams:
-    """Run a job's occurrence or a chat's last message again, as a new run. The old
-    run stays in the record."""
+    """Run a job's occurrence or your last message again, as a new run. A run your
+    reply started in a job's session is your message, not the job. The old run stays
+    in the record."""
 
     # The run to do again.
     run: RunId
@@ -5457,8 +5459,9 @@ class RunAgainParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RunAgainReturns:
-    """Run a job's occurrence or a chat's last message again, as a new run. The old
-    run stays in the record."""
+    """Run a job's occurrence or your last message again, as a new run. A run your
+    reply started in a job's session is your message, not the job. The old run stays
+    in the record."""
 
     # The session the new run is in.
     session: SessionId

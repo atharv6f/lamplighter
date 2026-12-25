@@ -75,22 +75,22 @@ class Deps:
     `screen` scores tainting results for text aimed at an agent. A caller
     whose settings keep the screen off leaves it out, and with the screen
     on and none given, each result is saved as not screened.
-    `default_mode` gives your default permission mode as the caller holds
-    it now, which a new chat saves as its own; a caller with no owner file
-    leaves it out. `keep_here` says whether you keep all work on this Mac
-    now, read at each pass: while it does, a run is routed as a private
-    one is and each outward step is held. A caller with no owner file
-    leaves it out, and nothing is kept here. `proofs` gives what a strong
-    yes from the app is taken with now, read at each pass; a caller where
-    no key can be anchored leaves it out. `coming` gives what a request
-    calls each model being downloaded to this Mac now: a run with no other
-    model to call waits for one of them. A caller that downloads no models
-    leaves it out. `zone` gives the zone of the time the model is told with
-    each message; a caller with no owner, such as a trial of the bench,
-    leaves it out, and its model is told no time. `name_finder` tells
-    the full names in what a search would send. A caller that leaves it out
-    looks for none, such as a trial of the bench, whose files are made up,
-    or the memory test, whose tools reach no web.
+    `default_mode` gives your default permission mode as the caller holds it
+    now, which a new chat saves as its own and your reply in a job's session
+    is held to; a caller with no owner file leaves it out. `keep_here` says
+    whether you keep all work on this Mac now, read at each pass: while it
+    does, a run is routed as a private one is and each outward step is held.
+    A caller with no owner file leaves it out, and nothing is kept here.
+    `proofs` gives what a strong yes from the app is taken with now, read at
+    each pass; a caller where no key can be anchored leaves it out. `coming`
+    gives what a request calls each model being downloaded to this Mac now:
+    a run with no other model to call waits for one of them. A caller that
+    downloads no models leaves it out. `zone` gives the zone of the time the
+    model is told with each message; a caller with no owner, such as a trial
+    of the bench, leaves it out, and its model is told no time.
+    `name_finder` tells the full names in what a search would send. A caller
+    that leaves it out looks for none, such as a trial of the bench, whose
+    files are made up, or the memory test, whose tools reach no web.
     """
 
     log: EventLog
