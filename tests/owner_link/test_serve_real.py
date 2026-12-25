@@ -1,6 +1,7 @@
 """The script that serves the whole service on a socket, run as the app runs it."""
 
 import asyncio
+import base64
 import json
 import signal
 import subprocess
@@ -162,4 +163,48 @@ def test_the_served_service_answers_every_read_that_needs_no_params(
         code = process.wait(timeout=WAIT_S)
     assert "model.list" in reads
     assert refused == {}
+    assert code == 0
+
+
+async def added_and_read_back(socket: Path, table: bytes) -> JsonObject:
+    # A text file added in one piece, then asked for by the id it was given.
+    client = OwnerSocketClient(socket)
+    try:
+        hello = await client.hello(HELLO)
+        assert isinstance(hello, LinkHelloReturns), hello
+        added = await client.read(
+            "file.add",
+            {
+                "upload": "made-up-upload",
+                "name": "tins.csv",
+                "size": len(table),
+                "offset": 0,
+                "base64": base64.b64encode(table).decode("ascii"),
+            },
+        )
+        assert isinstance(added, dict), added
+        file = added["file"]
+        assert isinstance(file, dict), added
+        body = await client.read(
+            "record.blob", {"blob": file["blob"], "offset": 0, "as_base64": True}
+        )
+        assert isinstance(body, dict), body
+        return body
+    finally:
+        await client.close()
+
+
+def test_the_served_service_takes_a_file_and_gives_its_bytes_back(
+    short_tmp: Path,
+) -> None:
+    table = b"tin,count\r\ngreen tea,12\r\n"
+    process, socket = started(short_tmp)
+    try:
+        body = asyncio.run(added_and_read_back(socket, table))
+    finally:
+        process.send_signal(signal.SIGTERM)
+        code = process.wait(timeout=WAIT_S)
+    given = body["base64"]
+    assert isinstance(given, str), body
+    assert base64.b64decode(given) == table
     assert code == 0
