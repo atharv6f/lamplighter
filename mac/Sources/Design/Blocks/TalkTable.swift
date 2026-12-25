@@ -549,7 +549,7 @@ final class TalkTableView: NSTableView {
         return range.compactMap { view(atColumn: 0, row: $0, makeIfNecessary: false) }
     }
 
-    override func accessibilityRows() -> [any NSAccessibilityElementProtocol]? {
+    override func accessibilityRows() -> [any NSAccessibilityRow]? {
         nil
     }
 }
