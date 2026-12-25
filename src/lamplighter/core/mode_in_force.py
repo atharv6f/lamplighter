@@ -8,9 +8,10 @@ gives each run the mode it ran under.
 """
 
 from collections.abc import Sequence
+from typing import Literal
 
-from lamplighter.core.event_types import MODE_CHANGED, SESSION_STARTED
-from lamplighter.ports import Event
+from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION, SESSION_STARTED
+from lamplighter.ports import Event, NewEvent
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_records import PERMISSION_MODE_VALUES, PermissionMode
 
@@ -32,7 +33,7 @@ def mode_in_force(
     the fold passes it over. A first event whose mode is none a session can
     have gives `auto` here; the fold shows no such session at all.
     """
-    return in_force(_changed(session_id, side_events), _started(session_events))
+    return in_force(changed_mode(session_id, side_events), _started(session_events))
 
 
 def mode_change(payload: JsonObject, session_id: str) -> PermissionMode | None:
@@ -50,6 +51,26 @@ def mode_change(payload: JsonObject, session_id: str) -> PermissionMode | None:
     return as_mode(payload.get("to"))
 
 
+def mode_changed(
+    session_id: str,
+    was: PermissionMode | None,
+    to: PermissionMode,
+    client: str,
+    at: str,
+    *,
+    by: Literal["you", "parent"] = "you",
+) -> NewEvent:
+    """Give the change of a session's mode for its side log. `was` is None at first."""
+    payload: JsonObject = {
+        "session": session_id,
+        "to": to,
+        "was": was,
+        "by": by,
+        "client": client,
+    }
+    return NewEvent(MODE_CHANGED, READ_VERSION[MODE_CHANGED], payload, at)
+
+
 def in_force(
     changed: PermissionMode | None, started: PermissionMode | None
 ) -> PermissionMode:
@@ -57,7 +78,10 @@ def in_force(
     return changed or started or "auto"
 
 
-def _changed(session_id: str, side_events: Sequence[Event]) -> PermissionMode | None:
+def changed_mode(
+    session_id: str, side_events: Sequence[Event]
+) -> PermissionMode | None:
+    """Give the mode the session was last moved to, or None if it never was."""
     for event in reversed(side_events):
         if event.type != MODE_CHANGED:
             continue
