@@ -30,6 +30,10 @@ SIGN_S = 120.0
 def built_app(clone: Path) -> Path | None:
     """Give the app built in this clone, or None when there is none."""
     app = clone / APP
+    old = app.with_name(REPLACED)
+    if not app.exists() and old.exists():
+        # An update was cut off right after it put the old app aside.
+        old.rename(app)
     return app if app.is_dir() else None
 
 
