@@ -1996,7 +1996,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
     /// True when the owner took it back before it ran.
     public let takenBack: Bool
 
-    /// The skill the owner picked for it.
+    /// The skill it names, which the owner picked or its job works by.
     public let skill: SkillName?
 
     /// Its images, in order. Left out when it has none.
