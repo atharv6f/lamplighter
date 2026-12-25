@@ -108,6 +108,26 @@ class SavedProof:
     signed_text: str | None = None
 
 
+# What a message can be about: a job, a saved fact or a skill.
+type AboutKind = Literal["job", "fact", "skill"]
+
+
+@dataclass(frozen=True, slots=True)
+class AboutThing:
+    """The thing that was open where you typed a message, which it is about.
+
+    `id` is the job's or the fact's id, or the skill's name. `words` is what
+    the fact said then, and None for a job or a skill, which the model looks
+    up. `outside` is set for a fact that came after text from outside this
+    Mac: its words are read as that text is.
+    """
+
+    kind: AboutKind
+    id: str
+    words: str | None = None
+    outside: bool = False
+
+
 @dataclass(frozen=True, slots=True)
 class Inbound:
     """One message from a channel.
@@ -129,11 +149,12 @@ class Inbound:
     that repairs an attempt whose check failed. `proof` is what a yes was
     confirmed with, and `unexpected` marks a no that says the question was
     not expected; both come only with an approval answer. `skill` is the
-    skill you picked for a message. `on_this_mac` asks for the run a
+    skill you picked for a message. `about` is what a message is about, when
+    you typed it with a job, a fact or a skill open. `on_this_mac` asks for the run a
     message starts to use only the model on this Mac. A row saved before
     these existed reads as your own words, answering nothing, not private,
-    no child's, no coding session's, no images, no repair, no proof, no skill and not
-    kept on this Mac.
+    no child's, no coding session's, no images, no repair, no proof, no skill, about
+    nothing open and not kept on this Mac.
     """
 
     channel: str
@@ -158,4 +179,5 @@ class Inbound:
     unexpected: bool = False
     skill: str | None = None
     on_this_mac: bool = False
+    about: AboutThing | None = None
     v: int = 1

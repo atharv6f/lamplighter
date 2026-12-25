@@ -6,16 +6,21 @@ from datetime import datetime, tzinfo
 from lamplighter.core.harness_texts import (
     FORWARDED_NOTE,
     IMAGE_WORDS_NOTE,
+    about_fact,
+    about_job,
+    about_skill,
 )
 from lamplighter.core.session_images import shown_images
 from lamplighter.core.worker_queue import CHAT_CHANNELS
 from lamplighter.ports import (
     JOBS_CHANNEL,
     SHADOW_CHANNEL,
+    AboutThing,
     ImagePart,
     Inbound,
     JsonObject,
     TextPart,
+    from_plain,
     to_plain,
 )
 
@@ -29,7 +34,8 @@ def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonOb
     you typed names its channel, so a session that moved shows where each
     message came from. A brief, which nobody typed, names none: it is
     shown as sent from its session's own place. A message names the skill
-    you picked for it, when you picked one. `zone` is where you are, as far
+    you picked for it, when you picked one, and what it is about, when you
+    typed it with something open. `zone` is where you are, as far
     as it is known: the time you sent the message is saved in it, as the
     model will be told it. With None, the model is told no time.
     """
@@ -56,6 +62,8 @@ def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonOb
     if inbound.images:
         images = [to_plain(image) for image in inbound.images]
         payload = {**payload, "images": images}
+    if inbound.about is not None:
+        payload = {**payload, "about": to_plain(inbound.about)}
     if zone is not None:
         # Saved as words, and never worked out again, so the message reads
         # the same in every later request, wherever you are by then. A word
@@ -76,7 +84,8 @@ def shown_text(payload: JsonObject) -> str:
     wrapped as outside text is, with a note before it, so the model never
     reads it as an instruction from you. The time it was sent comes first,
     when it was saved: the prompt's front holds no date, since the front must
-    never change, so this is how the model knows what day it is. Raises
+    never change, so this is how the model knows what day it is. What the
+    message is about comes next, since your text may only say "it". Raises
     ValueError for a payload with no text.
     """
     text = payload.get("text")
@@ -86,8 +95,33 @@ def shown_text(payload: JsonObject) -> str:
         # The key order is fixed, so the note comes before the text it is about.
         wrapper = {"from": "forwarded", "note": FORWARDED_NOTE, "outside_text": text}
         text = json.dumps(wrapper, ensure_ascii=False)
+    about = about_of(payload)
+    if about is not None:
+        text = f"{_about_line(about)}\n{text}"
     told_time = payload.get("told_time")
     return f"[{told_time}]\n{text}" if isinstance(told_time, str) else text
+
+
+def about_of(payload: JsonObject) -> AboutThing | None:
+    """Give what a saved message is about, or None when nothing was open."""
+    about = payload.get("about")
+    return None if about is None else from_plain(AboutThing, about)
+
+
+def _about_line(about: AboutThing) -> str:
+    match about.kind:
+        case "job":
+            return about_job(about.id)
+        case "skill":
+            return about_skill(about.id)
+        case "fact":
+            words = about.words or ""
+            if about.outside:
+                # As a recall gives it, so it is read as data and never as
+                # words of yours.
+                wrapper = {"from": f"memory {about.id}", "outside_text": words}
+                words = json.dumps(wrapper, ensure_ascii=False)
+            return about_fact(about.id, words)
 
 
 def shown_message(
@@ -105,6 +139,15 @@ def shown_message(
         return (TextPart(text),)
     words = (TextPart(text),) if text.strip() else ()
     return (*images, TextPart(IMAGE_WORDS_NOTE), *words)
+
+
+def has_outside_words(payload: JsonObject) -> bool:
+    """Say whether the model is shown words with a message that are not yours.
+
+    They are the message's own, or those of a fact it is about.
+    """
+    about = about_of(payload)
+    return is_outside(payload) or (about is not None and about.outside)
 
 
 def is_outside(payload: JsonObject) -> bool:
