@@ -2002,8 +2002,11 @@ public struct MessageItem: Codable, Sendable, Equatable {
     /// Its images, in order. Left out when it has none.
     public let images: [MessageImage]?
 
+    /// What was open where it was typed, which it is about. Left out when nothing was.
+    public let about: OpenThing?
+
     /// Makes the record from its fields.
-    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil) {
+    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil, about: OpenThing? = nil) {
         self.id = id
         self.at = at
         self.text = text
@@ -2013,6 +2016,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.takenBack = takenBack
         self.skill = skill
         self.images = images
+        self.about = about
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -2026,6 +2030,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         case takenBack = "taken_back"
         case skill
         case images
+        case about
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -2040,6 +2045,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.takenBack = try container.decode(Bool.self, forKey: .takenBack)
         self.skill = try container.decodeIfPresent(SkillName.self, forKey: .skill)
         self.images = try container.decodeIfPresent([MessageImage].self, forKey: .images)
+        self.about = try container.decodeIfPresent(OpenThing.self, forKey: .about)
     }
 
     /// Writes the record with its fixed tag.
@@ -2055,6 +2061,27 @@ public struct MessageItem: Codable, Sendable, Equatable {
         try container.encode(takenBack, forKey: .takenBack)
         try container.encodeIfPresent(skill, forKey: .skill)
         try container.encodeIfPresent(images, forKey: .images)
+        try container.encodeIfPresent(about, forKey: .about)
+    }
+}
+
+/// A thing open in the app, named by its kind and its id.
+public struct OpenThing: Codable, Sendable, Equatable {
+    /// What it is.
+    public let aboutKind: AboutKind
+
+    /// The job's or the fact's id.
+    public let id: String
+
+    /// Makes the record from its fields.
+    public init(aboutKind: AboutKind, id: String) {
+        self.aboutKind = aboutKind
+        self.id = id
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case aboutKind = "about_kind"
+        case id
     }
 }
 
@@ -3295,7 +3322,8 @@ public struct Occurrence: Codable, Sendable, Equatable {
     /// Its session, when it ran.
     public let session: SessionId?
 
-    /// Its last run, when it ran.
+    /// The last run its job started, when it ran. A run your reply started in its session is not
+    /// one.
     public let run: RunId?
 
     /// How many runs it took: 1, or more after repairs.

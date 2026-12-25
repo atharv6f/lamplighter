@@ -126,8 +126,12 @@ class RunSpec:
     shown, is kept to fit. It is in no config id, as it changes only where
     such a reply is cut.
 
-    `for_job` is True for the runs of a job's session and of its rehearsal,
-    which have the tool that says how the job went. A child's is False.
+    `for_job` is True for the runs a job starts, its rehearsal's too, which
+    have the tool that says how the job went. A child's is False, and so is
+    that of a run your own message starts in the job's session: it is a
+    chat's, with `leaves_job_briefs` True, so its turn starts no run of the
+    job's. That one is not in the config id, as it says nothing of how a run
+    behaves.
 
     `sub_runs` are the kinds of sub-run this run may start, each through
     its tool, at most `max_sub_runs` times, and a sub-run's report is cut
@@ -215,6 +219,7 @@ class RunSpec:
     site_names: tuple[str, ...] = ()
     shows_reply: bool = False
     for_job: bool = False
+    leaves_job_briefs: bool = False
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
     screen: ScreenSettings | None = None

@@ -28,11 +28,12 @@ NO_CONFIG = "No config is in use. Type lamplighter config use at the Mac."
 class ConfigRunParts:
     """What the runs on one stored config are built from.
 
-    `deps` and `spec(private)` are for an ordinary session. `private_deps`
-    lacks the tool that proposes a skill, for a session that is private. A job's session
-    runs on `job_spec(row, private)`, built from the job its row holds and
-    private when the session is. A shadow session rehearses the job of its
-    row on `shadow_spec(row, private)`, private when the job is.
+    `deps` and `spec(private)` are for an ordinary session, and for a run
+    your message starts in a job's. `private_deps` lacks the tool that
+    proposes a skill, for a session that is private. A job's runs are on
+    `job_spec(row, private)`, built from the job its row holds and private
+    when the session is. A shadow session rehearses the job of its row on
+    `shadow_spec(row, private)`, private when the job is.
     `copies` give the ports of a run in a coding session's copy, or are
     None when no copy can be made.
     """
@@ -92,7 +93,7 @@ class RunConfigs:
     ) -> TurnParts | Failure:
         """Give the parts of a turn of the session whose log is `events`.
 
-        `job` is the occurrence a job's session runs, or None, and
+        `job` is the occurrence whose job's run it is, or None, and
         `private` says the session is private.
         """
         config_id = await run_config_id(self._rollout, events, job)
@@ -145,7 +146,7 @@ async def run_config_id(
     `events` is the session's log.
     A run still open keeps the config its `run_started` saved. Any other
     turn takes what `config_for_run` gives from the ledger as it is now.
-    `job` is the occurrence a job's session runs, or None. `needs_user`
+    `job` is the occurrence whose job's run it is, or None. `needs_user`
     with `NO_CONFIG` when the ledger names no active config, and a failure
     of the ledger as it is.
     """

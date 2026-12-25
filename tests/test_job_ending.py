@@ -37,7 +37,7 @@ from lamplighter.ports import (
 from tests.fake_clock import FakeClock
 from tests.loop_kit import Loop, in_memory, in_order
 from tests.model_by_request import ModelByRequest
-from tests.run_history import SESSION, SPEC, inbound
+from tests.run_history import SESSION, SPEC
 from tests.stub_tools import StubTools
 from tests.test_job_check_step import job_brief
 
@@ -63,11 +63,9 @@ async def run_of(loop: Loop, spec: RunSpec, first: Inbound) -> tuple[Event, ...]
     return await loop.events(SESSION)
 
 
-def ran(
-    *replies: ScriptedReply, spec: RunSpec = JOB, first: Inbound | None = None
-) -> tuple[Event, ...]:
+def ran(*replies: ScriptedReply, spec: RunSpec = JOB) -> tuple[Event, ...]:
     loop = in_memory(ModelByRequest(in_order(*replies)))
-    return asyncio.run(run_of(loop, spec, first or job_brief()))
+    return asyncio.run(run_of(loop, spec, job_brief()))
 
 
 def payloads(events: Sequence[Event], kind: str) -> list[JsonObject]:
@@ -152,24 +150,13 @@ def test_a_claim_that_is_not_so_goes_back_in_the_same_note() -> None:
     assert note["note"] == sent_back((CLAIMED_AND_NOT_DONE, JOB_END_UNSAID))
 
 
-def test_your_message_in_the_job_s_session_is_not_asked_for_it() -> None:
-    events = ran(says("You're welcome."), first=inbound("n1", "Thanks."))
-    assert payloads(events, "reply_sent_back") == []
-    assert said(events) is None
-
-
-def test_what_your_own_run_says_of_a_job_is_not_the_job_s_ending() -> None:
-    events = ran(ends(), says("Sent."), first=inbound("n1", "Try once more."))
-    assert said(events) is None
-
-
 # The tool is a job's alone.
 
 
 def test_only_a_job_s_run_is_given_the_tool() -> None:
     def names(spec: RunSpec) -> list[str]:
         model = ModelByRequest(in_order(says("Hello."), says("Hello.")))
-        asyncio.run(run_of(in_memory(model), spec, inbound("n1", "Hello.")))
+        asyncio.run(run_of(in_memory(model), spec, job_brief()))
         return [tool.name for tool in model.requests[0].tools]
 
     assert set(names(JOB)) - set(names(SPEC)) == {END_JOB}

@@ -16,7 +16,9 @@ from lamplighter.core.link.project_session import (
 from lamplighter.core.link.session_fold import Folded, SessionFold
 from lamplighter.core.reply_footer import above_footer
 from lamplighter.core.session_images import images_of
+from lamplighter.core.user_message import about_of
 from lamplighter.ports import (
+    AboutThing,
     Event,
     ImagePart,
     Inbound,
@@ -46,6 +48,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         return None
     try:
         images = images_of(event.payload)
+        about = about_of(event.payload)
     except ValueError:
         return None
     sent_from = session.began_on if channel is None else place_of_channel(channel)
@@ -59,6 +62,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         taken_back=False,
         skill=skill,
         images=image_records(images),
+        about=None if _its_own_job(session, about) else about_record(about),
     )
     changes: list[records.Change] = [
         records.ItemChange(session=session.id, item=message)
@@ -138,6 +142,20 @@ def _after_steps(text: str, said: Sequence[str]) -> records.MarkedText | None:
     return marked(text.removeprefix(on_the_way + "\n\n"), "model")
 
 
+def _its_own_job(session: records.Session, about: AboutThing | None) -> bool:
+    # A reply under a job's result is always about that job, so its page
+    # doesn't say so again over each message.
+    job = session.job.job if session.job is not None else None
+    return about is not None and about.kind == "job" and about.id == job
+
+
+def about_record(about: AboutThing | None) -> records.OpenThing | None:
+    """Give the record of what a message is about, or None for nothing."""
+    if about is None:
+        return None
+    return records.OpenThing(about_kind=about.kind, id=about.id)
+
+
 def image_records(
     images: Sequence[ImagePart],
 ) -> tuple[records.MessageImage, ...] | None:
@@ -185,5 +203,6 @@ def waiting_message(
         taken_back=False,
         skill=row.skill,
         images=image_records(row.images),
+        about=about_record(row.about),
     )
     return records.WaitingMessage(session=session, message=message)

@@ -244,6 +244,13 @@ PERMISSION_MODE_VALUES: tuple[PermissionMode, ...] = (
     "auto",
 )
 
+# What a message can be about.
+type AboutKind = Literal["job", "fact"]
+ABOUT_KIND_VALUES: tuple[AboutKind, ...] = (
+    "job",
+    "fact",
+)
+
 # The five states the app can always tell apart. The link reports three; the app works
 # out the other two with Mac steps.
 type ServiceState = Literal[
@@ -1984,6 +1991,20 @@ class MessageItem:
     # Its images, in order. Left out when it has none.
     images: tuple[MessageImage, ...] | None = None
 
+    # What was open where it was typed, which it is about. Left out when nothing was.
+    about: OpenThing | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OpenThing:
+    """A thing open in the app, named by its kind and its id."""
+
+    # What it is.
+    about_kind: AboutKind
+
+    # The job's or the fact's id.
+    id: str
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MessageImage:
@@ -2611,7 +2632,8 @@ class Occurrence:
     # Its session, when it ran.
     session: SessionId | None = None
 
-    # Its last run, when it ran.
+    # The last run its job started, when it ran. A run your reply started in its session
+    # is not one.
     run: RunId | None = None
 
     # How many runs it took: 1, or more after repairs.
@@ -4907,6 +4929,11 @@ class SessionStartParams:
     # one. Left out: the main model.
     model: str | None = None
 
+    # What was open where the owner typed the message. The model is told it, and a
+    # private job or fact makes the chat private. One that is not there any more is
+    # `no_such`, and no chat is made.
+    about: OpenThing | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -5509,8 +5536,9 @@ class RunMarkSeenReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RunAgainParams:
-    """Run a job's occurrence or a chat's last message again, as a new run. The old
-    run stays in the record."""
+    """Run a job's occurrence or your last message again, as a new run. A run your
+    reply started in a job's session is your message, not the job. The old run stays
+    in the record."""
 
     # The run to do again.
     run: RunId
@@ -5529,8 +5557,9 @@ class RunAgainParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RunAgainReturns:
-    """Run a job's occurrence or a chat's last message again, as a new run. The old
-    run stays in the record."""
+    """Run a job's occurrence or your last message again, as a new run. A run your
+    reply started in a job's session is your message, not the job. The old run stays
+    in the record."""
 
     # The session the new run is in.
     session: SessionId

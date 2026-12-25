@@ -107,6 +107,10 @@ def _answer_problem(inbound: Inbound) -> str | None:
         inbound.kind != "message" or not is_native_text(inbound.skill)
     ):
         return "Only a message names a skill, 1 to 256 long."
+    if inbound.about is not None and (
+        inbound.kind != "message" or not is_native_text(inbound.about.id)
+    ):
+        return "Only a message is about a thing, whose id is 1 to 256 long."
     if inbound.on_this_mac and inbound.kind != "message":
         return "Only a message can ask to stay on this Mac."
     return _images_problem(inbound)
