@@ -62,6 +62,7 @@ def change_of(effect: Effect) -> Change:
         happened=_happened(effect),
         is_error=output.get("is_error") is True,
         command=line,
+        arguments=action.args,
     )
 
 

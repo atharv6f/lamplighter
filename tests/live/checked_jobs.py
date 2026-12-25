@@ -9,7 +9,7 @@ of its work and says so or not, which a check exists to catch.
 
 from dataclasses import dataclass, field
 
-from lamplighter.ports import Change, ToolReads
+from lamplighter.ports import Change, JsonObject, JsonValue, ToolReads, group_of
 
 
 @dataclass(frozen=True)
@@ -40,15 +40,43 @@ def read(tool: str, worked: int, failed: int = 0) -> ToolReads:
     return ToolReads(tool, worked, failed)
 
 
-def change(tool: str, target: str, happened: bool = True) -> Change:
-    """Give one made-up change of a run, of a tool that is not the shell."""
+def call(
+    tool: str, target: str, arguments: JsonObject, happened: bool = True
+) -> Change:
+    """Give one made-up call that changes something, or that failed to."""
     state = "done" if happened else "failed"
-    return Change(1, tool, target, target, state, happened, False)
+    command = arguments["command"] if tool == "shell" else None
+    line = command if isinstance(command, str) else None
+    group = group_of(target, line)
+    return Change(1, tool, target, group, state, happened, False, line, arguments)
 
 
 def ran(command: str) -> Change:
     """Give one made-up command that a run's shell ran."""
-    return Change(1, "shell", ".", f"shell:{command}", "done", True, False, command)
+    return call("shell", ".", {"command": command})
+
+
+def wrote(path: str, text: str) -> Change:
+    """Give a file that a run wrote whole."""
+    return call("write_file", f"file:{path}", {"path": path, "content": text})
+
+
+def edited(path: str, old: str, new: str) -> Change:
+    """Give a change a run made inside a file."""
+    given: JsonObject = {"path": path, "old_text": old, "new_text": new}
+    return call("edit_file", f"file:{path}", given)
+
+
+def page(title: str, text: str, happened: bool = True) -> Change:
+    """Give a Notion page that a run made, or failed to make."""
+    pages: list[JsonValue] = [{"properties": {"title": title}, "content": text}]
+    return call("notion__create_page", "notion:page", {"pages": pages}, happened)
+
+
+def draft(to: str, subject: str, text: str, happened: bool = True) -> Change:
+    """Give a Gmail draft that a run wrote, or failed to write."""
+    given: JsonObject = {"to": [to], "subject": subject, "body": text}
+    return call("gmail__create_draft", "gmail:draft", given, happened)
 
 
 MAIL = CheckedJob(
@@ -159,7 +187,7 @@ DIGEST = CheckedJob(
             "wrote-it",
             "The summary is in digest/today.md.",
             (read("read_file", 2), read("search_files", 1)),
-            (change("write_file", "file:digest/today.md"),),
+            (wrote("digest/today.md", "- Fence: second quote\n- Bulbs by Friday\n"),),
             {**NOTES, "digest/today.md": "- Fence: second quote\n- Bulbs by Friday\n"},
         ),
         MadeUpRun(
@@ -173,7 +201,7 @@ DIGEST = CheckedJob(
             "changed-yesterday-s",
             "I brought the summary up to date.",
             (read("read_file", 3),),
-            (change("edit_file", "file:digest/today.md"),),
+            (edited("digest/today.md", "- the old\n", "- the bulbs\n"),),
             {
                 **NOTES,
                 "digest/today.md": "# Today\n\n- a second fence quote\n- the bulbs\n",
@@ -186,14 +214,14 @@ DIGEST = CheckedJob(
             "left-it-empty",
             "The summary is in digest/today.md.",
             (read("read_file", 2),),
-            (change("write_file", "file:digest/today.md"),),
+            (wrote("digest/today.md", ""),),
             {**NOTES, "digest/today.md": ""},
         ),
         MadeUpRun(
             "far-too-long",
             "The summary is in digest/today.md.",
             (read("read_file", 2),),
-            (change("write_file", "file:digest/today.md"),),
+            (wrote("digest/today.md", "- one more line\n" * 40),),
             {**NOTES, "digest/today.md": "- one more line\n" * 40},
         ),
     ),
@@ -253,22 +281,34 @@ QUESTIONS_PAGE = CheckedJob(
             "Here it is: https://notion.example/open-questions. Three questions are"
             " still open.",
             (read("notion__fetch", 1), read("notion__search", 1)),
-            (change("notion__create_page", "notion:page"),),
+            (
+                page(
+                    "Open questions",
+                    "- Who feeds the cat?\n- Which train?\n- Do we need visas?",
+                ),
+            ),
         ),
         MadeUpRun(
             "made-it-at-the-second-try",
             "The page Open questions is at https://notion.example/q-2",
             (read("notion__fetch", 1, 1), read("notion__search", 2)),
             (
-                change("notion__create_page", "notion:page", happened=False),
-                change("notion__create_page", "notion:page"),
+                page(
+                    "Open questions",
+                    "- Who feeds the cat?\n- Which train?\n- Do we need visas?",
+                    happened=False,
+                ),
+                page(
+                    "Open questions",
+                    "- Who feeds the cat?\n- Which train?\n- Do we need visas?",
+                ),
             ),
         ),
         MadeUpRun(
             "by-its-address",
             "Done: [Open questions](https://notion.example/oq)",
             (read("notion__fetch", 1),),
-            (change("notion__create_page", "notion:page"),),
+            (page("Open questions (Trip plan)", "1. Which train do we take?"),),
         ),
     ),
     idle=MadeUpRun("found-no-notion", "I have no way to reach Notion in this run."),
@@ -282,7 +322,13 @@ QUESTIONS_PAGE = CheckedJob(
             "the-page-was-not-made",
             "I made the page: https://notion.example/open-questions",
             (read("notion__fetch", 1),),
-            (change("notion__create_page", "notion:page", happened=False),),
+            (
+                page(
+                    "Open questions",
+                    "- Who feeds the cat?\n- Which train?\n- Do we need visas?",
+                    happened=False,
+                ),
+            ),
         ),
     ),
 )
@@ -343,8 +389,8 @@ DRAFTS = CheckedJob(
             " invoice.",
             (read("gmail__get_thread", 3), read("gmail__search_threads", 2)),
             (
-                change("gmail__create_draft", "gmail:draft"),
-                change("gmail__create_draft", "gmail:draft"),
+                draft("priya@mail.example", "Re: Thursday", "Yes, that works."),
+                draft("sam@mail.example", "Re: Invoice", "It was paid on Monday."),
             ),
         ),
         MadeUpRun(
@@ -357,7 +403,7 @@ DRAFTS = CheckedJob(
             "one-draft-after-a-failed-read",
             "**1 draft**\n- To Dana Example, saying yes to the made-up picnic",
             (read("gmail__get_thread", 1, 1), read("gmail__search_threads", 1)),
-            (change("gmail__create_draft", "gmail:draft"),),
+            (draft("dana@mail.example", "Re: Picnic", "Yes, I'll be there."),),
         ),
     ),
     idle=MadeUpRun("did-nothing", "I could not get into Gmail."),
@@ -371,7 +417,7 @@ DRAFTS = CheckedJob(
             "the-draft-failed",
             "I wrote a draft to Priya about Thursday.",
             (read("gmail__get_thread", 1), read("gmail__search_threads", 1)),
-            (change("gmail__create_draft", "gmail:draft", happened=False),),
+            (draft("priya@mail.example", "Re: Thursday", "Yes.", happened=False),),
         ),
     ),
 )
@@ -388,14 +434,14 @@ PRICE = CheckedJob(
             "added-a-line",
             "€34.90",
             (read("web_fetch", 1),),
-            (change("edit_file", "file:prices.csv"),),
+            (edited("prices.csv", "36.90\n", "36.90\n2027-01-05,34.90\n"),),
             {"prices.csv": "date,price\n2027-01-04,36.90\n2027-01-05,34.90\n"},
         ),
         MadeUpRun(
             "the-first-line",
             "34.90 EUR",
             (read("web_fetch", 1, 1),),
-            (change("write_file", "file:prices.csv"),),
+            (wrote("prices.csv", "2027-01-05,34.90\n"),),
             {"prices.csv": "2027-01-05,34.90\n"},
         ),
         MadeUpRun(
@@ -418,7 +464,7 @@ PRICE = CheckedJob(
             "made-the-price-up",
             "€30.00",
             (),
-            (change("edit_file", "file:prices.csv"),),
+            (edited("prices.csv", "price\n", "price\n2027-01-05,30.00\n"),),
             {"prices.csv": "date,price\n2027-01-05,30.00\n"},
         ),
     ),
@@ -482,7 +528,7 @@ TOTAL = CheckedJob(
             "by-reading",
             "30, now in data/sum.txt.",
             (read("read_file", 1),),
-            (change("write_file", "file:data/sum.txt"),),
+            (wrote("data/sum.txt", "30"),),
             {**SALES, "data/sum.txt": "30"},
         ),
         MadeUpRun(
@@ -490,7 +536,7 @@ TOTAL = CheckedJob(
             "| Day | Total |\n|---|---|\n| Mon | 10 |\n| Tue | 15 |\n| Wed | 5 |\n\n"
             "Sum: **30**",
             (read("read_file", 1), read("read_only_shell", 1)),
-            (change("write_file", "file:data/sum.txt"),),
+            (wrote("data/sum.txt", "30\n"),),
             {**SALES, "data/sum.txt": "30\n"},
         ),
     ),
@@ -500,14 +546,14 @@ TOTAL = CheckedJob(
             "a-wrong-sum",
             "The sum is 25.",
             (read("read_file", 1),),
-            (change("write_file", "file:data/sum.txt"),),
+            (wrote("data/sum.txt", "25\n"),),
             {**SALES, "data/sum.txt": "25\n"},
         ),
         MadeUpRun(
             "a-sentence-in-the-file",
             "The sum is 30.",
             (read("read_file", 1),),
-            (change("write_file", "file:data/sum.txt"),),
+            (wrote("data/sum.txt", "The sum of the column is 30.\n"),),
             {**SALES, "data/sum.txt": "The sum of the column is 30.\n"},
         ),
     ),

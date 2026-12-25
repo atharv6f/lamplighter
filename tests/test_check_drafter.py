@@ -35,6 +35,7 @@ from lamplighter.ports import (
     read_jobs_file,
 )
 from tests.check_draft_kit import (
+    DRAFTED_CASES,
     USAGE,
     draft_reply,
     drafted_arguments,
@@ -42,7 +43,7 @@ from tests.check_draft_kit import (
     played,
 )
 from tests.model_samples import PROFILE
-from tests.planted_kit import CASES, TOTAL
+from tests.planted_kit import TOTAL
 from tests.schedule_kit import RUN_LIMITS
 
 JOBS = (
@@ -52,7 +53,9 @@ JOBS = (
 
 
 TOOLS = JobRunTools(
-    reading=("read_file", "sheets__read"), changing=("edit_file", "shell")
+    reading=("read_file", "sheets__read"),
+    # Nothing is known of what `mail__send` takes: its account isn't connected.
+    changing={"edit_file": ("path", "text"), "mail__send": (), "shell": ("command",)},
 )
 
 
@@ -85,7 +88,11 @@ def test_the_drafter_is_shown_the_brief_and_tools_and_offered_one_tool() -> None
     assert json.loads(part.text) == {
         "brief": "Add up the made-up rows.",
         "reading_tools": ["read_file", "sheets__read"],
-        "changing_tools": ["edit_file", "shell"],
+        "changing_tools": {
+            "edit_file": ["path", "text"],
+            "mail__send": [],
+            "shell": ["command"],
+        },
     }
     assert [tool.name for tool in request.tools] == [DRAFT_CHECK]
     assert request.max_output == min(MAX_OUTPUT, PROFILE.max_output)
@@ -147,9 +154,9 @@ def test_a_reply_that_is_not_one_whole_call_is_refused(
 
 
 def test_a_script_too_long_or_with_hidden_text_is_refused() -> None:
-    long = "#" * (MOST_SCRIPT_BYTES + 1)
+    long = "\n\n" + "#" * (MOST_SCRIPT_BYTES + 1)
     assert "over" in refused_with(read(with_call(drafted_arguments(long.encode()))))
-    hidden = "#!/bin/bash\necho ok\u202e\n".encode()
+    hidden = "\n\nprint('ok\u202e')\n".encode()
     assert "would not show" in refused_with(read(with_call(drafted_arguments(hidden))))
 
 
@@ -161,19 +168,19 @@ def case(name: str, expect: Expected = "wrong", **more: Any) -> DraftedCase:
 
 def enough(*extra: DraftedCase) -> list[DraftedCase]:
     wrong = [case(f"wrong-{n}") for n in range(5)]
-    right = [case(f"right-{n}", "right") for n in range(2)]
+    right = [case(f"right-{n}", "right") for n in range(4)]
     return [*wrong, *right, *extra]
 
 
 SHELL_CHANGE: JsonObject = {
     "tool": "shell",
-    "target": "/work",
+    "arguments": {"command": "make total"},
     "happened": True,
     "is_error": False,
 }
 EDIT_CHANGE: JsonObject = {
     "tool": "edit_file",
-    "target": "/work/total.txt",
+    "arguments": {"path": "total.txt", "text": "6"},
     "happened": True,
     "is_error": False,
 }
@@ -184,8 +191,9 @@ SHEET_READ: JsonObject = {"tool": "sheets__read", "worked": 1, "failed": 0}
 
 def test_cases_enough_of_each_kind_with_plain_names_pass() -> None:
     assert cases_problem(enough(), TOOLS) is None
-    shell = {**SHELL_CHANGE, "command": "make total"}
-    both = case("x", changes=(shell, EDIT_CHANGE), reads=(SHEET_READ,))
+    sent = {**EDIT_CHANGE, "tool": "mail__send", "arguments": {"to": "made up"}}
+    changes = (SHELL_CHANGE, EDIT_CHANGE, sent)
+    both = case("x", changes=changes, reads=(SHEET_READ,))
     assert cases_problem(enough(both), TOOLS) is None
 
 
@@ -227,8 +235,8 @@ def test_every_case_that_breaks_a_rule_is_named_at_once() -> None:
 @pytest.mark.parametrize(
     ("cases", "words"),
     [
-        (enough()[1:], "at least 5 wrong cases and 2 right ones; it has 4 and 2"),
-        (enough()[:-1], "it has 5 and 1"),
+        (enough()[1:], "at least 5 wrong cases and 4 right ones; it has 4 and 4"),
+        (enough()[:-1], "it has 5 and 3"),
         (enough(case("Bad Name")), "'Bad Name' is not"),
         (enough(case("wrong-0")), "same name"),
         (enough(case("x", reply="a\u200bb")), "The reply of x holds"),
@@ -241,10 +249,14 @@ def test_every_case_that_breaks_a_rule_is_named_at_once() -> None:
             "names a as a file and a folder",
         ),
         (enough(case("x", files=(("../a", "1"),))), "not a path inside"),
-        (enough(case("x", changes=(SHELL_CHANGE,))), "command for shell only"),
         (
-            enough(case("x", changes=({**EDIT_CHANGE, "command": "ls"},))),
-            "command for shell only",
+            enough(case("x", changes=({**SHELL_CHANGE, "arguments": {}},))),
+            "A call of shell in x has no command in its arguments.",
+        ),
+        (
+            enough(case("x", changes=({**EDIT_CHANGE, "arguments": {"file": "a"}},))),
+            "x calls edit_file with 'file', which it does not take. It takes path,"
+            " text.",
         ),
         (enough(case("x", files=(("a", "b\u202ec"),))), "The file a of x holds"),
     ],
@@ -257,20 +269,22 @@ def test_cases_that_break_a_rule_say_which(
 
 
 def test_a_case_s_name_is_spelled_as_a_name_is_and_the_draft_kept() -> None:
-    cases = drafted_cases({**CASES, "Wrong_total  of_two": ("wrong", "5")})
+    cases = drafted_cases({**DRAFTED_CASES, "Wrong_total  of_two": ("wrong", "5")})
     drafted = read(with_call(drafted_arguments(cases=cases)))
     assert isinstance(drafted, DraftedCheck), drafted
     assert drafted.cases[-1].name == "wrong-total-of-two"
     # Two names spelled the same way are still one name used twice.
-    cases = drafted_cases({**CASES, "a_b": ("wrong", "5"), "a-b": ("wrong", "5")})
+    cases = drafted_cases(
+        {**DRAFTED_CASES, "a_b": ("wrong", "5"), "a-b": ("wrong", "5")}
+    )
     refused = refused_with(read(with_call(drafted_arguments(cases=cases))))
     assert "Two cases have the same name." in refused
 
 
 def test_the_cases_rules_apply_to_a_whole_reply() -> None:
-    cases = drafted_cases({**CASES, "right-again": ("wrong", "5")})
+    cases = drafted_cases({**DRAFTED_CASES, "right-again": ("wrong", "5")})
     arguments = drafted_arguments(cases=cases)
-    assert "it has 6 and 1" in refused_with(read(with_call(arguments)))
+    assert "it has 6 and 3" in refused_with(read(with_call(arguments)))
 
 
 @pytest.mark.parametrize(
@@ -325,8 +339,22 @@ def test_a_long_print_of_a_check_is_cut_for_the_model() -> None:
     assert found is not None and f": {'a' * 500} (cut)\n" in found
 
 
-def test_a_script_that_is_not_in_python_is_refused() -> None:
-    bash = drafted_arguments(b"#!/bin/bash\necho made-up\n")
-    assert refused_with(read(draft_reply(bash))) == (
-        "The script's first line must be exactly #!/usr/bin/env python3."
-    )
+@pytest.mark.parametrize(
+    ("written", "verifies", "script"),
+    [
+        ("print(1)\n", False, "#!/usr/bin/env python3\nprint(1)\n"),
+        ("#!/usr/bin/python\nprint(1)\n", False, "#!/usr/bin/env python3\nprint(1)\n"),
+        (
+            'print(run["reply"])\n',
+            True,
+            "#!/usr/bin/env python3\n# strength: verifies\n# reads: reply\n"
+            'print(run["reply"])\n',
+        ),
+    ],
+)
+def test_the_lines_that_say_how_a_script_is_run_and_read_are_put_first(
+    written: str, verifies: bool, script: str
+) -> None:
+    given = drafted_arguments(script=written, verifies=verifies)
+    found = read(with_call(given))
+    assert isinstance(found, DraftedCheck) and found.script == script

@@ -43,7 +43,7 @@ class Health:
         return Failure(kind="unavailable", effect="none", message="d", source="m")
 
 
-NO_TOOLS = JobRunTools((), ())
+NO_TOOLS = JobRunTools((), {})
 
 
 def job_of(private: bool) -> ScheduledJob:
@@ -167,10 +167,15 @@ def test_a_drafted_check_is_written_as_the_planted_cases_are_read(
             changes=(
                 {
                     "tool": "shell",
-                    "target": "x",
+                    "arguments": {"command": "make total"},
                     "happened": True,
                     "is_error": False,
-                    "command": "make total",
+                },
+                {
+                    "tool": "mail__send",
+                    "arguments": {"to": "made up"},
+                    "happened": False,
+                    "is_error": True,
                 },
             ),
             reads=({"tool": "mail__find", "worked": 1, "failed": 0},),
@@ -192,4 +197,7 @@ def test_a_drafted_check_is_written_as_the_planted_cases_are_read(
         ("empty", "right"),
         ("nested", "wrong"),
     ]
+    made, sent = read[1].result.changes
+    assert (made.command, made.happened) == ("make total", True)
+    assert (sent.command, sent.arguments) == (None, {"to": "made up"})
     assert read[1].result.reads == (ToolReads("mail__find", 1, 0),)

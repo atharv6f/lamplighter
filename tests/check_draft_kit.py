@@ -18,12 +18,19 @@ from tests.model_by_request import ModelByRequest
 from tests.model_samples import PROFILE
 from tests.planted_kit import CASES, TOTAL
 
+# A draft needs more right cases than a check planted by hand.
+DRAFTED_CASES: dict[str, tuple[str, str | None]] = {
+    **CASES,
+    "right-late": ("right", "6"),
+    "right-long": ("right", "6"),
+}
+
 # What the made-up drafter says it used: 1,000 tokens in and 500 out.
 USAGE = Usage(input_uncached=1_000, cache_read=0, cache_write=0, output=500)
 
 
 def drafted_cases(
-    cases: dict[str, tuple[str, str | None]] = CASES,
+    cases: dict[str, tuple[str, str | None]] = DRAFTED_CASES,
 ) -> list[dict[str, Any]]:
     """Give each case as the drafter writes it, its total in total.txt if any."""
     return [
@@ -39,9 +46,14 @@ def drafted_cases(
     ]
 
 
-def drafted_arguments(script: bytes = TOTAL, **more: Any) -> JsonObject:
-    """Give the arguments of a call that drafts the planted kit's check."""
-    return {"script": script.decode(), "cases": drafted_cases(), **more}
+def drafted_arguments(check: bytes = TOTAL, **more: Any) -> JsonObject:
+    """Give the arguments of a call that drafts the planted kit's check.
+
+    Its first two lines are left out, since the harness writes those.
+    """
+    _, _, written = check.decode().split("\n", 2)
+    given: JsonObject = {"script": written, "verifies": True}
+    return {**given, "cases": drafted_cases(), **more}
 
 
 def draft_reply(arguments: JsonObject | None = None) -> ScriptedReply:

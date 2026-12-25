@@ -1,8 +1,9 @@
 """A run's result as a check sees it: its reply, what it changed and what it read."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from lamplighter.ports.effect_ledger import EffectState
+from lamplighter.ports.json_value import JsonObject, JsonValue
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,7 +15,9 @@ class Change:
     and unknown. `is_error` is the saved result's own flag. `group` is
     what the change changed: its target, or for a command, which targets
     the whole work folder, `shell:` and its command line. `command` is
-    that command line, and None for every other tool.
+    that command line, and None for every other tool. `arguments` are the
+    call's, as the run gave them: they say what was changed, such as the
+    title of a new page, where a target may only say in which account.
     """
 
     effect_id: int
@@ -25,6 +28,7 @@ class Change:
     happened: bool | None
     is_error: bool
     command: str | None = None
+    arguments: JsonObject = field(default_factory=dict[str, JsonValue])
 
 
 def group_of(target: str, command: str | None) -> str:

@@ -13,6 +13,7 @@ import stat
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from lamplighter.adapters.script_check import script_path
 from lamplighter.app.config import Config
@@ -25,8 +26,9 @@ from lamplighter.core import (
     fold_reply,
     route_for,
 )
+from lamplighter.core.claim_check import SHELL
 from lamplighter.core.reply import Reply
-from lamplighter.ports import ModelProfile, ModelRequest, ScheduledJob
+from lamplighter.ports import JsonObject, ModelProfile, ModelRequest, ScheduledJob
 
 # A drafted check's name holds the job's id, cut so the whole stays within
 # the 40 characters of a name, and the start of its script's hash, so a
@@ -121,7 +123,7 @@ def write_drafted(checks_dir: Path, name: str, drafted: DraftedCheck) -> None:
         (folder / "expect").write_text(f"{case.expect}\n", encoding="utf-8")
         (folder / "reply.txt").write_text(case.reply, encoding="utf-8")
         if case.changes:
-            changes = json.dumps(list(case.changes))
+            changes = json.dumps([_planted_change(each) for each in case.changes])
             (folder / "changes.json").write_text(changes, encoding="utf-8")
         if case.reads:
             reads = json.dumps(list(case.reads))
@@ -130,3 +132,12 @@ def write_drafted(checks_dir: Path, name: str, drafted: DraftedCheck) -> None:
             file = work / path
             os.makedirs(file.parent, mode=stat.S_IRWXU, exist_ok=True)
             file.write_text(text, encoding="utf-8")
+
+
+def _planted_change(call: JsonObject) -> JsonObject:
+    # The drafter isn't told of a change's target, which often says little, so
+    # no script of its reads one.
+    change: JsonObject = {**call, "target": ""}
+    if call["tool"] == SHELL:
+        change["command"] = cast(JsonObject, call["arguments"])["command"]
+    return change

@@ -157,7 +157,8 @@ def _changes(path: Path) -> tuple[Change, ...] | _Unread:
         if change is None:
             return _Unread(
                 f"Change {place} of {path} must have exactly tool, target,"
-                " happened and is_error, and command for shell."
+                " happened and is_error, command for shell, and arguments if you"
+                " like."
             )
         changes.append(change)
     return tuple(changes)
@@ -212,8 +213,11 @@ def _change(place: int, item: JsonValue) -> Change | None:
         return None
     tool, target, command = item.get("tool"), item.get("target"), item.get("command")
     happened, is_error = item.get("happened"), item.get("is_error")
+    arguments = item.get("arguments", {})
     keys = _KEYS | {"command"} if tool == _SHELL else _KEYS
-    if set(item) != keys or not isinstance(tool, str) or not isinstance(target, str):
+    if set(item) - {"arguments"} != keys or not isinstance(arguments, dict):
+        return None
+    if not isinstance(tool, str) or not isinstance(target, str):
         return None
     # A count of 1 or 0 is not a yes or a no, though Python takes it as one.
     if not (happened is None or type(happened) is bool) or type(is_error) is not bool:
@@ -230,6 +234,7 @@ def _change(place: int, item: JsonValue) -> Change | None:
         happened=happened,
         is_error=is_error,
         command=line,
+        arguments=arguments,
     )
 
 

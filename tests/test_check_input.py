@@ -88,4 +88,5 @@ def _plain(change: Change) -> dict[str, object]:
         "is_error": change.is_error,
         "target": change.target,
         "tool": change.tool,
+        "arguments": {},
     }

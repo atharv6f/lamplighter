@@ -22,6 +22,7 @@ from lamplighter.app.link.checks_parts import CheckRunning, ChecksParts
 from lamplighter.app.link.job_draft import (
     CAP_REACHED,
     FILE_PROBLEM,
+    MOST_DRAFTS,
     NO_CONFIG,
     NO_JOB,
     NO_MODEL,
@@ -276,7 +277,7 @@ def test_a_drafted_check_is_tried_on_its_cases_and_the_draft_waits_whole(
         assert (result["strength"], result["level"], len(result["planted"])) == (
             "verifies",
             "strong",
-            7,
+            9,
         )
         assert result["check_text"]["text"] == TOTAL.decode()
         (shown,) = await made.listed()
@@ -634,10 +635,9 @@ def test_a_reply_that_drafts_no_usable_check_keeps_nothing(tmp_path: Path) -> No
         assert row.failure.detail == {"reason": "bad_request"}
         assert "cases" in row.failure.message
         assert await made.listed() == ()
-        # It was asked twice, the second time with why, and both calls
-        # were paid for all the same.
-        assert len(made.model.requests) == 2
-        assert len(made.noted()) == 2
+        # It was asked again with why, and each call was paid for all the same.
+        assert len(made.model.requests) == MOST_DRAFTS
+        assert len(made.noted()) == MOST_DRAFTS
 
     scene(test)
 
@@ -672,7 +672,7 @@ def test_a_drafted_case_no_run_could_be_is_sent_back_with_why(tmp_path: Path) ->
     # pass this case and fail every real run.
     cases = drafted_cases()
     cases[-1]["changes"] = [
-        {"tool": "note", "target": "x", "happened": True, "is_error": False}
+        {"tool": "note", "arguments": {}, "happened": True, "is_error": False}
     ]
 
     def reply(request: ModelRequest) -> ScriptedReply:
@@ -688,10 +688,10 @@ def test_a_drafted_case_no_run_could_be_is_sent_back_with_why(tmp_path: Path) ->
         assert isinstance(asked, TextPart)
         shown = json.loads(asked.text)
         assert shown["reading_tools"] == ["note", "tick"]
-        assert shown["changing_tools"] == []
+        assert shown["changing_tools"] == {}
         (told,) = second.messages[2].parts
         assert isinstance(told, ToolResultPart)
-        assert "right-again has note in changes, but it only reads" in told.text
+        assert "right-long has note in changes, but it only reads" in told.text
 
     scene(test)
 
@@ -712,13 +712,15 @@ def test_with_the_tools_not_known_no_check_is_drafted(tmp_path: Path) -> None:
     scene(test)
 
 
-# Passes a total of 7, so it lets one wrong case through and fails both
-# right ones.
+# Passes a total of 7, so it lets one wrong case through and fails every
+# right one.
 SEVEN = TOTAL.replace(b'== "6"', b'== "7"')
 GOT_WRONG = (
     "Refused: Tried on its planted cases, the check got these wrong:\n"
     "- off-by-one is wrong, but the check passed it: total.txt holds 6\n"
     "- right-again is right, but the check failed it: total.txt holds '6', not 6\n"
+    "- right-late is right, but the check failed it: total.txt holds '6', not 6\n"
+    "- right-long is right, but the check failed it: total.txt holds '6', not 6\n"
     "- right-total is right, but the check failed it: total.txt holds '6', not 6\n"
 )
 
@@ -751,10 +753,10 @@ def test_a_check_that_gets_a_planted_case_wrong_is_drafted_again_with_which(
     scene(test)
 
 
-def test_a_check_still_wrong_when_drafted_again_is_shown_with_what_it_got_wrong(
+def test_a_check_still_wrong_after_the_last_draft_is_shown_with_what_it_got_wrong(
     tmp_path: Path,
 ) -> None:
-    # Both drafts are the same check, so the second takes the first's name.
+    # Every draft is the same check, so each takes the first's name.
     made = drafting(tmp_path, lambda request: draft_reply(drafted_arguments(SEVEN)))
     seven = drafted_check_name("tidy-desk", SEVEN.decode())
 
@@ -763,9 +765,11 @@ def test_a_check_still_wrong_when_drafted_again_is_shown_with_what_it_got_wrong(
         assert _got_wrong(result["planted"]) == [
             "off-by-one",
             "right-again",
+            "right-late",
+            "right-long",
             "right-total",
         ]
-        assert len(made.model.requests) == 2
+        assert len(made.model.requests) == MOST_DRAFTS
         checks = draft_checks(made.store, result["draft"])
         assert (checks / f"{seven}.sh").read_bytes() == SEVEN
         assert measured_path(checks, seven).is_file()
@@ -773,7 +777,7 @@ def test_a_check_still_wrong_when_drafted_again_is_shown_with_what_it_got_wrong(
     scene(test)
 
 
-def test_a_check_got_wrong_stays_when_its_second_draft_is_refused(
+def test_a_check_got_wrong_stays_when_the_later_drafts_are_refused(
     tmp_path: Path,
 ) -> None:
     too_few = drafted_arguments(cases=drafted_cases()[:3])
@@ -787,8 +791,8 @@ def test_a_check_got_wrong_stays_when_its_second_draft_is_refused(
 
     async def test() -> None:
         result = await made.drafted()
-        assert len(_got_wrong(result["planted"])) == 3
-        assert len(made.model.requests) == 2
+        assert len(_got_wrong(result["planted"])) == 5
+        assert len(made.model.requests) == MOST_DRAFTS
         checks = draft_checks(made.store, result["draft"])
         assert (checks / f"{seven}.sh").read_bytes() == SEVEN
 

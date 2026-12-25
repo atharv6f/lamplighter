@@ -4,7 +4,7 @@ Two checks, each with planted cases, all made-up data. A check is a script that 
 
 - It is in Python when its first line is `#!/usr/bin/env python3`, and in bash otherwise, as these two are. A check in Python has only Python's own library.
 - It exits 0 to pass and 1 to fail, and prints why. Any other exit says it could not tell, and the verdict is unknown. So does a check in Python that breaks.
-- It reads the work folder and its one argument, a JSON object, and nothing else. The object holds what the run changed, how often each tool that only reads worked and failed, and the reply when the script asks for it.
+- It reads the work folder and its one argument, a JSON object, and nothing else. The object holds what the run changed, with the arguments of each call, how often each tool that only reads worked and failed, and the reply when the script asks for it.
 - It writes only in its own scratch folder.
 - In bash, it cannot use a here-document or a here-string. macOS's bash writes those in folders a check may not write in.
 
@@ -12,7 +12,7 @@ Planted cases measure a check before you trust it. Each one is a made-up run the
 
 - `expect`;
 - the run's reply in `reply.txt`;
-- its changes in `changes.json`;
+- its changes in `changes.json`, each with its `arguments` if the check reads them;
 - what it read in `reads.json`, a count for each tool, when it read anything;
 - the work folder it left, in `work/`.
 

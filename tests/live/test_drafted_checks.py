@@ -9,8 +9,8 @@ LAMPLIGHTER_MEASURE_SET, which is `design` or `judge`:
     uv run pytest -m live_local -s tests/live/test_drafted_checks.py
 
 Each check is drafted as the app drafts one: tried on the model's own planted
-cases, and sent back once with what is wrong. Then it judges the runs in
-`checked_jobs.py`, which the model never saw.
+cases, and sent back with what is wrong as often as the app does. Then it judges
+the runs in `checked_jobs.py`, which the model never saw.
 
 THE RULE, fixed before the first run, for two drafts for each of the 8 `judge`
 jobs. The drafting passes when all of these hold:
@@ -41,6 +41,7 @@ from lamplighter.adapters import FileLedger, SystemClock, SystemIds
 from lamplighter.app.chat import listed
 from lamplighter.app.check_drafting import drafted_check_name, write_drafted
 from lamplighter.app.check_plant import Planted, Planting, plant_cases
+from lamplighter.app.link.job_draft import MOST_DRAFTS
 from lamplighter.app.main import check_running
 from lamplighter.core import (
     DraftedCheck,
@@ -115,17 +116,16 @@ async def tried(
 async def drafted_for(
     client: ModelClient, job: ScheduledJob, tools: JobRunTools, planting: Planting
 ) -> Tried:
-    """Draft a check as the app does: once, and once more with what is wrong."""
+    """Draft a check as the app does, and send it back with what is wrong."""
     so_far = Tried()
-    first = await asked(client, check_draft_request(job, tools, client.profile))
-    problem = await tried(so_far, first, tools, planting)
-    if problem is None:
-        return so_far
-    so_far.problems.append(problem)
-    again = check_redraft_request(job, tools, client.profile, first, problem)
-    problem = await tried(so_far, await asked(client, again), tools, planting)
-    if problem is not None:
+    request = check_draft_request(job, tools, client.profile)
+    for _ in range(MOST_DRAFTS):
+        reply = await asked(client, request)
+        problem = await tried(so_far, reply, tools, planting)
+        if problem is None:
+            break
         so_far.problems.append(problem)
+        request = check_redraft_request(job, tools, client.profile, reply, problem)
     return so_far
 
 
@@ -232,8 +232,9 @@ def show(rows: Sequence[dict[str, object]], jobs: Sequence[CheckedJob]) -> None:
     print(f"runs that did nothing, failed: {idle} of {checks}")
     print(f"other wrong runs failed: {wrong} of {wrong_of}")
     sent_back = [len(list(json.loads(json.dumps(row["sent_back"])))) for row in rows]
-    print(f"sent back once: {sum(times > 0 for times in sent_back)}")
-    print(f"still wrong on their own cases: {sum(times > 1 for times in sent_back)}")
+    print(f"sent back: {sum(times > 0 for times in sent_back)}")
+    still = sum(times == MOST_DRAFTS for times in sent_back)
+    print(f"still wrong on their own cases: {still}")
     print(f"seconds, the middle draft: {seconds[len(seconds) // 2]}")
 
 

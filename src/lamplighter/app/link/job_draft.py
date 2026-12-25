@@ -13,6 +13,7 @@ import asyncio
 import dataclasses
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from lamplighter.adapters.script_check import (
@@ -107,6 +108,9 @@ ASKING_AGAIN = "Asking the model again, with why its check was refused."
 ASKING_AGAIN_GOT_WRONG = (
     "Asking the model again, with the planted cases its check got wrong."
 )
+# The first draft and two to mend it. Each takes a model on this Mac a minute or
+# two, and one that is still wrong after them is not likely to come right.
+MOST_DRAFTS = 3
 # What a note of a drafter's spend names as the work that spent it.
 SPENT_BY = "job.draft"
 
@@ -347,8 +351,8 @@ async def _check_made(
 ) -> str | Refusal | Failure | None:
     # The name of the check drafted and tried in the new draft's folder.
     # One that breaks a rule, or gets a planted case wrong, is sent back
-    # once with why, since a model often gets all but one thing right,
-    # and a fresh draft from nothing would cost as much again.
+    # with why, since a model often gets all but one thing right, and a
+    # fresh draft from nothing would cost as much again.
     drafting = context.own.get(JobDrafting)
     config = await _config_in_use(drafting, refusal("local_model_down", NO_CONFIG))
     if not isinstance(config, Config):
@@ -357,38 +361,46 @@ async def _check_made(
     if isinstance(entries, Failure):
         return _not_usable(entries)
     tools = job_run_tools(job, entries)
-    await progress.step(None, None, ASKING)
-    first = await _asked(
-        context, config, job, progress, lambda p: check_draft_request(job, tools, p)
-    )
-    if not isinstance(first, Drafted):
-        return first
     drafting_for = _DraftingFor(job, tools, making)
-    tried = await _check_tried(context, drafting_for, first.reply, None, progress)
-    if not isinstance(tried, _SentBack):
-        return tried
-    asking = ASKING_AGAIN if tried.tried is None else ASKING_AGAIN_GOT_WRONG
-    await progress.step(None, None, asking)
-    second = await _asked(
-        context,
-        config,
-        job,
-        progress,
-        lambda p: check_redraft_request(job, tools, p, first.reply, tried.problem),
-    )
-    if not isinstance(second, Drafted):
-        return second
-    again = await _check_tried(
-        context, drafting_for, second.reply, tried.tried, progress
-    )
-    if not isinstance(again, _SentBack):
-        return again
+    refused: tuple[Reply, _SentBack] | None = None
+    shown: str | None = None
+    for _ in range(MOST_DRAFTS):
+        await progress.step(None, None, _asking(refused))
+        request = partial(_drafter_request, drafting_for, refused)
+        drafted = await _asked(context, config, job, progress, request)
+        if not isinstance(drafted, Drafted):
+            return drafted
+        tried = await _check_tried(
+            context, drafting_for, drafted.reply, shown, progress
+        )
+        if not isinstance(tried, _SentBack):
+            return tried
+        refused = (drafted.reply, tried)
+        shown = tried.tried or shown
     # Still wrong: the newest check that was tried is shown, with the
     # cases it got wrong, for you to set up or draft again.
-    shown = again.tried or tried.tried
-    if shown is None:
-        return refusal("bad_request", f"{again.problem} {AGAIN}")
-    return shown
+    if shown is not None:
+        return shown
+    why = "" if refused is None else f"{refused[1].problem} "
+    return refusal("bad_request", f"{why}{AGAIN}")
+
+
+def _asking(refused: tuple[Reply, _SentBack] | None) -> str:
+    if refused is None:
+        return ASKING
+    return ASKING_AGAIN if refused[1].tried is None else ASKING_AGAIN_GOT_WRONG
+
+
+def _drafter_request(
+    drafting_for: _DraftingFor,
+    refused: tuple[Reply, _SentBack] | None,
+    profile: ModelProfile,
+) -> ModelRequest:
+    job, tools = drafting_for.job, drafting_for.tools
+    if refused is None:
+        return check_draft_request(job, tools, profile)
+    reply, sent_back = refused
+    return check_redraft_request(job, tools, profile, reply, sent_back.problem)
 
 
 async def _check_tried(

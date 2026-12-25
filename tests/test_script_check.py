@@ -15,6 +15,7 @@ from lamplighter.ports import (
     Command,
     ExecResult,
     Failure,
+    JsonObject,
     ToolReads,
     verdict_problems,
 )
@@ -312,7 +313,10 @@ def test_a_python_check_imports_nothing_the_run_left_and_leaves_nothing(
 def test_the_input_is_the_one_argument_and_holds_the_reply_only_when_read(
     folders: Folders,
 ) -> None:
-    change = Change(4, "write_file", "notes.txt", "notes.txt", "done", True, False)
+    wrote: JsonObject = {"path": "notes.txt", "text": "a" * 4_001, "lines": [1]}
+    change = Change(
+        4, "write_file", "notes.txt", "notes.txt", "done", True, False, None, wrote
+    )
     shell = Change(5, "shell", ".", "shell:ls", "done", True, True, command="ls")
     looked = ToolReads("search_files", 2, 1)
     result = result_of("made-up reply", change, shell, reads=(looked,))
@@ -326,12 +330,14 @@ def test_the_input_is_the_one_argument_and_holds_the_reply_only_when_read(
     for script in (PASSES, b"#!/bin/bash\n# reads: reply\r\n" + PASSES):
         asyncio.run(check.run(folders.put(NAME, script), result))
     without, read = (json.loads(command.argv[4]) for command in seen)
-    changes = [
+    changes: list[JsonObject] = [
         {
             "happened": True,
             "is_error": False,
             "target": "notes.txt",
             "tool": "write_file",
+            # A long one is cut, so that it leaves room for the other changes.
+            "arguments": {**wrote, "text": "a" * 4_000 + " (cut)"},
         },
         {
             "command": "ls",
@@ -339,6 +345,7 @@ def test_the_input_is_the_one_argument_and_holds_the_reply_only_when_read(
             "is_error": True,
             "target": ".",
             "tool": "shell",
+            "arguments": {},
         },
     ]
     assert without == {

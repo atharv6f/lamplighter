@@ -52,13 +52,23 @@ def test_changes_become_the_run_s_changes_by_their_place(tmp_path: Path) -> None
         "happened": None,
         "is_error": True,
     }
-    failed = {**write, "happened": False, "is_error": False}
+    asked = {"path": "total.txt"}
+    failed = {**write, "happened": False, "is_error": False, "arguments": asked}
     cases = read_cases(one_case(tmp_path, [SHELL_CHANGE, write, failed]))
     assert not isinstance(cases, str)
     assert cases[0].result.changes == (
         Change(1, "shell", ".", "shell:make total", "done", True, False, "make total"),
         Change(2, "write_file", "total.txt", "total.txt", "unknown", None, True),
-        Change(3, "write_file", "total.txt", "total.txt", "failed", False, False),
+        Change(
+            3,
+            "write_file",
+            "total.txt",
+            "total.txt",
+            "failed",
+            False,
+            False,
+            arguments=asked,
+        ),
     )
 
 
@@ -72,6 +82,7 @@ def test_changes_become_the_run_s_changes_by_their_place(tmp_path: Path) -> None
         {**SHELL_CHANGE, "target": 7},
         {**SHELL_CHANGE, "command": None},
         {**SHELL_CHANGE, "state": "done"},
+        {**SHELL_CHANGE, "arguments": "make total"},
         "shell",
     ],
 )
@@ -81,7 +92,8 @@ def test_a_change_not_of_the_one_shape_is_refused(
     folder = one_case(tmp_path, [SHELL_CHANGE, change])
     assert read_cases(folder) == (
         f"Change 2 of {folder / 'a-case' / 'changes.json'} must have exactly"
-        " tool, target, happened and is_error, and command for shell."
+        " tool, target, happened and is_error, command for shell, and arguments if"
+        " you like."
     )
 
 

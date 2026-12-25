@@ -63,7 +63,9 @@ def test_a_change_of_the_run_is_a_row_of_its_replies_that_is_not_a_read() -> Non
         row(2, dataclasses.replace(action(reply_seq=new), action_class="read")),
         row(3, action(reply_seq=new)),
     ]
-    assert [change.effect_id for change in changes_of_run(view, rows)] == [3, 4]
+    changes = changes_of_run(view, rows)
+    assert [change.effect_id for change in changes] == [3, 4]
+    assert changes[0].arguments == rows[3].action.args != {}
 
 
 def test_a_change_says_whether_it_happened_by_the_row_s_state() -> None:
