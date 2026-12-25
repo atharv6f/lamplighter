@@ -510,8 +510,9 @@ class ChatConfigs:
         return isinstance(owner, Failure) or owner.keep_here
 
     def _default_mode(self) -> PermissionMode:
-        # Read once for each session the chat starts, before its first
-        # event is saved, so it is your default at that moment.
+        # Read as the chat starts a session, before its first event is
+        # saved, and as it starts a run in a job's session, so it is your
+        # default at that moment.
         # A file that does not read starts the chat as the service does
         # with one: on the defaults, and it says so.
         owner = read_owner(Path(self._parts.place.store.dir))

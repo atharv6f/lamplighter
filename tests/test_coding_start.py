@@ -18,7 +18,7 @@ from lamplighter.adapters.in_memory import (
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core.coding_refusal import TURNED_AWAY
-from lamplighter.core.coding_spec import CodingLimits, coding_spec
+from lamplighter.core.coding_spec import CodingLimits, coding_spec, job_coding_spec
 from lamplighter.core.coding_start import (
     RETRY_AFTER,
     CodingParts,
@@ -30,6 +30,7 @@ from lamplighter.core.coding_start import (
 )
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.harness_texts import SUB_RUN_TOOLS_GONE
+from lamplighter.core.job_runs import job_inbound
 from lamplighter.core.link import Outside, fold, new_fold
 from lamplighter.core.next_move import EndRun
 from lamplighter.core.review_start import ReviewStartParts
@@ -92,6 +93,8 @@ from tests.sub_run_kit import (
     Children,
     by_run,
 )
+from tests.test_job_runs import SESSION as JOB_SESSION
+from tests.test_job_runs import row_of as job_row
 from tests.test_run_turn import FailingLog, FailingOutbox
 from tests.test_service_worker import ASKING, AT_1, AT_2, AT_3, SCREEN_CHANNEL, chat
 from tests.test_service_worker import Service as ChatService
@@ -232,6 +235,31 @@ def test_a_coding_session_runs_in_its_copy_on_the_coding_spec(tmp_path: Path) ->
     assert [info.workspace_id for info in _listed(workspace)] == [ONE]
     # The run saved its copy through the workspace that made it.
     assert ends_with_a_save(events)
+
+
+def test_a_reply_under_a_coding_job_runs_in_its_copy_as_a_chat(tmp_path: Path) -> None:
+    made, _, shown, _ = coding_service(tmp_path)
+    # A coding job's run is judged by its repository's tests.
+    tests = InMemoryTestRunner(lambda _: PASSED)
+    shown.deps = dataclasses.replace(shown.deps, tests=tests)
+    request = code_request(job="morning-notes")
+    row = job_row()
+
+    async def scenario() -> tuple[Event, ...]:
+        assert await made.ledger.record_tick((row,), {}, ()) is None
+        await made.say(job_inbound(row, WorkspaceAsk(ONE, request)))
+        await made.work_until(lambda: len(made.settled) == 1)
+        await made.say(chat("n1", JOB_SESSION, "telegram", AT_2))
+        await made.work_until(lambda: len(made.settled) == 2)
+        return await made.events(JOB_SESSION)
+
+    job, yours = runs_started(asyncio.run(scenario()))
+    handle = shown.asked[0]
+    of_the_job = job_coding_spec(SPEC, handle, CODE_RULES, LIMITS, wall_of(handle))
+    of_a_chat = coding_spec(SPEC, handle, CODE_RULES, LIMITS, wall_of(handle))
+    assert job.payload["config_id"] == of_the_job.config_id
+    assert yours.payload["config_id"] == of_a_chat.config_id
+    assert yours.payload["check"] == CLAIMS_CHECK
 
 
 def test_a_coding_run_s_reply_is_sent_as_the_model_wrote_it(tmp_path: Path) -> None:

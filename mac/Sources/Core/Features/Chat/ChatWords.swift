@@ -71,6 +71,10 @@ public enum ChatWords {
     public static let undo: AppWords = "Undo"
     /// The link that opens the run's details.
     public static let details: AppWords = "Details"
+    /// Before the name of the job a message is about.
+    public static let aboutJob: AppWords = "About the job "
+    /// Under a message about a saved fact, which it opens.
+    public static let aboutFact: AppWords = "About a saved fact"
     /// Before the skills a run used.
     public static let used: AppWords = "Used "
     /// Before the model that stepped in when the first one asked could not

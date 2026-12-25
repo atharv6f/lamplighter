@@ -20,7 +20,7 @@ from lamplighter.core.private_names import may_be_names
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.sub_run_kinds import READ_PAGES, RESEARCH
-from lamplighter.core.user_message import is_outside
+from lamplighter.core.user_message import about_of, is_outside
 from lamplighter.ports import (
     Event,
     Failure,
@@ -118,6 +118,10 @@ class _Sources:
                 # A repair's first message quotes the reply it repairs.
                 typed = not is_outside(payload) and payload.get("repair") is None
                 self._put(typed, payload)
+                about = about_of(payload)
+                if about is not None and about.words is not None:
+                    # A saved fact's words, which you did not type here.
+                    self._put(False, {"text": about.words})
             case event_types.MEMORY_SNAPSHOT:
                 self._put(False, payload)
             case event_types.APPROVAL_ASKED:

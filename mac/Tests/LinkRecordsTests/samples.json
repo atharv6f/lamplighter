@@ -2609,6 +2609,10 @@
  },
  "ItemChange": {
   "item": {
+   "about": {
+    "about_kind": "fact",
+    "id": "made-up text"
+   },
    "at": "2026-12-09T22:15:04Z",
    "id": "made-up ItemId",
    "images": [
@@ -4478,6 +4482,10 @@
   "width": 7
  },
  "MessageItem": {
+  "about": {
+   "about_kind": "fact",
+   "id": "made-up text"
+  },
   "at": "2026-12-09T22:15:04Z",
   "id": "made-up ItemId",
   "images": [
@@ -5041,6 +5049,10 @@
    }
   ],
   "title": "made-up text"
+ },
+ "OpenThing": {
+  "about_kind": "fact",
+  "id": "made-up text"
  },
  "OperationCancelParams": {
   "operation": "made-up OperationId"
@@ -8961,6 +8973,10 @@
   }
  },
  "SessionStartParams": {
+  "about": {
+   "about_kind": "fact",
+   "id": "made-up text"
+  },
   "folder": "made-up FolderId",
   "images": [
    "made-up text"
@@ -9063,6 +9079,10 @@
   "earlier": "made-up Cursor",
   "items": [
    {
+    "about": {
+     "about_kind": "fact",
+     "id": "made-up text"
+    },
     "at": "2026-12-09T22:15:04Z",
     "id": "made-up ItemId",
     "images": [
@@ -9199,6 +9219,10 @@
   "messages": [
    {
     "message": {
+     "about": {
+      "about_kind": "fact",
+      "id": "made-up text"
+     },
      "at": "2026-12-09T22:15:04Z",
      "id": "made-up ItemId",
      "images": [],
@@ -10567,6 +10591,10 @@
  },
  "WaitingMessage": {
   "message": {
+   "about": {
+    "about_kind": "fact",
+    "id": "made-up text"
+   },
    "at": "2026-12-09T22:15:04Z",
    "id": "made-up ItemId",
    "images": [
@@ -10670,6 +10698,10 @@
   "messages": [
    {
     "message": {
+     "about": {
+      "about_kind": "fact",
+      "id": "made-up text"
+     },
      "at": "2026-12-09T22:15:04Z",
      "id": "made-up ItemId",
      "images": [],
@@ -11115,6 +11147,10 @@
   "waiting": [
    {
     "message": {
+     "about": {
+      "about_kind": "fact",
+      "id": "made-up text"
+     },
      "at": "2026-12-09T22:15:04Z",
      "id": "made-up ItemId",
      "images": [],

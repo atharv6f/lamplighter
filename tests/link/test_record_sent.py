@@ -4,6 +4,8 @@ import asyncio
 import dataclasses
 import json
 
+import pytest
+
 from lamplighter.adapters import FakeCheck, HeldCheck, ScriptedReply
 from lamplighter.adapters.in_memory import (
     InMemoryBlobStore,
@@ -24,6 +26,7 @@ from lamplighter.core.prompt_front import front_texts
 from lamplighter.core.rebuilt_request import NOT_KEPT, NOT_THE_SAME
 from lamplighter.core.token_estimate import front_bytes
 from lamplighter.ports import (
+    AboutThing,
     Event,
     Failure,
     ImagePart,
@@ -213,6 +216,16 @@ def test_each_part_is_marked_with_who_wrote_it() -> None:
         ("assistant", "model"),
         ("tool", "outside"),
     ]
+
+
+@pytest.mark.parametrize(("outside", "source"), [(False, "you"), (True, "outside")])
+def test_a_message_about_a_fact_from_outside_is_not_marked_as_yours(
+    outside: bool, source: str
+) -> None:
+    fact = AboutThing("fact", "m-0123456789ab", "The shop opens at 9.", outside)
+    loop, _ = two_steps(dataclasses.replace(inbound("n1"), about=fact))
+    found = _found(_context(loop), _run_of(loop), 1)
+    assert found.parts[-1].text.source == source
 
 
 def test_a_request_sent_when_the_model_was_named_on_its_own_marks_it_as_ours() -> None:

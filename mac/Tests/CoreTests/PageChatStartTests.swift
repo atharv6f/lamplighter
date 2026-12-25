@@ -1,0 +1,93 @@
+// The box on the page of a job, a fact or a skill: what the owner sends
+// starts a chat on that thing and opens it. The app sends only what the
+// thing is and its id. A start that is refused keeps what was typed.
+
+import LinkRecords
+import TestKit
+import Testing
+
+@testable import Core
+
+private let started = SessionStartReturns(
+    session: MadeUp.session("made-up-new"), message: ItemId(rawValue: "made-up-message"),
+    kept: false, atPos: 4)
+
+private func params(_ line: [String: Json]) -> [String: Json] {
+    guard case .object(let params) = line["params"] else { return [:] }
+    return params
+}
+
+private func about(_ kind: String, _ id: String) -> Json {
+    .object(["about_kind": .string(kind), "id": .string(id)])
+}
+
+@MainActor
+@Test(
+    .timeLimit(.minutes(1)),
+    arguments: [
+        (PageThing.job(JobId(rawValue: "tea-notes")), "about", about("job", "tea-notes")),
+        (.fact(MemoryId(rawValue: "m-0123456789ab")), "about", about("fact", "m-0123456789ab")),
+        (.skill(SkillName(rawValue: "trip-plan")), "skill", .string("trip-plan")),
+    ])
+func aMessageOnAThingsPageStartsAChatOnItAndOpensIt(
+    thing: PageThing, field: String, sent value: Json
+) async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let navigation = Navigation()
+    let start = PageChatStart(on: thing, acts: rig.runner, navigation: navigation)
+    start.draft = "Why this one?"
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("session.start"))
+    #expect(params(line)["text"] == .string("Why this one?"))
+    #expect(params(line)[field] == value)
+    #expect(params(line)[field == "about" ? "skill" : "about"] == nil)
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+    #expect(navigation.current == .chat(SessionId(rawValue: "made-up-new")))
+    #expect(start.draft.isEmpty)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRefusedStartKeepsWhatWasTypedOnThePage() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let navigation = Navigation()
+    let page = navigation.current
+    let start = PageChatStart(
+        on: .job(JobId(rawValue: "gone")), acts: rig.runner, navigation: navigation)
+    start.draft = "Why this one?"
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    await farEnd.write(refusalLine(callNumber(line), madeUpRefusal("no_such", kind: .invalidInput)))
+    await sent
+    #expect(start.draft == "Why this one?")
+    #expect(navigation.current == page)
+}
+
+@MainActor @Test func anEmptyBoxOnAPageHasNothingToSend() {
+    let start = PageChatStart(
+        on: .job(JobId(rawValue: "tea-notes")), acts: nil, navigation: Navigation())
+    start.draft = "  \n"
+    #expect(!start.hasMessage)
+}
+
+private func row(about: OpenThing) -> MessageRow {
+    let message = MessageItem(
+        id: ItemId(rawValue: "m1"), at: Time(text: "2026-12-24T09:00:00.000Z")!,
+        text: MarkedText(text: "Why this one?", source: .you, unseen: [], cut: false),
+        sentFrom: .mac, kept: false, takenBack: false, about: about)
+    return MessageRow(saved: message, ahead: nil)
+}
+
+@Test func theLineUnderAMessageOpensWhatItIsAbout() {
+    let job = row(about: OpenThing(aboutKind: .job, id: "tea-notes"))
+    #expect(job.about?.page == .job(JobId(rawValue: "tea-notes")))
+    let fact = row(about: OpenThing(aboutKind: .fact, id: "m-0123456789ab"))
+    #expect(fact.about?.page == .memoryFact(MemoryId(rawValue: "m-0123456789ab")))
+}
+
+@Test func aMessageAboutAThingThisAppDoesNotKnowHasNoLine() {
+    let later = OpenThing(aboutKind: AboutKind(rawValue: "made_up_kind"), id: "x")
+    #expect(row(about: later).about == nil)
+}

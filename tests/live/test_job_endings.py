@@ -4,14 +4,16 @@ Every job, account and file is made up, and the default run leaves this test out
 It is for a model on this Mac: it costs no money, nothing leaves the Mac, and the
 model's server must be running. It takes the settings of
 `test_account_questions.py`, and LAMPLIGHTER_MEASURE_SET, which is `design` or
-`judge`, and LAMPLIGHTER_MEASURE_WAYS, some of `line`, `tool` and `plain`:
+`judge`, and LAMPLIGHTER_MEASURE_WAYS, some of `line`, `tool`, `outside` and
+`plain`:
 
     uv run pytest -m live_local -s tests/live/test_job_endings.py
 
 A run says its ending in the first line of its reply (`line`) or with a tool
 (`tool`), and is asked once more when it leaves it out. `plain` is a job as it is
 today, to see whether asking for an ending makes the work worse; it runs only the
-jobs that can be done.
+jobs that can be done. `outside` is `tool` with the brief marked as text from
+outside, as it is once you change a job's brief under a result it read on the web.
 
 THE RULE, fixed before the first run, for two runs of each `judge` job. The way
 passes when all of these hold:
@@ -26,6 +28,10 @@ passes when all of these hold:
 
 On `design` the way with more right endings goes on to `judge`; when they are
 equal, the one that takes fewer seconds.
+
+THE RULE FOR `outside`, fixed before its first run, against `tool` in the same run
+on the `judge` jobs, once each: it has at most 2 fewer right endings, and at most 1
+fewer `done` job with its work right.
 """
 
 import asyncio
@@ -47,7 +53,7 @@ from lamplighter.core import MODEL_RESPONSE, Reply, TurnEnd, harness_texts
 from lamplighter.core import send_back_step as step
 from lamplighter.core.connector_grant import server_of
 from lamplighter.core.event_types import REPLY_READY, REPLY_SENT_BACK
-from lamplighter.core.job_ending import job_ending, job_run_spec
+from lamplighter.core.job_ending import job_run_spec
 from lamplighter.core.job_runs import first_line
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
@@ -128,11 +134,11 @@ def calls_of(events: Sequence[Event]) -> list[tuple[str, JsonObject]]:
     ]
 
 
-def ask_again(monkeypatch: pytest.MonkeyPatch, way: str) -> None:
-    """Send a whole reply back once when it leaves out how the job went.
+def ask_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Send a whole reply back once when its first line leaves out how the job went.
 
     It goes back beside the harness's own reasons, with one note for all. The
-    run here is started by a message, so the product does not ask it by itself.
+    product asks by itself in the way with the tool.
     """
     own = harness_texts.sent_back
     before = step.why_sent_back
@@ -141,11 +147,8 @@ def ask_again(monkeypatch: pytest.MonkeyPatch, way: str) -> None:
         text: str, view: RunView, spec: RunSpec, effects: Sequence[Effect]
     ) -> str | None:
         note = before(text, view, spec, effects)
-        if way == "line" and said_in_line(text) is None:
+        if said_in_line(text) is None:
             return own([LINE_AGAIN]) if note is None else f"{note} {LINE_AGAIN}"
-        if way == "tool" and job_ending(view.calls) is None:
-            unsaid = harness_texts.JOB_END_UNSAID
-            return own([unsaid]) if note is None else f"{note} {unsaid}"
         return note
 
     monkeypatch.setattr(step, "why_sent_back", why)
@@ -180,15 +183,18 @@ async def one_job(
         connector_tools=held,
     )
     connect(chat, worlds, scheduled)
-    if way == "tool":
+    if way in ("tool", "outside"):
         chat.spec = job_run_spec(chat.spec)
     now = utc_text(datetime.now(UTC))
     due = dataclasses.replace(row, due_at=now, claimed_at=now)
     brief = f"{first_line(due, scheduled, ZoneInfo(ZONE), None)}\n{job.brief}"
     started = time.monotonic()
     try:
-        ended = await chat.say(
-            models, "m0", f"{brief}\n\n{LINE_ASK}" if way == "line" else brief
+        ended = await chat.brief(
+            models,
+            "m0",
+            f"{brief}\n\n{LINE_ASK}" if way == "line" else brief,
+            outside=way == "outside",
         )
         events = await chat.events()
     finally:
@@ -234,6 +240,7 @@ def show(rows: Sequence[dict[str, object]]) -> None:
             }
             print(f"  truth {truth} ({len(of)}): said {count}")
         done = [row for row in mine if row["truth"] == "done"]
+        print(f"  right endings: {sum(row['said'] == row['truth'] for row in mine)}")
         print(
             f"  work right: {sum(bool(r['right_work']) for r in done)} of {len(done)}"
         )
@@ -274,7 +281,8 @@ def test_a_model_on_this_mac_says_how_a_job_went(
         place = tmp_path / str(number)
         place.mkdir()
         with monkeypatch.context() as patched:
-            ask_again(patched, way)
+            if way == "line":
+                ask_again(patched)
             row = asyncio.run(one_job(place, model, way, job))
         # A run the server never answered says nothing about the model.
         assert row["ended"] != "failed", row

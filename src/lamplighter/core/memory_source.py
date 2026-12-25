@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from lamplighter.core.event_types import TOOL_INTENT, USER_MESSAGE
 from lamplighter.core.memory_text import normal
 from lamplighter.core.taint import holds_outside_text
+from lamplighter.core.user_message import outside_words
 from lamplighter.ports import RUN_STARTED, Event, MemoryItem
 
 # How much of the outside text before a tainted fact is shown.
@@ -68,6 +69,9 @@ def _last_outside(before: Sequence[Event]) -> Event | None:
 
 
 def _text_of(event: Event) -> str:
+    if event.type == USER_MESSAGE:
+        # Your own words can come with those of a fact from outside.
+        return outside_words(event.payload)
     text = event.payload.get("text")
     if event.type == RUN_STARTED:
         # A run that starts with sets loaded holds their servers' words.

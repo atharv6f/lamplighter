@@ -171,7 +171,7 @@ from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.memory_source import outside_text, source_lines
 from lamplighter.core.memory_text import normal
 from lamplighter.core.memory_tools import memory_specs, with_memory
-from lamplighter.core.mode_in_force import auto_mode, looser
+from lamplighter.core.mode_in_force import auto_mode, looser, mode_changed
 from lamplighter.core.model_choice import allowed, route_for
 from lamplighter.core.model_wait import AwaitingModel
 from lamplighter.core.next_move import STOP_COMMAND
@@ -745,6 +745,7 @@ __all__ = [
     "RunningSessions",
     "auto_mode",
     "looser",
+    "mode_changed",
     "saves_no_mode",
     "job_mode",
     "ToolCallEnded",
