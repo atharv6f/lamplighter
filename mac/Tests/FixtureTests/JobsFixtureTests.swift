@@ -134,8 +134,7 @@ private func said(_ row: JobsTimelineRow) -> String {
         ])
     #expect(more == .end)
     guard case .reply(let place, _) = results[0].shows,
-        case .loaded(let chat) = loader.state(
-            Calls.sessionTimeline, SessionTimelineParams(session: place.session))
+        case .loaded(let chat) = loader.chatSoFar(place.session)
     else {
         Issue.record("The newest result has no chat to read")
         return
@@ -186,15 +185,14 @@ private func line(_ line: JobsLine) -> String {
     guard case .loaded(let list) = loader.list(Calls.jobRuns, JobRunsParams(job: job)),
         let failed = list.pages.flatMap(\.occurrences).first(where: { $0.state == .failed }),
         let session = failed.session,
-        case .loaded(let timeline) = loader.state(
-            Calls.sessionTimeline, SessionTimelineParams(session: session))
+        case .loaded(let chat) = loader.chatSoFar(session)
     else {
         Issue.record("The picture has no failed run with its timeline")
         return
     }
     #expect(frame.source.store.facts?.offers("sessions") == true)
     let facts = jobFailedFacts(
-        failed, items: timeline.items, runs: timeline.runs, now: frame.now(), zone: frame.zone)
+        failed, items: chat.items, runs: chat.runs, now: frame.now(), zone: frame.zone)
     #expect(facts.heading == "What it tried, today at 9:00 AM")
     #expect(facts.tries.map(\.who.text) == ["First try", "Repair 1, moved up a model", "Repair 2"])
     #expect(facts.cost == "$0.06")
@@ -278,14 +276,13 @@ private func line(_ line: JobsLine) -> String {
     let job = JobId(rawValue: "inbox-digest")
     guard let working = frame.source.store.status?.working.first(where: { $0.job?.job == job }),
         case .loaded(let read) = loader.state(Calls.jobGet, JobGetParams(job: job)),
-        case .loaded(let timeline) = loader.state(
-            Calls.sessionTimeline, SessionTimelineParams(session: working.session))
+        case .loaded(let chat) = loader.chatSoFar(working.session)
     else {
         Issue.record("The picture has no run at work with its timeline")
         return
     }
     let facts = jobLiveFacts(
-        working, job: read.job, items: timeline.items, runs: timeline.runs, now: frame.now(),
+        working, job: read.job, items: chat.items, runs: chat.runs, now: frame.now(),
         zone: frame.zone)
     #expect(facts.since == "Running now, since 2:15 PM")
     #expect(

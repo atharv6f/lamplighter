@@ -328,6 +328,84 @@
         },
         "connector": "made-up-connector"
       }
+    ],
+    "timelines": {
+      "ses_release_9": [
+        {
+          "kind": "reply",
+          "id": "item_release_1",
+          "run": "run_release_9",
+          "at": "2026-12-09T09:01:10Z",
+          "reply_kind": "reply",
+          "text": {
+            "source": "model",
+            "text": "Larkspur 4.2 is out.",
+            "cut": false,
+            "unseen": []
+          },
+          "held": false,
+          "maybe_repeat": false
+        },
+        {
+          "kind": "reply",
+          "id": "item_release_2",
+          "run": "run_release_9",
+          "at": "2026-12-09T09:01:10Z",
+          "reply_kind": "reply",
+          "text": {
+            "source": "model",
+            "text": "## What changed\n\n- **Sign-in no longer loops.** Some people were sent back to the sign-in page for ever.\n- **The old config file is gone.** Version 4.2 reads only `larkspur.toml`.\n\n## What you may need to do\n\n| File | Now |\n|---|---|\n| `larkspur.conf` | Not read any more |\n| `larkspur.toml` | The only one |\n\nThe other two pages have not changed since yesterday.",
+            "cut": false,
+            "unseen": []
+          },
+          "held": false,
+          "maybe_repeat": false
+        }
+      ]
+    },
+    "runs": [
+      {
+        "id": "run_release_9",
+        "session": "ses_release_9",
+        "trigger": "job",
+        "attempt": 1,
+        "state": "ended",
+        "started_at": "2026-12-09T09:00:00Z",
+        "differs": false,
+        "private": false,
+        "mode": "auto",
+        "config": "cfg-made-up",
+        "code_revision": "made-up",
+        "changes": 0,
+        "can_undo": false,
+        "second_look": [],
+        "seen": false,
+        "ended_at": "2026-12-09T09:01:10Z",
+        "reason": "done",
+        "verdict": {
+          "outcome": "pass",
+          "strength": "verifies",
+          "measured": "clean",
+          "check": "check-made-up",
+          "check_hash": "hash-check",
+          "read_outside": false,
+          "evidence": []
+        },
+        "job": {
+          "job": "release-watch",
+          "private": false,
+          "rehearsal": false
+        },
+        "job_ending": {
+          "ending": "done",
+          "headline": {
+            "source": "model",
+            "text": "Larkspur 4.2 is out, with a sign-in fix",
+            "cut": false,
+            "unseen": []
+          }
+        }
+      }
     ]
   },
   "app": {
@@ -667,93 +745,6 @@
             }
           ],
           "rev": "made-up-runs",
-          "at_pos": 1
-        }
-      }
-    },
-    {
-      "method": "session.timeline",
-      "params": {
-        "session": "ses_release_9"
-      },
-      "answer": {
-        "result": {
-          "items": [
-            {
-              "kind": "reply",
-              "id": "item_release_1",
-              "run": "run_release_9",
-              "at": "2026-12-09T09:01:10Z",
-              "reply_kind": "reply",
-              "text": {
-                "source": "model",
-                "text": "Larkspur 4.2 is out.",
-                "cut": false,
-                "unseen": []
-              },
-              "held": false,
-              "maybe_repeat": false
-            },
-            {
-              "kind": "reply",
-              "id": "item_release_2",
-              "run": "run_release_9",
-              "at": "2026-12-09T09:01:10Z",
-              "reply_kind": "reply",
-              "text": {
-                "source": "model",
-                "text": "## What changed\n\n- **Sign-in no longer loops.** Some people were sent back to the sign-in page for ever.\n- **The old config file is gone.** Version 4.2 reads only `larkspur.toml`.\n\n## What you may need to do\n\n| File | Now |\n|---|---|\n| `larkspur.conf` | Not read any more |\n| `larkspur.toml` | The only one |\n\nThe other two pages have not changed since yesterday.",
-                "cut": false,
-                "unseen": []
-              },
-              "held": false,
-              "maybe_repeat": false
-            }
-          ],
-          "runs": [
-            {
-              "id": "run_release_9",
-              "session": "ses_release_9",
-              "trigger": "job",
-              "attempt": 1,
-              "state": "ended",
-              "started_at": "2026-12-09T09:00:00Z",
-              "differs": false,
-              "private": false,
-              "mode": "auto",
-              "config": "cfg-made-up",
-              "code_revision": "made-up",
-              "changes": 0,
-              "can_undo": false,
-              "second_look": [],
-              "seen": false,
-              "ended_at": "2026-12-09T09:01:10Z",
-              "reason": "done",
-              "verdict": {
-                "outcome": "pass",
-                "strength": "verifies",
-                "measured": "clean",
-                "check": "check-made-up",
-                "check_hash": "hash-check",
-                "read_outside": false,
-                "evidence": []
-              },
-              "job": {
-                "job": "release-watch",
-                "private": false,
-                "rehearsal": false
-              },
-              "job_ending": {
-                "ending": "done",
-                "headline": {
-                  "source": "model",
-                  "text": "Larkspur 4.2 is out, with a sign-in fix",
-                  "cut": false,
-                  "unseen": []
-                }
-              }
-            }
-          ],
           "at_pos": 1
         }
       }

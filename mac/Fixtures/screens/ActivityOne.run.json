@@ -575,6 +575,69 @@
         "session": "ses_made_up_11",
         "put_off_until": "2026-12-10T09:00:00Z"
       }
+    ],
+    "timelines": {
+      "ses_mail": [
+        {
+          "kind": "reply",
+          "id": "item_mail",
+          "run": "run_mail",
+          "at": "2026-12-09T08:00:40Z",
+          "reply_kind": "reply",
+          "text": {
+            "source": "model",
+            "text": "I couldn't write this morning's mail summary. This job can't reach your mail, because no Gmail account is connected.\n\n## What would fix it\n\nConnect Gmail in Connections, then let this job read it. It runs next tomorrow at 8:00 AM.",
+            "cut": false,
+            "unseen": []
+          },
+          "held": false,
+          "maybe_repeat": false
+        }
+      ]
+    },
+    "runs": [
+      {
+        "id": "run_mail",
+        "session": "ses_mail",
+        "trigger": "job",
+        "attempt": 1,
+        "state": "ended",
+        "started_at": "2026-12-09T08:00:00Z",
+        "differs": false,
+        "private": false,
+        "mode": "auto",
+        "config": "cfg_made_up",
+        "code_revision": "made-up",
+        "changes": 0,
+        "can_undo": false,
+        "second_look": [],
+        "seen": false,
+        "ended_at": "2026-12-09T08:00:40Z",
+        "reason": "done",
+        "verdict": {
+          "outcome": "pass",
+          "strength": "necessary_only",
+          "measured": "clean",
+          "check": "made-up check",
+          "check_hash": "made-up",
+          "read_outside": false,
+          "evidence": []
+        },
+        "job": {
+          "job": "morning-mail",
+          "private": false,
+          "rehearsal": false
+        },
+        "job_ending": {
+          "ending": "could_not_finish",
+          "headline": {
+            "source": "model",
+            "text": "No Gmail account is connected, so there was no mail to read",
+            "cut": false,
+            "unseen": []
+          }
+        }
+      }
     ]
   },
   "reads": [
@@ -1404,78 +1467,6 @@
               }
             }
           },
-          "at_pos": 1
-        }
-      }
-    },
-    {
-      "method": "session.timeline",
-      "params": {
-        "session": "ses_mail"
-      },
-      "answer": {
-        "result": {
-          "items": [
-            {
-              "kind": "reply",
-              "id": "item_mail",
-              "run": "run_mail",
-              "at": "2026-12-09T08:00:40Z",
-              "reply_kind": "reply",
-              "text": {
-                "source": "model",
-                "text": "I couldn't write this morning's mail summary. This job can't reach your mail, because no Gmail account is connected.\n\n## What would fix it\n\nConnect Gmail in Connections, then let this job read it. It runs next tomorrow at 8:00 AM.",
-                "cut": false,
-                "unseen": []
-              },
-              "held": false,
-              "maybe_repeat": false
-            }
-          ],
-          "runs": [
-            {
-              "id": "run_mail",
-              "session": "ses_mail",
-              "trigger": "job",
-              "attempt": 1,
-              "state": "ended",
-              "started_at": "2026-12-09T08:00:00Z",
-              "differs": false,
-              "private": false,
-              "mode": "auto",
-              "config": "cfg_made_up",
-              "code_revision": "made-up",
-              "changes": 0,
-              "can_undo": false,
-              "second_look": [],
-              "seen": false,
-              "ended_at": "2026-12-09T08:00:40Z",
-              "reason": "done",
-              "verdict": {
-                "outcome": "pass",
-                "strength": "necessary_only",
-                "measured": "clean",
-                "check": "made-up check",
-                "check_hash": "made-up",
-                "read_outside": false,
-                "evidence": []
-              },
-              "job": {
-                "job": "morning-mail",
-                "private": false,
-                "rehearsal": false
-              },
-              "job_ending": {
-                "ending": "could_not_finish",
-                "headline": {
-                  "source": "model",
-                  "text": "No Gmail account is connected, so there was no mail to read",
-                  "cut": false,
-                  "unseen": []
-                }
-              }
-            }
-          ],
           "at_pos": 1
         }
       }

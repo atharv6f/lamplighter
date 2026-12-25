@@ -4,8 +4,9 @@
 // words alone keeps its check, so there is nothing to wait for or read: it
 // goes on to be saved by the one press. Saving takes the service's
 // confirmation, whose lines then stand on the card in place of the page's
-// own. "Back to the form" throws that draft away and keeps what the owner
-// typed; "Cancel" throws it away and leaves. A change carries the mark of the
+// own. "Back to the form" keeps what the owner typed, and that draft too, in
+// the jobs' "Not saved yet", until another is being drafted in its place;
+// "Cancel" throws it away and leaves. A change carries the mark of the
 // job as the page drew it: only a draft of that job is saved, and a job that
 // changes in the service while the owner edits it fills the form in again.
 
@@ -62,6 +63,13 @@ public enum JobsReviewCard {
     /// Whether the owner went back to the form, after which no draft left
     /// earlier opens again on this page.
     private var wentBack = false
+    /// The draft the owner went back to the form from. It stays with the
+    /// service, so leaving the page loses no job, until another is being
+    /// drafted in its place.
+    private var draftToReplace: String?
+    /// Whether the form was filled in from a job a chat proposed, which the
+    /// chat still holds.
+    private var isAProposal = false
     /// The job the form changes, as the page drew it. None for a new job.
     public private(set) var editing: Job?
     /// Whether the job changed in the service while the owner edited it, so
@@ -100,6 +108,14 @@ public enum JobsReviewCard {
 
     /// The long work that drafts the check, once the form was sent.
     var longWork: OperationId? { started?.id }
+
+    /// Whether the form is a new job's with something typed or picked in it
+    /// that no one else holds: it was not sent, and it has no draft with the
+    /// service.
+    var holdsAnUnsentJob: Bool {
+        guard case .filling = stage else { return false }
+        return editing == nil && !isAProposal && !wentBack && values != JobsFormValues()
+    }
 
     /// Whether the form is on its way to its review: sent and not yet
     /// answered, or being drafted. The page says so the whole time, so a
@@ -224,6 +240,7 @@ public enum JobsReviewCard {
         guard let filled = JobsFormValues(draft.job) else { return }
         values = filled
         values.job = nil
+        isAProposal = true
     }
 
     /// Fills the form in from the job to change, the first time it is read.
@@ -268,6 +285,7 @@ public enum JobsReviewCard {
         guard let drafting, values.canDraft, started == nil, reopened == nil else { return }
         await drafting.press(JobDraftParams(form: values.form))
         started = drafting.result?.operation
+        if started != nil { await discardTheReplaced() }
     }
 
     /// "Set up": saves the draft as it is shown, once it is shown whole. The
@@ -291,25 +309,25 @@ public enum JobsReviewCard {
         openIfSaved()
     }
 
-    /// "Back to the form": throws the draft that was shown away, and shows
-    /// the form with what the owner typed.
-    public func backToTheForm() async {
-        await discardTheDraft()
+    /// "Back to the form": shows the form with what the owner typed. The
+    /// draft that was shown is kept until another is being drafted.
+    public func backToTheForm() {
+        if case .review(let draft) = stage { draftToReplace = draft.draft }
         saving?.cancel()
         started = nil
         reopened = nil
         wentBack = true
     }
 
-    /// "Draft it again": throws the draft that was shown away, and sends the
-    /// form as it stands for a new one.
+    /// "Draft it again": sends the form as it stands for a new draft, in
+    /// place of the one that was shown.
     public func draftAgain() async {
-        await backToTheForm()
+        backToTheForm()
         await draftItsCheck()
     }
 
-    /// "Cancel": throws away a draft that was made, stops one being made,
-    /// and goes back to the jobs.
+    /// "Cancel": throws away a draft that was made, also one the owner went
+    /// back to the form from, stops one being made, and goes back to the jobs.
     public func cancel() async {
         if case .drafting(let work) = stage {
             await stopping?.press(OperationCancelParams(operation: work.id))
@@ -317,6 +335,8 @@ public enum JobsReviewCard {
         await discardTheDraft()
         started = nil
         navigation.openTop(.jobs)
+        // The owner dropped what they typed, so a form left keeps none of it.
+        if editing == nil { values = JobsFormValues() }
     }
 
     /// Whether a draft is of the job the page drew: a new job for a new
@@ -331,9 +351,20 @@ public enum JobsReviewCard {
         return nil
     }
 
+    /// Throws away the draft under review, and one the owner went back from.
     private func discardTheDraft() async {
-        guard let discarding, case .review(let draft) = stage else { return }
-        await discarding.press(JobDiscardDraftParams(draft: draft.draft))
+        if case .review(let draft) = stage { await discard(draft.draft) }
+        await discardTheReplaced()
+    }
+
+    private func discardTheReplaced() async {
+        guard let replaced = draftToReplace else { return }
+        draftToReplace = nil
+        await discard(replaced)
+    }
+
+    private func discard(_ draft: String) async {
+        await discarding?.press(JobDiscardDraftParams(draft: draft))
     }
 
     /// Opens the saved job, from the jobs, once the service put it in force.

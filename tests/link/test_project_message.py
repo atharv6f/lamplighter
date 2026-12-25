@@ -86,6 +86,33 @@ def test_a_message_makes_its_item_with_its_events_id() -> None:
     assert (message.kept, message.taken_back) == (False, False)
 
 
+JOB_LINE = "[Scheduled job notes, due 2026-11-26 07:30 Etc/UTC, run at 07:30 on time.]"
+
+
+def test_a_job_s_message_is_its_brief_without_the_service_s_line() -> None:
+    given = f"{JOB_LINE}\nRead my made-up notes."
+    log = Log()
+    folded = fold(_started(log, "jobs"), _said(log, text=given, job_id="notes"))
+    assert _item(folded, MessageItem).text.text == "Read my made-up notes."
+    words = _session(folded).first_words
+    assert words is not None
+    assert words.text == "Read my made-up notes."
+    # The same while it still waits.
+    row = _row(channel="jobs", text=given)
+    waiting = waiting_message(row, new_fold(SESSION, Outside()), "auto")
+    assert waiting.message.text.text == "Read my made-up notes."
+    assert waiting.session.first_words == words
+
+
+def test_a_message_you_typed_keeps_a_first_line_like_the_service_s() -> None:
+    typed = f"{JOB_LINE}\nWhat does this mean?"
+    log = Log()
+    folded = fold(_started(log), _said(log, text=typed))
+    assert _item(folded, MessageItem).text.text == typed
+    waiting = waiting_message(_row(text=typed), new_fold(SESSION, Outside()), "auto")
+    assert waiting.message.text.text == typed
+
+
 def test_a_message_shows_its_images_by_the_files_they_are_kept_in() -> None:
     log = Log()
     folded = fold(_started(log), _said(log, images=[to_plain(PHOTO)]))

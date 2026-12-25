@@ -7,10 +7,12 @@ its `user_message` will have, so a client that holds it finds it again.
 from collections.abc import Sequence
 from dataclasses import replace
 
+from lamplighter.core.job_runs import brief_alone
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_session import (
     first_words,
     place_of_channel,
+    typed_text,
     waiting_session,
 )
 from lamplighter.core.link.session_fold import Folded, SessionFold
@@ -54,6 +56,8 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         about = about_of(event.payload)
     except ValueError:
         return None
+    if event.payload.get("job_id") is not None:
+        text = brief_alone(text)
     sent_from = session.began_on if channel is None else place_of_channel(channel)
     message = records.MessageItem(
         id=event.event_id,
@@ -201,7 +205,7 @@ def waiting_message(
     message = records.MessageItem(
         id=inbound_event_id(row.channel, row.native_id),
         at=row.received_at,
-        text=marked(row.text, "outside" if row.outside else "you"),
+        text=marked(typed_text(row), "outside" if row.outside else "you"),
         sent_from=session.began_on,
         kept=False,
         taken_back=False,

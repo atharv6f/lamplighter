@@ -25,26 +25,24 @@ struct JobFailedView: View {
         _again = State(initialValue: context.acts?.control(for: Calls.runAgain))
     }
 
-    private var timeline: SessionTimelineParams { SessionTimelineParams(session: session) }
-
     var body: some View {
         let loader = context.source.loader
         VStack(alignment: .leading, spacing: Space.parts) {
-            switch loader.state(Calls.sessionTimeline, timeline) {
+            switch loader.chatSoFar(session) {
             case .notAsked, .loading:
                 EmptyView()
             case .failed(let failure):
                 JobsReadFailedView(failure) {
-                    Task { await loader.tryAgain(Calls.sessionTimeline, timeline) }
+                    Task { await loader.readChatAgain(session) }
                 }
-            case .loaded(let answer):
+            case .loaded(let chat):
                 drawn(
                     jobFailedFacts(
-                        occurrence, items: answer.items, runs: answer.runs, now: context.now(),
+                        occurrence, items: chat.items, runs: chat.runs, now: context.now(),
                         zone: context.zone))
             }
         }
-        .holdingRead(Calls.sessionTimeline, timeline, in: loader)
+        .holdingChat(session, in: loader)
         // Nothing is sent again from a page the owner left.
         .onDisappear { again?.leave() }
     }

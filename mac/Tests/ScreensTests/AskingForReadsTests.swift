@@ -23,9 +23,16 @@ private let screens = URL(fileURLWithPath: #filePath)
     let data = try Data(contentsOf: screens.appendingPathComponent("\(screen).json"))
     var fixture = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
     let reads = try #require(fixture["reads"] as? [[String: Any]])
-    let others = reads.filter { $0["method"] as? String != method }
-    try #require(others.count < reads.count)
-    fixture["reads"] = others
+    if method == "session.timeline" {
+        // A chat is drawn from the store, so its answer is a table there.
+        var records = try #require(fixture["records"] as? [String: Any])
+        try #require(records.removeValue(forKey: "timelines") != nil)
+        fixture["records"] = records
+    } else {
+        let others = reads.filter { $0["method"] as? String != method }
+        try #require(others.count < reads.count)
+        fixture["reads"] = others
+    }
     let left = try JSONSerialization.data(withJSONObject: fixture)
     return try JSONDecoder().decode(Fixture.self, from: left).pictureFrame()
 }

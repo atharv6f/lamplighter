@@ -338,6 +338,154 @@
         },
         "connector": "made-up-connector"
       }
+    ],
+    "timelines": {
+      "ses_inbox_9": [
+        {
+          "kind": "step",
+          "id": "item_inbox_1",
+          "run": "run_inbox_9",
+          "at": "2026-12-09T14:15:05Z",
+          "ended_at": "2026-12-09T14:15:06Z",
+          "step": 1,
+          "tool": "search_files",
+          "label": "searched_files",
+          "target": {
+            "source": "harness",
+            "text": "work/mail",
+            "cut": false,
+            "unseen": []
+          },
+          "size": 12,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "made-up-rule",
+          "rule_reason": {
+            "source": "harness",
+            "text": "Made up.",
+            "cut": false,
+            "unseen": []
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "item_inbox_2",
+          "run": "run_inbox_9",
+          "at": "2026-12-09T14:15:20Z",
+          "ended_at": "2026-12-09T14:15:21Z",
+          "step": 2,
+          "tool": "read_file",
+          "label": "read_file",
+          "target": {
+            "source": "harness",
+            "text": "work/mail/new-since-yesterday.mbox",
+            "cut": false,
+            "unseen": []
+          },
+          "size": null,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "made-up-rule",
+          "rule_reason": {
+            "source": "harness",
+            "text": "Made up.",
+            "cut": false,
+            "unseen": []
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "item_inbox_3",
+          "run": "run_inbox_9",
+          "at": "2026-12-09T14:15:50Z",
+          "ended_at": null,
+          "step": 3,
+          "tool": "write_file",
+          "label": "wrote_file",
+          "target": {
+            "source": "harness",
+            "text": "work/inbox-digest.md",
+            "cut": false,
+            "unseen": []
+          },
+          "size": null,
+          "action_class": "reversible_write",
+          "outward": false,
+          "decision": "allow",
+          "rule": "made-up-rule",
+          "rule_reason": {
+            "source": "harness",
+            "text": "Made up.",
+            "cut": false,
+            "unseen": []
+          },
+          "state": "running",
+          "read_outside": false,
+          "flagged": false
+        }
+      ],
+      "ses_inbox_8": [
+        {
+          "kind": "reply",
+          "id": "item_inbox_reply_8",
+          "run": "run_inbox_8",
+          "at": "2026-12-08T14:16:10Z",
+          "reply_kind": "reply",
+          "text": {
+            "source": "model",
+            "text": "Two need an answer:\n\n- **Harbour Council** wants the mooring form by Friday.\n- **Nora** asks whether the survey can move to January.\n\nThe other seven are receipts and newsletters.",
+            "cut": false,
+            "unseen": []
+          },
+          "held": false,
+          "maybe_repeat": false
+        }
+      ]
+    },
+    "runs": [
+      {
+        "id": "run_inbox_9",
+        "session": "ses_inbox_9",
+        "trigger": "job",
+        "attempt": 1,
+        "state": "working",
+        "started_at": "2026-12-09T14:15:00Z",
+        "differs": false,
+        "private": false,
+        "mode": "auto",
+        "config": "cfg-made-up",
+        "code_revision": "made-up",
+        "changes": 0,
+        "can_undo": false,
+        "second_look": [],
+        "seen": false,
+        "job": {
+          "job": "inbox-digest",
+          "private": false,
+          "rehearsal": false
+        },
+        "totals": {
+          "steps": 3,
+          "tool_calls": 3,
+          "tokens_in": 3100,
+          "tokens_out": 240,
+          "cost": 0,
+          "cost_at_least": 0,
+          "models": [
+            "local"
+          ],
+          "moved_up": false,
+          "skills": []
+        }
+      }
     ]
   },
   "app": {
@@ -545,218 +693,6 @@
             }
           ],
           "rev": "made-up-runs",
-          "at_pos": 1
-        }
-      }
-    },
-    {
-      "method": "session.timeline",
-      "params": {
-        "session": "ses_inbox_9"
-      },
-      "answer": {
-        "result": {
-          "items": [
-            {
-              "kind": "step",
-              "id": "item_inbox_1",
-              "run": "run_inbox_9",
-              "at": "2026-12-09T14:15:05Z",
-              "ended_at": "2026-12-09T14:15:06Z",
-              "step": 1,
-              "tool": "search_files",
-              "label": "searched_files",
-              "target": {
-                "source": "harness",
-                "text": "work/mail",
-                "cut": false,
-                "unseen": []
-              },
-              "size": 12,
-              "action_class": "read",
-              "outward": false,
-              "decision": "allow",
-              "rule": "made-up-rule",
-              "rule_reason": {
-                "source": "harness",
-                "text": "Made up.",
-                "cut": false,
-                "unseen": []
-              },
-              "state": "done",
-              "read_outside": false,
-              "flagged": false
-            },
-            {
-              "kind": "step",
-              "id": "item_inbox_2",
-              "run": "run_inbox_9",
-              "at": "2026-12-09T14:15:20Z",
-              "ended_at": "2026-12-09T14:15:21Z",
-              "step": 2,
-              "tool": "read_file",
-              "label": "read_file",
-              "target": {
-                "source": "harness",
-                "text": "work/mail/new-since-yesterday.mbox",
-                "cut": false,
-                "unseen": []
-              },
-              "size": null,
-              "action_class": "read",
-              "outward": false,
-              "decision": "allow",
-              "rule": "made-up-rule",
-              "rule_reason": {
-                "source": "harness",
-                "text": "Made up.",
-                "cut": false,
-                "unseen": []
-              },
-              "state": "done",
-              "read_outside": false,
-              "flagged": false
-            },
-            {
-              "kind": "step",
-              "id": "item_inbox_3",
-              "run": "run_inbox_9",
-              "at": "2026-12-09T14:15:50Z",
-              "ended_at": null,
-              "step": 3,
-              "tool": "write_file",
-              "label": "wrote_file",
-              "target": {
-                "source": "harness",
-                "text": "work/inbox-digest.md",
-                "cut": false,
-                "unseen": []
-              },
-              "size": null,
-              "action_class": "reversible_write",
-              "outward": false,
-              "decision": "allow",
-              "rule": "made-up-rule",
-              "rule_reason": {
-                "source": "harness",
-                "text": "Made up.",
-                "cut": false,
-                "unseen": []
-              },
-              "state": "running",
-              "read_outside": false,
-              "flagged": false
-            }
-          ],
-          "runs": [
-            {
-              "id": "run_inbox_9",
-              "session": "ses_inbox_9",
-              "trigger": "job",
-              "attempt": 1,
-              "state": "working",
-              "started_at": "2026-12-09T14:15:00Z",
-              "differs": false,
-              "private": false,
-              "mode": "auto",
-              "config": "cfg-made-up",
-              "code_revision": "made-up",
-              "changes": 0,
-              "can_undo": false,
-              "second_look": [],
-              "seen": false,
-              "job": {
-                "job": "inbox-digest",
-                "private": false,
-                "rehearsal": false
-              },
-              "totals": {
-                "steps": 3,
-                "tool_calls": 3,
-                "tokens_in": 3100,
-                "tokens_out": 240,
-                "cost": 0,
-                "cost_at_least": 0,
-                "models": [
-                  "local"
-                ],
-                "moved_up": false,
-                "skills": []
-              }
-            }
-          ],
-          "at_pos": 1
-        }
-      }
-    },
-    {
-      "method": "session.timeline",
-      "params": {
-        "session": "ses_inbox_8"
-      },
-      "answer": {
-        "result": {
-          "items": [
-            {
-              "kind": "reply",
-              "id": "item_inbox_reply_8",
-              "run": "run_inbox_8",
-              "at": "2026-12-08T14:16:10Z",
-              "reply_kind": "reply",
-              "text": {
-                "source": "model",
-                "text": "Two need an answer:\n\n- **Harbour Council** wants the mooring form by Friday.\n- **Nora** asks whether the survey can move to January.\n\nThe other seven are receipts and newsletters.",
-                "cut": false,
-                "unseen": []
-              },
-              "held": false,
-              "maybe_repeat": false
-            }
-          ],
-          "runs": [
-            {
-              "id": "run_release_9",
-              "session": "ses_release_9",
-              "trigger": "job",
-              "attempt": 1,
-              "state": "ended",
-              "started_at": "2026-12-09T09:00:00Z",
-              "differs": false,
-              "private": false,
-              "mode": "auto",
-              "config": "cfg-made-up",
-              "code_revision": "made-up",
-              "changes": 0,
-              "can_undo": false,
-              "second_look": [],
-              "seen": false,
-              "ended_at": "2026-12-09T09:01:10Z",
-              "reason": "done",
-              "verdict": {
-                "outcome": "pass",
-                "strength": "verifies",
-                "measured": "clean",
-                "check": "check-made-up",
-                "check_hash": "hash-check",
-                "read_outside": false,
-                "evidence": []
-              },
-              "job": {
-                "job": "release-watch",
-                "private": false,
-                "rehearsal": false
-              },
-              "job_ending": {
-                "ending": "done",
-                "headline": {
-                  "source": "model",
-                  "text": "Larkspur 4.2 is out, with a sign-in fix",
-                  "cut": false,
-                  "unseen": []
-                }
-              }
-            }
-          ],
           "at_pos": 1
         }
       }

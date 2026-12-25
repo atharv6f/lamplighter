@@ -69,6 +69,16 @@ private func counts(_ labels: String...) -> [StepCount] {
     #expect(StepWords.kind(label: "searched_web") == .web)
 }
 
+@Test func aFactIsSaidToBeRememberedOnlyOnceItIsInUse() {
+    #expect(StepWords.beforeAsked(label: "remembered_fact") == "Remembered:")
+    #expect(StepWords.beforeAsked(label: "held_fact") == "Waits for your OK in Memory:")
+    #expect(StepWords.beforeAsked(label: "saved_no_fact") == "Didn't save:")
+    #expect(
+        StepWords.done(label: "held_fact", tool: "remember", calls: 2)
+            == .words("Put forward 2 facts for your OK"))
+    #expect(StepWords.kind(label: "held_fact") == .memory)
+}
+
 @Test func aRunsChangesAreTheLedgersCountInTheWordsOfTheirLabel() {
     #expect(StepWords.changed(1, kinds: counts("wrote_file")).map(\.words) == ["1 file written"])
     #expect(StepWords.changed(3, kinds: counts("ran_command")).map(\.words) == ["Ran 3 commands"])

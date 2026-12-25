@@ -152,4 +152,20 @@ private func skillsView(_ skills: [Skill]) throws -> DashboardSkills {
     #expect(view.lately.map(\.what) == [.fact(flights.text)])
     #expect(view.lately.first?.opens == .memoryFact(MemoryId(rawValue: "m-flights")))
     #expect(view.lately.first?.day == "Today")
+    #expect(view.held.isEmpty && !view.nothingToCheck)
+}
+
+@Test func aFactThatWaitsForTheOwnersOKIsToCheck() {
+    let cat = memoryFact("m-cat", status: .quarantined, saidBy: "agent", readOutside: true)
+    func view(of facts: [Fact]) -> DashboardMemory? {
+        let state = dashboardMemory(
+            memoryListRead([memoryPage(facts)]), sessions: [:], now: now, zone: london)
+        guard case .shown(let view) = state else { return nil }
+        return view
+    }
+    let waits = view(of: [memoryFact("m-sam"), cat])
+    #expect(waits?.held.map(\.id) == [cat.id])
+    #expect(waits?.toCheck.isEmpty == true)
+    #expect(waits?.nothingToCheck == false)
+    #expect(view(of: [memoryFact("m-sam")])?.nothingToCheck == true)
 }

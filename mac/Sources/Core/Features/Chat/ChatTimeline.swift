@@ -91,7 +91,9 @@ extension ReadLoader {
     /// Holds a chat's timeline for one more open screen. A timeline the
     /// store already holds whole is kept current by the stream and is not
     /// read; one it does not hold is held from the moment its read is sent,
-    /// so items that come on the stream before the page are kept aside.
+    /// so items that come on the stream before the page are kept aside. Every
+    /// screen that draws from the newest page holds it here: one read has one
+    /// place for its answer.
     func holdTimeline(of session: SessionId) async {
         let params = SessionTimelineParams(session: session)
         let key = ReadKey(Calls.sessionTimeline.row.name, params)

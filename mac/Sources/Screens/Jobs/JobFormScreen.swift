@@ -25,8 +25,10 @@ struct JobFormScreen: View {
     init(context: ScreenContext, draft: String?) {
         self.context = context
         self.draft = draft
-        // A form left while its check was drafted opens as it was left.
-        if let left = context.source.jobFormsLeft.form(drafting: draft) {
+        // A form left while its check was drafted, or before it was sent,
+        // opens as it was left.
+        let forms = context.source.jobFormsLeft
+        if let left = draft == nil ? forms.unsentNewJob : forms.form(drafting: draft) {
             _flow = State(initialValue: left)
             return
         }

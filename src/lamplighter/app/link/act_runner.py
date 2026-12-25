@@ -391,7 +391,7 @@ class ActRunner:
         if not row.quiet_lanes:
             return await done()
         lanes = self._context.own.get(QuietLanes)
-        return await lanes.held(self._context, done)
+        return await lanes.held(self._context, done, _session_of(asked))
 
     async def _planned_and_done(
         self,
@@ -715,6 +715,12 @@ def _asked_with(asked: _ActParams) -> JsonObject:
     wire.pop("request_id", None)
     wire.pop("confirm", None)
     return wire
+
+
+def _session_of(asked: _ActParams) -> str | None:
+    # The session the act is for, for one whose params name a session.
+    session = owner_wire.to_wire(asked).get("session")
+    return session if isinstance(session, str) else None
 
 
 def _without_pos(result: object) -> dict[str, JsonValue]:

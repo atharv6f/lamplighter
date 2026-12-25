@@ -3,6 +3,7 @@
 
 import Foundation
 import LinkRecords
+import TestKit
 import Testing
 import Words
 
@@ -25,6 +26,14 @@ private let tries = [
         "run_2", attempt: 2, started: "2026-12-09T09:02:00Z", outcome: "fail",
         found: "The reminder names no amount at all.", cost: 30_000, movedUp: true),
 ]
+
+@Test func aRunTheOwnerStartedInTheChatIsNoTry() {
+    let asked = MadeUp.run("run_4", session: "ses_failed", state: "ended")
+    #expect(asked.trigger == .message)
+    let facts = jobFailedFacts(failed, items: [], runs: tries + [asked], now: morning, zone: london)
+    #expect(facts.tries.count == 3)
+    #expect(facts.cost == "$0.06")
+}
 
 @Test func eachTryIsShownWithItsVerdictInTheOrderItRan() {
     let facts = jobFailedFacts(

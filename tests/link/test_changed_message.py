@@ -155,7 +155,8 @@ def test_it_is_refused_while_what_must_go_first_waits(
     else:
         row = replace(row, replaces=_id("m1"))
     assert not isinstance(run(bench.inbox.accept(row)), Failure)
-    _refused(bench, _change(bench), "work_going_on")
+    refused = _refused(bench, _change(bench), "work_going_on")
+    assert "this chat" in refused.message.text
     assert len(_saved(bench)) == 1
 
 

@@ -105,6 +105,9 @@ _ASKED_FOR = {
     "notion__search": "query",
     "slack__search": "query",
 }
+# What a call to `remember` did, when it didn't put its fact in use: the fact
+# waits for your yes on the Memory page, or none was saved.
+_NOT_IN_USE = {"quarantined": "held_fact", "rejected": "saved_no_fact"}
 # Enough for a step's one line. The step in full holds every argument whole.
 _ASKED_FOR_CHARS = 200
 # The target of a call that names nothing in particular, as a command does:
@@ -219,6 +222,7 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
     step = replace(
         step,
         state=_state_of(harness, is_error),
+        label=_label_once_done(step, payload.get("memory")),
         ended_at=event.at,
         read_outside=payload.get("outside") is True or payload.get("tainted") is True,
     )
@@ -373,6 +377,11 @@ def _with_changed(
     return {
         effect: step if kept.id == step.id else kept for effect, kept in changed.items()
     }
+
+
+def _label_once_done(step: records.StepItem, memory: JsonValue) -> str:
+    outcome = memory.get("outcome") if isinstance(memory, dict) else None
+    return _NOT_IN_USE.get(str(outcome), step.label)
 
 
 def step_label(tool: str) -> str:

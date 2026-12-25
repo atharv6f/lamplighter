@@ -113,6 +113,29 @@ def test_a_closer_look_at_an_image_has_a_fixed_name() -> None:
     assert _step(fold(state, _intent(log, call))).label == "zoomed_image"
 
 
+@pytest.mark.parametrize(
+    ("outcome", "label"),
+    [
+        ("accepted", "remembered_fact"),
+        ("quarantined", "held_fact"),
+        ("rejected", "saved_no_fact"),
+        # A failed save is told by its state.
+        ("not_saved", "remembered_fact"),
+    ],
+)
+def test_a_fact_not_in_use_is_never_said_to_be_remembered(
+    outcome: str, label: str
+) -> None:
+    log = Log()
+    call = ToolCallPart(id="call-1", name="remember", arguments={"text": "A fact."})
+    state, _ = _replied(log, call)
+    running = fold(state, _intent(log, call))
+    assert _step(running).label == "remembered_fact"
+    memory: JsonObject = {"item_id": None, "outcome": outcome}
+    done = _step(fold(running.fold, _result(log, call, memory=memory)))
+    assert (done.label, done.state) == (label, "done")
+
+
 def test_opening_any_account_has_one_fixed_name() -> None:
     # An account you add yourself has it too, whatever its server is called.
     for tool in ("open_github", "open_madeup"):

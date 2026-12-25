@@ -112,6 +112,21 @@ func anEditCarriesTheMarkOfTheJobAsShownAndAChangedJobDrawsTheNewOne() async {
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
+func aChangedJobThrowsAwayTheDraftTheFormCameBackFrom() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let flow = await drafted(rig, farEnd, replacing: "hash-first")
+    flow.backToTheForm()
+    async let read: Void = flow.jobRead(changed)
+    let discard = await sentCall(farEnd)
+    #expect(discard["method"] == .string("job.discard_draft"))
+    #expect(params(discard)["draft"] == .string("draft_edit"))
+    await farEnd.write(resultLine(callNumber(discard), JobDiscardDraftReturns(atPos: 3)))
+    await read
+    #expect(flow.editing == changed)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
 func aDraftOfAnotherMarkIsNeverSaved() async {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
     let farEnd = await rig.link.connect()

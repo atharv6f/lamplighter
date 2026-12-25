@@ -202,8 +202,11 @@ public enum ActivityAnswer: Sendable, Equatable {
     }
 }
 
-/// A chat's name, or its first words while it has none.
+/// A chat's name, else its job's, or its first words while it has none.
 @MainActor func activityChatName(_ session: Session) -> JobsLine {
+    if session.name == nil, let job = session.job {
+        return JobsLine([.record(jobsName(job.job))])
+    }
     if let name = session.name ?? session.firstWords?.text {
         return JobsLine([.record(RecordText(name))])
     }
