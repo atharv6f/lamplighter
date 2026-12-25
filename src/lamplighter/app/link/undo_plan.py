@@ -46,7 +46,9 @@ async def undo_plan(
         return refusal("not_ready", NO_FOLDER)
     lanes = context.own.get(QuietLanes)
     return await lanes.held(
-        context, partial(_planned, context, parts, deps, params.session, scope)
+        context,
+        partial(_planned, context, parts, deps, params.session, scope),
+        params.session,
     )
 
 

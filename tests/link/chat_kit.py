@@ -43,6 +43,7 @@ from lamplighter.core.link import (
     Outside,
     ServiceNow,
     is_waiting,
+    outside_of,
     status_record,
 )
 from lamplighter.ports import (
@@ -243,7 +244,7 @@ def chat_bench(tmp_path: Path) -> ChatBench:
     day = MadeUpDay()
 
     async def outside(session_id: str, own: Sequence[Event]) -> Outside:
-        return Outside()
+        return outside_of(own, None)
 
     async def service_now() -> ServiceNow | Failure:
         # As the service holds it: a session waits while a row of it waits.

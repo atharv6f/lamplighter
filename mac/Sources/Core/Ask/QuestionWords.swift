@@ -115,7 +115,7 @@ private func strongWords(_ question: Question, kind: AskKind) -> AppWords {
         switch kind {
         case .job:
             return "A job runs without you, so setting one up needs the stronger confirmation."
-                + " You can pause or remove it at any time."
+                + " You can pause or delete it at any time."
         case .jobChange:
             return "A job runs without you, so changing one needs the stronger confirmation."
         case .skill: return "A skill Lamplighter wrote outlasts this chat, " + needs

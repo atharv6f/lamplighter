@@ -28,6 +28,7 @@ from pathlib import Path
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Written
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folders import folder_row
+from lamplighter.app.link.quiet_lanes import GOING_ON, THIS_CHAT
 from lamplighter.app.link.session_now import session_now
 from lamplighter.core.deleted_session import (
     deleted_event,
@@ -63,14 +64,18 @@ from lamplighter.ports.owner_records import (
 _log = logging.getLogger(__name__)
 
 # The words for each check that keeps a session from being deleted, by the
-# name the store gives it, with the refusal's reason.
+# name the store gives it, with the refusal's reason. An open run's words are
+# worked out from what the run waits for.
 _KEPT_BY = {
-    "open_run": ("run_open", "This chat hasn't finished its turn. Stop it first."),
     "effects": ("not_settled", "An action of this chat has an outcome not yet known."),
     "unsent": ("not_settled", "A message of this chat to you is not yet sent."),
     "occurrences": ("not_settled", "This chat is a job's run not yet settled."),
     "waiting_message": ("not_settled", "A message of this chat still waits."),
 }
+SIGN_IN_FIRST = (
+    "This chat waits for you to sign in again. Stop it, and you can delete it."
+)
+ANSWER_FIRST = "This chat waits for your answer. Answer it or stop it first."
 _CHANGED = "The chat changed since you saw it. Nothing was deleted."
 
 
@@ -225,7 +230,7 @@ async def session_delete(
     unshown = await _unshown_on_mac(context, params.session)
     if isinstance(unshown, Failure):
         return unshown
-    kept = _kept_by(parts.delete_refused(params.session, unshown))
+    kept = _kept_by(parts.delete_refused(params.session, unshown), session)
     if kept is not None:
         return kept
     if session.newest_pos != params.expect:
@@ -275,18 +280,32 @@ async def delete_again(
     return await clear_deleted(context, params, {**saved, "at_pos": pos})
 
 
-def _kept_by(refused: Failure | None) -> Refusal | Failure | None:
+def _kept_by(
+    refused: Failure | None, session: records.Session
+) -> Refusal | Failure | None:
     # The store names the check that keeps the session. Its own session,
     # which holds the notices, is no chat you can delete.
     if refused is None:
         return None
     check = refused.detail.get("check")
+    if refused.kind == "conflict" and check == "open_run":
+        return refusal("run_open", _open_run_words(session))
     if refused.kind == "conflict" and isinstance(check, str) and check in _KEPT_BY:
         reason, words = _KEPT_BY[check]
         return refusal(reason, words)
     if refused.kind == "invalid_input":
         return refusal("bad_request", refused.message)
     return refused
+
+
+def _open_run_words(session: records.Session) -> str:
+    # A run that waits for you is open with nothing to see going on, so the
+    # words say what it waits for.
+    if session.sign_in_wait is not None:
+        return SIGN_IN_FIRST
+    if session.question is not None:
+        return ANSWER_FIRST
+    return GOING_ON.format(chats=THIS_CHAT)
 
 
 async def _unshown_on_mac(

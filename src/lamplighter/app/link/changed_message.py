@@ -54,7 +54,7 @@ async def send_changed(
     if isinstance(waits, Failure):
         return waits
     if waits:
-        return await going_on(context, (session.id,))
+        return await going_on(context, (session.id,), session.id)
     events = await context.log.read(session.id, 0)
     if isinstance(events, Failure):
         return events

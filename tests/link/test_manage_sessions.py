@@ -10,7 +10,7 @@ import json
 import os
 import shutil
 import sqlite3
-from collections.abc import Coroutine, Set
+from collections.abc import Callable, Coroutine, Set
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -32,9 +32,14 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, SignalHub
 from lamplighter.app.link.folders import FolderParts
-from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
+from lamplighter.app.link.manage_sessions import (
+    ANSWER_FIRST,
+    SIGN_IN_FIRST,
+    Exported,
+    ManageSessionsParts,
+)
 from lamplighter.app.link.own_parts import OwnParts, WireSources
-from lamplighter.app.link.quiet_lanes import QuietLanes
+from lamplighter.app.link.quiet_lanes import GOING_ON, THIS_CHAT, QuietLanes
 from lamplighter.app.link.session_now import session_now
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
 from lamplighter.app.worker_lanes import WorkerLanes
@@ -46,16 +51,19 @@ from lamplighter.core.event_types import (
     SESSION_DELETED,
     SESSION_NAMED,
     SESSION_STARTED,
+    SIGN_IN_AWAITED,
 )
 from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.ports import (
     AUDIT_FOLDER,
     RUN_STARTED,
+    Event,
     Failure,
     Inbound,
     NewEvent,
     Outbound,
     Sender,
+    ToolCallPart,
     service_session_id,
     side_log_id,
     to_plain,
@@ -75,6 +83,7 @@ from lamplighter.ports.owner_records import (
 )
 from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
+from tests.link.made_events import Log
 from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
 from tests.link.test_quiet_lanes import Lane
@@ -705,18 +714,39 @@ def test_a_name_given_since_you_saw_it_does_not_count_as_a_change(
     _exported(bench.delete(CHAT, tmp_path, expect=seen))
 
 
-def test_a_session_with_a_run_going_on_is_not_deleted(
-    bench: Bench, tmp_path: Path
+def _waits_for_a_sign_in(log: Log) -> list[Event]:
+    return [log.in_run(SIGN_IN_AWAITED, {"servers": ["mail"]})]
+
+
+def _waits_for_an_answer(log: Log) -> list[Event]:
+    call = ToolCallPart(id="call-1", name="write_file", arguments={"path": "a.txt"})
+    # The reply is the session's third event, after its start and its run's.
+    return [log.replied(call), log.question(reply_seq=3)]
+
+
+def _works(log: Log) -> list[Event]:
+    return []
+
+
+@pytest.mark.parametrize(
+    ("waits", "words"),
+    [
+        (_works, GOING_ON.format(chats=THIS_CHAT)),
+        (_waits_for_a_sign_in, SIGN_IN_FIRST),
+        (_waits_for_an_answer, ANSWER_FIRST),
+    ],
+)
+def test_a_session_with_an_open_run_is_not_deleted_and_says_why(
+    bench: Bench, tmp_path: Path, waits: Callable[[Log], list[Event]], words: str
 ) -> None:
     bench.started(CHAT)
     _run_started(bench, CHAT)
+    for event in waits(Log()):
+        bench.save(CHAT, event.type, event.payload, run_id="run-1")
     refused = bench.delete(CHAT, tmp_path)
     _refused(refused, "run_open")
     assert isinstance(refused, Refusal)
-    # A run can wait for days, so the words say how to go on.
-    said = refused.message
-    assert said is not None
-    assert said.text == "This chat hasn't finished its turn. Stop it first."
+    assert refused.message.text == words
     assert list(tmp_path.glob("sess-cha-*")) == []
 
 
@@ -724,7 +754,7 @@ def test_a_turn_going_on_too_long_deletes_nothing(bench: Bench, tmp_path: Path) 
     bench.started(CHAT)
     chat, code = Lane(), Lane()
     lanes = WorkerLanes(chat=cast(Worker, chat), code=cast(Worker, code))
-    bench.with_lanes(QuietLanes(lambda: lanes, lambda: (), bench.clock))
+    bench.with_lanes(QuietLanes(lambda: lanes, lambda: (CHAT,), bench.clock))
     seen = bench.shown(CHAT).newest_pos or 0
     params = SessionDeleteParams(
         session=CHAT, export_to=str(tmp_path), expect=seen, request_id="del-1"
@@ -734,7 +764,10 @@ def test_a_turn_going_on_too_long_deletes_nothing(bench: Bench, tmp_path: Path) 
         async with chat.turn:
             return await bench.runner.run("session.delete", params, CLIENT)
 
-    _refused(asyncio.run(scene()), "work_going_on")
+    refused = asyncio.run(scene())
+    _refused(refused, "work_going_on")
+    assert isinstance(refused, Refusal)
+    assert "this chat" in refused.message.text
     assert list(tmp_path.glob("sess-cha-*")) == []
     assert bench.rows_of(CHAT)["events"] > 0
     # With the lanes quiet, the same request deletes the session.

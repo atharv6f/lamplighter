@@ -21,6 +21,8 @@ from lamplighter.ports.owner_link import Refusal, refusal
 # stop sent after an undo waits behind it, at most this long.
 QUIET_WAIT_S = 5.0
 GOING_ON = "Work is going on in {chats}. Stop it, or try again once it ends."
+THIS_CHAT = "this chat"
+NO_NAME = "a chat without a name"
 # A turn that ended as the wait ran out leaves no session to name.
 JUST_ENDED = "A turn was going on. Try again."
 
@@ -40,15 +42,19 @@ class QuietLanes:
     clock: Clock
 
     async def held[T](
-        self, context: LinkContext, work: Callable[[], Awaitable[T]]
+        self,
+        context: LinkContext,
+        work: Callable[[], Awaitable[T]],
+        asked_about: str | None,
     ) -> T | Refusal | Failure:
         """Do `work` with both lanes held, or refuse when a turn goes on too long.
 
         The work starts only once no turn of either lane is going on, and no
         turn starts until it ends. A turn still going on after
         `QUIET_WAIT_S` refuses with `work_going_on`, naming the chats at
-        work, and the work is never started. A `Failure` is the store's,
-        read as the chats are named.
+        work, and the work is never started. `asked_about` is the session
+        the work is for, if it is for one. A `Failure` is the store's, read
+        as the chats are named.
         """
         lanes = self.workers()
         if lanes is None:
@@ -71,7 +77,7 @@ class QuietLanes:
         # Still waiting for a lane: cancelled there, the work never starts.
         holding.cancel()
         await asyncio.wait((holding,))
-        return await going_on(context, self.working())
+        return await going_on(context, self.working(), asked_about)
 
     async def _first_of[T](
         self, holding: "asyncio.Future[T]", entered: asyncio.Event
@@ -90,10 +96,11 @@ class QuietLanes:
 
 
 async def going_on(
-    context: LinkContext, sessions: tuple[str, ...]
+    context: LinkContext, sessions: tuple[str, ...], asked_about: str | None
 ) -> Refusal | Failure:
     """Refuse with `work_going_on`, naming each chat whose turn goes on.
 
+    The session `asked_about` is "this chat", as you have it in front of you.
     It carries no time to try again: when a turn ends is not known. A
     client sees the moment on the stream, when no session is working.
     """
@@ -101,6 +108,9 @@ async def going_on(
         return refusal("work_going_on", JUST_ENDED)
     names: list[str] = []
     for session_id in sessions:
+        if session_id == asked_about:
+            names.append(THIS_CHAT)
+            continue
         fold = await context.feed.fold_of(session_id)
         if isinstance(fold, Failure):
             return fold
@@ -109,9 +119,15 @@ async def going_on(
 
 
 def _called(fold: SessionFold) -> str:
-    # A chat is called by the name you gave it, else by its id. Never by
-    # its first words, which may be outside text, in the harness's message.
+    # A chat is called by the name you gave it, and a job's run by its job,
+    # but a private job's name is in no refusal. Never by its first words,
+    # which may be outside text, in the harness's message, and never by its
+    # id, which says nothing to you.
     session = fold.session
-    if session is not None and session.name is not None:
+    if session is None:
+        return NO_NAME
+    if session.name is not None:
         return f'"{session.name}"'
-    return f"the chat {fold.session_id}"
+    if session.job is not None:
+        return "a private job" if session.job.private else f"the job {session.job.job}"
+    return NO_NAME
