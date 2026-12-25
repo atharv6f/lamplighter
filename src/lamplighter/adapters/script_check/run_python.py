@@ -8,15 +8,23 @@ import linecache
 import sys
 import traceback
 
-_, SCRIPT, GIVEN = sys.argv
 NAME = "the check"
-# A trace shows the line that broke, which Python would look for in a file.
-linecache.cache[NAME] = (len(SCRIPT), None, SCRIPT.splitlines(keepends=True), NAME)
-sys.argv = [NAME, GIVEN]
-try:
-    exec(compile(SCRIPT, NAME, "exec"), {"__name__": "__main__"})
-except Exception:
-    # Python ends with 1 for this, which is how a check fails a run. The check
-    # couldn't tell, so it ends as one that says so.
-    traceback.print_exc(limit=-1)
-    sys.exit(2)
+
+
+def main() -> None:
+    """Run the check the command line holds, as Python would run it as a file."""
+    _, script, given = sys.argv
+    # A trace shows the line that broke, which Python would look for in a file.
+    linecache.cache[NAME] = (len(script), None, script.splitlines(keepends=True), NAME)
+    sys.argv = [NAME, given]
+    try:
+        exec(compile(script, NAME, "exec"), {"__name__": "__main__"})
+    except Exception:
+        # Python ends with 1 for this, which is how a check fails a run. The check
+        # couldn't tell, so it ends as one that says so.
+        traceback.print_exc(limit=-1)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()
