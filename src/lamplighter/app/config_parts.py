@@ -23,6 +23,8 @@ from lamplighter.ports import JsonObject, JsonValue, Surface
 # A difference of a settings table is named by the table, as the stored
 # record's file of it is named.
 SETTINGS_FIELD = "settings/"
+# The setting for how long a question waits, in the table of the rules.
+_WAIT = "approval_minutes"
 # Said by a challenge that puts a draft in use while a candidate is tried:
 # putting a draft in use by hand ends its rollout.
 ENDS_ROLLOUT = (
@@ -92,12 +94,39 @@ _TABLE_WORDS = {
 
 def part_line(part: Part) -> str:
     """Say in one line what happens to one part that goes in use."""
+    waits = _new_wait(part)
+    if waits is not None:
+        return waits
     what, plural = _part_name(part)
     if part.before is None:
         return f"{what} {'are' if plural else 'is'} new."
     if part.after is None:
         return f"{what} {'are' if plural else 'is'} removed."
     return f"{what} {'change' if plural else 'changes'}."
+
+
+def _new_wait(part: Part) -> str | None:
+    # How long a question waits stands in the table of the rules, and it is
+    # no rule: a line about the rules alone would hide that it moves.
+    if part.target != "policy" or part.surface != "settings":
+        return None
+    if not isinstance(part.before, dict) or not isinstance(part.after, dict):
+        return None
+    was, now = part.before.get(_WAIT), part.after.get(_WAIT)
+    if not isinstance(was, int) or not isinstance(now, int) or was == now:
+        return None
+    line = f"A question waits {_time(now)} for your answer, instead of {_time(was)}."
+    if part.before.get("rules") == part.after.get("rules"):
+        return line
+    return f"Your rules change. {line}"
+
+
+def _time(minutes: int) -> str:
+    # In the largest unit that says it whole: 4320 is "3 days".
+    units = (("day", 24 * 60), ("hour", 60), ("minute", 1))
+    unit, size = next(each for each in units if minutes % each[1] == 0)
+    count = minutes // size
+    return f"{count} {unit}" if count == 1 else f"{count} {unit}s"
 
 
 def _part_name(part: Part) -> tuple[str, bool]:
