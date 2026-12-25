@@ -245,7 +245,7 @@ def _with_session_marks(
     if part.arguments is None:
         raise ValueError("a call whose arguments did not parse is never decided")
     marked = with_marks(
-        part.arguments, session_id, _is_private(view, spec), view.tainted
+        part.name, part.arguments, session_id, _is_private(view, spec), view.tainted
     )
     call = replace(move.call, call=replace(part, arguments=marked))
     return replace(move, call=call)

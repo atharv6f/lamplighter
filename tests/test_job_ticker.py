@@ -534,6 +534,29 @@ def test_a_failure_to_read_the_skills_ends_the_tick_and_refuses_nothing(
     assert len(run(jobs.inbox.pending())) == 1  # type: ignore[arg-type]
 
 
+def test_a_kill_after_the_skill_s_notice_still_refuses_once_the_skill_is_back(
+    tmp_path: Path,
+) -> None:
+    jobs = by_skill(tmp_path)
+    jobs.skills = frozenset()
+    move = jobs.ledger.move
+
+    async def killed(*args: Any) -> None | Failure:
+        jobs.ledger.move = move  # type: ignore[method-assign]  # one kill only
+        raise Killed
+
+    jobs.ledger.move = killed  # type: ignore[method-assign]  # a kill
+    with pytest.raises(Killed):
+        run(jobs.ticker.tick())
+    # The skill was put back while the service was down.
+    jobs.skills = frozenset({"weekly-report"})
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "skill_missing")
+    assert run(jobs.inbox.pending()) == ()
+    assert len(notices(jobs)) == 1
+
+
 def signed_in(broker: Broker) -> Connectors:
     return Connectors(sets=(NOTES,), broker=broker, signed_in=frozenset({"notes"}))
 

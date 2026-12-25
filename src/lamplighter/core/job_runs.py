@@ -208,9 +208,6 @@ def repair_inbound(row: OccurrenceRow, repair: Repair) -> Inbound:
         native_id=repair_key(row, repair.attempt),
         text=f"{line}\n{job.brief}",
         repair=RepairOf(repair.attempt, repair.verdict_seq),
-        # The first attempt loaded the skill, and its text is still in the
-        # session, so a repair does not load it again.
-        skill=None,
     )
 
 

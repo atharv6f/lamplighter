@@ -17,8 +17,7 @@ The file holds each one's tools as they are at your yes, so a tool the
 account gets later is not the job's until you change the job.
 
 A job may name one skill its runs work by, which must be in use when the
-question is put. One that has gone when you say yes is saved all the
-same: the job's own run says so, and you can put the skill back.
+question is put and still when you say yes.
 """
 
 import fcntl

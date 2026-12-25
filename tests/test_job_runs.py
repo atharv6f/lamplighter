@@ -122,10 +122,11 @@ def test_a_run_by_hand_kept_on_this_mac_asks_for_it_and_so_does_its_repair() -> 
     assert not job_inbound(row_of(), None).on_this_mac
 
 
-def test_a_job_s_brief_names_its_skill_and_a_repair_does_not_load_it_again() -> None:
+def test_a_job_s_brief_names_its_skill_and_so_does_its_repair() -> None:
     row = row_of('skill = "weekly-report"')
     assert job_inbound(row, None).skill == "weekly-report"
-    assert repair_inbound(row, Repair(1, 7)).skill is None
+    # A long first attempt may have been summed up without the skill's text.
+    assert repair_inbound(row, Repair(1, 7)).skill == "weekly-report"
     assert job_inbound(row_of(), None).skill is None
 
 
