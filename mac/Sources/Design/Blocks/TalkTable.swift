@@ -164,8 +164,7 @@ public struct TalkTable: NSViewRepresentable {
         false
     }
 
-    /// The row's view, in a hosting view the table may have made for
-    /// another row before.
+    /// The row's view, in the row's own hosting view.
     public func tableView(
         _ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int
     ) -> NSView? {
