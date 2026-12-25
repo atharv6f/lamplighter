@@ -1,6 +1,5 @@
 """You send a message to a session through the link: one inbox row on `mac`."""
 
-from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -12,12 +11,7 @@ from lamplighter.app.link.mac_rows import CAP_REACHED, LOCAL_MODEL_DOWN
 from lamplighter.app.link.sessions import ACTS
 from lamplighter.app.link.wire_sessions import wire_sessions
 from lamplighter.core.deleted_session import deleted_event
-from lamplighter.core.event_types import (
-    CHAT_MODEL_SET,
-    MODE_CHANGED,
-    RUN_STARTED,
-    SESSION_STARTED,
-)
+from lamplighter.core.event_types import CHAT_MODEL_SET, RUN_STARTED, SESSION_STARTED
 from lamplighter.ports import (
     RUN_END,
     Failure,
@@ -28,7 +22,7 @@ from lamplighter.ports import (
 )
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
-from lamplighter.ports.owner_records import PermissionMode, SessionSendParams
+from lamplighter.ports.owner_records import SessionSendParams
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 
 CHAT = "sess-chat"
@@ -329,56 +323,3 @@ def test_the_reader_wires_no_parts_for_a_message(tmp_path: Path) -> None:
     # The reader serves reads alone, so `session.send` is not offered there.
     sources = cast(Any, SimpleNamespace(service=None))
     assert wire_sessions(sources) is None
-
-
-def _after_a_job(bench: ChatBench, yours: PermissionMode, open_run: bool) -> None:
-    # A job's session, which began in the job's own mode, not in yours.
-    payload: JsonObject = {"channel": "jobs", "conversation": CHAT, "mode": "auto"}
-    bench.save(CHAT, SESSION_STARTED, payload)
-    if open_run:
-        _private_run(bench, private=False)
-    bench.context = replace(bench.context, default_mode=lambda: yours)
-
-
-def _modes(bench: ChatBench) -> list[JsonObject]:
-    side = bench.events(side_log_id(CHAT))
-    return [event.payload for event in side if event.type == MODE_CHANGED]
-
-
-def test_a_reply_under_a_job_asks_before_changes_as_your_chats_do(
-    bench: ChatBench,
-) -> None:
-    _after_a_job(bench, "ask", open_run=False)
-    _answer(_send(bench))
-    (moved,) = _modes(bench)
-    assert (moved["was"], moved["to"], moved["by"]) == ("auto", "ask", "you")
-    assert len(bench.rows()) == 1
-
-
-def test_a_reply_never_gives_a_job_s_session_a_looser_mode(bench: ChatBench) -> None:
-    _after_a_job(bench, "auto", open_run=False)
-    _answer(_send(bench))
-    assert _modes(bench) == []
-
-
-def test_a_message_that_joins_a_job_at_work_leaves_its_mode(bench: ChatBench) -> None:
-    _after_a_job(bench, "ask", open_run=True)
-    _answer(_send(bench))
-    assert _modes(bench) == []
-
-
-def test_a_mode_you_set_for_the_session_stays_at_your_next_message(
-    bench: ChatBench,
-) -> None:
-    _after_a_job(bench, "ask", open_run=False)
-    yours = {"session": CHAT, "to": "auto", "was": "ask", "by": "you", "client": "c"}
-    bench.save(side_log_id(CHAT), MODE_CHANGED, yours)
-    _answer(_send(bench))
-    assert len(_modes(bench)) == 1
-
-
-def test_a_chat_keeps_the_mode_it_has(bench: ChatBench) -> None:
-    bench.started(CHAT)
-    bench.context = replace(bench.context, default_mode=lambda: "ask")
-    _answer(_send(bench))
-    assert _modes(bench) == []

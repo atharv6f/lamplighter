@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from lamplighter.core.event_types import MEMORY_SNAPSHOT, READ_VERSION, SESSION_STARTED
 from lamplighter.core.harness_texts import MEMORY_UNREAD_NOTICE
 from lamplighter.core.memory_snapshot import snapshot_payload
+from lamplighter.core.reply_mode import ask_as_your_chats
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import CLAIMS_REF, RunSpec
@@ -122,7 +123,8 @@ async def start_run(
     `run_started`. When memory could not be read, the index is empty and
     you are told once, after the batch, unless the run is a rehearsal. A
     kill between the batch and the notice loses only the notice: the
-    snapshot records the failure.
+    snapshot records the failure. A run you start in a job's session asks
+    before changes when your chats do.
     """
     first = messages[0].inbound
     from_job = first.channel == JOBS_CHANNEL
@@ -130,6 +132,7 @@ async def start_run(
     # other run in a job's session, such as your reply, gets the claim
     # check, so a job's script never judges what you asked yourself.
     check = spec.check if from_job else CLAIMS_REF
+    trigger = _trigger(first, spec)
     run_id = deps.ids.new_id()
     at = utc_text(deps.clock.now())
     batch: list[NewEvent] = []
@@ -138,6 +141,10 @@ async def start_run(
         if isinstance(mode, Failure):
             return mode
         batch.append(session_started(first, at, mode))
+    elif trigger == "message":
+        failed = await ask_as_your_chats(session_id, first, deps)
+        if failed is not None:
+            return failed
     snapshot = await _snapshot(view, spec, deps, run_id, at)
     if snapshot is not None:
         batch.append(snapshot)
@@ -145,7 +152,7 @@ async def start_run(
         "config_id": spec.config_id,
         "portable_config_id": spec.portable_config_id,
         "code_revision": spec.code_revision,
-        "trigger": _trigger(first, spec),
+        "trigger": trigger,
         "attempt": 0 if first.repair is None else first.repair.attempt,
         "check": {"name": check.name, "hash": check.hash},
         "wall": spec.wall,

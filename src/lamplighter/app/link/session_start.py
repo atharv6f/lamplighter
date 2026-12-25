@@ -10,7 +10,7 @@ from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folders import folder_row
 from lamplighter.app.link.images import images_named
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
-from lamplighter.app.link.modes import mode_event
+from lamplighter.core import mode_changed
 from lamplighter.core.event_types import READ_VERSION, SESSION_NAMED
 from lamplighter.core.link import (
     Outside,
@@ -125,8 +125,7 @@ async def new_session_plan(
         safe=service.safe, waiting=True, carried=False, asking=False, working=False
     )
     session = replace(waiting_session(row, side, mode), state=session_state(facts))
-    # The new session's first mode: it was in none before.
-    side_events = [mode_event(session_id, None, mode, client, row.received_at)]
+    side_events = [mode_changed(session_id, None, mode, client, row.received_at)]
     if beside.folder is not None:
         side_events.append(_filed(session_id, beside.folder, row.received_at))
     if beside.model is not None:

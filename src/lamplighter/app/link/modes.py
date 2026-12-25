@@ -10,14 +10,12 @@ takes its parent's.
 import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal
 
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
 from lamplighter.app.link.session_now import session_now
-from lamplighter.core import harness_texts, looser, open_helpers
-from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION
+from lamplighter.core import harness_texts, looser, mode_changed, open_helpers
 from lamplighter.core.link import Difference, marked, session_mode
 from lamplighter.ports import (
     ActChange,
@@ -25,11 +23,9 @@ from lamplighter.ports import (
     Failure,
     Hold,
     LogUnchanged,
-    NewEvent,
     SideLogEvents,
     utc_text,
 )
-from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
     MarkedText,
@@ -37,26 +33,6 @@ from lamplighter.ports.owner_records import (
     SessionSetModeParams,
     SessionSetModeReturns,
 )
-
-
-def mode_event(
-    session_id: str,
-    was: PermissionMode | None,
-    to: PermissionMode,
-    client: str,
-    at: str,
-    *,
-    by: Literal["you", "parent"] = "you",
-) -> NewEvent:
-    """Give the change of a session's mode for its side log. `was` is None at first."""
-    payload: JsonObject = {
-        "session": session_id,
-        "to": to,
-        "was": was,
-        "by": by,
-        "client": client,
-    }
-    return NewEvent(MODE_CHANGED, READ_VERSION[MODE_CHANGED], payload, at)
 
 
 @dataclass(frozen=True)
@@ -169,7 +145,7 @@ def _change(
         SideLogEvents(
             one.session_id,
             (
-                mode_event(
+                mode_changed(
                     one.session_id,
                     one.was,
                     params.mode,
