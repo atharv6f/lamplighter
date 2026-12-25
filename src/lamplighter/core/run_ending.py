@@ -205,16 +205,16 @@ async def close_run(
     looked = await _second_look(session_id, view, spec, deps)
     if isinstance(looked, Failure):
         return looked
+    said = job_ending(view.calls) if spec.for_job else None
     # A child's reply is its parent's report, so it goes to no outbox.
     if view.parent_session is None and not ending.held and spec.kind != "shadow":
         # A quiet reply names the Mac as its place, which comes before its
         # session's, so the sender leaves it for the app.
-        quiet = stays_on_the_mac(view, looked.job, looked.looks)
+        quiet = stays_on_the_mac(view, looked.job, looked.looks, said)
         place: Place | None = "mac" if quiet else None
         queued = await _enqueue_ending(session_id, view, ending, place, deps)
         if queued is not None:
             return queued
-    said = job_ending(view.calls) if spec.for_job else None
     payload: JsonObject = {
         "reason": ending.run_reason,
         "detail": ending.run_detail,

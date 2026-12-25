@@ -416,6 +416,10 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A run failed, or its check failed.
     public static let failedRun = AttentionKind(rawValue: "failed_run")
 
+    /// A job's run ended and said it couldn't finish. It stays until the owner marks it as seen or
+    /// the job runs again.
+    public static let unfinishedRun = AttentionKind(rawValue: "unfinished_run")
+
     /// A run ended and could not be checked. It stays until the owner marks it as seen, runs it
     /// again or labels it. New to build.
     public static let uncheckedRun = AttentionKind(rawValue: "unchecked_run")
@@ -436,7 +440,7 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let keptMessage = AttentionKind(rawValue: "kept_message")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.failedRun, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
+    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
 }
 
 /// What a notice is about.
@@ -1137,7 +1141,8 @@ public struct Telling: RawRepresentable, Codable, Sendable, Hashable {
     /// After every run.
     public static let always = Telling(rawValue: "always")
 
-    /// Only when there is news or a problem. Silence then means it ran and passed.
+    /// Only when there is news or a problem. Silence then means it ran, passed and said it found
+    /// nothing new.
     public static let newsOrProblem = Telling(rawValue: "news_or_problem")
 
     /// Every value this app knows, in the contract's order.
