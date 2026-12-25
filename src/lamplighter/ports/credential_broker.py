@@ -57,6 +57,9 @@ class CredentialBroker(Protocol):
       `expires_soon`, only when the sign-in holds until the time asked,
       or was refreshed just now.
     - The tokens a refresh gives are saved before either is used.
+    - `signed_in_at` reads what is saved and sends nothing. The time moves
+      only when you sign in again, never by a refresh, so a time later than
+      a refusal says that you have signed in since.
     - No Failure, log line or exception holds any part of a token.
     - The broker never asks anyone anything.
     """
@@ -73,4 +76,8 @@ class CredentialBroker(Protocol):
         self, server: str, needed_until: datetime
     ) -> FreshnessReport:
         """Say whether the server's sign-in holds until `needed_until`."""
+        ...
+
+    async def signed_in_at(self, server: str) -> datetime | Failure:
+        """Give when you made the server's saved sign-in, or `needs_user` with none."""
         ...

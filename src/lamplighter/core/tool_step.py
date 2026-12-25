@@ -293,7 +293,8 @@ async def tool_payload(
     result the tool says is clean gets neither mark for its text. The
     images are saved as `images`. A `Failure` saves its kind as
     `failure_kind`, and this is the one place that writes the field. A
-    `Failure` with a detail saves it too, as `failure_detail`. What a tool
+    `Failure` with a detail saves it too, as `failure_detail`, and one that
+    only your new sign-in helps names its server, as `sign_in_to`. What a tool
     found of the tests is saved as `tests`, for the footer. A server's
     question is saved whole, for the question put to you, and the model is
     told only that the server asks.
@@ -308,7 +309,7 @@ async def tool_payload(
         text, is_error = outcome.text, outcome.is_error
     payload: dict[str, JsonValue] = {"call_id": call.call.id, "is_error": is_error}
     if isinstance(outcome, Failure):
-        payload.update(_failure_fields(outcome))
+        payload.update(_failure_fields(name, outcome))
     clean = isinstance(outcome, ToolResult) and outcome.clean
     shown, note = text, None
     cut = fit(text, entry.output_cap)
@@ -345,7 +346,7 @@ def _kept_beside(result: ToolResult) -> dict[str, JsonValue]:
     return fields
 
 
-def _failure_fields(failure: Failure) -> dict[str, JsonValue]:
+def _failure_fields(name: str, failure: Failure) -> dict[str, JsonValue]:
     # The kind is saved as a word of its own, so a reader never has to
     # find it inside the sentence for the model.
     fields: dict[str, JsonValue] = {"failure_kind": failure.kind}
@@ -355,6 +356,10 @@ def _failure_fields(failure: Failure) -> dict[str, JsonValue]:
     # may be another program's own words.
     if failure.detail:
         fields["failure_detail"] = failure.detail
+    # The port says what this kind means from an account's tool. The server
+    # is named, so the run can wait until you have signed in to it.
+    if failure.kind == "needs_user" and is_connector_name(name):
+        fields["sign_in_to"] = server_of(name)
     return fields
 
 

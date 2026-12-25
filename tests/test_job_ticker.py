@@ -131,6 +131,9 @@ class Broker:
         self.asked.append((server, needed_until))
         return FreshnessReport(self.state, None, "x")
 
+    async def signed_in_at(self, server: str) -> datetime | Failure:
+        raise AssertionError(server)
+
 
 class Jobs:
     """A job ticker on in-memory stores, in a store folder of the test's."""

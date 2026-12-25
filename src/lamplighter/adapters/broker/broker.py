@@ -233,6 +233,11 @@ class OAuthBroker:
         ends = _static_end(item) if isinstance(item, StaticItem) else _held_end(item)
         return SavedSignIn(datetime.fromisoformat(item.signed_in_at), ends)
 
+    async def signed_in_at(self, server: str) -> datetime | Failure:
+        """Give when the saved sign-in was made, as `saved_sign_in` reads it."""
+        saved = await self.saved_sign_in(server)
+        return saved if isinstance(saved, Failure) else saved.since
+
     async def save_sign_in(self, server: str, item: Item) -> SignInWritten | Failure:
         """Save a new sign-in's item under both locks, then end the old grant if safe.
 
