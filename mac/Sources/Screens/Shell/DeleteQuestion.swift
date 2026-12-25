@@ -114,7 +114,7 @@ private struct DeleteQuestion<Asked: Deletion>: View {
             VStack(alignment: .leading, spacing: Space.related) {
                 DeletedName(name: deletion.name)
                 consequence
-                PageActAfter(control: deletion.control, zone: context.zone, pressAgain: press)
+                PageActAfter(control: deletion.control, zone: context.zone, pressAgain: nil)
                 if deletion.control.state == .ended(.notSent) {
                     Phrase(DeletingWords.notSent, .askWhy)
                 }

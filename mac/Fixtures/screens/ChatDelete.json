@@ -1066,6 +1066,22 @@
     {
       "method": "session.delete",
       "answer": {
+        "error": {
+          "kind": "conflict",
+          "effect": "none",
+          "reason": "work_going_on",
+          "message": {
+            "source": "harness",
+            "text": "Work is going on in this chat. Stop it, or try again once it ends.",
+            "cut": false,
+            "unseen": []
+          }
+        }
+      }
+    },
+    {
+      "method": "session.delete",
+      "answer": {
         "result": {
           "path": "/Users/made-up/Lamplighter exports/ses_made_up_1-made-up",
           "events": 42,

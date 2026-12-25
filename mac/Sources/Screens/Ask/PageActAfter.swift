@@ -10,8 +10,10 @@ import SwiftUI
 struct PageActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View {
     let control: ActControl<Params, Returns>
     let zone: DrawingZone
-    /// Presses the control again, with the params the page shows now.
-    let pressAgain: @MainActor () -> Void
+    /// Presses the control again, with the params the page shows now. None
+    /// where the page's own button is right under these lines and does it, so
+    /// there are never two for one press.
+    let pressAgain: (@MainActor () -> Void)?
     /// What confirming and trying again do, where the page does more than
     /// the control: a start that opens its chat once saved.
     var confirm: (@MainActor () async -> Void)?
@@ -21,7 +23,7 @@ struct PageActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: Vi
         control: ActControl<Params, Returns>, zone: DrawingZone,
         confirm: (@MainActor () async -> Void)? = nil,
         tryAgain: (@MainActor () async -> Void)? = nil,
-        pressAgain: @escaping @MainActor () -> Void
+        pressAgain: (@MainActor () -> Void)?
     ) {
         self.control = control
         self.zone = zone
@@ -45,9 +47,9 @@ struct PageActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: Vi
             control.state, canTryAgain: control.canTryAgain,
             proofNotPossible: control.proofNotPossible)
         {
-            ActAfterLines(after, drawing: [.pressAgain, .tryAgain, .seeWhatWasSaved]) { offer in
+            ActAfterLines(after, drawing: offers) { offer in
                 switch offer {
-                case .pressAgain: pressAgain()
+                case .pressAgain: pressAgain?()
                 case .tryAgain:
                     Task {
                         if let tryAgain { await tryAgain() } else { await control.tryAgain() }
@@ -57,5 +59,11 @@ struct PageActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: Vi
                 }
             }
         }
+    }
+
+    /// The presses drawn, of those the service's answer leaves open.
+    var offers: Set<ActOffer> {
+        let withoutAnswer: Set<ActOffer> = [.tryAgain, .seeWhatWasSaved]
+        return pressAgain == nil ? withoutAnswer : withoutAnswer.union([.pressAgain])
     }
 }

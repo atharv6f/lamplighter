@@ -189,7 +189,7 @@ def test_a_turn_going_on_too_long_refuses_the_plan(tmp_path: Path) -> None:
     chat, code = Lane(), Lane()
     lanes = WorkerLanes(chat=cast(Worker, chat), code=cast(Worker, code))
     link.with_lanes(
-        QuietLanes(workers=lambda: lanes, working=lambda: (), clock=FakeClock())
+        QuietLanes(workers=lambda: lanes, working=lambda: (SESSION,), clock=FakeClock())
     )
 
     async def scene() -> object:
@@ -197,5 +197,6 @@ def test_a_turn_going_on_too_long_refuses_the_plan(tmp_path: Path) -> None:
             params = records.UndoPlanParams(session=SESSION)
             return await undo_plan(link.context, params)
 
-    _refused(run(scene()), "work_going_on")
+    refused = _refused(run(scene()), "work_going_on")
+    assert "this chat" in refused.message.text
     assert not isinstance(link.plan(), Failure)

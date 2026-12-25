@@ -718,7 +718,7 @@ def test_a_turn_going_on_too_long_deletes_nothing(bench: Bench, tmp_path: Path) 
     bench.started(CHAT)
     chat, code = Lane(), Lane()
     lanes = WorkerLanes(chat=cast(Worker, chat), code=cast(Worker, code))
-    bench.with_lanes(QuietLanes(lambda: lanes, lambda: (), bench.clock))
+    bench.with_lanes(QuietLanes(lambda: lanes, lambda: (CHAT,), bench.clock))
     seen = bench.shown(CHAT).newest_pos or 0
     params = SessionDeleteParams(
         session=CHAT, export_to=str(tmp_path), expect=seen, request_id="del-1"
@@ -728,7 +728,10 @@ def test_a_turn_going_on_too_long_deletes_nothing(bench: Bench, tmp_path: Path) 
         async with chat.turn:
             return await bench.runner.run("session.delete", params, CLIENT)
 
-    _refused(asyncio.run(scene()), "work_going_on")
+    refused = asyncio.run(scene())
+    _refused(refused, "work_going_on")
+    assert isinstance(refused, Refusal)
+    assert "this chat" in refused.message.text
     assert list(tmp_path.glob("sess-cha-*")) == []
     assert bench.rows_of(CHAT)["events"] > 0
     # With the lanes quiet, the same request deletes the session.

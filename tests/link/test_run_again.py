@@ -169,6 +169,7 @@ def test_while_the_chat_has_a_run_open_it_is_refused(tmp_path: Path) -> None:
     found = _again(made)
     assert isinstance(found, Refusal), found
     assert found.reason == "work_going_on"
+    assert "this chat" in found.message.text
     assert _waiting(made) == []
 
 

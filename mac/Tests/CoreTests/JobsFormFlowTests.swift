@@ -1,7 +1,7 @@
 // A new job from a form: the drafting is long work the page waits on, the
 // review draws its card from the draft and then from the challenge, "Back to
-// the form" throws the draft away and keeps what the owner typed, and
-// "Cancel" throws it away and goes back to the jobs.
+// the form" keeps what the owner typed, and the draft until another is being
+// drafted, and "Cancel" throws it away and goes back to the jobs.
 
 import Foundation
 import LinkRecords
@@ -91,21 +91,81 @@ func theReviewDrawsTheDraftBeforeThePressAndTheChallengeAfterIt() async throws {
     #expect(card.challenge == challenge)
 }
 
+/// The service takes a draft being thrown away.
+private func discarded(_ draft: String, _ farEnd: PipeFarEnd) async {
+    let discard = await sentCall(farEnd)
+    #expect(discard["method"] == .string("job.discard_draft"))
+    #expect(params(discard)["draft"] == .string(draft))
+    await farEnd.write(resultLine(callNumber(discard), JobDiscardDraftReturns(atPos: 3)))
+}
+
+/// The service takes the form sent again, and drafts another check.
+private func draftedAgain(_ farEnd: PipeFarEnd) async -> [String: Json] {
+    let sent = await sentCall(farEnd)
+    #expect(sent["method"] == .string("job.draft"))
+    await farEnd.write(
+        resultLine(
+            callNumber(sent), JobDraftReturns(operation: work("running", id: "op_again"), atPos: 4))
+    )
+    guard case .object(let form) = params(sent)["form"] else { return [:] }
+    return form
+}
+
 @MainActor @Test(.timeLimit(.minutes(1)))
-func backToTheFormThrowsTheDraftAwayAndKeepsWhatWasTyped() async {
+func backToTheFormKeepsWhatWasTypedAndTheDraft() async {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
     let farEnd = await rig.link.connect()
     let (flow, navigation) = await reviewing(rig, farEnd)
     let typed = flow.values
-    async let back: Void = flow.backToTheForm()
-    let discard = await sentCall(farEnd)
-    #expect(discard["method"] == .string("job.discard_draft"))
-    #expect(params(discard)["draft"] == .string("draft_1"))
-    await farEnd.write(resultLine(callNumber(discard), JobDiscardDraftReturns(atPos: 3)))
-    await back
+    flow.backToTheForm()
     #expect(flow.stage == .filling)
     #expect(flow.values == typed)
     #expect(navigation.current == .jobForm(draft: nil))
+    // Nothing was thrown away, so the job is still among those not saved yet.
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func theDraftGoesOnceAnotherIsBeingDraftedInItsPlace() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let (flow, _) = await reviewing(rig, farEnd)
+    flow.backToTheForm()
+    flow.values.brief = "Other made-up words."
+    async let again: Void = flow.draftItsCheck()
+    let form = await draftedAgain(farEnd)
+    #expect(form["brief"] == .string("Other made-up words."))
+    await discarded("draft_1", farEnd)
+    await again
+    #expect(flow.isDrafting)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aFormTheServiceRefusesKeepsTheDraftBeforeIt() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let (flow, _) = await reviewing(rig, farEnd)
+    flow.backToTheForm()
+    async let again: Void = flow.draftItsCheck()
+    let sent = await sentCall(farEnd)
+    #expect(sent["method"] == .string("job.draft"))
+    await farEnd.write(
+        refusalLine(callNumber(sent), madeUpRefusal("cap_reached", kind: .needsUser)))
+    await again
+    #expect(flow.stage == .filling)
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func cancelOnTheFormThrowsAwayTheDraftItCameBackFrom() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let (flow, navigation) = await reviewing(rig, farEnd)
+    flow.backToTheForm()
+    async let cancelled: Void = flow.cancel()
+    await discarded("draft_1", farEnd)
+    await cancelled
+    #expect(navigation.current == .jobs)
 }
 
 @Test func theCardSaysWhatACheckGotWrongOnItsPlantedAnswers() {
@@ -123,7 +183,7 @@ func backToTheFormThrowsTheDraftAwayAndKeepsWhatWasTyped() async {
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
-func draftItAgainThrowsTheDraftAwayAndSendsTheSameForm() async {
+func draftItAgainSendsTheSameFormAndThrowsTheDraftAway() async {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
     let farEnd = await rig.link.connect()
     let failsRightAnswers = JobsMadeUp.draft(
@@ -132,22 +192,10 @@ func draftItAgainThrowsTheDraftAwayAndSendsTheSameForm() async {
     let (flow, _) = await reviewing(rig, farEnd, of: failsRightAnswers)
     #expect(flow.reviewGotWrong == "The check failed 1 right answer.")
     async let again: Void = flow.draftAgain()
-    let discard = await sentCall(farEnd)
-    #expect(discard["method"] == .string("job.discard_draft"))
-    #expect(params(discard)["draft"] == .string("draft_1"))
-    await farEnd.write(resultLine(callNumber(discard), JobDiscardDraftReturns(atPos: 3)))
-    let sent = await sentCall(farEnd)
-    #expect(sent["method"] == .string("job.draft"))
-    guard case .object(let form) = params(sent)["form"] else {
-        Issue.record("job.draft was sent again with no form")
-        return
-    }
+    let form = await draftedAgain(farEnd)
     #expect(form["name"] == .string("Garden water"))
     #expect(form["brief"] == .string("Made-up words of a job."))
-    await farEnd.write(
-        resultLine(
-            callNumber(sent), JobDraftReturns(operation: work("running", id: "op_again"), atPos: 4))
-    )
+    await discarded("draft_1", farEnd)
     await again
     #expect(flow.isDrafting)
     #expect(flow.reviewGotWrong == nil)
@@ -274,19 +322,13 @@ func theFormSaysItIsDraftingFromThePressToTheReview() async {
     #expect(form.mode == .ask && form.catchUpHours == 12 && form.limits == nil)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1)))
-func aDraftLeftEarlierOpensAtItsReviewWithItsFormBehindIt() async {
+@MainActor @Test func aDraftLeftEarlierOpensAtItsReviewWithItsFormBehindIt() {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
-    let farEnd = await rig.link.connect()
     let flow = JobsFormFlow(
         store: rig.link.store, acts: rig.runner, navigation: Navigation(top: .jobs))
     flow.reopen(drafted)
     #expect(flow.stage == .review(drafted))
-    async let back: Void = flow.backToTheForm()
-    let discard = await sentCall(farEnd)
-    #expect(params(discard)["draft"] == .string("draft_1"))
-    await farEnd.write(resultLine(callNumber(discard), JobDiscardDraftReturns(atPos: 3)))
-    await back
+    flow.backToTheForm()
     #expect(flow.stage == .filling)
     #expect(flow.values.brief == "Made-up words of a job.")
     #expect(flow.values.schedule == .atTimes(["14:15"], days: nil))
