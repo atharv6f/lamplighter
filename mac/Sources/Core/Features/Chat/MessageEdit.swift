@@ -11,8 +11,9 @@ import Observation
     public let message: ItemId
     /// Its words.
     public var text: String
-    /// The images that go with it: the message's own, less those taken out.
-    public private(set) var images: [AddedImage]
+    /// What goes with it: the message's own images and files, less those taken
+    /// out.
+    public private(set) var attachments: [Attachment]
     /// Why the service did not take it, in its words, until the next press.
     public private(set) var refusal: MarkedText?
     /// Whether it is on its way.
@@ -26,25 +27,30 @@ import Observation
     /// again.
     let skill: SkillName?
 
-    /// Opens the message with its own words, images and skill.
+    /// Opens the message with its own words, images, files and skill.
     init(_ message: MessageItem, since: ChangesSince?) {
         self.message = message.id
         self.since = since
         text = message.text.text
-        images = (message.images ?? []).map {
-            AddedImage(id: $0.blob.id, name: nil, state: .ready($0))
+        let images = (message.images ?? []).map {
+            Attachment(id: $0.blob.id, name: nil, kind: .image, state: .image($0))
         }
+        let files = (message.files ?? []).map {
+            Attachment(
+                id: $0.blob.id, name: RecordText($0.name), kind: .file, state: .file($0))
+        }
+        attachments = images + files
         skill = message.skill
     }
 
     /// Whether it holds anything to send, and is not on its way already.
     public var canSend: Bool {
-        !isSending && (!images.isEmpty || text.contains { !$0.isWhitespace })
+        !isSending && (!attachments.isEmpty || text.contains { !$0.isWhitespace })
     }
 
-    /// The owner took an image out.
-    public func remove(_ image: AddedImage.ID) {
-        images.removeAll { $0.id == image }
+    /// The owner took one out.
+    public func remove(_ id: Attachment.ID) {
+        attachments.removeAll { $0.id == id }
     }
 
     /// It goes to the service.

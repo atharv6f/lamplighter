@@ -13,6 +13,10 @@ private let photo = MessageImage(
     blob: BlobRef(id: "made-up-photo", bytes: 1_000), mediaType: "image/png", width: 280,
     height: 140)
 
+private let paper = MessageFile(
+    name: "made-up-milk.pdf", fileKind: .pdf, blob: BlobRef(id: "made-up-paper", bytes: 1_000),
+    pages: 2, pictures: 0)
+
 /// An open chat of two exchanges on a source whose service the test plays.
 @MainActor private final class EditRig {
     let transport = PipeTransport(listeningOn: [loaderSocket])
@@ -36,7 +40,7 @@ private let photo = MessageImage(
 
     private let first = [
         messageJSON("m1", "Tea?"), replyJSON("y1"),
-        messageJSON("m2", "Milk\u{a0}or oat?", run: "r2", images: [photo]),
+        messageJSON("m2", "Milk\u{a0}or oat?", run: "r2", images: [photo], files: [paper]),
         replyJSON("y2", run: "r2"),
     ]
 
@@ -92,10 +96,13 @@ private func id(_ message: String) -> ItemId { ItemId(rawValue: message) }
     let edit = try #require(rig.chat.edit)
     // The page draws the space as a plain one; the box keeps their own.
     #expect(edit.text == "Milk\u{a0}or oat?")
-    #expect(edit.images.map(\.image) == [photo] && edit.canSend)
+    #expect(edit.attachments.map(\.image) == [photo, nil])
+    #expect(edit.attachments.map(\.file) == [nil, paper] && edit.canSend)
     edit.text = "  "
     #expect(edit.canSend)
     edit.remove(photo.blob.id)
+    #expect(edit.canSend)
+    edit.remove(paper.blob.id)
     #expect(!edit.canSend)
     rig.chat.cancelChange()
     #expect(rig.chat.edit == nil)

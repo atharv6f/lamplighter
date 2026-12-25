@@ -121,7 +121,7 @@ struct ChatView: View {
                     asks: asks)
             )
             .environment(\.chatParts, parts)
-            .takesImages(chat.images)
+            .takesFiles(chat.attachments)
             .opensImages(from: context.source.imageFiles)
     }
 
@@ -500,9 +500,9 @@ private struct ChatComposerView<Plugged: View>: View {
     let pickModel: () -> Void
     @ViewBuilder let plugged: Plugged
 
-    private var note: ImagesNote? {
-        context.imagesNote(
-            chat.images, model: context.source.store.sessions[chat.session]?.model,
+    private var note: AttachmentsNote? {
+        context.attachmentsNote(
+            chat.attachments, model: context.source.store.sessions[chat.session]?.model,
             isPrivate: isPrivate)
     }
 
@@ -522,10 +522,10 @@ private struct ChatComposerView<Plugged: View>: View {
     var body: some View {
         Composer(
             ChatWords.message, prompt: composer.prompt, text: $chat.draft, onReturn: send,
-            added: { DraftImages(added: chat.images, context: context) },
-            note: { if let note { ImagesNoteLine(note: note, changeModel: changeModel) } },
+            added: { DraftAttachments(added: chat.attachments, context: context) },
+            note: { if let note { AttachmentsNoteLine(note: note, changeModel: changeModel) } },
             controls: {
-                AddImageButton(added: chat.images)
+                AddFilesButton(added: chat.attachments)
                 plugged
             },
             send: {

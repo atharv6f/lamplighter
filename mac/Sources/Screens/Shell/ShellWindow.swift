@@ -112,6 +112,7 @@ public struct ShellWindow: View {
         .deadLinks()
         .environment(\.webPageOpener, frame.services.opener.map(WebPageOpener.init))
         .environment(\.accountPictures, frame.services.icons.map(AccountPictures.init))
+        .environment(\.filePreviews, frame.services.copies.map(FilePreviews.init))
     }
 
     /// Whether the page fills the window with no side menu or bands: a

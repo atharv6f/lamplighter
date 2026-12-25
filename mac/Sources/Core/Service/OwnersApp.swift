@@ -37,13 +37,16 @@ public struct AppPorts {
     public let opener: any Opener
     /// The icons of the apps on this Mac.
     public let icons: any AppIcons
+    /// The copies of a chat's files that the Mac's preview opens.
+    public let copies: any PreviewCopies
 
     /// Gathers the adapters.
     public init(
         transport: any LineTransport, clock: any Clock, ids: any IdSource, log: any EventLog,
         commands: any CommandRunner, files: any FileFacts, presence: any PresenceCheck,
         signer: any KeySigner, events: any MacEvents, settings: any AppSettings,
-        notifier: any Notifier, opener: any Opener, icons: any AppIcons
+        notifier: any Notifier, opener: any Opener, icons: any AppIcons,
+        copies: any PreviewCopies
     ) {
         self.transport = transport
         self.clock = clock
@@ -58,6 +61,7 @@ public struct AppPorts {
         self.notifier = notifier
         self.opener = opener
         self.icons = icons
+        self.copies = copies
     }
 }
 

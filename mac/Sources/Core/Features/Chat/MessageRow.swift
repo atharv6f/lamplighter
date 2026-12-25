@@ -13,6 +13,8 @@ public struct MessageRow: Sendable, Equatable {
     public let text: MessageText
     /// Its images, in order.
     public let images: [MessageImage]
+    /// Its files, in order.
+    public let files: [MessageFile]
     /// Where it is.
     public let moment: MessageMoment
     /// The skill it names, which the owner picked or its job works by.
@@ -62,7 +64,7 @@ public enum MessageMoment: Sendable, Equatable {
 }
 
 extension MessageRow {
-    /// Whether it has any words to draw. One of images alone has none.
+    /// Whether it has any words to draw. One of images or files alone has none.
     public var hasWords: Bool {
         switch text {
         case .saved(let saved): !saved.text.isEmpty
@@ -85,7 +87,7 @@ extension MessageRow {
             }
         self.init(
             id: message.id.rawValue, text: .saved(asChatText(message.text)),
-            images: message.images ?? [],
+            images: message.images ?? [], files: message.files ?? [],
             moment: moment, skill: message.skill, about: message.about.flatMap(PageThing.init),
             send: nil, replaces: message.standsInFor)
     }
