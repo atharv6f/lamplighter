@@ -33,11 +33,24 @@ public struct ChatState: Sendable, Equatable {
     public internal(set) var stuck: NoticeRow? = nil
     /// Whether older items can be read above the first row.
     public let earlier: Bool
+    /// Whether these are the rows of an earlier version of the chat, which
+    /// the owner only reads: it went on from a message they changed since.
+    public internal(set) var isEarlierVersion = false
+    /// Whether older items must be read before it is known what comes before
+    /// a changed message.
+    public internal(set) var missesReplaced = false
     /// The composer.
     public let composer: ChatComposer
     /// The stretch read around a search hit, or nil for the newest stretch,
     /// which the stream keeps current.
     public internal(set) var stretch: ChatStretch? = nil
+
+    /// The rows after a message, which go once a changed one stands in for
+    /// it.
+    public func rows(after message: ItemId) -> Set<String> {
+        guard let place = rows.firstIndex(where: { $0.shows(message) }) else { return [] }
+        return Set(rows[(place + 1)...].map(\.id))
+    }
 
     /// The row of the first question still waiting for the owner, whose
     /// answers the page keeps in view, since the question closes by itself.
@@ -122,12 +135,17 @@ public struct ChatInputs: Sendable, Equatable {
     let sends: [MessageRow]
     /// The runs whose ending the owner chose to leave as it is.
     let leftAlone: Set<RunId>
+    /// The message whose version of the chat the owner looks at. Nil for the
+    /// newest.
+    let version: ItemId?
 
     /// Gathers the inputs.
     public init(
         session: SessionId, sessionRead: ReadState<InTheStore>,
-        timelineRead: ReadState<InTheStore>, sends: [MessageRow], leftAlone: Set<RunId>
+        timelineRead: ReadState<InTheStore>, sends: [MessageRow], leftAlone: Set<RunId>,
+        version: ItemId? = nil
     ) {
+        self.version = version
         self.session = session
         self.sessionRead = sessionRead
         self.timelineRead = timelineRead
@@ -147,21 +165,37 @@ public struct ChatInputs: Sendable, Equatable {
         if case .failed(let failure) = inputs.timelineRead { return .failed(failure) }
         return .reading
     }
-    let ahead = workAhead(of: session, store: store)
+    let versions = ChatVersions(timeline.items)
+    // A message still in the inbox after the timeline has it is drawn from
+    // the timeline.
+    let waiting = store.waiting.filter { $0.session.id == session.id }.map(\.message)
+        .filter { !versions.hold($0.id) }
+    let onTheirWay = inputs.sends.compactMap(\.replaces) + waiting.compactMap(\.standsInFor)
+    let shown =
+        inputs.version.map(versions.version(holding:)) ?? versions.newest(onTheirWay: onTheirWay)
+    let isNewest = !shown.isEarlier
     var rows = chatRows(
         ChatRowsInput(
-            items: timeline.items,
-            waiting: store.waiting.filter { $0.session.id == session.id }.map(\.message),
-            sends: inputs.sends, runs: store.runs, session: session, ahead: ahead,
+            items: shown.items, waiting: isNewest ? waiting : [],
+            sends: isNewest ? inputs.sends : [], runs: store.runs, session: session,
+            ahead: workAhead(of: session, store: store),
             leftAlone: inputs.leftAlone, holdsStart: timeline.earlier == nil,
             writing: store.writing.calls[session.id]))
+    let changeable = isNewest ? changeableMessages(shown.items, runs: store.runs) : []
+    for case (let index, .message(var message)) in rows.enumerated() {
+        let id = ItemId(rawValue: message.id)
+        message.versions = versions.versions(of: id)
+        message.canChange = changeable.contains(id)
+        rows[index] = .message(message)
+    }
     let stuck = takeStuck(from: &rows)
     return .shown(
         ChatState(
             session: session.id, title: chatTitle(session),
             note: headNote(session),
             isPrivate: session.private, rows: rows, stuck: stuck,
-            earlier: timeline.earlier != nil, composer: composer(session)))
+            earlier: timeline.earlier != nil, isEarlierVersion: shown.isEarlier,
+            missesReplaced: shown.missesReplaced, composer: composer(session)))
 }
 
 /// Takes the notice of a run that got no answer out of the rows. Only the
@@ -192,15 +226,19 @@ private func takeStuck(from rows: inout [ChatRow]) -> NoticeRow? {
     // The store's runs are kept current by the stream; the stretch's own
     // fill in the runs the store does not hold.
     let told = Dictionary(page.runs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    // The item is read in the version of the chat that held it, and with none
+    // of the arrows: they are on the chat's own page.
+    let shown = ChatVersions(page.items).version(holding: item)
     let rows = chatRows(
         ChatRowsInput(
-            items: page.items, waiting: [], sends: [],
+            items: shown.items, waiting: [], sends: [],
             runs: told.merging(store.runs) { _, held in held }, session: session, ahead: nil,
             leftAlone: inputs.leftAlone, holdsStart: page.earlier == nil))
     var state = ChatState(
         session: session.id, title: chatTitle(session),
         note: headNote(session),
-        isPrivate: session.private, rows: rows, earlier: false, composer: composer(session))
+        isPrivate: session.private, rows: rows, earlier: false,
+        isEarlierVersion: shown.isEarlier, composer: composer(session))
     state.stretch = ChatStretch(found: rows.first { $0.shows(item) }?.id)
     return .shown(state)
 }

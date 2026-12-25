@@ -58,6 +58,24 @@ public enum ChatWords {
     /// When the work ahead is no job's, or a private one's.
     public static let waitingBehindOther: AppWords = "Waiting for other work to finish"
 
+    // A message the owner changes, and its versions.
+
+    /// What VoiceOver calls the pencil under a message.
+    public static let change: AppWords = "Edit"
+    /// What VoiceOver calls the field a message is changed in.
+    public static let yourMessage: AppWords = "Your message"
+    /// Which version of a message is shown, between the arrows.
+    public static func version(_ versions: MessageVersions) -> AppWords {
+        "\(countWords(versions.number)) of \(countWords(versions.count))"
+    }
+    /// The arrow to the version before, and the line in place of the
+    /// composer while one is read.
+    public static let earlierVersion: AppWords = "Earlier version"
+    /// The arrow to the version after.
+    public static let laterVersion: AppWords = "Later version"
+    /// Beside that line.
+    public static let backToLatest: AppWords = "Back to the latest"
+
     // A reply.
 
     /// Above a reply the service cannot rule out was shown before.

@@ -23,6 +23,12 @@ public struct MessageRow: Sendable, Equatable {
     /// The number of the send it is on its way in, until the service's
     /// record draws it.
     public let send: Int?
+    /// The message it stands in for, when the owner changed one.
+    var replaces: ItemId? = nil
+    /// Its versions, once the owner changed it.
+    public internal(set) var versions: MessageVersions? = nil
+    /// Whether the owner can change it.
+    public internal(set) var canChange = false
 }
 
 /// The words of a message.
@@ -81,7 +87,7 @@ extension MessageRow {
             id: message.id.rawValue, text: .saved(asChatText(message.text)),
             images: message.images ?? [],
             moment: moment, skill: message.skill, about: message.about.flatMap(PageThing.init),
-            send: nil)
+            send: nil, replaces: message.standsInFor)
     }
 }
 
