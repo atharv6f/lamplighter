@@ -161,8 +161,7 @@ def test_a_script_too_long_or_with_hidden_text_is_refused() -> None:
 
 
 def case(name: str, expect: Expected = "wrong", **more: Any) -> DraftedCase:
-    fields: dict[str, Any] = {"reply": "Done.", "changes": (), "reads": ()} | more
-    fields = {"files": ()} | fields
+    fields: dict[str, Any] = {"changes": (), "reads": (), "files": ()} | more
     return DraftedCase(name=name, expect=expect, **fields)
 
 
@@ -226,10 +225,10 @@ def test_a_case_that_no_run_of_the_job_could_be_is_refused(
 
 
 def test_every_case_that_breaks_a_rule_is_named_at_once() -> None:
-    bad = [case(name, reply="a\u200bb") for name in ("x", "y")]
+    bad = [case(name, files=(("a.txt", "a\u200bb"),)) for name in ("x", "y")]
     problem = cases_problem(enough(*bad), TOOLS)
     assert problem is not None
-    assert "The reply of x holds" in problem and "The reply of y holds" in problem
+    assert "a.txt of x holds" in problem and "a.txt of y holds" in problem
 
 
 @pytest.mark.parametrize(
@@ -239,7 +238,6 @@ def test_every_case_that_breaks_a_rule_is_named_at_once() -> None:
         (enough()[:-1], "it has 5 and 3"),
         (enough(case("Bad Name")), "'Bad Name' is not"),
         (enough(case("wrong-0")), "same name"),
-        (enough(case("x", reply="a\u200bb")), "The reply of x holds"),
         (
             enough(case("x", files=(("a.txt", "1"), ("a.txt", "2")))),
             "names one file twice",
@@ -345,14 +343,13 @@ def test_a_long_print_of_a_check_is_cut_for_the_model() -> None:
         ("print(1)\n", False, "#!/usr/bin/env python3\nprint(1)\n"),
         ("#!/usr/bin/python\nprint(1)\n", False, "#!/usr/bin/env python3\nprint(1)\n"),
         (
-            'print(run["reply"])\n',
+            "print(1)\n",
             True,
-            "#!/usr/bin/env python3\n# strength: verifies\n# reads: reply\n"
-            'print(run["reply"])\n',
+            "#!/usr/bin/env python3\n# strength: verifies\nprint(1)\n",
         ),
     ],
 )
-def test_the_lines_that_say_how_a_script_is_run_and_read_are_put_first(
+def test_the_lines_that_say_how_a_script_is_run_and_what_it_proves_are_put_first(
     written: str, verifies: bool, script: str
 ) -> None:
     given = drafted_arguments(script=written, verifies=verifies)

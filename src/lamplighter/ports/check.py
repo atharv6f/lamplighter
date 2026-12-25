@@ -10,9 +10,8 @@ from lamplighter.ports.verdict import CheckVerdict
 MOST_SCRIPT_BYTES = 65_536
 # The first line of a check in Python. A script with any other is in bash.
 PYTHON_LINE = "#!/usr/bin/env python3"
-# The lines a script says about itself with, each in its first five.
+# The line that says a pass of a script means the work is right.
 VERIFIES_LINE = "# strength: verifies"
-READS_REPLY_LINE = "# reads: reply"
 # The longest a wake test's evidence may be. It goes to the log only.
 MOST_WAKE_EVIDENCE_CHARS = 300
 

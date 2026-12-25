@@ -7,6 +7,10 @@ planted cases: made-up runs the check must fail, and ones it must pass.
 Nothing it writes is in force: the script is shown to you whole, and tried
 on its cases, before a save can put it to work.
 
+The script judges what a run did, and is never given its reply. A good reply
+can be worded in more ways than any script knows, so one that looks for words
+fails runs that did their work.
+
 A case no run could be would let a check through that fails every real
 run, so each tool of a case must be one the job has, in its right place.
 """
@@ -29,7 +33,6 @@ from lamplighter.ports import (
     LEAST_WRONG_CASES,
     MOST_SCRIPT_BYTES,
     PYTHON_LINE,
-    READS_REPLY_LINE,
     VERIFIES_LINE,
     CheckOutcome,
     ErrorEvent,
@@ -54,7 +57,6 @@ MOST_CASES = 12
 # More than a check needs to be counted. A check that is too strict is found out
 # only by a good run unlike the one its writer had in mind.
 LEAST_RIGHT_DRAFTED = 4
-MOST_REPLY_CHARS = 4_000
 MOST_CHANGES = 20
 MOST_READS = 20
 MOST_FILES = 10
@@ -91,7 +93,6 @@ class DraftedCase:
 
     name: str
     expect: Expected
-    reply: str
     changes: tuple[JsonObject, ...]
     reads: tuple[JsonObject, ...]
     files: tuple[tuple[str, str], ...]
@@ -242,9 +243,6 @@ def cases_problem(cases: Sequence[DraftedCase], tools: JobRunTools) -> str | Non
 
 
 def _case_problem(case: DraftedCase) -> str | None:
-    fault = hidden_character(case.reply)
-    if fault is not None:
-        return f"The reply of {case.name} holds {fault}."
     paths = [path for path, _ in case.files]
     if len(set(paths)) != len(paths):
         return f"The case {case.name} names one file twice."
@@ -340,14 +338,9 @@ def _drafted(arguments: JsonObject) -> DraftedCheck:
 
 def _headed(script: str, verifies: bool) -> str:
     # The lines that say how a script is run and read are written here, since a
-    # model that forgets one has drafted a check that can't work. A script that
-    # never names the reply has no use for it.
+    # model that forgets one has drafted a check that can't work.
     first, _, rest = script.partition("\n")
-    lines = [PYTHON_LINE]
-    if verifies:
-        lines.append(VERIFIES_LINE)
-    if "reply" in script:
-        lines.append(READS_REPLY_LINE)
+    lines = [PYTHON_LINE, VERIFIES_LINE] if verifies else [PYTHON_LINE]
     return "\n".join([*lines, rest if first.startswith("#!") else script])
 
 
@@ -358,7 +351,6 @@ def _case(case: JsonObject) -> DraftedCase:
         # spelled as a case's name is, rather than the whole draft refused.
         name=_NAME_GAP.sub("-", str(case["name"]).strip().lower()),
         expect="wrong" if case["expect"] == "wrong" else "right",
-        reply=str(case["reply"]),
         changes=tuple(cast(list[JsonObject], case["changes"])),
         reads=tuple(cast(list[JsonObject], case["reads"])),
         files=tuple((str(one["path"]), str(one["text"])) for one in files),
@@ -400,14 +392,13 @@ def _draft_check() -> ToolSpec:
     case: JsonObject = {
         "type": "object",
         "additionalProperties": False,
-        "required": ["name", "expect", "reply", "changes", "reads", "files"],
+        "required": ["name", "expect", "changes", "reads", "files"],
         "properties": {
             "name": {
                 "type": "string",
                 "description": "1 to 40 of a-z, 0-9 and -, starting with a letter.",
             },
             "expect": {"enum": ["wrong", "right"]},
-            "reply": {"type": "string", "maxLength": MOST_REPLY_CHARS},
             "changes": {"type": "array", "maxItems": MOST_CHANGES, "items": change},
             "reads": {"type": "array", "maxItems": MOST_READS, "items": read},
             "files": {"type": "array", "maxItems": MOST_FILES, "items": file},
@@ -425,8 +416,10 @@ def _draft_check() -> ToolSpec:
             },
             "verifies": {
                 "type": "boolean",
-                "description": "Whether a pass means that the work is right, and"
-                " not only that nothing obvious is wrong.",
+                "description": "true only when all that the brief asks for is in"
+                " the files or the changes, and the script tests all of it. false"
+                " when the person is to be told anything, since the script can't"
+                " see that.",
             },
             "cases": {
                 "type": "array",

@@ -121,7 +121,8 @@ def write_drafted(checks_dir: Path, name: str, drafted: DraftedCheck) -> None:
         work = folder / "work"
         work.mkdir(mode=stat.S_IRWXU, parents=True)
         (folder / "expect").write_text(f"{case.expect}\n", encoding="utf-8")
-        (folder / "reply.txt").write_text(case.reply, encoding="utf-8")
+        # A case must hold a reply. No script of a drafter's is given it.
+        (folder / "reply.txt").write_text("", encoding="utf-8")
         if case.changes:
             changes = json.dumps([_planted_change(each) for each in case.changes])
             (folder / "changes.json").write_text(changes, encoding="utf-8")

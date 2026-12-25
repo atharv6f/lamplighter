@@ -2,9 +2,10 @@
 
 from dataclasses import dataclass
 
-from lamplighter.ports import READS_REPLY_LINE, VERIFIES_LINE, Strength
+from lamplighter.ports import VERIFIES_LINE, Strength
 
 _LABEL_LINES = 5
+READS_REPLY_LINE = "# reads: reply"
 
 
 @dataclass(frozen=True, slots=True)

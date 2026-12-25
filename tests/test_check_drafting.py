@@ -163,7 +163,6 @@ def test_a_drafted_check_is_written_as_the_planted_cases_are_read(
         DraftedCase(
             name="nested",
             expect="wrong",
-            reply="Wrote it.",
             changes=(
                 {
                     "tool": "shell",
@@ -181,9 +180,7 @@ def test_a_drafted_check_is_written_as_the_planted_cases_are_read(
             reads=({"tool": "mail__find", "worked": 1, "failed": 0},),
             files=(("out/total.txt", "7"),),
         ),
-        DraftedCase(
-            name="empty", expect="right", reply="", changes=(), reads=(), files=()
-        ),
+        DraftedCase(name="empty", expect="right", changes=(), reads=(), files=()),
     )
     write_drafted(tmp_path / "checks", "sums-ok", DraftedCheck("echo ok\n", cases))
     assert (tmp_path / "checks" / "sums-ok.sh").read_text() == "echo ok\n"

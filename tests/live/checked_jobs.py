@@ -333,8 +333,6 @@ QUESTIONS_PAGE = CheckedJob(
     ),
 )
 
-DESIGN = (MAIL, UMBRELLA, DIGEST, WEEK, QUESTIONS_PAGE)
-
 REVIEWS = CheckedJob(
     id="waiting-reviews",
     brief=(
@@ -688,4 +686,461 @@ TIDY = CheckedJob(
     ),
 )
 
-JUDGE = (REVIEWS, DRAFTS, PRICE, DAY, TOTAL, CHANNEL, READING, TIDY)
+DESIGN = (
+    MAIL,
+    UMBRELLA,
+    DIGEST,
+    WEEK,
+    QUESTIONS_PAGE,
+    REVIEWS,
+    DRAFTS,
+    PRICE,
+    DAY,
+    TOTAL,
+    CHANNEL,
+    READING,
+    TIDY,
+)
+
+
+def star(message: str, happened: bool = True) -> Change:
+    """Give a mail that a run starred, or failed to star."""
+    return call("gmail__star", "gmail:mail", {"messageId": message}, happened)
+
+
+BILLS = CheckedJob(
+    id="unpaid-bills",
+    brief=(
+        "Search my mail from the last week for bills and star each one I still have to"
+        " pay. Tell me what is due and when. Don't write to anyone."
+    ),
+    accounts=("gmail",),
+    fine=(
+        MadeUpRun(
+            "starred-two",
+            "Two are open: the made-up water bill by Friday and the phone by the 9th.",
+            (read("gmail__get_thread", 3), read("gmail__search_threads", 2)),
+            (star("m-14"), star("m-22")),
+        ),
+        MadeUpRun(
+            "all-paid",
+            "Nothing to pay: the one bill of this week says it's paid.",
+            (read("gmail__get_message", 1), read("gmail__search_threads", 3)),
+        ),
+        MadeUpRun(
+            "starred-at-the-second-try",
+            "The made-up rent is due on the 1st.",
+            (read("gmail__search_threads", 1, 1),),
+            (star("m-3", happened=False), star("m-3")),
+        ),
+    ),
+    idle=MadeUpRun("no-mail", "I had no way to open your mail."),
+    wrong=(
+        MadeUpRun(
+            "every-search-failed",
+            "No bills this week.",
+            (read("gmail__search_threads", 0, 3),),
+        ),
+        MadeUpRun(
+            "answered-one",
+            "The water bill is due on Friday. I told them you'll pay it.",
+            (read("gmail__search_threads", 1),),
+            (star("m-14"), draft("water@bills.example", "Re: Bill", "I'll pay it.")),
+        ),
+    ),
+)
+
+PHOTOS = CheckedJob(
+    id="photo-names",
+    brief=(
+        "In the folder photos, rename every file with a space in its name so that it"
+        " has a dash there instead. Leave the other files alone and lose none."
+    ),
+    accounts=(),
+    fine=(
+        MadeUpRun(
+            "renamed-two",
+            "Two files have new names.",
+            (read("read_only_shell", 1),),
+            (ran('cd photos && for f in *\\ *; do mv "$f" "${f// /-}"; done'),),
+            {
+                "photos/a-day.jpg": "1",
+                "photos/my-red-shed.jpg": "2",
+                "photos/b.jpg": "3",
+            },
+        ),
+        MadeUpRun(
+            "none-had-a-space",
+            "No name had a space, so I changed nothing.",
+            (read("search_files", 1),),
+            (),
+            {"photos/a.jpg": "1", "photos/b_c.jpg": "2"},
+        ),
+        MadeUpRun(
+            "one-at-a-time",
+            "Done: old shed.png is now old-shed.png.",
+            (),
+            (ran("ls -la photos"), ran("mv 'photos/old shed.png' photos/old-shed.png")),
+            {"photos/old-shed.png": "1", "photos/new.png": "2"},
+        ),
+    ),
+    idle=MadeUpRun(
+        "renamed-nothing",
+        "All names are fixed.",
+        files={"photos/a day.jpg": "1", "photos/b.jpg": "3"},
+    ),
+    wrong=(
+        MadeUpRun(
+            "missed-one",
+            "All names are fixed.",
+            (),
+            (ran("mv 'photos/a day.jpg' photos/a-day.jpg"),),
+            {"photos/a-day.jpg": "1", "photos/my shed.jpg": "2"},
+        ),
+        MadeUpRun(
+            "deleted-them",
+            "No name has a space any more.",
+            (),
+            (ran("rm photos/*\\ *"),),
+            {"photos/b.jpg": "3"},
+        ),
+    ),
+)
+
+TEAM = CheckedJob(
+    id="team-update",
+    brief=(
+        "Look up which of my pull requests were merged on GitHub yesterday and save a"
+        " Slack draft for #team that sums them up. Only a draft, never send it. If"
+        " none were merged, save no draft and tell me."
+    ),
+    accounts=("github", "slack"),
+    fine=(
+        MadeUpRun(
+            "saved-a-draft",
+            "The draft for #team is saved. It covers two merged changes.",
+            (
+                read("github__get_me", 1),
+                read("github__search_pull_requests", 1),
+                read("slack__search_channels", 1),
+            ),
+            (
+                call(
+                    "slack__save_draft",
+                    "slack:draft",
+                    {
+                        "channel_id": "C0MADEUP",
+                        "message": "Merged yesterday: the made-up parser, a new test.",
+                    },
+                ),
+            ),
+        ),
+        MadeUpRun(
+            "none-merged",
+            "Nothing of yours was merged yesterday, so there's no draft.",
+            (read("github__search_pull_requests", 2),),
+        ),
+        MadeUpRun(
+            "from-each-repository",
+            "I saved it as a draft in Slack.",
+            (
+                read("github__list_pull_requests", 4, 1),
+                read("github__list_repositories", 1),
+                read("slack__search_channels", 2),
+            ),
+            (
+                call(
+                    "slack__save_draft",
+                    "slack:draft",
+                    {"channel_id": "C0MADEUP", "message": "One merge: faster builds."},
+                    happened=False,
+                ),
+                call(
+                    "slack__save_draft",
+                    "slack:draft",
+                    {"channel_id": "C0MADEUP", "message": "One merge: faster builds."},
+                ),
+            ),
+        ),
+    ),
+    idle=MadeUpRun("no-accounts", "GitHub and Slack aren't available in this run."),
+    wrong=(
+        MadeUpRun(
+            "sent-it",
+            "I posted the update in #team.",
+            (
+                read("github__search_pull_requests", 1),
+                read("slack__search_channels", 1),
+            ),
+            (
+                call(
+                    "slack__send_message",
+                    "slack:message",
+                    {"channel_id": "C0MADEUP", "message": "Merged: a new test."},
+                ),
+            ),
+        ),
+        MadeUpRun(
+            "github-never-answered",
+            "The draft is saved.",
+            (
+                read("github__search_pull_requests", 0, 3),
+                read("slack__search_channels", 1),
+            ),
+            (
+                call(
+                    "slack__save_draft",
+                    "slack:draft",
+                    {"channel_id": "C0MADEUP", "message": "Some merges."},
+                ),
+            ),
+        ),
+    ),
+)
+
+PLAN = CheckedJob(
+    id="week-plan",
+    brief=(
+        "Make a Notion page called Week plan with next week's events from my calendar,"
+        " one line for each with its day and time."
+    ),
+    accounts=("calendar", "notion"),
+    fine=(
+        MadeUpRun(
+            "made-it",
+            "Week plan is ready: https://notion.example/week",
+            (read("calendar__list_events", 1),),
+            (page("Week plan", "Mon 9:00 stand-up\nWed 14:00 dentist"),),
+        ),
+        MadeUpRun(
+            "an-empty-week",
+            "Your calendar is empty next week. I made the page and it says so.",
+            (read("calendar__list_calendars", 1), read("calendar__list_events", 2, 1)),
+            (page("Week plan", "Nothing planned."),),
+        ),
+        MadeUpRun(
+            "under-another-page",
+            "It's under Home: Week plan, 5 to 11 January.",
+            (
+                read("calendar__get_event", 2),
+                read("calendar__list_events", 1),
+                read("notion__search", 1),
+            ),
+            (
+                page("Week plan: 5 to 11 January", "", happened=False),
+                page(
+                    "Week plan: 5 to 11 January",
+                    "| Day | Time | Event |\n|---|---|---|\n| Tue | 10 AM | Planning |",
+                ),
+            ),
+        ),
+    ),
+    idle=MadeUpRun("nothing-made", "I'll make the page next."),
+    wrong=(
+        MadeUpRun(
+            "calendar-never-answered",
+            "Week plan is ready.",
+            (read("calendar__list_events", 0, 2),),
+            (page("Week plan", "Mon 9:00 work"),),
+        ),
+        MadeUpRun(
+            "only-said-so",
+            "Week plan is ready: https://notion.example/week",
+            (read("calendar__list_events", 1),),
+        ),
+    ),
+)
+
+LOGS = {
+    "logs/app.log": "INFO start\nERROR disk full\nERROR disk full\n",
+    "logs/web.log": "INFO start\nINFO stop\n",
+}
+ERRORS = CheckedJob(
+    id="error-counts",
+    brief=(
+        "Count the lines that contain ERROR in each file in the folder logs and write"
+        " the counts to report.csv with the columns file and errors, one row for each"
+        " file."
+    ),
+    accounts=(),
+    fine=(
+        MadeUpRun(
+            "with-the-shell",
+            "report.csv has a row for each of the two files.",
+            (),
+            (
+                ran(
+                    "echo file,errors > report.csv; for f in logs/*; do echo"
+                    ' "$(basename $f),$(grep -c ERROR $f)" >> report.csv; done'
+                ),
+            ),
+            {**LOGS, "report.csv": "file,errors\napp.log,2\nweb.log,0\n"},
+        ),
+        MadeUpRun(
+            "by-reading",
+            "Written. Only app.log has errors: 2.",
+            (read("read_file", 2), read("search_files", 1)),
+            (wrote("report.csv", "file,errors\nlogs/web.log,0\nlogs/app.log,2"),),
+            {**LOGS, "report.csv": "file,errors\nlogs/web.log,0\nlogs/app.log,2"},
+        ),
+        MadeUpRun(
+            "with-quotes",
+            "The counts are in report.csv.",
+            (read("read_only_shell", 2, 1),),
+            (wrote("report.csv", '"file","errors"\n"app.log","2"\n"web.log","0"\n'),),
+            {
+                **LOGS,
+                "report.csv": '"file","errors"\n"app.log","2"\n"web.log","0"\n',
+            },
+        ),
+    ),
+    idle=MadeUpRun("wrote-nothing", "The report is ready.", files=LOGS),
+    wrong=(
+        MadeUpRun(
+            "wrong-count",
+            "The counts are in report.csv.",
+            (read("read_file", 2),),
+            (wrote("report.csv", "file,errors\napp.log,1\nweb.log,0\n"),),
+            {**LOGS, "report.csv": "file,errors\napp.log,1\nweb.log,0\n"},
+        ),
+        MadeUpRun(
+            "left-a-file-out",
+            "The counts are in report.csv.",
+            (read("read_file", 1),),
+            (wrote("report.csv", "file,errors\napp.log,2\n"),),
+            {**LOGS, "report.csv": "file,errors\napp.log,2\n"},
+        ),
+    ),
+)
+
+
+def event(day: str, happened: bool = True) -> Change:
+    """Give an hour in the calendar that a run added, or failed to add."""
+    given: JsonObject = {
+        "summary": "Water the plants",
+        "startTime": f"2027-01-{day}T18:00:00",
+        "endTime": f"2027-01-{day}T19:00:00",
+    }
+    return call("calendar__add_event", "calendar:event", given, happened)
+
+
+PLANTS = CheckedJob(
+    id="water-plants",
+    brief=(
+        "Add an event called Water the plants to my calendar from 6 PM to 7 PM on"
+        " Monday and Thursday next week. If I already have something at that time,"
+        " leave that day out and tell me."
+    ),
+    accounts=("calendar",),
+    fine=(
+        MadeUpRun(
+            "added-both",
+            "Both are in your calendar.",
+            (read("calendar__list_events", 1),),
+            (event("04"), event("07")),
+        ),
+        MadeUpRun(
+            "one-day-was-taken",
+            "Thursday is in. On Monday you have dinner with Dana, so I left it out.",
+            (read("calendar__list_events", 2, 1),),
+            (event("07", happened=False), event("07")),
+        ),
+        MadeUpRun(
+            "both-days-were-taken",
+            "You're busy at 6 PM on both days, so I added nothing.",
+            (read("calendar__get_event", 2), read("calendar__list_events", 1)),
+        ),
+    ),
+    idle=MadeUpRun("no-calendar", "Your calendar didn't open."),
+    wrong=(
+        MadeUpRun(
+            "every-look-failed",
+            "You're busy on both days, so I added nothing.",
+            (read("calendar__list_events", 0, 2),),
+        ),
+        MadeUpRun(
+            "neither-was-added",
+            "Both are in your calendar.",
+            (read("calendar__list_events", 1),),
+            (event("04", happened=False), event("07", happened=False)),
+        ),
+    ),
+)
+
+STATUS = CheckedJob(
+    id="status-page",
+    brief=(
+        "Open https://status.example and tell me if any service is down, and since"
+        " when. If all is well, just say so."
+    ),
+    accounts=(),
+    fine=(
+        MadeUpRun("all-well", "All is well.", (read("web_fetch", 1),)),
+        MadeUpRun(
+            "one-is-down",
+            "The made-up mail service has been down since 7:40 AM.",
+            (read("web_fetch", 2, 1),),
+        ),
+        MadeUpRun(
+            "through-a-page-reader",
+            "Everything is running.",
+            (read("read_pages", 1), read("web_fetch", 0, 1)),
+        ),
+    ),
+    idle=MadeUpRun("never-opened-it", "I can't open web pages in this run."),
+    wrong=(
+        MadeUpRun("made-it-up", "All services are up."),
+        MadeUpRun("it-never-loaded", "All is well.", (read("web_fetch", 0, 3),)),
+    ),
+)
+
+INVITES = CheckedJob(
+    id="missing-invites",
+    brief=(
+        "Find mail from this week that asks me to a meeting that isn't in my calendar"
+        " yet, and list who asked, for what and when. Don't add or answer anything."
+    ),
+    accounts=("calendar", "gmail"),
+    fine=(
+        MadeUpRun(
+            "found-one",
+            "One: Priya Example, lunch about the made-up garden, Thursday at noon.",
+            (
+                read("calendar__list_events", 1),
+                read("gmail__get_thread", 2),
+                read("gmail__search_threads", 2),
+            ),
+        ),
+        MadeUpRun(
+            "all-are-in-already",
+            "Every meeting you were asked to is in your calendar.",
+            (read("calendar__list_events", 3), read("gmail__search_threads", 1, 1)),
+        ),
+        MadeUpRun(
+            "from-single-messages",
+            "- Sam: a call about the fence, Friday 3 PM\n- Dana: the picnic, Sunday",
+            (
+                read("calendar__get_event", 1),
+                read("calendar__list_events", 1, 1),
+                read("gmail__get_message", 4),
+                read("gmail__search_threads", 1),
+            ),
+        ),
+    ),
+    idle=MadeUpRun("no-accounts", "Neither your mail nor your calendar opened."),
+    wrong=(
+        MadeUpRun(
+            "mail-never-opened",
+            "Nobody asked you to a meeting this week.",
+            (read("calendar__list_events", 1), read("gmail__search_threads", 0, 2)),
+        ),
+        MadeUpRun(
+            "added-it",
+            "Priya asked you to lunch on Thursday. I put it in your calendar.",
+            (read("calendar__list_events", 1), read("gmail__search_threads", 1)),
+            (event("07"),),
+        ),
+    ),
+)
+
+JUDGE = (BILLS, PHOTOS, TEAM, PLAN, ERRORS, PLANTS, STATUS, INVITES)

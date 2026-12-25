@@ -12,8 +12,8 @@ Each check is drafted as the app drafts one: tried on the model's own planted
 cases, and sent back with what is wrong as often as the app does. Then it judges
 the runs in `checked_jobs.py`, which the model never saw.
 
-THE RULE, fixed before the first run, for two drafts for each of the 8 `judge`
-jobs. The drafting passes when all of these hold:
+THE RULE, unchanged since before the first run, for two drafts for each of the
+8 `judge` jobs. The drafting passes when all of these hold:
 
 - a check: 15 or more of the 16 drafts end in one.
 - fine runs: 44 or more of the 48 pass. One that fails sends a job that did its
@@ -23,6 +23,11 @@ jobs. The drafting passes when all of these hold:
 
 How many of the other 32 wrong runs fail is printed and held to no number: a
 check may miss what it says it can't tell.
+
+Its first `judge` set did not pass: 38 of 48 fine runs, and 14 of 16 that did
+nothing. Four of the five checks that failed a fine run did so over the wording
+of the reply, or held it against a file. Since then a drafted check is not given
+the reply. Those jobs are in `design` now, and `judge` has 8 others.
 """
 
 import asyncio
