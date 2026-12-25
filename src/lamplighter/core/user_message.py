@@ -146,8 +146,9 @@ def has_outside_words(payload: JsonObject) -> bool:
 
     They are the message's own, or those of a fact it is about.
     """
-    about = about_of(payload)
-    return is_outside(payload) or (about is not None and about.outside)
+    about = payload.get("about")
+    from_outside = isinstance(about, dict) and about.get("outside") is True
+    return is_outside(payload) or from_outside
 
 
 def is_outside(payload: JsonObject) -> bool:
