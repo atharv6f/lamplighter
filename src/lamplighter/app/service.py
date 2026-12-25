@@ -23,7 +23,6 @@ from lamplighter.app.chat import (
     Stores,
     Tooling,
     check_schemas,
-    fitted_spec,
     listed,
     run_spec,
 )
@@ -1540,13 +1539,8 @@ class _Service:
         for line in tooling.connectors.left_out:
             _log.warning("A connector is left out: %s", line)
         revision = parts.code_revision
-        chats, too_large = fitted_spec(
-            run_spec(config, tooling, revision, False), tooling.tools
-        )
-        for line in too_large:
-            _log.warning("%s", line)
         specs = {
-            False: chats,
+            False: run_spec(config, tooling, revision, False),
             True: run_spec(config, private, revision, True),
         }
 
@@ -1563,7 +1557,7 @@ class _Service:
             spec=specs.__getitem__,
             job_spec=spec_of_job,
             shadow_spec=spec_of_rehearsal,
-            copies=self._copy_parts(chats.portable_config_id, config, models),
+            copies=self._copy_parts(specs[False].portable_config_id, config, models),
         )
 
     def _deps(
