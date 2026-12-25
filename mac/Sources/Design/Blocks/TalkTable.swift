@@ -492,10 +492,12 @@ struct TalkEndRule {
     }
 
     /// The window, or the talk, changed height: a line came under the
-    /// composer, or rows came in or grew.
+    /// composer, or rows came in or grew. It may show other rows, as it
+    /// does once it is first laid out.
     @objc private func sizeChanged() {
         guard let table else { return }
         place(table)
+        tellRowsOnScreen()
     }
 
     /// Tells `farFromTheEnd` when the need for a way back to the end
