@@ -148,6 +148,8 @@ from lamplighter.adapters.openai_chat import (
     port_owner,
 )
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
+from lamplighter.adapters.pdfium_reader import CHILD as PDF_CHILD
+from lamplighter.adapters.pdfium_reader import PdfiumReader
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink, PhoenixViewer
 from lamplighter.adapters.pillow_images import CHILD, PillowImagePreparer
 from lamplighter.adapters.redacting import (
@@ -175,7 +177,7 @@ from lamplighter.adapters.script_check import CheckWall, ScriptCheck
 from lamplighter.adapters.seatbelt import (
     SeatbeltExecutor,
     SeatbeltWallProcesses,
-    image_wall,
+    opener_wall,
     server_wall,
 )
 from lamplighter.adapters.sqlite import (
@@ -344,6 +346,7 @@ from lamplighter.app.link.checks_parts import CheckRunning
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_developer import TraceParts
+from lamplighter.app.link.wire_files import FileSource
 from lamplighter.app.link.wire_images import ImageSource
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
 from lamplighter.app.link.wire_model_tests import FreeMemory
@@ -517,6 +520,7 @@ from lamplighter.core import (
     service_session_started,
     texts_for_any_model,
 )
+from lamplighter.core.kept_file import keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.ports import (
     AUDIT_FOLDER,
@@ -1910,14 +1914,20 @@ def image_use(config: Config, blobs: BlobStore) -> ImageUse | None:
     return ImageUse(
         functools.partial(keep_image, preparer, blobs),
         functools.partial(keep_image_part, preparer, blobs),
+        functools.partial(keep_page, pdf_reader(config), blobs),
     )
 
 
 def image_preparer(config: Config) -> PillowImagePreparer:
     """Give what opens every image, each in a walled program of its own."""
     return PillowImagePreparer(
-        image_wall(str(CHILD), config.store.dir, config.protected)
+        opener_wall(str(CHILD), config.store.dir, config.protected)
     )
+
+
+def pdf_reader(config: Config) -> PdfiumReader:
+    """Give what opens every PDF you add, each in a walled program of its own."""
+    return PdfiumReader(opener_wall(str(PDF_CHILD), config.store.dir, config.protected))
 
 
 def link_wired(
@@ -1962,6 +1972,7 @@ def link_wired(
             key_checks(parts.held.keys.plan),
             hosted_clients(clock, config.store),
             ImageSource(image_preparer(config)),
+            FileSource(pdf_reader(config)),
             _app_models(hub),
             *(() if hub is None else (hub,)),
             FreeMemory(free_memory_percent),

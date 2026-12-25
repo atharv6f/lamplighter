@@ -23,7 +23,7 @@ from lamplighter.core.link.marked_text import marked_up_to_limit
 from lamplighter.core.link.project_message import image_records
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import tool_calls
-from lamplighter.core.session_images import images_of
+from lamplighter.core.session_images import own_images
 from lamplighter.ports import (
     BlobHandle,
     Event,
@@ -86,7 +86,7 @@ def step_in_full(
         arguments=_arguments(call),
         result=None if result is None else _result_text(result, step),
         result_failed=result is not None and result.payload.get("is_error") is True,
-        images=None if result is None else image_records(images_of(result.payload)),
+        images=None if result is None else image_records(own_images(result.payload)),
         model_words=words,
         words_are_summary=summary,
         question=_question_of(events, step.run, place),

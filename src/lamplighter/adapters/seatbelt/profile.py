@@ -8,7 +8,7 @@ open itself, opened again for the two folders, and the store and then the
 protected paths are closed last.
 The wall's three profiles have no rule about the network, so under
 `(deny default)` every connection is refused. The connector server's
-profile and the image program's are not among the wall's, so they are not in
+profile and the file openers' are not among the wall's, so they are not in
 the wall's hash: a command's wall, and the config id it is part of, stay the
 same.
 """
@@ -219,16 +219,16 @@ CONNECTOR_SERVER = "\n".join(
     rules.strip() for rules in (_BASE_RULES, _READ_CLOSED, _SERVER, _STATE)
 )
 
-# The image program opens images from outside, so it gets the least a Python
+# A program that opens an image or a PDF from outside gets the least a Python
 # program can start with. It reads Python and its packages, which may be under
-# `/Users`, and its own file. It takes the image and gives the new one through
-# its streams, so it writes no file, starts no other program and connects to
-# nothing, and a decoder that is taken over can only give back a wrong image.
+# `/Users`, and its own file. It takes the file and gives what it made of it
+# through its streams, so it writes no file, starts no other program and connects
+# to nothing, and one that is taken over can only give back a wrong answer.
 # `sandbox-exec` turns into the program without a fork, and Python itself is
 # the one program that may start, since a framework's Python starts twice.
 # A folder's own details are opened again, since Python looks at every folder
 # above its own files, and a protected one may be among them.
-_IMAGE_PROGRAM = """
+_OPENER = """
 (allow file-read-metadata (vnode-type DIRECTORY))
 (allow file-read*
   (subpath (param "PACKAGES"))
@@ -259,8 +259,8 @@ def connector_server_text(protected: int) -> str:
     return _closed(CONNECTOR_SERVER, protected)
 
 
-def image_program_text(protected: int) -> str:
-    """Give the text of the image program's profile for this many protected paths.
+def opener_text(protected: int) -> str:
+    """Give the text of a file opener's profile for this many protected paths.
 
     The protected paths are closed before the program and its packages are
     opened, and not last as in the other profiles: the checkout is one of
@@ -268,7 +268,7 @@ def image_program_text(protected: int) -> str:
     in the checkout opens again.
     """
     closed = _closed(f"{_BASE_RULES.strip()}\n{_READ_CLOSED.strip()}", protected)
-    return "\n".join((closed, _IMAGE_PROGRAM.strip(), _STATE.strip()))
+    return "\n".join((closed, _OPENER.strip(), _STATE.strip()))
 
 
 def coding_profile_text(profile: Profile, protected: int, added: str) -> str:

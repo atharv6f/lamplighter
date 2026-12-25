@@ -6,10 +6,14 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.link.changed_message import NOT_NOW
+from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.sessions import ACTS
+from lamplighter.core.kept_file import keep_file
+from lamplighter.core.session_files import sent_files
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
     AboutThing,
+    AttachedFile,
     BlobHandle,
     Failure,
     ImagePart,
@@ -20,6 +24,7 @@ from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import SessionSendParams
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
+from tests.made_pdf import SCAN, drawn_pdf
 from tests.run_history import History, inbound
 
 CHAT = "sess-chat"
@@ -66,11 +71,13 @@ def _change(
     text: str = "Oat milk?",
     request_id: str = "req-1",
     images: tuple[str, ...] | None = None,
+    files: tuple[str, ...] | None = None,
 ) -> object:
     params = SessionSendParams(
         session=CHAT,
         text=text,
         images=images,
+        files=files,
         replaces=_id(of),
         request_id=request_id,
     )
@@ -132,6 +139,20 @@ def test_it_may_name_the_images_of_the_earlier_one_again_and_no_others(
     _refused(bench, _change(bench, of="m2", images=("a" * 64,)), "no_such")
     assert isinstance(_change(bench, of="m3", images=("a" * 64,)), dict)
     assert [row.images for row in _saved(bench)] == [(PHOTO,)]
+
+
+def test_it_may_name_the_files_of_the_earlier_one_again_and_no_others(
+    bench: ChatBench,
+) -> None:
+    parts = bench.context.own.get(FileParts)
+    file = run(keep_file(parts.reader, parts.blobs, "tea.pdf", drawn_pdf(SCAN)))
+    assert isinstance(file, AttachedFile), file
+    (sent,) = sent_files([(file, "[Page 1, no text]\n\n")], 0)
+    _open_run(bench, replace(inbound("m3", "Look."), files=(sent,)))
+    named = (file.original.sha256,)
+    _refused(bench, _change(bench, of="m2", files=named), "no_such")
+    assert isinstance(_change(bench, of="m3", files=named), dict)
+    assert [row.files for row in _saved(bench)] == [(sent,)]
 
 
 def test_an_image_it_does_not_name_is_left_out(bench: ChatBench) -> None:

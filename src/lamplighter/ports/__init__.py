@@ -19,6 +19,17 @@ from lamplighter.ports.act_store import (
     SessionDelete,
     SideLogEvents,
 )
+from lamplighter.ports.attached_file import (
+    MOST_FILE_BYTES,
+    MOST_FILE_CHARS,
+    MOST_FILE_NAME,
+    MOST_MESSAGE_FILES,
+    AttachedFile,
+    KeepPage,
+    PagePicture,
+    PageStart,
+    SentFile,
+)
 from lamplighter.ports.bench_jobs import (
     AgentSpec,
     BenchJobs,
@@ -355,6 +366,15 @@ from lamplighter.ports.outbox_check import (
     unknown_outbound,
 )
 from lamplighter.ports.output_id import output_id, read_output_id
+from lamplighter.ports.pdf_reader import (
+    MOST_DRAWN_PAGES,
+    MOST_PAGE_SQUARES,
+    MOST_PDF_BYTES,
+    MOST_PDF_CHARS,
+    DrawnPage,
+    PdfPages,
+    PdfReader,
+)
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.proof_check import ProofCheck
 from lamplighter.ports.put_off_store import PutOffRow, PutOffStore
@@ -1119,10 +1139,26 @@ __all__ = [
     "MOST_IMAGE_PIXELS",
     "MOST_IMAGE_SIDE",
     "MOST_IMAGE_SQUARES",
+    "MOST_DRAWN_PAGES",
+    "MOST_PAGE_SQUARES",
+    "MOST_PDF_BYTES",
+    "MOST_PDF_CHARS",
+    "DrawnPage",
+    "PdfPages",
+    "PdfReader",
     "MOST_PREPARED_BYTES",
     "ImageMediaType",
     "ImagePreparer",
     "ImageRegion",
+    "AttachedFile",
+    "KeepPage",
+    "MOST_FILE_BYTES",
+    "MOST_FILE_CHARS",
+    "MOST_FILE_NAME",
+    "MOST_MESSAGE_FILES",
+    "PagePicture",
+    "PageStart",
+    "SentFile",
     "KeepImage",
     "KeepImagePart",
     "MOST_ENLARGED",

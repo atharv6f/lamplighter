@@ -6,7 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.builtin_tools.read_output import MOST_PAGE_CHARS, read_output
+from lamplighter.adapters.builtin_tools.read_output import (
+    FOUND_PAGE_CHARS,
+    MOST_PAGE_CHARS,
+    read_output,
+)
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.ports import (
     BlobHandle,
@@ -190,6 +194,42 @@ def test_an_offset_or_limit_out_of_range_is_refused(arguments: JsonObject) -> No
     result = asyncio.run(read_output(store, {"id": made, **arguments}))
     assert result.is_error
     assert result.text.startswith("read_output needs an id, an offset from 0")
+
+
+def test_words_are_found_from_an_offset_on() -> None:
+    first, second = WHOLE.index("line 1500:"), WHOLE.index("line 1501:")
+    store, made = _saved(WHOLE)
+    start, end, _, after, page = _page(_read(store, id=made, find="LINE 1500"))
+    assert (start, end - start) == (first - 500, FOUND_PAGE_CHARS)
+    assert after == f"The words found start at {first}. Use offset={end} to continue."
+    assert page == WHOLE[start:end]
+    # From past the first place on, the next one is found, and no text before
+    # the offset is given again.
+    again = _read(store, id=made, find="line 150", offset=first + 1)
+    start, _, _, after, _ = _page(again)
+    assert start == first + 1
+    assert after.startswith(f"The words found start at {second}. ")
+
+
+def test_a_small_page_still_holds_the_words_found() -> None:
+    store, made = _saved(WHOLE)
+    page = _page(_read(store, id=made, find="line 1500", limit=40))[4]
+    assert len(page) == 40
+    assert "line 1500" in page
+
+
+def test_words_are_found_over_the_end_of_a_line() -> None:
+    store, made = _saved("The key of the\n  tea (green) room is red.")
+    found = _page(_read(store, id=made, find="the tea (green)"))
+    assert found[3] == "The words found start at 11. That is the end."
+
+
+@pytest.mark.parametrize("find", ["line 9999", "line 0", " "])
+def test_words_that_do_not_stand_there_are_said_to_be_missing(find: str) -> None:
+    store, made = _saved(WHOLE)
+    result = _read(store, id=made, find=find, offset=30)
+    assert result.is_error
+    assert result.text.startswith("The words to find don't stand together from")
 
 
 def test_the_provider_reads_from_its_own_store(tmp_path: Path) -> None:

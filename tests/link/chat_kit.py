@@ -14,6 +14,7 @@ from typing import Any
 
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.fake_images import FakeImagePreparer
+from lamplighter.adapters.fake_pdf_reader import FakePdfReader
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryJobLedger
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
@@ -32,6 +33,7 @@ from lamplighter.app.link import (
     SignalHub,
 )
 from lamplighter.app.link.chat_parts import ChatParts
+from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.images import ImageParts
 from lamplighter.core import NO_KEY, JobSessions, ProofsNow, ReplyPlaces, Wake
@@ -47,6 +49,7 @@ from lamplighter.core.link import (
     status_record,
 )
 from lamplighter.ports import (
+    MOST_FILE_BYTES,
     MOST_PREPARED_BYTES,
     Event,
     Failure,
@@ -296,6 +299,7 @@ def chat_bench(tmp_path: Path) -> ChatBench:
                 parts,
                 FolderParts(store=MadeUpFolders(service), ids=CountingIds("f")),
                 ImageParts(FakeImagePreparer(), InMemoryBlobStore(MOST_PREPARED_BYTES)),
+                FileParts(FakePdfReader(), InMemoryBlobStore(MOST_FILE_BYTES)),
             ]
         ),
         proofs=lambda: service.proofs,

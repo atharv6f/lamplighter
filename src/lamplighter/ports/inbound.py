@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from lamplighter.ports.attached_file import SentFile
 from lamplighter.ports.model import ImagePart
 from lamplighter.ports.owner_records import ProofKind
 from lamplighter.ports.workspace import WorkspaceRequest
@@ -19,8 +20,9 @@ JOBS_CHANNEL = "jobs"
 SHADOW_CHANNEL = "shadow"
 
 
-# The most images one message holds. At their largest these take about half of
-# the usual prompt limit, so the chat before them still has its place.
+# The most images one message holds, the pages shown of its files among them. At
+# their largest these take about half of the usual prompt limit, so the chat
+# before them still has its place.
 MOST_MESSAGE_IMAGES = 10
 
 
@@ -138,7 +140,8 @@ class Inbound:
     `approval_id` and `answer` only when it is "approval_answer". Both times
     are in the saved time form. A channel with no clock of its own sets them
     equal. `images` come only with a message, at most `MOST_MESSAGE_IMAGES`, and
-    the bytes of each are put in the blob store first.
+    the bytes of each are put in the blob store first. So do `files`, at most
+    `MOST_MESSAGE_FILES`, whose pages shown as images count among the images.
 
     `outside` is set when the text is not your own words, such as a
     forwarded message. `reply_to` is the native id, in the same channel, of
@@ -156,8 +159,8 @@ class Inbound:
     message you changed: the event id of the message it is sent in place of,
     which started a run on the session's live path. A row saved before
     these existed reads as your own words, answering nothing, not private,
-    no child's, no coding session's, no images, no repair, no proof, no skill, about
-    nothing open, not kept on this Mac and replacing nothing.
+    no child's, no coding session's, no images or files, no repair, no proof,
+    no skill, about nothing open, not kept on this Mac and replacing nothing.
     """
 
     channel: str
@@ -169,6 +172,7 @@ class Inbound:
     sent_at: str
     received_at: str
     images: tuple[ImagePart, ...] = ()
+    files: tuple[SentFile, ...] = ()
     command: str | None = None
     approval_id: str | None = None
     answer: Literal["yes", "no"] | None = None
