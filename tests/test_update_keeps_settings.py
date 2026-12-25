@@ -14,7 +14,8 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.launchd import Ran, run_program
-from lamplighter.app.service_commands import MAIN_SETTINGS, Mac, update
+from lamplighter.app.service_commands import MAIN_SETTINGS, Mac
+from lamplighter.app.service_update import update
 
 SETTINGS = """\
 [models.main]

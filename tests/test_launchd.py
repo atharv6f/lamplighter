@@ -40,13 +40,10 @@ from lamplighter.app.main import main
 from lamplighter.app.safe_mode import STARTS_FILE, count_start
 from lamplighter.app.service_commands import (
     BOOTOUT_S,
-    CHECK_S,
-    GIT_S,
     GONE_WAIT_S,
     NOT_LOADED,
     OUTSIDE,
     REASONS,
-    SYNC_S,
     LocalModel,
     Mac,
     install,
@@ -58,8 +55,8 @@ from lamplighter.app.service_commands import (
     status_fields,
     stop,
     uninstall,
-    update,
 )
+from lamplighter.app.service_update import CHECK_S, GIT_S, SYNC_S, update
 from tests.fake_clock import START
 from tests.settings_text import with_local
 

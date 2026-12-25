@@ -466,9 +466,9 @@ from lamplighter.app.service_commands import (
     status_fields,
     stop,
     uninstall,
-    update,
 )
 from lamplighter.app.service_log import log_folder, log_shown, log_to_file
+from lamplighter.app.service_update import update
 from lamplighter.app.setup_write import SetupParts, write_setup
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.shut_ports import listening_now, shut_ports

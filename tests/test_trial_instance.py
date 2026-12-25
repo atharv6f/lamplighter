@@ -45,9 +45,9 @@ from lamplighter.app.service_commands import (
     stop,
     trial_refusal,
     uninstall,
-    update,
 )
 from lamplighter.app.service_log import LOG_FOLDER, log_folder
+from lamplighter.app.service_update import update
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.telegram_pair import (
     PairParts,
