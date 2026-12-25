@@ -19,9 +19,9 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
 from lamplighter.ports import Effect, Event
 
-# The tool that proposes a job. Its name is written here too, since core
-# never imports an adapter.
-_PROPOSE_JOB = "propose_job"
+# The tools that write what a job is to do. Their names are written here too,
+# since core imports neither an adapter nor the app.
+_WRITE_JOBS = ("propose_job", "change_job")
 
 
 def why_sent_back(
@@ -68,7 +68,7 @@ def opened_and_not_used(view: RunView, spec: RunSpec) -> tuple[str, ...]:
     use, and its reply is about the job.
     """
     used = [call.key[0] for call in view.calls]
-    if _PROPOSE_JOB in used or any(is_connector_name(name) for name in used):
+    if any(name in _WRITE_JOBS or is_connector_name(name) for name in used):
         return ()
     opened = [
         call.key[0]

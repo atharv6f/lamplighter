@@ -3372,6 +3372,11 @@
      "For a change, the names of the fields that differ."
     ],
     [
+     "before",
+     "Job?",
+     "For a change a chat asked for, the job as it is now. Null for a draft made on the form."
+    ],
+    [
      "check_text",
      "MarkedText?",
      "The drafted check, whole. Null until it is drafted, and for a change that keeps the job's check."

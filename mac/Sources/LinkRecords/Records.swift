@@ -3516,6 +3516,9 @@ public struct JobDraft: Codable, Sendable, Equatable {
     /// For a change, the names of the fields that differ.
     public let changed: [String]
 
+    /// For a change a chat asked for, the job as it is now. Null for a draft made on the form.
+    public let before: Job?
+
     /// The drafted check, whole. Null until it is drafted, and for a change that keeps the job's
     /// check.
     public let checkText: MarkedText?
@@ -3540,12 +3543,13 @@ public struct JobDraft: Codable, Sendable, Equatable {
     public let madeAt: Time
 
     /// Makes the record from its fields.
-    public init(draft: String, draftHash: Hash, job: Job, replaces: Hash? = nil, changed: [String], checkText: MarkedText? = nil, firstLookScript: MarkedText? = nil, planted: [PlantedCase], strength: CheckStrength? = nil, fromChat: SessionId? = nil, level: ConfirmLevel, madeAt: Time) {
+    public init(draft: String, draftHash: Hash, job: Job, replaces: Hash? = nil, changed: [String], before: Job? = nil, checkText: MarkedText? = nil, firstLookScript: MarkedText? = nil, planted: [PlantedCase], strength: CheckStrength? = nil, fromChat: SessionId? = nil, level: ConfirmLevel, madeAt: Time) {
         self.draft = draft
         self.draftHash = draftHash
         self.job = job
         self.replaces = replaces
         self.changed = changed
+        self.before = before
         self.checkText = checkText
         self.firstLookScript = firstLookScript
         self.planted = planted
@@ -3561,6 +3565,7 @@ public struct JobDraft: Codable, Sendable, Equatable {
         case job
         case replaces
         case changed
+        case before
         case checkText = "check_text"
         case firstLookScript = "first_look_script"
         case planted

@@ -1,10 +1,10 @@
-// The body of a question that asks to set up a job, and the texts of a job
-// the form's review shows: the job line by line, then its check and its
-// first-look script. Once saved, the job runs these on
-// its own with standing power, so the yes waits until each of the three texts
-// is on the card whole. A text the question carries only the start of is read
-// to its end with `record.blob`. One that cannot be read keeps the yes off,
-// and no and "I did not expect this" still work.
+// The body of a question that asks to set up a job or change one, and the
+// texts of a job the form's review shows: the job line by line, then its
+// check and its first-look script. Once saved, the job runs these on its own
+// with standing power, so the yes waits until each of the three texts is on
+// the card whole. A text the question carries only the start of is read to
+// its end with `record.blob`. One that cannot be read keeps the yes off, and
+// no and "I did not expect this" still work.
 
 import LinkRecords
 import Observation
@@ -59,10 +59,7 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
     /// The job's lines, its words whole once read.
     public func lines(zone: DrawingZone) -> [JobsCardLine] {
         guard let draft else { return [] }
-        return jobsCardLines(draft, zone: zone).map { line in
-            guard case .marked = line.value, let brief = text(.brief) else { return line }
-            return JobsCardLine(name: line.name, value: .marked(brief))
-        }
+        return jobsCardLines(draft, brief: text(.brief), zone: zone)
     }
 
     /// Whether every text the card shows is on it whole.
@@ -75,7 +72,8 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
     /// `outside` is the chat's own mark, which the service holds the call to,
     /// and the card's reason says it.
     public var argumentsItShows: Set<String> {
-        guard draft != nil else { return [] }
+        guard let draft else { return [] }
+        guard draft.before == nil else { return jobsChangeArguments }
         return [
             "id", "brief", "times", "days", "every_minutes", "once", "catch_up_hours",
             "channel", "private", "outside", "accounts", "check", "wake_test",
@@ -107,6 +105,12 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
         }
     }
 }
+
+/// What a call to change a job gives, each said by the card's lines.
+private let jobsChangeArguments: Set<String> = [
+    "job", "brief", "times", "days", "every_minutes", "once", "accounts", "paused",
+    "private", "outside",
+]
 
 /// One of the draft's texts as it came.
 func jobsCardText(_ which: JobsCardText, of draft: JobDraft) -> MarkedText? {

@@ -14,7 +14,7 @@ waits for no drafter.
 
 import dataclasses
 import re
-from collections.abc import Set
+from collections.abc import Mapping, Set
 
 from lamplighter.core.job_table import dollars_of, job_keys, table_text
 from lamplighter.ports import (
@@ -72,14 +72,21 @@ def form_job(
     )
     keys.pop("check", None)
     keys.update(_form_keys(form))
-    text = f"v = 1\nzone = {toml_string(zone)}\n{table_text(_without_none(keys))}"
+    made = job_from_keys(_without_none(keys), zone, limits)
+    if isinstance(made, str) or before is None or not keeps_its_check(before, made):
+        return made
+    return dataclasses.replace(made, check=before.check)
+
+
+def job_from_keys(
+    keys: Mapping[str, JsonValue], zone: str, limits: JobLimits
+) -> ScheduledJob | str:
+    """Give the job a table of these keys reads as, or why it reads as none."""
+    text = f"v = 1\nzone = {toml_string(zone)}\n{table_text(keys)}"
     read = read_jobs_file(text.encode("utf-8"), limits)
     if isinstance(read, Failure):
         return read.message
-    made = read.jobs[0]
-    if before is not None and keeps_its_check(before, made):
-        return dataclasses.replace(made, check=before.check)
-    return made
+    return read.jobs[0]
 
 
 def keeps_its_check(before: ScheduledJob, after: ScheduledJob) -> bool:

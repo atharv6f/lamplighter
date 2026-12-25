@@ -72,7 +72,9 @@ async def run_change(
     It runs only once the call is allowed, and `decision`, the fields of
     that decision, are saved on the intent. A plan that gives a result
     changes nothing: the result is saved with no
-    intent and no new row. A row an earlier process began is the truth: its
+    intent and no new row. A plan that would save something else than the
+    call's question showed changes nothing either: your yes was for what
+    you were shown. A row an earlier process began is the truth: its
     own target, probe and undo are used, and a row that is no longer
     intended gives its saved result with no tool call. A server that asks
     you to confirm the change first ran nothing, so its row is failed,
@@ -82,13 +84,9 @@ async def run_change(
     part = call.call
     if part.arguments is None:
         raise ValueError("a call whose arguments did not parse is never run")
-    planned = await deps.tools.plan(part.name, part.arguments)
+    planned = await _plan_as_shown(call, part.name, part.arguments, deps)
     if not isinstance(planned, Plan):
         return await nothing_to_change(session_id, view, call, entry, planned, deps)
-    if planned.target != deps.tools.target(part.name, part.arguments):
-        # The policy decides on the target `target` gives, so a plan that
-        # touches something else breaks the port's promise.
-        raise ValueError(f"the plan of {part.name} has another target")
     action = action_for(
         session_id,
         call,
@@ -157,6 +155,24 @@ async def run_change(
         )
         await notify(deps.observers.after_tool, ended, deps.clock)
     return None
+
+
+async def _plan_as_shown(
+    call: OpenCall, name: str, arguments: JsonObject, deps: Deps
+) -> Plan | ToolResult | Failure:
+    # The call's plan, or the result that says why it changes nothing.
+    planned = await deps.tools.plan(name, arguments)
+    if not isinstance(planned, Plan):
+        return planned
+    if planned.target != deps.tools.target(name, arguments):
+        # The policy decides on the target `target` gives, so a plan that
+        # touches something else breaks the port's promise.
+        raise ValueError(f"the plan of {name} has another target")
+    if call.request is not None and call.request.whole != planned.whole:
+        return ToolResult(
+            harness_texts.SHOWN_HAS_CHANGED, is_error=True, effect="none", clean=True
+        )
+    return planned
 
 
 async def settle_effect(

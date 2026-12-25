@@ -369,8 +369,8 @@ def test_a_job_from_a_tainted_session_asks_and_says_why() -> None:
     assert found == Decision(
         "ask",
         TAINTED_STANDING,
-        "this session has read text from outside, and this call sets up a job"
-        " or a skill",
+        "this session has read text from outside, and this call sets up or changes"
+        " a job or a skill",
     )
 
 
