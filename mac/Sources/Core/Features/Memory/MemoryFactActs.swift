@@ -12,12 +12,10 @@ import Observation
     public let fact: MemoryId
     /// "Keep" and "Discard" on a held fact.
     public let decide: ActControl<MemoryDecideParams, MemoryDecideReturns>?
-    /// Forgets this fact once its correction is saved.
-    public let forget: ActControl<MemoryForgetParams, MemoryForgetReturns>?
     /// "It still holds".
     public let confirm: ActControl<MemoryConfirmParams, MemoryConfirmReturns>?
-    /// The correction: the field in place under "Change", whose new fact
-    /// is added before this one is forgotten.
+    /// The correction: the field in place under "Change", whose new
+    /// words take this fact's place in one act.
     public let correcting: MemoryAdding
     @ObservationIgnored private let loader: ReadLoader
 
@@ -27,7 +25,6 @@ import Observation
         self.fact = fact
         self.loader = loader
         decide = acts?.control(for: Calls.memoryDecide)
-        forget = acts?.control(for: Calls.memoryForget)
         confirm = acts?.control(for: Calls.memoryConfirm)
         correcting = MemoryAdding(acts: acts)
     }
@@ -39,7 +36,6 @@ import Observation
     /// read.
     public func closed() {
         decide?.leave()
-        forget?.leave()
         confirm?.leave()
         correcting.control?.leave()
     }
@@ -58,13 +54,6 @@ import Observation
         await readAgainIfTold(decide.state)
     }
 
-    /// The corrected fact is saved, so this one goes.
-    private func forgetIt() async {
-        guard let forget else { return }
-        await forget.press(MemoryForgetParams(memory: fact))
-        await readAgainIfTold(forget.state)
-    }
-
     /// The owner pressed "It still holds".
     public func stillHolds() async {
         guard let confirm else { return }
@@ -80,24 +69,27 @@ import Observation
         correcting.open(with: page.text.cut ? "" : page.text.text)
         correcting.kind = page.kind
         correcting.isPrivate = page.isPrivate
+        correcting.replaces = fact
     }
 
-    /// The owner pressed "Save" under "Change". The contract has no
-    /// call that replaces a fact, so the corrected fact is added first and
-    /// this one forgotten only once it is saved: a correction that fails
-    /// half way leaves both facts, never neither.
+    /// The owner pressed "Save" under "Change". The service puts the new
+    /// words in this fact's place in one act, so a correction that fails
+    /// leaves the fact as it was, and one of a capital letter alone counts.
     public func saveCorrection() async {
         await correcting.add()
-        guard correcting.control?.result != nil else { return }
-        await forgetIt()
+        await readAgainAfterCorrection()
     }
 
     /// The owner pressed "Try again" on a correction with no answer: the
-    /// same add goes again, and this fact is forgotten once it is saved.
+    /// same act goes again.
     public func tryCorrectionAgain() async {
         await correcting.tryAgain()
-        guard correcting.control?.result != nil else { return }
-        await forgetIt()
+        await readAgainAfterCorrection()
+    }
+
+    private func readAgainAfterCorrection() async {
+        guard let control = correcting.control else { return }
+        await readAgainIfTold(control.state)
     }
 
     /// The fact's mark in the answer held now.

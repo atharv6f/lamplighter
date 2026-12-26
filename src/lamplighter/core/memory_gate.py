@@ -5,11 +5,13 @@ agent's candidate with no source is rejected. One whose id is saved
 already answers as saved, so a call run again after a kill gives its first
 answer and finishes its writes. Then a run past its most proposals, an
 empty or long text, a hidden character, an unknown type, or the look of a
-secret is rejected. A correction must name an item in use. A twin, an
+secret is rejected. A change you made to a fact and saved already answers as
+saved, for the same reason. A correction must name an item in use. A twin, an
 item with the same normal text, makes a duplicate, and a fact you said no
-to before is not held again. Last, your command is accepted, a tainted
-call is held, a quote found in your words is accepted as yours, and
-anything else is held as inferred.
+to before is not held again. The fact whose words you change is no twin of
+its new words, so a change of one capital letter counts. Last, your command
+is accepted, a tainted call is held, a quote found in your words is
+accepted as yours, and anything else is held as inferred.
 
 A private item reaches only private sessions. So an item never takes the
 place of one that reaches further: a private correction cannot name a
@@ -116,6 +118,9 @@ def gate(
     refused = _refused(candidate, text, quote, looks_secret)
     if refused is not None:
         return refused
+    changed = _change_saved_already(candidate, text, stored)
+    if changed is not None:
+        return _as_saved(changed, stored, candidate.sees_private)
     if candidate.replaces is not None and not _names_one_in_use(candidate, stored):
         return Decision("rejected", "bad_replaces")
     verdict = _verdict(candidate, quote)
@@ -246,6 +251,25 @@ def _names_one_in_use(candidate: Candidate, stored: Sequence[MemoryItem]) -> boo
     )
 
 
+def _change_saved_already(
+    candidate: Candidate, text: str, stored: Sequence[MemoryItem]
+) -> MemoryItem | None:
+    # A command's id hashes its time, so your change asked for again after a
+    # kill is known by the fact it names and its words, not by its id.
+    if candidate.proposed_by != "you" or candidate.replaces is None:
+        return None
+    return next(
+        (
+            item
+            for item in stored
+            if item.status == "active"
+            and item.replaces == candidate.replaces
+            and item.text == text
+        ),
+        None,
+    )
+
+
 def _verdict(candidate: Candidate, quote: str | None) -> _Verdict:
     if candidate.proposed_by == "you":
         return _Verdict("accepted", "command", "you")
@@ -267,7 +291,12 @@ def _twin_decision(
     # Only a twin that reaches every session the candidate would reach
     # makes it a duplicate.
     found = twins(text, stored, candidate.sees_private, own_id)
-    same = [twin for twin in found if reaches_as_far(twin.private, candidate.private)]
+    reworded = candidate.replaces if candidate.proposed_by == "you" else None
+    same = [
+        twin
+        for twin in found
+        if twin.id != reworded and reaches_as_far(twin.private, candidate.private)
+    ]
     used = [twin for twin in same if in_use(twin, stored, candidate.sees_private)]
     accepted = verdict.outcome == "accepted"
     clean = [twin for twin in used if not twin.tainted]
@@ -276,7 +305,10 @@ def _twin_decision(
         # A rerun after the confirm was written finds the same time, so it
         # names the same confirm, and its write changes nothing.
         confirm = twin.id if accepted and twin.confirmed_at <= candidate.at else None
-        return Decision("rejected", "duplicate", twin, confirm=confirm)
+        # Your change to words another fact has already leaves that one alone
+        # in use.
+        gone = () if reworded is None else (reworded,)
+        return Decision("rejected", "duplicate", twin, gone, confirm)
     if accepted:
         return None
     held = [twin for twin in same if twin in used or twin.status == "quarantined"]

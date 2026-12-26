@@ -6634,7 +6634,8 @@ class MemoryGetReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryAddParams:
-    """Add a fact in the owner's own words. It is used at once."""
+    """Add a fact in the owner's own words, or change the words of one. It is used at
+    once."""
 
     # The fact.
     text: str
@@ -6644,6 +6645,9 @@ class MemoryAddParams:
 
     # Whether only private chats see it.
     private: bool
+
+    # The fact these are the new words of. It goes out of use in the same act.
+    replaces: MemoryId | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -6655,9 +6659,10 @@ class MemoryAddParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryAddReturns:
-    """Add a fact in the owner's own words. It is used at once."""
+    """Add a fact in the owner's own words, or change the words of one. It is used at
+    once."""
 
-    # The new fact.
+    # The new fact, or the one in use that says it already.
     fact: Fact
 
     # The newest place in the event log once the act was saved. A client that has
@@ -7073,8 +7078,8 @@ class CandidatePromoteReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CandidateWithdrawParams:
-    """Take a candidate out of its rollout, or stop a wait. It takes power away, so
-    it is a press."""
+    """Put a candidate away: one that waits for its trial, or the one in its rollout,
+    which stops its wait too. It takes power away, so it is a press."""
 
     # Which.
     candidate: ConfigId
@@ -7089,8 +7094,8 @@ class CandidateWithdrawParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CandidateWithdrawReturns:
-    """Take a candidate out of its rollout, or stop a wait. It takes power away, so
-    it is a press."""
+    """Put a candidate away: one that waits for its trial, or the one in its rollout,
+    which stops its wait too. It takes power away, so it is a press."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -10408,7 +10413,10 @@ CALLS = {
         returns=MemoryAddReturns,
         confirm="press",
         safe_mode="works",
-        reasons=("bad_fact",),
+        reasons=(
+            "bad_fact",
+            "changed_since_shown",
+        ),
     ),
     "memory.decide": CallRow(
         name="memory.decide",

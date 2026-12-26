@@ -1309,7 +1309,7 @@ public struct CandidateStage: RawRepresentable, Codable, Sendable, Hashable {
     /// It is the config in use.
     public static let promoted = CandidateStage(rawValue: "promoted")
 
-    /// It left its rollout and is out of use.
+    /// The owner or its rollout put it away, and it is out of use.
     public static let withdrawn = CandidateStage(rawValue: "withdrawn")
 
     /// It was in use, and the owner went back to the version before it.
