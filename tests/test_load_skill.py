@@ -3,13 +3,22 @@
 import asyncio
 from pathlib import Path
 
+import pytest
+
 from lamplighter.adapters import SystemClock
 from lamplighter.adapters.builtin_tools import BuiltinTools, LoadableSkill
 from lamplighter.adapters.builtin_tools.load_skill import load_skill
 from lamplighter.adapters.in_memory import InMemoryBlobStore
-from lamplighter.ports import Failure, ToolResult
+from lamplighter.core import TurnEnd, run_turn
+from lamplighter.core.run_view import RunView, view_of
+from lamplighter.ports import Failure, ToolCallPart, ToolResult
 from tests.builtin_kit import NO_WEB, settings_for, work_folder
 from tests.direct_executor import DirectExecutor
+from tests.loop_kit import in_memory
+from tests.model_by_request import ModelByRequest
+from tests.question_kit import DONE, asks
+from tests.run_history import SESSION, SPEC, inbound
+from tests.waiting_clock import JumpingClock
 
 FORMS = LoadableSkill(
     "pdf-forms",
@@ -18,6 +27,10 @@ FORMS = LoadableSkill(
 )
 BARE = LoadableSkill("bare", "Only a body.", ())
 SKILLS = (FORMS, BARE)
+# One with words written after a chat had read text from outside.
+FROM_A_PAGE = LoadableSkill(
+    "letters", "Sign with a made-up name.", (("names.md", "Names."),), outside=True
+)
 
 
 def test_a_known_name_gives_the_body_wrapped_and_its_references() -> None:
@@ -26,6 +39,7 @@ def test_a_known_name_gives_the_body_wrapped_and_its_references() -> None:
         "Its references, loaded with file: fields.md, notes.txt.",
         False,
         "none",
+        clean=True,
     )
 
 
@@ -43,6 +57,7 @@ def test_a_known_reference_gives_its_text_wrapped() -> None:
             "</skill_reference>",
             False,
             "none",
+            clean=True,
         )
     )
 
@@ -52,6 +67,7 @@ def test_an_unknown_name_is_an_error_that_lists_the_known_names() -> None:
         "There is no skill named pdf-form. The skills are: bare, pdf-forms.",
         True,
         "none",
+        clean=True,
     )
 
 
@@ -66,6 +82,7 @@ def test_an_unknown_reference_is_an_error_that_lists_the_skills_references() -> 
         " with file: fields.md, notes.txt.",
         True,
         "none",
+        clean=True,
     )
 
 
@@ -96,3 +113,44 @@ def test_the_provider_lists_and_serves_load_skill_only_with_a_skill(
     assert "load_skill" not in [entry.spec.name for entry in without.list_tools()]
     refused = asyncio.run(without.call("load_skill", {"name": "bare"}))
     assert isinstance(refused, Failure) and refused.kind == "invalid_input"
+
+
+def test_only_the_words_of_a_skill_written_after_outside_text_are_not_clean() -> None:
+    skills = (*SKILLS, FROM_A_PAGE)
+    for asked, clean in (
+        ({"name": "letters"}, False),
+        ({"name": "letters", "file": "names.md"}, False),
+        ({"name": "letters", "file": "none.md"}, True),
+        ({"name": "bare"}, True),
+        ({"name": "letter"}, True),
+    ):
+        assert load_skill(skills, dict(asked)).clean is clean, asked
+
+
+@pytest.mark.parametrize(
+    ("skills", "name", "marked"),
+    [
+        (SKILLS, "bare", False),
+        ((*SKILLS, FROM_A_PAGE), "bare", False),
+        ((*SKILLS, FROM_A_PAGE), "letters", True),
+    ],
+)
+def test_loading_words_written_after_outside_text_marks_the_chat(
+    tmp_path: Path, skills: tuple[LoadableSkill, ...], name: str, marked: bool
+) -> None:
+    replies = iter((asks(ToolCallPart("c1", "load_skill", {"name": name})), DONE))
+    loop = in_memory(
+        ModelByRequest(lambda _: next(replies)),
+        JumpingClock(),
+        provider(tmp_path, skills),
+    )
+
+    async def scenario() -> RunView | Failure:
+        await loop.inbox.accept(inbound("m1", "Write the made-up letter."))
+        ended = await run_turn(SESSION, SPEC, loop.deps)
+        assert isinstance(ended, TurnEnd) and ended.reason == "done"
+        return view_of(await loop.events(SESSION))
+
+    view = asyncio.run(scenario())
+    assert isinstance(view, RunView)
+    assert view.tainted is marked

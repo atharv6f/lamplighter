@@ -8,6 +8,7 @@ import pytest
 from lamplighter.adapters.builtin_tools import LoadableSkill, body_text
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import tool_entries
+from lamplighter.app.skill_header import with_outside_mark
 from lamplighter.core import harness_texts
 from tests.settings_text import GOOD, with_local
 from tests.test_own_files import write_skill, write_tool_description
@@ -52,6 +53,17 @@ def test_load_skill_is_listed_only_when_there_is_a_skill(tmp_path: Path) -> None
     assert entries["load_skill"].action_class == "read"
     skill = entries["load_skill"]
     assert (skill.taints, skill.outward, skill.outside) == (False, False, False)
+
+
+def test_a_skill_with_words_written_after_outside_text_may_mark_a_chat(
+    tmp_path: Path,
+) -> None:
+    file = write_skill(tmp_path / "own", "pdf-forms") / "SKILL.md"
+    file.write_text(with_outside_mark(file.read_text()))
+    entries = {entry.spec.name: entry for entry in tool_entries(loaded(tmp_path))}
+    skill = entries["load_skill"]
+    # Its text is still your own file's, so it is not wrapped as a page's is.
+    assert (skill.taints, skill.outside) == (True, False)
 
 
 def test_a_skill_over_its_share_of_the_room_is_left_out_with_its_line(

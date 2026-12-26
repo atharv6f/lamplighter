@@ -143,12 +143,10 @@ class OpenAIChatModel:
                 yield ErrorEvent(failure=room, model_reported=None, skipped=0)
                 return
         body = render_request(self._profile.model, request, images)
-        # The end checks read markup more strictly where calls were offered.
-        has_tools = bool(request.tools)
         events = self._calls.stream(
             self._base + _MESSAGES_PATH,
             body,
-            lambda: ReplyAssembler(self._reading, body, has_tools, self._markers),
+            lambda: ReplyAssembler(self._reading, body, request.tools, self._markers),
             request.retries,
             deadline,
         )

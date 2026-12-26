@@ -80,6 +80,11 @@ private func question(
         label: "proposed_skill", target: "skill:trip-plan",
         arguments: [("description", "Plan a trip."), ("name", "trip-plan")])
     #expect(skill.heading == .asks("Keep this new skill?", target: named("trip-plan")))
+    let changed = question(
+        label: "changed_skill", target: "skill:trip-plan",
+        arguments: [("new", "Go by train."), ("skill", "trip-plan")])
+    #expect(
+        changed.heading == .asks("Change this skill from now on?", target: named("trip-plan")))
 }
 
 @Test func anUnknownLabelKeepsTheHarnesssTitle() {

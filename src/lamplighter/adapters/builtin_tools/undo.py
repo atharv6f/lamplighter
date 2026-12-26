@@ -39,6 +39,7 @@ from lamplighter.ports import (
 )
 
 NO_COPY = "it has no copy of what was there"
+ON_ITS_PAGE = "the skill's page keeps the old text"
 TOO_LARGE = "the folder was too large to copy"
 ANOTHER_FOLDER = "it changed another work folder"
 GIT = "it changed git's own files"
@@ -77,6 +78,8 @@ class BuiltinUndoer:
             return ChangeSet(reason=NO_COPY)
         if recipe.get("kind") == "no_copy":
             return ChangeSet(reason=TOO_LARGE)
+        if recipe.get("kind") == "skill_page":
+            return ChangeSet(reason=ON_ITS_PAGE)
         if recipe.get("root") != self._work.root:
             return ChangeSet(reason=ANOTHER_FOLDER)
         if recipe.get("kind") in ("remove_file", "restore_file"):

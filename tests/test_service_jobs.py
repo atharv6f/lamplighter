@@ -36,6 +36,7 @@ from lamplighter.app.service import (
     session_toolings,
     store_tools,
 )
+from lamplighter.app.skill_changing import SkillChanges
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import UPCASTERS
 from lamplighter.core.event_types import READ_VERSION, REPLY_READY
@@ -63,6 +64,7 @@ from lamplighter.ports import (
 from tests.any_skill import any_skill
 from tests.fake_clock import FakeClock
 from tests.kill_kit import TOLD_TIME
+from tests.link.version_kit import version_stores
 from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import (
@@ -77,6 +79,7 @@ from tests.service_kit import (
     service_config,
     stop_politely,
     until_in_time,
+    wired_as_main,
 )
 
 # Every five minutes, so one is due within minutes of the clock's start.
@@ -135,9 +138,11 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
         stop_politely()
         return await ended(running)
 
-    made = served(short_tmp, answered)
+    made = wired_as_main(served(short_tmp, answered))
     assert asyncio.run(scene(made)) == 0
-    # The service's runs may propose a job, and an ordinary one a skill.
+    # The service's runs may propose a job, and an ordinary one a skill, or
+    # change one.
+    assert all("change_skill" in names for names in offered)
     assert offered and all("propose_job" in names for names in offered)
     assert all("propose_skill" in names for names in offered)
     assert all("search_chats" in names for names in offered)
@@ -503,12 +508,17 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
         skill_problem=any_skill,
         may_see=any_job,
     )
-    on_store = store_tools(made.parts, opened, lambda: "UTC", lambda: True, on_jobs)
+    changes = SkillChanges(version_stores(made.folder), lambda: None)
+    on_store = store_tools(
+        made.parts, opened, lambda: "UTC", lambda: True, on_jobs, (changes,)
+    )
     blobs = opened.stores.blobs
     return opened, *session_toolings(made.parts, made.config, blobs, on_store)
 
 
-def test_only_an_ordinary_session_may_propose_a_skill(short_tmp: Path) -> None:
+def test_only_an_ordinary_session_may_propose_or_change_a_skill(
+    short_tmp: Path,
+) -> None:
     opened, ordinary, private = both_toolings(served(short_tmp))
     opened.connection.close()
 
@@ -516,9 +526,10 @@ def test_only_an_ordinary_session_may_propose_a_skill(short_tmp: Path) -> None:
         return {entry.spec.name for entry in tooling.tools.list_tools()}
 
     assert {"propose_job", "propose_skill"} <= names(ordinary)
-    # A candidate's text would leave this Mac, for the bench and the proposer.
-    # Private takes nothing else away.
-    assert names(ordinary) - names(private) == {"propose_skill"}
+    # A skill's text leaves this Mac: a candidate's for the bench and the
+    # proposer, and one in use for every model that loads it. Private takes
+    # nothing else away.
+    assert names(ordinary) - names(private) == {"propose_skill", "change_skill"}
 
 
 def test_only_a_private_session_finds_what_a_private_chat_holds(

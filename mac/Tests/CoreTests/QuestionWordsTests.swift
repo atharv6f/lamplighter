@@ -106,6 +106,26 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
             + " confirmation. No answer by 2:41 PM means no.")
 }
 
+@Test func aChangeOfASkillSaysWhereTheOldTextIs() {
+    let skill: [String: Json] = [
+        "label": .string("changed_skill"), "action_class": .string("irreversible"),
+        "can_undo": .bool(false),
+    ]
+    let press = askWords(for: asked(skill), now: askedOn, in: london)
+    #expect([press.yes.text, press.no.text] == ["Change", "Don't"])
+    #expect(
+        press.sentence.text
+            == "The skill's page keeps the old text, so one press is enough."
+            + " No answer by 2:41 PM means no.")
+    let read = askWords(
+        for: asked(
+            skill.merging([
+                "level": .string("strong"), "why_strong": .string("outside_text"),
+            ]) { $1 }), now: askedOn, in: london)
+    #expect(read.yes.text == "Change, with Touch ID")
+    #expect(read.sentence.text.hasPrefix("Lamplighter read text from outside before it asked"))
+}
+
 @Test func aPressSaysWhetherAnUndoCanPutItBack() {
     let undone = askWords(
         for: asked(["action_class": .string("reversible_write"), "can_undo": .bool(true)]),

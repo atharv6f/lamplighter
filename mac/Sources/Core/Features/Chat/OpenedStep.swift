@@ -133,9 +133,34 @@ public func openedStep(_ answer: RunStepReturns) -> OpenedStep {
         blocked: step.decision == .deny || step.decision == .skipped ? step.ruleReason : nil)
 }
 
+/// The arguments an edit's lines stand for, by the call's label: the text it
+/// takes out, the text it puts in, and what its heading or its reason says
+/// already.
+struct EditArguments {
+    let old: String
+    let new: String
+    var saidAlready: Set<String> = []
+
+    /// The names of the edit of this label, or nil for a call that is none.
+    static func of(label: String?) -> EditArguments? {
+        switch label {
+        case "edited_file": EditArguments(old: "old_text", new: "new_text")
+        case changedSkillLabel:
+            // The service puts the last two in. The question's own line says
+            // why it asks, and a private chat has no such call.
+            EditArguments(
+                old: "old", new: "new", saidAlready: ["skill", "outside", "private"])
+        default: nil
+        }
+    }
+
+    /// Every argument that isn't drawn by its name.
+    var all: Set<String> { saidAlready.union([old, new]) }
+}
+
 /// An edit's lines: those it took out, then those it put in, with the lines
 /// both begin and end with drawn once as kept.
-/// Empty for any other call.
+/// Empty for any other call. An edit with no old text only puts lines in.
 func editedLines(label: String?, arguments: [Argument]) -> [DiffLine] {
     // A tab is drawn as space. Any other hidden character stays named in
     // its line, since nothing here counts it.
@@ -145,10 +170,10 @@ func editedLines(label: String?, arguments: [Argument]) -> [DiffLine] {
             return clean.takenOut == 0 ? clean.text : argument.value
         }
     }
-    guard label == "edited_file", let old = argument("old_text"),
-        let new = argument("new_text")
+    guard let names = EditArguments.of(label: label), let new = argument(names.new)
     else { return [] }
-    let before = linesOfPieces(of: old)
+    let old = argument(names.old)
+    let before = old.map { $0.text.isEmpty ? [] : linesOfPieces(of: $0) } ?? []
     let after = new.text.isEmpty ? [] : linesOfPieces(of: new)
     let start = zip(before, after).prefix { $0 == $1 }.count
     let end = zip(before.dropFirst(start).reversed(), after.dropFirst(start).reversed())

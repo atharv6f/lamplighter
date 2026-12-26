@@ -2,7 +2,13 @@
 
 import pytest
 
-from lamplighter.app.skill_header import SkillFile, read_skill_file
+from lamplighter.app.skill_header import (
+    SkillFile,
+    other_header_lines,
+    read_skill_file,
+    skill_file_text,
+    with_outside_mark,
+)
 
 BODY = "Fill in the form, then check it.\n"
 
@@ -195,3 +201,28 @@ def test_a_name_of_64_and_a_description_of_1024_characters_are_taken() -> None:
 def test_a_value_over_its_length_is_refused(header: str, why: str) -> None:
     found = read_skill_file(skill(header))
     assert isinstance(found, str) and why in found, found
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        skill("name: a\ndescription: b\n"),
+        skill("name: a\ndescription: b\nmetadata:\n  author: someone\n"),
+        skill("name: a\nmetadata:\n  author: someone\ndescription: b\n"),
+        skill("name: a\ndescription: b\nmetadata:\n"),
+        "---\r\nname: a\r\ndescription: b\r\n---\r\n" + BODY,
+    ],
+)
+def test_the_outside_mark_is_added_once_and_changes_nothing_else(text: str) -> None:
+    before = read_skill_file(text)
+    assert isinstance(before, SkillFile) and not before.outside
+    marked = with_outside_mark(text)
+    assert read_skill_file(marked) == SkillFile("a", "b", before.body, outside=True)
+    assert with_outside_mark(marked) == marked
+    assert [line for line in text.split("\n") if line not in marked.split("\n")] == []
+
+
+def test_the_outside_mark_stays_when_the_name_line_and_words_are_edited() -> None:
+    marked = with_outside_mark(skill("name: a\ndescription: b\n"))
+    edited = skill_file_text("a", "new", "New.\n", other_header_lines(marked))
+    assert read_skill_file(edited) == SkillFile("a", "new", "New.\n", outside=True)

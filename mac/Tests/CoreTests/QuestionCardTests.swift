@@ -426,6 +426,31 @@ private func editQuestion(newTextCut: Bool = false, replaceAll: String = "false"
     #expect(other.named.map(\.index) == [0, 1])
 }
 
+/// A change of one line of a made-up skill, with the marks the service puts in.
+private func skillQuestion(old: String?, new: String) -> Question {
+    let before = old.map { [argument("old", $0)] } ?? []
+    let marks = [argument("private", "false"), argument("outside", "true")]
+    return question([
+        "label": .string("changed_skill"),
+        "arguments": .array(
+            [argument("skill", "trip-plan")] + before + [argument("new", new)] + marks),
+    ])
+}
+
+@MainActor @Test func aSkillIsAskedAboutByTheLineThatChanges() {
+    let card = ActRig().card(skillQuestion(old: "Go by car.", new: "Go by train."))
+    #expect(card.edit.map(\.kind) == [.removed, .added])
+    #expect(card.edit.map(\.pieces) == [[.shown("Go by car.")], [.shown("Go by train.")]])
+    // The heading names the skill, and the reason says what was read.
+    #expect(card.named.isEmpty)
+    for none in [nil, ""] {
+        let added = ActRig().card(skillQuestion(old: none, new: "Go by train."))
+        #expect(added.edit.map(\.kind) == [.added])
+    }
+    let out = ActRig().card(skillQuestion(old: "Go by car.", new: ""))
+    #expect(out.edit.map(\.kind) == [.removed])
+}
+
 @MainActor @Test func anEditWithACutTextShowsItsTextsSoTheRestCanBeRead() {
     let card = ActRig().card(editQuestion(newTextCut: true))
     #expect(card.edit == [])

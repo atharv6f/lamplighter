@@ -1,7 +1,7 @@
 """Turns the events of one chat completions stream into model events."""
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal, cast
 
 from lamplighter.adapters.openai_chat.errors import failure, failure_for_error
@@ -11,6 +11,7 @@ from lamplighter.adapters.openai_chat.parts import (
     reasoning_part,
     signature_part,
 )
+from lamplighter.adapters.openai_chat.swallowed import give_back_swallowed
 from lamplighter.adapters.sse import SseEvent
 from lamplighter.adapters.wire_calls import call_id, tool_call_part, wrote_markup
 from lamplighter.adapters.wire_json import (
@@ -32,6 +33,8 @@ from lamplighter.ports import (
     StopReason,
     TextEvent,
     ToolCallEvent,
+    ToolCallPart,
+    ToolSpec,
     Usage,
     UsageEvent,
 )
@@ -52,6 +55,8 @@ _STREAM_ERROR_STATUS = 500
 # What a piece of a tool call is refused for, in the words of the failure.
 _NO_INDEX = "a tool call piece had no index"
 _SPLIT_CALL = "a tool call came in pieces split by another part"
+# Why a call's arguments could not be read. The model is told so.
+_TWO_VALUES = "an argument was written twice, with two values"
 
 type _Kind = Literal["text", "reasoning", "tool_call"]
 
@@ -130,22 +135,22 @@ class ReplyAssembler:
         self,
         reading: Reading,
         body: bytes,
-        has_tools: bool,
+        tools: Sequence[ToolSpec],
         call_markers: Sequence[str],
     ) -> None:
         """Start with nothing received.
 
         `reading` says how this server's replies are read. `body` is the
-        request's bytes, for made ids. `has_tools` says whether the request
-        offered tools, and `call_markers` are texts only a call in the
-        model's own markup holds. A reply that writes a call in that markup
+        request's bytes, for made ids. `tools` are the tools the request
+        offered, and `call_markers` are texts only a call in the model's own
+        markup holds. A reply that writes a call in that markup
         ends as a failure: anywhere in its text when tools were offered, and
         from the start of a line when none were.
         """
         self.finished = False
         self._reading = reading
         self._body = body
-        self._has_tools = has_tools
+        self._schemas = {tool.name: tool.arguments_schema for tool in tools}
         self._markers = tuple(call_markers)
         self._model: str | None = None
         self._open: _Open | None = None
@@ -301,11 +306,20 @@ class ReplyAssembler:
         reply.closed.append((opened.wire_index, opened.call_id))
         made = call_id(opened.call_id, reply.ids, self._body, reply.calls)
         reply.ids.add(made)
-        part = tool_call_part(made, opened.name, opened.text)
+        part = self._mended(tool_call_part(made, opened.name, opened.text), opened.text)
         return [
             ToolCallEvent(index=opened.index, part=part),
             *self._signed(made, opened),
         ]
+
+    def _mended(self, call: ToolCallPart, text: str) -> ToolCallPart:
+        schema = self._schemas.get(call.name)
+        if schema is None or call.arguments is None:
+            return call
+        arguments = give_back_swallowed(call.arguments, schema)
+        if arguments is None:
+            return ToolCallPart(call.id, call.name, None, text, _TWO_VALUES)
+        return replace(call, arguments=arguments)
 
     def _signed(self, made: str, opened: _Open) -> list[ModelEvent]:
         """Give a part of its own for what the server signed a call with."""
@@ -318,7 +332,7 @@ class ReplyAssembler:
 
     def _end(self) -> list[ModelEvent]:
         closed = self._close()
-        if wrote_markup(self._reply.text, self._markers, self._has_tools):
+        if wrote_markup(self._reply.text, self._markers, bool(self._schemas)):
             return self._failed("transient", {"model_output": "call_markup"})
         if self._reason == "tool_calls" and self._reply.calls == 0:
             # MLX drops a call it cannot parse and still says it made calls.

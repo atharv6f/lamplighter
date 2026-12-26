@@ -7,7 +7,10 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.app.config_record import own_folder_of
 from lamplighter.app.own_files import OwnFolder, ReadSkill, read_own_folder
+from lamplighter.app.skill_header import with_outside_mark
+from lamplighter.ports import JsonObject
 
 # Made-up instructions and skills.
 INSTRUCTIONS = "Answer in metric units.\nSay which files you changed.\n"
@@ -495,3 +498,22 @@ def test_a_skill_reference_or_tool_description_with_a_hidden_character_is_left_o
         "it holds the character U+001B: a text may hold no control character"
         " but a tab or a newline, and no format character.",
     ]
+
+
+def test_a_skill_with_words_written_after_outside_text_is_read_as_such(
+    tmp_path: Path,
+) -> None:
+    write_skill(tmp_path, "plain")
+    file = write_skill(tmp_path, "letters") / "SKILL.md"
+    file.write_text(with_outside_mark(file.read_text()))
+    folder = read(tmp_path)
+    found = {skill.name: skill.outside for skill in folder.skills}
+    assert found == {"letters": True, "plain": False}
+    # A run reads its skills from a stored config, which holds the same files.
+    skills: JsonObject = {
+        skill.name: {"files": {"SKILL.md": skill.text}} for skill in folder.skills
+    }
+    stored = own_folder_of(
+        {"instructions": None, "skills": skills, "tool_descriptions": {}}
+    )
+    assert stored.skills == folder.skills
