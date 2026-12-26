@@ -56,17 +56,19 @@ struct ShellBands: View {
                 }
                 TextLink(BandWords.whatHappened) { navigation.openTop(.notices) }
             }
-        case .modelDown:
+        case .modelDown(let down):
             Band(.safe, band.words(in: zone)) {
-                bandButton(BandWords.startItAgain) {
-                    Task { await restart.press(steps: steps, from: stepSource) }
+                if down.ownersApp == nil {
+                    bandButton(BandWords.startItAgain) {
+                        Task { await restart.press(steps: steps, from: stepSource) }
+                    }
+                    .disabled(restart.starting)
                 }
-                .disabled(restart.starting)
                 if opens(.status) {
                     TextLink(BandWords.status) { navigation.openTop(.status) }
                 }
             }
-            if let failed = restart.failed {
+            if down.ownersApp == nil, let failed = restart.failed {
                 didNotStart(failed)
             }
         case .reader:

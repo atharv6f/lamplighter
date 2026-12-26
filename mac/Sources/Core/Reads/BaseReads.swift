@@ -87,11 +87,15 @@ public struct ModelDown: Sendable, Equatable {
     /// Whether it is the only model that works, so nothing runs until it is
     /// back.
     public let onlyModel: Bool
+    /// What runs it, when that is an app of the owner's. Nil for the model
+    /// Lamplighter runs itself, the only one it can start again.
+    public let ownersApp: ModelApp?
 
     /// The facts.
-    public init(since: Time, onlyModel: Bool) {
+    public init(since: Time, onlyModel: Bool, ownersApp: ModelApp? = nil) {
         self.since = since
         self.onlyModel = onlyModel
+        self.ownersApp = ownersApp
     }
 }
 
@@ -104,6 +108,8 @@ extension ReadLoader {
             let down = answer.models.first(where: { $0.onThisMac && $0.up == false }),
             let since = down.downSince
         else { return nil }
-        return ModelDown(since: since, onlyModel: answer.choice == .thisMacOnly)
+        return ModelDown(
+            since: since, onlyModel: answer.choice == .thisMacOnly,
+            ownersApp: down.app == .lamplighter ? nil : down.app)
     }
 }

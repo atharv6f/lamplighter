@@ -3,6 +3,8 @@
 // ended, for the band to say. A failure is the step's own, never a sign that
 // the model is down: the agent is not there before the first install, or
 // when the weights are not on this Mac.
+// It starts only Lamplighter's own model server, so the band offers it for no
+// other model.
 
 import Observation
 

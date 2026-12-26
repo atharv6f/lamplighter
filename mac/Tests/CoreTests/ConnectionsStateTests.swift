@@ -298,3 +298,27 @@ private let threeSteps = [
     #expect(try kept("github") == "The token works until you delete it at GitHub.")
     #expect(try kept("notion") == nil)
 }
+
+@Test func disconnectingTheLastAccountOfACompanySaysItsClientGoesToo() {
+    let alone = accountList([madeUpConnector("gmail"), madeUpConnector("notion")])
+    #expect(
+        clientRemovedWith(account: "gmail", in: alone)
+            == "This also removes your Google client ID and secret. You'll need them to connect again."
+    )
+    #expect(
+        clientRemovedWith(account: "slack", in: accountList([madeUpConnector("slack")]))
+            == "This also removes your Slack client ID. You'll need it to connect again.")
+    // Notion and GitHub have none.
+    #expect(clientRemovedWith(account: "notion", in: alone) == nil)
+    // Until the accounts are read, it is said.
+    #expect(clientRemovedWith(account: "gmail", in: .loading) != nil)
+}
+
+@Test func theClientStaysWhileAnotherAccountOfTheCompanyIsSignedIn() {
+    let both = accountList([madeUpConnector("gmail"), madeUpConnector("calendar")])
+    #expect(clientRemovedWith(account: "gmail", in: both) == nil)
+    let signedOut = accountList([
+        madeUpConnector("gmail"), madeUpConnector("calendar", .signInNeeded, signedIn: nil),
+    ])
+    #expect(clientRemovedWith(account: "gmail", in: signedOut) != nil)
+}
