@@ -4,14 +4,13 @@ from pathlib import Path
 
 from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
 from lamplighter.ports import Failure
-from lamplighter.ports.owner_link import Refusal, refusal
 from tests.loop_kit import Loop
 
 _NO_FILE = "The tests' link writes no file."
 
 
-async def _no_export(session_id: str, folder: Path) -> Exported | Refusal | Failure:
-    return refusal("bad_request", _NO_FILE)
+async def _no_export(session_id: str, folder: Path) -> Exported | Failure:
+    return Failure("unavailable", "none", _NO_FILE, "test")
 
 
 def _never_cleared(session_id: str) -> bool:

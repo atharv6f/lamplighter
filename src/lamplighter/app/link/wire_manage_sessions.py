@@ -12,7 +12,6 @@ from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.ports import AUDIT_FOLDER, Failure
-from lamplighter.ports.owner_link import Refusal, refusal
 
 
 def wire_manage_sessions(sources: WireSources) -> ManageSessionsParts | None:
@@ -25,10 +24,10 @@ def wire_manage_sessions(sources: WireSources) -> ManageSessionsParts | None:
     audit = sources.folder / AUDIT_FOLDER
     sweep = sources.built.find(FileSweep)
 
-    async def export(session_id: str, folder: Path) -> Exported | Refusal | Failure:
+    async def export(session_id: str, folder: Path) -> Exported | Failure:
         report = await export_for_request(connection, blobs, session_id, folder, clock)
         if isinstance(report, Failure):
-            return _refused_or_failed(report)
+            return report
         return Exported(Path(report.folder), report.events, report.files_sha256)
 
     def cleared(session_id: str) -> bool:
@@ -52,11 +51,3 @@ def wire_manage_sessions(sources: WireSources) -> ManageSessionsParts | None:
         clear_after_delete=cleared,
         files_left=files_left,
     )
-
-
-def _refused_or_failed(failed: Failure) -> Refusal | Failure:
-    # A row that names a file by its hash alone is the session's own state,
-    # not a failed store: the export says which and writes nothing.
-    if failed.kind == "needs_user":
-        return refusal("bad_request", failed.message)
-    return failed

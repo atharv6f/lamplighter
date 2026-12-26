@@ -565,21 +565,6 @@ def test_a_session_that_is_not_there_is_not_exported(
     _refused(bench.export("sess-gone", tmp_path), "no_such")
 
 
-def test_a_session_naming_a_file_by_its_hash_alone_is_refused_not_a_fault(
-    bench: Bench, tmp_path: Path
-) -> None:
-    # The export cannot copy and check that file, so it writes nothing and
-    # says which. It is the session's state, not a failed store.
-    put = run(bench.blobs.put(b"the file as it was", "text/plain"))
-    assert not isinstance(put, Failure), put
-    bench.started(CHAT)
-    bench.save(CHAT, "note", {"blob": put.sha256})
-    to = tmp_path / "exports"
-    to.mkdir()
-    _refused(bench.export(CHAT, to), "bad_request")
-    assert list(to.iterdir()) == []
-
-
 # Deleting.
 
 
@@ -599,6 +584,22 @@ def _service_events(bench: Bench) -> list[tuple[str, JsonObject]]:
     found = run(bench.log.read(service_session_id(), 0))
     assert not isinstance(found, Failure), found
     return [(event.type, event.payload) for event in found]
+
+
+def test_a_chat_that_holds_the_hash_of_a_saved_file_is_deleted_with_its_copy(
+    bench: Bench, tmp_path: Path
+) -> None:
+    # A chat begun with no memory holds the hash of no bytes, and another
+    # chat's command may have saved an empty file.
+    empty = run(bench.blobs.put(b"", "application/octet-stream"))
+    assert not isinstance(empty, Failure), empty
+    bench.started(CHAT)
+    bench.save(CHAT, "memory_snapshot", {"text": "", "hash": empty.sha256})
+    answer = _exported(bench.delete(CHAT, tmp_path, request_id="req-delete-1"))
+    copied = Path(str(answer["path"])) / "blobs" / empty.sha256
+    assert copied.read_bytes() == b""
+    events = run(bench.log.read(CHAT, 0))
+    assert events == ()
 
 
 def test_a_delete_exports_then_removes_every_row_and_says_so(

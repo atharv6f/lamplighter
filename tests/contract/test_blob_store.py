@@ -66,6 +66,23 @@ def test_exists_says_whether_a_blob_is_held(blobs: BlobStore) -> None:
     assert run(blobs.exists(handle)) is True
 
 
+def test_a_blob_is_found_by_its_hash_alone(blobs: BlobStore) -> None:
+    sha256 = hashlib.sha256(LIST).hexdigest()
+    assert run(blobs.held_as(sha256)) is None
+    run(blobs.put(LIST, "text/plain"))
+    held = run(blobs.held_as(sha256))
+    assert isinstance(held, BlobHandle)
+    assert held == BlobHandle(sha256, len(LIST), "application/octet-stream")
+    assert run(blobs.get(held)) == LIST
+
+
+@pytest.mark.parametrize("name", ["F" * 64, "../state.db", ""])
+def test_a_name_that_is_no_hash_finds_nothing_and_is_refused(
+    blobs: BlobStore, name: str
+) -> None:
+    assert failure_of(run(blobs.held_as(name))).kind == "invalid_input"
+
+
 def test_renew_says_whether_a_blob_is_held(blobs: BlobStore) -> None:
     handle = BlobHandle(
         sha256=hashlib.sha256(LIST).hexdigest(), size=len(LIST), media_type="text/plain"

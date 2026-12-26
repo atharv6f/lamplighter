@@ -116,6 +116,9 @@ class FailingBlobs:
     async def exists(self, handle: BlobHandle) -> bool | Failure:
         raise AssertionError("never asked")
 
+    async def held_as(self, sha256: str) -> BlobHandle | None | Failure:
+        raise AssertionError("never asked")
+
     async def renew(self, handle: BlobHandle) -> bool | Failure:
         raise AssertionError("never asked")
 

@@ -85,4 +85,4 @@ def test_a_file_that_is_missing_or_does_not_parse_counts_none(tmp_path: Path) ->
     (tmp_path / "test_outbox.py").write_text("def test_one(:\n")
     assert count_tests(outbox, tmp_path) == 0
     blob = point_named("BlobStore")
-    assert blob is not None and count_tests(blob, CONTRACT) == 10
+    assert blob is not None and count_tests(blob, CONTRACT) == 12

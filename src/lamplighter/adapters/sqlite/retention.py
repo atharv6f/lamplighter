@@ -113,9 +113,10 @@ _HEX_RUN = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
 class ExportReport:
     """What an export wrote: the folder, the row counts and the blobs copied.
 
-    `blobs_gone` names each file a command's copy listed that the store no
-    longer had, or held damaged, so it could not be copied: an undo of that
-    command could not put it back either.
+    `blobs_gone` names each blob no row holds a handle of that the store no
+    longer had, or held damaged, so it could not be copied. Most are files a
+    command's copy listed: an undo of that command could not put them back
+    either.
     """
 
     folder: str
@@ -213,13 +214,12 @@ async def export_session(
     """Write one session into a new folder: its rows and the blobs they point at.
 
     The blobs a command's copy lists go too, so the export holds what an
-    undo of that command would put back. The rows are read in one
-    transaction, so the copy is of one moment. Each blob is read through
-    the port, so its hash is checked on the way. The manifest is written
-    last, so a folder with a manifest holds a whole export. Every file is
-    forced to the drive. A row that names a stored blob by its hash alone,
-    without its handle, gives `needs_user` before anything is written,
-    because that blob could not be copied and checked.
+    undo of that command would put back. So does a stored blob that a row
+    names by its hash alone, since the sweep may take it once the rows are
+    gone. The rows are read in one transaction, so the copy is of one
+    moment. Each blob is read through the port, so its hash is checked on
+    the way. The manifest is written last, so a folder with a manifest holds
+    a whole export. Every file is forced to the drive.
     """
     if not is_id(session_id):
         return _invalid("The session id breaks the id rule.")
@@ -230,21 +230,10 @@ async def export_session(
         return rows
     if rows.last_seq == 0:
         return _invalid(f"There is no session {session_id}.")
-    bare = await _blobs_named_by_hash_alone(blobs, rows)
-    if isinstance(bare, Failure):
-        return bare
-    if bare:
-        return Failure(
-            kind="needs_user",
-            effect="none",
-            message=f"The session names the blob {bare[0]} by its hash alone, so"
-            " the export cannot copy it and check it. Nothing was written.",
-            source=_SOURCE,
-        )
-    listed = await _listed_only(blobs, rows)
-    if isinstance(listed, Failure):
-        return listed
-    written = await _write_export(blobs, folder, rows, listed)
+    others = await _without_a_handle(blobs, rows)
+    if isinstance(others, Failure):
+        return others
+    written = await _write_export(blobs, folder, rows, others)
     if isinstance(written, Failure):
         return written
     copied, gone = written
@@ -749,8 +738,8 @@ def _plain_row(columns: list[str], row: tuple[Any, ...]) -> dict[str, Any]:
 
 
 def _handles_in(value: object) -> Iterator[BlobHandle]:
-    # A blob is pointed at by a saved BlobHandle. Any other hex text, such as
-    # an event id, names no blob and is not copied.
+    # A blob is pointed at by a saved BlobHandle. Any other hex text is most
+    # often an id or a fingerprint: `_held_under` looks at those.
     if isinstance(value, dict):
         fields = cast(dict[str, Any], value)
         handle = handle_of(fields)
@@ -763,47 +752,50 @@ def _handles_in(value: object) -> Iterator[BlobHandle]:
             yield from _handles_in(item)
 
 
-async def _blobs_named_by_hash_alone(
+async def _without_a_handle(
     blobs: BlobStore, rows: _SessionTexts
-) -> tuple[str, ...] | Failure:
-    # The sweep keeps a blob for any 64 hex characters in a row, so a blob a
-    # row names without its handle would be swept once the row is deleted.
-    # An export copies through a handle, for its size check, so it cannot
-    # take that blob, and must stop instead. Most such names, such as event
-    # ids, name no blob at all.
-    copied = {handle.sha256 for handle in rows.handles}
-    found: list[str] = []
-    for sha256 in sorted(rows.named - copied):
-        there = await blobs.exists(BlobHandle(sha256, 0, "application/octet-stream"))
-        if isinstance(there, Failure):
-            return there
-        if there:
-            found.append(sha256)
+) -> tuple[BlobHandle, ...] | Failure:
+    # Each blob the session uses that no row holds a handle of, once each:
+    # those a row names by hash alone, and those a command's copy lists.
+    with_handle = {handle.sha256 for handle in rows.handles}
+    named = await _held_under(blobs, rows.named - with_handle)
+    if isinstance(named, Failure):
+        return named
+    others = {handle.sha256: handle for handle in named}
+    for recipe in rows.recipes:
+        listed = await listed_blobs(blobs, recipe)
+        if isinstance(listed, Failure):
+            return listed
+        others.update((h.sha256, h) for h in listed if h.sha256 not in with_handle)
+    return tuple(others[sha256] for sha256 in sorted(others))
+
+
+async def _held_under(
+    blobs: BlobStore, hashes: Set[str]
+) -> tuple[BlobHandle, ...] | Failure:
+    # Most hashes a row holds alone point at no blob: they are ids, or the
+    # fingerprint of a text. The store may hold the same bytes all the same.
+    # A chat begun with no memory saves the hash of no bytes, which is the
+    # name of every empty file a command copied. The sweep keeps such a blob
+    # while the row lives, so it is copied, and no delete can lose it.
+    found: list[BlobHandle] = []
+    for sha256 in sorted(hashes):
+        held = await blobs.held_as(sha256)
+        if isinstance(held, Failure):
+            return held
+        if held is not None:
+            found.append(held)
     return tuple(found)
 
 
-async def _listed_only(
-    blobs: BlobStore, rows: _SessionTexts
-) -> tuple[BlobHandle, ...] | Failure:
-    # Each blob a command's copy lists that no row names itself, once each.
-    named = {handle.sha256 for handle in rows.handles}
-    listed: dict[str, BlobHandle] = {}
-    for recipe in rows.recipes:
-        found = await listed_blobs(blobs, recipe)
-        if isinstance(found, Failure):
-            return found
-        listed.update((h.sha256, h) for h in found if h.sha256 not in named)
-    return tuple(listed[sha256] for sha256 in sorted(listed))
-
-
 async def _write_export(
-    blobs: BlobStore, folder: Path, rows: _SessionTexts, listed: tuple[BlobHandle, ...]
+    blobs: BlobStore, folder: Path, rows: _SessionTexts, others: tuple[BlobHandle, ...]
 ) -> tuple[tuple[str, ...], tuple[str, ...]] | Failure:
     """Write the rows and copy the blobs. Give the hashes copied, and those gone.
 
-    A blob a row names must be copied. A blob only a copy lists is left out
-    when the store no longer has it, or holds it damaged, so one lost file
-    does not make the session impossible to export or delete.
+    A blob a row holds a handle of must be copied. One of the `others` is
+    left out when the store no longer has it, or holds it damaged, so one
+    lost file does not make the session impossible to export or delete.
     """
     try:
         folder.mkdir(mode=0o700, parents=True)
@@ -817,9 +809,9 @@ async def _write_export(
         return _os_failure(error)
     copied: list[str] = []
     gone: list[str] = []
-    for handle in (*rows.handles, *listed):
+    for handle in (*rows.handles, *others):
         data = await blobs.get(handle)
-        if isinstance(data, Failure) and handle in listed and is_blob_damage(data):
+        if isinstance(data, Failure) and handle in others and is_blob_damage(data):
             gone.append(handle.sha256)
             continue
         if isinstance(data, Failure):

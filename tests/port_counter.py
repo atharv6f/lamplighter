@@ -451,6 +451,11 @@ class CountedBlobs:
             "blobs.exists", lambda: self.inner.exists(handle)
         )
 
+    async def held_as(self, sha256: str) -> BlobHandle | None | Failure:
+        return await self.counter.around(
+            "blobs.held_as", lambda: self.inner.held_as(sha256)
+        )
+
     async def renew(self, handle: BlobHandle) -> bool | Failure:
         return await self.counter.around(
             "blobs.renew", lambda: self.inner.renew(handle)
