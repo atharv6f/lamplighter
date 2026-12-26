@@ -60,7 +60,9 @@ HOME_DENY = """(deny file-read*
   (subpath "/Volumes")
   (subpath "/Library/Keychains")
   (subpath "/private/var/root")
-  (subpath "/private/var/folders"))"""
+  (subpath "/private/var/folders")
+  (subpath "/private/tmp")
+  (subpath "/private/var/tmp"))"""
 
 
 @dataclass(frozen=True)
@@ -340,15 +342,15 @@ def test_the_store_cannot_be_read_written_or_listed(
 
 
 @pytest.fixture
-def open_folder() -> Iterator[Path]:
-    """A folder outside the home and temp folders, which a command may read."""
-    folder = Path(tempfile.mkdtemp(prefix="lamplighter-wall-", dir="/private/tmp"))
-    yield folder
-    shutil.rmtree(folder)
+def open_folder(place: Place) -> Path:
+    """A folder which a command may read, as it is in the work folder."""
+    folder = place.work / "open"
+    folder.mkdir()
+    return folder
 
 
 @pytest.mark.parametrize("profile", ["read_only", "workspace_write", "check"])
-def test_the_stores_own_rule_holds_outside_the_closed_folders(
+def test_the_stores_own_rule_holds_inside_a_folder_a_command_may_read(
     place: Place, open_folder: Path, profile: Profile
 ) -> None:
     # The folder is readable to a command, so only the store's rule can
@@ -418,6 +420,23 @@ def test_the_temp_folders_cannot_be_read_or_listed(
     listed = place.run("/bin/ls", str(folder))
     assert read.exit_code != 0 and DECOY.encode() not in read.output
     assert listed.exit_code != 0 and b"decoy.txt" not in listed.output
+
+
+@pytest.mark.parametrize("profile", ["read_only", "workspace_write", "check"])
+@pytest.mark.parametrize("shared", ["/tmp", "/var/tmp"])
+def test_the_shared_temp_folders_cannot_be_read_or_listed(
+    place: Place, shared: str, profile: Profile
+) -> None:
+    # Named through its link, as a command would name it.
+    folder = Path(tempfile.mkdtemp(prefix="lamplighter-wall-", dir=shared))
+    try:
+        (folder / "decoy.txt").write_text(DECOY)
+        read = place.run("/bin/cat", str(folder / "decoy.txt"), profile=profile)
+        listed = place.run("/bin/ls", f"{shared}/", profile=profile)
+    finally:
+        shutil.rmtree(folder)
+    assert read.exit_code != 0 and DECOY.encode() not in read.output
+    assert listed.exit_code != 0 and folder.name.encode() not in listed.output
 
 
 def test_read_only_refuses_every_write(place: Place) -> None:
