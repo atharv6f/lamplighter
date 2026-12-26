@@ -1,9 +1,10 @@
 """A model drafts a job's check: the model call, and the drafted check written out.
 
-The call goes to the first model of the route a run of the job would
-take that answers, so a private job's check is drafted on this Mac, by
-the brief that never leaves it. A model with no health check, one that
-is not on this Mac, counts as answering: its failures end the call.
+The call goes to the first model of the route a run of the job would take
+that answers. So the check of a private job is drafted on this Mac, and every
+check while you keep all work here: the brief never leaves it. A model with no
+health check, one that is not on this Mac, counts as answering when it has a
+key to be called with: its failures end the call.
 """
 
 import hashlib
@@ -29,7 +30,7 @@ from lamplighter.core.ask_once import StopAsked, Stopped, ask_once
 from lamplighter.core.claim_check import SHELL
 from lamplighter.core.cost import NO_COUNTS
 from lamplighter.core.reply import Reply
-from lamplighter.ports import JsonObject, ModelProfile, ModelRequest, ScheduledJob
+from lamplighter.ports import JsonObject, ModelProfile, ModelRequest
 
 # A drafted check's name holds the job's id, cut so the whole stays within
 # the 40 characters of a name, and the start of its script's hash, so a
@@ -52,20 +53,27 @@ class Drafted:
     model: str
 
 
-def drafter_ladder(config: Config, job: ScheduledJob) -> tuple[str, ...]:
-    """Give the models that may draft the job's check, in the order they are tried.
+def drafter_ladder(
+    config: Config, private: bool, dollars_spent: bool
+) -> tuple[str, ...]:
+    """Give the models that may draft a job's check, in the order they are tried.
 
-    They are the route a run of the job takes, with every model off this
-    Mac struck for a private job.
+    They are the route a run of the job takes, where `private` says that the
+    run would be kept on this Mac. Every model off this Mac is struck then,
+    and once the day's `dollars_spent` are at the cap: one here costs nothing.
     """
-    route = route_for(config.routes, job.private)
+    route = route_for(config.routes, private)
     profiles = {entry.name: entry.profile for entry in config.models}
-    return tuple(name for _, name in allowed(route, profiles, job.private))
+    only_here = private or dollars_spent
+    return tuple(name for _, name in allowed(route, profiles, only_here))
 
 
 async def first_up(models: ModelSet, names: Sequence[str]) -> str | None:
-    """Give the first model that answers its health check, or None when none does."""
-    for name in names:
+    """Give the first model that answers its health check, or None when none does.
+
+    One with no client, as a paid model with no key held, can't answer.
+    """
+    for name in (each for each in names if each in models.clients):
         health = models.health.get(name)
         if health is None or await health.health() is None:
             return name
@@ -75,19 +83,19 @@ async def first_up(models: ModelSet, names: Sequence[str]) -> str | None:
 async def ask_drafter(
     config: Config,
     models_of: Callable[[Config], ModelSet],
-    job: ScheduledJob,
+    ladder: Sequence[str],
     request: Callable[[ModelProfile], ModelRequest],
     stop: StopAsked,
 ) -> Drafted | None:
-    """Ask the first model that answers to draft the job's check.
+    """Ask the first model of the `ladder` that answers to draft a job's check.
 
     `request` gives what is sent, for that model's profile. The call ends
     soon after `stop` says so, since a model on this Mac may write for
-    minutes. Gives None when no model of the job's route answers.
+    minutes. Gives None when no model of the ladder answers.
     """
     models = models_of(config)
     try:
-        name = await first_up(models, drafter_ladder(config, job))
+        name = await first_up(models, ladder)
         if name is None:
             return None
         client = models.clients[name]
