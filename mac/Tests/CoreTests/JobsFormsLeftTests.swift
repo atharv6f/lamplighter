@@ -44,6 +44,7 @@ private func operation(_ state: String) -> LinkOperation {
     if let job { flow.startEditing(job) }
     flow.values.name = "Garden water"
     flow.values.brief = "Made-up words of a job."
+    flow.values.isChecked = true
     async let pressed: Void = flow.draftItsCheck()
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("job.draft"))

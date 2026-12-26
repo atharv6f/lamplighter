@@ -2839,9 +2839,10 @@ class JobForm:
     # Addresses to check for a change before a run.
     first_look_addresses: tuple[str, ...] | None = None
 
-    # For a change, whether a new check is drafted though the job's words stay. Left
-    # out, such a change keeps the job's check.
-    new_check: bool | None = None
+    # True drafts a check for its runs. False leaves the job with none of its own. Left
+    # out, a change that leaves the job's words alone keeps its check, and any other job
+    # has none.
+    draft_check: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -151,8 +151,9 @@ async def job_save(
 
 def _check_is_ready(draft: StoredDraft, shown: JobDraft, before: Job | None) -> bool:
     # A coding job is judged by its repository's tests. A change may keep the
-    # check in force, and a job no fair check was drafted for has the claims
-    # check. Any other draft has its own, which must have been tried.
+    # check in force, and a job you want no check for, or no fair one was
+    # drafted for, has the claims check. Any other draft has its own, which must
+    # have been tried.
     if draft.job.code is not None:
         return True
     if draft.check is None:

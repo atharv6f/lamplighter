@@ -97,7 +97,9 @@ func jobsCardRepo(_ job: Job) -> JobsLine {
 /// How far its check is: kept, being drafted, not tried yet, or what it caught. A
 /// chat proposes a job with its check or with none, and none is drafted later.
 func jobsCardCheck(_ draft: JobDraft) -> AppWords {
-    if draft.keepsItsCheck { return "Stays the same" }
+    if draft.keepsItsCheck {
+        return draft.job.check == builtInCheck ? "None" : "Stays the same"
+    }
     if draft.hasNoCheckOfItsOwn {
         return draft.job.repo == nil ? "None" : "Its repository's tests"
     }

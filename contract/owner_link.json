@@ -3487,9 +3487,9 @@
      "Addresses to check for a change before a run."
     ],
     [
-     "new_check",
+     "draft_check",
      "bool?",
-     "For a change, whether a new check is drafted though the job's words stay. Left out, such a change keeps the job's check."
+     "True drafts a check for its runs. False leaves the job with none of its own. Left out, a change that leaves the job's words alone keeps its check, and any other job has none."
     ]
    ]
   },

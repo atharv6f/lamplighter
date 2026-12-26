@@ -47,21 +47,26 @@ public struct JobsFormValues: Sendable, Equatable {
     public var base: String?
     /// Where it looks for a change before a run starts.
     public var firstLookAddresses: [String]?
+    /// Whether a check of the job's own says how each run went. Off for a new
+    /// job, so it is set up with no wait for one to be drafted.
+    public var isChecked = false
     /// Whether a change drafts a new check though the job's words stay.
     public var newCheck = false
 
     /// An empty form for a new job.
     public init() {}
 
-    /// The form as the service takes it.
-    public var form: JobForm {
+    /// The form as the service takes it. `draftCheck` is true to have a check
+    /// drafted, false for a job with none, and nil for a change that keeps the
+    /// job's.
+    public func form(draftCheck: Bool?) -> JobForm {
         JobForm(
             id: job, name: job == nil ? name : nil, brief: brief, times: schedule.times,
             days: schedule.days,
             everyMinutes: schedule.everyMinutes, once: schedule.once, replyPlace: replyPlace,
             private: isPrivate, catchUpHours: catchUpHours, waitHours: waitHours, limits: limits,
             mode: mode, telling: telling, skill: skill, connectorTools: connectorTools, repo: repo,
-            base: base, firstLookAddresses: firstLookAddresses, newCheck: newCheck ? true : nil)
+            base: base, firstLookAddresses: firstLookAddresses, draftCheck: draftCheck)
     }
 
     /// Whether there is something to draft: a brief with more than spaces,
@@ -149,5 +154,6 @@ extension JobsFormValues {
         repo = job.repo
         base = job.base
         firstLookAddresses = job.firstLook?.addresses
+        isChecked = job.hasItsOwnCheck
     }
 }

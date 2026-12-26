@@ -102,7 +102,7 @@ from lamplighter.core.intake import (
     take,
 )
 from lamplighter.core.job_ending import job_run_spec
-from lamplighter.core.job_form import form_job, keeps_its_check, new_job_id
+from lamplighter.core.job_form import form_job, new_job_id
 from lamplighter.core.job_run_tools import JobRunTools, job_run_tools
 from lamplighter.core.job_runs import (
     MAX_REPAIRS,
@@ -712,7 +712,6 @@ __all__ = [
     "job_of",
     "job_keys",
     "form_job",
-    "keeps_its_check",
     "new_job_id",
     "DraftedCase",
     "DraftedCheck",

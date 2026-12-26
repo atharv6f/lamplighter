@@ -1,7 +1,7 @@
 // Editing a job: the same settings as a new job's form, filled in from the
 // job, its limits and less used settings on pages of their own, its check and
-// "Rehearse". "Save" asks for the confirmation at once
-// while the job's words stay as they are. New words need a new check, which is
+// "Rehearse". "Save" asks for the confirmation at once. With "Check each run"
+// on, a job with no check yet, or with new words, needs one drafted, which is
 // long work in the service: the button then says so, and once the draft is
 // ready the page turns into its review. A change left there earlier opens at
 // its review again. A job that changes in the service while the owner edits it
@@ -100,9 +100,7 @@ struct JobEditScreen: View {
             await flow.jobRead(job)
             if let waiting = shown.waiting { flow.openWaitingChange(waiting) }
         }
-        .onChange(of: flow.draftToSaveAtOnce) { _, ready in
-            if ready != nil { Task { await flow.setUp() } }
-        }
+        .savingAtOnce(flow)
         // Nothing is confirmed, or sent again, on a page the owner left.
         .onDisappear {
             flow.drafting?.leave()
@@ -151,7 +149,7 @@ private struct JobEditView: View {
                         title: { Text(verbatim: JobEditWords.limits.text) },
                         control: { TextLink(jobsLimitsWords(limits)) { open(.limits) } })
                 }
-                if context.opens(.jobCheck(job.id)) {
+                if job.hasItsOwnCheck || job.repo != nil, context.opens(.jobCheck(job.id)) {
                     SettingsRow(
                         title: { Text(verbatim: JobsWords.itsCheck.text) },
                         control: {
@@ -173,8 +171,7 @@ private struct JobEditView: View {
             VStack(alignment: .leading, spacing: Space.inCard) {
                 FlowRow(spacing: Space.blocks) {
                     JobFormDraftButton(
-                        flow: flow,
-                        words: flow.needsACheck ? JobFormWords.draftItsCheck : JobEditWords.save)
+                        flow: flow, whenNoCheck: JobEditWords.save)
                     if context.opens(.jobRehearse(job.id)) {
                         Button(JobEditWords.rehearse.text) {
                             context.navigation.open(.jobRehearse(job.id))
@@ -182,7 +179,7 @@ private struct JobEditView: View {
                         .buttonStyle(.canvas(.line))
                     }
                 }
-                if flow.needsACheck, flow.newWords {
+                if flow.needsACheck, flow.newWords, job.hasItsOwnCheck {
                     Phrase(JobEditWords.newWords, .note)
                 }
             }

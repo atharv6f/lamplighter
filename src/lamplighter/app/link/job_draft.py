@@ -1,14 +1,14 @@
-"""Drafting a job from the form: the job as it would be, and a check drafted and tried.
+"""Drafting a job from the form: the job as it would be, with a check if you want one.
 
-A model of the route a run of the job would take drafts the check and
-its planted cases, and the check is tried on them, as a try of a check
-in force is. The draft is made in a folder no read takes, and renamed
-into place whole, so a kill leaves no half draft to show. Nothing is in
-force until `job.save`. When every check the model drafts breaks a rule
-or fails a run that did well, the job is drafted with none of its own. A
-coding job gets no check: its repository's tests judge it. A change that
-leaves the job's words alone keeps its check, so its draft asks no model
-and is made at once.
+A check is drafted only when the form asks for one, so any other draft
+asks no model and is made at once. A model of the route a run of the job
+would take drafts the check and its planted cases, and the check is tried
+on them, as a try of a check in force is. That draft is made in a folder
+no read takes, and renamed into place whole, so a kill leaves no half
+draft to show. Nothing is in force until `job.save`. When every check the
+model drafts breaks a rule or fails a run that did well, the job is drafted
+with none of its own. A coding job gets no check: its repository's tests
+judge it.
 """
 
 import asyncio
@@ -60,7 +60,6 @@ from lamplighter.core import (
     form_job,
     got_wrong_problem,
     job_run_tools,
-    keeps_its_check,
     new_job_id,
     read_check_draft,
 )
@@ -120,14 +119,14 @@ SPENT_BY = "job.draft"
 class _Form:
     """The job the form makes, where it comes from, and the jobs file's zone.
 
-    `keeps_check` says that it changes a job whose check stays in force.
+    `needs_check` says that a check is to be drafted for it.
     `new_skill` is the skill it gives a job that did not have it, or None.
     """
 
     job: ScheduledJob
     zone: str
     replaces: str | None
-    keeps_check: bool
+    needs_check: bool
     new_skill: str | None
 
 
@@ -149,7 +148,7 @@ async def job_draft(
     unknown = await _skill_refused(drafting, formed.new_skill)
     if unknown is not None:
         return unknown
-    if formed.job.code is None and not formed.keeps_check:
+    if formed.needs_check:
         reached = await drafting.caps()
         if isinstance(reached, Failure):
             return reached
@@ -157,8 +156,8 @@ async def job_draft(
             return refusal("cap_reached", CAP_REACHED)
 
     async def work(progress: Progress) -> JsonValue | Refusal | Failure:
-        if formed.keeps_check:
-            return await _with_its_check(context, formed)
+        if not formed.needs_check:
+            return await _at_once(context, formed)
         if drafting.one_at_a_time.locked():
             await progress.step(None, None, WAITING)
         async with drafting.one_at_a_time:
@@ -197,11 +196,11 @@ async def _formed(
     job = form_job(form, (job_id, before), zone, parts.repos)
     if isinstance(job, str):
         return refusal("bad_job", job)
-    keeps = before is not None and keeps_its_check(form, before, job)
+    needs = form.draft_check is True and job.code is None
     # An app sends back the skill the job already has. It is not asked about,
     # so a job whose skill has gone can still be given a new time.
     held = before is not None and job.skill == before.skill
-    return _Form(job, zone, replaces, keeps, None if held else job.skill)
+    return _Form(job, zone, replaces, needs, None if held else job.skill)
 
 
 async def _skill_refused(
@@ -251,7 +250,7 @@ def _in_file(parts: JobsParts) -> JobsFile | None | Refusal | Failure:
     return in_force
 
 
-async def _with_its_check(context: LinkContext, formed: _Form) -> JsonValue | Failure:
+async def _at_once(context: LinkContext, formed: _Form) -> JsonValue | Failure:
     # A draft with no check of its own is one file, written whole, so it
     # needs no folder to be made in and never waits for a drafter's turn.
     draft = StoredDraft(
@@ -283,14 +282,12 @@ async def _drafted(
     draft_id = drafting.ids.new_id()
     made_at = utc_text(context.clock.now())
     making = making_folder(parts.folder, draft_id)
-    name: str | None = None
-    if formed.job.code is None:
-        made = await _check_made(context, formed.job, making, progress)
-        if not isinstance(made, _Made):
-            return made
-        name = made.name
-        if name is None and _changes_nothing(formed):
-            return refusal("bad_request", NO_FAIR_CHECK)
+    made = await _check_made(context, formed.job, making, progress)
+    if not isinstance(made, _Made):
+        return made
+    name = made.name
+    if name is None and _changes_nothing(formed):
+        return refusal("bad_request", NO_FAIR_CHECK)
     # The job names its drafted check, which `job.save` moves in with it.
     job = formed.job if name is None else dataclasses.replace(formed.job, check=name)
     draft = StoredDraft(draft_id, made_at, job, formed.zone, formed.replaces, name)

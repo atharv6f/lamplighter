@@ -3620,12 +3620,12 @@ public struct JobForm: Codable, Sendable, Equatable {
     /// Addresses to check for a change before a run.
     public let firstLookAddresses: [String]?
 
-    /// For a change, whether a new check is drafted though the job's words stay. Left out, such a
-    /// change keeps the job's check.
-    public let newCheck: Bool?
+    /// True drafts a check for its runs. False leaves the job with none of its own. Left out, a
+    /// change that leaves the job's words alone keeps its check, and any other job has none.
+    public let draftCheck: Bool?
 
     /// Makes the record from its fields.
-    public init(id: JobId? = nil, name: String? = nil, brief: String, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, replyPlace: Place, `private`: Bool, catchUpHours: Int? = nil, waitHours: Int? = nil, limits: JobLimits? = nil, mode: PermissionMode, telling: Telling? = nil, skill: String? = nil, connectorTools: [String]? = nil, repo: String? = nil, base: String? = nil, firstLookAddresses: [String]? = nil, newCheck: Bool? = nil) {
+    public init(id: JobId? = nil, name: String? = nil, brief: String, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, replyPlace: Place, `private`: Bool, catchUpHours: Int? = nil, waitHours: Int? = nil, limits: JobLimits? = nil, mode: PermissionMode, telling: Telling? = nil, skill: String? = nil, connectorTools: [String]? = nil, repo: String? = nil, base: String? = nil, firstLookAddresses: [String]? = nil, draftCheck: Bool? = nil) {
         self.id = id
         self.name = name
         self.brief = brief
@@ -3645,7 +3645,7 @@ public struct JobForm: Codable, Sendable, Equatable {
         self.repo = repo
         self.base = base
         self.firstLookAddresses = firstLookAddresses
-        self.newCheck = newCheck
+        self.draftCheck = draftCheck
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -3668,7 +3668,7 @@ public struct JobForm: Codable, Sendable, Equatable {
         case repo
         case base
         case firstLookAddresses = "first_look_addresses"
-        case newCheck = "new_check"
+        case draftCheck = "draft_check"
     }
 }
 

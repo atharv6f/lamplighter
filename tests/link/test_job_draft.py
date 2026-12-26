@@ -99,6 +99,7 @@ TIDY = JobForm(
     reply_place="mac",
     private=False,
     mode="auto",
+    draft_check=True,
 )
 CHECK = drafted_check_name("tidy-desk", TOTAL.decode())
 CODING_REPOS = ("made-up/repo",)
@@ -268,6 +269,21 @@ def scene(test: Callable[[], Awaitable[None]]) -> None:
     asyncio.run(asyncio.wait_for(test(), WAIT_S * 2))
 
 
+async def saved(made: Drafting, result: dict[str, Any]) -> dict[str, str]:
+    """Save the draft with your yes, and give each job in force with its check."""
+    params = JobSaveParams(
+        draft=result["draft"], draft_hash=result["draft_hash"], request_id="r-save"
+    )
+    first = await made.link.runner.run("job.save", params, "Made-up Mac app")
+    confirm = present(asked(first, "strong")[0])
+    params = dataclasses.replace(params, confirm=confirm)
+    found = await made.link.runner.run("job.save", params, "Made-up Mac app")
+    assert isinstance(found, dict), found
+    in_force = read_jobs_file((made.store / JOBS_FILE).read_bytes(), NO_REPOS)
+    assert isinstance(in_force, JobsFile), in_force
+    return {job.id: job.check for job in in_force.jobs}
+
+
 def test_a_drafted_check_is_tried_on_its_cases_and_the_draft_waits_whole(
     tmp_path: Path,
 ) -> None:
@@ -324,28 +340,41 @@ def test_a_saved_draft_puts_the_job_and_its_tried_check_in_force(
 
     async def test() -> None:
         result = await made.drafted()
-        params = JobSaveParams(
-            draft=result["draft"], draft_hash=result["draft_hash"], request_id="r-2"
-        )
-        confirm, _ = asked(
-            await made.link.runner.run("job.save", params, "Made-up Mac app"),
-            "strong",
-        )
-        params = JobSaveParams(
-            draft=result["draft"],
-            draft_hash=result["draft_hash"],
-            request_id="r-2",
-            confirm=present(confirm),
-        )
-        found = await made.link.runner.run("job.save", params, "Made-up Mac app")
-        assert isinstance(found, dict), found
-        in_force = read_jobs_file((made.store / JOBS_FILE).read_bytes(), NO_REPOS)
-        assert isinstance(in_force, JobsFile), in_force
-        assert [(job.id, job.check) for job in in_force.jobs] == [
-            ("notes", "claims"),
-            ("tidy-desk", CHECK),
-        ]
+        assert await saved(made, result) == {"notes": CLAIMS, "tidy-desk": CHECK}
         assert await made.listed() == ()
+
+    scene(test)
+
+
+@pytest.mark.parametrize("asked_for", [None, False])
+def test_a_new_job_that_asks_for_no_check_is_drafted_at_once_and_set_up(
+    tmp_path: Path, asked_for: bool | None
+) -> None:
+    made = drafting(tmp_path)
+    # A day at its cap drafts no check, and this job wants none.
+    made.reached[0] = CapsReached(micro_dollars=5_000_000, runs=None, half_spent=True)
+    form = dataclasses.replace(TIDY, draft_check=asked_for)
+
+    async def test() -> None:
+        async with made.link.context.own.get(JobDrafting).one_at_a_time:
+            result = await made.drafted(form)
+        assert (result["check_text"], result["planted"]) == (None, [])
+        assert made.model.requests == []
+        assert await saved(made, result) == {"notes": CLAIMS, "tidy-desk": CLAIMS}
+
+    scene(test)
+
+
+def test_a_job_s_check_can_be_taken_off(tmp_path: Path) -> None:
+    made = drafting(tmp_path)
+    (made.store / JOBS_FILE).write_text(f'{TEXT}check = "notes-ok"\n')
+    form = dataclasses.replace(NOTES_WITH_A_NEW_CHECK, draft_check=False)
+
+    async def test() -> None:
+        result = await made.drafted(form)
+        assert (result["changed"], result["check_text"]) == (["check"], None)
+        assert made.model.requests == []
+        assert await saved(made, result) == {"notes": CLAIMS}
 
     scene(test)
 
@@ -361,6 +390,7 @@ def test_a_change_of_a_job_in_force_keeps_its_id_and_names_what_it_replaces(
         reply_place="phone",
         private=False,
         mode="auto",
+        draft_check=True,
     )
 
     async def test() -> None:
@@ -608,7 +638,7 @@ def test_a_private_job_s_check_is_drafted_only_on_this_mac(tmp_path: Path) -> No
     made.local_up.up = False
     form = JobForm(
         name="Diary", brief="Read my made-up diary.", every_minutes=60,
-        reply_place="mac", private=True, mode="auto",
+        reply_place="mac", private=True, mode="auto", draft_check=True,
     )  # fmt: skip
 
     async def test() -> None:
@@ -651,7 +681,7 @@ NOTES_WITH_A_NEW_CHECK = JobForm(
     reply_place="phone",
     private=False,
     mode="auto",
-    new_check=True,
+    draft_check=True,
 )
 
 
@@ -971,7 +1001,7 @@ def test_a_coding_job_s_draft_has_no_check_and_asks_no_model(tmp_path: Path) -> 
     form = JobForm(
         name="Fix tests", brief="Fix the made-up tests.", every_minutes=60,
         reply_place="mac", private=False, mode="auto",
-        repo="made-up/repo",
+        repo="made-up/repo", draft_check=True,
     )  # fmt: skip
 
     async def test() -> None:
