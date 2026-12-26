@@ -40,12 +40,16 @@ public struct ShellCommands: Commands {
         }
         CommandGroup(before: .toolbar) {
             item(ShellCommandWords.bigger, key: "+") {
+                DiagLog.note("menu Bigger from \(textScale)")
                 textScale = Double(TextScale.bigger(than: CGFloat(textScale)))
             }
             item(ShellCommandWords.smaller, key: "-") {
                 textScale = Double(TextScale.smaller(than: CGFloat(textScale)))
             }
-            item(ShellCommandWords.actualSize, key: "0") { textScale = 1 }
+            item(ShellCommandWords.actualSize, key: "0") {
+                DiagLog.note("menu Actual Size from \(textScale)")
+                textScale = 1
+            }
             Divider()
         }
     }
@@ -82,8 +86,10 @@ extension View {
     public func biggerOnCommandEquals(_ textScale: Binding<Double>) -> some View {
         background {
             Button(ShellCommandWords.bigger.text) {
+                let before = textScale.wrappedValue
                 textScale.wrappedValue = Double(
                     TextScale.bigger(than: CGFloat(textScale.wrappedValue)))
+                DiagLog.note("hidden Bigger from \(before) to \(textScale.wrappedValue)")
             }
             .keyboardShortcut("=", modifiers: .command)
             .focusable(false)

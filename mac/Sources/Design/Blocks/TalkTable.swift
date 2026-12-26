@@ -70,12 +70,13 @@ public struct TalkTable: NSViewRepresentable {
 
     /// What keeps the rows and their heights.
     public func makeCoordinator() -> TalkTableRows {
-        TalkTableRows()
+        TalkTableRows(rule: TalkEndRule(follows: follows, toEnd: toEnd, aim: aim))
     }
 
     /// The table of one column, with no header, in its scroll view.
     public func makeNSView(context: Context) -> NSScrollView {
-        let table = TalkTableView()
+        let variant = ProcessInfo.processInfo.environment["DIAG_VARIANT"] ?? ""
+        let table: NSTableView = variant == "nr" ? TalkTableViewNotResponsive() : TalkTableView()
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("talk"))
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
@@ -91,13 +92,19 @@ public struct TalkTable: NSViewRepresentable {
         scroll.documentView = table
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
+        // Tab passes the scroller, as it passed a stack's: it is moved by
+        // the rows' own keys and shows no ring.
+        scroll.verticalScroller?.refusesFirstResponder = true
         scroll.autohidesScrollers = true
-        context.coordinator.watch(table, in: scroll)
+        if variant == "noscroller" { scroll.hasVerticalScroller = false }
+        if variant != "nowatch" { context.coordinator.watch(table, in: scroll) }
         return scroll
     }
 
     /// Hands the table the rows and the rules as they are now.
     public func updateNSView(_ scroll: NSScrollView, context: Context) {
+        TalkCell.count("updateNSView")
+        TalkCell.note("updateNSView textScale=\(context.environment.textScale) rows=\(rows.count)")
         context.coordinator.shown = shown
         context.coordinator.farFromTheEnd = farFromTheEnd
         context.coordinator.update(
@@ -146,15 +153,28 @@ private struct AimedPart: ViewModifier {
     func body(content: Content) -> some View {
         content.onGeometryChange(for: CGRect.self) {
             $0.frame(in: .named(talkRowSpace))
-        } action: {
-            placed?($0)
+        } action: { frame in
+            guard let placed else { return }
+            placed.table?.partPlaced(in: placed.row, at: frame)
         }
+    }
+}
+
+/// The row a marked part is in, and the table to tell where it is. Two are
+/// the same when they name the same row of the same table, so a row drawn
+/// again with the same one changes nothing that reads it.
+private struct PartHearer: Equatable {
+    let row: String
+    weak var table: TalkTableRows?
+
+    static func == (one: PartHearer, other: PartHearer) -> Bool {
+        one.row == other.row && one.table === other.table
     }
 }
 
 extension EnvironmentValues {
     /// Hears where in its row the part an aim names is.
-    @Entry fileprivate var talkPartPlaced: (@MainActor (CGRect) -> Void)? = nil
+    @Entry fileprivate var talkPartPlaced: PartHearer? = nil
 }
 
 /// The name of a row's own space, from its top, for the place of its
@@ -193,7 +213,10 @@ struct TalkEndRule {
     /// The ids of the rows in `cells`, the one used longest ago first.
     private var cellsUsed: [String] = []
     private let keptCells = 300
-    private var rule = TalkEndRule(follows: true, toEnd: 0, aim: nil)
+    /// The rule as the table was last given it. The first is known from
+    /// the start, since the table lays out, and is placed, before its first
+    /// update.
+    private var rule: TalkEndRule
     /// Whether the owner is at the end. Only their own scroll, or the table
     /// being told to go there, changes it. Where the window stands does not
     /// tell: a row that grows moves the end out of the window with no hand
@@ -201,7 +224,7 @@ struct TalkEndRule {
     private var ownerIsAtTheEnd = true
     /// Whether the aim still holds the window, which it does until the
     /// owner scrolls.
-    private var aimHolds = false
+    private var aimHolds: Bool
     /// Whether the table was told to go to the end, which holds the end in
     /// view, though the talk does not follow, until the owner scrolls.
     private var endAsked = false
@@ -214,6 +237,14 @@ struct TalkEndRule {
     private var movingByCode = false
     /// How tall a row stands until its view is measured.
     private let guess: CGFloat = 80
+
+    /// Starts with the rule the table is first given: an aim it opens with
+    /// holds.
+    init(rule: TalkEndRule) {
+        self.rule = rule
+        aimHolds = rule.aim != nil
+        super.init()
+    }
 
     /// Starts on `table`, and hears each move of the window over it and
     /// each change of its size or of the table's.
@@ -238,6 +269,7 @@ struct TalkEndRule {
     /// drawn again: a reload of every row at each change of the talk would
     /// cost a long talk its frames.
     func update(rows new: [TalkRow], settings: EnvironmentValues, end: TalkEndRule) {
+        TalkCell.count("update")
         guard let table else { return }
         self.settings = settings
         let kept = topRows(in: table)
@@ -296,6 +328,18 @@ struct TalkEndRule {
         false
     }
 
+    /// The row's frame, which leads Tab on from the row to the next.
+    public func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        // The table keeps frames that scroll away, under their kind, for
+        // the rows that come in.
+        if let kept = tableView.makeView(withIdentifier: TalkRowView.kind, owner: nil) {
+            return kept as? TalkRowView
+        }
+        let made = TalkRowView()
+        made.identifier = TalkRowView.kind
+        return made
+    }
+
     /// The row's view, in the row's own hosting view.
     public func tableView(
         _ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int
@@ -326,7 +370,7 @@ struct TalkEndRule {
     /// its height, and where its marked part is, whenever they change.
     private func measured(_ row: TalkRow) -> AnyView {
         var settings = self.settings
-        settings.talkPartPlaced = { [weak self] in self?.partPlaced(in: row.id, at: $0) }
+        settings.talkPartPlaced = PartHearer(row: row.id, table: self)
         return AnyView(
             row.view
                 .environment(\.self, settings)
@@ -359,6 +403,7 @@ struct TalkEndRule {
         let height = ceil(height)
         let before = heights[id]
         guard before != height else { return }
+        TalkCell.sample("heightChanged \(id) \(before ?? -1) -> \(height)")
         heights[id] = height
         Task { @MainActor [weak self] in self?.noteHeight(of: id, first: before == nil) }
     }
@@ -369,6 +414,7 @@ struct TalkEndRule {
     /// the first time as it comes in at the window's top, would move the
     /// rows in the window instead, so the window moves with them.
     private func noteHeight(of id: String, first: Bool) {
+        TalkCell.sample("noteHeight \(id) first=\(first) height=\(heights[id] ?? -1)")
         guard let table, let at = places[id] else { return }
         let was = table.rect(ofRow: at)
         let window = table.visibleRect
@@ -383,7 +429,7 @@ struct TalkEndRule {
 
     /// Keeps where the row's marked part is, and goes there again while an
     /// aim at it holds. The table hears of it once this layout pass is over.
-    private func partPlaced(in id: String, at frame: CGRect) {
+    fileprivate func partPlaced(in id: String, at frame: CGRect) {
         guard parts[id] != frame else { return }
         parts[id] = frame
         guard aimHolds, rule.aim?.row == id else { return }
@@ -395,6 +441,7 @@ struct TalkEndRule {
 
     /// Puts the window where the aim or the end calls for, if either does.
     private func place(_ table: NSTableView) {
+        TalkCell.count("place")
         if aimHolds, let aim = rule.aim {
             go(to: aim, in: table)
         } else if rule.follows || endAsked, ownerIsAtTheEnd {
@@ -462,6 +509,12 @@ struct TalkEndRule {
     /// the wheel, the scroll bar, the keys or VoiceOver. It ends an aim, and
     /// the end is followed again only if the owner is back at it.
     @objc private func windowMoved() {
+        TalkCell.count("windowMoved")
+        if let table, let clip = table.enclosingScrollView?.contentView {
+            TalkCell.sample(
+                "windowMoved y=\(clip.bounds.minY) byCode=\(movingByCode) tableHeight=\(table.frame.height)"
+            )
+        }
         guard let table, let clip = table.enclosingScrollView?.contentView else { return }
         if !movingByCode, clip.bounds.minY != lastTop, !pulledUpByAShorterTalk(table) {
             endAsked = false
@@ -480,10 +533,18 @@ struct TalkEndRule {
     }
 
     /// The window, or the talk, changed height: a line came under the
-    /// composer, or rows came in or grew.
+    /// composer, or rows came in or grew. It may show other rows, as it
+    /// does once it is first laid out.
     @objc private func sizeChanged() {
+        TalkCell.count("sizeChanged")
+        if let table, let clip = table.enclosingScrollView?.contentView {
+            TalkCell.sample(
+                "sizeChanged tableHeight=\(table.frame.height) clipHeight=\(clip.frame.height) y=\(clip.bounds.minY)"
+            )
+        }
         guard let table else { return }
         place(table)
+        tellRowsOnScreen()
     }
 
     /// Tells `farFromTheEnd` when the need for a way back to the end
@@ -527,28 +588,334 @@ struct TalkEndRule {
 }
 
 /// The hosting view of one row. The table sets its frame, so it adds no
-/// size of its own to the layout.
+/// size of its own to the layout. It is no accessibility element of its
+/// own: a group round each row would say nothing, which the accessibility
+/// audit counts as a fault, so what the row's view says stands in the
+/// table, as a stack's rows stood in the stack.
 final class TalkCell: NSHostingView<AnyView> {
     convenience init() {
         self.init(rootView: AnyView(EmptyView()))
         sizingOptions = []
+        Self.watchKeys()
+    }
+
+    nonisolated(unsafe) static var keysWatched = false
+
+    /// Throwaway: after each key, notes where the keyboard went.
+    static func watchKeys() {
+        guard !keysWatched, diagLog != nil else { return }
+        keysWatched = true
+        _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let window = event.window ?? NSApp.keyWindow
+            note(
+                "KEY \(event.keyCode) mods=\(event.modifierFlags.rawValue & 0x1F0000) before=\(name(window?.firstResponder)) cell=\(cellHolding(window?.firstResponder))"
+            )
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    note(
+                        "  after=\(name(window?.firstResponder)) cell=\(cellHolding(window?.firstResponder))"
+                    )
+                    if event.keyCode == 48 {
+                        note("  walk: \(walk(from: window?.firstResponder as? NSView))")
+                    }
+                }
+            }
+            return event
+        }
+    }
+
+    static func cellHolding(_ responder: NSResponder?) -> String {
+        var view = responder as? NSView
+        while let current = view {
+            if let cell = current as? TalkCell {
+                return
+                    "\(name(cell)) accepts=\(cell.acceptsFirstResponder) canKey=\(cell.canBecomeKeyView)"
+            }
+            view = current.superview
+        }
+        return "none"
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let took = super.performKeyEquivalent(with: event)
+        if event.modifierFlags.contains(.command) {
+            Self.note("performKeyEquivalent \(event.keyCode) in \(Self.name(self)) took=\(took)")
+        }
+        return took
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        false
+    }
+
+    // Throwaway: what Tab does in a row's hosting view.
+    static let diagKeys = ProcessInfo.processInfo.environment["DIAG_KEYS"] ?? ""
+    static let diagLog = ProcessInfo.processInfo.environment["DIAG_KEYS_LOG"]
+
+    static func note(_ line: String) {
+        guard let diagLog else { return }
+        let url = URL(fileURLWithPath: diagLog)
+        let data = Data((line + "\n").utf8)
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(data)
+            try? handle.close()
+        } else {
+            try? data.write(to: url)
+        }
+    }
+
+    nonisolated(unsafe) static var counts: [String: Int] = [:]
+    nonisolated(unsafe) static var since = Date()
+
+    static func count(_ what: String) {
+        counts[what, default: 0] += 1
+        guard Date().timeIntervalSince(since) >= 1 else { return }
+        let line = counts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(
+            separator: " ")
+        note("counts in \(String(format: "%.2f", Date().timeIntervalSince(since))) s: \(line)")
+        counts = [:]
+        samples = 0
+        since = Date()
+    }
+
+    nonisolated(unsafe) static var samples = 0
+
+    static func sample(_ line: String) {
+        guard samples < 12 else { return }
+        samples += 1
+        note("  " + line)
+    }
+
+    static func walk(from start: NSView?) -> String {
+        var view = start
+        var seen: [String] = []
+        for _ in 0..<160 {
+            guard let current = view else { seen.append("nil"); break }
+            seen.append("\(name(current))[\(current.canBecomeKeyView ? "key" : "-")]")
+            view = current.nextKeyView
+            if view === start { seen.append("back to start"); break }
+        }
+        return seen.joined(separator: " > ")
+    }
+
+    static func name(_ view: Any?) -> String {
+        guard let view = view as? NSObject else { return "nil" }
+        let address = String(UInt(bitPattern: ObjectIdentifier(view).hashValue), radix: 16)
+        return "\(type(of: view))@\(address)"
+    }
+
+    private var table: NSTableView? {
+        var view = superview
+        while let current = view, !(current is NSTableView) { view = current.superview }
+        return view as? NSTableView
+    }
+
+    private func visibleCells() -> [TalkCell] {
+        guard let table else { return [] }
+        let range = Range(table.rows(in: table.visibleRect)) ?? 0..<0
+        return range.compactMap {
+            table.view(atColumn: 0, row: $0, makeIfNecessary: false) as? TalkCell
+        }
+    }
+
+    private func chain() -> String {
+        var line = "self=\(Self.name(self)) next=\(Self.name(super.nextKeyView))"
+        line += " nextValid=\(Self.name(super.nextValidKeyView)) prev=\(Self.name(previousKeyView))"
+        line += " canBecomeKey=\(canBecomeKeyView) accepts=\(acceptsFirstResponder)"
+        if let table {
+            line +=
+                " table.next=\(Self.name(table.nextKeyView)) table.nextValid=\(Self.name(table.nextValidKeyView))"
+            line += " scroll.next=\(Self.name(table.enclosingScrollView?.nextKeyView))"
+            line += " scroll.prev=\(Self.name(table.enclosingScrollView?.previousKeyView))"
+            line += " scroll.super=\(Self.name(table.enclosingScrollView?.superview))"
+            line +=
+                " scroll.super.next=\(Self.name(table.enclosingScrollView?.superview?.nextKeyView))"
+        }
+        line +=
+            " first=\(Self.name(window?.firstResponder)) auto=\(window?.autorecalculatesKeyViewLoop ?? false)"
+        return line
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let took = super.becomeFirstResponder()
+        Self.note("become took=\(took) \(chain())")
+        return took
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let gave = super.resignFirstResponder()
+        Self.note("resign gave=\(gave) self=\(Self.name(self))")
+        return gave
+    }
+
+    override func keyDown(with event: NSEvent) {
+        Self.note("keyDown \(event.keyCode) before first=\(Self.name(window?.firstResponder))")
+        super.keyDown(with: event)
+        Self.note("keyDown after first=\(Self.name(window?.firstResponder))")
+        Self.note("walk: \(Self.walk(from: window?.firstResponder as? NSView))")
+        if let table {
+            let range = Range(table.rows(in: table.visibleRect)) ?? 0..<0
+            let cells = range.compactMap {
+                table.view(atColumn: 0, row: $0, makeIfNecessary: false) as? TalkCell
+            }
+            Self.note(
+                "cells: "
+                    + cells.map {
+                        "\(Self.name($0)) accepts=\($0.acceptsFirstResponder) canKey=\($0.canBecomeKeyView)"
+                    }.joined(separator: ", "))
+        }
+    }
+
+    override func insertTab(_ sender: Any?) {
+        Self.note("insertTab \(chain())")
+        super.insertTab(sender)
+    }
+
+    override var nextValidKeyView: NSView? {
+        let plain = super.nextValidKeyView
+        Self.note("nextValidKeyView asked, plain \(Self.name(plain))")
+        return plain
+    }
+
+    override var previousValidKeyView: NSView? {
+        let plain = super.previousValidKeyView
+        Self.note("previousValidKeyView asked, plain \(Self.name(plain))")
+        return plain
+    }
+
+    // Tab. SwiftUI gives a row's buttons no place of their own in AppKit's
+    // round of Tab, and says a row's hosting view takes no keyboard, so Tab
+    // went past them. It moves among them only once the hosting view has
+    // the keyboard. So a row whose own round holds a view that takes the
+    // keyboard takes it too, from Tab and Shift-Tab, and SwiftUI then moves
+    // among the row's buttons. A click leaves the keyboard where it was.
+
+    override var canBecomeKeyView: Bool {
+        super.canBecomeKeyView || holdsAKeyView
+    }
+
+    override var acceptsFirstResponder: Bool {
+        super.acceptsFirstResponder || (holdsAKeyView && NSApp.currentEvent?.type == .keyDown)
+    }
+
+    /// Whether the row's own round of Tab holds a view that takes the
+    /// keyboard. The round is followed by hand, and only while it stays in
+    /// the row: AppKit's own search for the next view that takes the
+    /// keyboard would ask each row below whether it does, and each of
+    /// those would search again, which hung the chat page's tests.
+    private var holdsAKeyView: Bool {
+        var view = super.nextKeyView
+        for _ in 0..<Self.mostViewsInARound {
+            guard let current = view, current !== self, current.isDescendant(of: self) else {
+                return false
+            }
+            if current.canBecomeKeyView { return true }
+            view = current.nextKeyView
+        }
+        return false
+    }
+
+    /// How far the row follows its own round, in case it never leaves the
+    /// row.
+    private static let mostViewsInARound = 200
+}
+
+/// The frame of one row, which leads Tab and Shift-Tab on to the rows
+/// beside it through the table.
+final class TalkRowView: NSTableRowView {
+    static let kind = NSUserInterfaceItemIdentifier("talk row")
+
+    /// The last of the row's own views that Tab comes to. AppKit leads it
+    /// back to the row's frame, so the frame's view before is that one.
+    var lastOfItsOwn: NSView? {
+        super.previousKeyView
+    }
+
+    override var nextKeyView: NSView? {
+        get { (superview as? TalkTableView)?.keyView(after: self) ?? super.nextKeyView }
+        set { super.nextKeyView = newValue }
+    }
+
+    override var previousKeyView: NSView? {
+        (superview as? TalkTableView)?.keyView(before: self) ?? super.previousKeyView
     }
 }
 
 /// The table, which tells accessibility of the rows on screen alone. An
 /// AppKit table tells it of every row, and makes each row's view to do so,
-/// which for thousands of rows held the app still.
+/// which for thousands of rows held the app still. It takes no keyboard
+/// itself, so the app's keys reach the window, but Tab goes through the
+/// buttons of the rows on screen, from the top.
+///
+/// AppKit leaves a table's rows out of the window's round of Tab: each
+/// row's views lead round to the row's frame and back, so Tab that came
+/// to a row with a button in it never left it. Here the table leads Tab
+/// into its first row on screen, each row on to the next, and the last
+/// out to what follows the table; Shift-Tab goes the same way back.
 final class TalkTableView: NSTableView {
     override func accessibilityRole() -> NSAccessibility.Role? {
         .group
     }
 
+    override var acceptsFirstResponder: Bool {
+        false
+    }
+
     override func accessibilityChildren() -> [Any]? {
         let range = Range(rows(in: visibleRect)) ?? 0..<0
         return range.compactMap { view(atColumn: 0, row: $0, makeIfNecessary: false) }
+            .flatMap { $0.accessibilityChildren() ?? [] }
     }
 
     override func accessibilityRows() -> [any NSAccessibilityRow]? {
         nil
+    }
+
+    override var nextKeyView: NSView? {
+        get { rowsOnScreen.first?.view(atColumn: 0) as? NSView ?? super.nextKeyView }
+        set { super.nextKeyView = newValue }
+    }
+
+    override var previousKeyView: NSView? {
+        rowsOnScreen.last.map { $0.lastOfItsOwn ?? $0 } ?? super.previousKeyView
+    }
+
+    /// Where Tab goes after the row: into the next row on screen, or out of
+    /// the table after the last. Nil for a row off screen, which keeps its
+    /// own round.
+    func keyView(after row: TalkRowView) -> NSView? {
+        let rows = rowsOnScreen
+        guard let at = rows.firstIndex(where: { $0 === row }) else { return nil }
+        return rows.indices.contains(at + 1)
+            ? rows[at + 1].view(atColumn: 0) as? NSView : super.nextKeyView
+    }
+
+    /// Where Shift-Tab goes before the row: to the last of the row above
+    /// on screen, or out of the table before the first.
+    func keyView(before row: TalkRowView) -> NSView? {
+        let rows = rowsOnScreen
+        guard let at = rows.firstIndex(where: { $0 === row }) else { return nil }
+        return rows.indices.contains(at - 1)
+            ? rows[at - 1].lastOfItsOwn ?? rows[at - 1] : super.previousKeyView
+    }
+
+    /// The frames of the rows with any part on screen, top first.
+    private var rowsOnScreen: [TalkRowView] {
+        let range = Range(rows(in: visibleRect)) ?? 0..<0
+        return range.compactMap { rowView(atRow: $0, makeIfNecessary: false) as? TalkRowView }
+    }
+}
+
+/// Throwaway: the table with no responsive scrolling.
+final class TalkTableViewNotResponsive: NSTableView {
+    override class var isCompatibleWithResponsiveScrolling: Bool { false }
+}
+
+/// Throwaway: a line in the key log from outside the design module.
+public enum DiagLog {
+    /// Writes the line to the key log, if there is one.
+    @MainActor public static func note(_ line: String) {
+        TalkCell.note(line)
     }
 }

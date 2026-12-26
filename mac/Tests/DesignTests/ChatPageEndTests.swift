@@ -45,6 +45,7 @@ private struct MadeUpPage: View {
     let window: NSWindow
 
     init() {
+        diagnoseTheEnd()
         window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.borderless],
             backing: .buffered, defer: false)
@@ -59,21 +60,42 @@ private struct MadeUpPage: View {
         return height - talk.documentVisibleRect.maxY
     }
 
-    /// Turns a mouse's wheel over the talk, toward its top, or toward its
-    /// end for less than nothing. The page tells the owner's own scroll from
-    /// one that code makes, so the tests scroll as the owner does.
-    func turnWheel(by points: Int32) throws {
-        let made = try #require(
-            CGEvent(
-                scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: points,
-                wheel2: 0, wheel3: 0))
-        try talk().scrollWheel(with: #require(NSEvent(cgEvent: made)))
+    /// Scrolls the talk by `points` toward its top, or toward its end for
+    /// less than nothing, as the owner's wheel does: the page tells the
+    /// owner's own scroll from one its code makes, and any move it did not
+    /// make is the owner's. The talk guesses the height of a row it has not
+    /// drawn yet and measures it as it comes into view, holding the row at
+    /// the top of the window in place, so a move falls short when the rows
+    /// it brings in are shorter than their guess. It moves again, as a
+    /// wheel's next steps do, until the end has moved by `points` or the
+    /// talk goes no farther.
+    func scroll(towardTheTopBy points: CGFloat) async throws {
+        let wanted = try below() + points
+        for _ in 0..<10 {
+            let before = try below()
+            guard abs(wanted - before) > 1 else { return }
+            try moveTheWindow(by: wanted - before)
+            try await settle()
+            if try abs(below() - before) < 1 { return }
+        }
+    }
+
+    /// Moves the talk's window as AppKit moves it for a wheel. A made-up
+    /// wheel event is not used, since AppKit answers one over a table by
+    /// stopping the main run loop, which ends the test run there.
+    private func moveTheWindow(by points: CGFloat) throws {
+        let talk = try talk()
+        let clip = talk.contentView
+        let wanted = NSRect(
+            origin: NSPoint(x: clip.bounds.minX, y: clip.bounds.minY - points),
+            size: clip.bounds.size)
+        clip.scroll(to: clip.constrainBoundsRect(wanted).origin)
+        talk.reflectScrolledClipView(clip)
     }
 
     /// Clicks where the round arrow stands when there is one: just under the
     /// talk, in its middle. A click reaches a button only in a window that is
-    /// shown, so it is shown far off every screen. It goes there only now,
-    /// since a made-up wheel moves nothing in a window that far off.
+    /// shown, so it is shown far off every screen, and only for the click.
     func clickUnderTheTalk() async throws {
         window.setFrameOrigin(CGPoint(x: -5000, y: -5000))
         window.orderFrontRegardless()
@@ -132,8 +154,7 @@ private struct MadeUpPage: View {
 @MainActor @Test func aSentMessageIsBroughtIntoViewFromAnywhere() async throws {
     let page = PageInAWindow()
     try await page.settle()
-    try page.turnWheel(by: 500)
-    try await page.settle()
+    try await page.scroll(towardTheTopBy: 500)
     #expect(try page.below() > 400)
     page.chat.rows += 1
     page.chat.sent += 1
@@ -150,8 +171,7 @@ private struct MadeUpPage: View {
 @MainActor @Test func aRowThatComesInLeavesAPageScrolledUpWhereItIs() async throws {
     let page = PageInAWindow()
     try await page.settle()
-    try page.turnWheel(by: 500)
-    try await page.settle()
+    try await page.scroll(towardTheTopBy: 500)
     let before = try page.below()
     page.chat.rows += 1
     try await page.settle()
@@ -161,8 +181,7 @@ private struct MadeUpPage: View {
 @MainActor @Test func theRoundArrowGoesBackToTheEndAndThePageFollowsAgain() async throws {
     let page = PageInAWindow()
     try await page.settle()
-    try page.turnWheel(by: 500)
-    try await page.settle()
+    try await page.scroll(towardTheTopBy: 500)
     page.chat.rows += 1
     try await page.settle()
     #expect(try page.below() > 400)
@@ -176,12 +195,11 @@ private struct MadeUpPage: View {
 /// The arrow is not there after a slip of the hand, nor on a page that shows
 /// a part of the talk, where a click in its place does nothing.
 @MainActor @Test(arguments: [(20, true), (500, false)])
-func noRoundArrowStandsWhereItIsNotNeeded(scrolledUp: Int32, follows: Bool) async throws {
+func noRoundArrowStandsWhereItIsNotNeeded(scrolledUp: CGFloat, follows: Bool) async throws {
     let page = PageInAWindow()
     try await page.settle()
     page.chat.follows = follows
-    try page.turnWheel(by: scrolledUp)
-    try await page.settle()
+    try await page.scroll(towardTheTopBy: scrolledUp)
     let before = try page.below()
     #expect(before > 10)
     try await page.clickUnderTheTalk()
@@ -191,15 +209,13 @@ func noRoundArrowStandsWhereItIsNotNeeded(scrolledUp: Int32, follows: Bool) asyn
 @MainActor @Test func thePageFollowsAgainOnceTheOwnerIsBackAtTheEnd() async throws {
     let page = PageInAWindow()
     try await page.settle()
-    try page.turnWheel(by: 500)
-    try await page.settle()
+    try await page.scroll(towardTheTopBy: 500)
     let before = try page.below()
     // A shorter window hides more of the talk and moves none of it.
     page.chat.lineUnderComposer = true
     try await page.settle()
     #expect(try abs(page.below() - before - 40) <= 1)
-    try page.turnWheel(by: -1_000)
-    try await page.settle()
+    try await page.scroll(towardTheTopBy: -1_000)
     #expect(try abs(page.below()) <= 1)
     page.chat.rows += 1
     page.chat.lineUnderComposer = false
@@ -249,4 +265,25 @@ func theEndStaysInViewWhileRowsComeInOneAfterAnother(
     page.chat.oldest = -40
     try await page.settle()
     #expect(try abs(page.below()) <= 1)
+}
+
+/// Throwaway: says how the test process ends, with the stack that ends it.
+private let watchTheEnd: Void = {
+    atexit {
+        FileHandle.standardError.write(
+            ("EXIT CALLED\n" + Thread.callStackSymbols.joined(separator: "\n") + "\n").data(
+                using: .utf8)!)
+    }
+    for caught in [SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGABRT, SIGTERM, SIGPIPE, SIGHUP] {
+        signal(caught) { number in
+            FileHandle.standardError.write(
+                ("SIGNAL \(number)\n" + Thread.callStackSymbols.joined(separator: "\n") + "\n")
+                    .data(using: .utf8)!)
+            exit(100 + number)
+        }
+    }
+}()
+
+private func diagnoseTheEnd() {
+    _ = watchTheEnd
 }

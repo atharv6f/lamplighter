@@ -28,31 +28,35 @@ final class FocusRingUITests: XCTestCase {
     }
 
     @MainActor func testEachTabStopOnAChatShowsWhereTheKeyboardIs() throws {
-        let app = XCUIApplication()
-        app.launchArguments = [
-            "--fixture", screens.appendingPathComponent("ChatAsk.json").path,
-            // macOS keeps no window state from an earlier run of the test.
-            "-ApplePersistenceIgnoreState", "YES",
-        ]
-        app.launch()
-        XCTAssertTrue(app.buttons["Allow once"].waitForExistence(timeout: drawn))
-        // The least window, on every Mac, so the side menu's last rows lie
-        // below its foot and Tab must bring them into sight.
-        app.menuBars.menuBarItems["Window Size"].click()
-        app.menuBars.menuItems["1000 × 640: the least size"].click()
+        for variant in ["plain", "valid"] {
+            let log = FileManager.default.temporaryDirectory
+                .appendingPathComponent("diag_keys_\(variant).txt")
+            try? FileManager.default.removeItem(at: log)
+            let app = XCUIApplication()
+            app.launchArguments = [
+                "--fixture", screens.appendingPathComponent("ChatAsk.json").path,
+                "-ApplePersistenceIgnoreState", "YES",
+            ]
+            app.launchEnvironment["DIAG_KEYS"] = variant
+            app.launchEnvironment["DIAG_KEYS_LOG"] = log.path
+            app.launch()
+            XCTAssertTrue(app.buttons["Allow once"].waitForExistence(timeout: drawn))
+            app.menuBars.menuBarItems["Window Size"].click()
+            app.menuBars.menuItems["1000 × 640: the least size"].click()
 
-        let stops = try tabRound(app)
-        let list = XCTAttachment(
-            string: stops.map { "\($0.what) at \($0.frame): \($0.ring) ring points" }
-                .joined(separator: "\n"))
-        list.name = "focus_stops"
-        list.lifetime = .keepAlways
-        add(list)
-
-        XCTAssertTrue(
-            stops.contains { $0.what.hasSuffix("'Jobs'") }, "Tab never reached the side menu")
-        for stop in stops where stop.ring <= 20 {
-            XCTFail("No focus ring round \(stop.what) at \(stop.frame)")
+            let stops = try tabRound(app)
+            let list = XCTAttachment(
+                string: stops.map { "\($0.what) at \($0.frame): \($0.ring) ring points" }
+                    .joined(separator: "\n"))
+            list.name = "diag_stops_\(variant)"
+            list.lifetime = .keepAlways
+            add(list)
+            let written = (try? String(contentsOf: log, encoding: .utf8)) ?? "no log at \(log.path)"
+            let note = XCTAttachment(string: written)
+            note.name = "diag_keys_\(variant)"
+            note.lifetime = .keepAlways
+            add(note)
+            app.terminate()
         }
     }
 

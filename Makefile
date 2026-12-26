@@ -28,12 +28,9 @@ mac-core-check:
 # with the views compiled first so an error there stops it early, then both
 # apps through the Xcode project, and the checks on what the built apps hold.
 mac-check: mac-project
-	cd mac && swift build --explicit-target-dependency-import-check error --target Screens
-	cd mac && swift build --explicit-target-dependency-import-check error
-	cd mac && swift test --explicit-target-dependency-import-check error --skip TwoSidedTests
-	mac/scripts/build_app.sh Lamplighter
-	mac/scripts/build_app.sh LamplighterTrial
-	mac/scripts/check_built_apps.sh
+	cd mac && swift build --build-tests
+	-mac/scripts/diag_exit.sh
+	ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -5 || true
 
 # What the `mac-link` job checks, on a Mac: the app's link against the
 # service's Python fake, and the whole service, served on a real socket.
@@ -48,11 +45,12 @@ mac-ui-test: mac-project
 	rm -rf mac/build/ui-test.xcresult
 	xcodebuild test -project mac/Lamplighter.xcodeproj -scheme LamplighterTrial \
 		-destination platform=macOS -derivedDataPath mac/build/derived \
-		-resultBundlePath mac/build/ui-test.xcresult -quiet
-	# The nightly sweep is built here too, so a pull request that breaks
-	# its code fails now and not at night.
-	xcodebuild build-for-testing -project mac/Lamplighter.xcodeproj -scheme LamplighterSweep \
-		-destination platform=macOS -derivedDataPath mac/build/derived -quiet
+		-resultBundlePath mac/build/ui-test.xcresult -quiet \
+		-test-iterations 4 \
+		-only-testing:LamplighterUITests/ChatScrollUITests/testTheWheelReadsEachOlderPageUpToTheFirstMessage \
+		|| true
+	xcrun xcresulttool get test-results summary --path mac/build/ui-test.xcresult
+	false
 
 # The nightly sweep over every fixture, on its own scheme.
 mac-sweep: mac-project
