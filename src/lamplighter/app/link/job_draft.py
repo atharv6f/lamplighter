@@ -26,6 +26,7 @@ from lamplighter.adapters.script_check import (
 from lamplighter.app.check_drafting import (
     ask_drafter,
     drafted_check_name,
+    drafter_ladder,
     write_drafted,
 )
 from lamplighter.app.check_hashes import file_bytes
@@ -118,7 +119,9 @@ SPENT_BY = "job.draft"
 class _Form:
     """The job the form makes, where it comes from, and the jobs file's zone.
 
-    `needs_check` says that a check is to be drafted for it.
+    `needs_check` says that a check is to be drafted for it, and
+    `dollars_spent` that the day's dollars are at their cap, so only a model
+    on this Mac may draft it.
     `new_skill` is the skill it gives a job that did not have it, or None.
     """
 
@@ -127,6 +130,7 @@ class _Form:
     replaces: str | None
     needs_check: bool
     new_skill: str | None
+    dollars_spent: bool = False
 
 
 async def job_draft(
@@ -135,7 +139,8 @@ async def job_draft(
     """Start drafting the job the form makes, once the form is known to make one.
 
     A private job that replies to the phone is refused, as is a draft
-    whose check a model would draft on a day whose cap is reached.
+    whose check only a paid model could draft on a day whose dollars are
+    spent, and one that needs a check on a day whose runs are used up.
     """
     if params.form.private and params.form.reply_place == "phone":
         return refusal("private_stays", PHONE_PRIVATE)
@@ -148,11 +153,10 @@ async def job_draft(
     if unknown is not None:
         return unknown
     if formed.needs_check:
-        reached = await drafting.caps()
-        if isinstance(reached, Failure):
-            return reached
-        if reached.micro_dollars is not None or reached.runs is not None:
-            return refusal("cap_reached", CAP_REACHED)
+        within = await _within_the_caps(context, formed)
+        if not isinstance(within, _Form):
+            return within
+        formed = within
 
     async def work(progress: Progress) -> JsonValue | Refusal | Failure:
         if not formed.needs_check:
@@ -163,6 +167,34 @@ async def job_draft(
             return await _drafted(context, formed, progress)
 
     return Plan(Started(work), state=params.request_id)
+
+
+async def _within_the_caps(
+    context: LinkContext, formed: _Form
+) -> _Form | Refusal | Failure:
+    # The form as the day's caps let its check be drafted.
+    drafting = context.own.get(JobDrafting)
+    reached = await drafting.caps()
+    if isinstance(reached, Failure):
+        return reached
+    if reached.runs is not None:
+        return refusal("cap_reached", CAP_REACHED)
+    if reached.micro_dollars is None:
+        return formed
+    config = await _config_in_use(drafting, refusal("local_model_down", NO_CONFIG))
+    if not isinstance(config, Config):
+        return config
+    formed = dataclasses.replace(formed, dollars_spent=True)
+    if not _ladder(context, config, formed):
+        return refusal("cap_reached", CAP_REACHED)
+    return formed
+
+
+def _ladder(context: LinkContext, config: Config, formed: _Form) -> tuple[str, ...]:
+    # The models that may draft the check now. Your switch that keeps all
+    # work on this Mac holds a draft as it holds a run.
+    private = formed.job.private or context.settings.held.get().keep_here
+    return drafter_ladder(config, private, formed.dollars_spent)
 
 
 async def _formed(
@@ -281,7 +313,7 @@ async def _drafted(
     draft_id = drafting.ids.new_id()
     made_at = utc_text(context.clock.now())
     making = making_folder(parts.folder, draft_id)
-    made = await _check_made(context, formed.job, making, progress)
+    made = await _check_made(context, formed, making, progress)
     if not isinstance(made, _Made):
         return made
     name = made.name
@@ -363,7 +395,7 @@ class _SentBack:
 
 
 async def _check_made(
-    context: LinkContext, job: ScheduledJob, making: Path, progress: Progress
+    context: LinkContext, formed: _Form, making: Path, progress: Progress
 ) -> _Made | Refusal | Failure | None:
     # The check drafted and tried in the new draft's folder. One that breaks a
     # rule, or gets a planted case wrong, is sent back with why, since a model
@@ -376,14 +408,16 @@ async def _check_made(
     entries = await drafting.tools(config)
     if isinstance(entries, Failure):
         return _not_usable(entries)
-    tools = job_run_tools(job, entries)
-    drafting_for = _DraftingFor(job, tools, making)
+    tools = job_run_tools(formed.job, entries)
+    drafting_for = _DraftingFor(formed.job, tools, making)
     refused: tuple[Reply, _SentBack] | None = None
     newest: _SentBack | None = None
     for _ in range(MOST_DRAFTS):
         await progress.step(None, None, _asking(refused))
         request = partial(_drafter_request, drafting_for, refused)
-        drafted = await _asked(context, config, job, progress, request)
+        # Read again for each call, as the switch may have been set meanwhile.
+        ladder = _ladder(context, config, formed)
+        drafted = await _asked(context, config, ladder, progress, request)
         if not isinstance(drafted, Reply):
             return drafted
         earlier = None if newest is None else newest.tried
@@ -459,7 +493,7 @@ async def _check_tried(
 async def _asked(
     context: LinkContext,
     config: Config,
-    job: ScheduledJob,
+    ladder: tuple[str, ...],
     progress: Progress,
     request: Callable[[ModelProfile], ModelRequest],
 ) -> Reply | Refusal | Failure | None:
@@ -468,7 +502,7 @@ async def _asked(
     drafted = await ask_drafter(
         config,
         context.own.get(JobDrafting).models,
-        job,
+        ladder,
         request,
         lambda: progress.cancel_asked,
     )
