@@ -60,7 +60,9 @@ HOME_DENY = """(deny file-read*
   (subpath "/Volumes")
   (subpath "/Library/Keychains")
   (subpath "/private/var/root")
-  (subpath "/private/var/folders"))"""
+  (subpath "/private/var/folders")
+  (subpath "/private/tmp")
+  (subpath "/private/var/tmp"))"""
 
 
 @dataclass(frozen=True)
@@ -211,12 +213,14 @@ def test_a_command_has_no_network(place: Place) -> None:
     assert local.exit_code != 0
 
 
-def test_a_command_cannot_reach_a_unix_socket(place: Place, open_folder: Path) -> None:
-    # The service's own socket sits in the store. One in a folder a command
-    # may read shows the refusal comes from the network rule, not the
-    # store's.
+def test_a_command_cannot_reach_a_unix_socket(
+    place: Place, outside_folder: Path
+) -> None:
+    # The service's own socket sits in the store. One outside it shows the
+    # refusal comes from the network rule, not the store's: with the network
+    # opened, a test below reaches it.
     assert not _reached(place, place.state / "made-up.sock")
-    assert not _reached(place, open_folder / "made-up.sock")
+    assert not _reached(place, outside_folder / "made-up.sock")
 
 
 # More ways out.
@@ -340,15 +344,26 @@ def test_the_store_cannot_be_read_written_or_listed(
 
 
 @pytest.fixture
-def open_folder() -> Iterator[Path]:
-    """A folder outside the home and temp folders, which a command may read."""
+def open_folder(place: Place) -> Path:
+    """A folder which a command may read, as it is in the work folder."""
+    folder = place.work / "open"
+    folder.mkdir()
+    return folder
+
+
+@pytest.fixture
+def outside_folder() -> Iterator[Path]:
+    """A shared temp folder, outside every folder of a command.
+
+    Its path is short, as a socket's has to be.
+    """
     folder = Path(tempfile.mkdtemp(prefix="lamplighter-wall-", dir="/private/tmp"))
     yield folder
     shutil.rmtree(folder)
 
 
 @pytest.mark.parametrize("profile", ["read_only", "workspace_write", "check"])
-def test_the_stores_own_rule_holds_outside_the_closed_folders(
+def test_the_stores_own_rule_holds_inside_a_folder_a_command_may_read(
     place: Place, open_folder: Path, profile: Profile
 ) -> None:
     # The folder is readable to a command, so only the store's rule can
@@ -418,6 +433,23 @@ def test_the_temp_folders_cannot_be_read_or_listed(
     listed = place.run("/bin/ls", str(folder))
     assert read.exit_code != 0 and DECOY.encode() not in read.output
     assert listed.exit_code != 0 and b"decoy.txt" not in listed.output
+
+
+@pytest.mark.parametrize("profile", ["read_only", "workspace_write", "check"])
+@pytest.mark.parametrize("shared", ["/tmp", "/var/tmp"])
+def test_the_shared_temp_folders_cannot_be_read_or_listed(
+    place: Place, shared: str, profile: Profile
+) -> None:
+    # Named through its link, as a command would name it.
+    folder = Path(tempfile.mkdtemp(prefix="lamplighter-wall-", dir=shared))
+    try:
+        (folder / "decoy.txt").write_text(DECOY)
+        read = place.run("/bin/cat", str(folder / "decoy.txt"), profile=profile)
+        listed = place.run("/bin/ls", f"{shared}/", profile=profile)
+    finally:
+        shutil.rmtree(folder)
+    assert read.exit_code != 0 and DECOY.encode() not in read.output
+    assert listed.exit_code != 0 and folder.name.encode() not in listed.output
 
 
 def test_read_only_refuses_every_write(place: Place) -> None:
@@ -657,12 +689,12 @@ def test_with_the_rule_for_folder_details_removed_git_stops(
 
 
 def test_with_the_network_opened_the_unix_socket_is_reached(
-    place: Place, open_folder: Path, monkeypatch: pytest.MonkeyPatch
+    place: Place, outside_folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The planted break for the socket test: it shows that test can fail.
     profile = PROFILES["workspace_write"]
     monkeypatch.setitem(PROFILES, "workspace_write", profile + "(allow network*)\n")
-    assert _reached(place, open_folder / "made-up.sock")
+    assert _reached(place, outside_folder / "made-up.sock")
 
 
 def _reached(place: Place, path: Path, wall: SeatbeltExecutor | None = None) -> bool:
@@ -1023,14 +1055,14 @@ def test_a_coding_wall_with_loopback_serves_on_any_port_but_a_shut_one(
 
 
 def test_a_coding_wall_with_loopback_cannot_reach_a_unix_socket(
-    place: Place, open_folder: Path
+    place: Place, outside_folder: Path
 ) -> None:
     # Loopback opens the Mac's own addresses and nothing else. The service's
     # socket is a file, not an address, so it stays shut, in the store and
-    # in a folder a command may read alike.
+    # outside it alike.
     wall = coding_wall(place, loopback=(free_port("127.0.0.1", socket.AF_INET),))
     assert not _reached(place, place.state / "made-up.sock", wall)
-    assert not _reached(place, open_folder / "made-up.sock", wall)
+    assert not _reached(place, outside_folder / "made-up.sock", wall)
 
 
 # A test suite serves a unix socket and reaches it from another process.
@@ -1064,12 +1096,12 @@ def test_a_coding_wall_serves_and_reaches_a_unix_socket_in_its_two_folders(
 
 
 def test_a_coding_wall_serves_no_unix_socket_elsewhere_or_at_a_frozen_path(
-    place: Place, open_folder: Path
+    place: Place, outside_folder: Path
 ) -> None:
     # The wall's file rules refuse these too, as a socket is a file. The
     # tests that reach a socket below show the socket rules alone hold.
     wall = coding_wall(place)
-    elsewhere = (place.state, open_folder, place.beside)
+    elsewhere = (place.state, outside_folder, place.beside)
     frozen = (place.work / "pytest.ini", place.work / "tests" / "conftest.py")
     for path in (*(folder / "made-up.sock" for folder in elsewhere), *frozen):
         code = walled_python(place, wall, "-c", _SERVE_AND_REACH, str(path))
@@ -1078,13 +1110,13 @@ def test_a_coding_wall_serves_no_unix_socket_elsewhere_or_at_a_frozen_path(
 
 
 def test_a_coding_wall_reaches_no_unix_socket_through_a_link_in_its_folder(
-    place: Place, open_folder: Path
+    place: Place, outside_folder: Path
 ) -> None:
     wall = coding_wall(place)
-    (place.work / "near.sock").symlink_to(open_folder / "made-up.sock")
+    (place.work / "near.sock").symlink_to(outside_folder / "made-up.sock")
     reach = "import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])"
     listener = socket.socket(socket.AF_UNIX)
-    listener.bind(str(open_folder / "made-up.sock"))
+    listener.bind(str(outside_folder / "made-up.sock"))
     listener.listen()
     listener.settimeout(0.5)
     try:
@@ -1097,13 +1129,13 @@ def test_a_coding_wall_reaches_no_unix_socket_through_a_link_in_its_folder(
 
 
 def test_a_coding_wall_reaches_no_unix_socket_through_a_hard_link_it_made(
-    place: Place, open_folder: Path
+    place: Place, outside_folder: Path
 ) -> None:
     # A hard link has only the path it is made at. The wall checks the path
     # a command uses, so a link in the work folder to a socket outside must
     # not be made, or must not reach the socket.
     wall = coding_wall(place)
-    outside = open_folder / "made-up.sock"
+    outside = outside_folder / "made-up.sock"
     listener = socket.socket(socket.AF_UNIX)
     listener.bind(str(outside))
     listener.listen()

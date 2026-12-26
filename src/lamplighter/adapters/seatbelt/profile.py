@@ -87,9 +87,11 @@ _BASE_RULES = """(version 1)
 (allow ipc-posix-sem)
 """
 
-# `/private/var/folders` holds every user's temp folder. Closing it broke
-# none of git, Python, mktemp, sort, a process pool or a here-document on a
-# Mac, because a command's temp folder is in the scratch folder. A folder's
+# `/private/var/folders` holds every user's temp folder. `/private/tmp`, which
+# `/tmp` links to, and `/private/var/tmp` are shared: any program of yours may
+# leave a file there that others can read. Closing the three broke none of git,
+# Python, mktemp, sort, a process pool or a here-document on a Mac, because a
+# command's temp folder is in the scratch folder. A folder's
 # own details stay readable everywhere: git looks at every folder above the
 # work folder, and stops with "Invalid path '/Users'" when it cannot.
 CLOSED_TO_READS = (
@@ -98,6 +100,8 @@ CLOSED_TO_READS = (
     "/Library/Keychains",
     "/private/var/root",
     "/private/var/folders",
+    "/private/tmp",
+    "/private/var/tmp",
 )
 _CLOSED = "\n".join(f'  (subpath "{folder}")' for folder in CLOSED_TO_READS)
 # A terminal window, ssh and tmux each give you a pseudo-terminal,
@@ -200,7 +204,9 @@ _SERVER = """
 (deny process-exec
   (subpath "/Users")
   (subpath "/Volumes")
-  (subpath "/private/var/folders"))
+  (subpath "/private/var/folders")
+  (subpath "/private/tmp")
+  (subpath "/private/var/tmp"))
 (allow process-exec (literal (param "PROGRAM")))
 (allow file-read* file-write* (subpath (param "SERVER")))
 (deny file-write-unlink
