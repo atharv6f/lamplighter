@@ -53,6 +53,11 @@ public struct TalkTable: NSViewRepresentable {
     let aim: TalkAim?
     let shown: (Set<String>) -> Void
     let farFromTheEnd: (Bool) -> Void
+    /// The page's settings, such as its ground or its text size. Read here
+    /// and not from the context, they have SwiftUI update the table each
+    /// time one changes: the rows' views stay the same when the text size
+    /// does, so nothing else would.
+    @Environment(\.self) private var settings
 
     /// The table of `rows`, oldest first.
     public init(
@@ -70,7 +75,7 @@ public struct TalkTable: NSViewRepresentable {
 
     /// What keeps the rows and their heights.
     public func makeCoordinator() -> TalkTableRows {
-        TalkTableRows()
+        TalkTableRows(rule: TalkEndRule(follows: follows, toEnd: toEnd, aim: aim))
     }
 
     /// The table of one column, with no header, in its scroll view.
@@ -91,6 +96,9 @@ public struct TalkTable: NSViewRepresentable {
         scroll.documentView = table
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
+        // Tab passes the scroller, as it passed a stack's: it is moved by
+        // the rows' own keys and shows no ring.
+        scroll.verticalScroller?.refusesFirstResponder = true
         scroll.autohidesScrollers = true
         context.coordinator.watch(table, in: scroll)
         return scroll
@@ -101,7 +109,7 @@ public struct TalkTable: NSViewRepresentable {
         context.coordinator.shown = shown
         context.coordinator.farFromTheEnd = farFromTheEnd
         context.coordinator.update(
-            rows: rows, settings: context.environment,
+            rows: rows, settings: settings,
             end: TalkEndRule(follows: follows, toEnd: toEnd, aim: aim))
     }
 }
@@ -146,15 +154,28 @@ private struct AimedPart: ViewModifier {
     func body(content: Content) -> some View {
         content.onGeometryChange(for: CGRect.self) {
             $0.frame(in: .named(talkRowSpace))
-        } action: {
-            placed?($0)
+        } action: { frame in
+            guard let placed else { return }
+            placed.table?.partPlaced(in: placed.row, at: frame)
         }
+    }
+}
+
+/// The row a marked part is in, and the table to tell where it is. Two are
+/// the same when they name the same row of the same table, so a row drawn
+/// again with the same one changes nothing that reads it.
+private struct PartHearer: Equatable {
+    let row: String
+    weak var table: TalkTableRows?
+
+    static func == (one: PartHearer, other: PartHearer) -> Bool {
+        one.row == other.row && one.table === other.table
     }
 }
 
 extension EnvironmentValues {
     /// Hears where in its row the part an aim names is.
-    @Entry fileprivate var talkPartPlaced: (@MainActor (CGRect) -> Void)? = nil
+    @Entry fileprivate var talkPartPlaced: PartHearer? = nil
 }
 
 /// The name of a row's own space, from its top, for the place of its
@@ -193,7 +214,10 @@ struct TalkEndRule {
     /// The ids of the rows in `cells`, the one used longest ago first.
     private var cellsUsed: [String] = []
     private let keptCells = 300
-    private var rule = TalkEndRule(follows: true, toEnd: 0, aim: nil)
+    /// The rule as the table was last given it. The first is known from
+    /// the start, since the table lays out, and is placed, before its first
+    /// update.
+    private var rule: TalkEndRule
     /// Whether the owner is at the end. Only their own scroll, or the table
     /// being told to go there, changes it. Where the window stands does not
     /// tell: a row that grows moves the end out of the window with no hand
@@ -201,7 +225,7 @@ struct TalkEndRule {
     private var ownerIsAtTheEnd = true
     /// Whether the aim still holds the window, which it does until the
     /// owner scrolls.
-    private var aimHolds = false
+    private var aimHolds: Bool
     /// Whether the table was told to go to the end, which holds the end in
     /// view, though the talk does not follow, until the owner scrolls.
     private var endAsked = false
@@ -214,6 +238,14 @@ struct TalkEndRule {
     private var movingByCode = false
     /// How tall a row stands until its view is measured.
     private let guess: CGFloat = 80
+
+    /// Starts with the rule the table is first given: an aim it opens with
+    /// holds.
+    init(rule: TalkEndRule) {
+        self.rule = rule
+        aimHolds = rule.aim != nil
+        super.init()
+    }
 
     /// Starts on `table`, and hears each move of the window over it and
     /// each change of its size or of the table's.
@@ -265,7 +297,8 @@ struct TalkEndRule {
         place(table)
         // The rows on screen are told at each update, though they may be the
         // same rows: the caller's own facts about them may have changed.
-        tellRowsOnScreen()
+        rowsOnScreen = idsOnScreen(in: table)
+        shown(rowsOnScreen)
     }
 
     /// Takes the rule: a new count to the end brings the owner there, and a
@@ -295,12 +328,24 @@ struct TalkEndRule {
         false
     }
 
+    /// The row's frame, which leads Tab on from the row to the next.
+    public func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        // The table keeps frames that scroll away, under their kind, for
+        // the rows that come in.
+        if let kept = tableView.makeView(withIdentifier: TalkRowView.kind, owner: nil) {
+            return kept as? TalkRowView
+        }
+        let made = TalkRowView()
+        made.identifier = TalkRowView.kind
+        return made
+    }
+
     /// The row's view, in the row's own hosting view.
     public func tableView(
         _ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int
     ) -> NSView? {
         let id = rows[row].id
-        let cell = TalkCell()
+        let cell = cells[id] ?? TalkCell()
         cells[id] = cell
         cell.rootView = measured(rows[row])
         used(id)
@@ -325,7 +370,7 @@ struct TalkEndRule {
     /// its height, and where its marked part is, whenever they change.
     private func measured(_ row: TalkRow) -> AnyView {
         var settings = self.settings
-        settings.talkPartPlaced = { [weak self] in self?.partPlaced(in: row.id, at: $0) }
+        settings.talkPartPlaced = PartHearer(row: row.id, table: self)
         return AnyView(
             row.view
                 .environment(\.self, settings)
@@ -355,7 +400,7 @@ struct TalkEndRule {
     /// this layout pass is over, since a table that changes its rows'
     /// heights while it lays them out draws them in the wrong places.
     private func heightChanged(of id: String, to height: CGFloat) {
-        let height = ceil(height) + 1
+        let height = ceil(height)
         let before = heights[id]
         guard before != height else { return }
         heights[id] = height
@@ -382,7 +427,7 @@ struct TalkEndRule {
 
     /// Keeps where the row's marked part is, and goes there again while an
     /// aim at it holds. The table hears of it once this layout pass is over.
-    private func partPlaced(in id: String, at frame: CGRect) {
+    fileprivate func partPlaced(in id: String, at frame: CGRect) {
         guard parts[id] != frame else { return }
         parts[id] = frame
         guard aimHolds, rule.aim?.row == id else { return }
@@ -396,7 +441,7 @@ struct TalkEndRule {
     private func place(_ table: NSTableView) {
         if aimHolds, let aim = rule.aim {
             go(to: aim, in: table)
-        } else if rule.follows, ownerIsAtTheEnd {
+        } else if rule.follows || endAsked, ownerIsAtTheEnd {
             scroll(table, to: endTop(of: table))
         }
         tellFarFromTheEnd()
@@ -409,8 +454,8 @@ struct TalkEndRule {
         let top =
             switch aim.place {
             case .top: row.minY
-            case .middle: row.minY
-            case .markedPart: row.minY
+            case .middle: row.midY - middle
+            case .markedPart: parts[aim.row].map { row.minY + $0.midY - middle } ?? row.minY
             }
         scroll(table, to: min(max(top, 0), endTop(of: table)))
     }
@@ -433,7 +478,7 @@ struct TalkEndRule {
     private func topRows(in table: NSTableView) -> [(id: String, offset: CGFloat)] {
         let window = table.visibleRect
         let at = table.row(at: NSPoint(x: window.midX, y: window.minY))
-        return [at].filter(rows.indices.contains).map {
+        return [at, at + 1].filter(rows.indices.contains).map {
             (rows[$0].id, window.minY - table.rect(ofRow: $0).minY)
         }
     }
@@ -476,14 +521,16 @@ struct TalkEndRule {
     /// Whether the window moved because the talk got shorter than where it
     /// stood: AppKit then pulls it up to the new end, with no hand on it.
     private func pulledUpByAShorterTalk(_ table: NSTableView) -> Bool {
-        false
+        table.frame.height < lastHeight && showsTheEnd(table)
     }
 
     /// The window, or the talk, changed height: a line came under the
-    /// composer, or rows came in or grew.
+    /// composer, or rows came in or grew. It may show other rows, as it
+    /// does once it is first laid out.
     @objc private func sizeChanged() {
         guard let table else { return }
         place(table)
+        tellRowsOnScreen()
     }
 
     /// Tells `farFromTheEnd` when the need for a way back to the end
@@ -527,29 +574,139 @@ struct TalkEndRule {
 }
 
 /// The hosting view of one row. The table sets its frame, so it adds no
-/// size of its own to the layout.
+/// size of its own to the layout. It is no accessibility element of its
+/// own: a group round each row would say nothing, which the accessibility
+/// audit counts as a fault, so what the row's view says stands in the
+/// table, as a stack's rows stood in the stack.
 final class TalkCell: NSHostingView<AnyView> {
     convenience init() {
         self.init(rootView: AnyView(EmptyView()))
         sizingOptions = []
     }
+
+    override func isAccessibilityElement() -> Bool {
+        false
+    }
+
+    // Tab. SwiftUI gives a row's buttons no place of their own in AppKit's
+    // round of Tab, and says a row's hosting view takes no keyboard, so Tab
+    // went past them. It moves among them only once the hosting view has
+    // the keyboard. So a row whose own round holds a view that takes the
+    // keyboard takes it too, from Tab and Shift-Tab, and SwiftUI then moves
+    // among the row's buttons. A click leaves the keyboard where it was.
+
+    override var canBecomeKeyView: Bool {
+        super.canBecomeKeyView || holdsAKeyView
+    }
+
+    override var acceptsFirstResponder: Bool {
+        super.acceptsFirstResponder || (holdsAKeyView && NSApp.currentEvent?.type == .keyDown)
+    }
+
+    /// Whether the row's own round of Tab holds a view that takes the
+    /// keyboard. The round is followed by hand, and only while it stays in
+    /// the row: AppKit's own search for the next view that takes the
+    /// keyboard would ask each row below whether it does, and each of
+    /// those would search again, which hung the app on a long talk.
+    private var holdsAKeyView: Bool {
+        var view = super.nextKeyView
+        for _ in 0..<Self.mostViewsInARound {
+            guard let current = view, current !== self, current.isDescendant(of: self) else {
+                return false
+            }
+            if current.canBecomeKeyView { return true }
+            view = current.nextKeyView
+        }
+        return false
+    }
+
+    /// How far the row follows its own round, in case it never leaves the
+    /// row.
+    private static let mostViewsInARound = 200
+}
+
+/// The frame of one row, which leads Tab and Shift-Tab on to the rows
+/// beside it through the table.
+final class TalkRowView: NSTableRowView {
+    static let kind = NSUserInterfaceItemIdentifier("talk row")
+
+    /// The last of the row's own views that Tab comes to. AppKit leads it
+    /// back to the row's frame, so the frame's view before is that one.
+    var lastOfItsOwn: NSView? {
+        super.previousKeyView
+    }
+
+    override var nextKeyView: NSView? {
+        get { (superview as? TalkTableView)?.keyView(after: self) ?? super.nextKeyView }
+        set { super.nextKeyView = newValue }
+    }
+
+    override var previousKeyView: NSView? {
+        (superview as? TalkTableView)?.keyView(before: self) ?? super.previousKeyView
+    }
 }
 
 /// The table, which tells accessibility of the rows on screen alone. An
 /// AppKit table tells it of every row, and makes each row's view to do so,
-/// which for thousands of rows held the app still.
+/// which for thousands of rows held the app still. It takes no keyboard
+/// itself, so the app's keys reach the window, but Tab goes through the
+/// buttons of the rows on screen, from the top.
+///
+/// AppKit leaves a table's rows out of the window's round of Tab: each
+/// row's views lead round to the row's frame and back, so Tab that came
+/// to a row with a button in it never left it. Here the table leads Tab
+/// into its first row on screen, each row on to the next, and the last
+/// out to what follows the table; Shift-Tab goes the same way back.
 final class TalkTableView: NSTableView {
     override func accessibilityRole() -> NSAccessibility.Role? {
         .group
     }
 
+    override var acceptsFirstResponder: Bool {
+        false
+    }
+
     override func accessibilityChildren() -> [Any]? {
         let range = Range(rows(in: visibleRect)) ?? 0..<0
-        let more = range.lowerBound..<min(range.upperBound + 100, numberOfRows)
-        return more.compactMap { view(atColumn: 0, row: $0, makeIfNecessary: true) }
+        return range.compactMap { view(atColumn: 0, row: $0, makeIfNecessary: false) }
+            .flatMap { $0.accessibilityChildren() ?? [] }
     }
 
     override func accessibilityRows() -> [any NSAccessibilityRow]? {
         nil
+    }
+
+    override var nextKeyView: NSView? {
+        get { rowsOnScreen.first?.view(atColumn: 0) as? NSView ?? super.nextKeyView }
+        set { super.nextKeyView = newValue }
+    }
+
+    override var previousKeyView: NSView? {
+        rowsOnScreen.last.map { $0.lastOfItsOwn ?? $0 } ?? super.previousKeyView
+    }
+
+    /// Where Tab goes after the row: into the next row on screen, or out of
+    /// the table after the last. Nil for a row off screen, which keeps its
+    /// own round.
+    func keyView(after row: TalkRowView) -> NSView? {
+        let rows = rowsOnScreen
+        guard let at = rows.firstIndex(where: { $0 === row }) else { return nil }
+        return rows.indices.contains(at + 1)
+            ? rows[at + 1].view(atColumn: 0) as? NSView : super.nextKeyView
+    }
+
+    /// Where Shift-Tab goes before the row: to the last of the row above
+    /// on screen, or out of the table before the first.
+    func keyView(before row: TalkRowView) -> NSView? {
+        let rows = rowsOnScreen
+        guard let at = rows.firstIndex(where: { $0 === row }) else { return nil }
+        return rows.indices.contains(at - 1)
+            ? rows[at - 1].lastOfItsOwn ?? rows[at - 1] : super.previousKeyView
+    }
+
+    /// The frames of the rows with any part on screen, top first.
+    private var rowsOnScreen: [TalkRowView] {
+        let range = Range(rows(in: visibleRect)) ?? 0..<0
+        return range.compactMap { rowView(atRow: $0, makeIfNecessary: false) as? TalkRowView }
     }
 }
