@@ -127,10 +127,70 @@ func aChangeThatKeepsItsCheckGoesOnToTheConfirmation() async throws {
     flow.values.schedule = .every(minutes: 60)
     flow.values.isPrivate = true
     #expect(!flow.needsACheck)
+    // The service leaves out the spaces around the words.
+    flow.values.brief += " \n"
+    #expect(!flow.needsACheck)
     flow.values.brief = "Sort the made-up mail."
     #expect(flow.needsACheck)
     let newJob = JobsFormFlow(store: Store(), acts: nil, navigation: Navigation(top: .jobs))
     #expect(newJob.needsACheck)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aNewCheckIsDraftedForTheJobAsItIsAndShownOnItsForm() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let navigation = Navigation(top: .jobCheck(mail.id))
+    let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: navigation)
+    let forms = JobsFormsLeft()
+    async let pressed: Void = flow.draftANewCheck(for: mail, keptIn: forms)
+    let line = await sentCall(farEnd)
+    guard case .object(let params) = line["params"], case .object(let form) = params["form"]
+    else {
+        Issue.record("job.draft was sent with no form")
+        return
+    }
+    #expect(form["id"] == .string("mail-sort"))
+    #expect(form["brief"] == .string(mail.brief.text))
+    #expect(form["new_check"] == .bool(true))
+    let running = try! JSONDecoder().decode(
+        LinkOperation.self,
+        from: Data(
+            #"{"id": "op_new", "started_by": "job.draft", "state": "running", "started_at": "2026-12-09T14:00:00Z"}"#
+                .utf8))
+    await farEnd.write(
+        resultLine(callNumber(line), JobDraftReturns(operation: running, atPos: 2)))
+    await pressed
+    #expect(navigation.current == .jobEdit(mail.id))
+    // The form's page goes on with this flow, which says what it waits for.
+    #expect(forms.form(changing: mail.id) === flow)
+    #expect(flow.needsACheck && !flow.newWords)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aNewCheckTheServiceRefusesStaysOnThePageOfThePress() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let navigation = Navigation(top: .jobCheck(mail.id))
+    let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: navigation)
+    async let pressed: Void = flow.draftANewCheck(for: mail, keptIn: JobsFormsLeft())
+    let line = await sentCall(farEnd)
+    await farEnd.write(
+        refusalLine(callNumber(line), madeUpRefusal("cap_reached", kind: .needsUser)))
+    await pressed
+    #expect(navigation.current == .jobCheck(mail.id))
+}
+
+@MainActor @Test func aNewCheckLeftEarlierIsStillOneWhenDraftedAgain() {
+    let flow = editing(ActRig(capabilities: ["link", "jobs", "job_edit"]))
+    let newCheck = JobsMadeUp.draft(
+        "drf_check", job: "mail-sort", checkDrafted: true, replaces: "hash-first",
+        changed: ["check"])
+    flow.openWaitingChange(newCheck)
+    #expect(flow.values.form.newCheck == true)
+    let plain = editing(ActRig(capabilities: ["link", "jobs", "job_edit"]))
+    plain.openWaitingChange(change())
+    #expect(plain.values.form.newCheck == nil)
 }
 
 @MainActor @Test func aChangeLeftEarlierOpensOnTheJobAndWaitsForAPress() {

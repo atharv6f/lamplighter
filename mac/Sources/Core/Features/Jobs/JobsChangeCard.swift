@@ -48,16 +48,26 @@ func jobsChangeLines(
         lines += jobsChange(
             "May use", from: jobsUses(before.connectorTools), to: jobsUses(after.connectorTools))
     }
-    if before.check != after.check {
-        // A chat never makes a check. A new brief takes off the old one's.
+    if before.repo != after.repo || before.base != after.base {
         lines += jobsChange(
-            "Check", from: [.line(JobsLine("Made for the old words"))],
-            to: [.line(JobsLine("None"))])
+            "Works in", from: [.line(jobsCardRepo(before))], to: [.line(jobsCardRepo(after))])
+    }
+    if before.check != after.check {
+        lines += jobsChange(
+            "Check", from: [.line(JobsLine(jobsCheckBefore(draft, before: before)))],
+            to: [.line(JobsLine(jobsCardCheck(draft)))])
     }
     if before.enabled != after.enabled {
         lines += jobsChange("It is", from: [jobsIsOn(before)], to: [jobsIsOn(after)])
     }
     return lines
+}
+
+/// The check a changed job had. New words take off the one made for the old.
+private func jobsCheckBefore(_ draft: JobDraft, before: Job) -> AppWords {
+    if before.repo != nil { return "Its repository's tests" }
+    if before.check == builtInCheck { return "None" }
+    return before.brief.text == draft.job.brief.text ? "Its old one" : "Made for the old words"
 }
 
 /// One thing that changes: what it is now under its name, then what it
