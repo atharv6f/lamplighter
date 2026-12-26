@@ -91,7 +91,7 @@ private func screenFixture(_ name: String) throws -> Fixture {
         rows == [
             "flat-rota: --N----", "bills-reminder: D-N----", "inbox-digest: DDRCCCC",
             "release-watch: DDDCCCC", "morning-notes: DDDCC--", "tidy-downloads: DDDCCCC",
-            "morning-mail: -DNCCCC",
+            "morning-mail: SDNCCCC",
         ])
 }
 
