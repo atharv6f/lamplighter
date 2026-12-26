@@ -43,6 +43,7 @@ from lamplighter.core.policy import (
     POLICY_ERROR,
     PRIVATE_DETAIL,
     READ_ONLY_REASON,
+    REPEATED_CHANGE,
     SECRET_DETAIL,
     STANDING_RULES,
     TOO_LONG_TO_SHOW,
@@ -106,6 +107,7 @@ _DECISION_FIELDS = ("decision", "rule_id", "approval_id")
 _REFUSED_TEXTS = {
     PRIVATE_DETAIL: harness_texts.private_detail,
     SECRET_DETAIL: harness_texts.secret_detail,
+    REPEATED_CHANGE: harness_texts.repeated_change,
 }
 
 
@@ -450,6 +452,7 @@ def _decided(
         mode=mode,
         private_details=leaving.details,
         held_back=leaving.held_back,
+        repeat=view.repeats.of(action.target, action.reply_seq),
     )
     try:
         return decide(action, context, spec.rules)

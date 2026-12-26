@@ -5,8 +5,8 @@ from pathlib import Path
 
 from lamplighter.core.attempts import Attempt
 from lamplighter.core.attempts_report import attempts_report
-from lamplighter.core.check_step import verdict_payload
-from lamplighter.core.next_move import EndRun
+from lamplighter.core.check_step import run_check, verdict_payload
+from lamplighter.core.next_move import EndRun, RunCheck
 from lamplighter.core.run_ending import end_run
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.ports import TextPart
@@ -168,3 +168,22 @@ def test_what_only_an_earlier_attempt_changed_is_in_the_footer(tmp_path: Path) -
         "\n[Changed: ran 1 command.]"
         f"\n[Undo at the Mac: lamplighter undo {SESSION} 2 --and-later]"
     )
+
+
+def test_a_repair_that_changed_nothing_is_judged_by_what_stands(
+    tmp_path: Path,
+) -> None:
+    # The first attempt did the work, so a repair that rightly leaves it alone
+    # is not judged as one that did nothing.
+    undo = undoing(tmp_path)
+    failed_attempt(undo, commands=0)
+    view = dataclasses.replace(repair_view(undo), verdict=None)
+    end = EndRun(reason="done", detail="", kind="reply", text="Second try.")
+    move = RunCheck(end, stop_pending=False, may_send_back=False)
+
+    assert run(run_check(SESSION, view, move, undo.deps)) is None
+
+    (judged,) = undo.of_type("check_verdict")[-1:]
+    evidence = judged.payload["evidence"]
+    assert isinstance(evidence, list) and isinstance(evidence[0], dict)
+    assert evidence[0]["text"] == "1 change, and it happened."

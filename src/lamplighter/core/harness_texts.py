@@ -214,6 +214,16 @@ def private_detail(name: str, reason: str) -> str:
     )
 
 
+def repeated_change(name: str, reason: str) -> str:
+    """Tell the model a repair would make a change again, and how to go on."""
+    return (
+        f"{name} was not run: {reason}. The first message lists what the earlier"
+        " tries made. If that does what the task asks, leave it as it is and go on."
+        " If the task still needs another one, send the same call again, and the"
+        " person will be asked."
+    )
+
+
 def secret_detail(name: str, reason: str) -> str:
     """Tell the model a call would send a card's number or a key, which none may."""
     return (
@@ -787,10 +797,19 @@ PINNED_EVIDENCE_LINE = (
 # The lines of the message a repair run reads after its first one.
 REPAIR_LAST_REPLY_LINE = "The last attempt's reply:"
 REPAIR_EVIDENCE_LINE = "The check's evidence:"
+REPAIR_DONE_LINE = "Already done by the earlier attempts, and still in place:"
+REPAIR_NOTHING_DONE = "Nothing."
+MAY_HAVE_HAPPENED = "(not known whether it happened: look before you do it again)"
 
 PINNED_NOTES_LINE = (
     "Changes whose outcome was not known when their result was written, word for word:"
 )
+
+
+def changes_left_out(count: int) -> str:
+    """Give the line that says how many older changes a repair is not told of."""
+    noun = "change" if count == 1 else "changes"
+    return f"- {count} older {noun}, not listed"
 
 
 def messages_left_out(count: int) -> str:

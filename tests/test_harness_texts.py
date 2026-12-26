@@ -83,6 +83,12 @@ def test_the_texts_of_a_refusal_or_a_question_are_pinned() -> None:
         " it may keep it. Do it again without that detail. If it cannot work"
         " without it, send the same call again, and the person will be asked."
     )
+    assert texts.repeated_change("post", "an earlier try already used it") == (
+        "post was not run: an earlier try already used it. The first message lists"
+        " what the earlier tries made. If that does what the task asks, leave it as"
+        " it is and go on. If the task still needs another one, send the same call"
+        " again, and the person will be asked."
+    )
     assert texts.secret_detail("web_search", "it holds a card number") == (
         "web_search was not run: it holds a card number. Lamplighter never sends"
         " one to a site or a search. Do it again without it."

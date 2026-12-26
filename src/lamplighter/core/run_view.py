@@ -42,6 +42,7 @@ from lamplighter.core.live_path import live_path
 from lamplighter.core.memory_snapshot import saved_indexes
 from lamplighter.core.model_choice import LastChoice, Signal
 from lamplighter.core.reductions import forced_compaction, summary_of
+from lamplighter.core.repeated_change import Repeats, repeats_of
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import (
     is_cut,
@@ -396,7 +397,8 @@ class RunView:
     attempt it repairs, from which its own first choice moves up, or None
     when that attempt made none. `earlier` are, for a repair, the chain's
     attempts before it, oldest first, which its reply reports and its
-    footer covers. It is empty for any other run.
+    footer covers. It is empty for any other run. `repeats` says, for
+    a repair, which changes would be made a second time.
 
     `parent_session` is the session of the run whose call started this
     session, when it is a sub-run's child, and None otherwise.
@@ -455,6 +457,7 @@ class RunView:
     took_yours: bool = False
     repaired_choice: LastChoice | None = None
     earlier: tuple[Attempt, ...] = ()
+    repeats: Repeats = Repeats()
     first_attempt_config_id: str | None = None
     step: int = 0
     used_ms: int = 0
@@ -572,6 +575,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             return dataclasses.replace(view, run_number=number, reads=reads_of(run))
         # A repair's model reads only its own run, so the attempt's requests
         # say nothing of the size of the repair's.
+        before = earlier_events(events, view.attempt)
         return dataclasses.replace(
             view,
             run_number=number,
@@ -579,7 +583,8 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             session_size=_session_size(run, 0),
             repaired_choice=_repaired_choice(events, view.attempt - 1),
             earlier=earlier_attempts(events, view.attempt),
-            reads=reads_of([*earlier_events(events, view.attempt), *run]),
+            repeats=repeats_of(before, run),
+            reads=reads_of([*before, *run]),
         )
     except ValueError:
         return Failure(

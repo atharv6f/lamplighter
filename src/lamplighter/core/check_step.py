@@ -12,7 +12,7 @@ from lamplighter.core.event_types import CHECK_VERDICT
 from lamplighter.core.harness_texts import CHECK_NOT_RUN, FAIL_NOT_COUNTED
 from lamplighter.core.job_run_tools import LOOKS_NOTHING_UP
 from lamplighter.core.next_move import RunCheck
-from lamplighter.core.run_changes import changes_of_run
+from lamplighter.core.run_changes import changes_to_judge
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_end_words import why_it_ended
 from lamplighter.core.run_events import in_run, open_run_id
@@ -51,7 +51,7 @@ async def run_check(
         session_id=session_id,
         run_id=open_run_id(view),
         reply=move.end.text,
-        changes=changes_of_run(view, effects),
+        changes=changes_to_judge(view, effects),
         reads=tuple(each for each in view.reads if each.tool not in LOOKS_NOTHING_UP),
         job_id=view.stamp.job_id if view.stamp is not None else None,
         attempt=view.attempt,

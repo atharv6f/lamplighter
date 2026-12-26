@@ -206,9 +206,10 @@ def repair_inbound(row: OccurrenceRow, repair: Repair) -> Inbound:
     line = (
         f"[Repair {repair.attempt} of {MAX_REPAIRS} for scheduled job {job.id},"
         f" due {due:%Y-%m-%d %H:%M} {zone.key}. The check {check} failed on"
-        " the last attempt. Its evidence and the last reply follow this message."
-        " Do the task again from the brief. The same check"
-        " will judge the new result.]"
+        " the last attempt. Its evidence, the last reply and what is already done"
+        " follow this message. Do what the brief asks that is still missing or"
+        " wrong. What is already done still stands, so don't do it a second time."
+        " The same check will judge all that was done.]"
     )
     return dataclasses.replace(
         first,
