@@ -313,11 +313,18 @@ public struct TalkTable: NSViewRepresentable {
 }
 
 /// The hosting view of one row. The table sets its frame, so it adds no
-/// size of its own to the layout.
+/// size of its own to the layout. It is no accessibility element of its
+/// own: a group round each row would say nothing, which the accessibility
+/// audit counts as a fault, so what the row's view says stands in the
+/// table, as a stack's rows stood in the stack.
 final class TalkCell: NSHostingView<AnyView> {
     convenience init() {
         self.init(rootView: AnyView(EmptyView()))
         sizingOptions = []
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        false
     }
 }
 
@@ -338,6 +345,7 @@ final class TalkTableView: NSTableView {
     override func accessibilityChildren() -> [Any]? {
         let range = Range(rows(in: visibleRect)) ?? 0..<0
         return range.compactMap { view(atColumn: 0, row: $0, makeIfNecessary: false) }
+            .flatMap { $0.accessibilityChildren() ?? [] }
     }
 
     override func accessibilityRows() -> [any NSAccessibilityRow]? {

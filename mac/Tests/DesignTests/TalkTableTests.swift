@@ -25,11 +25,17 @@ import Testing
     }
 
     var rows: [TalkRow] {
-        let line = lineAbove.map { [TalkRow(id: $0, view: Color.clear.frame(height: 40))] } ?? []
-        return line
-            + heights.indices.map { at in
-                TalkRow(id: "row \(oldest + at)", view: Color.clear.frame(height: heights[at]))
-            }
+        let line = lineAbove.map { [row($0, height: 40)] } ?? []
+        return line + heights.indices.map { row("row \(oldest + $0)", height: heights[$0]) }
+    }
+
+    /// A row that says its id to accessibility, as a chat's rows say their
+    /// words.
+    private func row(_ id: String, height: CGFloat) -> TalkRow {
+        TalkRow(
+            id: id,
+            view: Color.clear.frame(height: height)
+                .accessibilityElement().accessibilityLabel(Text(verbatim: id)))
     }
 
     /// Puts `count` rows of `height` above the oldest.
@@ -147,7 +153,13 @@ private struct MadeUpTable: View {
     }
     _ = look(at: table, depth: 6)
     #expect(try page.rowsMade() < 40)
-    #expect(table.accessibilityChildren()?.count == (try page.idsInTheWindow().count))
+    // What each row on screen says stands in the table itself, with no
+    // group round it that would say nothing.
+    let said = (table.accessibilityChildren() ?? []).compactMap {
+        ($0 as? any NSAccessibilityProtocol)?.accessibilityLabel()
+    }
+    #expect(said.count == (try page.idsInTheWindow().count))
+    #expect(Set(said) == (try page.idsInTheWindow()))
 }
 
 @MainActor @Test func eachRowIsAsTallAsItsViewAndFollowsIt() async throws {
