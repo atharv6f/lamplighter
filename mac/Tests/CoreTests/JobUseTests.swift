@@ -9,11 +9,11 @@ import Words
 @testable import Core
 
 private func use(
-    counted: Int, most: JobLimits = JobLimits(steps: 9, seconds: 72, cost: 20_000),
+    counted: Int, most: RunUse = RunUse(steps: 9, seconds: 72, cost: 20_000),
     unpriced: Int = 0, firstLooks: Int = 0, nothingNew: Int = 0
 ) -> JobUseReturns {
     JobUseReturns(
-        counted: counted, most: most, typical: JobLimits(steps: 5, seconds: 40, cost: 10_000),
+        counted: counted, most: most, typical: RunUse(steps: 5, seconds: 40, cost: 10_000),
         unpriced: unpriced, firstLooks: firstLooks, nothingNew: nothingNew, atPos: 1)
 }
 
@@ -47,24 +47,27 @@ private func use(
 
 @Test func fittedLimitsHaveRoomAndNeverFallToNothing() {
     #expect(
-        jobsFitted(JobLimits(steps: 0, seconds: 0, cost: 0))
+        jobsFitted(RunUse(steps: 0, seconds: 0, cost: 0))
             == JobLimits(steps: 5, seconds: 60, cost: 50_000))
     #expect(
-        jobsFitted(JobLimits(steps: 20, seconds: 600, cost: 400_000))
+        jobsFitted(RunUse(steps: 20, seconds: 600, cost: 400_000))
             == JobLimits(steps: 30, seconds: 900, cost: 600_000))
     #expect(
         jobsLimitsWords(JobLimits(steps: 15, seconds: 120, cost: 50_000))
             == "15 steps, 2 minutes, $0.05")
+    #expect(jobsLimitsWords(JobLimits(cost: 50_000)) == "$0.05")
+    #expect(jobsLimitsWords(JobLimits()) == "Same as Settings")
 }
 
 @Test func aPickAlwaysHoldsTheJobsOwnSetting() {
     let catchUp = jobsChoices(jobsCatchUpChoices, holding: 6, words: jobsCatchUp)
     #expect(jobsChosen(6, in: catchUp) == "Run up to 6 hours late")
     #expect(jobsChoices(jobsCatchUpChoices, holding: 12, words: jobsCatchUp) == jobsCatchUpChoices)
-    let steps = jobsChoices(jobsStepsChoices, holding: 15, words: jobsSteps)
+    let steps = jobsChoices(jobsStepsChoices, holding: 15) { jobsSteps($0 ?? 0) }
     #expect(jobsChosen(15, in: steps) == "15 steps")
-    let one = jobsChoices(jobsStepsChoices, holding: 1, words: jobsSteps)
+    let one = jobsChoices(jobsStepsChoices, holding: 1) { jobsSteps($0 ?? 0) }
     #expect(jobsChosen(1, in: one) == "1 step")
+    #expect(jobsChosen(nil, in: steps) == "Same as Settings")
     #expect(jobsChosen(.newsOrProblem, in: jobsTellingChoices) == "Only news or a problem")
     #expect(jobsChosen(1, in: jobsWaitChoices) == "1 hour")
 }

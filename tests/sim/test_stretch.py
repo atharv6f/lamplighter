@@ -5,12 +5,12 @@ from collections import Counter
 from dataclasses import asdict
 
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
-from lamplighter.ports import CLAIMS, Failure, JobLimits, read_jobs_file
+from lamplighter.ports import CLAIMS, Failure, read_jobs_file
 from tests.fake_clock import FakeClock
 from tests.sim.stretch import DAY_S, DAYS, Message, draw_stretch, jobs_file
 
 SEEDS = range(400)
-LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
+REPOS = None
 STRETCHES = [draw_stretch(seed) for seed in SEEDS]
 
 
@@ -116,7 +116,7 @@ def test_the_jobs_fill_their_range() -> None:
 
 def test_the_service_reads_the_jobs_file_as_drawn() -> None:
     for stretch in STRETCHES:
-        read = read_jobs_file(jobs_file(stretch).encode(), LIMITS)
+        read = read_jobs_file(jobs_file(stretch).encode(), REPOS)
         assert not isinstance(read, Failure), (stretch.seed, read)
         assert read.zone == stretch.zone
         for drawn, job in zip(stretch.jobs, read.jobs, strict=True):

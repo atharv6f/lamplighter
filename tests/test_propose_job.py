@@ -31,7 +31,6 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
     Event,
     Failure,
-    JobLimits,
     JobsFile,
     JsonObject,
     JsonValue,
@@ -50,7 +49,7 @@ from tests.stub_tools import StubTools
 from tests.test_job_runs import row_of as job_row
 from tests.waiting_clock import JumpingClock
 
-LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
+REPOS = None
 ZONE = "Pacific/Auckland"
 OLD = (
     "# Made-up jobs.\n"
@@ -96,7 +95,7 @@ def tool(
         lambda: phone_paired,
         lambda: accounts,
         skills,
-        LIMITS,
+        REPOS,
         kept,
     )
 
@@ -113,7 +112,7 @@ def propose(made: JobProposals, arguments: JsonObject) -> ToolResult | Failure:
 
 
 def jobs_in(store: Path) -> JobsFile:
-    found = read_jobs_file((store / "jobs.toml").read_bytes(), LIMITS)
+    found = read_jobs_file((store / "jobs.toml").read_bytes(), REPOS)
     assert not isinstance(found, Failure), found
     return found
 
@@ -189,7 +188,7 @@ def test_a_first_job_takes_the_zone_known_when_it_is_written(
         lambda: True,
         dict,
         any_skill,
-        LIMITS,
+        REPOS,
         InMemoryJobLedger(),
     )
     zones[0] = ZONE
@@ -218,7 +217,7 @@ def test_a_job_the_reader_refuses_is_not_written(tmp_path: Path) -> None:
     for fields, problem in (
         ({"times": ["7:30"]}, 'jobs.toml: job "evening-walk": times must be'),
         ({"id": "Evening"}, "jobs.toml: job 2: id must be"),
-        ({"max_steps": 31}, 'jobs.toml: job "evening-walk": max_steps must be'),
+        ({"max_steps": 10_001}, 'jobs.toml: job "evening-walk": max_steps must be'),
     ):
         assert refused(propose(tool(tmp_path), proposed(**fields))).startswith(problem)
     assert (tmp_path / "jobs.toml").read_text() == OLD

@@ -102,7 +102,7 @@ def _paused_held(
         return JobPauseReturns(at_pos=0)
     paused = dataclasses.replace(job, enabled=False, paused_at=at)
     keys = {"enabled": "false", "paused_at": f'"{at}"'}
-    new = with_job_keys(text, in_force, paused, keys, parts.limits)
+    new = with_job_keys(text, in_force, paused, keys, parts.repos)
     if new is None:
         return refusal("bad_job", NOT_CLEAN)
     write_jobs_file(parts.folder, new)
@@ -157,7 +157,7 @@ def _file_job(
         return _unavailable(data)
     if data is None:
         return refusal("no_such", NO_SUCH_JOB)
-    in_force = read_jobs_file(data, parts.limits)
+    in_force = read_jobs_file(data, parts.repos)
     if isinstance(in_force, Failure):
         # Its problem may name a private job, so it is not repeated here.
         return refusal("bad_job", FILE_PROBLEM)
@@ -191,7 +191,7 @@ def _resumed_held(
         return refusal("changed_since_shown", CHANGED)
     on = dataclasses.replace(job, enabled=True, paused_at=None)
     keys: dict[str, str | None] = {"enabled": None, "paused_at": None}
-    new = with_job_keys(text, in_force, on, keys, parts.limits)
+    new = with_job_keys(text, in_force, on, keys, parts.repos)
     if new is None:
         return refusal("bad_job", NOT_CLEAN_ON)
     write_jobs_file(parts.folder, new)

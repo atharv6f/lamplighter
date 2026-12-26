@@ -13,7 +13,6 @@ from lamplighter.core.event_types import REPLY_READY, RUN_END, TOOL_RESULT
 from lamplighter.ports import (
     Event,
     Failure,
-    JobLimits,
     JobsFile,
     OccurrenceRow,
     ScheduledJob,
@@ -27,7 +26,7 @@ from tests.fake_clock import FakeClock
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
 
-LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
+REPOS = None
 ZONE = "America/Los_Angeles"
 ACCOUNTS = {"mail": ("mail__draft", "mail__find"), "notes": ("notes__find",)}
 JOBS = f"""# Made-up jobs.
@@ -76,7 +75,7 @@ class JobsBench:
     ) -> JobToolsParts:
         return JobToolsParts(
             folder=self.store,
-            limits=LIMITS,
+            repos=REPOS,
             ledger=self.ledger,
             log=self.log,
             clock=self.clock,
@@ -92,7 +91,7 @@ class JobsBench:
         return (self.store / JOBS_FILE).read_text()
 
     def jobs(self) -> JobsFile:
-        found = read_jobs_file(self.text().encode(), LIMITS)
+        found = read_jobs_file(self.text().encode(), REPOS)
         assert not isinstance(found, Failure), found
         return found
 

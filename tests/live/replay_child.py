@@ -415,7 +415,7 @@ def hosted(config: Config, tools: ToolProvider) -> RunSpec:
     alone = dataclasses.replace(
         config,
         memory=dataclasses.replace(config.memory, enabled=False),
-        sub_runs=dataclasses.replace(config.sub_runs, max_per_run=0),
+        sub_runs=dataclasses.replace(config.sub_runs, offered=False),
     )
     executor = FakeExecutor(Path(alone.tools.work_dir), _no_command)
     spec = run_spec(alone, Tooling(tools, executor), code_revision(REPO_ROOT), False)

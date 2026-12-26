@@ -161,9 +161,11 @@ public enum EndingChoices: Sendable, Equatable {
     /// It was stopped: carry it on, undo what it did, or leave it. The
     /// count is what can be undone, nil when nothing can.
     case stopped(RunId, undo: Int?)
-    /// It stopped at the day's cap: raise the cap, or carry on with the
+    /// It stopped at the day's limit: change the limit, or carry on with the
     /// model on this Mac.
     case capReached(RunId)
+    /// It stopped at the limit you set for one run: change the limit.
+    case runLimitReached
     /// It got no answer from a model. The choices are over the composer.
     case noAnswer(NoAnswer)
 }

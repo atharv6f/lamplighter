@@ -118,11 +118,11 @@ class StatusFacts:
     working: tuple[Working, ...]
     asking: tuple[Asking, ...]
     spent_micro_dollars: int
-    cap_micro_dollars: int
+    cap_micro_dollars: int | None
     counted_day: str
     counted_zone: str
     runs: int
-    cap_runs: int
+    cap_runs: int | None
     unpriced_calls: int
     telegram_set_up: bool
     telegram_stopped: str | None
@@ -167,13 +167,23 @@ def status_text(facts: StatusFacts) -> str:
     elif facts.unused_copies:
         lines.append(_unused(facts.unused_copies))
     lines.append(
-        f"Today ({facts.counted_zone}): ${dollars(facts.spent_micro_dollars)}"
-        f" of ${dollars(facts.cap_micro_dollars)},"
-        f" {facts.runs} of {facts.cap_runs} runs."
+        f"Today ({facts.counted_zone}): {_spent_today(facts)}, {_runs_today(facts)}."
     )
     lines.extend(_watched(facts))
     lines.extend(_telegram(facts))
     return "\n".join(lines)
+
+
+def _spent_today(facts: StatusFacts) -> str:
+    spent = f"${dollars(facts.spent_micro_dollars)}"
+    cap = facts.cap_micro_dollars
+    return spent if cap is None else f"{spent} of ${dollars(cap)}"
+
+
+def _runs_today(facts: StatusFacts) -> str:
+    if facts.cap_runs is not None:
+        return f"{facts.runs} of {facts.cap_runs} runs"
+    return "1 run" if facts.runs == 1 else f"{facts.runs} runs"
 
 
 def _unused(count: int) -> str:

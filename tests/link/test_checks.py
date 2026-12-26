@@ -24,7 +24,7 @@ from lamplighter.ports.owner_records import (
 from tests.fake_clock import FakeClock
 from tests.link.act_kit import Linked, linked, refused
 from tests.planted_kit import CASES, NAME, TOTAL, Planting, planting
-from tests.schedule_kit import RUN_LIMITS
+from tests.schedule_kit import NO_REPOS
 
 JOBS = (
     'v = 1\nzone = "UTC"\n[[jobs]]\nid = "sums"\ntimes = ["07:30"]\n'
@@ -78,13 +78,13 @@ def checked(tmp_path: Path, lanes: GatedLanes | None = None) -> Checked:
     plant.put()
     plant.plant_cases()
     parts = plant.parts
-    in_force = read_jobs_file(JOBS, RUN_LIMITS)
+    in_force = read_jobs_file(JOBS, NO_REPOS)
     assert isinstance(in_force, JobsFile), in_force
     jobs = JobsParts(
         ledger=InMemoryJobLedger(),
         reading=lambda: JobsReading(in_force, None, None),
         folder=parts.store_dir,
-        limits=RUN_LIMITS,
+        repos=NO_REPOS,
         rollout=InMemoryRolloutLedger(),
     )
     trying = CheckTrying(

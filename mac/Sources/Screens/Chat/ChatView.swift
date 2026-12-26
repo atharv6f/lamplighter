@@ -455,7 +455,7 @@ private struct ChatAbove: View {
             // the box, and Return sends it again.
             ActAfterLines(refused.after, drawing: []) { _ in }
             if refused.offersTheCap, context.opens(.settings(.usage)) {
-                Button(ChatWords.raiseTheCap.text) {
+                Button(ChatWords.changeLimit.text) {
                     context.navigation.open(.settings(.usage))
                 }
                 .buttonStyle(.canvas(.line, height: .small))

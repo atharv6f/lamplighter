@@ -7,6 +7,7 @@ transaction, and the handler reads what the act saved.
 
 import asyncio
 import sqlite3
+import tempfile
 from collections.abc import Coroutine, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -37,7 +38,7 @@ from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.images import ImageParts
 from lamplighter.core import NO_KEY, JobSessions, ProofsNow, ReplyPlaces, Wake
-from lamplighter.core.day_tally import DayCount
+from lamplighter.core.day_tally import DayCaps, DayCount
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.link import (
     LEVELS,
@@ -63,12 +64,14 @@ from tests.fake_clock import FakeClock
 from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
 from tests.link.test_status_record import FACTS
+from tests.link.version_kit import put_in_use, version_stores
+from tests.settings_text import with_local_first
 from tests.sqlite.helpers import opened
 
 LIMIT = 200_000
 CLIENT = "Made-up Mac app"
 # The caps of the made-up day: five dollars, and ten runs.
-CAPS = (5_000_000, 10)
+CAPS = DayCaps(5_000_000, 10)
 
 
 def run[T](call: Coroutine[Any, Any, T]) -> T:
@@ -82,7 +85,7 @@ class MadeUpDay:
 
     micro_dollars: int = 0
     runs: int = 0
-    caps: tuple[int, int] = CAPS
+    caps: DayCaps = CAPS
 
     async def used(self) -> DayCount | Failure:
         """Give what the test set, as today's count."""
@@ -236,6 +239,15 @@ class ChatBench:
         return int(count)
 
 
+def local_first(bench: ChatBench) -> ChatBench:
+    """Give the bench with a model on this Mac as the main one, a paid one after it."""
+    folder = Path(tempfile.mkdtemp(prefix="version-"))
+    stores = version_stores(folder, with_local_first())
+    put_in_use(stores)
+    own = OwnParts([bench.parts, stores])
+    return replace(bench, context=replace(bench.context, own=own))
+
+
 def chat_bench(tmp_path: Path) -> ChatBench:
     """Give a bench on a new store file in `tmp_path`."""
     connection = opened(tmp_path / "state.db")
@@ -300,6 +312,7 @@ def chat_bench(tmp_path: Path) -> ChatBench:
                 FolderParts(store=MadeUpFolders(service), ids=CountingIds("f")),
                 ImageParts(FakeImagePreparer(), InMemoryBlobStore(MOST_PREPARED_BYTES)),
                 FileParts(FakePdfReader(), InMemoryBlobStore(MOST_FILE_BYTES)),
+                version_stores(tmp_path / "version"),
             ]
         ),
         proofs=lambda: service.proofs,

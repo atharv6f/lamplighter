@@ -75,6 +75,7 @@ from tests.rollout_kit import (
     proposal_refused,
     withdrawn,
 )
+from tests.settings_text import with_setting
 
 EARLIER = "made-up-earlier"
 # Two groups added to the made-up checkout, so that the held-out set has
@@ -336,8 +337,7 @@ class Trying:
 
     def set_setting(self, name: str, value: int) -> None:
         text = self.settings.read_text()
-        old = next(line for line in text.splitlines() if line.startswith(f"{name} ="))
-        self.settings.write_text(text.replace(old, f"{name} = {value}"))
+        self.settings.write_text(with_setting(text, name, value))
 
     def _record(self, job: Job, task: str, attempt: int) -> TrialRecord | None:
         if not isinstance(job.agent, HarnessAgentSpec):

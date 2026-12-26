@@ -14,7 +14,6 @@ from lamplighter.core.coding_refusal import (
     turn_away_rows,
 )
 from lamplighter.core.coding_spec import (
-    CodingLimits,
     ReviewOf,
     coding_spec,
     job_coding_spec,
@@ -93,13 +92,12 @@ class CopyParts:
 class CodingParts:
     """What a coding session's runs are built with, whatever their config.
 
-    `rules` are each repository's test rules, by its name, `limits` a
-    coding run's, and `review` what a review's start fetches and tests with.
+    `rules` are each repository's test rules, by its name, and
+    `review` what a review's start fetches and tests with.
     """
 
     workspace: Workspace
     rules: Mapping[str, TestRules]
-    limits: CodingLimits
     review: ReviewStartParts
 
 
@@ -486,8 +484,8 @@ def _spec_in(
     rules = parts.rules[handle.repo]
     if handle.mode == "code":
         if _is_a_jobs_run(spec):
-            return job_coding_spec(spec, handle, rules, parts.limits, wall)
-        return coding_spec(spec, handle, rules, parts.limits, wall)
+            return job_coding_spec(spec, handle, rules, wall)
+        return coding_spec(spec, handle, rules, wall)
     if spec.asked is None or spec.asked.review is None:
         raise ValueError("a review's run keeps the ask its copy was made from")
     # Its start found the name, but the settings may have changed since.
@@ -500,7 +498,7 @@ def _spec_in(
             source="settings",
         )
     review = ReviewOf(spec.asked.review, github, review_rules(rules))
-    return review_spec(spec, handle, review, parts.limits, wall)
+    return review_spec(spec, handle, review, wall)
 
 
 def _is_a_jobs_run(spec: RunSpec) -> bool:

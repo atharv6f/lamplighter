@@ -37,7 +37,7 @@ PAGE = "Lamp. Price: 42."
 REPORT = "The lamp costs 42, read on http://shop.invalid/lamp."
 ANSWER = "The lamp costs 42."
 PARENT_SPEC = dataclasses.replace(
-    SPEC, sub_runs=("read_pages",), max_sub_runs=4, sub_run_output_cap=20_000
+    SPEC, sub_runs=("read_pages",), sub_run_output_cap=20_000
 )
 OPEN_SPEC = ToolSpec(
     name="browser_open",

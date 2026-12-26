@@ -18,19 +18,19 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_a_text_the_settings_take_replaces_the_file(settings: Path) -> None:
-    changed = settings.read_text() + "\n[code]\nmax_steps = 7\n"
+    changed = settings.read_text() + "\n[code]\nmax_lines = 7\n"
     place = write_settings(settings, changed)
     assert isinstance(place, Place) and place.code is not None
-    assert place.code.max_steps == 7
+    assert place.code.max_lines == 7
     assert settings.read_text() == changed
     assert list(settings.parent.iterdir()) == [settings]
 
 
 def test_a_text_the_settings_refuse_leaves_the_file_as_it_was(settings: Path) -> None:
     before = settings.read_text()
-    answer = write_settings(settings, before + "\n[code]\nmax_steps = 0\n")
+    answer = write_settings(settings, before + "\n[code]\nmax_lines = 0\n")
     assert isinstance(answer, NotTaken)
-    assert "code.max_steps" in answer.line
+    assert "code.max_lines" in answer.line
     assert settings.read_text() == before
     assert list(settings.parent.iterdir()) == [settings]
 

@@ -57,6 +57,11 @@ _TIME = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 _ONCE = re.compile(r"2[0-9]{3}-[0-9]{2}-[0-9]{2} ([01][0-9]|2[0-3]):[0-5][0-9]")
 _LINE = re.compile(r"at line (\d+)")
 _FORMS = ("times", "every_minutes", "once")
+# The highest limits a job may be given, so a slip of the keyboard is told. The
+# most seconds are a week.
+_MOST_STEPS = 10_000
+_MOST_SECONDS = 604_800
+_MOST_DOLLARS = 10_000
 MOST_WAKE_URLS = 5
 MOST_URL_CHARS = 2_000
 # A connector tool's model name: a server's name, two underscores, and a
@@ -64,32 +69,9 @@ MOST_URL_CHARS = 2_000
 _CONNECTOR_TOOL = re.compile(r"(?=.{1,64}$)[a-z][a-z0-9]{0,15}__[a-z](?:_?[a-z0-9])*_?")
 
 
-@dataclass(frozen=True, slots=True)
-class CodingJobLimits:
-    """What a coding job may name, and the limits its own budgets may not pass.
-
-    `repos` are the names of `[[code.repos]]`. The limits are `[code]`'s,
-    which take the place of the run settings' for a job with `code`.
-    """
-
-    repos: tuple[str, ...]
-    max_steps: int
-    max_seconds: int
-    max_micro_dollars: int
-
-
-@dataclass(frozen=True, slots=True)
-class JobLimits:
-    """The run settings' limits, which a job's own budgets may not pass.
-
-    `coding` is None when the settings have no `[code]`, and then no job
-    may name a repository.
-    """
-
-    max_steps: int
-    max_seconds: int
-    max_micro_dollars: int
-    coding: CodingJobLimits | None = None
+# The names of the repositories a job may code in, or None when the settings
+# have no `[code]`, and then no job may name one.
+type CodeRepos = tuple[str, ...] | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,9 +81,9 @@ class ScheduledJob:
     Exactly one of `times`, `every_minutes` and `once` is set. `times` is
     sorted, and `days`, set only with `times`, is in the order of the week.
     `once` is a local time in the file's zone, as `YYYY-MM-DD HH:MM`. The
-    three budgets are the job's own where it set them, else the run
-    settings'. `check` is `claims` or the name of a check in the checks
-    folder. At most one of `wake_test`, a check's name, and
+    three limits are the job's own, each None where it sets none, and then
+    what you allow any run holds. `check` is `claims` or the name of a check
+    in the checks folder. At most one of `wake_test`, a check's name, and
     `wake_on_change`, the pages whose change wakes it, is set.
     `connector_tools` are the model names of the connector tools its runs
     may call, sorted. `code` is the repository of `[[code.repos]]` a coding
@@ -128,9 +110,9 @@ class ScheduledJob:
     outside: bool
     catch_up_hours: int
     wait_hours: int
-    max_steps: int
-    max_seconds: int
-    max_micro_dollars: int
+    max_steps: int | None
+    max_seconds: int | None
+    max_micro_dollars: int | None
     enabled: bool
     check: str
     wake_test: str | None
@@ -266,7 +248,7 @@ def job_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def read_jobs_file(data: bytes, limits: JobLimits) -> JobsFile | Failure:
+def read_jobs_file(data: bytes, repos: CodeRepos) -> JobsFile | Failure:
     """Read and check the whole file, or give its first problem as one line.
 
     The checks run in a fixed order: the TOML itself, the top level, each
@@ -288,7 +270,7 @@ def read_jobs_file(data: bytes, limits: JobLimits) -> JobsFile | Failure:
     zone, items = top
     jobs: list[ScheduledJob] = []
     for number, item in enumerate(items, start=1):
-        job = _job(item, number, limits)
+        job = _job(item, number, repos)
         if isinstance(job, Failure):
             return job
         jobs.append(job)
@@ -348,19 +330,18 @@ def _top_level(
     return cast(str, zone), cast(list[Mapping[str, object]], items)
 
 
-type _Check = Callable[[object, JobLimits], str | None]
+type _Check = Callable[[object, CodeRepos], str | None]
 
 
 def _job(
-    item: Mapping[str, object], number: int, limits: JobLimits
+    item: Mapping[str, object], number: int, repos: CodeRepos
 ) -> ScheduledJob | Failure:
     raw_id = item.get("id")
     valid_id = isinstance(raw_id, str) and is_job_id(raw_id)
     where = f'job "{raw_id}"' if valid_id else f"job {number}"
-    limits = _bounds_of(item, limits)
     for key, check in _CHECKS:
         if key in item:
-            wrong = check(item[key], limits)
+            wrong = check(item[key], repos)
             if wrong is not None:
                 return _problem(where, wrong)
         elif key in _REQUIRED:
@@ -371,18 +352,7 @@ def _job(
     wrong = _between_fields(item)
     if wrong is not None:
         return _problem(where, wrong)
-    return _filled(item, limits)
-
-
-def _bounds_of(item: Mapping[str, object], limits: JobLimits) -> JobLimits:
-    # A coding job's budgets are bounded by `[code]`'s limits, which take
-    # the place of the run settings' in its runs.
-    coding = limits.coding
-    if "code" not in item or coding is None:
-        return limits
-    return JobLimits(
-        coding.max_steps, coding.max_seconds, coding.max_micro_dollars, coding
-    )
+    return _filled(item, repos)
 
 
 def _between_fields(item: Mapping[str, object]) -> str | None:
@@ -404,7 +374,7 @@ def _between_fields(item: Mapping[str, object]) -> str | None:
     return None
 
 
-def _filled(item: Mapping[str, object], limits: JobLimits) -> ScheduledJob:
+def _filled(item: Mapping[str, object], repos: CodeRepos) -> ScheduledJob:
     times = item.get("times")
     days = item.get("days")
     has_times = isinstance(times, list)
@@ -421,9 +391,9 @@ def _filled(item: Mapping[str, object], limits: JobLimits) -> ScheduledJob:
         outside=cast(bool, item.get("outside", False)),
         catch_up_hours=cast(int, item.get("catch_up_hours", 12)),
         wait_hours=cast(int, item.get("wait_hours", DEFAULT_WAIT_HOURS)),
-        max_steps=cast(int, item.get("max_steps", limits.max_steps)),
-        max_seconds=cast(int, item.get("max_seconds", limits.max_seconds)),
-        max_micro_dollars=limits.max_micro_dollars
+        max_steps=cast(int | None, item.get("max_steps")),
+        max_seconds=cast(int | None, item.get("max_seconds")),
+        max_micro_dollars=None
         if dollars is None
         else _micro(cast(int | float, dollars)),
         enabled=cast(bool, item.get("enabled", True)),
@@ -470,8 +440,8 @@ def _whole_in(low: int, high: int) -> Callable[[object], bool]:
     return lambda value: _is_whole(value) and low <= cast(int, value) <= high
 
 
-def _check_id(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_id(value: object, repos: CodeRepos) -> str | None:
+    del repos
     if isinstance(value, str) and is_job_id(value):
         return None
     return (
@@ -479,8 +449,8 @@ def _check_id(value: object, limits: JobLimits) -> str | None:
     )
 
 
-def _check_times(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_times(value: object, repos: CodeRepos) -> str | None:
+    del repos
     wrong = "times must be a list of 1 to 24 different times HH:MM, 00:00 to 23:59"
     if not isinstance(value, list):
         return wrong
@@ -491,8 +461,8 @@ def _check_times(value: object, limits: JobLimits) -> str | None:
     return None if ok else wrong
 
 
-def _check_days(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_days(value: object, repos: CodeRepos) -> str | None:
+    del repos
     wrong = (
         "days must be a list of 1 to 7 different days of"
         " mon, tue, wed, thu, fri, sat, sun"
@@ -505,8 +475,8 @@ def _check_days(value: object, limits: JobLimits) -> str | None:
     return None if all(day in WEEKDAYS for day in days) else wrong
 
 
-def _check_every(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_every(value: object, repos: CodeRepos) -> str | None:
+    del repos
     if not _whole_in(5, 1440)(value):
         return "every_minutes must be a whole number from 5 to 1440"
     if 1440 % cast(int, value):
@@ -514,8 +484,8 @@ def _check_every(value: object, limits: JobLimits) -> str | None:
     return None
 
 
-def _check_once(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_once(value: object, repos: CodeRepos) -> str | None:
+    del repos
     wrong = "once must be a local time YYYY-MM-DD HH:MM, in the years 2000 to 2999"
     if not isinstance(value, str) or not _ONCE.fullmatch(value):
         return wrong
@@ -526,86 +496,77 @@ def _check_once(value: object, limits: JobLimits) -> str | None:
     return None
 
 
-def _check_brief(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_brief(value: object, repos: CodeRepos) -> str | None:
+    del repos
     if isinstance(value, str) and 1 <= len(value.strip()) <= MOST_BRIEF_CHARS:
         return None
     return "brief must be 1 to 4,000 characters, spaces at both ends not counted"
 
 
-def _check_channel(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_channel(value: object, repos: CodeRepos) -> str | None:
+    del repos
     # A dict lookup of a list or table would raise, so only text is looked up.
     if isinstance(value, str) and value in _CHANNELS:
         return None
     return "channel must be mac, phone, terminal or telegram"
 
 
-def _check_mode(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_mode(value: object, repos: CodeRepos) -> str | None:
+    del repos
     if value in _MODES:
         return None
     return "permission_mode must be auto, ask or read_only"
 
 
-def _check_telling(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_telling(value: object, repos: CodeRepos) -> str | None:
+    del repos
     if value in _TELLINGS:
         return None
     return "telling must be always or news_or_problem"
 
 
-def _check_skill(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_skill(value: object, repos: CodeRepos) -> str | None:
+    del repos
     if isinstance(value, str) and is_skill_name(value):
         return None
     return "skill must be a skill's name: 1 to 64 small letters, digits and hyphens"
 
 
-def _check_from_chat(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_from_chat(value: object, repos: CodeRepos) -> str | None:
+    del repos
     if isinstance(value, str) and is_id(value):
         return None
     return "from_chat must be the id of the chat that set the job up"
 
 
 def _flag(key: str) -> _Check:
-    def check(value: object, limits: JobLimits) -> str | None:
-        del limits
+    def check(value: object, repos: CodeRepos) -> str | None:
+        del repos
         return None if isinstance(value, bool) else f"{key} must be true or false"
 
     return check
 
 
 def _whole(key: str, low: int, high: int) -> _Check:
-    def check(value: object, limits: JobLimits) -> str | None:
-        del limits
+    def check(value: object, repos: CodeRepos) -> str | None:
+        del repos
         ok = _whole_in(low, high)(value)
-        return None if ok else f"{key} must be a whole number from {low} to {high}"
+        return None if ok else f"{key} must be a whole number from {low:,} to {high:,}"
 
     return check
 
 
-def _budget(key: Literal["max_steps", "max_seconds"]) -> _Check:
-    def check(value: object, limits: JobLimits) -> str | None:
-        high = getattr(limits, key)
-        ok = _whole_in(1, high)(value)
-        return None if ok else f"{key} must be a whole number from 1 to {high}"
-
-    return check
-
-
-def _check_dollars(value: object, limits: JobLimits) -> str | None:
-    high = limits.max_micro_dollars / 1_000_000
-    wrong = f"max_dollars must be a number above 0 and at most {high:g}"
+def _check_dollars(value: object, repos: CodeRepos) -> str | None:
+    del repos
+    wrong = f"max_dollars must be a number above 0 and at most {_MOST_DOLLARS:,}"
     if not _is_number(value):
         return wrong
-    micro = _micro(cast(int | float, value))
-    return None if 1 <= micro <= limits.max_micro_dollars else wrong
+    number = cast(int | float, value)
+    return None if number <= _MOST_DOLLARS and _micro(number) >= 1 else wrong
 
 
-def _check_connector_tools(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_connector_tools(value: object, repos: CodeRepos) -> str | None:
+    del repos
     wrong = (
         "connector_tools must be a list of 0 to 64 different connector tool"
         " names, each <server>__<tool>"
@@ -621,23 +582,23 @@ def _check_connector_tools(value: object, limits: JobLimits) -> str | None:
     return None if ok else wrong
 
 
-def _check_check(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_check(value: object, repos: CodeRepos) -> str | None:
+    del repos
     if value == CLAIMS or (isinstance(value, str) and is_job_id(value)):
         return None
     return f"check must be {CLAIMS}, or a check's name by the rule of an id"
 
 
-def _check_wake_test(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_wake_test(value: object, repos: CodeRepos) -> str | None:
+    del repos
     # Only a script can test for something new: the claims check is no file.
     if isinstance(value, str) and is_check_name(value):
         return None
     return f"wake_test must be a check's name by the rule of an id, not {CLAIMS}"
 
 
-def _check_wake_urls(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_wake_urls(value: object, repos: CodeRepos) -> str | None:
+    del repos
     wrong = (
         f"wake_on_change must be a list of 1 to {MOST_WAKE_URLS} different"
         f" https:// addresses of at most {MOST_URL_CHARS:,} characters"
@@ -656,23 +617,23 @@ def _check_wake_urls(value: object, limits: JobLimits) -> str | None:
     return None if ok else wrong
 
 
-def _check_code(value: object, limits: JobLimits) -> str | None:
-    if limits.coding is None:
+def _check_code(value: object, repos: CodeRepos) -> str | None:
+    if repos is None:
         return "code needs a [code] table in the settings"
-    if isinstance(value, str) and value in limits.coding.repos:
+    if isinstance(value, str) and value in repos:
         return None
     return "code must be the name of a repository in [[code.repos]]"
 
 
-def _check_base(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_base(value: object, repos: CodeRepos) -> str | None:
+    del repos
     if isinstance(value, str) and is_branch_name(value):
         return None
     return "base must be a branch name git takes"
 
 
-def _check_paused_at(value: object, limits: JobLimits) -> str | None:
-    del limits
+def _check_paused_at(value: object, repos: CodeRepos) -> str | None:
+    del repos
     if isinstance(value, str) and is_time_text(value):
         return None
     return "paused_at must be a time as 2026-12-17T07:30:00.000Z"
@@ -693,8 +654,8 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("base", _check_base),
     ("catch_up_hours", _whole("catch_up_hours", 0, 168)),
     ("wait_hours", _whole("wait_hours", 1, 168)),
-    ("max_steps", _budget("max_steps")),
-    ("max_seconds", _budget("max_seconds")),
+    ("max_steps", _whole("max_steps", 1, _MOST_STEPS)),
+    ("max_seconds", _whole("max_seconds", 1, _MOST_SECONDS)),
     ("max_dollars", _check_dollars),
     ("enabled", _flag("enabled")),
     ("connector_tools", _check_connector_tools),

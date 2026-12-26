@@ -129,30 +129,23 @@ struct JobUseView: View {
                 SettingsRow(
                     title: { title(JobEditPartsWords.steps) }, detail: { title(facts?.steps) }
                 ) {
-                    JobFormPick(
-                        name: JobEditPartsWords.steps,
-                        value: limit(\.steps),
-                        choices: jobsChoices(
-                            jobsStepsChoices, holding: limits.steps, words: jobsSteps))
+                    pick(
+                        JobEditPartsWords.steps, limit(\.steps), among: jobsStepsChoices,
+                        words: jobsSteps)
                 }
                 SettingsRow(
                     title: { title(JobEditPartsWords.time) }, detail: { title(facts?.time) }
                 ) {
-                    JobFormPick(
-                        name: JobEditPartsWords.time,
-                        value: limit(\.seconds),
-                        choices: jobsChoices(
-                            jobsSecondsChoices, holding: limits.seconds,
-                            words: { jobsTook(seconds: $0) }))
+                    pick(
+                        JobEditPartsWords.time, limit(\.seconds), among: jobsSecondsChoices,
+                        words: { jobsTook(seconds: $0) })
                 }
                 SettingsRow(
                     title: { title(JobEditPartsWords.money) }, detail: { title(facts?.cost) }
                 ) {
-                    JobFormPick(
-                        name: JobEditPartsWords.money,
-                        value: limit(\.cost),
-                        choices: jobsChoices(
-                            jobsCostChoices, holding: limits.cost, words: { moneyWords($0) }))
+                    pick(
+                        JobEditPartsWords.money, limit(\.cost), among: jobsCostChoices,
+                        words: { moneyWords($0) })
                 }
             }
             if let fitted = facts?.fitted, fitted != limits {
@@ -165,8 +158,20 @@ struct JobUseView: View {
         }
     }
 
+    /// The pick of one limit, which always holds the job's own.
+    private func pick(
+        _ name: AppWords, _ limit: Binding<Int?>, among choices: [JobsChoice<Int?>],
+        words: (Int) -> AppWords
+    ) -> some View {
+        JobFormPick(
+            name: name, value: limit,
+            choices: jobsChoices(choices, holding: limit.wrappedValue) {
+                $0.map(words) ?? jobsSameAsSettings
+            })
+    }
+
     /// One limit of the form, as a pick sets it.
-    private func limit(_ field: WritableKeyPath<JobsLimitsShown, Int>) -> Binding<Int> {
+    private func limit(_ field: WritableKeyPath<JobsLimitsShown, Int?>) -> Binding<Int?> {
         Binding(
             get: { JobsLimitsShown(flow.values.limits)[keyPath: field] },
             set: { value in
@@ -183,14 +188,14 @@ struct JobUseView: View {
 
 /// A job's limits with each field writable, for the picks.
 private struct JobsLimitsShown {
-    var steps: Int
-    var seconds: Int
-    var cost: Int
+    var steps: Int?
+    var seconds: Int?
+    var cost: Int?
 
     init(_ limits: JobLimits?) {
-        steps = limits?.steps ?? 0
-        seconds = limits?.seconds ?? 0
-        cost = limits?.cost ?? 0
+        steps = limits?.steps
+        seconds = limits?.seconds
+        cost = limits?.cost
     }
 
     var limits: JobLimits { JobLimits(steps: steps, seconds: seconds, cost: cost) }

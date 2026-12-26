@@ -6,7 +6,7 @@ import pytest
 
 from lamplighter.core import with_job_keys
 from lamplighter.ports import Failure, JobsFile, read_jobs_file
-from tests.schedule_kit import RUN_LIMITS
+from tests.schedule_kit import NO_REPOS
 
 AT = "2026-12-17T09:00:00.000Z"
 PAUSE = {"enabled": "false", "paused_at": f'"{AT}"'}
@@ -36,7 +36,7 @@ brief = "Water the made-up plants."
 
 
 def read(text: str) -> JobsFile:
-    found = read_jobs_file(text.encode("utf-8"), RUN_LIMITS)
+    found = read_jobs_file(text.encode("utf-8"), NO_REPOS)
     assert not isinstance(found, Failure), found
     return found
 
@@ -45,7 +45,7 @@ def paused(text: str, job_id: str) -> str | None:
     in_force = read(text)
     (job,) = (one for one in in_force.jobs if one.id == job_id)
     changed = dataclasses.replace(job, enabled=False, paused_at=AT)
-    return with_job_keys(text, in_force, changed, PAUSE, RUN_LIMITS)
+    return with_job_keys(text, in_force, changed, PAUSE, NO_REPOS)
 
 
 def test_a_job_s_keys_are_set_and_every_other_line_is_kept() -> None:
@@ -87,7 +87,7 @@ def test_keys_taken_away_turn_the_job_back_on() -> None:
     in_force = read(off)
     water = in_force.jobs[1]
     on = dataclasses.replace(water, enabled=True, paused_at=None)
-    back = with_job_keys(off, in_force, on, ON, RUN_LIMITS)
+    back = with_job_keys(off, in_force, on, ON, NO_REPOS)
     assert back == TEXT
 
 
@@ -108,4 +108,4 @@ def test_a_text_that_would_change_more_than_the_keys_is_left_alone(brief: str) -
 def test_a_job_not_in_force_is_not_found() -> None:
     in_force = read(TEXT)
     other = dataclasses.replace(in_force.jobs[0], id="tea", enabled=False)
-    assert with_job_keys(TEXT, in_force, other, PAUSE, RUN_LIMITS) is None
+    assert with_job_keys(TEXT, in_force, other, PAUSE, NO_REPOS) is None

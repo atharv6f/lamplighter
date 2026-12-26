@@ -16,7 +16,6 @@ from lamplighter.core.arguments_check import problems
 from lamplighter.ports import (
     Event,
     Failure,
-    JobLimits,
     JsonObject,
     ToolCallPart,
     ToolProvider,
@@ -33,7 +32,7 @@ from tests.stub_tools import StubTools
 from tests.test_skill_proposal import kit_of
 from tests.waiting_clock import JumpingClock
 
-LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
+REPOS = None
 JOB: JsonObject = {
     "id": "evening-walk",
     "times": ["18:00"],
@@ -56,7 +55,7 @@ EVERY_SESSION = [(False, False), (False, True), (True, False), (True, True)]
 def job_tool(store: Path) -> JobProposals:
     ledger = InMemoryJobLedger()
     return JobProposals(
-        store, lambda: "UTC", lambda: True, dict, any_skill, LIMITS, ledger
+        store, lambda: "UTC", lambda: True, dict, any_skill, REPOS, ledger
     )
 
 
@@ -101,7 +100,7 @@ def test_a_job_takes_its_session_s_marks(
     call = ToolCallPart(id="j1", name=PROPOSE_JOB, arguments=JOB)
     events = run_to_a_yes(job_tool(tmp_path), call, private, outside)
     check_question(events, private, outside)
-    found = read_jobs_file((tmp_path / "jobs.toml").read_bytes(), LIMITS)
+    found = read_jobs_file((tmp_path / "jobs.toml").read_bytes(), REPOS)
     assert not isinstance(found, Failure), found
     (job,) = found.jobs
     assert (job.private, job.outside) == (private, outside)

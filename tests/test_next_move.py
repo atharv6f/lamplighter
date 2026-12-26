@@ -10,6 +10,7 @@ from lamplighter.core.day_tally import NONE_REACHED, CapsReached
 from lamplighter.core.harness_texts import (
     CONFIG_CHANGED_NOTICE,
     EMPTY_REPLY_NOTICE,
+    GOES_IN_CIRCLES_NOTICE,
     REFUSED_NOTICE,
     SHADOW_BUDGET_NOTICE,
     STOPPED_NOTICE,
@@ -52,7 +53,14 @@ from lamplighter.ports import (
     ToolEntry,
     Usage,
 )
-from tests.ladder_kit import DEFAULT_ROUTE, FRONTIER, LADDER, LOCAL, private
+from tests.ladder_kit import (
+    DEFAULT_ROUTE,
+    FRONTIER,
+    LADDER,
+    LOCAL,
+    PRIVATE_ROUTE,
+    private,
+)
 from tests.model_samples import REASONING
 from tests.run_history import (
     AT,
@@ -86,8 +94,10 @@ def move(
     entries: Mapping[str, ToolEntry] = TOOLS,
     now: str = AT,
     caps: CapsReached = NONE_REACHED,
+    keep_here: bool = False,
 ) -> Move:
-    return next_move(view(history), rows, spec, entries, now, caps, frozenset())
+    made = view(history)
+    return next_move(made, rows, spec, entries, now, caps, frozenset(), keep_here)
 
 
 def interrupted(answered: Move, call_id: str = "call_a") -> bool:
@@ -513,6 +523,17 @@ def test_an_open_call_made_after_the_warning_ends_the_run() -> None:
     history.step_with(call("call_a"))
     notice = repeated_call_notice("wait")
     assert move(history) == ended("failed", "repeated_call", notice)
+
+
+def test_a_call_that_begins_an_eleventh_round_of_the_same_calls_ends_the_run() -> None:
+    history = opened()
+    pair = (call("call_a", seconds=1), call("call_b", seconds=2))
+    for _ in range(10):
+        history.step_with(*pair)
+        for made in pair:
+            history.ran(made, "same")
+    history.step_with(*pair)
+    assert move(history) == ended("failed", "repeated_call", GOES_IN_CIRCLES_NOTICE)
 
 
 def test_the_last_call_of_a_cut_reply_is_answered_cut_off() -> None:
@@ -1014,12 +1035,12 @@ def test_a_stop_comes_before_a_forced_compaction() -> None:
 SPENT = CapsReached(micro_dollars=3_000_000, runs=None, half_spent=True)
 TOO_MANY = CapsReached(micro_dollars=None, runs=100, half_spent=False)
 SPEND_NOTICE = (
-    "Today's spend has reached the cap of $3.00 set in your settings, so the run"
-    " stopped before its next model call. It resets at 00:00 UTC."
+    "Today's spend has reached your limit of $3.00, so the run stopped"
+    " before its next model call. It resets at 00:00 UTC."
 )
 RUNS_NOTICE = (
-    "Today's runs have reached the cap of 100 set in your settings, so this run"
-    " did not start. It resets at 00:00 UTC."
+    "Today's runs have reached your limit of 100, so this run did not"
+    " start. It resets at 00:00 UTC."
 )
 
 
@@ -1076,6 +1097,45 @@ def test_the_spend_cap_does_not_end_a_run_kept_on_this_mac() -> None:
 
 def test_the_spend_cap_does_not_end_a_run_of_a_private_session() -> None:
     assert move(History().start(private=True), caps=SPENT) == CallModel()
+
+
+# The other way round from LADDER: the paid model first, then the one here.
+PAID_ROUTE = dataclasses.replace(DEFAULT_ROUTE, models=(FRONTIER, LOCAL))
+PAID_FIRST = dataclasses.replace(LADDER, routes=(PRIVATE_ROUTE, PAID_ROUTE))
+SPENT_ENDING = ended("limit", "daily_cap", SPEND_NOTICE)
+
+
+def on_model(model: str, position: int) -> History:
+    """A run that chose the model, asked it and has a tool's result to send it."""
+    history = History().start()
+    history.chose(model, position)
+    history.step_with(call("call_a"))
+    history.ran(call("call_a"))
+    return history
+
+
+def test_the_spend_cap_lets_a_run_that_begins_on_this_mac_start() -> None:
+    # It asks no paid model from here on, and says how it ends without one.
+    free = CallModel(spent=SPENT_ENDING)
+    assert move(opened(), spec=LADDER, caps=SPENT) == free
+    assert move(opened(), spec=PAID_FIRST, caps=SPENT) == SPENT_ENDING
+
+
+def test_the_spend_cap_goes_by_the_model_a_run_is_on() -> None:
+    free = CallModel(spent=SPENT_ENDING)
+    assert move(on_model(LOCAL, 0), spec=LADDER, caps=SPENT) == free
+    # It moved up before the money was used, so its next call would cost some.
+    assert move(on_model(FRONTIER, 1), spec=LADDER, caps=SPENT) == SPENT_ENDING
+
+
+def test_the_spend_cap_does_not_end_a_run_while_you_keep_all_work_on_this_mac() -> None:
+    assert move(opened(), spec=PAID_FIRST, caps=SPENT, keep_here=True) == CallModel()
+
+
+def test_half_the_spend_lets_a_rehearsal_that_begins_on_this_mac_start() -> None:
+    assert move(opened(), spec=SHADOW_LADDER, caps=HALF) == CallModel(
+        spent=BUDGET_ENDING
+    )
 
 
 def test_the_runs_cap_still_ends_a_new_run_kept_on_this_mac() -> None:
@@ -1168,6 +1228,9 @@ def test_a_whole_reply_may_go_back_while_the_run_can_call_the_model() -> None:
     assert may_go_back(opened(), caps=TOO_MANY)
     assert may_go_back(History().start(private=True), caps=SPENT)
     assert may_go_back(opened(), spec=SHADOW, caps=TOO_MANY)
+    # A model on this Mac is called for free once the day's money is spent.
+    assert may_go_back(opened(), spec=LADDER, caps=SPENT)
+    assert may_go_back(opened(), spec=PAID_FIRST, caps=SPENT, keep_here=True)
 
 
 def test_a_whole_reply_never_goes_back_where_the_run_would_end_first() -> None:

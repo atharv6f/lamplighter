@@ -50,18 +50,25 @@ public func jobUseFacts(_ use: JobUseReturns) -> JobUseFacts {
 
 /// Limits with room over the most a run used: half as much again, rounded
 /// up to 5 steps, a whole minute and 5 cents.
-public func jobsFitted(_ most: JobLimits) -> JobLimits {
+public func jobsFitted(_ most: RunUse) -> JobLimits {
     JobLimits(
         steps: jobsRoundedUp(most.steps * 3 / 2, to: 5),
         seconds: jobsRoundedUp(most.seconds * 3 / 2, to: 60),
         cost: jobsRoundedUp(most.cost * 3 / 2, to: 50_000))
 }
 
-/// "15 steps, 2 minutes, $0.05".
+/// "15 steps, 2 minutes, $0.05", less each limit the job has none of its own
+/// of. With none at all it runs as "Settings" says.
 public func jobsLimitsWords(_ limits: JobLimits) -> AppWords {
-    jobsSteps(limits.steps) + ", " + jobsTook(seconds: limits.seconds) + ", "
-        + moneyWords(limits.cost)
+    let own = [
+        limits.steps.map(jobsSteps), limits.seconds.map { jobsTook(seconds: $0) },
+        limits.cost.map { moneyWords($0) },
+    ].compactMap(\.self)
+    return own.isEmpty ? jobsSameAsSettings : AppWords.joined(own, separator: ", ")
 }
+
+/// A limit the job has none of its own of.
+public let jobsSameAsSettings: AppWords = "Same as Settings"
 
 /// The value rounded up to a whole number of steps of the size given, and
 /// never below one step.

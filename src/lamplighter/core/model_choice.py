@@ -30,6 +30,8 @@ class ModelCall:
     call's output, which each model takes down to its own most, and
     `max_prompt_tokens` the cap on every model's limit. A model fits when
     its limit holds `size`. `images` says whether the session holds an image.
+    `free_only` says the day's money is used up, so only a model on this Mac
+    may be called: the route stays, and each paid model on it is struck.
     """
 
     private: bool
@@ -37,6 +39,12 @@ class ModelCall:
     max_output: int
     max_prompt_tokens: int
     images: bool
+    free_only: bool = False
+
+    @property
+    def stays_on_mac(self) -> bool:
+        """Whether the call may go only to a model on this Mac."""
+        return self.private or self.free_only
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,17 +105,17 @@ def route_for(routes: Sequence[Route], private: bool) -> Route:
 
 
 def allowed(
-    route: Route, models: Mapping[str, ModelProfile], private: bool
+    route: Route, models: Mapping[str, ModelProfile], stays_on_mac: bool
 ) -> tuple[tuple[int, str], ...]:
     """Give the route's ladder after the veto, each name with its place as written.
 
-    The veto: for a private call, every name whose calls leave this Mac is
-    struck. It reads no setting but the profiles.
+    The veto: for a call that must stay on this Mac, as a private one, every
+    name whose calls leave it is struck. It reads no setting but the profiles.
     """
     return tuple(
         (place, name)
         for place, name in enumerate(route.models)
-        if not private or models[name].stays_on_mac
+        if not stays_on_mac or models[name].stays_on_mac
     )
 
 
@@ -128,7 +136,7 @@ def choose(
     model is told an image was there. No model is given only when none is up.
     """
     route = route_for(routes, call.private)
-    ladder = allowed(route, models, call.private)
+    ladder = allowed(route, models, call.stays_on_mac)
     if state.position is None:
         return _start(route, ladder, models, call, state)
     if state.signal is None:
@@ -162,7 +170,7 @@ def choose_repair(
     from, it starts as any run does.
     """
     route = route_for(routes, call.private)
-    ladder = allowed(route, models, call.private)
+    ladder = allowed(route, models, call.stays_on_mac)
     fresh = RouteState(None, None, health)
     if repaired is None or repaired.route_id != route.id:
         return _start(route, ladder, models, call, fresh)

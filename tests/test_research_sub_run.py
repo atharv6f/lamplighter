@@ -51,7 +51,7 @@ CHILD = (
     says(REPORT),
 )
 SPEC_WITH_RESEARCH = dataclasses.replace(
-    SPEC, sub_runs=("research_web",), max_sub_runs=4, sub_run_output_cap=20_000
+    SPEC, sub_runs=("research_web",), sub_run_output_cap=20_000
 )
 
 

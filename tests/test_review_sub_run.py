@@ -67,7 +67,6 @@ class Copy:
         self.spec: RunSpec = dataclasses.replace(
             in_copy(handle),
             sub_runs=("explore", "review"),
-            max_sub_runs=4,
             sub_run_output_cap=20_000,
             tests=CODE_RULES,
         )

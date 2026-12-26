@@ -57,11 +57,11 @@ from lamplighter.app.owner import Owner, day_zone, zone_in_use
 from lamplighter.core import (
     PROOFS_WITHOUT_A_KEY,
     DailyCaps,
+    DayCaps,
     JobSessions,
     ReplyPlaces,
     StatusFacts,
     Wake,
-    day_caps,
     results_waiting,
 )
 from lamplighter.core.held import Held
@@ -98,8 +98,8 @@ class ReaderFacts:
     """What the reader says of itself and of you, beside the stores.
 
     `owner` is the owner file as the reader read it at its start.
-    `daily_dollars` and `daily_runs` are the day's caps the settings give,
-    which the status shows beside the day's use. `code_revision` is the
+    `day_caps` are the day's caps the settings give, which the status shows
+    beside the day's use. `code_revision` is the
     code the reader runs, and `other_version` the sentence a client of
     another version is refused with. `versions` gives what the settings
     page shows of your draft and of the version in use. `log` is where the
@@ -107,8 +107,7 @@ class ReaderFacts:
     """
 
     owner: Owner
-    daily_dollars: float
-    daily_runs: int
+    day_caps: DayCaps
     code_revision: str
     other_version: str
     trace_setting: str
@@ -153,7 +152,7 @@ async def reader_link(
     caps = DailyCaps(
         stores.log,
         clock,
-        Held(day_caps(facts.daily_dollars, facts.daily_runs)),
+        Held(facts.day_caps),
         lambda: day_zone(owner),
     )
     feed = Feed(
@@ -230,7 +229,7 @@ async def reader_status(parts: _StatusParts) -> Status | Failure:
     waiting = await results_waiting(parts.outbox, parts.places)
     if isinstance(waiting, Failure):
         return waiting
-    cap_micro_dollars, cap_runs = parts.caps.caps
+    caps = parts.caps.caps
     facts = StatusFacts(
         now=parts.clock.now(),
         zone=zone_in_use(parts.owner),
@@ -239,11 +238,11 @@ async def reader_status(parts: _StatusParts) -> Status | Failure:
         working=(),
         asking=(),
         spent_micro_dollars=used.micro_dollars,
-        cap_micro_dollars=cap_micro_dollars,
+        cap_micro_dollars=caps.micro_dollars,
         counted_day=used.day,
         counted_zone=used.zone,
         runs=used.runs,
-        cap_runs=cap_runs,
+        cap_runs=caps.runs,
         unpriced_calls=used.unpriced,
         telegram_set_up=False,
         telegram_stopped=None,

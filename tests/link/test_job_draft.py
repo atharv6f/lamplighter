@@ -54,9 +54,8 @@ from lamplighter.core.event_types import SPEND_NOTED
 from lamplighter.ports import (
     CLAIMS,
     ActChange,
-    CodingJobLimits,
+    CodeRepos,
     Failure,
-    JobLimits,
     JobsFile,
     ModelRequest,
     OperationRow,
@@ -86,7 +85,7 @@ from tests.link.act_kit import Linked, asked, linked, present, refused
 from tests.loop_kit import note_tools
 from tests.model_by_request import ModelByRequest, model_set
 from tests.planted_kit import TOTAL, planting
-from tests.schedule_kit import RUN_LIMITS
+from tests.schedule_kit import NO_REPOS
 from tests.settings_text import with_local
 
 TEXT = """v = 1
@@ -109,9 +108,7 @@ TIDY = JobForm(
     draft_check=True,
 )
 CHECK = drafted_check_name("tidy-desk", TOTAL.decode())
-CODING_LIMITS = dataclasses.replace(
-    RUN_LIMITS, coding=CodingJobLimits(("made-up/repo",), 80, 3_600, 1_000_000)
-)
+CODING_REPOS = ("made-up/repo",)
 
 
 # The tools the made-up config has, which only read: `note` and `tick`.
@@ -202,7 +199,7 @@ def drafting(
         lambda request: draft_reply()
     ),
     zone: str | None = None,
-    limits: JobLimits = RUN_LIMITS,
+    repos: CodeRepos = NO_REPOS,
     seconds: float = 0.0,
 ) -> Drafting:
     plant = planting(tmp_path)
@@ -227,7 +224,7 @@ def drafting(
         path = store / JOBS_FILE
         if not path.exists():
             return JobsReading(None, None, None)
-        found = read_jobs_file(path.read_bytes(), limits)
+        found = read_jobs_file(path.read_bytes(), repos)
         assert isinstance(found, JobsFile), found
         return JobsReading(found, None, None)
 
@@ -262,7 +259,7 @@ def drafting(
         zone=lambda: zone,
     )
     jobs = JobsParts(
-        InMemoryJobLedger(), reading, store, limits, InMemoryRolloutLedger()
+        InMemoryJobLedger(), reading, store, repos, InMemoryRolloutLedger()
     )
     checks = ChecksParts(plant.parts.checks_dir, book)
     link = linked(tmp_path / "link", FakeClock(), jobs, checks, parts)
@@ -294,7 +291,7 @@ async def saved(made: Drafting, result: dict[str, Any]) -> dict[str, str]:
     params = dataclasses.replace(params, confirm=confirm)
     found = await made.link.runner.run("job.save", params, "Made-up Mac app")
     assert isinstance(found, dict), found
-    in_force = read_jobs_file((made.store / JOBS_FILE).read_bytes(), RUN_LIMITS)
+    in_force = read_jobs_file((made.store / JOBS_FILE).read_bytes(), NO_REPOS)
     assert isinstance(in_force, JobsFile), in_force
     return {job.id: job.check for job in in_force.jobs}
 
@@ -458,7 +455,7 @@ def test_a_change_that_leaves_the_words_alone_is_drafted_at_once_and_saved(
         ]
         found = await save(result, present(confirm))
         assert isinstance(found, dict), found
-        in_force = read_jobs_file((made.store / JOBS_FILE).read_bytes(), RUN_LIMITS)
+        in_force = read_jobs_file((made.store / JOBS_FILE).read_bytes(), NO_REPOS)
         assert isinstance(in_force, JobsFile), in_force
         (notes,) = in_force.jobs
         assert (notes.check, notes.connector_tools) == ("claims", ("mail__search",))
@@ -1032,7 +1029,7 @@ def test_a_half_made_draft_a_kill_left_is_tidied_and_never_shown(
 
 
 def test_a_coding_job_s_draft_has_no_check_and_asks_no_model(tmp_path: Path) -> None:
-    made = drafting(tmp_path, limits=CODING_LIMITS)
+    made = drafting(tmp_path, repos=CODING_REPOS)
     form = JobForm(
         name="Fix tests", brief="Fix the made-up tests.", every_minutes=60,
         reply_place="mac", private=False, mode="auto",

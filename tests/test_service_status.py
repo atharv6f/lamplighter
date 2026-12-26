@@ -15,13 +15,13 @@ from lamplighter.app.service_status import (
 )
 from lamplighter.core import (
     DailyCaps,
+    DayCaps,
     Held,
     JobSessions,
     OpenQuestions,
     ReadySessions,
     Sender,
     StatusFacts,
-    day_caps,
 )
 from lamplighter.core.jobs_reading import NO_JOBS
 from lamplighter.core.reply_places import ReplyPlaces
@@ -60,7 +60,7 @@ def test_the_status_names_the_run_working_in_each_lane() -> None:
         clock=loop.clock,
         zone=lambda: ZoneInfo("UTC"),
         caps=DailyCaps(
-            loop.log, loop.clock, Held(day_caps(3.0, 100)), lambda: ZoneInfo("UTC")
+            loop.log, loop.clock, Held(DayCaps(3_000_000, 100)), lambda: ZoneInfo("UTC")
         ),
         readies=(chat_ready, code_ready),
         questions=OpenQuestions(),
@@ -102,7 +102,7 @@ def _parts(caps_log: EventLog | None = None) -> StatusParts:
         caps=DailyCaps(
             caps_log or loop.log,
             loop.clock,
-            Held(day_caps(3.0, 100)),
+            Held(DayCaps(3_000_000, 100)),
             lambda: ZoneInfo("UTC"),
         ),
         readies=(ReadySessions(), ReadySessions()),

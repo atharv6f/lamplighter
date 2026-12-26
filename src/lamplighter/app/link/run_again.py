@@ -41,8 +41,8 @@ NOT_YOURS = "Only a run of a session you talk to can be run again."
 REHEARSAL = "A rehearsal is not run again: rehearse the job instead."
 # The refusals' own words: unlike a message sent, nothing is saved.
 CAP_REACHED = (
-    "Today's cap is reached, so the run did not start. Run it again once the"
-    " cap allows, or with only the model on this Mac."
+    "Today's limit is reached, so the run did not start. Run it again once the"
+    " limit allows, or with only the model on this Mac."
 )
 LOCAL_MODEL_DOWN = (
     "The model on this Mac is not answering, so the run did not start. Run it"

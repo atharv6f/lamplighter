@@ -311,7 +311,7 @@ def test_the_reads_of_saved_versions_and_the_day_s_use_answer_in_the_reader(
     assert _read_while(path, socket, _version_reads, monkeypatch) == 0
 
 
-async def _status(socket: Path, cap_runs: int, log: str) -> None:
+async def _status(socket: Path, cap_runs: int | None, log: str) -> None:
     link = OwnerSocketClient(socket)
     try:
         hello = await link.hello(HELLO)
@@ -329,7 +329,7 @@ async def _status(socket: Path, cap_runs: int, log: str) -> None:
         # store's run was on the made-up clock's day, not today.
         today = status["today"]
         assert isinstance(today, dict)
-        assert (today["cap_runs"], today["runs"]) == (cap_runs, 0)
+        assert (today.get("cap_runs"), today["runs"]) == (cap_runs, 0)
         # The service's log, which a fault's line sends you to.
         assert status["log"] == log
     finally:

@@ -23,7 +23,6 @@ type HarnessKind = Literal[
     "declined",
     "expired",
     "superseded",
-    "sub_run_cap",
     "sub_run_no_budget",
     "sub_run_cannot_ask",
     "sub_run_no_change",
@@ -531,8 +530,13 @@ _GO_ON = "The work so far is saved. Send a message to go on."
 def limit_notice(limit: LimitName, allowed: int) -> str:
     """Tell you which limit ended the run and what its value is."""
     if limit == "micro_dollars":
-        return f"The run stopped at its limit of ${dollars(allowed)}. {_GO_ON}"
-    return f"The run stopped at its limit of {allowed} {limit}. {_GO_ON}"
+        amount = f"${dollars(allowed)}"
+    elif limit == "seconds" and allowed >= 60 and allowed % 60 == 0:
+        amount = "1 minute" if allowed == 60 else f"{allowed // 60:,} minutes"
+    else:
+        # Each limit's name is its unit in the plural.
+        amount = f"1 {limit[:-1]}" if allowed == 1 else f"{allowed:,} {limit}"
+    return f"The run stopped at its limit of {amount}. {_GO_ON}"
 
 
 def dollars(micro_dollars: int) -> str:
@@ -552,8 +556,8 @@ def _resets(zone: str) -> str:
 def daily_dollars_notice(micro_dollars: int, zone: str) -> str:
     """Tell you the day's spend reached its cap, which ended the run."""
     return (
-        f"Today's spend has reached the cap of ${dollars(micro_dollars)} set in"
-        " your settings, so the run stopped before its next model call."
+        f"Today's spend has reached your limit of ${dollars(micro_dollars)}, so the"
+        " run stopped before its next model call."
         f" {_resets(zone)}"
     )
 
@@ -562,15 +566,15 @@ def daily_dollars_notice(micro_dollars: int, zone: str) -> str:
 # notice, so this is read only in its saved events.
 SHADOW_BUDGET_NOTICE = (
     "The rehearsal stopped before its next model call: today's spend has reached"
-    " half of the cap set in your settings, and the rest is kept for real runs."
+    " half of your limit for a day, and the rest is kept for real runs."
 )
 
 
 def daily_runs_notice(runs: int, zone: str) -> str:
     """Tell you the day's count of runs went over its cap, so the run never began."""
     return (
-        f"Today's runs have reached the cap of {runs} set in your settings,"
-        f" so this run did not start. {_resets(zone)}"
+        f"Today's runs have reached your limit of {runs:,}, so this run did not"
+        f" start. {_resets(zone)}"
     )
 
 
@@ -605,6 +609,12 @@ def repeated_call_notice(name: str) -> str:
         f"The run ended because the model kept making the same call to {name} and"
         " getting the same result."
     )
+
+
+GOES_IN_CIRCLES_NOTICE = (
+    "The run ended because the model kept making the same few calls and getting"
+    " the same results."
+)
 
 
 def no_model_notice(models: int) -> str:
@@ -720,7 +730,8 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " others can see needs a yes.",
         "- Saved work and limits: each step is saved before the next, so a run"
         " cut off by a crash goes on at the next start and makes no change"
-        " twice. Each run has limits on steps, time, tokens and money.",
+        " twice. A run has no limit on steps, time or money unless the user sets"
+        " one in Settings, under Usage.",
         "- Checks and undo: Lamplighter, not you, writes a footer under each"
         " reply: a check of what the run changed, from its record of actions,"
         " and how to undo it with `lamplighter undo`.",
@@ -1035,12 +1046,6 @@ CHECK_DRAFTER_SYSTEM = (
     " add one that looked and made none.\n\n"
     "Answer only by calling draft_check, once."
 )
-
-
-def sub_run_cap(started: int) -> str:
-    """Tell the model a run may start no more sub-runs."""
-    runs = "sub-run" if started == 1 else "sub-runs"
-    return f"This run has started {started} {runs}, the most it may."
 
 
 # The report of a child whose tools could not be built again after a kill.

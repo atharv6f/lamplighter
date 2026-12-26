@@ -43,7 +43,7 @@ def offers_of(
     its programs are, and only when a run may start a sub-run at all.
     """
     kinds, sees = offered_sub_runs(sub_runs), any_sees(models)
-    if browser is None or sub_runs.max_per_run == 0:
+    if browser is None or not sub_runs.offered:
         return Offers(kinds, (), sees)
     names = tuple(site.name for site in browser.sites)
     return Offers((*kinds, READ_PAGES), names, sees)

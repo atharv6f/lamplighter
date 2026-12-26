@@ -19,7 +19,7 @@ from lamplighter.core.next_move import REPEATED_CALL
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import said_beside_calls, tool_calls
 from lamplighter.core.run_end_words import why_it_ended
-from lamplighter.core.run_summary import run_summary
+from lamplighter.core.run_summary import run_summary, sub_runs_cost
 from lamplighter.ports import CheckVerdict, Event, TestsOnTree, from_stored
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonValue
@@ -388,11 +388,13 @@ def _with_run(fold: SessionFold, run: records.Run) -> Folded:
 
 def _totals(fold: SessionFold) -> records.RunTotals | None:
     # The totals are summed as the day's report sums them, by its own
-    # reader, so the two never differ for the same run.
+    # reader. The money of its sub-runs is added: the run pays for them.
     summary = run_summary(fold.run_events)
     if summary is None:
         return None
     tokens = summary.tokens
+    helpers = sub_runs_cost(fold.run_events)
+    own = summary.micro_dollars
     return records.RunTotals(
         steps=summary.steps,
         tool_calls=summary.tool_calls,
@@ -400,10 +402,10 @@ def _totals(fold: SessionFold) -> records.RunTotals | None:
         tokens_cached=tokens.read,
         tokens_cache_written=tokens.written,
         tokens_out=tokens.output,
-        cost=summary.micro_dollars,
-        cost_at_least=summary.least_micro_dollars,
+        cost=None if own is None else own + helpers,
+        cost_at_least=summary.least_micro_dollars + helpers,
         # A run that cost nothing, as on the model on this Mac, saved nothing.
-        cache_saved=summary.cache_saved if summary.micro_dollars else None,
+        cache_saved=summary.cache_saved if own else None,
         models=summary.models_called,
         moved_up=summary.escalated,
         took_over=summary.took_over,

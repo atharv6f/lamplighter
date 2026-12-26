@@ -38,9 +38,11 @@ from lamplighter.core import (
     SCREEN_HOME,
     SCREEN_PORTS,
     ContextSettings,
+    DayCaps,
     MemorySettings,
     PolicySettings,
     Route,
+    RunLimits,
     RunSettings,
     ScreenSettings,
     SubRunSettings,
@@ -79,6 +81,10 @@ _RANGES = {
     "fetch_max_bytes": (1, 8_388_608),
     "fetch_seconds": (1, 600),
 }
+# The highest limits the `[service]` table takes, so a slip of the keyboard is
+# told and not kept. The most seconds are a week.
+MOST_DOLLARS = 10_000
+MOST_COUNTS = {"daily_runs": 10_000, "run_seconds": 604_800, "run_steps": 10_000}
 _CONTEXT_RANGES = {
     # Under the least, the built-in tools' own texts would not fit even at the
     # smallest estimate of their size.
@@ -92,8 +98,6 @@ _CONTEXT_RANGES = {
     "max_skills_index_tokens": (0, 32_000),
 }
 _MOST_AFTER_REDUCTION_PERMILLE = 800
-# A run that starts more children than this spends its money on reports.
-_MOST_SUB_RUNS_PER_RUN = 20
 # At 1 byte a token, the memory index's lead and last line take about 450,
 # so the least budget always leaves them room.
 _MEMORY_RANGES = {
@@ -142,17 +146,40 @@ class CheckSettings:
 
 @dataclass(frozen=True, slots=True)
 class ServiceSettings:
-    """What bounds the service in one day, and which instance it is.
+    """What you allow in one day and in one run, and which instance it is.
 
-    The caps are dollars on model calls, and runs. `instance` is `main`,
-    yours, or `trial`, a second service with its own store, bot and launchd
-    agent, for tests on this Mac. None of the three is part of the config
-    id: they bound where and how much the service runs, not what a run does.
+    Each limit is None until you set it: dollars on model calls and runs
+    started, for a day, and dollars, seconds and model calls, for a run.
+    `instance` is `main`, yours, or `trial`, a second service with its own
+    store, bot and launchd agent, for tests on this Mac. None of this is
+    part of the config id: it bounds where and how much the service runs,
+    not what a run does.
     """
 
-    daily_dollars: float
-    daily_runs: int
+    daily_dollars: float | None = None
+    daily_runs: int | None = None
+    run_dollars: float | None = None
+    run_seconds: int | None = None
+    run_steps: int | None = None
     instance: Instance = "main"
+
+    @property
+    def day_caps(self) -> DayCaps:
+        """The day's caps, the dollars in millionths of one."""
+        return DayCaps(_micro_dollars(self.daily_dollars), self.daily_runs)
+
+    @property
+    def run_limits(self) -> RunLimits:
+        """What stops one run, the dollars in millionths of one."""
+        return RunLimits(
+            steps=self.run_steps,
+            seconds=self.run_seconds,
+            micro_dollars=_micro_dollars(self.run_dollars),
+        )
+
+
+def _micro_dollars(dollars: float | None) -> int | None:
+    return None if dollars is None else round(dollars * 1_000_000)
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,13 +304,14 @@ def load_config(path: Path) -> Config:
     plain.pop("loop", None)
     code_table = plain.pop("code", None)
     if "service" in plain:
-        plain["service"] = with_instance(plain["service"])
+        plain["service"] = service_table(plain["service"])
+    if "run" in plain:
+        plain["run"] = with_unset(RunSettings, plain["run"])
     sections = from_plain(_Sections, plain)
     check_run(sections.run)
     check_table(models, routes, sections.run.model_max_output)
     check_traces(sections.traces)
     check_memory(sections.memory)
-    check_sub_runs(sections.sub_runs)
     check_service(sections.service)
     home = Path.home()
     store = dataclasses.replace(
@@ -408,7 +436,7 @@ def read_place(path: Path) -> Place:
     checks_dir = _tool_folder(
         "checks.scratch_dir", _place_text(plain, "checks", "scratch_dir"), home
     )
-    service = from_plain(ServiceSettings, with_instance(plain.get("service")))
+    service = from_plain(ServiceSettings, service_table(plain.get("service")))
     check_service(service)
     servers = read_server_places(plain.get("models"))
     check_screen_ports(servers)
@@ -543,7 +571,7 @@ def check_run(run: RunSettings) -> None:
     """Raise ValueError for a run setting no run could keep to."""
     if not run.system.strip():
         raise ValueError("run.system is empty")
-    limits = {
+    numbers = {
         "run.max_steps": run.max_steps,
         "run.max_seconds": run.max_seconds,
         "run.max_tokens": run.max_tokens,
@@ -552,8 +580,8 @@ def check_run(run: RunSettings) -> None:
         "run.model_deadline_ms": run.model_deadline_ms,
         "run.cancel_bound_ms": run.cancel_bound_ms,
     }
-    for name, value in limits.items():
-        if value < 1:
+    for name, value in numbers.items():
+        if value is not None and value < 1:
             raise ValueError(f"{name} must be at least 1, not {value}")
     if run.model_retries < 0:
         raise ValueError(f"run.model_retries must not be negative: {run.model_retries}")
@@ -565,30 +593,45 @@ def check_run(run: RunSettings) -> None:
 
 
 def check_service(service: ServiceSettings) -> None:
-    """Raise ValueError for a daily cap out of its range."""
-    if not 0 < service.daily_dollars <= 100:
-        raise ValueError(
-            f"service.daily_dollars must be above 0 and at most 100,"
-            f" not {service.daily_dollars}"
-        )
-    if not 1 <= service.daily_runs <= 10_000:
-        raise ValueError(
-            f"service.daily_runs must be from 1 to 10,000, not {service.daily_runs}"
-        )
+    """Raise ValueError for a limit out of its range. One left out is no limit."""
+    for name in ("daily_dollars", "run_dollars"):
+        dollars = getattr(service, name)
+        if dollars is not None and not 0 < dollars <= MOST_DOLLARS:
+            raise ValueError(
+                f"service.{name} must be above 0 and at most {MOST_DOLLARS:,},"
+                f" not {dollars}"
+            )
+    for name, most in MOST_COUNTS.items():
+        count = getattr(service, name)
+        if count is not None and not 1 <= count <= most:
+            raise ValueError(f"service.{name} must be from 1 to {most:,}, not {count}")
 
 
-def with_instance(service: JsonValue) -> JsonValue:
+def with_unset(record_type: type, table: JsonValue) -> JsonValue:
+    """Give a settings table with None under each limit of its record it leaves out.
+
+    `from_plain` wants every field named, so that a mistyped key is told. A
+    limit is the one kind a table may leave out, which means no limit.
+    """
+    if not isinstance(table, dict):
+        return table
+    unset = {f.name: None for f in dataclasses.fields(record_type) if f.default is None}
+    return {**unset, **table}
+
+
+def service_table(service: JsonValue) -> JsonValue:
     """Give the `[service]` table with its instance, `main` when it is not given.
 
-    Raises ValueError for an instance that is neither `main` nor `trial`.
-    Anything else in the table is left for `from_plain` to judge.
+    Each limit it leaves out is None. Raises ValueError for an instance that is
+    neither `main` nor `trial`. Anything else in the table is left for
+    `from_plain` to judge.
     """
     if not isinstance(service, dict):
         return service
     instance = service.get("instance", "main")
     if instance not in INSTANCES:
         raise ValueError("[service] instance must be main or trial.")
-    return {**service, "instance": instance}
+    return with_unset(ServiceSettings, {**service, "instance": instance})
 
 
 def command_of(instance: Instance) -> str:
@@ -617,14 +660,6 @@ def check_memory(memory: MemorySettings) -> None:
         value = getattr(memory, name)
         if not least <= value <= most:
             raise ValueError(f"memory.{name} must be from {least} to {most}: {value}")
-
-
-def check_sub_runs(sub_runs: SubRunSettings) -> None:
-    """Raise ValueError when the most sub-runs of one run is out of its range."""
-    if not 0 <= sub_runs.max_per_run <= _MOST_SUB_RUNS_PER_RUN:
-        raise ValueError(
-            f"sub_runs.max_per_run must be from 0 to {_MOST_SUB_RUNS_PER_RUN}"
-        )
 
 
 def store_folder(setting: str, home: Path) -> Path:

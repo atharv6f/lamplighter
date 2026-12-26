@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.config_record import read_draft
-from lamplighter.app.job_ticker import run_limits
+from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.owner import Owner, read_owner
 from lamplighter.app.service import EXIT_LEFT_SAFE_MODE
 from lamplighter.core.button_answers import TYPED_NOTICE
@@ -179,7 +179,7 @@ def _jobs_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
     app_jobs, jobs_app = world.scenario.app_jobs, world.jobs_app
     if app_jobs is None or jobs_app is None:
         return []
-    end = JobsAtEnd(world.store, run_limits(world.config), jobs_app, saved.occurrences)
+    end = JobsAtEnd(world.store, code_repos(world.config), jobs_app, saved.occurrences)
     return jobs_app.wrong + app_jobs.wrong(end)
 
 

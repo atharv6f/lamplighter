@@ -319,7 +319,7 @@ from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.held_secrets import HeldSecrets
-from lamplighter.app.job_ticker import run_limits
+from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.json_line import failed, step_line, worked
@@ -503,7 +503,6 @@ from lamplighter.core import (
     SPAN_LAYOUT,
     UPCASTERS,
     Around,
-    CodingLimits,
     Held,
     NoCoding,
     ReviewStartParts,
@@ -994,10 +993,8 @@ def _without_store(args: argparse.Namespace, config: Config) -> int | None:
     # The exit code of a command that opens no store, or None for one that does.
     if args.command == "jobs" and args.action == "check":
         # The file is read as the service reads it, with no store opened.
-        folder, limits = Path(config.store.dir), run_limits(config)
-        return jobs_check(
-            folder, limits, connector_rows(config), sys.stdout, sys.stderr
-        )
+        folder, repos = Path(config.store.dir), code_repos(config)
+        return jobs_check(folder, repos, connector_rows(config), sys.stdout, sys.stderr)
     if args.command != "traces":
         return None
     if args.action == "viewer":
@@ -2290,7 +2287,7 @@ def service_parts(
             phone,
             accounts,
             skill_problem,
-            run_limits(config),
+            code_repos(config),
             ledger,
         ),
         skill_tools=skills,
@@ -2748,9 +2745,6 @@ def coding_build(
 
     remote = code_remote(code, github_token)
     workspace = code_workspace(config, code, clock, remote.fetch_for_copy)
-    limits = CodingLimits(
-        code.max_steps, code.max_seconds, code.max_tokens, code.max_micro_dollars
-    )
     runner = tests_runner(config, code, clock, workspace)
     pushes = functools.partial(pushing_of, code, workspace, remote, rules)
     shown = copy_tooling(clock, open_web(), workspace, runner, rules, pushes)
@@ -2768,7 +2762,6 @@ def coding_build(
     return CodingBuild(
         workspace,
         rules,
-        limits,
         joined,
         functools.partial(git_problem, code.git),
         runner.clear_left,
@@ -4404,7 +4397,7 @@ async def _offers_marked(
 
 
 async def _around_chats(config: Config, store: Path) -> Around | Failure:
-    jobs = known_jobs(store, run_limits(config))
+    jobs = known_jobs(store, code_repos(config))
     if isinstance(jobs, Failure):
         return jobs
     facts = await FileMemoryStore(store / "memory").items()
@@ -4463,8 +4456,7 @@ async def _read_until_closed(
         # An owner file that does not read is taken as the defaults, as the
         # service takes it.
         owner=Owner() if isinstance(owner, Failure) else owner,
-        daily_dollars=config.service.daily_dollars,
-        daily_runs=config.service.daily_runs,
+        day_caps=config.service.day_caps,
         code_revision=revision,
         other_version=other_version(config.service.instance),
         trace_setting=config.traces.phoenix_url,
@@ -4693,9 +4685,9 @@ async def _store_command(
         return await _report(log, config, ledger, day, states, args.config)
     if args.command == "jobs":
         ledger = SqliteJobLedger(connection)
-        folder, limits = Path(config.store.dir), run_limits(config)
+        folder, repos = Path(config.store.dir), code_repos(config)
         now = clock.now()
-        return await jobs_list(folder, limits, ledger, now, sys.stdout, sys.stderr)
+        return await jobs_list(folder, repos, ledger, now, sys.stdout, sys.stderr)
     match args.action:
         case "sessions":
             return await _sessions(config, connection)

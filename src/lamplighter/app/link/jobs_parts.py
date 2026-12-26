@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.core import JobsReading
-from lamplighter.ports import JobLedger, JobLimits, RolloutLedger
+from lamplighter.ports import CodeRepos, JobLedger, RolloutLedger
 
 
 @dataclass(frozen=True)
@@ -24,5 +24,5 @@ class JobsParts:
     ledger: JobLedger
     reading: Callable[[], JobsReading]
     folder: Path
-    limits: JobLimits
+    repos: CodeRepos
     rollout: RolloutLedger

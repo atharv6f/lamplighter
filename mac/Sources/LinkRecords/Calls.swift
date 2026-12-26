@@ -640,8 +640,7 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// What a job's runs used against what they were allowed, added up, so that its limits can be
-    /// fitted to them.
+    /// What a job's runs used, added up, so that limits can be fitted to them.
     public static let jobUse =
         Call<JobUseParams, JobUseReturns>(
         row: CallRow(
@@ -653,7 +652,7 @@ public enum Calls {
             reasons: []))
 
     /// Run a job now, once, beside its schedule. It is a new row in the run ledger and counts
-    /// against the caps.
+    /// towards the day's limits.
     public static let jobRunNow =
         Call<JobRunNowParams, JobRunNowReturns>(
         row: CallRow(
@@ -792,7 +791,7 @@ public enum Calls {
             reasons: ["already_labelled"]))
 
     /// Rehearse a job once. It reads the web and the job's accounts as the job would, and every
-    /// change is refused. It uses a model and counts against the caps.
+    /// change is refused. It uses a model and counts towards the day's limits.
     public static let jobRehearse =
         Call<JobRehearseParams, JobRehearseReturns>(
         row: CallRow(
@@ -872,7 +871,7 @@ public enum Calls {
             reasons: []))
 
     /// Run the memory test. It works in a throwaway store, grades in code, and uses a model, so it
-    /// counts against the caps.
+    /// counts towards the day's limits.
     public static let memoryTest =
         Call<MemoryTestParams, MemoryTestReturns>(
         row: CallRow(
@@ -1627,7 +1626,7 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
-    /// Cost and runs by day, the day's caps and the limits of a run.
+    /// Cost and runs by day, and the owner's limits.
     public static let usageGet =
         Call<UsageGetParams, UsageGetReturns>(
         row: CallRow(
@@ -1638,17 +1637,17 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Change the day's caps or the limits of a run. The service takes the change up with no
-    /// restart.
-    public static let usageSetCaps =
-        Call<UsageSetCapsParams, UsageSetCapsReturns>(
+    /// Set the owner's limits, all of them at once: one left out is taken away. They hold from the
+    /// next run on, with no restart.
+    public static let usageSetLimits =
+        Call<UsageSetLimitsParams, UsageSetLimitsReturns>(
         row: CallRow(
-            name: "usage.set_caps",
+            name: "usage.set_limits",
             kind: CallKind.act,
             capability: "usage",
-            confirm: "service",
+            confirm: "none",
             safeMode: "works",
-            reasons: ["confirmation_needed", "bad_setting"]))
+            reasons: ["bad_setting"]))
 
     /// What left this Mac in a period, one by one and summed by kind.
     public static let privacyLeft =
@@ -2144,7 +2143,7 @@ public enum Calls {
         modelTest.row,
         modelStopTest.row,
         usageGet.row,
-        usageSetCaps.row,
+        usageSetLimits.row,
         privacyLeft.row,
         privacyKeepHere.row,
         privacySetKeepHere.row,

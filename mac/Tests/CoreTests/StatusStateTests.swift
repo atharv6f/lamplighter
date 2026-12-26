@@ -27,7 +27,8 @@ private func decoded<Record: Decodable>(_ type: Record.Type, _ json: String) -> 
 /// day's use the canvas draws.
 private func status(
     _ state: String = "serving", programs: String? = nil, heartbeat: String? = nil,
-    unpriced: Int = 0, keepHere: Bool = false, log: String = "null"
+    unpriced: Int = 0, keepHere: Bool = false, log: String = "null",
+    limits: String = #""cap": 3000000, "cap_runs": 100, "#
 ) -> Status {
     let programs =
         programs ?? #"[{"name": "Local model"}, {"name": "Screen"}, {"name": "Phoenix"}]"#
@@ -38,7 +39,7 @@ private func status(
         {"state": "\(state)", "now": "2026-12-09T14:15:04Z", "up_since": "2026-12-09T13:21:00Z",
          "working": [], "asking": [],
          "today": {"day": "2026-12-09", "resets_at": "2026-12-10T00:00:00Z", "spent": 400000,
-                   "cap": 3000000, "unpriced_calls": \(unpriced), "runs": 14, "cap_runs": 100},
+                   \(limits)"unpriced_calls": \(unpriced), "runs": 14},
          "phone": {"set_up": false, "from_others": 0}, "heartbeat": \(heartbeat),
          "programs": \(programs), "next_jobs": [], "results_waiting": 0, "keep_here": \(keepHere),
          "log": \(log)}
@@ -89,6 +90,12 @@ private let withAPaidModel = StatusReads(
     #expect(
         page.today
             == StatusToday(line: "Today: $0.40 of $3.00, and 14 of 100 runs", detail: nil))
+}
+
+@Test func withNoLimitTheDaysUseIsOnlyCounted() {
+    let page = statusState(
+        status(limits: ""), notices: [], reads: withAPaidModel, now: now, zone: london)
+    #expect(page.today == StatusToday(line: "Today: $0.40, and 14 runs", detail: nil))
 }
 
 @Test func withOnlyTheModelOnThisMacNoMoneyIsShownAndNothingIsMissing() {

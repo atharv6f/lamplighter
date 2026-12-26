@@ -29,20 +29,6 @@ from lamplighter.ports import (
 
 
 @dataclass(frozen=True, slots=True)
-class CodingLimits:
-    """A coding run's four limits, which take the place of `[run]`'s.
-
-    Model calls, seconds of model and tool calls, tokens, and millionths
-    of a dollar, as the `[code]` table gives them.
-    """
-
-    max_steps: int
-    max_seconds: int
-    max_tokens: int
-    max_micro_dollars: int
-
-
-@dataclass(frozen=True, slots=True)
 class ReviewOf:
     """What a review's run is about: its pull request, GitHub name and test rules.
 
@@ -80,7 +66,6 @@ def coding_spec(
     spec: RunSpec,
     handle: WorkspaceHandle,
     rules: TestRules,
-    limits: CodingLimits,
     wall: JsonObject,
 ) -> RunSpec:
     """Give the spec of a chat's run in the copy a handle names. Pure.
@@ -88,7 +73,7 @@ def coding_spec(
     The run works in the copy, behind `wall`, the copy's executor's record
     of its wall, with the copy's frozen set and the repository's test
     rules. It is private when the chat's spec or the copy is, keeps
-    `[code]`'s limits, and reads a text about its copy right after the
+    the chat's limits, and reads a text about its copy right after the
     order of authority. Its config id is worked out from the chat's and
     from all of these and that text, so a coding run found open after a
     restart is carried on only in the same copy under the same rules. Its
@@ -97,7 +82,7 @@ def coding_spec(
     may start sub-runs is offered a reviewer of its change as well.
     """
     text = coding_text(handle, rules)
-    return _with_reviewer(_in_copy(spec, handle, rules, limits, wall, text))
+    return _with_reviewer(_in_copy(spec, handle, rules, wall, text))
 
 
 def _with_reviewer(copy: RunSpec) -> RunSpec:
@@ -110,28 +95,20 @@ def job_coding_spec(
     spec: RunSpec,
     handle: WorkspaceHandle,
     rules: TestRules,
-    limits: CodingLimits,
     wall: JsonObject,
 ) -> RunSpec:
     """Give the spec of a coding job's run in its copy. Pure.
 
-    It is a coding run's, as `coding_spec` gives it, with the job's own
-    budgets where they are lower than `[code]`'s, and it is judged by the
+    It is a coding run's, as `coding_spec` gives it, and it is judged by the
     repository's tests, under the rules' hash of now. `spec` is the job's,
-    which keeps the job's repairs. Its text also asks for the notes the
-    job's next run reads, and says when to call the reviewer.
+    which keeps the job's limits and repairs. Its text also asks for the
+    notes the job's next run reads, and says when to call the reviewer.
     """
-    own = CodingLimits(
-        max_steps=min(spec.max_steps, limits.max_steps),
-        max_seconds=min(spec.max_seconds, limits.max_seconds),
-        max_tokens=limits.max_tokens,
-        max_micro_dollars=min(spec.max_micro_dollars, limits.max_micro_dollars),
-    )
     check = CheckRef(check_id_of_tests(rules.repo), rules_hash(rules))
     text = job_coding_text(handle, rules)
     if spec.sub_runs:
         text = f"{text}\n\n{REVIEW_ADVICE}"
-    copy = _with_reviewer(_in_copy(spec, handle, rules, own, wall, text))
+    copy = _with_reviewer(_in_copy(spec, handle, rules, wall, text))
     return dataclasses.replace(copy, check=check)
 
 
@@ -164,7 +141,6 @@ def review_spec(
     spec: RunSpec,
     handle: WorkspaceHandle,
     review: ReviewOf,
-    limits: CodingLimits,
     wall: JsonObject,
 ) -> RunSpec:
     """Give the spec of a run in a review's copy. Pure.
@@ -186,7 +162,7 @@ def review_spec(
       since all it reads was written by someone else.
     """
     text = review_text(review.ask, review.github)
-    copy = _in_copy(spec, handle, review.rules, limits, wall, text)
+    copy = _in_copy(spec, handle, review.rules, wall, text)
     return _reviewing(copy, spec, handle.head_is_own)
 
 
@@ -236,7 +212,6 @@ def _in_copy(
     spec: RunSpec,
     handle: WorkspaceHandle,
     rules: TestRules,
-    limits: CodingLimits,
     wall: JsonObject,
     text: str,
 ) -> RunSpec:
@@ -249,7 +224,6 @@ def _in_copy(
             "coding": spec.config_id,
             "workspace": copy,
             "tests": rules,
-            "limits": limits,
             "wall": wall,
             # The text is built from settings too, as a review's GitHub
             # name, so a run is carried on only under the same text.
@@ -266,10 +240,6 @@ def _in_copy(
         workspace=handle,
         frozen=handle.frozen,
         tests=rules,
-        max_steps=limits.max_steps,
-        max_seconds=limits.max_seconds,
-        max_tokens=limits.max_tokens,
-        max_micro_dollars=limits.max_micro_dollars,
     )
 
 

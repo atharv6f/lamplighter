@@ -6,9 +6,8 @@ from collections.abc import Iterator
 import pytest
 
 from lamplighter.ports import (
-    CodingJobLimits,
+    CodeRepos,
     Failure,
-    JobLimits,
     JobsFile,
     ScheduledJob,
     is_zone,
@@ -25,7 +24,7 @@ ID_RULE = (
 DAYS_RULE = (
     "days must be a list of 1 to 7 different days of mon, tue, wed, thu, fri, sat, sun"
 )
-LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
+REPOS = None
 HEAD = 'v = 1\nzone = "Pacific/Auckland"\n'
 ONCE_RULE = "once must be a local time YYYY-MM-DD HH:MM, in the years 2000 to 2999"
 TOOLS_RULE = (
@@ -45,14 +44,14 @@ WAKE_URLS = (
 
 
 def read(text: str) -> JobsFile:
-    found = read_jobs_file(text.encode(), LIMITS)
+    found = read_jobs_file(text.encode(), REPOS)
     assert not isinstance(found, Failure), found
     return found
 
 
 def problem(text: str | bytes) -> str:
     data = text.encode() if isinstance(text, str) else text
-    found = read_jobs_file(data, LIMITS)
+    found = read_jobs_file(data, REPOS)
     assert isinstance(found, Failure), found
     assert found.kind == "invalid_input"
     return found.message
@@ -85,9 +84,9 @@ def test_the_spec_s_example_reads_with_every_default_filled_in() -> None:
             outside=False,
             catch_up_hours=12,
             wait_hours=72,
-            max_steps=30,
-            max_seconds=600,
-            max_micro_dollars=1_000_000,
+            max_steps=None,
+            max_seconds=None,
+            max_micro_dollars=None,
             enabled=True,
             check="claims",
             wake_test=None,
@@ -105,9 +104,9 @@ def test_the_spec_s_example_reads_with_every_default_filled_in() -> None:
             outside=False,
             catch_up_hours=0,
             wait_hours=72,
-            max_steps=30,
-            max_seconds=600,
-            max_micro_dollars=1_000_000,
+            max_steps=None,
+            max_seconds=None,
+            max_micro_dollars=None,
             enabled=True,
             check="claims",
             wake_test=None,
@@ -437,34 +436,34 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
             "wait_hours must be a whole number from 1 to 168",
         ),
         (
-            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "max_steps = 31"),
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "max_steps = 10_001"),
             'job "a"',
-            "max_steps must be a whole number from 1 to 30",
+            "max_steps must be a whole number from 1 to 10,000",
         ),
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "max_seconds = 0"),
             'job "a"',
-            "max_seconds must be a whole number from 1 to 600",
+            "max_seconds must be a whole number from 1 to 604,800",
         ),
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "max_dollars = 0"),
             'job "a"',
-            "max_dollars must be a number above 0 and at most 1",
+            "max_dollars must be a number above 0 and at most 10,000",
         ),
         (
-            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "max_dollars = 1.5"),
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "max_dollars = 10_000.5"),
             'job "a"',
-            "max_dollars must be a number above 0 and at most 1",
+            "max_dollars must be a number above 0 and at most 10,000",
         ),
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "max_dollars = nan"),
             'job "a"',
-            "max_dollars must be a number above 0 and at most 1",
+            "max_dollars must be a number above 0 and at most 10,000",
         ),
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "max_dollars = inf"),
             'job "a"',
-            "max_dollars must be a number above 0 and at most 1",
+            "max_dollars must be a number above 0 and at most 10,000",
         ),
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "enabled = 0"),
@@ -674,8 +673,8 @@ def test_the_job_s_json_holds_every_field_sorted_with_its_zone() -> None:
         '{"brief":"Read my notes.","catch_up_hours":12,"channel":"telegram",'
         '"check":"claims",'
         '"days":["mon","tue","wed","thu","fri","sat","sun"],"enabled":true,'
-        '"every_minutes":null,"id":"morning-notes","max_micro_dollars":1000000,'
-        '"max_seconds":600,"max_steps":30,"once":null,"outside":false,'
+        '"every_minutes":null,"id":"morning-notes","max_micro_dollars":null,'
+        '"max_seconds":null,"max_steps":null,"once":null,"outside":false,'
         '"private":false,"times":["07:30"],"wait_hours":72,'
         '"wake_on_change":null,"wake_test":null,'
         '"zone":"Pacific/Auckland"}'
@@ -805,14 +804,7 @@ def test_an_order_of_days_and_times_in_the_file_does_not_change_the_job() -> Non
     assert first.jobs == second.jobs
 
 
-CODING = JobLimits(
-    max_steps=30,
-    max_seconds=600,
-    max_micro_dollars=1_000_000,
-    coding=CodingJobLimits(
-        repos=("shop",), max_steps=80, max_seconds=1_800, max_micro_dollars=3_000_000
-    ),
-)
+CODING = ("shop",)
 CODE_JOB = JOB + 'code = "shop"\n'
 
 
@@ -851,33 +843,10 @@ def test_a_job_that_does_not_code_has_the_text_it_had_before() -> None:
     assert job_from_json(text) == (job, "UTC")
 
 
-def test_a_coding_job_s_budgets_default_to_and_are_bounded_by_code_s() -> None:
-    found = read_coding(HEAD + CODE_JOB)
-    assert not isinstance(found, Failure), found
-    (job,) = found.jobs
-    assert (job.max_steps, job.max_seconds, job.max_micro_dollars) == (
-        80,
-        1_800,
-        3_000_000,
-    )
-    # Past the run settings' 30 steps, within [code]'s 80.
-    within = read_coding(HEAD + CODE_JOB + "max_steps = 50\nmax_dollars = 2.5\n")
-    assert not isinstance(within, Failure), within
-    over = read_coding(HEAD + CODE_JOB + "max_steps = 81\n")
-    assert isinstance(over, Failure)
-    assert over.message == (
-        'jobs.toml: job "morning-notes": max_steps must be a whole number from 1 to 80.'
-    )
-    # A job that does not code keeps the run settings' bounds.
-    plain = read_coding(HEAD + JOB + "max_steps = 50\n")
-    assert isinstance(plain, Failure)
-    assert "from 1 to 30" in plain.message
-
-
 @pytest.mark.parametrize(
     ("lines", "limits", "what"),
     [
-        (CODE_JOB, LIMITS, "code needs a [code] table in the settings"),
+        (CODE_JOB, REPOS, "code needs a [code] table in the settings"),
         (
             JOB + 'code = "garden"\n',
             CODING,
@@ -904,7 +873,7 @@ def test_a_coding_job_s_budgets_default_to_and_are_bounded_by_code_s() -> None:
     ],
 )
 def test_each_wrong_repository_or_base_is_refused(
-    lines: str, limits: JobLimits, what: str
+    lines: str, limits: CodeRepos, what: str
 ) -> None:
     found = read_jobs_file((HEAD + lines).encode(), limits)
     assert isinstance(found, Failure), found
