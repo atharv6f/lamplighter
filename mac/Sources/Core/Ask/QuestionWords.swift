@@ -66,7 +66,7 @@ private enum AskKind {
         case .push: ("Push", "Don't push")
         case .job: ("Set up", "Don't")
         case .jobChange(let yes): (yes, "Don't")
-        case .skill: ("Keep and try it", "Don't")
+        case .skill: ("Keep it", "Don't")
         case .skillChange: ("Change", "Don't")
         case .post: ("Post", "Don't post")
         // "once" says a press is for this act alone. The strong yes says how

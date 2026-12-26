@@ -307,8 +307,8 @@ struct JobFormDraftingView: View {
     }
 }
 
-/// When the job runs: the days or how often, from a list, and the time of
-/// day for a job that runs at one.
+/// When the job runs: the days or how often, from a list, and each time of
+/// day for a job that runs at some.
 private struct JobFormScheduleControl: View {
     @Binding var schedule: JobsFormSchedule
 
@@ -344,11 +344,21 @@ private struct JobFormScheduleControl: View {
                     }
                 }
             }
-            if case .atTimes(let times, let days) = schedule {
-                JobTimeField(
-                    time: Binding(
-                        get: { times.first ?? "" },
-                        set: { schedule = .atTimes([$0], days: days) }))
+            // An empty column would still take its space beside the pick.
+            if !schedule.timeFields.isEmpty {
+                VStack(alignment: .leading, spacing: Space.related) {
+                    ForEach(schedule.timeFields.indices, id: \.self) { index in
+                        JobTimeField(
+                            time: Binding(
+                                get: {
+                                    // A field on its way out is drawn once more
+                                    // after its time is gone.
+                                    let times = schedule.timeFields
+                                    return times.indices.contains(index) ? times[index] : ""
+                                },
+                                set: { schedule = schedule.changing(timeField: index, to: $0) }))
+                    }
+                }
             }
         }
     }
@@ -399,6 +409,8 @@ private struct JobTimeField: View {
         )
         .fieldLook()
         .frame(width: 96)
+        // A plain field does not take its name from its label.
+        .accessibilityLabel(Text(verbatim: JobFormWords.timeOfDay.text))
         .focused($isTyping)
         .onChange(of: isTyping) {
             if !isTyping { typed = nil }

@@ -2985,7 +2985,7 @@ public struct MemoryGetReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Add a fact in the owner's own words. It is used at once.
+/// Add a fact in the owner's own words, or change the words of one. It is used at once.
 public struct MemoryAddParams: Codable, Sendable, Equatable {
     /// The fact.
     public let text: String
@@ -2996,23 +2996,28 @@ public struct MemoryAddParams: Codable, Sendable, Equatable {
     /// Whether only private chats see it.
     public let `private`: Bool
 
+    /// The fact these are the new words of. It goes out of use in the same act.
+    public let replaces: MemoryId?
+
     /// Makes the record from its fields.
-    public init(text: String, memoryType: MemoryType, `private`: Bool) {
+    public init(text: String, memoryType: MemoryType, `private`: Bool, replaces: MemoryId? = nil) {
         self.text = text
         self.memoryType = memoryType
         self.`private` = `private`
+        self.replaces = replaces
     }
 
     private enum CodingKeys: String, CodingKey {
         case text
         case memoryType = "memory_type"
         case `private`
+        case replaces
     }
 }
 
-/// Add a fact in the owner's own words. It is used at once.
+/// Add a fact in the owner's own words, or change the words of one. It is used at once.
 public struct MemoryAddReturns: Codable, Sendable, Equatable {
-    /// The new fact.
+    /// The new fact, or the one in use that says it already.
     public let fact: Fact
 
     /// The newest place in the event log once the act was saved. A client that has applied this
@@ -3607,7 +3612,8 @@ public struct CandidatePromoteReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Take a candidate out of its rollout, or stop a wait. It takes power away, so it is a press.
+/// Put a candidate away: one that waits for its trial, or the one in its rollout, which stops its
+/// wait too. It takes power away, so it is a press.
 public struct CandidateWithdrawParams: Codable, Sendable, Equatable {
     /// Which.
     public let candidate: ConfigId
@@ -3622,7 +3628,8 @@ public struct CandidateWithdrawParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Take a candidate out of its rollout, or stop a wait. It takes power away, so it is a press.
+/// Put a candidate away: one that waits for its trial, or the one in its rollout, which stops its
+/// wait too. It takes power away, so it is a press.
 public struct CandidateWithdrawReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.

@@ -36,6 +36,12 @@ import Words
         drawWhenItChanges()
     }
 
+    /// Takes the lamp out of the menu bar, for good.
+    public func remove() {
+        panel.close()
+        NSStatusBar.system.removeStatusItem(item)
+    }
+
     /// The menu bar's lamp: the main source's, never the trial copy's.
     private var lamp: Lamp {
         menuBarLamp(

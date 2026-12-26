@@ -16,8 +16,8 @@ What a handler expects to fail, and what each becomes:
 - Another candidate is in rollout: `another_in_rollout`.
 - The month's dollars, held-out uses or machine time are used up:
   `loop_limit`.
-- A candidate made from another config, or with no bench tasks of its
-  kind: `bad_request`.
+- A candidate made from another config, withdrawn before it was tried, or
+  with no bench tasks of its kind: `bad_request`.
 - The try itself stops on a refusal of its own: the work fails, with the
   try's last line. Its reason is `loop_limit` when a limit is now used up,
   and `bad_request` otherwise, as the contract has no reason for the rest.
@@ -44,7 +44,12 @@ from lamplighter.app.link.long_work import Progress, Work
 from lamplighter.app.link.wire_improvement import ImprovementParts
 from lamplighter.app.loop_try import SHOWN, candidate_type, try_candidate
 from lamplighter.core.link import marked
-from lamplighter.ports import CandidateRow, Failure, rollout_state
+from lamplighter.ports import (
+    CandidateRow,
+    Failure,
+    rollout_state,
+    withdrawn_untried,
+)
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
@@ -114,6 +119,8 @@ def _cannot_try(now: LoopNow, found: CandidateRow) -> Refusal | None:
             f"Candidate {shown} was made from another config. Propose it again"
             " from the one in use.",
         )
+    if withdrawn_untried(now.rows, found.body.candidate):
+        return refusal("bad_request", f"Candidate {shown} was withdrawn.")
     if candidate_type(now.rows, found) is None:
         return refusal(
             "bad_request", f"Candidate {shown} has no bench tasks of its kind."

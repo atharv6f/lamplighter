@@ -22,7 +22,7 @@ public enum ChatsInOrderWords {
     /// What VoiceOver calls the search page's field.
     public static let searchField: AppWords = "Search"
     /// In the search page's empty field.
-    public static let searchPrompt: AppWords = "Search chats, jobs, memory, skills and settings"
+    public static let searchPrompt: AppWords = "Search chats and settings"
     /// Over the app's own pages a search found.
     public static let goTo: AppWords = "Go to"
     /// Before the words a search found in a chat's message.

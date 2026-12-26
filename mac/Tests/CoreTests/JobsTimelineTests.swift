@@ -155,6 +155,10 @@ private func plain(_ piece: TextPiece) -> String {
     #expect(signIn?.dot == .needsYou)
     #expect(said(signIn) == "Needs a new sign-in to Google calendar")
     #expect(row("refused", reason: "sign_in_needed")?.dot == .needsYou)
+    // A time it did not run at is not done, and needs nothing.
+    #expect(row("skipped", reason: "collapsed")?.dot == .skipped)
+    #expect(row("refused", reason: "called_off")?.dot == .skipped)
+    #expect(row("skipped", reason: "nothing_new")?.dot == .done)
     let working = row("running", working: [JobsMadeUp.working("inbox-digest", step: 3)])
     #expect(working?.dot == .working)
     #expect(said(working) == "Running, step 3")

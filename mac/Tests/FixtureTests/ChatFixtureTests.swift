@@ -377,7 +377,8 @@ private struct FixtureNotAChat: Error {}
 
 @MainActor @Test func aChatOpensAtTheTitleOfAQuestionThatWaits() throws {
     let asking = try chat("ChatAsk")
-    #expect(asking.composer.prompt == "Add to this while it waits")
+    // A message sent now closes the question, and the box says so.
+    #expect(asking.composer.prompt == "Send a message instead of answering")
     #expect(asking.composer.stops != nil)
     let question = asking.rows.first { row in
         if case .question = row { true } else { false }

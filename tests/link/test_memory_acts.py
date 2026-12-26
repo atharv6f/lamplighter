@@ -10,7 +10,7 @@ from typing import Any, cast
 from lamplighter.adapters.in_memory.memory_store import InMemoryMemoryStore
 from lamplighter.app.link import ActRunner
 from lamplighter.core.link import fact_of
-from lamplighter.ports import Failure, JsonObject, MemoryItem
+from lamplighter.ports import Failure, JsonObject, MemoryItem, in_use
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     MemoryAddParams,
@@ -190,6 +190,92 @@ def test_a_repeat_of_an_add_gives_its_first_answer_and_saves_nothing(
         private=False,
     )
     assert _fact(again) == first and len(desk.bench.recorded) == 1
+
+
+# Changing a fact's words.
+
+
+def _change(desk: Desk, fact: MemoryItem, text: str) -> object:
+    return desk.act(
+        "memory.add",
+        MemoryAddParams,
+        text=text,
+        memory_type=fact.type,
+        private=fact.private,
+        replaces=fact.id,
+    )
+
+
+def _in_use(desk: Desk) -> list[str]:
+    items = tuple(desk.bench.store.by_id.values())
+    return [each.text for each in items if in_use(each, items, private=True)]
+
+
+def test_a_fact_changed_only_in_its_capitals_and_full_stop_is_kept_as_changed(
+    tmp_path: Path,
+) -> None:
+    old = item("m-00000000000a", "my made-up sister is ines")
+    desk = _desk(tmp_path, old)
+    fact = _fact(_change(desk, old, "My made-up sister is Ines."))
+    assert fact["id"] != old.id
+    assert _in_use(desk) == ["My made-up sister is Ines."]
+    assert desk.saved(old.id).status == "replaced"
+    assert desk.saved(old.id).replaced_by == fact["id"]
+
+
+def test_a_changed_fact_takes_the_old_one_s_place_in_one_act(tmp_path: Path) -> None:
+    old = _numbered(1)
+    desk = _desk(tmp_path, old, _numbered(2))
+    _fact(_change(desk, old, "Sam's made-up dog is called Pip."))
+    assert _in_use(desk) == [_numbered(2).text, "Sam's made-up dog is called Pip."]
+    assert [(line["from"], line["to"]) for line in desk.bench.recorded] == [
+        (None, "active"),
+        ("active", "replaced"),
+    ]
+
+
+def test_a_change_to_what_another_fact_says_leaves_that_one_in_use(
+    tmp_path: Path,
+) -> None:
+    old, other = _numbered(1), _numbered(2)
+    desk = _desk(tmp_path, old, other)
+    fact = _fact(_change(desk, old, other.text))
+    assert fact["id"] == other.id and _in_use(desk) == [other.text]
+    assert desk.saved(old.id).replaced_by == other.id
+
+
+def test_a_change_of_a_fact_that_is_gone_is_refused_and_saves_nothing(
+    tmp_path: Path,
+) -> None:
+    gone = _numbered(1, status="forgotten", reason="forgotten: in the app")
+    desk = _desk(tmp_path, gone)
+    _refused(_change(desk, gone, "Sam's made-up dog."), "changed_since_shown")
+    assert list(desk.bench.store.by_id) == [gone.id]
+
+
+def test_a_change_cut_off_before_it_was_noted_gives_the_same_fact_again(
+    tmp_path: Path,
+) -> None:
+    old = item("m-00000000000a", "my made-up sister is ines")
+    desk = _desk(tmp_path, old)
+    desk.acts.fail_next = True
+    first = _change(desk, old, "My made-up sister is Ines.")
+    assert isinstance(first, Failure) and first.effect == "done"
+    # A kill between the two writes leaves the old fact still to be retired.
+    desk.bench.store.by_id[old.id] = old
+    desk.bench.clock.wall += timedelta(seconds=5)
+    again = _fact(
+        desk.again(
+            "memory.add",
+            MemoryAddParams,
+            text="My made-up sister is Ines.",
+            memory_type=old.type,
+            private=False,
+            replaces=old.id,
+        )
+    )
+    assert sorted(desk.bench.store.by_id) == sorted([old.id, str(again["id"])])
+    assert desk.saved(old.id).replaced_by == again["id"]
 
 
 # Keeping or discarding a held fact.

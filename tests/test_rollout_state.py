@@ -185,6 +185,16 @@ def test_a_withdrawal_revert_or_override_ends_the_streak(
     assert rollout_state([*rows, ending()]).streak == 0
 
 
+def test_a_candidate_withdrawn_before_its_trial_leaves_the_rollout_as_it_was() -> None:
+    rows = [*whole_rollout(), candidate(THIRD, SECOND), candidate(FOURTH, SECOND)]
+    rows.append(gate_passed(THIRD, SECOND))
+    before = rollout_state(rows)
+    after = rollout_state([*rows, withdrawn(FOURTH, "you")])
+    assert after.rollout == before.rollout and after.rollout is not None
+    assert after.streak == before.streak == 1
+    assert after.out_of_use == before.out_of_use | {FOURTH}
+
+
 def _promotion(config: str, active: str) -> list[RolloutRow]:
     gate = gate_passed(config, active)
     shadow_report = report(config, "shadow")

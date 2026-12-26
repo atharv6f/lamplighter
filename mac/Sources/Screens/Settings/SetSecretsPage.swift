@@ -368,10 +368,10 @@ private struct SecretAddFoundView: View {
                 title: { Phrase(picked.words, .itemTitle) },
                 detail: { Phrase(words, .itemDetail) },
                 control: {
-                    if found == .missing {
-                        Outcome(.fail, SecretAddWords.missingMark)
-                    } else {
-                        Outcome(.pass, SecretAddWords.foundMark)
+                    switch found {
+                    case .missing: Outcome(.fail, SecretAddWords.missingMark)
+                    case .doesNotWork: Outcome(.fail, SecretAddWords.refusedMark)
+                    case .works, .notChecked: Outcome(.pass, SecretAddWords.foundMark)
                     }
                 })
         }

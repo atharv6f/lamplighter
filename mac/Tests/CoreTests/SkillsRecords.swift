@@ -43,13 +43,13 @@ func madeUpCandidate(
     _ id: String = "cfg-release-notes", stage: CandidateStage = .share,
     readOutside: Bool = true, proposedBy: String = "model", promoteAfter: Date? = nil,
     surface: Surface = .skill, target: String = "release-notes",
-    since: Date = skillsAt("2026-12-08T16:40:00Z")
+    since: Date = skillsAt("2026-12-08T16:40:00Z"), notMeasured: Bool = false
 ) -> Candidate {
     Candidate(
         id: ConfigId(rawValue: id), parent: ConfigId(rawValue: "cfg-in-use"), surface: surface,
         target: target, stage: stage, stageSince: Time(since), proposedBy: proposedBy,
         reason: modelText("release-watch named an older release 3 times."),
-        readOutside: readOutside, notMeasured: false, cases: [RunId(rawValue: "run-1")],
+        readOutside: readOutside, notMeasured: notMeasured, cases: [RunId(rawValue: "run-1")],
         sharePermille: stage == .share ? 200 : nil, promoteAfter: promoteAfter.map(Time.init),
         canWait: !readOutside, candidateRev: Rev(rawValue: "rev-\(id)-\(stage.rawValue)"))
 }

@@ -36,7 +36,7 @@ struct DashboardJobsView: View {
     }
 }
 
-/// One job's tile, which holds its own read, so one that fails says so and
+/// One job's tile, which holds its own reads, so one that fails says so and
 /// the others stay.
 private struct DashboardJobView: View {
     let job: JobId
@@ -46,6 +46,7 @@ private struct DashboardJobView: View {
     var body: some View {
         let loader = context.source.loader
         let runs = dashboardRuns(of: job)
+        let newest = dashboardNewest(of: job)
         TileButton(isOpen: context.opens(.job(job))) {
             context.navigation.open(.job(job))
         } words: {
@@ -55,22 +56,37 @@ private struct DashboardJobView: View {
                 if isPaused { Phrase(DashboardWords.paused, .dashboardDay) }
             }
             switch dashboardFound(
-                loader.state(Calls.jobRuns, runs), now: context.now(), zone: context.zone)
+                loader.state(Calls.jobRuns, runs), newest: loader.state(Calls.jobRuns, newest),
+                now: context.now(), zone: context.zone)
             {
             case .loading: EmptyView()
             case .failed: Phrase(ReadWords.couldNotRead, .note)
-            case .nothing(let failed):
+            case .nothing(let needs):
                 Phrase(DashboardWords.nothingFound, .itemDetail)
                 Spacer(minLength: 0)
-                if failed { Outcome(.needs, DashboardWords.failedSince) }
-            case .found(let headline, let when, let failedSince):
+                if let needs { DashboardNeedsView(line: needs) }
+            case .found(let headline, let when, let needs):
                 RecordTextView(headline, role: .dashboardFound)
                 Spacer(minLength: 0)
                 // The day stands at the foot of every tile.
-                if failedSince { Outcome(.needs, DashboardWords.failedSince) }
+                if let needs { DashboardNeedsView(line: needs) }
                 Phrase(when, .dashboardDay)
             }
         }
         .holdingRead(Calls.jobRuns, runs, in: loader)
+        .holdingRead(Calls.jobRuns, newest, in: loader)
+    }
+}
+
+/// What a job needs the owner for, beside its dot. The line can name an
+/// account, so it is no plain outcome.
+private struct DashboardNeedsView: View {
+    let line: JobsLine
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.related) {
+            Dot(.needs)
+            JobsLineView(line, role: .result)
+        }
     }
 }

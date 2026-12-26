@@ -22,8 +22,8 @@ public enum DashboardWords {
     public static let jobsHeading: AppWords = "The latest from your jobs"
     /// In a tile whose job has found nothing yet.
     public static let nothingFound: AppWords = "Nothing found yet"
-    /// In the tile of a job that found something, and hasn't managed to since.
-    public static let failedSince: AppWords = "Its newest run didn't finish"
+    /// In the tile of a job whose newest run failed or couldn't finish.
+    public static let didNotFinish: AppWords = "Its newest run didn't finish"
     /// In the tile of a paused job.
     public static let paused: AppWords = "Paused"
     /// In place of tiles when there is no job.

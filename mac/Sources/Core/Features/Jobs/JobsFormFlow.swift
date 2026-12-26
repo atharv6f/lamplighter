@@ -117,6 +117,15 @@ public enum JobsReviewCard {
         return editing == nil && !isAProposal && !wentBack && values != JobsFormValues()
     }
 
+    /// Whether the form is a change with something in it the job does not have
+    /// yet, and it is not on its way to the service. After "Back to the form"
+    /// too: the service holds the draft the owner left, and not what they
+    /// typed since.
+    var holdsAnUnsentChange: Bool {
+        guard case .filling = stage, let editing else { return false }
+        return values != Self.values(of: editing)
+    }
+
     /// Whether the form is on its way to its review: sent and not yet
     /// answered, or being drafted. The page says so the whole time, so a
     /// slow answer never looks like nothing happening.
@@ -378,7 +387,7 @@ public enum JobsReviewCard {
         started = nil
         navigation.openTop(.jobs)
         // The owner dropped what they typed, so a form left keeps none of it.
-        if editing == nil { values = JobsFormValues() }
+        values = editing.map(Self.values(of:)) ?? JobsFormValues()
     }
 
     /// Whether a draft is of the job the page drew: a new job for a new

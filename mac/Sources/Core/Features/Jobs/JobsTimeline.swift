@@ -60,7 +60,7 @@ public enum JobsSaid: Sendable, Equatable {
 
 /// How a run stands, as its dot shows it. The line beside it says it too.
 public enum JobsDot: Sendable, Hashable {
-    case done, needsYou, working, coming
+    case done, needsYou, working, coming, skipped
 
     /// What the dot means, where no line beside it says so: under the week,
     /// and in a day of it for VoiceOver.
@@ -70,6 +70,7 @@ public enum JobsDot: Sendable, Hashable {
         case .needsYou: "Needs you"
         case .working: "Running"
         case .coming: "Coming"
+        case .skipped: "Skipped"
         }
     }
 }
@@ -171,12 +172,15 @@ private func jobsRanRun(
 
 /// A run that failed, waits, was refused or said it couldn't finish needs the
 /// owner. One that ended without a pass from its check is done: that it was
-/// not checked is on the job's page and in Activity.
+/// not checked is on the job's page and in Activity. A time that was missed, or
+/// that the owner called off, did not run, so it is not done; one where the job
+/// looked and found nothing new is.
 func jobsDot(_ occurrence: Occurrence, run: Run?) -> JobsDot {
     switch occurrence.state {
     case .running: .working
     case .ok: run?.jobEnding?.ending == .couldNotFinish ? .needsYou : .done
-    case .skipped: .done
+    case .skipped: occurrence.reason == "nothing_new" ? .done : .skipped
+    case .refused where occurrence.reason == "called_off": .skipped
     default: .needsYou
     }
 }

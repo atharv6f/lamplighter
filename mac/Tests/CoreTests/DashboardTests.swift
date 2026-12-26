@@ -11,20 +11,29 @@ import Words
 private let london = skillsLondon
 private let now = skillsNow
 
-private func jobFound(_ occurrences: [Occurrence], runs: [Run]) -> DashboardFound {
-    dashboardFound(
+/// The tile of a job, with the same times in each of its two reads unless told
+/// otherwise.
+private func jobFound(
+    _ occurrences: [Occurrence], runs: [Run], newest: [Occurrence]? = nil
+) -> DashboardFound {
+    func read(_ occurrences: [Occurrence]) -> ReadState<JobRunsReturns> {
         .loaded(
             JobRunsReturns(
-                occurrences: occurrences, runs: runs, rev: Rev(rawValue: "r"), atPos: 1)),
-        now: now, zone: london)
+                occurrences: occurrences, runs: runs, rev: Rev(rawValue: "r"), atPos: 1))
+    }
+    return dashboardFound(
+        read(occurrences), newest: read(newest ?? occurrences), now: now, zone: london)
 }
 
-private func ran(_ due: String, _ run: String, state: String = "ok", rehearsal: Bool = false)
-    -> Occurrence
-{
+private func ran(
+    _ due: String, _ run: String?, state: String = "ok", reason: String? = nil,
+    rehearsal: Bool = false
+) -> Occurrence {
     JobsMadeUp.occurrence(
-        "release-watch", due: due, state: state, run: run, rehearsal: rehearsal)
+        "release-watch", due: due, state: state, run: run, reason: reason, rehearsal: rehearsal)
 }
+
+private let didNotFinish = JobsLine("Its newest run didn't finish")
 
 @Test func aJobsTileKeepsTheLastThingItFoundPastRunsWithNothingNew() {
     let found = jobFound(
@@ -39,7 +48,7 @@ private func ran(_ due: String, _ run: String, state: String = "ok", rehearsal: 
             JobsMadeUp.ended("run_2", "done", "4.2 is out"),
             JobsMadeUp.ended("run_1", "done", "4.1 is out"),
         ])
-    #expect(found == .found(RecordText("4.2 is out"), when: "Tue 9:00 AM", failedSince: false))
+    #expect(found == .found(RecordText("4.2 is out"), when: "Tue 9:00 AM", needs: nil))
 }
 
 @Test func aJobsTileSaysWhenANewerRunDidNotFinish() {
@@ -47,24 +56,70 @@ private func ran(_ due: String, _ run: String, state: String = "ok", rehearsal: 
     let done = JobsMadeUp.ended("run_1", "done", "4.1 is out")
     let failed = jobFound(
         [ran("2026-12-09T09:00:00Z", "run_2", state: "failed"), old], runs: [done])
-    #expect(failed == .found(RecordText("4.1 is out"), when: "Mon 9:00 AM", failedSince: true))
+    #expect(failed == .found(RecordText("4.1 is out"), when: "Mon 9:00 AM", needs: didNotFinish))
     let unfinished = jobFound(
         [ran("2026-12-09T09:00:00Z", "run_2"), old],
         runs: [JobsMadeUp.ended("run_2", "could_not_finish", "No page answered"), done])
-    #expect(unfinished == .found(RecordText("4.1 is out"), when: "Mon 9:00 AM", failedSince: true))
+    #expect(
+        unfinished == .found(RecordText("4.1 is out"), when: "Mon 9:00 AM", needs: didNotFinish))
     // One that failed before it doesn't make it old.
     let recovered = jobFound(
         [old, ran("2026-12-06T09:00:00Z", "run_0", state: "failed")], runs: [done])
-    #expect(recovered == .found(RecordText("4.1 is out"), when: "Mon 9:00 AM", failedSince: false))
+    #expect(recovered == .found(RecordText("4.1 is out"), when: "Mon 9:00 AM", needs: nil))
+}
+
+@Test func aJobThatWaitsForTheOwnerSaysWhatForOnItsTile() throws {
+    let old = ran("2026-12-07T09:00:00Z", "run_1")
+    let done = JobsMadeUp.ended("run_1", "done", "4.1 is out")
+    let asks = ran("2026-12-08T09:00:00Z", "run_2", state: "waiting")
+    #expect(jobFound([asks], runs: []) == .nothing(needs: JobsLine("Needs your answer")))
+    // It still waits, though a later run went well.
+    let quiet = ran("2026-12-09T09:00:00Z", "run_3")
+    let nothingNew = JobsMadeUp.ended("run_3", "nothing_new", "No change")
+    #expect(
+        jobFound([quiet, asks, old], runs: [nothingNew, done])
+            == .found(
+                RecordText("4.1 is out"), when: "Mon 9:00 AM",
+                needs: JobsLine("Needs your answer")))
+    let signIn = ran(
+        "2026-12-09T09:00:00Z", nil, state: "waiting", reason: "sign_in_needed:gmail")
+    let account = try #require(signInAwaited(signIn))
+    #expect(
+        jobFound([signIn], runs: [])
+            == .nothing(needs: JobsLine("Needs a new sign-in to ") + account.name))
+}
+
+@Test func aNewestTimeThatDidNotRunSaysWhyOnItsTile() {
+    let refused = ran(
+        "2026-12-09T09:00:00Z", nil, state: "refused", reason: "local_model_down")
+    #expect(
+        jobFound([refused], runs: [])
+            == .nothing(needs: JobsLine("Not run: the model on this Mac was not running.")))
+    // The owner paused it themselves, and the tile says "Paused".
+    let calledOff = ran("2026-12-09T09:00:00Z", nil, state: "refused", reason: "called_off")
+    #expect(jobFound([calledOff], runs: []) == .nothing(needs: nil))
+    // However often it was refused, what it last found stays on the tile.
+    #expect(
+        jobFound(
+            [ran("2026-12-07T09:00:00Z", "run_1")],
+            runs: [JobsMadeUp.ended("run_1", "done", "4.1 is out")], newest: [refused])
+            == .found(
+                RecordText("4.1 is out"), when: "Mon 9:00 AM",
+                needs: JobsLine("Not run: the model on this Mac was not running.")))
+    let job = JobId(rawValue: "release-watch")
+    #expect(dashboardRuns(of: job).states == [.ok, .failed])
+    #expect(
+        dashboardNewest(of: job).states
+            == [.ok, .failed, .waiting, .refused, .expired, .deliveryFailed])
 }
 
 @Test func aJobThatNeverFoundAnythingSaysSo() {
-    #expect(jobFound([], runs: []) == .nothing(failed: false))
+    #expect(jobFound([], runs: []) == .nothing(needs: nil))
     let quiet = ran("2026-12-09T09:00:00Z", "run_2")
     let failed = ran("2026-12-08T09:00:00Z", "run_1", state: "failed")
     let nothingNew = JobsMadeUp.ended("run_2", "nothing_new", "No change")
-    #expect(jobFound([failed], runs: []) == .nothing(failed: true))
-    #expect(jobFound([quiet, failed], runs: [nothingNew]) == .nothing(failed: false))
+    #expect(jobFound([failed], runs: []) == .nothing(needs: didNotFinish))
+    #expect(jobFound([quiet, failed], runs: [nothingNew]) == .nothing(needs: nil))
 }
 
 @Test func theJobsThatAreOnHaveTheirTilesFirst() {

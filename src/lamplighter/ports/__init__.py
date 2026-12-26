@@ -451,6 +451,8 @@ from lamplighter.ports.rollout_state import (
     Stage,
     last_made_active,
     rollout_state,
+    waits_for_a_trial,
+    withdrawn_untried,
 )
 from lamplighter.ports.screen import (
     MOST_PROMPT_BYTES,
@@ -792,6 +794,8 @@ __all__ = [
     "RolloutState",
     "Stage",
     "rollout_state",
+    "waits_for_a_trial",
+    "withdrawn_untried",
     "ConfigCheck",
     "ConfigStore",
     "config_record_id",

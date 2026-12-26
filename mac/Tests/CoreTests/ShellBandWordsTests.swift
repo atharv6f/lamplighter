@@ -70,4 +70,9 @@ private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata", orThisMacs: "UTC")
         ShellBand.modelDown(ModelDown(since: since, onlyModel: true)).words(in: london).text
             == "The model on this Mac is not answering, since 1:52 PM. Nothing can run until it is back."
     )
+    #expect(
+        ShellBand.modelDown(ModelDown(since: since, onlyModel: true, ownersApp: .ollama))
+            .words(in: london).text
+            == "The model on this Mac is not answering, since 1:52 PM. Nothing can run until it is back. Open Ollama to start it."
+    )
 }

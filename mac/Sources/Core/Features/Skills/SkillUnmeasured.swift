@@ -3,7 +3,8 @@
 // `not_measured`, which names a suggestion and the mark it was shown with.
 // The question carries the skill's text and no suggestion: one exists only
 // once the owner says yes. So on a live service nothing ties the control to
-// a call the app can send, and it is drawn off with words that say so. Only
+// a call the app can send, and it is drawn off with words that say where the
+// suggestion is put in use once it is kept: on its own page. Only
 // a fixture of the scripted link names a suggestion, and there the control
 // sends the promote. The app sends no message of its own for it.
 
@@ -25,7 +26,7 @@ import Words
 
     /// Why the control is off, or nil when it takes a press.
     public var offBecause: AppWords? {
-        if suggestion == nil { return SkillsWords.cannotFromTheApp }
+        if suggestion == nil { return SkillsWords.keepItFirst }
         return nil
     }
 
