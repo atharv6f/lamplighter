@@ -1,8 +1,8 @@
 // The talk's table makes only the rows near the window, gives each row the
 // height its view wants and a view of its own, keeps the rows the owner
 // reads in place as others come in or are measured above them, tells
-// accessibility of the rows on screen alone, and says which rows are on
-// screen.
+// accessibility of the rows on screen alone, leads Tab through them, and
+// says which rows are on screen.
 
 import AppKit
 import SwiftUI
@@ -162,6 +162,37 @@ private struct MadeUpTable: View {
     #expect(!children.contains { child in cells.contains { $0 === child as AnyObject } })
     let said = cells.map { $0.accessibilityChildren()?.count ?? 0 }.reduce(0, +)
     #expect(children.count == said)
+}
+
+@MainActor @Test func tabGoesThroughTheRowsOnScreenInTurnAndOnOutOfTheTable() async throws {
+    let page = TableInAWindow(rows: 50, height: 40)
+    try await page.settle()
+    let table = try page.table()
+    // What stands before the table and after it in the window's round.
+    let before = NSView()
+    let after = NSView()
+    before.nextKeyView = table
+    table.nextKeyView = after
+    let range = Range(table.rows(in: table.visibleRect)) ?? 0..<0
+    let frames = range.compactMap { table.rowView(atRow: $0, makeIfNecessary: false) }
+    let cells = range.compactMap { table.view(atColumn: 0, row: $0, makeIfNecessary: false) }
+    #expect(frames.count > 2)
+    #expect(cells.count == frames.count)
+    #expect(table.nextKeyView === cells.first)
+    for (frame, next) in zip(frames, cells.dropFirst()) {
+        #expect(frame.nextKeyView === next)
+    }
+    #expect(frames.last?.nextKeyView === after)
+    // Shift-Tab goes into the row above, from the last row into the
+    // table, and out before the first.
+    for (frame, above) in zip(frames.dropFirst(), frames) {
+        let back = try #require(frame.previousKeyView)
+        #expect(back === above || back.isDescendant(of: above))
+    }
+    let last = try #require(frames.last)
+    let backIn = try #require(table.previousKeyView)
+    #expect(backIn === last || backIn.isDescendant(of: last))
+    #expect(frames.first?.previousKeyView === before)
 }
 
 @MainActor @Test func eachRowIsAsTallAsItsViewAndFollowsIt() async throws {
