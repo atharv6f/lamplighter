@@ -842,30 +842,24 @@ def test_a_browser_section_that_breaks_a_rule_stops_the_load(
 
 
 def test_the_sub_runs_section_is_read_as_written(tmp_path: Path) -> None:
-    assert load_config(write(tmp_path, GOOD)).sub_runs == SubRunSettings(max_per_run=4)
+    assert load_config(write(tmp_path, GOOD)).sub_runs == SubRunSettings(offered=True)
 
 
 def test_a_settings_file_without_the_sub_runs_section_is_refused(
     tmp_path: Path,
 ) -> None:
-    section = "[sub_runs]\nmax_per_run = 4\n"
+    section = "[sub_runs]\noffered = true\n"
     assert section in GOOD
     with pytest.raises(ValueError, match="sub_runs"):
         load_config(write(tmp_path, GOOD.replace(section, "")))
 
 
-@pytest.mark.parametrize(
-    ("most", "kept"), [("0", True), ("20", True), ("21", False), ("-1", False)]
-)
-def test_the_most_sub_runs_of_a_run_is_kept_in_its_range(
-    tmp_path: Path, most: str, kept: bool
-) -> None:
-    text = GOOD.replace("max_per_run = 4\n", f"max_per_run = {most}\n")
-    if kept:
-        assert load_config(write(tmp_path, text)).sub_runs.max_per_run == int(most)
-    else:
-        with pytest.raises(ValueError, match="sub_runs.max_per_run"):
-            load_config(write(tmp_path, text))
+def test_sub_runs_are_offered_or_not_and_have_no_number(tmp_path: Path) -> None:
+    off = GOOD.replace("offered = true\n", "offered = false\n")
+    assert load_config(write(tmp_path, off)).sub_runs == SubRunSettings(offered=False)
+    counted = GOOD.replace("offered = true\n", "offered = 4\n")
+    with pytest.raises(ValueError, match="expected bool, got int"):
+        load_config(write(tmp_path, counted))
 
 
 # The service's instance.

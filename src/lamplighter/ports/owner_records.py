@@ -1787,10 +1787,11 @@ class RunTotals:
     # Tokens received.
     tokens_out: int
 
-    # What it cost. Null when a model it called has no price, as the model on this Mac.
+    # What it cost, with what its helpers cost once they report. Null when a model it
+    # called has no price, as the model on this Mac.
     cost: Money | None = None
 
-    # The sum of the priced calls.
+    # The sum of the priced calls, and of what its helpers cost.
     cost_at_least: Money
 
     # What it would have cost with no cache, less what it cost. Below zero when it

@@ -88,9 +88,10 @@ async def _a_reader_reports_to_its_parent_and_sends_nothing_itself() -> None:
         "kind": "read_pages",
         "text": f"{READ_PAGES_BRIEF_LINE}\n{TASK}",
         "max_steps": 30,
-        "max_seconds": 600,
-        "max_tokens": 600_000,
-        "max_micro_dollars": 600_000,
+        "max_seconds": 1200,
+        # What its parent's own first call left of its limits.
+        "max_tokens": 999_620,
+        "max_micro_dollars": 997_696,
         "depth": 1,
         "settings": {"site": None},
     }
@@ -135,7 +136,6 @@ def test_a_run_in_a_copy_starts_a_reader_that_works_in_no_copy(
     spec = dataclasses.replace(
         in_copy(handle),
         sub_runs=("read_pages",),
-        max_sub_runs=4,
         sub_run_output_cap=20_000,
     )
     asyncio.run(_a_run_in_a_copy_starts_a_reader(workspace, spec))
@@ -207,52 +207,47 @@ async def _the_childs_spending_counts_against_its_parent() -> None:
     assert isinstance(most, int) and most < 900
 
 
-def test_a_run_at_its_cap_starts_no_sub_run() -> None:
-    asyncio.run(_a_run_at_its_cap_starts_no_sub_run())
+def test_a_run_starts_as_many_sub_runs_as_its_model_asks_for() -> None:
+    asyncio.run(_a_run_starts_as_many_sub_runs_as_its_model_asks_for())
 
 
-async def _a_run_at_its_cap_starts_no_sub_run() -> None:
+async def _a_run_starts_as_many_sub_runs_as_its_model_asks_for() -> None:
+    asked = [
+        reads("read_pages", {"task": f"{TASK} Part {part}."}, f"call_{part}")
+        for part in range(6)
+    ]
+    loop = parent_loop((*asked, says(ANSWER)))
+    await ask(loop)
+    children = Children()
+    ended = await turn(deps_with(loop, children))
+    assert isinstance(ended, TurnEnd) and ended.reason == "done"
+    assert len(children.opened) == 6
+    results = of_type(await loop.events(SESSION), "tool_result")
+    assert not [e for e in results if "harness" in e.payload]
+
+
+def test_a_child_of_a_run_with_no_limit_has_only_its_own_steps() -> None:
+    asyncio.run(_a_child_of_a_run_with_no_limit_has_only_its_own_steps())
+
+
+async def _a_child_of_a_run_with_no_limit_has_only_its_own_steps() -> None:
     loop = parent_loop()
     await ask(loop)
-    spec = dataclasses.replace(PARENT_SPEC, max_sub_runs=0)
-    children = Children()
-    await turn(deps_with(loop, children), spec)
-    events = await loop.events(SESSION)
-    assert not [e for e in of_type(events, "tool_intent") if "sub_run" in e.payload]
-    (result,) = of_type(events, "tool_result")
-    assert result.payload["harness"] == "sub_run_cap"
-    assert result.payload["text"] == "This run has started 0 sub-runs, the most it may."
-    assert children.opened == []
-
-
-def test_a_run_counts_the_sub_runs_it_has_started_against_its_cap() -> None:
-    asyncio.run(_a_run_counts_the_sub_runs_it_has_started_against_its_cap())
-
-
-async def _a_run_counts_the_sub_runs_it_has_started_against_its_cap() -> None:
-    parent = (
-        reads("read_pages", {"task": TASK}, "call_1"),
-        reads("read_pages", {"task": TASK}, "call_2"),
-        says(ANSWER),
+    unlimited = dataclasses.replace(
+        PARENT_SPEC,
+        max_steps=None,
+        max_seconds=None,
+        max_tokens=None,
+        max_micro_dollars=None,
     )
-    loop = parent_loop(parent)
-    await ask(loop)
-    spec = dataclasses.replace(PARENT_SPEC, max_sub_runs=1)
-    children = Children()
-    deps = deps_with(loop, children)
-    # The first report taints the parent, but under Auto a reader's start
-    # is a page read and is not asked, so the cap alone stops the second.
-    ended = await turn(deps, spec)
+    ended = await turn(deps_with(loop, Children()), unlimited)
     assert isinstance(ended, TurnEnd) and ended.reason == "done"
-    events = await loop.events(SESSION)
-    second = [
-        e for e in of_type(events, "tool_result") if e.payload["call_id"] == "call_2"
-    ]
-    assert [e.payload["harness"] for e in second] == ["sub_run_cap"]
-    assert (
-        second[0].payload["text"] == "This run has started 1 sub-run, the most it may."
-    )
-    assert len(children.opened) == 1
+    _, intent, _ = await _started_and_reported(loop)
+    brief = intent.payload["sub_run"]
+    assert isinstance(brief, dict)
+    assert brief["max_steps"] == 30
+    limits = ("max_seconds", "max_tokens", "max_micro_dollars")
+    assert [brief[limit] for limit in limits] == [None] * 3
 
 
 def test_a_run_with_no_seconds_left_starts_no_sub_run() -> None:
@@ -377,7 +372,7 @@ def test_a_child_spec_is_the_same_for_the_same_parent_and_brief() -> None:
     first, second = child_spec(PARENT_SPEC, brief), child_spec(PARENT_SPEC, brief)
     assert first == second
     assert first.config_id != PARENT_SPEC.config_id
-    assert first.sub_runs == () and first.max_sub_runs == 0
+    assert first.sub_runs == ()
     assert first.sub_run_kind == "read_pages" and first.depth == 1
     assert (first.max_seconds, first.max_tokens) == (100, 1000)
     private = dataclasses.replace(PARENT_SPEC, private=True)

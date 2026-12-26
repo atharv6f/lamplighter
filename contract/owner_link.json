@@ -1969,12 +1969,12 @@
     [
      "cost",
      "Money?",
-     "What it cost. Null when a model it called has no price, as the model on this Mac."
+     "What it cost, with what its helpers cost once they report. Null when a model it called has no price, as the model on this Mac."
     ],
     [
      "cost_at_least",
      "Money",
-     "The sum of the priced calls."
+     "The sum of the priced calls, and of what its helpers cost."
     ],
     [
      "cache_saved",

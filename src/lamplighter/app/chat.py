@@ -913,7 +913,6 @@ def run_spec(
         tool_descriptions=own.tool_descriptions,
         max_record_bytes=config.store.max_record_bytes,
         sub_runs=offers.kinds,
-        max_sub_runs=config.sub_runs.max_per_run,
         site_names=offers.site_names,
         sub_run_output_cap=config.tools.output_cap_chars,
         screen=config.screen if config.screen.enabled else None,

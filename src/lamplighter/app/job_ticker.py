@@ -666,7 +666,7 @@ def job_settings(config: Config, row: OccurrenceRow) -> Config:
     """
     job, _ = job_of(row)
     policy = dataclasses.replace(config.policy, approval_minutes=job.wait_hours * 60)
-    sub_runs = dataclasses.replace(config.sub_runs, max_per_run=0)
+    sub_runs = dataclasses.replace(config.sub_runs, offered=False)
     # The job runs on the config it was given, so its runs save that
     # config's portable id, which a later run of the session is built from.
     own = config.stored_as or config_record_id(config_record(config))

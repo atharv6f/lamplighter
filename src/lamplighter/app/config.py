@@ -99,7 +99,6 @@ _CONTEXT_RANGES = {
 }
 _MOST_AFTER_REDUCTION_PERMILLE = 800
 # A run that starts more children than this spends its money on reports.
-_MOST_SUB_RUNS_PER_RUN = 20
 # At 1 byte a token, the memory index's lead and last line take about 450,
 # so the least budget always leaves them room.
 _MEMORY_RANGES = {
@@ -314,7 +313,6 @@ def load_config(path: Path) -> Config:
     check_table(models, routes, sections.run.model_max_output)
     check_traces(sections.traces)
     check_memory(sections.memory)
-    check_sub_runs(sections.sub_runs)
     check_service(sections.service)
     home = Path.home()
     store = dataclasses.replace(
@@ -663,14 +661,6 @@ def check_memory(memory: MemorySettings) -> None:
         value = getattr(memory, name)
         if not least <= value <= most:
             raise ValueError(f"memory.{name} must be from {least} to {most}: {value}")
-
-
-def check_sub_runs(sub_runs: SubRunSettings) -> None:
-    """Raise ValueError when the most sub-runs of one run is out of its range."""
-    if not 0 <= sub_runs.max_per_run <= _MOST_SUB_RUNS_PER_RUN:
-        raise ValueError(
-            f"sub_runs.max_per_run must be from 0 to {_MOST_SUB_RUNS_PER_RUN}"
-        )
 
 
 def store_folder(setting: str, home: Path) -> Path:

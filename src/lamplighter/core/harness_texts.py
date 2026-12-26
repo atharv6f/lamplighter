@@ -23,7 +23,6 @@ type HarnessKind = Literal[
     "declined",
     "expired",
     "superseded",
-    "sub_run_cap",
     "sub_run_no_budget",
     "sub_run_cannot_ask",
     "sub_run_no_change",
@@ -1046,12 +1045,6 @@ CHECK_DRAFTER_SYSTEM = (
     " add one that looked and made none.\n\n"
     "Answer only by calling draft_check, once."
 )
-
-
-def sub_run_cap(started: int) -> str:
-    """Tell the model a run may start no more sub-runs."""
-    runs = "sub-run" if started == 1 else "sub-runs"
-    return f"This run has started {started} {runs}, the most it may."
 
 
 # The report of a child whose tools could not be built again after a kill.

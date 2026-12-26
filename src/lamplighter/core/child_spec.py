@@ -52,7 +52,6 @@ def child_spec(parent: RunSpec, brief: SubRunBrief) -> RunSpec:
         max_micro_dollars=brief.max_micro_dollars,
         memory=None,
         sub_runs=(),
-        max_sub_runs=0,
         site_names=(),
         sub_run_kind=kind.name,
         depth=brief.depth,

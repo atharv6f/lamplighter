@@ -137,7 +137,7 @@ class RunSpec:
     behaves.
 
     `sub_runs` are the kinds of sub-run this run may start, each through
-    its tool, at most `max_sub_runs` times, and a sub-run's report is cut
+    its tool, and a sub-run's report is cut
     to `sub_run_output_cap` characters. `sub_run_kind` is the kind of a
     child's run, and None for a run that is no child. `depth` is 0 for a
     run that is no child, and one more than its parent's for a child.
@@ -211,7 +211,6 @@ class RunSpec:
     max_repairs: int
     wake: CheckRef | WakePages | None
     sub_runs: tuple[str, ...] = ()
-    max_sub_runs: int = 0
     sub_run_output_cap: int = 0
     sub_run_kind: str | None = None
     depth: int = 0

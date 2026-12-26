@@ -1333,7 +1333,7 @@ def test_a_job_s_run_is_offered_no_sub_run(tmp_path: Path) -> None:
     tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
     assert run_spec(config, tooling, "rev", False).sub_runs != ()
     spec = job_spec(config, job_row(), tooling, tooling, "rev", False, NO_LIMITS)
-    assert (spec.sub_runs, spec.max_sub_runs, spec.site_names) == ((), 0, ())
+    assert (spec.sub_runs, spec.site_names) == ((), ())
 
 
 def test_a_job_s_held_call_lapses_when_its_time_to_catch_up_ends(

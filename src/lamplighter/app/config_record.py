@@ -34,7 +34,6 @@ from lamplighter.app.config import (
     check_context_ranges,
     check_memory,
     check_run,
-    check_sub_runs,
     check_tool_ranges,
     load_config,
     with_unset,
@@ -556,9 +555,7 @@ def _sub_runs(settings: JsonObject) -> SubRunSettings:
     # stored it did before sub-runs existed.
     if SUB_RUNS_TABLE not in settings:
         return DEFAULT_SUB_RUNS
-    sub_runs = from_plain(SubRunSettings, settings[SUB_RUNS_TABLE])
-    check_sub_runs(sub_runs)
-    return sub_runs
+    return from_plain(SubRunSettings, settings[SUB_RUNS_TABLE])
 
 
 def _screen(settings: JsonObject) -> ScreenSettings:

@@ -589,7 +589,7 @@ def test_a_rule_for_the_explorer_is_checked_against_the_listed_tools(
     explore = Rule(id="no_explore", decision="deny", tool="explore")
     assert "explore" in listed(tooling.tools, config)
     check_rules((*config.policy.rules, explore), listed(tooling.tools, config))
-    none = dataclasses.replace(config, sub_runs=SubRunSettings(max_per_run=0))
+    none = dataclasses.replace(config, sub_runs=SubRunSettings(offered=False))
     assert "explore" not in listed(tooling.tools, none)
 
 
@@ -953,12 +953,10 @@ def test_a_run_is_offered_each_kind_of_helper_unless_no_sub_run_may_start(
     tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
     spec = run_spec(config, tooling, REVISION, private=False)
     assert spec.sub_runs == ("explore", "research_web", "read_pages")
-    assert spec.max_sub_runs == 4
     assert spec.sub_run_output_cap == config.tools.output_cap_chars
-    none = dataclasses.replace(config, sub_runs=SubRunSettings(max_per_run=0))
+    none = dataclasses.replace(config, sub_runs=SubRunSettings(offered=False))
     without = run_spec(none, tooling, REVISION, private=False)
     assert without.sub_runs == ()
-    assert without.max_sub_runs == 0
     assert without.config_id != spec.config_id
     assert without.portable_config_id != spec.portable_config_id
 

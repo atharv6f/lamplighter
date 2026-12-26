@@ -404,8 +404,7 @@ class RunView:
     session, when it is a sub-run's child, and None otherwise.
     `session_job` is the job the session began for, and None for any other
     session, a rehearsal's too.
-    `sub_runs_started` is how many sub-runs the open run has started. The
-    tokens and money of each child whose report is saved count in the open
+    The tokens and money of each child whose report is saved count in the open
     run's `used_tokens` and `used_micro_dollars`, so a parent's limits hold
     over its children too. `copy_saved` says the open run has a
     `workspace_saved` after its last result of a call that may have run,
@@ -477,7 +476,6 @@ class RunView:
     memory_count: int = 0
     verdict: CheckVerdict | None = None
     stamp: Stamp | None = None
-    sub_runs_started: int = 0
     copy_saved: bool = False
     saved_copy: SavedCopy | None = None
     said_before: tuple[str, ...] = ()
@@ -511,7 +509,6 @@ class _Tally:
     newest_compaction: int = 0
     memory_count: int = 0
     verdict: CheckVerdict | None = None
-    sub_runs_started: int = 0
     copy_saved: bool = False
     saved_copy: SavedCopy | None = None
     said_before: list[str] = dataclasses.field(default_factory=list[str])
@@ -714,7 +711,6 @@ def _run_view(
         memory_count=tally.memory_count,
         verdict=tally.verdict,
         stamp=_stamp_of(run),
-        sub_runs_started=tally.sub_runs_started,
         copy_saved=tally.copy_saved,
         saved_copy=tally.saved_copy,
         said_before=tuple(tally.said_before),
@@ -826,8 +822,6 @@ def _count(
         _count_use(tally, event, from_stored(Reply, event.payload))
         tally.newest_compaction = event.seq
     elif event.type == TOOL_INTENT:
-        if "sub_run" in event.payload:
-            tally.sub_runs_started += 1
         place = _unanswered(tally, calls, _text(event, "call_id"))
         if place is not None:
             intents.setdefault(place, []).append(_saved_intent(event))

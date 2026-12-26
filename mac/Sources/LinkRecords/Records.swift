@@ -1657,10 +1657,11 @@ public struct RunTotals: Codable, Sendable, Equatable {
     /// Tokens received.
     public let tokensOut: Int
 
-    /// What it cost. Null when a model it called has no price, as the model on this Mac.
+    /// What it cost, with what its helpers cost once they report. Null when a model it called has
+    /// no price, as the model on this Mac.
     public let cost: Money?
 
-    /// The sum of the priced calls.
+    /// The sum of the priced calls, and of what its helpers cost.
     public let costAtLeast: Money
 
     /// What it would have cost with no cache, less what it cost. Below zero when it stored more

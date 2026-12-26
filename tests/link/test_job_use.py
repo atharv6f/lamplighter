@@ -5,7 +5,7 @@ import dataclasses
 from typing import Any
 
 from lamplighter.app.link.job_use import job_use
-from lamplighter.core.event_types import MODEL_REQUEST, MODEL_RESPONSE
+from lamplighter.core.event_types import MODEL_REQUEST, MODEL_RESPONSE, TOOL_RESULT
 from lamplighter.core.link import RunUse, use_sums
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -57,9 +57,17 @@ class Bench(JobsBench):
         return made
 
     def spent(
-        self, row: OccurrenceRow, *steps: Step, trigger: str = "job", ends: bool = True
+        self,
+        row: OccurrenceRow,
+        *steps: Step,
+        trigger: str = "job",
+        ends: bool = True,
+        helper_cost: int | None = None,
     ) -> None:
-        """Save a run of the row's session that takes these steps."""
+        """Save a run of the row's session that takes these steps.
+
+        With `helper_cost`, its last reply starts a helper that costs it.
+        """
         made = self.session(row)
         self.started += 1
         run_id = f"{row.job_id}-run-{self.started}"
@@ -68,6 +76,8 @@ class Bench(JobsBench):
             asked = {"deadline_ms": 1_000, "model_name": "made-up-model"}
             events.append(made.in_run(MODEL_REQUEST, asked, run_id=run_id))
             events.append(_reply(made, run_id, step))
+        if helper_cost is not None:
+            events.append(_helper_report(made, run_id, helper_cost))
         if ends:
             payload: JsonObject = {"reason": "done", "detail": "", "second_look": []}
             events.append(made.in_run(RUN_END, payload, run_id=run_id))
@@ -91,6 +101,12 @@ def _reply(made: Log, run_id: str, step: Step) -> Event:
     return dataclasses.replace(event, duration_ms=step.ms)
 
 
+def _helper_report(made: Log, run_id: str, cost: int) -> Event:
+    report: JsonObject = {"child": "made-up", "tokens": 10, "micro_dollars": cost}
+    result: JsonObject = {"call_id": "call-1", "text": "A report.", "is_error": False}
+    return made.in_run(TOOL_RESULT, {**result, "sub_run": report}, run_id=run_id)
+
+
 def test_the_most_and_the_middle_are_taken_field_by_field() -> None:
     bench = Bench()
     rows = [claimed(NOTES, f"2026-12-01 {hour:02d}:00") for hour in (8, 9, 10)]
@@ -105,6 +121,14 @@ def test_the_most_and_the_middle_are_taken_field_by_field() -> None:
     assert found.most == WireUse(steps=3, seconds=10, cost=2_700)
     assert found.typical == WireUse(steps=2, seconds=4, cost=600)
     assert found.unpriced == 0
+
+
+def test_what_a_run_s_helpers_cost_is_part_of_its_cost() -> None:
+    bench = Bench()
+    row = claimed(NOTES, "2026-12-01 08:00")
+    bench.write(row)
+    bench.spent(row, Step(1_000, 100), helper_cost=400)
+    assert bench.use(job="notes").most.cost == 500
 
 
 def test_only_the_newest_runs_asked_for_are_added_up() -> None:

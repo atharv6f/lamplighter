@@ -210,9 +210,9 @@ max_per_run = 10
 # Sub-runs: a run may start a child run, on a session of its own, that
 # looks into the work folder with tools that only read, and reports back.
 [sub_runs]
-# The most sub-runs one run may start. 0 offers none. Each child counts
+# Whether a run may start sub-runs, such as a researcher. Each child counts
 # towards daily_runs, and its spending towards its parent's limits.
-max_per_run = 4
+offered = true
 
 # The browser. Only a reader sub-run has it, and it runs in a container
 # whose only way out is the guard. Docker Desktop must be running for a

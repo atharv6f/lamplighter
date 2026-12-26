@@ -79,7 +79,7 @@ fetch_seconds = 30
 [service]
 
 [sub_runs]
-max_per_run = 4
+offered = true
 
 [traces]
 phoenix_url = "http://127.0.0.1:6006"
