@@ -288,7 +288,9 @@ private func composer(_ session: Session, waitsForModel: Bool) -> ChatComposer {
     return switch session.state {
     case .working where !waits:
         ChatComposer(prompt: ChatWords.workingPrompt, stops: session.run)
-    case .working, .asking:
+    case .asking:
+        ChatComposer(prompt: ChatWords.askingPrompt, stops: session.run)
+    case .working:
         ChatComposer(prompt: ChatWords.waitingPrompt, stops: session.run)
     case .waiting, .kept:
         ChatComposer(prompt: ChatWords.waitingPrompt, stops: nil)
