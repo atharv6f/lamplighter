@@ -566,10 +566,9 @@ final class TalkCell: NSHostingView<AnyView> {
 
 /// The table, which tells accessibility of the rows on screen alone. An
 /// AppKit table tells it of every row, and makes each row's view to do so,
-/// which for thousands of rows held the app still. It is no element of its
-/// own, nameless as it is: its rows stand in the scroll view, as a stack's
-/// do. Nor does it take the keyboard, so Tab goes past the talk as it went
-/// past a stack, and the app's keys reach the window.
+/// which for thousands of rows held the app still. It takes no keyboard,
+/// so Tab goes past the talk as it went past a stack, and the app's keys
+/// reach the window.
 final class TalkTableView: NSTableView {
     override func accessibilityRole() -> NSAccessibility.Role? {
         .group
