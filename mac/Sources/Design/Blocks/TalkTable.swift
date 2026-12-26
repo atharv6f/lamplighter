@@ -104,7 +104,7 @@ public struct TalkTable: NSViewRepresentable {
         context.coordinator.shown = shown
         context.coordinator.farFromTheEnd = farFromTheEnd
         context.coordinator.update(
-            rows: rows, settings: context.environment,
+            rows: rows, settings: EnvironmentValues(),
             end: TalkEndRule(follows: follows, toEnd: toEnd, aim: aim))
     }
 }
