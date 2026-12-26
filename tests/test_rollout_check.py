@@ -297,6 +297,17 @@ def test_a_step_of_a_candidate_not_in_rollout_is_a_conflict() -> None:
     )
 
 
+def test_a_candidate_that_waits_for_its_trial_is_withdrawn_beside_a_rollout() -> None:
+    rows = [*started(), candidate(THIRD, FIRST), gate_passed(SECOND, FIRST)]
+    let_through([*rows, withdrawn(THIRD, "you")])
+
+
+def test_a_candidate_withdrawn_already_or_in_use_is_not_withdrawn() -> None:
+    waiting = [*started(), candidate(THIRD, FIRST), withdrawn(THIRD, "you")]
+    assert refusal(waiting, withdrawn(THIRD, "you"))[0] == "conflict"
+    assert refusal(whole_rollout(), withdrawn(SECOND, "you"))[0] == "conflict"
+
+
 # Rule 15.
 def test_a_step_at_another_revision_than_the_gate_is_a_conflict() -> None:
     rows = [*started(), gate_passed(SECOND, FIRST)]

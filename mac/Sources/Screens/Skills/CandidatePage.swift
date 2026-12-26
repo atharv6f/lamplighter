@@ -144,13 +144,15 @@ private struct CandidatePageId: Hashable {
         }
     }
 
-    /// Puts the suggestion in use, with its trial, as the page shows it.
+    /// Puts the suggestion in use as the page shows it: after its trial, or
+    /// without one where there is none to go through.
     func pressPromote(_ page: CandidateShown) {
         guard let promote else { return }
         Task {
             await promote.press(
                 CandidatePromoteParams(
-                    candidate: page.id, candidateRev: page.candidateRev, notMeasured: false))
+                    candidate: page.id, candidateRev: page.candidateRev,
+                    notMeasured: page.presses == .putInUseOrWithdraw))
         }
     }
 
@@ -252,14 +254,17 @@ private struct CandidatePressRow: View {
                 acts.pressTry(page)
             }
             .off(acts.tryIt == nil ? ActWords.notRunning : nil)
-        case .promoteOrWithdraw, .promoteNowOrWithdraw:
-            ActButton(
-                page.presses == .promoteNowOrWithdraw
-                    ? SkillsWords.promoteNow : SkillsWords.promote,
-                kind: .ink, state: skillsButtonState(acts.promote)
-            ) { acts.pressPromote(page) }
-            .off(acts.promote == nil ? ActWords.notRunning : nil)
+        case .putInUseOrWithdraw: promoting(SkillsWords.putInUse)
+        case .promoteOrWithdraw: promoting(SkillsWords.promote)
+        case .promoteNowOrWithdraw: promoting(SkillsWords.promoteNow)
         case .none: EmptyView()
         }
+    }
+
+    private func promoting(_ label: AppWords) -> some View {
+        ActButton(label, kind: .ink, state: skillsButtonState(acts.promote)) {
+            acts.pressPromote(page)
+        }
+        .off(acts.promote == nil ? ActWords.notRunning : nil)
     }
 }

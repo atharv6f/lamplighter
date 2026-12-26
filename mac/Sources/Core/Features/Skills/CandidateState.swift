@@ -76,6 +76,9 @@ public struct CandidateEvidence: Sendable, Equatable {
 public enum CandidatePresses: Sendable, Equatable {
     /// "Try it" and "Withdraw": its trial has not started.
     case tryOrWithdraw
+    /// "Put in use" and "Withdraw": there is no trial for a change of its
+    /// kind, so it is put in use without one.
+    case putInUseOrWithdraw
     /// "Promote" and "Withdraw".
     case promoteOrWithdraw
     /// "Promote now" and "Withdraw": the wait will promote it by itself.
@@ -168,7 +171,10 @@ private func candidateLead(
             + clockTime(date, in: zone)
             + (waitsForYou ? ", and it has waited for you since." : ".")
     } else {
-        stage = candidateStageWords(candidate.stage)
+        stage =
+            candidate.stage == .suggested && candidate.notMeasured
+            ? "It isn't in use yet, and there's no trial for it."
+            : candidateStageWords(candidate.stage)
     }
     guard candidate.readOutside else { return stage }
     return stage + " Those runs read text from outside, so read every line."
@@ -192,7 +198,7 @@ private func candidateStageWords(_ stage: CandidateStage) -> AppWords {
 /// any stage; the wait's time says the wait will do it otherwise.
 private func candidatePresses(_ candidate: Candidate) -> CandidatePresses {
     switch candidate.stage {
-    case .suggested: .tryOrWithdraw
+    case .suggested: candidate.notMeasured ? .putInUseOrWithdraw : .tryOrWithdraw
     case .gatePassed, .shadow, .share:
         candidate.promoteAfter == nil ? .promoteOrWithdraw : .promoteNowOrWithdraw
     default: .none
@@ -313,7 +319,7 @@ private func candidateFoot(_ presses: CandidatePresses) -> AppWords? {
         "Promoting makes this the version in use for every new run. A run that is open keeps the version it started on. Going back to the earlier one takes the stronger confirmation too. Withdrawing is a press."
     case .promoteNowOrWithdraw:
         "If the wait puts it in use, the history says \"Put in use by the wait\", never \"Promoted by you\". You can still go back to the earlier version afterwards."
-    case .none: nil
+    case .putInUseOrWithdraw, .none: nil
     }
 }
 

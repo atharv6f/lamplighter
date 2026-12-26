@@ -29,7 +29,7 @@ public enum SkillsWords {
     /// yourself" and "All skills".
     public static let putInUseNow: AppWords = "Put it in use now, without a trial"
     /// Why that control is off on a live service.
-    public static let cannotFromTheApp: AppWords = "This cannot be done from the app yet"
+    public static let keepItFirst: AppWords = "Keep it first, then put it in use from Skills"
     /// The page "Improvement".
     public static let improvement: AppWords = "Improvement"
     /// What the page "Improvement" says under its title.
@@ -178,6 +178,8 @@ public enum SkillsWords {
 
     /// Starts a suggestion's trial.
     public static let tryIt: AppWords = "Try it"
+    /// Puts a suggestion in use that has no trial to go through.
+    public static let putInUse: AppWords = "Put in use, with Touch ID"
     /// Puts a suggestion in use, as the canvas words it.
     public static let promote: AppWords = "Promote, with Touch ID"
     /// Puts a suggestion in use before the wait does, as the canvas words it.

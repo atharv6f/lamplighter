@@ -42,6 +42,7 @@ from tests.rollout_kit import (
     override,
     report,
     reverted,
+    tag,
     whole_rollout,
     withdrawn,
 )
@@ -108,6 +109,17 @@ def test_a_candidate_in_share_has_its_share_and_its_stage() -> None:
     assert (record.proposed_by, record.proposer_cost) == ("model", 9000)
     assert (record.reason.text, record.reason.source) == ("Made-up reason.", "model")
     assert record.can_wait and not record.read_outside and not record.not_measured
+
+
+def test_only_one_with_no_type_yet_is_to_be_put_in_use_without_a_trial() -> None:
+    made = candidate(SECOND, FIRST)
+    body = dataclasses.replace(made.body, failure_type=None, unmeasured=True, cases=())
+    rows: list[RolloutRow] = [
+        override(FIRST, None),
+        dataclasses.replace(made, body=body),
+    ]
+    assert record_of(rows).not_measured
+    assert not record_of([*rows, tag(None, of=SECOND)]).not_measured
 
 
 def test_a_running_wait_gives_when_it_puts_the_candidate_in_use() -> None:
