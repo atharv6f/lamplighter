@@ -122,3 +122,11 @@ def test_a_live_test_fails_when_the_call_fails() -> None:
     broken = ScriptedBreak(parts=(), failure=THROTTLED)
     with pytest.raises(pytest.fail.Exception, match="throttled"):
         cache_test(scripted(broken, WARM), CONFIG)
+
+
+def test_no_live_test_runs_a_models_commands_without_the_wall() -> None:
+    # A real model writes the commands there, with all of its user's rights.
+    folder = Path(live.__file__).parent
+    files = list(folder.rglob("*.py"))
+    assert files
+    assert [each.name for each in files if "DirectExecutor" in each.read_text()] == []

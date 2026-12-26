@@ -27,10 +27,11 @@ private let allowedImports: [String: Set<String>] = [
     // and the Mac's file panel offers.
     // JavaScriptCore runs the code highlighter the app carries, on the code
     // of a reply only, with nothing to reach. WebKit draws a reply's
-    // diagrams in a hidden page that may load nothing.
+    // diagrams in a hidden page that may load nothing. QuickLook opens a
+    // chat's file in the Mac's own preview, in a program apart from this one.
     "Screens": [
         "Core", "Design", "LinkRecords", "Words", "SwiftUI", "AppKit", "Observation", "Foundation",
-        "ImageIO", "JavaScriptCore", "UniformTypeIdentifiers", "WebKit",
+        "ImageIO", "JavaScriptCore", "QuickLook", "UniformTypeIdentifiers", "WebKit",
     ],
 ]
 
@@ -41,6 +42,7 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     // The owner's text size is kept through SwiftUI's own reader of the
     // defaults, so a change from the View menu redraws the window at once.
     "DefaultsSettings.swift": ("DefaultsSettings", ["SwiftUI"]),
+    "DiskCopies.swift": ("DiskCopies", []),
     // The system's own calls read a path without following a link, and its
     // access list; Foundation has no call for either.
     "DiskFacts.swift": ("DiskFacts", ["Darwin"]),

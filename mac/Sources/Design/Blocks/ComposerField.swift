@@ -46,7 +46,7 @@ struct ComposerField: NSViewRepresentable {
         guard let view = scroll.documentView as? PlainTextView else { return }
         context.coordinator.text = $text
         view.onReturn = onReturn
-        view.imagePaste = context.environment.composerImagePaste
+        view.filePaste = context.environment.composerFilePaste
         view.isEditable = context.environment.isEnabled
         view.isSelectable = context.environment.isEnabled
         view.textColor = Palette.forAppKit(colour)
@@ -88,27 +88,27 @@ struct ComposerField: NSViewRepresentable {
     }
 }
 
-/// How a composer takes a pasted image. The field itself takes only plain
-/// text, so a screen whose messages may hold images hands this in.
-public struct ComposerImagePaste {
-    /// Whether what was copied is an image rather than words.
-    let holdsImage: @MainActor (NSPasteboard) -> Bool
+/// How a composer takes a pasted image or file. The field itself takes only plain
+/// text, so a screen whose messages may hold them hands this in.
+public struct ComposerFilePaste {
+    /// Whether what was copied is an image or a file rather than words.
+    let holdsFile: @MainActor (NSPasteboard) -> Bool
     /// Takes it.
     let take: @MainActor (NSPasteboard) -> Void
 
     /// Makes it from its two parts.
     public init(
-        holdsImage: @escaping @MainActor (NSPasteboard) -> Bool,
+        holdsFile: @escaping @MainActor (NSPasteboard) -> Bool,
         take: @escaping @MainActor (NSPasteboard) -> Void
     ) {
-        self.holdsImage = holdsImage
+        self.holdsFile = holdsFile
         self.take = take
     }
 }
 
 extension EnvironmentValues {
-    /// How the composers inside take a pasted image. Nil: they take none.
-    @Entry public var composerImagePaste: ComposerImagePaste? = nil
+    /// How the composers inside take a pasted image or file. Nil: they take none.
+    @Entry public var composerFilePaste: ComposerFilePaste? = nil
 
     /// Whether the composers inside take the keyboard as they open.
     @Entry fileprivate var composerTakesTheKeyboard = false
@@ -126,7 +126,7 @@ extension View {
 /// AppKit's text view, taking plain text only and sending on Return.
 final class PlainTextView: NSTextView {
     var onReturn: () -> Void = {}
-    var imagePaste: ComposerImagePaste?
+    var filePaste: ComposerFilePaste?
     /// Whether the field takes the keyboard: once as its page opens, and once
     /// each time a menu or an image over the page closes.
     var takesKeyboard = false
@@ -174,20 +174,20 @@ final class PlainTextView: NSTextView {
     /// A paste takes only the plain text of what was copied.
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
 
-    /// A copied image goes beside the draft. Words go into it.
+    /// A copied image or file goes beside the draft. Words go into it.
     override func paste(_ sender: Any?) {
-        if let imagePaste, imagePaste.holdsImage(copied) {
-            imagePaste.take(copied)
+        if let filePaste, filePaste.holdsFile(copied) {
+            filePaste.take(copied)
         } else {
             super.paste(sender)
         }
     }
 
-    /// "Paste" can be picked for a copied image too, which AppKit would
+    /// "Paste" can be picked for a copied file too, which AppKit would
     /// leave grey, as the field reads only text.
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-        if item.action == #selector(paste(_:)), isEditable, let imagePaste,
-            imagePaste.holdsImage(copied)
+        if item.action == #selector(paste(_:)), isEditable, let filePaste,
+            filePaste.holdsFile(copied)
         {
             return true
         }

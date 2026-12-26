@@ -113,6 +113,21 @@ def test_a_body_that_is_not_utf8_comes_as_base64() -> None:
     assert joined == body
 
 
+def test_a_text_asked_for_as_base64_comes_with_its_own_bytes() -> None:
+    body = f"tea,tins\r\n{_FOUR_BYTES},\x00\x1b".encode() * 40_000
+    context, (blob,) = _held(body)
+    joined, offset, pieces = b"", 0, 0
+    while offset is not None:
+        params = records.RecordBlobParams(blob=blob, offset=offset, as_base64=True)
+        found = run(record_blob(context, params))
+        assert isinstance(found, records.RecordBlobReturns), found
+        assert found.text is None and found.base64 is not None
+        joined += base64.b64decode(found.base64)
+        offset, pieces = found.next_offset, pieces + 1
+    # It has a large body's pieces, not a text's, whatever character they cut.
+    assert (joined, pieces) == (body, 2)
+
+
 def test_a_piece_is_never_longer_than_the_most_a_piece_holds() -> None:
     body = b"x" * (MOST_PIECE_BYTES + 10)
     context, (blob,) = _held(body)

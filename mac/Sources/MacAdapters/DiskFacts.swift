@@ -1,7 +1,7 @@
 // The disk's facts for the app: what is at a path and who may change it, the
 // owner's home and temporary folders, and the one folder and one kind of file
-// the app makes or removes. It is the only place in the app that changes the
-// disk.
+// the app makes or removes. Besides it only the adapter that keeps the copies
+// for a file's preview changes the disk.
 
 import Darwin
 import Foundation

@@ -17,6 +17,9 @@ private func piece(_ words: String, next: Int?) -> RecordBlobReturns {
     for piece in pieces {
         let line = await sentCall(farEnd)
         #expect(line["method"] == .string("record.blob"))
+        // Without this a text file comes as its words, and not as bytes.
+        guard case .object(let params) = line["params"] else { return }
+        #expect(params["as_base64"] == .bool(true))
         await farEnd.write(resultLine(callNumber(line), piece))
     }
 }

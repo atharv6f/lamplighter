@@ -1,0 +1,231 @@
+{
+ "plan": {
+  "faults": [
+   {
+    "at": 104910.47824179633,
+    "kind": "offline",
+    "side": null,
+    "size": 9009.555536709306,
+    "target": "silent"
+   },
+   {
+    "at": 110811.20868270395,
+    "kind": "long_outage",
+    "side": null,
+    "size": 90000.0,
+    "target": null
+   },
+   {
+    "at": 114049.87239155431,
+    "kind": "failure",
+    "side": null,
+    "size": 1.61975913881055,
+    "target": "effects"
+   }
+  ],
+  "seed": 40021
+ },
+ "stretch": {
+  "barrier": [
+   {
+    "at_s": 172800.0,
+    "kind": "say",
+    "place": "telegram",
+    "text": "[last-telegram] A made-up last word."
+   }
+  ],
+  "days": 2,
+  "jobs": [
+   {
+    "brief": "[job-1] A made-up chore, number 1.",
+    "catch_up_hours": 0,
+    "check": "check-1",
+    "daily_at": null,
+    "every_minutes": 15,
+    "job_id": "job-1",
+    "private": false
+   }
+  ],
+  "messages": [
+   {
+    "at_s": 46431.711774265095,
+    "kind": "say",
+    "place": "telegram",
+    "text": "[m1] A made-up message, number 1."
+   },
+   {
+    "at_s": 71840.27361079036,
+    "kind": "say",
+    "place": "telegram",
+    "text": "[m2] A made-up message, number 2."
+   },
+   {
+    "at_s": 103540.16372423455,
+    "kind": "say",
+    "place": "telegram",
+    "text": "[m3] A made-up message, number 3."
+   },
+   {
+    "at_s": 128768.72110544838,
+    "kind": "say",
+    "place": "telegram",
+    "text": "[m4] A made-up message, number 4."
+   },
+   {
+    "at_s": 154937.80572626914,
+    "kind": "new",
+    "place": "telegram",
+    "text": "/new"
+   },
+   {
+    "at_s": 159869.54227573462,
+    "kind": "say",
+    "place": "telegram",
+    "text": "[m6] A made-up message, number 6."
+   },
+   {
+    "at_s": 163147.32868158902,
+    "kind": "say",
+    "place": "telegram",
+    "text": "[m7] A made-up message, number 7."
+   }
+  ],
+  "seed": 40021,
+  "terminal_chats": false,
+  "turns": [
+   {
+    "steps": [],
+    "tag": "m1",
+    "text": "[m1] A made-up answer."
+   },
+   {
+    "steps": [
+     [
+      {
+       "answer": "yes",
+       "arguments": {
+        "n": 1
+       },
+       "call_id": "call-1",
+       "tool": "note"
+      },
+      {
+       "answer": "yes",
+       "arguments": {
+        "text": "Made-up post 2.",
+        "to": "friend-2"
+       },
+       "call_id": "call-2",
+       "tool": "post"
+      }
+     ],
+     [
+      {
+       "answer": "wrong",
+       "arguments": {
+        "name": "file-3",
+        "text": "Made-up text 3."
+       },
+       "call_id": "call-3",
+       "tool": "put"
+      }
+     ]
+    ],
+    "tag": "m2",
+    "text": "[m2] A made-up answer."
+   },
+   {
+    "steps": [
+     [
+      {
+       "answer": "late",
+       "arguments": {
+        "name": "file-4",
+        "text": "Made-up text 4."
+       },
+       "call_id": "call-4",
+       "tool": "put"
+      }
+     ],
+     [
+      {
+       "answer": "late",
+       "arguments": {
+        "slot": "slot-5"
+       },
+       "call_id": "call-5",
+       "tool": "book"
+      },
+      {
+       "answer": "late",
+       "arguments": {
+        "what": "thing-6"
+       },
+       "call_id": "call-6",
+       "tool": "launch"
+      }
+     ]
+    ],
+    "tag": "m3",
+    "text": "[m3] A made-up answer."
+   },
+   {
+    "steps": [],
+    "tag": "m4",
+    "text": "[m4] A made-up answer."
+   },
+   {
+    "steps": [],
+    "tag": "m6",
+    "text": "[m6] A made-up answer."
+   },
+   {
+    "steps": [
+     [
+      {
+       "answer": "none",
+       "arguments": {
+        "name": "file-7",
+        "text": "Made-up text 7."
+       },
+       "call_id": "call-7",
+       "tool": "put"
+      },
+      {
+       "answer": "none",
+       "arguments": {
+        "slot": "slot-8"
+       },
+       "call_id": "call-8",
+       "tool": "book"
+      }
+     ],
+     [
+      {
+       "answer": "late",
+       "arguments": {
+        "name": "file-9",
+        "text": "Made-up text 9."
+       },
+       "call_id": "call-9",
+       "tool": "put"
+      }
+     ]
+    ],
+    "tag": "m7",
+    "text": "[m7] A made-up answer."
+   },
+   {
+    "steps": [],
+    "tag": "job-1",
+    "text": "[job-1] A made-up answer."
+   },
+   {
+    "steps": [],
+    "tag": "last-telegram",
+    "text": "[last-telegram] A made-up answer."
+   }
+  ],
+  "zone": "Pacific/Auckland"
+ }
+}

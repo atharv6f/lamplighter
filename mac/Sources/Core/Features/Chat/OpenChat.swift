@@ -40,8 +40,8 @@ import Observation
         get { unsent.skill }
         set { unsent.skill = newValue }
     }
-    /// The images the owner added and has not sent. Nil where no act can go.
-    public var images: AddedImages? { unsent.images }
+    /// The images and files the owner added and has not sent. Nil where no act can go.
+    public var attachments: Attachments? { unsent.attachments }
     /// How many times the owner asked for the list of modes from the chat's
     /// own rows. The mode's control opens its list at each.
     public private(set) var modeAsks = 0
@@ -80,7 +80,7 @@ import Observation
             source.privateOffer(of: session)
         }
         model = ChatModel(session: session, acts: acts, loader: source.loader)
-        unsent = acts?.draft(of: session, typed: typed) ?? ChatDraft(text: typed, images: nil)
+        unsent = acts?.draft(of: session, typed: typed) ?? ChatDraft(text: typed, attachments: nil)
     }
 
     /// The page, from the store and the reads.
@@ -111,15 +111,15 @@ import Observation
             store: source.store)
     }
 
-    /// Whether the draft holds anything to send: words, or an image.
+    /// Whether the draft holds anything to send: words, an image or a file.
     public var hasDraft: Bool {
-        hasWords || images?.images.isEmpty == false
+        hasWords || attachments?.all.isEmpty == false
     }
 
-    /// Whether the draft can go now. An image still on its way, or one that
+    /// Whether the draft can go now. A file still on its way, or one that
     /// did not come through, holds it.
     public var canSend: Bool {
-        hasDraft && images?.allReady != false
+        hasDraft && attachments?.allReady != false
     }
 
     private var hasWords: Bool {
@@ -133,10 +133,10 @@ import Observation
         guard let sends, canSend else { return }
         let text = draft
         let skill = pickedSkill
-        let added = images?.take() ?? []
+        let added = attachments?.take() ?? []
         draft = ""
         pickedSkill = nil
-        await sends.send(text, skill: skill, images: added)
+        await sends.send(text, skill: skill, attachments: added)
         takeBack()
     }
 
@@ -275,7 +275,7 @@ import Observation
 
     private func putBack(_ back: GivenBack) {
         draft = back.text
-        images?.putBack(back.images)
+        attachments?.putBack(back.attachments)
         pickedSkill = pickedSkill ?? back.skill
     }
 }

@@ -23,7 +23,7 @@ import Ports
     /// What the owner typed in each chat and has not sent.
     private var drafts: [SessionId: ChatDraft] = [:]
     /// What the owner wrote on the home page for a new chat and has not sent.
-    public private(set) lazy var newChat = NewChatDraft(images: addedImages())
+    public private(set) lazy var newChat = NewChatDraft(attachments: attachments())
 
     /// Makes the runner of the source whose client this is.
     public init(
@@ -49,16 +49,16 @@ import Ports
         return control
     }
 
-    /// The images beside a draft that goes through this runner.
-    public func addedImages() -> AddedImages {
-        AddedImages(client: client, ids: ids)
+    /// The images and files beside a draft that goes through this runner.
+    public func attachments() -> Attachments {
+        Attachments(client: client, ids: ids)
     }
 
     /// What the owner typed in a chat and has not sent: the same one each
     /// time the chat opens, and at the first with these words in it.
     func draft(of session: SessionId, typed: String) -> ChatDraft {
         if let held = drafts[session] { return held }
-        let draft = ChatDraft(text: typed, images: addedImages())
+        let draft = ChatDraft(text: typed, attachments: attachments())
         drafts[session] = draft
         return draft
     }
