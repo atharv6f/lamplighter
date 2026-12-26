@@ -53,11 +53,6 @@ public struct TalkTable: NSViewRepresentable {
     let aim: TalkAim?
     let shown: (Set<String>) -> Void
     let farFromTheEnd: (Bool) -> Void
-    /// The page's settings, such as its ground or its text size. Read here
-    /// and not from the context, they have SwiftUI update the table each
-    /// time one changes: the rows' views stay the same when the text size
-    /// does, so nothing else would.
-    @Environment(\.self) private var settings
 
     /// The table of `rows`, oldest first.
     public init(
@@ -109,7 +104,7 @@ public struct TalkTable: NSViewRepresentable {
         context.coordinator.shown = shown
         context.coordinator.farFromTheEnd = farFromTheEnd
         context.coordinator.update(
-            rows: rows, settings: settings,
+            rows: rows, settings: context.environment,
             end: TalkEndRule(follows: follows, toEnd: toEnd, aim: aim))
     }
 }
@@ -607,7 +602,7 @@ final class TalkCell: NSHostingView<AnyView> {
     /// keyboard. The round is followed by hand, and only while it stays in
     /// the row: AppKit's own search for the next view that takes the
     /// keyboard would ask each row below whether it does, and each of
-    /// those would search again, which hung the app on a long talk.
+    /// those would search again, which hung the chat page's tests.
     private var holdsAKeyView: Bool {
         var view = super.nextKeyView
         for _ in 0..<Self.mostViewsInARound {
