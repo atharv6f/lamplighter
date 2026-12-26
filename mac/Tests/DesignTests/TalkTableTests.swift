@@ -215,6 +215,10 @@ private struct MadeUpTable: View {
     }
     _ = look(at: table, depth: 6)
     #expect(try page.rowsMade() < 40)
+    // Nor does the table offer a column, whose cells stand for every row
+    // and make each row's view when asked what they say.
+    #expect(table.accessibilityColumns()?.isEmpty ?? true)
+    #expect(table.accessibilityVisibleColumns()?.isEmpty ?? true)
     // What the rows on screen say stands in the table itself, with no
     // group round each row that would say nothing.
     let cells = try page.idsInTheWindow().compactMap { try page.cell(of: $0) }
