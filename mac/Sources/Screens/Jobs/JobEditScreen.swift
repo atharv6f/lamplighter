@@ -182,7 +182,7 @@ private struct JobEditView: View {
                         .buttonStyle(.canvas(.line))
                     }
                 }
-                if flow.needsACheck {
+                if flow.needsACheck, flow.newWords {
                     Phrase(JobEditWords.newWords, .note)
                 }
             }

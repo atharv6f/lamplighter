@@ -39,6 +39,9 @@ public func jobsCardLines(
         JobsCardLine(name: "Replies to", value: .line(jobsCardReply(job))),
         JobsCardLine(name: "Mode", value: .line(jobsCardMode(job.mode))),
     ]
+    if job.repo != nil {
+        lines.append(JobsCardLine(name: "Works in", value: .line(jobsCardRepo(job))))
+    }
     if job.skill != nil {
         lines.append(JobsCardLine(name: "Skill", value: .line(jobsCardSkill(job))))
     }
@@ -81,6 +84,14 @@ func jobsCardMode(_ mode: PermissionMode) -> JobsLine {
     case .words(let words): JobsLine(words)
     case .notKnown(let text): JobsLine([.record(text)])
     }
+}
+
+/// The repository a coding job works in a copy of, and the branch it starts from.
+func jobsCardRepo(_ job: Job) -> JobsLine {
+    guard let repo = job.repo else { return JobsLine("No repository") }
+    let named = JobsLine([.record(RecordText(repo, look: .mono))])
+    guard let base = job.base else { return named }
+    return named + ", from " + JobsLine([.record(RecordText(base, look: .mono))])
 }
 
 /// How far its check is: kept, being drafted, not tried yet, or what it caught. A
