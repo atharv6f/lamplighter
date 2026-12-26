@@ -36,22 +36,25 @@ public func dashboardJobs(_ read: ReadState<JobListReturns>) -> DashboardJobs {
 }
 
 /// The newest runs of one job, enough to pass over those that found nothing
-/// new.
+/// new, and the times that came to something the owner should know. One that
+/// is still at work, or was skipped, says nothing on the tile.
 public func dashboardRuns(of job: JobId) -> JobRunsParams {
-    JobRunsParams(job: job, states: [.ok, .failed], limit: 20)
+    JobRunsParams(
+        job: job,
+        states: [.ok, .failed, .waiting, .refused, .expired, .deliveryFailed], limit: 20)
 }
 
 /// What a job's tile says.
 public enum DashboardFound: Sendable, Equatable {
     case loading
     case failed(ReadFailure)
-    /// No run in the newest twenty found anything. `failed` is true when the
-    /// newest one didn't finish its work.
-    case nothing(failed: Bool)
+    /// No run in the newest twenty found anything. `needs` is what the job
+    /// needs the owner for, or what went wrong with its newest run.
+    case nothing(needs: JobsLine?)
     /// What the newest run that found something said, and when it ran.
-    /// `failedSince` is true when a later one didn't finish its work, so an
-    /// old answer never passes for a new one.
-    case found(RecordText, when: AppWords, failedSince: Bool)
+    /// `needs` is the same of a later one, so an old answer never passes for
+    /// a new one.
+    case found(RecordText, when: AppWords, needs: JobsLine?)
 }
 
 /// The tile from its job's read.
@@ -67,21 +70,32 @@ public func dashboardFound(
         let tries = page.occurrences.filter { !$0.job.rehearsal }.map { occurrence in
             (occurrence, occurrence.run.flatMap { runs[$0]?.jobEnding })
         }
+        let needs = needsTheOwner(tries)
         guard
             let (occurrence, said) = tries.first(where: {
                 $0.0.state == .ok && $0.1?.ending == .done
             }), let said
-        else { return .nothing(failed: tries.first.map(didNotFinish) ?? false) }
-        let failedSince = tries.contains {
-            $0.0.dueAt.date > occurrence.dueAt.date && didNotFinish($0)
-        }
+        else { return .nothing(needs: needs) }
         return .found(
             RecordText(said.headline.text),
-            when: jobsWhenPast(occurrence.dueAt.date, now: now, zone: zone),
-            failedSince: failedSince)
+            when: jobsWhenPast(occurrence.dueAt.date, now: now, zone: zone), needs: needs)
     }
 }
 
-private func didNotFinish(_ tried: (Occurrence, JobEnding?)) -> Bool {
-    tried.0.state == .failed || tried.1?.ending == .couldNotFinish
+/// What a job's newest times, newest first, want the owner to know: that one
+/// waits for them, or else what went wrong with the newest. Nil when that one
+/// went well, since what came before it is over.
+private func needsTheOwner(_ tries: [(Occurrence, JobEnding?)]) -> JobsLine? {
+    if let (waiting, _) = tries.first(where: { $0.0.state == .waiting }) {
+        return jobsFound(waiting, run: nil)
+    }
+    guard let (newest, ending) = tries.first else { return nil }
+    switch newest.state {
+    case .failed: return JobsLine(DashboardWords.didNotFinish)
+    case .ok:
+        return ending?.ending == .couldNotFinish ? JobsLine(DashboardWords.didNotFinish) : nil
+    // The owner paused or removed the job, which the tile says itself.
+    case .refused where newest.reason == "called_off": return nil
+    default: return JobsLine(jobRunWords(newest))
+    }
 }

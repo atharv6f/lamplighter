@@ -15,6 +15,13 @@ public struct JobsWeek: Sendable, Equatable {
     public let days: [JobsWeekDay]
     /// The jobs that ran or are to run in it.
     public let rows: [JobsWeekRow]
+
+    /// The dots the week explains under it. That a time was skipped is rare,
+    /// so it is explained only in a week that has one.
+    public var explained: [JobsDot] {
+        let anySkipped = rows.contains { $0.cells.contains(.skipped) }
+        return [.done, .needsYou, .coming] + (anySkipped ? [.skipped] : [])
+    }
 }
 
 /// The head of one day's column.
@@ -96,12 +103,11 @@ private func jobsWeek(
 }
 
 /// The one dot of a day the job was due on: that a run needs the owner comes
-/// before that one is at work, and that before the ones that are done. Nil
-/// when every time was skipped, unless the job looked and found nothing new.
+/// before that one is at work, and that before the ones that are done. A time
+/// that was skipped shows only when no other ran that day.
 private func jobsDayDot(_ occurrences: [Occurrence], runs: [RunId: Run]) -> JobsDot? {
-    let dots = occurrences.filter { $0.state != .skipped || $0.reason == "nothing_new" }
-        .map { jobsDot($0, run: $0.run.flatMap { runs[$0] }) }
-    return [.needsYou, .working, .done].first(where: dots.contains)
+    let dots = occurrences.map { jobsDot($0, run: $0.run.flatMap { runs[$0] }) }
+    return [.needsYou, .working, .done, .skipped].first(where: dots.contains)
 }
 
 /// Whether the job is still to run on a day. Its next time is the service's

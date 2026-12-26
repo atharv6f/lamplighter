@@ -74,7 +74,7 @@ private struct JobsWeekView: View {
     /// What each dot means.
     private var key: some View {
         HStack(spacing: Space.inCard) {
-            ForEach([JobsDot.done, .needsYou, .coming], id: \.self) { dot in
+            ForEach(week.explained, id: \.self) { dot in
                 HStack(spacing: Space.related) {
                     JobsDotView(dot: dot)
                     Phrase(dot.words, .jobsWeekDay)

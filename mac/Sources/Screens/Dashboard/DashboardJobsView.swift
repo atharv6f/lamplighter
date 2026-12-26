@@ -59,18 +59,31 @@ private struct DashboardJobView: View {
             {
             case .loading: EmptyView()
             case .failed: Phrase(ReadWords.couldNotRead, .note)
-            case .nothing(let failed):
+            case .nothing(let needs):
                 Phrase(DashboardWords.nothingFound, .itemDetail)
                 Spacer(minLength: 0)
-                if failed { Outcome(.needs, DashboardWords.failedSince) }
-            case .found(let headline, let when, let failedSince):
+                if let needs { DashboardNeedsView(line: needs) }
+            case .found(let headline, let when, let needs):
                 RecordTextView(headline, role: .dashboardFound)
                 Spacer(minLength: 0)
                 // The day stands at the foot of every tile.
-                if failedSince { Outcome(.needs, DashboardWords.failedSince) }
+                if let needs { DashboardNeedsView(line: needs) }
                 Phrase(when, .dashboardDay)
             }
         }
         .holdingRead(Calls.jobRuns, runs, in: loader)
+    }
+}
+
+/// What a job needs the owner for, beside its dot. The line can name an
+/// account, so it is no plain outcome.
+private struct DashboardNeedsView: View {
+    let line: JobsLine
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.related) {
+            Dot(.needs)
+            JobsLineView(line, role: .result)
+        }
     }
 }

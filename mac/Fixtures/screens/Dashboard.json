@@ -649,7 +649,11 @@
         "job": "flat-rota",
         "states": [
           "ok",
-          "failed"
+          "failed",
+          "waiting",
+          "refused",
+          "expired",
+          "delivery_failed"
         ],
         "limit": 20
       },
@@ -668,7 +672,11 @@
         "job": "bills-reminder",
         "states": [
           "ok",
-          "failed"
+          "failed",
+          "waiting",
+          "refused",
+          "expired",
+          "delivery_failed"
         ],
         "limit": 20
       },
@@ -803,7 +811,11 @@
         "job": "inbox-digest",
         "states": [
           "ok",
-          "failed"
+          "failed",
+          "waiting",
+          "refused",
+          "expired",
+          "delivery_failed"
         ],
         "limit": 20
       },
@@ -881,7 +893,11 @@
         "job": "release-watch",
         "states": [
           "ok",
-          "failed"
+          "failed",
+          "waiting",
+          "refused",
+          "expired",
+          "delivery_failed"
         ],
         "limit": 20
       },
@@ -958,7 +974,11 @@
         "job": "morning-notes",
         "states": [
           "ok",
-          "failed"
+          "failed",
+          "waiting",
+          "refused",
+          "expired",
+          "delivery_failed"
         ],
         "limit": 20
       },
@@ -1035,7 +1055,11 @@
         "job": "tidy-downloads",
         "states": [
           "ok",
-          "failed"
+          "failed",
+          "waiting",
+          "refused",
+          "expired",
+          "delivery_failed"
         ],
         "limit": 20
       },
@@ -1112,7 +1136,11 @@
         "job": "morning-mail",
         "states": [
           "ok",
-          "failed"
+          "failed",
+          "waiting",
+          "refused",
+          "expired",
+          "delivery_failed"
         ],
         "limit": 20
       },
