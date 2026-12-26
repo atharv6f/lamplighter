@@ -4,25 +4,25 @@ Every job, account and file is made up, and the default run leaves this test out
 It is for a model on this Mac: it costs no money, nothing leaves the Mac, and the
 model's server must be running. The checks it drafts run behind the check's own
 wall. It takes the settings of `test_account_questions.py`, and
-LAMPLIGHTER_MEASURE_SET, which is `design` or `judge`:
+LAMPLIGHTER_MEASURE_SET, which is `design`, `acts` or `judge`:
 
     uv run pytest -m live_local -s tests/live/test_drafted_checks.py
 
 Each check is drafted as the app drafts one: tried on the model's own planted
 cases, and sent back with what is wrong as often as the app does. Then it judges
-the runs in `checked_jobs.py`, which the model never saw.
+the runs in `checked_jobs.py`, `checked_acts.py` or, for `judge`,
+`checked_errands.py`, which the model never saw.
 
-THE RULE, unchanged since before the first run, for two drafts for each of the
-8 `judge` jobs. The drafting passes when all of these hold:
+THE RULE, fixed before the first run of each `judge` set, for two drafts for each
+of its 8 jobs. The drafting passes when all of these hold:
 
 - a check: 15 or more of the 16 drafts end in one.
 - fine runs: 44 or more of the 48 pass. One that fails sends a job that did its
   work into two repairs.
 - a check that no fine run passes: at most 1 of the 16.
 - the run that did none of its work: 15 or more of the 16 fail.
-
-How many of the other 32 wrong runs fail is printed and held to no number: a
-check may miss what it says it can't tell.
+- the other wrong runs: 40 or more of the 48 fail. The first two sets had 32 of
+  these, held to no number, since a check may miss what it says it can't tell.
 
 Its first `judge` set did not pass: 38 of 48 fine runs, and 14 of 16 that did
 nothing. Four of the five checks that failed a fine run did so over the wording
@@ -31,8 +31,21 @@ the reply. Those jobs are in `design` now, and `judge` has 8 others.
 
 The second `judge` set passed with Qwen4 on 2026-12-25: 16 of 16 drafts end in a
 check, 46 of 48 fine runs pass, no check fails every fine run, and 16 of 16 runs
-that did nothing fail. Of the other 32 wrong runs 30 fail. The next change to what
-the drafter is told needs jobs that no draft was read for yet.
+that did nothing fail. Of the other 32 wrong runs 30 fail.
+
+Then a check drafted for a real job failed good drafts that had none of about 30
+topic words, and passed five drafts, a draft for a stranger, and a file that an
+earlier run could have left. None of the runs here had shown it. So what the
+drafter is told was changed, and the third `judge` set, in `checked_acts.py`, had
+runs of these kinds in every job. It did not pass, on 2026-12-26: 36 of 48 fine runs.
+Six of the misses were its own mistake, an event longer than its job asks for. The
+others were a check that took no shell command for a look, one that wanted a channel's
+name in its id, and one that looked for its own names of the days. Since then a
+command counts among a run's reads too.
+
+The fourth `judge` set, 8 new jobs, passed with Qwen4 on 2026-12-26: 16 of 16 drafts
+end in a check, 46 of 48 fine runs pass, no check fails every fine run, 16 of 16 runs
+that did nothing fail, and 47 of 48 other wrong ones.
 """
 
 import asyncio
@@ -76,14 +89,16 @@ from lamplighter.ports import (
     job_from_json,
 )
 from tests.live import live_chat
-from tests.live.checked_jobs import DESIGN, JUDGE, CheckedJob, MadeUpRun
+from tests.live.checked_acts import ACTS
+from tests.live.checked_errands import JUDGE
+from tests.live.checked_jobs import DESIGN, JUDGED, CheckedJob, MadeUpRun
 from tests.live.connected_worlds import ConnectedWorlds
 from tests.live.live_chat import LiveChat
 from tests.live.test_account_questions import settings_with
 from tests.live.test_job_endings import GivesWay
 from tests.test_job_runs import row_of
 
-SETS = {"design": DESIGN, "judge": JUDGE}
+SETS = {"design": (*DESIGN, *JUDGED), "acts": ACTS, "judge": JUDGE}
 
 
 @dataclasses.dataclass

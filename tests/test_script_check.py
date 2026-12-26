@@ -351,7 +351,10 @@ def test_the_input_is_the_one_argument_and_holds_the_reply_only_when_read(
     assert without == {
         "v": 1,
         "changes": changes,
-        "reads": [{"tool": "search_files", "worked": 2, "failed": 1}],
+        "reads": [
+            {"tool": "search_files", "worked": 2, "failed": 1},
+            {"tool": "shell", "worked": 0, "failed": 1},
+        ],
         "job_id": None,
         "attempt": 0,
     }
