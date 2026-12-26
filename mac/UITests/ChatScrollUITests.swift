@@ -181,6 +181,8 @@ final class ChatScrollUITests: XCTestCase {
             "--fixture", fixture.path, "--book", book.path, "-ApplePersistenceIgnoreState", "YES",
             "--turn-wheel",
         ]
+        let counts = folder.appendingPathComponent("diag_counts.txt")
+        app.launchEnvironment["DIAG_KEYS_LOG"] = counts.path
         app.launch()
         let newest = app.showing("Made-up reply number \(fivePages / 2).")
         XCTAssertTrue(newest.waitForExistence(timeout: drawn))
@@ -197,6 +199,12 @@ final class ChatScrollUITests: XCTestCase {
         // row made costs every frame of a scroll, wherever it is.
         let middle = app.showing("Made-up reply number \(fivePages / 4).")
         XCTAssertFalse(middle.exists, "A row far from the window was made")
+        Thread.sleep(forTimeInterval: 4)
+        let written = (try? String(contentsOf: counts, encoding: .utf8)) ?? "no log"
+        let countsNote = XCTAttachment(string: written)
+        countsNote.name = "diag_counts"
+        countsNote.lifetime = .keepAlways
+        add(countsNote)
         // The page is audited with its older rows in, which are a group of
         // their own, as the chat's own audit does: right of the side menu,
         // and contrast left to the Design tests.

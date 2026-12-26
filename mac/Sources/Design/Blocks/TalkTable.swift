@@ -100,6 +100,7 @@ public struct TalkTable: NSViewRepresentable {
 
     /// Hands the table the rows and the rules as they are now.
     public func updateNSView(_ scroll: NSScrollView, context: Context) {
+        TalkCell.count("updateNSView")
         context.coordinator.shown = shown
         context.coordinator.farFromTheEnd = farFromTheEnd
         context.coordinator.update(
@@ -264,6 +265,7 @@ struct TalkEndRule {
     /// drawn again: a reload of every row at each change of the talk would
     /// cost a long talk its frames.
     func update(rows new: [TalkRow], settings: EnvironmentValues, end: TalkEndRule) {
+        TalkCell.count("update")
         guard let table else { return }
         self.settings = settings
         let kept = topRows(in: table)
@@ -421,6 +423,7 @@ struct TalkEndRule {
 
     /// Puts the window where the aim or the end calls for, if either does.
     private func place(_ table: NSTableView) {
+        TalkCell.count("place")
         if aimHolds, let aim = rule.aim {
             go(to: aim, in: table)
         } else if rule.follows || endAsked, ownerIsAtTheEnd {
@@ -488,6 +491,7 @@ struct TalkEndRule {
     /// the wheel, the scroll bar, the keys or VoiceOver. It ends an aim, and
     /// the end is followed again only if the owner is back at it.
     @objc private func windowMoved() {
+        TalkCell.count("windowMoved")
         guard let table, let clip = table.enclosingScrollView?.contentView else { return }
         if !movingByCode, clip.bounds.minY != lastTop, !pulledUpByAShorterTalk(table) {
             aimHolds = false
@@ -510,6 +514,7 @@ struct TalkEndRule {
     /// composer, or rows came in or grew. It may show other rows, as it
     /// does once it is first laid out.
     @objc private func sizeChanged() {
+        TalkCell.count("sizeChanged")
         guard let table else { return }
         place(table)
         tellRowsOnScreen()
@@ -587,6 +592,31 @@ final class TalkCell: NSHostingView<AnyView> {
         }
     }
 
+    nonisolated(unsafe) static var counts: [String: Int] = [:]
+    nonisolated(unsafe) static var since = Date()
+
+    static func count(_ what: String) {
+        counts[what, default: 0] += 1
+        guard Date().timeIntervalSince(since) >= 1 else { return }
+        let line = counts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(
+            separator: " ")
+        note("counts in \(String(format: "%.2f", Date().timeIntervalSince(since))) s: \(line)")
+        counts = [:]
+        since = Date()
+    }
+
+    static func walk(from start: NSView?) -> String {
+        var view = start
+        var seen: [String] = []
+        for _ in 0..<40 {
+            guard let current = view else { seen.append("nil"); break }
+            seen.append("\(name(current))[\(current.canBecomeKeyView ? "key" : "-")]")
+            view = current.nextKeyView
+            if view === start { seen.append("back to start"); break }
+        }
+        return seen.joined(separator: " > ")
+    }
+
     static func name(_ view: Any?) -> String {
         guard let view = view as? NSObject else { return "nil" }
         let address = String(UInt(bitPattern: ObjectIdentifier(view).hashValue), radix: 16)
@@ -641,6 +671,7 @@ final class TalkCell: NSHostingView<AnyView> {
         Self.note("keyDown \(event.keyCode) before first=\(Self.name(window?.firstResponder))")
         super.keyDown(with: event)
         Self.note("keyDown after first=\(Self.name(window?.firstResponder))")
+        Self.note("walk: \(Self.walk(from: window?.firstResponder as? NSView))")
     }
 
     override func insertTab(_ sender: Any?) {
