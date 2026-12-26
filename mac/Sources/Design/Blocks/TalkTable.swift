@@ -387,6 +387,7 @@ struct TalkEndRule {
         let height = ceil(height)
         let before = heights[id]
         guard before != height else { return }
+        TalkCell.sample("heightChanged \(id) \(before ?? -1) -> \(height)")
         heights[id] = height
         Task { @MainActor [weak self] in self?.noteHeight(of: id, first: before == nil) }
     }
@@ -397,6 +398,7 @@ struct TalkEndRule {
     /// the first time as it comes in at the window's top, would move the
     /// rows in the window instead, so the window moves with them.
     private func noteHeight(of id: String, first: Bool) {
+        TalkCell.sample("noteHeight \(id) first=\(first) height=\(heights[id] ?? -1)")
         guard let table, let at = places[id] else { return }
         let was = table.rect(ofRow: at)
         let window = table.visibleRect
@@ -492,6 +494,11 @@ struct TalkEndRule {
     /// the end is followed again only if the owner is back at it.
     @objc private func windowMoved() {
         TalkCell.count("windowMoved")
+        if let table, let clip = table.enclosingScrollView?.contentView {
+            TalkCell.sample(
+                "windowMoved y=\(clip.bounds.minY) byCode=\(movingByCode) tableHeight=\(table.frame.height)"
+            )
+        }
         guard let table, let clip = table.enclosingScrollView?.contentView else { return }
         if !movingByCode, clip.bounds.minY != lastTop, !pulledUpByAShorterTalk(table) {
             aimHolds = false
@@ -515,6 +522,11 @@ struct TalkEndRule {
     /// does once it is first laid out.
     @objc private func sizeChanged() {
         TalkCell.count("sizeChanged")
+        if let table, let clip = table.enclosingScrollView?.contentView {
+            TalkCell.sample(
+                "sizeChanged tableHeight=\(table.frame.height) clipHeight=\(clip.frame.height) y=\(clip.bounds.minY)"
+            )
+        }
         guard let table else { return }
         place(table)
         tellRowsOnScreen()
@@ -602,7 +614,16 @@ final class TalkCell: NSHostingView<AnyView> {
             separator: " ")
         note("counts in \(String(format: "%.2f", Date().timeIntervalSince(since))) s: \(line)")
         counts = [:]
+        samples = 0
         since = Date()
+    }
+
+    nonisolated(unsafe) static var samples = 0
+
+    static func sample(_ line: String) {
+        guard samples < 12 else { return }
+        samples += 1
+        note("  " + line)
     }
 
     static func walk(from start: NSView?) -> String {
