@@ -81,6 +81,7 @@ private func done(_ draft: JobDraft) throws -> LinkOperation {
         "drf_1", job: "mail-sort", checkDrafted: false, jobFields: ["check": .string("claims")],
         replaces: "hash-first", changed: ["connector_tools"])
     #expect(!kept.hasNoCheckOfItsOwn)
+    #expect(jobsCardCheck(kept) == "None")
 }
 
 @Test func theNewestChangeToTheJobWaitsOnIt() {
@@ -121,6 +122,64 @@ func aChangeThatKeepsItsCheckGoesOnToTheConfirmation() async throws {
     #expect(flow.saving?.card != nil)
 }
 
+/// What the form asks of the job's check: true for a new one, false for none,
+/// nil to leave it.
+@MainActor private func asksForACheck(_ flow: JobsFormFlow, _ farEnd: PipeFarEnd)
+    async -> Json?
+{
+    async let sent: Void = flow.draftItsCheck()
+    let line = await sentCall(farEnd)
+    await farEnd.write(refusalLine(callNumber(line), madeUpRefusal("bad_job", kind: .needsUser)))
+    await sent
+    guard case .object(let params) = line["params"], case .object(let form) = params["form"]
+    else { return nil }
+    return form["draft_check"]
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func theSwitchTakesAJobsCheckOffOrAddsOne() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let checked = editing(rig)
+    #expect(checked.values.isChecked)
+    let kept = await asksForACheck(checked, farEnd)
+    #expect(kept == nil || kept == .null)
+    checked.values.isChecked = false
+    checked.values.brief = "Sort the made-up mail."
+    #expect(!checked.needsACheck)
+    #expect(await asksForACheck(checked, farEnd) == .bool(false))
+
+    let unchecked = JobsFormFlow(
+        store: rig.link.store, acts: rig.runner, navigation: Navigation(top: .jobs))
+    unchecked.startEditing(JobsMadeUp.job("mail-sort", ["check": .string("claims")]))
+    #expect(!unchecked.values.isChecked)
+    unchecked.values.isChecked = true
+    #expect(unchecked.needsACheck)
+    #expect(await asksForACheck(unchecked, farEnd) == .bool(true))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aJobThatWantsACheckAndGetsNoneIsNotSavedWithoutAWord() async throws {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let flow = JobsFormFlow(
+        store: rig.link.store, acts: rig.runner, navigation: Navigation(top: .jobs))
+    flow.startEditing(JobsMadeUp.job("mail-sort", ["check": .string("claims")]))
+    flow.values.isChecked = true
+    flow.values.brief = "Sort the made-up mail."
+    // The job had none before either, so its check is not among what changed.
+    let none = JobsMadeUp.draft(
+        "drf_none", job: "mail-sort", checkDrafted: false, jobFields: ["check": .string("claims")],
+        replaces: "hash-first", changed: ["brief"])
+    async let sent: Void = flow.draftItsCheck()
+    let line = await sentCall(farEnd)
+    await farEnd.write(
+        resultLine(callNumber(line), JobDraftReturns(operation: try done(none), atPos: 2)))
+    await sent
+    #expect(flow.reviewHasNoCheck == JobsWords.noFairCheck)
+    #expect(flow.draftToSaveAtOnce == nil)
+}
+
 @MainActor @Test func newWordsNeedANewCheckAndNothingElseDoes() {
     let flow = editing(ActRig(capabilities: ["link", "jobs", "job_edit"]))
     #expect(!flow.needsACheck)
@@ -132,8 +191,13 @@ func aChangeThatKeepsItsCheckGoesOnToTheConfirmation() async throws {
     #expect(!flow.needsACheck)
     flow.values.brief = "Sort the made-up mail."
     #expect(flow.needsACheck)
+    // One it has not is drafted only when it is wanted.
     let newJob = JobsFormFlow(store: Store(), acts: nil, navigation: Navigation(top: .jobs))
+    #expect(!newJob.needsACheck)
+    newJob.values.isChecked = true
     #expect(newJob.needsACheck)
+    newJob.values.repo = "made-up/repo"
+    #expect(!newJob.needsACheck)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
@@ -152,7 +216,7 @@ func aNewCheckIsDraftedForTheJobAsItIsAndShownOnItsForm() async {
     }
     #expect(form["id"] == .string("mail-sort"))
     #expect(form["brief"] == .string(mail.brief.text))
-    #expect(form["new_check"] == .bool(true))
+    #expect(form["draft_check"] == .bool(true))
     let running = try! JSONDecoder().decode(
         LinkOperation.self,
         from: Data(
@@ -187,10 +251,17 @@ func aNewCheckTheServiceRefusesStaysOnThePageOfThePress() async {
         "drf_check", job: "mail-sort", checkDrafted: true, replaces: "hash-first",
         changed: ["check"])
     flow.openWaitingChange(newCheck)
-    #expect(flow.values.form.newCheck == true)
+    #expect(flow.values.isChecked && flow.values.newCheck)
     let plain = editing(ActRig(capabilities: ["link", "jobs", "job_edit"]))
     plain.openWaitingChange(change())
-    #expect(plain.values.form.newCheck == nil)
+    #expect(plain.values.isChecked && !plain.values.newCheck)
+    // One that takes the check off is no new check, also once it is wanted again.
+    let off = editing(ActRig(capabilities: ["link", "jobs", "job_edit"]))
+    off.openWaitingChange(
+        JobsMadeUp.draft(
+            "drf_off", job: "mail-sort", checkDrafted: false,
+            jobFields: ["check": .string("claims")], replaces: "hash-first", changed: ["check"]))
+    #expect(!off.values.isChecked && !off.values.newCheck)
 }
 
 @MainActor @Test func aChangeLeftEarlierOpensOnTheJobAndWaitsForAPress() {

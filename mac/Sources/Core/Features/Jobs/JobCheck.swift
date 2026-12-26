@@ -40,6 +40,12 @@ public func jobCheckTitle(_ job: JobId) -> JobsLine {
     JobsLine("The check for ") + JobsLine([.record(jobsName(job))])
 }
 
+extension Job {
+    /// Whether a check of its own says how its runs went. A coding job's
+    /// repository has tests that do.
+    public var hasItsOwnCheck: Bool { repo == nil && check != builtInCheck }
+}
+
 /// What judges the runs of a job with no check of its own, or nil when it has
 /// one to read.
 public func jobCheckNone(_ job: Job) -> AppWords? {

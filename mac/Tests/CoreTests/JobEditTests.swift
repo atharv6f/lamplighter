@@ -68,7 +68,7 @@ private let changed = JobsMadeUp.job(
 @Test func aChangeSendsBackEveryFieldThePageDoesNotShow() throws {
     var values = try #require(JobsFormValues(watch))
     values.job = watch.id
-    let form = values.form
+    let form = values.form(draftCheck: nil)
     #expect(form.id == watch.id)
     #expect(form.name == nil)
     #expect(form.everyMinutes == 120)

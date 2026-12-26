@@ -42,6 +42,7 @@ FORM: JsonObject = {
     "reply_place": "mac",
     "private": False,
     "mode": "read_only",
+    "draft_check": True,
 }
 # Drafting asks a model once and tries the check on a few planted cases.
 DRAFT_S = 600.0

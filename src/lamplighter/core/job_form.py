@@ -7,9 +7,10 @@ words. For a change, a field the form leaves out keeps the job's value:
 whether it is on, when it was paused, and whether its chat read outside
 text are never on the form.
 
-A check judges whether a run did what the job's words ask. So a change that
-leaves the words alone keeps the check, and a new time, limit or account
-waits for no drafter, unless the form asks for a new check.
+A job has a check of its own only when the form asks for one. A check
+judges whether a run did what the job's words ask. So a change that leaves
+the words alone keeps the check, and a new time, limit or account waits for
+no drafter, unless the form asks for a new check or for none.
 """
 
 import dataclasses
@@ -63,7 +64,7 @@ def form_job(
 
     `job` is the new job's id with None, or the id of the job in force the
     form changes with that job. It has the check of the job it changes when
-    it keeps that one. Any other check is left for the drafter, so the job
+    it keeps that one. A new check is left for the drafter, so any other job
     reads with the claims check here.
     """
     job_id, before = job
@@ -76,7 +77,7 @@ def form_job(
     if (
         isinstance(made, str)
         or before is None
-        or not keeps_its_check(form, before, made)
+        or not _keeps_its_check(form, before, made)
     ):
         return made
     return dataclasses.replace(made, check=before.check)
@@ -93,15 +94,13 @@ def job_from_keys(
     return read.jobs[0]
 
 
-def keeps_its_check(form: JobForm, before: ScheduledJob, after: ScheduledJob) -> bool:
-    """Say whether the form's change of a job leaves its check in force.
-
-    It does when it leaves the job's words as they are and asks for no new
-    check, as you do for one that judges the job wrong. A coding job's check
-    is its repository's tests, so a job that starts or stops coding keeps none.
-    """
+def _keeps_its_check(form: JobForm, before: ScheduledJob, after: ScheduledJob) -> bool:
+    # A change keeps the job's check when it leaves the job's words as they are
+    # and says nothing of a check: you ask for a new one, or for none, when it
+    # judges the job wrong. A coding job's check is its repository's tests, so a
+    # job that starts or stops coding keeps none.
     coding = before.code is not None or after.code is not None
-    return not coding and not form.new_check and after.brief == before.brief
+    return not coding and form.draft_check is None and after.brief == before.brief
 
 
 def _form_keys(form: JobForm) -> dict[str, JsonValue]:
