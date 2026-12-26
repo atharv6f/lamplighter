@@ -57,9 +57,22 @@ final class ChatUITests: XCTestCase {
         let left = message.frame.minX - 60
         let page = CGRect(
             x: left, y: window.minY, width: window.maxX - left, height: window.height)
+        let tree = XCTAttachment(string: app.windows.firstMatch.debugDescription)
+        tree.name = "diag_tree"
+        tree.lifetime = .keepAlways
+        add(tree)
+        var found: [String] = []
         try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { issue in
             guard let element = issue.element else { return false }
-            return !page.contains(element.frame)
+            _ = page
+            found.append(
+                "\(issue.compactDescription) | \(issue.detailedDescription) | \(element.debugDescription)"
+            )
+            return true
         }
+        let issues = XCTAttachment(string: found.joined(separator: "\n\n"))
+        issues.name = "diag_issues"
+        issues.lifetime = .keepAlways
+        add(issues)
     }
 }

@@ -95,15 +95,24 @@ import Testing
 }
 
 @MainActor private var chatPage: some View {
-    ChatPage(toEndWords: "Jump to latest") {
+    ChatPage(
+        rows: [
+            TalkRow(
+                id: "ask",
+                view: OwnerMessage { Text(verbatim: "Add up the invoices for March, please.") }),
+            TalkRow(
+                id: "reply",
+                view: Reply {
+                    Text(verbatim: "The March invoices come to 121.00 across four files.")
+                }),
+        ],
+        toEndWords: "Jump to latest"
+    ) {
         Text(verbatim: "Invoices for 2026")
     } note: {
         Text(verbatim: "9 files edited")
     } controls: {
         IconButton(.more, "More about this chat") {}
-    } talk: {
-        OwnerMessage { Text(verbatim: "Add up the invoices for March, please.") }
-        Reply { Text(verbatim: "The March invoices come to 121.00 across four files.") }
     } composer: {
         Composer("Message", prompt: "Reply to Lamplighter", text: .constant(""), onReturn: {}) {
             Button("Auto") {}.buttonStyle(.modeControl)

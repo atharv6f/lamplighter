@@ -22,6 +22,17 @@ final class TextSizeUITests: XCTestCase {
         let fixture = fixtures.appendingPathComponent("screens/ChatAsk.json")
         // macOS keeps no window state from an earlier run of the test.
         app.launchArguments = ["--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES"]
+        let log = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "diag_text_keys.txt")
+        try? FileManager.default.removeItem(at: log)
+        app.launchEnvironment["DIAG_KEYS_LOG"] = log.path
+        addTeardownBlock { @MainActor in
+            let written = (try? String(contentsOf: log, encoding: .utf8)) ?? "no log"
+            let note = XCTAttachment(string: written)
+            note.name = "diag_text_keys"
+            note.lifetime = .keepAlways
+            self.add(note)
+        }
         app.launch()
         let reply = app.showing("I need to read the release page")
         // The page's address, in its grey box on the card.
