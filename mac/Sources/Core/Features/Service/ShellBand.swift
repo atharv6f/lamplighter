@@ -98,6 +98,7 @@ extension ShellBand {
                 + (down.onlyModel
                     ? ". Nothing can run until it is back."
                     : ". Private chats and private jobs wait. Other work uses the paid model.")
+                + (down.ownersApp.map { " " + startsAgain($0) } ?? "")
         case .reader(let lastAlive):
             "Lamplighter is not running. It was last alive at "
                 + clockTime(lastAlive.date, in: zone) + ". You are reading saved history."
@@ -112,6 +113,17 @@ extension ShellBand {
         case .trial(let cap, let capRuns):
             "Trial copy. Its own data, chats and caps: " + moneyWords(cap) + " and "
                 + countWords(capRuns) + " runs a day. Nothing here touches your real Lamplighter."
+        }
+    }
+
+    /// How a model that an app of the owner's runs comes back: Lamplighter
+    /// starts only its own.
+    private func startsAgain(_ app: ModelApp) -> AppWords {
+        switch app {
+        case .ollama: "Open Ollama to start it."
+        case .lmStudio: "Open LM Studio to start it."
+        case .llamaCpp: "Start your llama.cpp server again."
+        default: "Start it in the app that runs it."
         }
     }
 
