@@ -101,6 +101,19 @@ def waits_for_a_trial(state: RolloutState, candidate: str | None) -> bool:
     )
 
 
+def withdrawn_untried(rows: Sequence[RolloutRow], candidate: str | None) -> bool:
+    """Say whether a candidate was withdrawn before it ever passed the gate.
+
+    Its trial can still be running then. What it finds puts nothing in
+    rollout, since you said no.
+    """
+    first = next(
+        (r for r in rows if isinstance(r, MoveRow) and r.body.candidate == candidate),
+        None,
+    )
+    return first is not None and isinstance(first.body, WithdrawnMove)
+
+
 def last_made_active(rows: Sequence[RolloutRow]) -> OverrideRow | MoveRow | None:
     """Give the row that made the active config active, or None when none has.
 

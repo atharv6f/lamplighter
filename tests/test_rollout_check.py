@@ -302,6 +302,14 @@ def test_a_candidate_that_waits_for_its_trial_is_withdrawn_beside_a_rollout() ->
     let_through([*rows, withdrawn(THIRD, "you")])
 
 
+def test_a_candidate_withdrawn_while_it_was_tried_passes_no_gate() -> None:
+    rows = [*started(), candidate(THIRD, FIRST), withdrawn(THIRD, "you")]
+    assert refusal(rows, gate_passed(THIRD, FIRST)) == (
+        "conflict",
+        "Candidate cccccccc was withdrawn before its trial ended.",
+    )
+
+
 def test_a_candidate_withdrawn_already_or_in_use_is_not_withdrawn() -> None:
     waiting = [*started(), candidate(THIRD, FIRST), withdrawn(THIRD, "you")]
     assert refusal(waiting, withdrawn(THIRD, "you"))[0] == "conflict"

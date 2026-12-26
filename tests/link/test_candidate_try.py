@@ -21,7 +21,7 @@ from lamplighter.ports.owner_records import (
 )
 from tests.fake_clock import FakeClock
 from tests.link.act_kit import Linked, asked, linked, refused, run
-from tests.rollout_kit import THIRD, candidate, gate_passed, override
+from tests.rollout_kit import THIRD, candidate, gate_passed, override, withdrawn
 from tests.test_loop_promote import unmeasured_candidate
 from tests.test_loop_try import EARLIER, Trying
 
@@ -175,6 +175,12 @@ def test_a_candidate_with_no_tasks_of_its_kind_or_of_another_config_is_bad_reque
     kit.append(override(third, kit.active))
     found = refused(tries.plan(tries.params()), "bad_request")
     assert "made from another config" in found.message.text
+
+
+def test_a_candidate_you_withdrew_is_bad_request(tries: Tries) -> None:
+    tries.kit.append(withdrawn(tries.kit.candidate, "you"))
+    found = refused(tries.plan(tries.params()), "bad_request")
+    assert "was withdrawn" in found.message.text
 
 
 def test_a_candidate_that_is_not_there_is_no_such(tries: Tries) -> None:
