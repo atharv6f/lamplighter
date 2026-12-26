@@ -360,18 +360,26 @@ final class TalkCell: NSHostingView<AnyView> {
         super.acceptsFirstResponder || (holdsAKeyView && NSApp.currentEvent?.type == .keyDown)
     }
 
-    /// Set while the row looks through its own round, which may come back
-    /// to the row itself.
-    private var looking = false
-
     /// Whether the row's own round of Tab holds a view that takes the
-    /// keyboard.
+    /// keyboard. The round is followed by hand, and only while it stays in
+    /// the row: AppKit's own search for the next view that takes the
+    /// keyboard would ask each row below whether it does, and each of
+    /// those would search again, which hung the app on a long talk.
     private var holdsAKeyView: Bool {
-        guard !looking else { return false }
-        looking = true
-        defer { looking = false }
-        return super.nextValidKeyView?.isDescendant(of: self) ?? false
+        var view = super.nextKeyView
+        for _ in 0..<Self.mostViewsInARound {
+            guard let current = view, current !== self, current.isDescendant(of: self) else {
+                return false
+            }
+            if current.canBecomeKeyView { return true }
+            view = current.nextKeyView
+        }
+        return false
     }
+
+    /// How far the row follows its own round, in case it never leaves the
+    /// row.
+    private static let mostViewsInARound = 200
 }
 
 /// The frame of one row, which leads Tab and Shift-Tab on to the rows
