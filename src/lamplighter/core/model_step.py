@@ -13,7 +13,12 @@ from typing import Any, cast
 from lamplighter.core.account_calls import with_own_names
 from lamplighter.core.context_build import Built
 from lamplighter.core.context_plan import Compact
-from lamplighter.core.cost import Prices, cost_micro_dollars, cost_with_no_cache
+from lamplighter.core.cost import (
+    NO_COUNTS,
+    Prices,
+    cost_micro_dollars,
+    cost_with_no_cache,
+)
 from lamplighter.core.event_types import (
     COMPACTION,
     COMPACTION_REQUEST,
@@ -47,17 +52,12 @@ from lamplighter.ports import (
     ModelEvent,
     ModelRequest,
     TextEvent,
-    Usage,
     event_id_for,
     to_plain,
     utc_text,
 )
 
 _SOURCE = "run_turn"
-
-# How a reply with no token counts at all is priced: as one whose server
-# left out every count.
-_NO_COUNTS = Usage(input_uncached=None, cache_read=None, cache_write=None, output=None)
 
 _OUT_OF_TIME = ErrorEvent(
     failure=Failure(
@@ -326,12 +326,12 @@ def _reply_payload(reply: Reply, prices: Prices | None) -> JsonObject:
     """
     payload = cast(dict[str, Any], to_plain(reply))
     if prices is not None:
-        cost = cost_micro_dollars(reply.usage or _NO_COUNTS, prices)
+        cost = cost_micro_dollars(reply.usage or NO_COUNTS, prices)
         if cost is not None:
             payload["cost_micro_dollars"] = cost
         # Saved with the reply, since the prices may be others by the time
         # someone asks what the cache saved.
-        with_no_cache = cost_with_no_cache(reply.usage or _NO_COUNTS, prices)
+        with_no_cache = cost_with_no_cache(reply.usage or NO_COUNTS, prices)
         if with_no_cache is not None:
             payload["cost_with_no_cache"] = with_no_cache
     return payload
