@@ -28,6 +28,11 @@ Before a repair was told what was made, Qwen4 made a second one in 15 of 23 runs
 none was wanted. Told of it, with nothing to stop it, it did so in 6 of 23. With only
 what no undo puts back stopped, it made no second draft, but a second page in 4 of 24.
 Neither passed.
+
+The rule passed with Qwen4 on 2026-12-26: no second one in the 24 runs where none was
+wanted, and nobody asked. The file was right in 11 of 12. Where the first was wrong, 8
+of 8 made the right second one, after one question. In 4 of the 24, being refused once
+is what kept the model from making a second one.
 """
 
 import asyncio
