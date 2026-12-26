@@ -196,10 +196,10 @@ private func heartbeat(_ facts: HeartbeatFacts, now: Date, zone: DrawingZone) ->
 }
 
 /// "Today: $0.40 of $3.00, and 14 of 100 runs", or "Today: $0.40, and 14 runs"
-/// where no limit is set. With only the model on this
-/// Mac there is no spend to show, since that model has no price, which is
-/// not $0.00. Calls with no price are in no sum, so the line under says how
-/// many there were rather than counting them as free.
+/// where no limit is set. With only the model on this Mac there is no spend
+/// to show, since that model has no price, which is not $0.00. Calls with no
+/// price are in no sum, so the line under says how many there were rather
+/// than counting them as free.
 private func today(_ day: DayUse, onlyThisMac: Bool) -> StatusToday {
     let runs: AppWords =
         if let most = day.capRuns {

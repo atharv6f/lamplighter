@@ -28,8 +28,7 @@ public enum SetUsageWords {
     /// The card in place of the spend on the page with no money.
     public static let noPrice: AppWords = "No price"
     /// Under it.
-    public static let noPriceDetail: AppWords =
-        "The model on this Mac costs nothing per use"
+    public static let noPriceDetail: AppWords = "The model on this Mac costs nothing per use"
     /// The week's label.
     public static let lastDays: AppWords = "The last 7 days"
     /// Today's bar.

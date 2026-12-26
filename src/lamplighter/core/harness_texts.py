@@ -534,7 +534,8 @@ def limit_notice(limit: LimitName, allowed: int) -> str:
     elif limit == "seconds" and allowed >= 60 and allowed % 60 == 0:
         amount = "1 minute" if allowed == 60 else f"{allowed // 60:,} minutes"
     else:
-        amount = f"{allowed:,} {limit}"
+        # Each limit's name is its unit in the plural.
+        amount = f"1 {limit[:-1]}" if allowed == 1 else f"{allowed:,} {limit}"
     return f"The run stopped at its limit of {amount}. {_GO_ON}"
 
 

@@ -542,6 +542,23 @@ def test_a_lower_model_moves_up_once_it_has_used_its_share_of_the_seconds() -> N
     asyncio.run(scenario())
 
 
+def test_with_no_limit_a_lower_model_moves_up_after_half_of_a_usual_run() -> None:
+    no_limit = dataclasses.replace(LADDER, max_steps=None, max_seconds=None)
+
+    async def local_calls(seconds: float) -> int:
+        ladder = Ladder(waits(30), in_order(DONE))
+        ladder.local = ModelByRequest(waits(30), ladder.loop.clock, seconds)
+        ladder.clients[LOCAL] = ladder.local
+        ended = await ladder.ask(no_limit)
+        assert isinstance(ended, TurnEnd) and ended.reason == "done"
+        assert await ladder.reasons() == ["start", "share_used"]
+        return len(ladder.local.requests)
+
+    # Half of 40 steps, or of 20 minutes: the third call of 250 seconds passes it.
+    assert asyncio.run(local_calls(0.0)) == 20
+    assert asyncio.run(local_calls(250.0)) == 3
+
+
 def test_a_model_off_this_mac_has_no_share_and_keeps_a_run_from_its_backup() -> None:
     async def scenario() -> None:
         spec = dataclasses.replace(

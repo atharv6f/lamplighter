@@ -181,6 +181,14 @@ def test_each_limit_is_written_and_holds_at_once_with_no_yes(tmp_path: Path) -> 
     assert len(rows_of(link.stores)) == configs
 
 
+def test_the_open_pages_are_told_that_a_limit_changed(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    told: list[None] = []
+    link.context.signals.status_changed = lambda: told.append(None)
+    set_limits(link, run_steps=80)
+    assert told == [None]
+
+
 def test_a_limit_left_out_is_taken_away(tmp_path: Path) -> None:
     link = in_use_link(tmp_path)
     set_limits(link, **EACH)

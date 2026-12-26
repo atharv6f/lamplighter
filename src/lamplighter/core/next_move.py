@@ -780,7 +780,8 @@ def _in_open_run(
         if ending is None:
             ending = _what_the_reply_leads_to(view, spec)
         if ending is not None:
-            return _ending_move(view, spec, ending, stop_pending, caps, out_of_use)
+            read_now = caps, out_of_use, keep_here
+            return _ending_move(view, spec, ending, stop_pending, read_now)
     config_end = _config_end(view, spec, out_of_use)
     if config_end is not None:
         return config_end
@@ -840,13 +841,14 @@ def _ending_move(
     spec: RunSpec,
     ending: EndRun,
     stop_pending: bool,
-    caps: CapsReached,
-    out_of_use: frozenset[str],
+    read: tuple[CapsReached, frozenset[str], bool],
 ) -> Move:
+    caps, out_of_use, keep_here = read
     if ending.reason == "done" and view.verdict is None:
         # The check runs after the last action and before the reply is
         # final. A stop waits for it: the reply is already whole.
-        may = not stop_pending and _may_send_back(view, spec, caps, out_of_use)
+        private = is_private(view, spec) or keep_here
+        may = not stop_pending and _may_send_back(view, spec, private, caps, out_of_use)
         return RunCheck(ending, stop_pending, may)
     if stop_pending:
         # A stop asks for no more work, so no repair follows: the reply is
@@ -856,12 +858,15 @@ def _ending_move(
 
 
 def _may_send_back(
-    view: RunView, spec: RunSpec, caps: CapsReached, out_of_use: frozenset[str]
+    view: RunView,
+    spec: RunSpec,
+    private: bool,
+    caps: CapsReached,
+    out_of_use: frozenset[str],
 ) -> bool:
     # Once in a run: a second reply is sent whatever it says, so no model
     # is asked for ever. Whatever would end the run before its next model
     # call comes first, or a whole reply would be lost to a notice.
-    private = is_private(view, spec)
     return (
         not view.sent_back
         and (_spent_end(spec, caps) is None or next_call_is_free(view, spec, private))

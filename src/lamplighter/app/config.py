@@ -98,7 +98,6 @@ _CONTEXT_RANGES = {
     "max_skills_index_tokens": (0, 32_000),
 }
 _MOST_AFTER_REDUCTION_PERMILLE = 800
-# A run that starts more children than this spends its money on reports.
 # At 1 byte a token, the memory index's lead and last line take about 450,
 # so the least budget always leaves them room.
 _MEMORY_RANGES = {

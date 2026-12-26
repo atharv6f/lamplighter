@@ -99,9 +99,11 @@ class Saved:
         given: Signal | None = None,
         clients: tuple[str, ...] = (LOCAL, FRONTIER),
         kept_here: bool = False,
+        free_only: bool = False,
     ) -> Choice | Keep | NoModel | Failure:
         deps = self.deps(health or {}, clients, kept_here)
-        return asyncio.run(route_step(SESSION, self.view(), spec, deps, given))
+        step = route_step(SESSION, self.view(), spec, deps, given, free_only)
+        return asyncio.run(step)
 
     def choices(self) -> list[dict[str, Any]]:
         return [dict(e.payload) for e in self.events() if e.type == ROUTE_DECIDED]
@@ -406,6 +408,16 @@ def test_a_run_moved_here_by_the_hold_goes_back_to_its_route_once_it_is_off() ->
     history.chose(LOCAL, 0, route_id="private")
     saved = Saved(history)
     assert saved.step() == Choice("default", LOCAL, 0, "start")
+    assert saved.choices()[-1]["private"] is False
+
+
+def test_once_the_money_is_spent_only_a_model_on_this_mac_is_chosen() -> None:
+    history = started()
+    history.chose(FRONTIER, 1)
+    saved = Saved(history)
+    answer = saved.step(free_only=True)
+    # The run stays on its route and is not marked private.
+    assert answer == Choice("default", LOCAL, 0, "start")
     assert saved.choices()[-1]["private"] is False
 
 

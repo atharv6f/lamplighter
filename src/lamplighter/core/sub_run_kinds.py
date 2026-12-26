@@ -53,10 +53,9 @@ class SubRunKind:
     `arguments_schema` what the parent's model is told of it. `system` is
     the child's system text. `outward` says the child can send what it is
     given off this Mac, so the parent's call is outward and others can see
-    what it sends. `max_steps` is the
-    most model calls the child makes before it must report. What stops a run
-    is yours to set, so a child has no other limit than what its parent has
-    left of those.
+    what it sends. `max_steps` is the most model calls the child makes before
+    it must report. What stops a run is yours to set, so a child has no other
+    limit than what its parent has left of those.
     """
 
     name: str

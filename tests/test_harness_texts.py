@@ -165,6 +165,7 @@ def test_the_notes_to_the_model_are_pinned() -> None:
     ("limit", "allowed", "expected"),
     [
         ("steps", 40, "The run stopped at its limit of 40 steps."),
+        ("steps", 1, "The run stopped at its limit of 1 step."),
         ("seconds", 1200, "The run stopped at its limit of 20 minutes."),
         ("tokens", 1000000, "The run stopped at its limit of 1,000,000 tokens."),
         ("micro_dollars", 1_000_000, "The run stopped at its limit of $1.00."),

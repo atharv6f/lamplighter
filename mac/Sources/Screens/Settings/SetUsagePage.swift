@@ -250,7 +250,10 @@ private struct UsageLimitRow: View {
                 .disabled(!read.limits.change.sends)
                 .focused($typing)
                 .onAppear { typed = row.shown }
-                .onChange(of: row.shown) { typed = row.shown }
+                .onChange(of: row.shown) {
+                    typed = row.shown
+                    sent = nil
+                }
                 .onChange(of: typed) { notAValue = false }
                 .onChange(of: typing) { if !typing, typed != sent { send() } }
                 .onSubmit { send() }

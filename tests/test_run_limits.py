@@ -109,6 +109,30 @@ def test_the_time_limit_stops_a_runaway() -> None:
     ]
 
 
+def test_a_run_with_no_limit_goes_on_until_the_model_is_done() -> None:
+    unlimited = replace(
+        SPEC, max_steps=None, max_seconds=None, max_tokens=None, max_micro_dollars=None
+    )
+
+    def long_work(request: ModelRequest) -> ScriptedReply:
+        return DONE if assistant_turns(request) == 100 else runaway(request)
+
+    async def scenario() -> Ran:
+        clock = JumpingClock()
+        tools = note_tools(clock, seconds=100)
+        model = ModelByRequest(long_work, clock, 100)
+        loop = in_memory(model, clock, tools)
+        await loop.inbox.accept(inbound("n1", QUESTION))
+        ended = await run_turn(SESSION, unlimited, loop.deps)
+        assert isinstance(ended, TurnEnd), ended
+        return Ran(ended, await loop.events(SESSION), model, tools, loop)
+
+    ran = asyncio.run(scenario())
+    # Over five hours of work, in a hundred steps and one.
+    assert (ran.ended.reason, ran.model_calls, ran.tool_runs) == ("done", 101, 100)
+    assert ran.of_type("limit_hit") == []
+
+
 def test_the_time_tools_take_counts_toward_the_time_limit() -> None:
     async def scenario() -> Ran:
         clock = JumpingClock()

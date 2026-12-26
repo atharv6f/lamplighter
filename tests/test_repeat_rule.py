@@ -140,6 +140,15 @@ def test_a_round_with_one_new_result_is_no_circle() -> None:
     assert not goes_in_circles(view(history), 20)
 
 
+def test_rounds_of_the_model_before_are_not_held_against_the_next_one() -> None:
+    history = History().start()
+    rounds(history, 6, READ, WRITE)
+    history.chose("model-b", 1)
+    rounds(history, 4, READ, WRITE)
+    history.step_with(READ)
+    assert not goes_in_circles(view(history), 20)
+
+
 def test_another_call_after_ten_rounds_is_run() -> None:
     history = History().start()
     done = rounds(history, 10, READ, WRITE)

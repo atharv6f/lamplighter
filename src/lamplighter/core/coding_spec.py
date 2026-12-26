@@ -101,8 +101,8 @@ def job_coding_spec(
 
     It is a coding run's, as `coding_spec` gives it, and it is judged by the
     repository's tests, under the rules' hash of now. `spec` is the job's,
-    which keeps the job's limits and repairs. Its text also asks for the notes the
-    job's next run reads, and says when to call the reviewer.
+    which keeps the job's limits and repairs. Its text also asks for the
+    notes the job's next run reads, and says when to call the reviewer.
     """
     check = CheckRef(check_id_of_tests(rules.repo), rules_hash(rules))
     text = job_coding_text(handle, rules)

@@ -1228,6 +1228,9 @@ def test_a_whole_reply_may_go_back_while_the_run_can_call_the_model() -> None:
     assert may_go_back(opened(), caps=TOO_MANY)
     assert may_go_back(History().start(private=True), caps=SPENT)
     assert may_go_back(opened(), spec=SHADOW, caps=TOO_MANY)
+    # A model on this Mac is called for free once the day's money is spent.
+    assert may_go_back(opened(), spec=LADDER, caps=SPENT)
+    assert may_go_back(opened(), spec=PAID_FIRST, caps=SPENT, keep_here=True)
 
 
 def test_a_whole_reply_never_goes_back_where_the_run_would_end_first() -> None:
