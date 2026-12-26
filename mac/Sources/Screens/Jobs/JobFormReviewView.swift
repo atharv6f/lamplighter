@@ -213,7 +213,7 @@ enum JobFormReviewWords {
     static let notSavedYet: AppWords = "Nothing changes until you save it."
     static let changeTheJob: AppWords = "Change the job "
     static let changeWhy: AppWords =
-        "A change to what a job does, when, its check, what it reaches, where it replies or its limits takes the stronger confirmation. A change that only takes power away is a press."
+        "A change to what a job does, when, what it reaches, where it replies or its limits takes the stronger confirmation. A change that only takes power away is a press."
     static let save: AppWords = "Save, with Touch ID"
     static let saveByPress: AppWords = "Save"
 }
