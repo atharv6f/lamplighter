@@ -10,6 +10,7 @@ from lamplighter.core.day_tally import NONE_REACHED, CapsReached
 from lamplighter.core.harness_texts import (
     CONFIG_CHANGED_NOTICE,
     EMPTY_REPLY_NOTICE,
+    GOES_IN_CIRCLES_NOTICE,
     REFUSED_NOTICE,
     SHADOW_BUDGET_NOTICE,
     STOPPED_NOTICE,
@@ -513,6 +514,17 @@ def test_an_open_call_made_after_the_warning_ends_the_run() -> None:
     history.step_with(call("call_a"))
     notice = repeated_call_notice("wait")
     assert move(history) == ended("failed", "repeated_call", notice)
+
+
+def test_a_call_that_begins_an_eleventh_round_of_the_same_calls_ends_the_run() -> None:
+    history = opened()
+    pair = (call("call_a", seconds=1), call("call_b", seconds=2))
+    for _ in range(10):
+        history.step_with(*pair)
+        for made in pair:
+            history.ran(made, "same")
+    history.step_with(*pair)
+    assert move(history) == ended("failed", "repeated_call", GOES_IN_CIRCLES_NOTICE)
 
 
 def test_the_last_call_of_a_cut_reply_is_answered_cut_off() -> None:

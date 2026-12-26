@@ -21,6 +21,7 @@ from lamplighter.core.harness_texts import (
     CONFIG_REVERTED_NOTICE,
     CUT_REPLY_LINE,
     EMPTY_REPLY_NOTICE,
+    GOES_IN_CIRCLES_NOTICE,
     REFUSED_NOTICE,
     RETRYABLE_KINDS,
     SHADOW_BUDGET_NOTICE,
@@ -50,7 +51,7 @@ from lamplighter.core.limits import (
 )
 from lamplighter.core.model_choice import Signal, has_model_above
 from lamplighter.core.proofs_taken import NO_KEY, ProofsNow, saved_proof_holds
-from lamplighter.core.repeat_rule import ends_the_run
+from lamplighter.core.repeat_rule import ends_the_run, goes_in_circles
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_places import MAC_CHANNEL
 from lamplighter.core.reply_shape import (
@@ -914,6 +915,13 @@ def _may_read_again(
     )
 
 
+def _going_nowhere(view: RunView, first: OpenCall) -> str | None:
+    # What to tell you when the model only does again what it has done.
+    if ends_the_run(view, first.index):
+        return repeated_call_notice(first.call.name)
+    return GOES_IN_CIRCLES_NOTICE if goes_in_circles(view, first.index) else None
+
+
 def _for_open_call(
     view: RunView,
     first: OpenCall,
@@ -924,9 +932,9 @@ def _for_open_call(
 ) -> Move:
     if time_is_up(view, spec):
         return _limit_end(seconds_hit(view, spec))
-    if ends_the_run(view, first.index):
-        notice = repeated_call_notice(first.call.name)
-        return EndRun("failed", REPEATED_CALL, "notice", notice)
+    going_nowhere = _going_nowhere(view, first)
+    if going_nowhere is not None:
+        return EndRun("failed", REPEATED_CALL, "notice", going_nowhere)
     if first.place >= MOST_CALLS_OF_A_REPLY:
         return AnswerCall(first, "over_the_most")
     if first.cut:

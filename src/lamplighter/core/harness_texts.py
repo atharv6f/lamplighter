@@ -611,6 +611,12 @@ def repeated_call_notice(name: str) -> str:
     )
 
 
+GOES_IN_CIRCLES_NOTICE = (
+    "The run ended because the model kept making the same few calls and getting"
+    " the same results."
+)
+
+
 def no_model_notice(models: int) -> str:
     """Tell you that none of the models a run may use is answering.
 
