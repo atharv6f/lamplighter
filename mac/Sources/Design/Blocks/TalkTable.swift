@@ -38,6 +38,11 @@ public struct TalkRow {
 public struct TalkTable: NSViewRepresentable {
     let rows: [TalkRow]
     let shown: (Set<String>) -> Void
+    /// The page's settings, such as its ground or its text size. Read here
+    /// and not from the context, they have SwiftUI update the table each
+    /// time one changes: the rows' views stay the same when the text size
+    /// does, so nothing else would.
+    @Environment(\.self) private var settings
 
     /// The table of `rows`, oldest first.
     public init(rows: [TalkRow], shown: @escaping (Set<String>) -> Void = { _ in }) {
@@ -80,9 +85,7 @@ public struct TalkTable: NSViewRepresentable {
     public func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.shown = shown
         // A view in a hosting view of its own does not see the page's
-        // settings, such as its ground or its text size, so each row is
-        // handed them.
-        let settings = context.environment
+        // settings, so each row is handed them.
         context.coordinator.update(
             rows: rows.map { TalkRow(id: $0.id, view: $0.view.environment(\.self, settings)) })
     }
@@ -340,6 +343,34 @@ final class TalkCell: NSHostingView<AnyView> {
 
     override func isAccessibilityElement() -> Bool {
         false
+    }
+
+    // Tab. SwiftUI gives a row's buttons no place of their own in AppKit's
+    // round of Tab, and says a row's hosting view takes no keyboard, so Tab
+    // went past them. It moves among them only once the hosting view has
+    // the keyboard. So a row whose own round holds a view that takes the
+    // keyboard takes it too, from Tab and Shift-Tab, and SwiftUI then moves
+    // among the row's buttons. A click leaves the keyboard where it was.
+
+    override var canBecomeKeyView: Bool {
+        super.canBecomeKeyView || holdsAKeyView
+    }
+
+    override var acceptsFirstResponder: Bool {
+        super.acceptsFirstResponder || (holdsAKeyView && NSApp.currentEvent?.type == .keyDown)
+    }
+
+    /// Set while the row looks through its own round, which may come back
+    /// to the row itself.
+    private var looking = false
+
+    /// Whether the row's own round of Tab holds a view that takes the
+    /// keyboard.
+    private var holdsAKeyView: Bool {
+        guard !looking else { return false }
+        looking = true
+        defer { looking = false }
+        return super.nextValidKeyView?.isDescendant(of: self) ?? false
     }
 }
 
