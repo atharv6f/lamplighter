@@ -430,6 +430,19 @@ final class TalkTableView: NSTableView {
         nil
     }
 
+    // A table's column tells accessibility of a cell for every row, and
+    // makes the row's view when asked what the cell says: a UI test's look
+    // at the window made rows all over a long talk this way and held the
+    // app still for seconds at a time.
+
+    override func accessibilityColumns() -> [Any]? {
+        nil
+    }
+
+    override func accessibilityVisibleColumns() -> [Any]? {
+        nil
+    }
+
     override var nextKeyView: NSView? {
         get { rowsOnScreen.first?.view(atColumn: 0) as? NSView ?? super.nextKeyView }
         set { super.nextKeyView = newValue }
