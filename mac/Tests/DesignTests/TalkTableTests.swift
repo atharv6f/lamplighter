@@ -257,6 +257,32 @@ private struct MadeUpTable: View {
     #expect(frames.first?.previousKeyView === before)
 }
 
+/// A view that takes the keyboard, as a row's button or field does.
+private final class TakesTheKeyboard: NSView {
+    override var acceptsFirstResponder: Bool { true }
+}
+
+@MainActor @Test func aRowIsAStopOfTabOnlyWhenItsOwnRoundHoldsOne() async throws {
+    let page = TableInAWindow(rows: 50, height: 40)
+    try await page.settle()
+    let table = try page.table()
+    let range = Range(table.rows(in: table.visibleRect)) ?? 0..<0
+    let cells = range.compactMap { table.view(atColumn: 0, row: $0, makeIfNecessary: false) }
+    try #require(cells.count > 3)
+    // A view that takes the keyboard in the second row's round.
+    let inside = TakesTheKeyboard(frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+    cells[1].addSubview(inside)
+    cells[1].nextKeyView = inside
+    // One in the third row's round, but outside the row.
+    let outside = TakesTheKeyboard(frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+    table.addSubview(outside)
+    cells[2].nextKeyView = outside
+    #expect(cells[1].canBecomeKeyView)
+    #expect(!cells[2].canBecomeKeyView)
+    #expect(!cells[0].canBecomeKeyView)
+    #expect(!cells[3].canBecomeKeyView)
+}
+
 @MainActor @Test func eachRowFollowsAChangeOfThePagesSettings() async throws {
     let page = TableInAWindow(rows: 20, height: 40)
     try await page.settle()
