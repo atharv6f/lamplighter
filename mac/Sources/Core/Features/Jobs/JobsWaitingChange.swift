@@ -12,8 +12,8 @@ extension JobDraft {
     }
 
     /// Whether the job would have no check of its own, so there is none to
-    /// read: its repository's tests judge it, or no fair check could be
-    /// drafted.
+    /// read: its repository's tests judge it, the owner wants none, or no fair
+    /// one could be drafted.
     public var hasNoCheckOfItsOwn: Bool {
         checkText == nil && !keepsItsCheck && (job.repo != nil || job.check == builtInCheck)
     }

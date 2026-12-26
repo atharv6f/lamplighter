@@ -95,12 +95,14 @@ private func problems(_ accounts: [JobAccount]) -> [String] {
     values.setAccount("slack", tools: ["slack__search"])
     values.setAccount("gmail", tools: ["gmail__get_thread", "gmail__get_draft"])
     #expect(
-        values.form.connectorTools == ["gmail__get_draft", "gmail__get_thread", "slack__search"])
+        values.form(draftCheck: nil).connectorTools == [
+            "gmail__get_draft", "gmail__get_thread", "slack__search",
+        ])
     values.setAccount("gmail", tools: [])
-    #expect(values.form.connectorTools == ["slack__search"])
+    #expect(values.form(draftCheck: nil).connectorTools == ["slack__search"])
     // The last account off is sent as none, so that a change takes it away.
     values.setAccount("slack", tools: [])
-    #expect(values.form.connectorTools == [])
+    #expect(values.form(draftCheck: nil).connectorTools == [])
 }
 
 @Test func aCardSaysWhatEachAccountDoesOnALineOfItsOwn() {

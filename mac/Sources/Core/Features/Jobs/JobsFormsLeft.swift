@@ -53,8 +53,11 @@ extension JobsFormFlow {
         guard let work = longWork else { return nil }
         let words: AppWords
         switch stage {
-        case .drafting: words = "Not saved: its check is being drafted"
-        case .draftFailed: words = "Not saved: its check couldn't be drafted"
+        // One with no check to draft is ready in a moment.
+        case .drafting where needsACheck: words = "Not saved: its check is being drafted"
+        case .draftFailed where needsACheck:
+            words = "Not saved: its check couldn't be drafted"
+        case .drafting, .draftFailed: words = "Not saved"
         case .filling, .review: return nil
         }
         return JobsDraftRow(

@@ -42,7 +42,7 @@ final class JobsUITests: XCTestCase {
         let app = launched(on: "JobForm")
         let brief = app.textViews["What to do"]
         XCTAssertTrue(brief.waitForExistence(timeout: drawn))
-        XCTAssertTrue(app.buttons["Draft its check"].exists)
+        XCTAssertTrue(app.buttons["Set up"].exists)
         try auditThePage(holding: brief, in: app)
     }
 

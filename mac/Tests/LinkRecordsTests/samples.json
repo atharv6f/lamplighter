@@ -3048,6 +3048,7 @@
    "days": [
     "sun"
    ],
+   "draft_check": true,
    "every_minutes": 7,
    "first_look_addresses": [
     "made-up text"
@@ -3060,7 +3061,6 @@
    },
    "mode": "auto",
    "name": "made-up text",
-   "new_check": true,
    "once": "made-up text",
    "private": true,
    "reply_place": "phone",
@@ -3169,6 +3169,7 @@
   "days": [
    "sun"
   ],
+  "draft_check": true,
   "every_minutes": 7,
   "first_look_addresses": [
    "made-up text"
@@ -3181,7 +3182,6 @@
   },
   "mode": "auto",
   "name": "made-up text",
-  "new_check": true,
   "once": "made-up text",
   "private": true,
   "reply_place": "phone",

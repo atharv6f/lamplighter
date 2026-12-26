@@ -4,7 +4,7 @@ import dataclasses
 
 import pytest
 
-from lamplighter.core import form_job, keeps_its_check, new_job_id
+from lamplighter.core import form_job, new_job_id
 from lamplighter.ports import (
     CodingJobLimits,
     Failure,
@@ -140,38 +140,32 @@ def test_a_change_keeps_what_the_form_does_not_hold() -> None:
     assert job == dataclasses.replace(before, brief="New", check="claims")
 
 
+CHECKED = (
+    'id = "notes"\ntimes = ["07:30"]\nbrief = "Read my made-up notes."\n'
+    'check = "notes-ok"'
+)
+
+
 def test_a_change_that_leaves_the_words_alone_keeps_the_check() -> None:
-    before = job_of(
-        'id = "notes"\ntimes = ["07:30"]\nbrief = "Read my made-up notes."\n'
-        'check = "notes-ok"'
-    )
     form = dataclasses.replace(FORM, times=("09:00",), connector_tools=("mail__read",))
-    job = formed(form, before)
+    job = formed(form, job_of(CHECKED))
     assert job.check == "notes-ok"
-    assert keeps_its_check(form, before, job)
     assert (job.times, job.connector_tools) == (("09:00",), ("mail__read",))
 
 
-def test_a_change_can_ask_for_a_new_check_with_the_words_as_they_are() -> None:
-    before = job_of(
-        'id = "notes"\ntimes = ["07:30"]\nbrief = "Read my made-up notes."\n'
-        'check = "notes-ok"'
-    )
-    form = dataclasses.replace(FORM, new_check=True)
-    job = formed(form, before)
-    assert job.brief == before.brief
-    assert (job.check, keeps_its_check(form, before, job)) == ("claims", False)
+@pytest.mark.parametrize("draft_check", [True, False])
+def test_a_change_can_ask_for_a_new_check_or_none_with_the_words_as_they_are(
+    draft_check: bool,
+) -> None:
+    before = job_of(CHECKED)
+    job = formed(dataclasses.replace(FORM, draft_check=draft_check), before)
+    assert job == dataclasses.replace(before, check="claims")
 
 
 def test_a_job_that_starts_or_stops_coding_keeps_no_check() -> None:
-    plain = job_of(
-        'id = "notes"\ntimes = ["07:30"]\nbrief = "Read my made-up notes."\n'
-        'check = "notes-ok"'
-    )
-    form = dataclasses.replace(FORM, repo="shop")
-    coding = formed(form, plain)
-    assert (coding.check, keeps_its_check(form, plain, coding)) == ("claims", False)
-    assert not keeps_its_check(FORM, coding, plain)
+    plain = job_of(CHECKED)
+    coding = formed(dataclasses.replace(FORM, repo="shop"), plain)
+    assert coding.check == "claims"
 
 
 def test_a_change_with_a_new_schedule_takes_the_old_one_away() -> None:
