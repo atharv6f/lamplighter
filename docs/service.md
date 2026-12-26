@@ -97,7 +97,7 @@ There is no limit on what a run or a day may use unless you set one, in the app'
 
 A run that reaches a limit stops before its next model call, its work so far is saved, and it says which limit it was. A run past `daily_runs` does not start. A job may have limits of its own in `jobs.toml`, which hold in place of yours, higher or lower.
 
-With no limit a run ends when the model gives its answer, when you stop it, when a model call fails and no other model can take over, or when it makes the same call again and again and gets the same result.
+With no limit a run ends when the model gives its answer, when you stop it, when a model call fails and no other model can take over, or when it makes the same call, or goes round the same few calls, again and again and gets the same results.
 
 A day is the UTC day unless `day_follows_zone` and a zone are set in `owner.toml`, and its count starts again at the next midnight. The count is worked out from the saved events of the day that holds now, so changing the setting moves the day's start and resets nothing. A day can pass its limit by at most the model calls that were already in flight.
 
