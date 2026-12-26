@@ -53,6 +53,11 @@ public struct TalkTable: NSViewRepresentable {
     let aim: TalkAim?
     let shown: (Set<String>) -> Void
     let farFromTheEnd: (Bool) -> Void
+    /// The page's settings, such as its ground or its text size. Read here
+    /// and not from the context, they have SwiftUI update the table each
+    /// time one changes: the rows' views stay the same when the text size
+    /// does, so nothing else would.
+    @Environment(\.self) private var settings
 
     /// The table of `rows`, oldest first.
     public init(
@@ -104,7 +109,7 @@ public struct TalkTable: NSViewRepresentable {
         context.coordinator.shown = shown
         context.coordinator.farFromTheEnd = farFromTheEnd
         context.coordinator.update(
-            rows: rows, settings: context.environment,
+            rows: rows, settings: settings,
             end: TalkEndRule(follows: follows, toEnd: toEnd, aim: aim))
     }
 }
@@ -581,6 +586,34 @@ final class TalkCell: NSHostingView<AnyView> {
 
     override func isAccessibilityElement() -> Bool {
         false
+    }
+
+    // Tab. SwiftUI gives a row's buttons no place of their own in AppKit's
+    // round of Tab, and says a row's hosting view takes no keyboard, so Tab
+    // went past them. It moves among them only once the hosting view has
+    // the keyboard. So a row whose own round holds a view that takes the
+    // keyboard takes it too, from Tab and Shift-Tab, and SwiftUI then moves
+    // among the row's buttons. A click leaves the keyboard where it was.
+
+    override var canBecomeKeyView: Bool {
+        super.canBecomeKeyView || holdsAKeyView
+    }
+
+    override var acceptsFirstResponder: Bool {
+        super.acceptsFirstResponder || (holdsAKeyView && NSApp.currentEvent?.type == .keyDown)
+    }
+
+    /// Set while the row looks through its own round, which may come back
+    /// to the row itself.
+    private var looking = false
+
+    /// Whether the row's own round of Tab holds a view that takes the
+    /// keyboard.
+    private var holdsAKeyView: Bool {
+        guard !looking else { return false }
+        looking = true
+        defer { looking = false }
+        return super.nextValidKeyView?.isDescendant(of: self) ?? false
     }
 }
 
