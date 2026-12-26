@@ -648,11 +648,6 @@ final class TalkCell: NSHostingView<AnyView> {
         super.insertTab(sender)
     }
 
-    override func selectNextKeyView(_ sender: Any?) {
-        Self.note("selectNextKeyView")
-        super.selectNextKeyView(sender)
-    }
-
     override var nextValidKeyView: NSView? {
         let plain = super.nextValidKeyView
         guard Self.diagKeys == "valid" else {
