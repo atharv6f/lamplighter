@@ -104,7 +104,7 @@ public struct TalkTable: NSViewRepresentable {
     /// Hands the table the rows and the rules as they are now.
     public func updateNSView(_ scroll: NSScrollView, context: Context) {
         TalkCell.count("updateNSView")
-        TalkCell.note("updateNSView textScale=\(settings.textScale) rows=\(rows.count)")
+        TalkCell.note("updateNSView textScale=\(context.environment.textScale) rows=\(rows.count)")
         context.coordinator.shown = shown
         context.coordinator.farFromTheEnd = farFromTheEnd
         context.coordinator.update(
