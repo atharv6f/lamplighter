@@ -83,13 +83,18 @@ def record_line(
     )
 
 
-def your_fact(text: str, kind: str, private: bool, at: str) -> Candidate:
-    """Give a fact you typed as the gate's candidate: your words, seen by you alone."""
+def your_fact(
+    text: str, kind: str, private: bool, at: str, replaces: str | None = None
+) -> Candidate:
+    """Give a fact you typed as the gate's candidate: your words, seen by you alone.
+
+    `replaces` is the fact these are the new words of, when you change one.
+    """
     return Candidate(
         text=text,
         type=kind,
         quote=None,
-        replaces=None,
+        replaces=replaces,
         proposed_by="you",
         session_id=None,
         reply_seq=None,

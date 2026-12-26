@@ -1,6 +1,6 @@
-// One fact's presses and the memory test's: a correction adds the new fact
-// before it forgets the old one, and forgets nothing when the add was not
-// saved; the test does not run again while one runs.
+// One fact's presses and the memory test's: a correction names the fact its
+// words take the place of, and keeps what was typed when it was not saved; the
+// test does not run again while one runs.
 
 import Foundation
 import LinkRecords
@@ -11,34 +11,31 @@ import Testing
 
 private let capabilities = ["link", "sessions", "memory"]
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aCorrectionAddsTheNewFactThenForgetsTheOld() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func aCorrectionTakesTheFactsPlaceInOneAct() async throws
+{
     let rig = ActRig(capabilities: capabilities)
     let farEnd = await rig.link.connect()
     let fact = MemoryFactActs(
         fact: MemoryId(rawValue: "m-flights"), loader: rig.link.loader, acts: rig.runner)
-    fact.correcting.open()
-    fact.correcting.text = "Prefers the first flight of the day."
+    fact.startCorrecting(try inUsePage(memoryFact("m-flights", "prefers the early flight")))
+    fact.correcting.text = "Prefers the early flight."
     async let saved: Void = fact.saveCorrection()
     let add = await sentCall(farEnd)
     #expect(add["method"] == .string("memory.add"))
-    #expect(memoryParams(add)["text"] == .string("Prefers the first flight of the day."))
+    #expect(memoryParams(add)["text"] == .string("Prefers the early flight."))
+    #expect(memoryParams(add)["replaces"] == .string("m-flights"))
     await farEnd.write(
         resultLine(
             callNumber(add),
             MemoryAddReturns(
-                fact: memoryFact("m-new", "Prefers the first flight of the day."), atPos: 4)))
-    let forget = await sentCall(farEnd)
-    #expect(forget["method"] == .string("memory.forget"))
-    #expect(memoryParams(forget)["memory"] == .string("m-flights"))
-    await farEnd.write(
-        resultLine(
-            callNumber(forget),
-            MemoryForgetReturns(forgotten: [MemoryId(rawValue: "m-flights")], atPos: 5)))
+                fact: memoryFact("m-new", "Prefers the early flight."), atPos: 4)))
     await saved
     #expect(!fact.correcting.isOpen)
+    // The service took the old fact out of use: the app deletes nothing itself.
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aCorrectionThatWasNotSavedForgetsNothing() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func aCorrectionThatWasNotSavedKeepsWhatWasTyped() async {
     let rig = ActRig(capabilities: capabilities)
     let farEnd = await rig.link.connect()
     let fact = MemoryFactActs(
@@ -49,7 +46,6 @@ private let capabilities = ["link", "sessions", "memory"]
     let add = await sentCall(farEnd)
     await farEnd.write(refusalLine(callNumber(add), madeUpRefusal("bad_fact", kind: .invalidInput)))
     await saved
-    #expect(fact.forget?.state == .ready)
     // What the owner typed stays, so a second try needs no retyping.
     #expect(fact.correcting.isOpen)
     #expect(fact.correcting.text == "Prefers the first flight of the day.")
@@ -61,11 +57,7 @@ private let capabilities = ["link", "sessions", "memory"]
     func acts(on fact: Fact) throws -> MemoryFactActs {
         let acts = MemoryFactActs(
             fact: MemoryId(rawValue: "m-flights"), loader: rig.link.loader, acts: rig.runner)
-        let read = MemoryGetReturns(fact: fact, usedIn: [], atPos: 1)
-        let state = memoryFactState(
-            .loaded(read), sessions: [:], now: memoryNow, zone: memoryZone)
-        guard case .fact(let page) = state else { throw NotAFact() }
-        acts.startCorrecting(page)
+        acts.startCorrecting(try inUsePage(fact))
         return acts
     }
     let whole = try acts(on: memoryFact("m-flights", "Prefers the early flight."))
@@ -79,6 +71,14 @@ private let capabilities = ["link", "sessions", "memory"]
 }
 
 private struct NotAFact: Error {}
+
+/// The page of a fact in use.
+private func inUsePage(_ fact: Fact) throws -> MemoryFactPage {
+    let read = MemoryGetReturns(fact: fact, usedIn: [], atPos: 1)
+    let state = memoryFactState(.loaded(read), sessions: [:], now: memoryNow, zone: memoryZone)
+    guard case .fact(let page) = state else { throw NotAFact() }
+    return page
+}
 
 @MainActor @Test(.timeLimit(.minutes(1))) func theTestDoesNotRunAgainWhileOneRuns() async {
     let rig = ActRig(capabilities: capabilities + ["memory_test", "operations"])

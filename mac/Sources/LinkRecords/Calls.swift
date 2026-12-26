@@ -825,7 +825,7 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Add a fact in the owner's own words. It is used at once.
+    /// Add a fact in the owner's own words, or change the words of one. It is used at once.
     public static let memoryAdd =
         Call<MemoryAddParams, MemoryAddReturns>(
         row: CallRow(
@@ -834,7 +834,7 @@ public enum Calls {
             capability: "memory",
             confirm: "press",
             safeMode: "works",
-            reasons: ["bad_fact"]))
+            reasons: ["bad_fact", "changed_since_shown"]))
 
     /// Keep or discard a held fact. One that is kept stays marked as having come after outside
     /// text.
@@ -999,7 +999,8 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "stage_not_done"]))
 
-    /// Take a candidate out of its rollout, or stop a wait. It takes power away, so it is a press.
+    /// Put a candidate away: one that waits for its trial, or the one in its rollout, which stops
+    /// its wait too. It takes power away, so it is a press.
     public static let candidateWithdraw =
         Call<CandidateWithdrawParams, CandidateWithdrawReturns>(
         row: CallRow(

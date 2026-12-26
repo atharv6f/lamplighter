@@ -561,7 +561,7 @@
     "shadow": "It rehearses beside real jobs and does nothing.",
     "share": "It runs a share of real jobs.",
     "promoted": "It is the config in use.",
-    "withdrawn": "It left its rollout and is out of use.",
+    "withdrawn": "The owner or its rollout put it away, and it is out of use.",
     "reverted": "It was in use, and the owner went back to the version before it."
    }
   },
@@ -8424,7 +8424,7 @@
   "memory.add": {
    "kind": "act",
    "needs": "memory",
-   "doc": "Add a fact in the owner's own words. It is used at once.",
+   "doc": "Add a fact in the owner's own words, or change the words of one. It is used at once.",
    "params": [
     [
      "text",
@@ -8440,19 +8440,25 @@
      "private",
      "bool",
      "Whether only private chats see it."
+    ],
+    [
+     "replaces",
+     "MemoryId?",
+     "The fact these are the new words of. It goes out of use in the same act."
     ]
    ],
    "result": [
     [
      "fact",
      "Fact",
-     "The new fact."
+     "The new fact, or the one in use that says it already."
     ]
    ],
    "confirm": "press",
    "safe_mode": "works",
    "reasons": [
-    "bad_fact"
+    "bad_fact",
+    "changed_since_shown"
    ]
   },
   "memory.decide": {
@@ -8838,7 +8844,7 @@
   "candidate.withdraw": {
    "kind": "act",
    "needs": "improvement",
-   "doc": "Take a candidate out of its rollout, or stop a wait. It takes power away, so it is a press.",
+   "doc": "Put a candidate away: one that waits for its trial, or the one in its rollout, which stops its wait too. It takes power away, so it is a press.",
    "params": [
     [
      "candidate",
