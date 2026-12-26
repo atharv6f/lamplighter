@@ -49,6 +49,7 @@ mac-ui-test: mac-project
 		-only-testing:LamplighterUITests/ChatUITests/testAMessageSentInAChatShowsItsReply \
 		-only-testing:LamplighterUITests/ChatScrollUITests/testTheWheelReadsEachOlderPageUpToTheFirstMessage \
 		-only-testing:LamplighterUITests/FocusRingUITests/testEachTabStopOnAChatShowsWhereTheKeyboardIs \
+		-only-testing:LamplighterUITests/TextSizeUITests \
 		|| true
 	xcrun xcresulttool get test-results summary --path mac/build/ui-test.xcresult
 	false

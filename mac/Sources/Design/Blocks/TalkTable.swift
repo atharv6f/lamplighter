@@ -596,6 +596,52 @@ final class TalkCell: NSHostingView<AnyView> {
     convenience init() {
         self.init(rootView: AnyView(EmptyView()))
         sizingOptions = []
+        Self.watchKeys()
+    }
+
+    nonisolated(unsafe) static var keysWatched = false
+
+    /// Throwaway: after each key, notes where the keyboard went.
+    static func watchKeys() {
+        guard !keysWatched, diagLog != nil else { return }
+        keysWatched = true
+        _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let window = event.window ?? NSApp.keyWindow
+            note(
+                "KEY \(event.keyCode) mods=\(event.modifierFlags.rawValue & 0x1F0000) before=\(name(window?.firstResponder)) cell=\(cellHolding(window?.firstResponder))"
+            )
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    note(
+                        "  after=\(name(window?.firstResponder)) cell=\(cellHolding(window?.firstResponder))"
+                    )
+                    if event.keyCode == 48 {
+                        note("  walk: \(walk(from: window?.firstResponder as? NSView))")
+                    }
+                }
+            }
+            return event
+        }
+    }
+
+    static func cellHolding(_ responder: NSResponder?) -> String {
+        var view = responder as? NSView
+        while let current = view {
+            if let cell = current as? TalkCell {
+                return
+                    "\(name(cell)) accepts=\(cell.acceptsFirstResponder) canKey=\(cell.canBecomeKeyView)"
+            }
+            view = current.superview
+        }
+        return "none"
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let took = super.performKeyEquivalent(with: event)
+        if event.modifierFlags.contains(.command) {
+            Self.note("performKeyEquivalent \(event.keyCode) in \(Self.name(self)) took=\(took)")
+        }
+        return took
     }
 
     override func isAccessibilityElement() -> Bool {
@@ -644,7 +690,7 @@ final class TalkCell: NSHostingView<AnyView> {
     static func walk(from start: NSView?) -> String {
         var view = start
         var seen: [String] = []
-        for _ in 0..<40 {
+        for _ in 0..<160 {
             guard let current = view else { seen.append("nil"); break }
             seen.append("\(name(current))[\(current.canBecomeKeyView ? "key" : "-")]")
             view = current.nextKeyView
@@ -708,6 +754,17 @@ final class TalkCell: NSHostingView<AnyView> {
         super.keyDown(with: event)
         Self.note("keyDown after first=\(Self.name(window?.firstResponder))")
         Self.note("walk: \(Self.walk(from: window?.firstResponder as? NSView))")
+        if let table {
+            let range = Range(table.rows(in: table.visibleRect)) ?? 0..<0
+            let cells = range.compactMap {
+                table.view(atColumn: 0, row: $0, makeIfNecessary: false) as? TalkCell
+            }
+            Self.note(
+                "cells: "
+                    + cells.map {
+                        "\(Self.name($0)) accepts=\($0.acceptsFirstResponder) canKey=\($0.canBecomeKeyView)"
+                    }.joined(separator: ", "))
+        }
     }
 
     override func insertTab(_ sender: Any?) {
