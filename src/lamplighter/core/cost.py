@@ -6,6 +6,9 @@ from dataclasses import dataclass
 from lamplighter.ports import Usage
 
 _TOKENS_PER_PRICE = 1_000_000
+# How a reply with no token counts at all is priced: as one whose server
+# left out every count.
+NO_COUNTS = Usage(input_uncached=None, cache_read=None, cache_write=None, output=None)
 
 
 @dataclass(frozen=True, slots=True)

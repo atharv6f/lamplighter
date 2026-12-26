@@ -23,10 +23,11 @@ from lamplighter.core import (
     DraftedCheck,
     allowed,
     cost_micro_dollars,
-    fold_reply,
     route_for,
 )
+from lamplighter.core.ask_once import StopAsked, Stopped, ask_once
 from lamplighter.core.claim_check import SHELL
+from lamplighter.core.cost import NO_COUNTS
 from lamplighter.core.reply import Reply
 from lamplighter.ports import JsonObject, ModelProfile, ModelRequest, ScheduledJob
 
@@ -41,11 +42,12 @@ _HASH_CHARS = 8
 class Drafted:
     """The drafter's reply, what it cost in millionths of a dollar, and its model.
 
-    `micro_dollars` is None when the model has no price or the reply gave
-    no count to price it by.
+    `reply` is None when you stopped the call. `micro_dollars` is None when
+    the model has no price or gave no count to price the call by, as a paid
+    one stopped part way does not.
     """
 
-    reply: Reply
+    reply: Reply | None
     micro_dollars: int | None
     model: str
 
@@ -75,11 +77,13 @@ async def ask_drafter(
     models_of: Callable[[Config], ModelSet],
     job: ScheduledJob,
     request: Callable[[ModelProfile], ModelRequest],
+    stop: StopAsked,
 ) -> Drafted | None:
     """Ask the first model that answers to draft the job's check.
 
-    `request` gives what is sent, for that model's profile. Gives None
-    when no model of the job's route answers.
+    `request` gives what is sent, for that model's profile. The call ends
+    soon after `stop` says so, since a model on this Mac may write for
+    minutes. Gives None when no model of the job's route answers.
     """
     models = models_of(config)
     try:
@@ -87,18 +91,16 @@ async def ask_drafter(
         if name is None:
             return None
         client = models.clients[name]
-        stream = client.stream(request(client.profile))
-        events = [event async for event in stream]
+        reply = await ask_once(client, request(client.profile), stop)
     finally:
         await models.close()
-    reply = fold_reply(events)
+    if isinstance(reply, Stopped) and not reply.sent:
+        return Drafted(None, 0, name)
     entry = next(entry for entry in config.models if entry.name == name)
     prices = entry.named().prices
-    usage = reply.usage
-    cost = (
-        None if usage is None or prices is None else cost_micro_dollars(usage, prices)
-    )
-    return Drafted(reply, cost, name)
+    usage = reply.usage or NO_COUNTS
+    cost = None if prices is None else cost_micro_dollars(usage, prices)
+    return Drafted(None if isinstance(reply, Stopped) else reply, cost, name)
 
 
 def drafted_check_name(job_id: str, script: str) -> str:
