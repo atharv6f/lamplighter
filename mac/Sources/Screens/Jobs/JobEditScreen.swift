@@ -5,8 +5,8 @@
 // long work in the service: the button then says so, and once the draft is
 // ready the page turns into its review. A change left there earlier opens at
 // its review again, and one left before it was sent opens as it was left,
-// until "Cancel" drops it. A job that changes in the service while the owner edits it
-// fills the form in again, and the page says so.
+// until "Cancel" drops it. A job that changes in the service while the owner
+// edits it fills the form in again, and the page says so.
 
 import Core
 import Design
