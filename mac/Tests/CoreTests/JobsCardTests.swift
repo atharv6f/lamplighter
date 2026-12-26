@@ -85,7 +85,8 @@ private func plain(_ line: JobsLine) -> String {
     let same = "Made-up words of a job."
     #expect(lines(brief: same, before: "drafted-1") == ["Check: Its old one", caught])
     #expect(lines(brief: same, before: "claims") == ["Check: None", caught])
-    #expect(lines(brief: "Older.", before: "drafted-1") == ["Check: Made for the old words", caught])
+    let old = lines(brief: "Older.", before: "drafted-1")
+    #expect(old == ["Check: Made for the old words", caught])
 }
 
 @Test func whatAJobMayUseAndWhereItLooksFirstAreListed() {

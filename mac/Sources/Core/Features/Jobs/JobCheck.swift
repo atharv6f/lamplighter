@@ -44,7 +44,8 @@ public func jobCheckTitle(_ job: JobId) -> JobsLine {
 /// one to read.
 public func jobCheckNone(_ job: Job) -> AppWords? {
     if job.repo != nil { return "Its repository's tests check its runs." }
-    return job.check == builtInCheck ? "It has no check of its own, so its runs aren't checked." : nil
+    guard job.check == builtInCheck else { return nil }
+    return "It has no check of its own, so its runs aren't checked."
 }
 
 /// The page's facts, for the job that uses the check.
