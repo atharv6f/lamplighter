@@ -38,3 +38,21 @@ import Words
         #expect(jobsTimeTyped(odd) == nil, "\(odd)")
     }
 }
+
+@Test func aTimeTypedInOneFieldLeavesTheJobsOtherTimes() {
+    let twice = JobsFormSchedule.atTimes(["08:00", "18:00"], days: [.mon])
+    #expect(twice.timeFields == ["08:00", "18:00"])
+    #expect(
+        twice.changing(timeField: 1, to: "19:30") == .atTimes(["08:00", "19:30"], days: [.mon]))
+    #expect(
+        twice.changing(timeField: 0, to: "07:15") == .atTimes(["07:15", "18:00"], days: [.mon]))
+    // A field that is gone changes nothing.
+    #expect(twice.changing(timeField: 2, to: "07:15") == twice)
+}
+
+@Test func aJobWithNoTimeYetHasOneFieldForIt() {
+    let none = JobsFormSchedule.atTimes([], days: nil)
+    #expect(none.timeFields == [""])
+    #expect(none.changing(timeField: 0, to: "07:15") == .atTimes(["07:15"], days: nil))
+    #expect(JobsFormSchedule.every(minutes: 30).timeFields.isEmpty)
+}

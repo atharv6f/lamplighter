@@ -4,7 +4,8 @@
 // on, a job with no check yet, or with new words, needs one drafted, which is
 // long work in the service: the button then says so, and once the draft is
 // ready the page turns into its review. A change left there earlier opens at
-// its review again. A job that changes in the service while the owner edits it
+// its review again, and one left before it was sent opens as it was left,
+// until "Cancel" drops it. A job that changes in the service while the owner edits it
 // fills the form in again, and the page says so.
 
 import Core
@@ -178,6 +179,9 @@ private struct JobEditView: View {
                         }
                         .buttonStyle(.canvas(.line))
                     }
+                    Button(JobFormWords.cancel.text) { Task { await flow.cancel() } }
+                        .buttonStyle(.canvas(.line))
+                        .keyboardShortcut(.cancelAction)
                 }
                 if flow.needsACheck, flow.newWords, job.hasItsOwnCheck {
                     Phrase(JobEditWords.newWords, .note)
