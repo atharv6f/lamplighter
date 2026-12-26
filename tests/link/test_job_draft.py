@@ -27,6 +27,7 @@ from lamplighter.app.link.job_draft import (
     FILE_PROBLEM,
     MOST_DRAFTS,
     NO_CONFIG,
+    NO_FAIR_CHECK,
     NO_JOB,
     NO_MODEL,
     NO_NAME,
@@ -643,6 +644,43 @@ def test_a_job_whose_every_check_is_refused_is_drafted_with_none(
         # It was asked again with why, and each call was paid for all the same.
         assert len(made.model.requests) == MOST_DRAFTS
         assert len(made.noted()) == MOST_DRAFTS
+
+    scene(test)
+
+
+NOTES_WITH_A_NEW_CHECK = JobForm(
+    id="notes",
+    brief="Read my made-up notes.",
+    reply_place="phone",
+    private=False,
+    mode="auto",
+    new_check=True,
+)
+
+
+def test_a_new_check_is_drafted_for_a_job_whose_words_stay(tmp_path: Path) -> None:
+    made = drafting(tmp_path)
+
+    async def test() -> None:
+        result = await made.drafted(NOTES_WITH_A_NEW_CHECK)
+        assert result["changed"] == ["check"]
+        assert result["check_text"] is not None
+        assert len(made.model.requests) == 1
+
+    scene(test)
+
+
+def test_a_job_with_no_check_is_left_as_it_is_when_none_could_be_drafted(
+    tmp_path: Path,
+) -> None:
+    arguments = drafted_arguments(cases=drafted_cases()[:3])
+    made = drafting(tmp_path, lambda request: draft_reply(arguments))
+
+    async def test() -> None:
+        row = await made.ended(await made.started(NOTES_WITH_A_NEW_CHECK))
+        assert row.failure is not None
+        assert row.failure.message == NO_FAIR_CHECK
+        assert await made.listed() == ()
 
     scene(test)
 

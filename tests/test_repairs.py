@@ -185,7 +185,7 @@ def test_the_repair_row_is_kept_once_however_often_it_is_put() -> None:
     assert row.inbound.text.startswith(
         "[Repair 1 of 2 for scheduled job morning-notes, due 2026-11-26 21:15"
         " Pacific/Chatham. The check notes-tidy failed on the last attempt. Its"
-        " evidence and the last reply follow this message. Do the task again"
+        " evidence, the last reply and what is already done follow this message."
     )
     assert row.inbound.text.endswith("\nRead my made-up notes.")
 

@@ -37,6 +37,7 @@ from lamplighter.core.sign_in_wait import SignInState, never_awaited
 from lamplighter.ports import (
     JOBS_CHANNEL,
     AboutThing,
+    Check,
     Clock,
     Event,
     Failure,
@@ -132,6 +133,8 @@ class LiveChat:
         self.spec: RunSpec = dataclasses.replace(spec, system_texts=kept)
         # A test whose account ends its sign-in says here whether it was made.
         self.sign_in_state: Callable[[str, str], Awaitable[SignInState]] = never_awaited
+        # The check of a job whose spec names one of its own.
+        self.check: Check | None = None
 
     def write(self, name: str, text: str) -> None:
         path = Path(self.config.tools.work_dir) / "notes" / name
@@ -148,7 +151,7 @@ class LiveChat:
     ) -> Turned:
         """Send one typed message and run the turn it starts, as the chat does."""
         at = utc_text(self.clock.now())
-        return await self._turn(
+        return await self.take(
             models,
             Inbound(
                 channel="terminal",
@@ -174,7 +177,7 @@ class LiveChat:
     ) -> Turned:
         """Run a job's turn on its brief, which is due now, as the lanes do."""
         at = utc_text(self.clock.now())
-        return await self._turn(
+        return await self.take(
             models,
             Inbound(
                 channel=JOBS_CHANNEL,
@@ -190,7 +193,8 @@ class LiveChat:
             ),
         )
 
-    async def _turn(self, models: ModelSet, inbound: Inbound) -> Turned:
+    async def take(self, models: ModelSet, inbound: Inbound) -> Turned:
+        """Accept one message and run the turn it starts."""
         accepted = await self.stores.inbox.accept(inbound)
         assert not isinstance(accepted, Failure), accepted
         return await self.go_on(models)
@@ -215,6 +219,7 @@ class LiveChat:
             # So the model is told the day, as it is in the app.
             zone=lambda: UTC,
             sign_in_state=self.sign_in_state,
+            check=self.check,
         )
         return await run_turn(SESSION, self.spec, deps)
 

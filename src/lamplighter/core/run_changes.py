@@ -16,6 +16,22 @@ def changes_of_run(view: RunView, effects: Sequence[Effect]) -> tuple[Change, ..
     return changes_of_replies({call.reply_seq for call in view.calls}, effects)
 
 
+def changes_to_judge(view: RunView, effects: Sequence[Effect]) -> tuple[Change, ...]:
+    """Give what the check of the open run judges: its changes, and what stood before.
+
+    A repair is told not to do again what an earlier attempt did, so that
+    counts as done here too. An earlier change that failed, or was undone
+    since, is no part of what the repair leaves behind.
+    """
+    before = {seq for attempt in view.earlier for seq in attempt.replies}
+    stood = (
+        change
+        for change in changes_of_replies(before, effects)
+        if change.happened is True and not change.is_error and change.state != "undone"
+    )
+    return (*stood, *changes_of_run(view, effects))
+
+
 def changes_of_chain(view: RunView, effects: Sequence[Effect]) -> tuple[Change, ...]:
     """Give the changes of the open run and of every earlier attempt it repairs.
 

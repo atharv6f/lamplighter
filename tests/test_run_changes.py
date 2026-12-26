@@ -2,7 +2,12 @@
 
 import dataclasses
 
-from lamplighter.core.run_changes import change_of, changes_of_run
+from lamplighter.core.attempts import Attempt
+from lamplighter.core.run_changes import (
+    change_of,
+    changes_of_run,
+    changes_to_judge,
+)
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.ports import (
     Action,
@@ -14,6 +19,7 @@ from lamplighter.ports import (
 )
 from tests.run_history import History, call
 from tests.store_samples import DONE, FAILED, HAPPENED, action
+from tests.test_attempts import verdict_of
 
 
 def row(
@@ -94,3 +100,23 @@ def test_a_change_holds_the_tool_s_error_mark_and_a_command_its_line() -> None:
     )
     ran = change_of(row(1, shell))
     assert (ran.group, ran.command, ran.target) == ("shell:ls", "ls", ".")
+
+
+def test_a_repair_is_judged_with_what_earlier_attempts_left_standing() -> None:
+    view, old, new = two_runs()
+    attempt = Attempt(0, 1, frozenset({old}), verdict_of("fail"), "One.")
+    repair = dataclasses.replace(view, earlier=(attempt,))
+    marked = EffectResult(outcome="done", output={"is_error": True})
+    earlier = action(reply_seq=old)
+    rows = [
+        row(1, earlier),
+        row(2, earlier, "failed", FAILED),
+        row(3, earlier, "unknown"),
+        row(4, earlier, "undone"),
+        row(5, earlier, result=marked),
+        # The repair's own failure is judged, as any run's is.
+        row(6, action(reply_seq=new), "failed", FAILED),
+    ]
+    judged = changes_to_judge(repair, rows)
+    assert [change.effect_id for change in judged] == [1, 6]
+    assert [change.effect_id for change in changes_to_judge(view, rows)] == [6]

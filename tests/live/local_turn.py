@@ -1,4 +1,8 @@
-"""One message to the model on this Mac, through the real loop and tools."""
+"""One message to the model on this Mac, through the real loop and tools.
+
+The model writes its own commands, so they run behind the same wall as in a
+chat. That needs macOS.
+"""
 
 import asyncio
 import dataclasses
@@ -11,6 +15,7 @@ from lamplighter.adapters import FileBlobStore, SystemClock
 from lamplighter.adapters.builtin_tools import BuiltinTools
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import build_models, image_keeper, image_use, pdf_reader
+from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import NamedModel, TurnEnd, run_turn
 from lamplighter.core.event_types import MODEL_RESPONSE, TOOL_RESULT
 from lamplighter.core.kept_file import keep_file
@@ -29,8 +34,8 @@ from lamplighter.ports import (
     TextPart,
     from_stored,
 )
-from tests.builtin_kit import NO_WEB, settings_for, work_folder
-from tests.direct_executor import DirectExecutor
+from tests.builtin_kit import NO_WEB, work_folder
+from tests.live.test_loop import behind_the_wall
 from tests.loop_kit import in_memory
 from tests.run_history import MODEL_NAME, SESSION, SPEC, inbound
 from tests.tooling_kit import with_tool_folders
@@ -60,11 +65,10 @@ class Asked:
 def asked(tmp_path: Path, text: str, added: Added) -> Asked:
     """Send one message with what is added, and give what came of it."""
     config = with_tool_folders(load_config(SETTINGS), tmp_path / "store")
-    work = tmp_path / "work"
-    work.mkdir()
+    assert make_tool_folders(config.tools) is None
     for name, data in added.in_folder:
-        (work / name).write_bytes(data)
-    return asyncio.run(_asked(config, work.resolve(), text, added))
+        (Path(config.tools.work_dir) / name).write_bytes(data)
+    return asyncio.run(_asked(config, text, added))
 
 
 async def _message(
@@ -92,7 +96,7 @@ async def _files(
     return sent_files(whole, len(added.images))
 
 
-async def _asked(config: Config, work: Path, text: str, added: Added) -> Asked:
+async def _asked(config: Config, text: str, added: Added) -> Asked:
     clock = SystemClock()
     # The same folder the model adapter reads each request's images from.
     blobs = FileBlobStore(
@@ -110,12 +114,12 @@ async def _asked(config: Config, work: Path, text: str, added: Added) -> Asked:
         model_deadline_ms=config.run.model_deadline_ms,
     )
     tools = BuiltinTools(
-        settings_for(work),
+        config.tools,
         blobs,
-        DirectExecutor(work, clock),
+        behind_the_wall(config),
         clock,
         NO_WEB,
-        work=work_folder(work),
+        work=work_folder(config.tools.work_dir),
         copies=None,
         images=image_use(config, blobs),
     )

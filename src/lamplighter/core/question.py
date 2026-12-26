@@ -11,6 +11,7 @@ from lamplighter.core.policy import (
     NO_RULE,
     PRIVATE_DETAIL,
     READER_CHANGE,
+    REPEATED_CHANGE,
     SERVER_ASKS,
     STANDING_CHANGE,
     TAINTED_OUTWARD,
@@ -168,6 +169,8 @@ def _why(decision: Decision) -> str:
         return "A job or a skill outlasts this session, so it always asks."
     if decision.rule_id == READER_CHANGE:
         return "A reader asks before each step that can act as you."
+    if decision.rule_id == REPEATED_CHANGE:
+        return "An earlier try of this job already did this."
     if decision.rule_id == PRIVATE_DETAIL:
         return escaped(f"I{decision.reason[1:]}.")
     if decision.rule_id == NO_RULE:

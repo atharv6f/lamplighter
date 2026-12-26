@@ -170,11 +170,18 @@ public enum JobsReviewCard {
     }
 
     /// Whether the form as it stands needs a check drafted: a new job's does,
-    /// and a change's only when it changes what the job is asked to do.
+    /// and a change's only when it changes what the job is asked to do or the
+    /// owner asked for a new one.
     public var needsACheck: Bool {
         guard values.repo == nil else { return false }
+        return editing?.repo != nil || values.newCheck || newWords
+    }
+
+    /// Whether the form has other words for the job than it has now. The
+    /// service leaves out the spaces around them, so those change nothing.
+    public var newWords: Bool {
         guard let editing else { return true }
-        return editing.repo != nil || values.brief != editing.brief.text
+        return values.brief.trimmingCharacters(in: .whitespacesAndNewlines) != editing.brief.text
     }
 
     /// The draft this page's own press made that has nothing to read, so the
@@ -234,6 +241,8 @@ public enum JobsReviewCard {
         reopened = draft
         values = JobsFormValues(draft.job) ?? values
         values.job = draft.replaces == nil ? nil : draft.job.id
+        // Drafted again, it is a new check once more and not the job's old one.
+        values.newCheck = draft.replaces != nil && draft.changed.contains("check")
     }
 
     /// Opens a change that waits on the job this page edits at its review.
@@ -296,6 +305,19 @@ public enum JobsReviewCard {
         await drafting.press(JobDraftParams(form: values.form))
         started = drafting.result?.operation
         if started != nil { await discardTheReplaced() }
+    }
+
+    /// "Draft a new check": drafts one for the job as it is, and opens the
+    /// job's form, which shows the drafting and then the review. A drafting the
+    /// service did not start stays on the page of the press, which says why.
+    public func draftANewCheck(for job: Job, keptIn forms: JobsFormsLeft) async {
+        fill(from: job)
+        guard !cannotEdit else { return }
+        values.newCheck = true
+        await draftItsCheck()
+        guard started != nil else { return }
+        forms.pageLeft(self)
+        navigation.open(.jobEdit(job.id))
     }
 
     /// "Set up": saves the draft as it is shown, once it is shown whole. The

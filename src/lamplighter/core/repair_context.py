@@ -3,9 +3,10 @@
 A repair starts fresh: its model reads the session only from the
 repair's own `run_started` on, so nothing of the failed attempt's steps
 steers it. What it is told of that attempt is its reply, as the model
-wrote it with no footer or report under it, and the check's evidence,
-both wrapped as outside text, since the reply and the evidence may
-quote files the attempt wrote and pages it read.
+wrote it with no footer or report under it, and the check's evidence.
+It is also told what every earlier attempt changed, so it does no such
+thing twice. All of it is wrapped as outside text, since it may quote
+files the attempts wrote and pages they read.
 """
 
 import json
@@ -13,6 +14,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.core import harness_texts
+from lamplighter.core.attempts import attempt_of, earlier_events
+from lamplighter.core.earlier_changes import changes_told
 from lamplighter.core.event_types import (
     CHECK_VERDICT,
     COMPACTION,
@@ -29,8 +32,8 @@ class RepairShown:
     `start` is the seq of the repair's `run_started`: no event before it
     is shown, so the run's first message is the history's first. The
     check's message follows that message, at `first_message`, and
-    `evidence` is the pinned part's own item, so the evidence outlives
-    any compaction.
+    `evidence` is the pinned part's own item, so the evidence, and what is
+    already done, outlive any compaction.
     """
 
     start: int
@@ -62,6 +65,11 @@ def repair_shown(events: Sequence[Event]) -> RepairShown | None:
     if ready is None:
         raise ValueError("a repair's verdict has no reply in its run")
     lines = _evidence_lines(verdict)
+    changed = changes_told(earlier_events(events, attempt_of(started)))
+    done = (
+        harness_texts.REPAIR_DONE_LINE,
+        *(changed or [harness_texts.REPAIR_NOTHING_DONE]),
+    )
     told = "\n".join(
         (
             harness_texts.REPAIR_LAST_REPLY_LINE,
@@ -69,11 +77,12 @@ def repair_shown(events: Sequence[Event]) -> RepairShown | None:
             "",
             harness_texts.REPAIR_EVIDENCE_LINE,
             *lines,
+            "",
+            *done,
         )
     )
-    evidence = "\n".join(
-        (harness_texts.PINNED_EVIDENCE_LINE, _wrapped("\n".join(lines)))
-    )
+    kept = _wrapped("\n".join((*lines, "", *done)))
+    evidence = f"{harness_texts.PINNED_EVIDENCE_LINE}\n{kept}"
     return RepairShown(started.seq, first.seq, _wrapped(told), evidence)
 
 

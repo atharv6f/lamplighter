@@ -30,13 +30,14 @@ def check_input(result: JobResult, reads_reply: bool) -> str:
     marked, and the newest changes that fit are kept, marked too. A reply
     that was empty to begin with is never marked as cut. The reads are
     never cut: there is one short entry for each tool. A long argument of
-    a change always is, and says so at its end.
+    a change always is, and says so at its end. A command is among the
+    changes and is counted among the reads, since it may be either.
     """
     base: JsonObject = {
         "v": 1,
         "job_id": result.job_id,
         "attempt": result.attempt,
-        "reads": [_reads(each) for each in result.reads],
+        "reads": [_reads(each) for each in _looks(result)],
     }
     changes = [_change(change) for change in result.changes]
     reply = result.reply if reads_reply else None
@@ -85,6 +86,20 @@ def _shortened(value: JsonValue) -> JsonValue:
     if len(text) <= MOST_ARGUMENT_CHARS:
         return value
     return f"{text[:MOST_ARGUMENT_CHARS]} (cut)"
+
+
+def _looks(result: JobResult) -> list[ToolReads]:
+    # A command may read, and no list of commands says which do. The ledger has
+    # each as a change, so a check that asks whether the run looked anything up
+    # would fail one that did all its work with a single command.
+    commands = [each for each in result.changes if each.command is not None]
+    tools = {each.tool for each in commands}
+    counted = [each for each in result.reads if each.tool not in tools]
+    for tool in tools:
+        ran = [each for each in commands if each.tool == tool]
+        worked = sum(each.happened is True and not each.is_error for each in ran)
+        counted.append(ToolReads(tool, worked, len(ran) - worked))
+    return sorted(counted, key=lambda each: each.tool)
 
 
 def _reads(reads: ToolReads) -> JsonObject:

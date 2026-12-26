@@ -148,8 +148,19 @@ def test_a_change_that_leaves_the_words_alone_keeps_the_check() -> None:
     form = dataclasses.replace(FORM, times=("09:00",), connector_tools=("mail__read",))
     job = formed(form, before)
     assert job.check == "notes-ok"
-    assert keeps_its_check(before, job)
+    assert keeps_its_check(form, before, job)
     assert (job.times, job.connector_tools) == (("09:00",), ("mail__read",))
+
+
+def test_a_change_can_ask_for_a_new_check_with_the_words_as_they_are() -> None:
+    before = job_of(
+        'id = "notes"\ntimes = ["07:30"]\nbrief = "Read my made-up notes."\n'
+        'check = "notes-ok"'
+    )
+    form = dataclasses.replace(FORM, new_check=True)
+    job = formed(form, before)
+    assert job.brief == before.brief
+    assert (job.check, keeps_its_check(form, before, job)) == ("claims", False)
 
 
 def test_a_job_that_starts_or_stops_coding_keeps_no_check() -> None:
@@ -157,9 +168,10 @@ def test_a_job_that_starts_or_stops_coding_keeps_no_check() -> None:
         'id = "notes"\ntimes = ["07:30"]\nbrief = "Read my made-up notes."\n'
         'check = "notes-ok"'
     )
-    coding = formed(dataclasses.replace(FORM, repo="shop"), plain)
-    assert (coding.check, keeps_its_check(plain, coding)) == ("claims", False)
-    assert not keeps_its_check(coding, plain)
+    form = dataclasses.replace(FORM, repo="shop")
+    coding = formed(form, plain)
+    assert (coding.check, keeps_its_check(form, plain, coding)) == ("claims", False)
+    assert not keeps_its_check(FORM, coding, plain)
 
 
 def test_a_change_with_a_new_schedule_takes_the_old_one_away() -> None:

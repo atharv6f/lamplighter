@@ -403,12 +403,14 @@ def _answer_on_telegram(
 def _when(answer: Answer, ask: ApprovalAsk, now: datetime) -> datetime | None:
     # When you answer, on the true time `now`: at once, or a while after
     # the question closed. It closes on the Mac's wall clock, which the
-    # plan's steps keep within LATE_S of the true time.
+    # plan's steps keep within LATE_S of the true time. After a long outage a
+    # question can reach you once it has closed, and you answer it only then.
     if answer == "none":
         return None
     if answer != "late":
         return now
-    return datetime.fromisoformat(ask.expires_at) + timedelta(seconds=LATE_S)
+    closed = datetime.fromisoformat(ask.expires_at)
+    return max(now, closed + timedelta(seconds=LATE_S))
 
 
 def _buttons(body: dict[str, Any]) -> dict[str, str]:
