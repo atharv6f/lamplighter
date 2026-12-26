@@ -153,13 +153,15 @@ private struct MadeUpTable: View {
     }
     _ = look(at: table, depth: 6)
     #expect(try page.rowsMade() < 40)
-    // What each row on screen says stands in the table itself, with no
-    // group round it that would say nothing.
-    let said = (table.accessibilityChildren() ?? []).compactMap {
-        ($0 as? any NSAccessibilityProtocol)?.accessibilityLabel()
-    }
-    #expect(said.count == (try page.idsInTheWindow().count))
-    #expect(Set(said) == (try page.idsInTheWindow()))
+    // What the rows on screen say stands in the table itself, with no
+    // group round each row that would say nothing.
+    let cells = try page.idsInTheWindow().compactMap { try page.cell(of: $0) }
+    #expect(!cells.isEmpty)
+    #expect(cells.allSatisfy { !$0.isAccessibilityElement() })
+    let children = table.accessibilityChildren() ?? []
+    #expect(!children.contains { child in cells.contains { $0 === child as AnyObject } })
+    let said = cells.map { $0.accessibilityChildren()?.count ?? 0 }.reduce(0, +)
+    #expect(children.count == said)
 }
 
 @MainActor @Test func eachRowIsAsTallAsItsViewAndFollowsIt() async throws {
