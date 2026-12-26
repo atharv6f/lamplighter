@@ -46,8 +46,6 @@ mac-ui-test: mac-project
 	xcodebuild test -project mac/Lamplighter.xcodeproj -scheme LamplighterTrial \
 		-destination platform=macOS -derivedDataPath mac/build/derived \
 		-resultBundlePath mac/build/ui-test.xcresult -quiet \
-		-test-iterations 4 \
-		-only-testing:LamplighterUITests/ChatScrollUITests/testTheWheelReadsEachOlderPageUpToTheFirstMessage \
 		|| true
 	xcrun xcresulttool get test-results summary --path mac/build/ui-test.xcresult
 	false

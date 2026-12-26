@@ -456,7 +456,7 @@ struct TalkEndRule {
         let middle = table.visibleRect.height / 2
         let top =
             switch aim.place {
-            case .top: row.minY + 100
+            case .top: row.minY
             case .middle: row.midY - middle
             case .markedPart: parts[aim.row].map { row.minY + $0.midY - middle } ?? row.minY
             }
@@ -517,6 +517,7 @@ struct TalkEndRule {
         }
         guard let table, let clip = table.enclosingScrollView?.contentView else { return }
         if !movingByCode, clip.bounds.minY != lastTop, !pulledUpByAShorterTalk(table) {
+            aimHolds = false
             endAsked = false
             ownerIsAtTheEnd = showsTheEnd(table)
         }
