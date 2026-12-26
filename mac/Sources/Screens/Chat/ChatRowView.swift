@@ -81,7 +81,7 @@ private struct MessageRowView: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
             .contentShape(Rectangle())
             .onHover { pointed = $0 }
-            // The controls stand in the space the next row leaves above it,
+            // The controls stand in the room the talk leaves under each row,
             // so a message with none showing is as far from its answer.
             .padding(.bottom, message.versions == nil ? -MessageTools.height : -Space.blocks)
         } else {

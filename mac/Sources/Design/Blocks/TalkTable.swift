@@ -35,19 +35,42 @@ public struct TalkRow {
 ///   talk by VoiceOver or a UI test makes no other row.
 /// - `shown` hears the ids of the rows with any part on screen each time
 ///   they change, and at each update of the rows.
+/// - While `follows`, the talk opens at its end, and the end stays in view
+///   as rows come in or grow and as the window changes height, until the
+///   owner scrolls away from it. Once the owner scrolls back to it, it
+///   stays again.
+/// - Each change of `toEnd` brings the owner to the end, whether the talk
+///   follows or not, and the end stays in view until the owner scrolls.
+/// - Each change of `aim` scrolls to the place it names, and holds the
+///   place there as rows near it are measured, until the owner scrolls.
+/// - `farFromTheEnd` hears whether a way back to the end is needed: the
+///   talk follows, the owner scrolled away, and more than a line or so of
+///   the talk is below the window.
 public struct TalkTable: NSViewRepresentable {
     let rows: [TalkRow]
+    let follows: Bool
+    let toEnd: Int
+    let aim: TalkAim?
     let shown: (Set<String>) -> Void
+    let farFromTheEnd: (Bool) -> Void
 
     /// The table of `rows`, oldest first.
-    public init(rows: [TalkRow], shown: @escaping (Set<String>) -> Void = { _ in }) {
+    public init(
+        rows: [TalkRow], follows: Bool = true, toEnd: Int = 0, aim: TalkAim? = nil,
+        shown: @escaping (Set<String>) -> Void = { _ in },
+        farFromTheEnd: @escaping (Bool) -> Void = { _ in }
+    ) {
         self.rows = rows
+        self.follows = follows
+        self.toEnd = toEnd
+        self.aim = aim
         self.shown = shown
+        self.farFromTheEnd = farFromTheEnd
     }
 
     /// What keeps the rows and their heights.
     public func makeCoordinator() -> TalkTableRows {
-        TalkTableRows()
+        TalkTableRows(rule: TalkEndRule(follows: follows, toEnd: toEnd, aim: aim))
     }
 
     /// The table of one column, with no header, in its scroll view.
@@ -76,28 +99,106 @@ public struct TalkTable: NSViewRepresentable {
         return scroll
     }
 
-    /// Hands the table the rows as they are now.
+    /// Hands the table the rows and the rules as they are now.
     public func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.shown = shown
-        // A view in a hosting view of its own does not see the page's
-        // settings, such as its ground or its text size, so each row is
-        // handed them.
-        let settings = context.environment
+        context.coordinator.farFromTheEnd = farFromTheEnd
         context.coordinator.update(
-            rows: rows.map { TalkRow(id: $0.id, view: $0.view.environment(\.self, settings)) })
+            rows: rows, settings: context.environment,
+            end: TalkEndRule(follows: follows, toEnd: toEnd, aim: aim))
     }
 }
 
-/// The table's rows, their heights, and the rows on screen.
+/// A place in the talk to scroll to.
+public struct TalkAim: Equatable, Sendable {
+    /// Where in the row the window goes.
+    public enum Place: Equatable, Sendable {
+        /// The row's top at the window's top.
+        case top
+        /// The row in the middle of the window.
+        case middle
+        /// The part of the row marked with `aimedInTheTalk()` in the middle
+        /// of the window, or the row's top until the part is laid out.
+        case markedPart
+    }
+
+    /// The id of the row.
+    public let row: String
+    /// Where in it.
+    public let place: Place
+
+    /// The place `place` of the row `row`.
+    public init(row: String, place: Place) {
+        self.row = row
+        self.place = place
+    }
+}
+
+extension View {
+    /// Marks the part of a talk's row that an aim at the row's marked part
+    /// brings into the middle of the window.
+    public func aimedInTheTalk() -> some View {
+        modifier(AimedPart())
+    }
+}
+
+/// The part's place in its row, told to the table.
+private struct AimedPart: ViewModifier {
+    @Environment(\.talkPartPlaced) private var placed
+
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .named(talkRowSpace))
+        } action: { frame in
+            guard let placed else { return }
+            placed.table?.partPlaced(in: placed.row, at: frame)
+        }
+    }
+}
+
+/// The row a marked part is in, and the table to tell where it is. Two are
+/// the same when they name the same row of the same table, so a row drawn
+/// again with the same one changes nothing that reads it.
+private struct PartHearer: Equatable {
+    let row: String
+    weak var table: TalkTableRows?
+
+    static func == (one: PartHearer, other: PartHearer) -> Bool {
+        one.row == other.row && one.table === other.table
+    }
+}
+
+extension EnvironmentValues {
+    /// Hears where in its row the part an aim names is.
+    @Entry fileprivate var talkPartPlaced: PartHearer? = nil
+}
+
+/// The name of a row's own space, from its top, for the place of its
+/// marked part.
+private let talkRowSpace = "talkRow"
+
+/// What the table follows and where it is told to go.
+struct TalkEndRule {
+    let follows: Bool
+    let toEnd: Int
+    let aim: TalkAim?
+}
+
+/// The table's rows, their heights, and the place of its window.
 @MainActor public final class TalkTableRows: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     var shown: (Set<String>) -> Void = { _ in }
+    var farFromTheEnd: (Bool) -> Void = { _ in }
     private weak var table: NSTableView?
     private var rows: [TalkRow] = []
+    /// The page's settings, which each row is handed.
+    private var settings = EnvironmentValues()
     /// Where each row is, by its id.
     private var places: [String: Int] = [:]
     /// Each row's height as its view last gave it. A row is measured only
     /// once it is made, so only rows near the window ever are.
     private var heights: [String: CGFloat] = [:]
+    /// Where each row's marked part is, from the row's top.
+    private var parts: [String: CGRect] = [:]
     private var rowsOnScreen: Set<String> = []
     /// Each made row's hosting view, by row id. A row keeps its own, and
     /// with it what its view holds, such as a part the owner opened, while
@@ -108,30 +209,64 @@ public struct TalkTable: NSViewRepresentable {
     /// The ids of the rows in `cells`, the one used longest ago first.
     private var cellsUsed: [String] = []
     private let keptCells = 300
+    /// The rule as the table was last given it. The first is known from
+    /// the start, since the table lays out, and is placed, before its first
+    /// update.
+    private var rule: TalkEndRule
+    /// Whether the owner is at the end. Only their own scroll, or the table
+    /// being told to go there, changes it. Where the window stands does not
+    /// tell: a row that grows moves the end out of the window with no hand
+    /// on it.
+    private var ownerIsAtTheEnd = true
+    /// Whether the aim still holds the window, which it does until the
+    /// owner scrolls.
+    private var aimHolds: Bool
+    /// Whether the table was told to go to the end, which holds the end in
+    /// view, though the talk does not follow, until the owner scrolls.
+    private var endAsked = false
+    private var farTold = false
+    /// Where the window's top was the last time it moved, and the talk's
+    /// height then, and whether this code is moving it now: a move it did
+    /// not make is the owner's.
+    private var lastTop: CGFloat = 0
+    private var lastHeight: CGFloat = 0
+    private var movingByCode = false
     /// How tall a row stands until its view is measured.
     private let guess: CGFloat = 80
 
+    /// Starts with the rule the table is first given: an aim it opens with
+    /// holds.
+    init(rule: TalkEndRule) {
+        self.rule = rule
+        aimHolds = rule.aim != nil
+        super.init()
+    }
+
     /// Starts on `table`, and hears each move of the window over it and
-    /// each change of its size.
+    /// each change of its size or of the table's.
     func watch(_ table: NSTableView, in scroll: NSScrollView) {
         self.table = table
         let clip = scroll.contentView
         clip.postsBoundsChangedNotifications = true
         clip.postsFrameChangedNotifications = true
+        table.postsFrameChangedNotifications = true
         let center = NotificationCenter.default
         center.addObserver(
             self, selector: #selector(windowMoved), name: NSView.boundsDidChangeNotification,
             object: clip)
-        center.addObserver(
-            self, selector: #selector(sizeChanged), name: NSView.frameDidChangeNotification,
-            object: clip)
+        for resized in [clip, table] {
+            center.addObserver(
+                self, selector: #selector(sizeChanged), name: NSView.frameDidChangeNotification,
+                object: resized)
+        }
     }
 
-    /// Takes the rows as they are now. Only what changed is drawn again: a
-    /// reload of every row at each change of the talk would cost a long
-    /// talk its frames.
-    func update(rows new: [TalkRow]) {
+    /// Takes the rows and the rules as they are now. Only what changed is
+    /// drawn again: a reload of every row at each change of the talk would
+    /// cost a long talk its frames.
+    func update(rows new: [TalkRow], settings: EnvironmentValues, end: TalkEndRule) {
         guard let table else { return }
+        self.settings = settings
         let kept = topRows(in: table)
         let before = rows.map(\.id)
         let after = new.map(\.id)
@@ -153,10 +288,24 @@ public struct TalkTable: NSViewRepresentable {
             }
         }
         keep(kept, in: table)
+        take(end)
+        place(table)
         // The rows on screen are told at each update, though they may be the
         // same rows: the caller's own facts about them may have changed.
         rowsOnScreen = idsOnScreen(in: table)
         shown(rowsOnScreen)
+    }
+
+    /// Takes the rule: a new count to the end brings the owner there, and a
+    /// new aim holds the window.
+    private func take(_ end: TalkEndRule) {
+        if end.toEnd != rule.toEnd {
+            ownerIsAtTheEnd = true
+            endAsked = true
+            aimHolds = false
+        }
+        if end.aim != rule.aim { aimHolds = end.aim != nil }
+        rule = end
     }
 
     /// One row of the table for each row of the talk.
@@ -211,17 +360,23 @@ public struct TalkTable: NSViewRepresentable {
         }
     }
 
-    /// The row's view, which gives its height whenever it changes.
+    /// The row's view, handed the page's settings, which a hosting view of
+    /// its own would not see, such as the ground or the text size. It gives
+    /// its height, and where its marked part is, whenever they change.
     private func measured(_ row: TalkRow) -> AnyView {
-        AnyView(
+        var settings = self.settings
+        settings.talkPartPlaced = PartHearer(row: row.id, table: self)
+        return AnyView(
             row.view
+                .environment(\.self, settings)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) {
                     $0.size.height
                 } action: { [weak self] in
                     self?.heightChanged(of: row.id, to: $0)
                 }
-                .frame(maxHeight: .infinity, alignment: .top))
+                .frame(maxHeight: .infinity, alignment: .top)
+                .coordinateSpace(.named(talkRowSpace)))
     }
 
     /// Hands the rows that are made their views as they are now. Rows just
@@ -259,8 +414,56 @@ public struct TalkTable: NSViewRepresentable {
         withoutAnimation {
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: at))
         }
-        guard was.minY < window.minY, first || was.maxY <= window.minY else { return }
-        scroll(table, to: window.minY + table.rect(ofRow: at).height - was.height)
+        if was.minY < window.minY, first || was.maxY <= window.minY {
+            scroll(table, to: window.minY + table.rect(ofRow: at).height - was.height)
+        }
+        place(table)
+    }
+
+    /// Keeps where the row's marked part is, and goes there again while an
+    /// aim at it holds. The table hears of it once this layout pass is over.
+    fileprivate func partPlaced(in id: String, at frame: CGRect) {
+        guard parts[id] != frame else { return }
+        parts[id] = frame
+        guard aimHolds, rule.aim?.row == id else { return }
+        Task { @MainActor [weak self] in
+            guard let self, let table = self.table else { return }
+            self.place(table)
+        }
+    }
+
+    /// Puts the window where the aim or the end calls for, if either does.
+    private func place(_ table: NSTableView) {
+        if aimHolds, let aim = rule.aim {
+            go(to: aim, in: table)
+        } else if rule.follows || endAsked, ownerIsAtTheEnd {
+            scroll(table, to: endTop(of: table))
+        }
+        tellFarFromTheEnd()
+    }
+
+    private func go(to aim: TalkAim, in table: NSTableView) {
+        guard let at = places[aim.row] else { return }
+        let row = table.rect(ofRow: at)
+        let middle = table.visibleRect.height / 2
+        let top =
+            switch aim.place {
+            case .top: row.minY
+            case .middle: row.midY - middle
+            case .markedPart: parts[aim.row].map { row.minY + $0.midY - middle } ?? row.minY
+            }
+        scroll(table, to: min(max(top, 0), endTop(of: table)))
+    }
+
+    /// Where the window's top stands when its foot is at the talk's end.
+    private func endTop(of table: NSTableView) -> CGFloat {
+        max(table.frame.height - table.visibleRect.height, 0)
+    }
+
+    /// Whether the window shows the talk's end, within a point, since a
+    /// window's sizes are rounded to pixels.
+    private func showsTheEnd(_ table: NSTableView) -> Bool {
+        table.visibleRect.maxY >= table.frame.height - 1
     }
 
     /// The row at the top of the window and the one under it, each with
@@ -287,18 +490,56 @@ public struct TalkTable: NSViewRepresentable {
     private func scroll(_ table: NSTableView, to top: CGFloat) {
         guard top != table.visibleRect.minY, let scroll = table.enclosingScrollView else { return }
         let clip = scroll.contentView
+        movingByCode = true
         clip.scroll(to: NSPoint(x: clip.bounds.minX, y: top))
         scroll.reflectScrolledClipView(clip)
+        movingByCode = false
+        lastTop = clip.bounds.minY
     }
 
+    /// A move of the window that this code did not make is the owner's: by
+    /// the wheel, the scroll bar, the keys or VoiceOver. It ends an aim, and
+    /// the end is followed again only if the owner is back at it.
     @objc private func windowMoved() {
+        guard let table, let clip = table.enclosingScrollView?.contentView else { return }
+        if !movingByCode, clip.bounds.minY != lastTop, !pulledUpByAShorterTalk(table) {
+            aimHolds = false
+            endAsked = false
+            ownerIsAtTheEnd = showsTheEnd(table)
+        }
+        lastTop = clip.bounds.minY
+        lastHeight = table.frame.height
+        tellRowsOnScreen()
+        tellFarFromTheEnd()
+    }
+
+    /// Whether the window moved because the talk got shorter than where it
+    /// stood: AppKit then pulls it up to the new end, with no hand on it.
+    private func pulledUpByAShorterTalk(_ table: NSTableView) -> Bool {
+        table.frame.height < lastHeight && showsTheEnd(table)
+    }
+
+    /// The window, or the talk, changed height: a line came under the
+    /// composer, or rows came in or grew. It may show other rows, as it
+    /// does once it is first laid out.
+    @objc private func sizeChanged() {
+        guard let table else { return }
+        place(table)
         tellRowsOnScreen()
     }
 
-    /// The window changed size, as it does once it is first laid out: it
-    /// shows more rows or fewer.
-    @objc private func sizeChanged() {
-        tellRowsOnScreen()
+    /// Tells `farFromTheEnd` when the need for a way back to the end
+    /// changes. It hears of it once this update is over, since it changes
+    /// the page around the table.
+    private func tellFarFromTheEnd() {
+        guard let table else { return }
+        let far =
+            rule.follows && !ownerIsAtTheEnd
+            && table.frame.height - table.visibleRect.maxY > 40
+        guard far != farTold else { return }
+        farTold = far
+        let tell = farFromTheEnd
+        Task { @MainActor in tell(far) }
     }
 
     /// Tells `shown` of the rows on screen, when they are not the ones it

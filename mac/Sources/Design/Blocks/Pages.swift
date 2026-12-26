@@ -206,42 +206,50 @@ private struct PageColumn<Content: View>: View {
 /// A chat's page: perhaps a band across the top, then the chat's head, its
 /// talk, and the composer at the foot, with room for a panel at the right.
 public struct ChatPage<
-    Title: View, Note: View, Controls: View, Banner: View, Talk: View, Above: View,
-    ComposerPart: View, Panel: View
+    Title: View, Note: View, Controls: View, Banner: View, Above: View, ComposerPart: View,
+    Panel: View
 >: View {
     let title: Title
     let note: Note
     let controls: Controls
     let banner: Banner
-    let talk: Talk
+    let rows: [TalkRow]
     let above: Above
     let composer: ComposerPart
     let panel: Panel
-    let scroll: ScrollViewProxy?
     let toEnd: Int
     let follows: Bool
+    let aim: TalkAim?
     let toEndWords: AppWords
+    let shown: (Set<String>) -> Void
     @Environment(\.ground) private var ground
+    /// Whether the round arrow back to the end shows.
+    @State private var farFromTheEnd = false
+    /// How many times the round arrow was pressed.
+    @State private var pressedToEnd = 0
 
     /// The page. The title is the chat's name, which the service gave, so
     /// the screen hands it in as a view. The note beside it, the band, what
-    /// stands above the composer and the panel may be left out. `toEnd`
-    /// counts the times the page is told to go to the talk's end, as for a
-    /// message sent from it: at each one it goes there, through `scroll`. The
-    /// end also stays in view until the owner scrolls away from it, and then a
-    /// round arrow, named by `toEndWords`, goes back there. `follows` is
-    /// false while the page shows a part of the talk instead, such as the
-    /// part around a search hit.
+    /// stands above the composer and the panel may be left out. The talk is
+    /// `rows`, oldest first, in a table that makes only the rows near the
+    /// window. `toEnd` counts the times the page is told to go to the
+    /// talk's end, as for a message sent from it: at each one it goes there.
+    /// The end also stays in view until the owner scrolls away from it, and
+    /// then a round arrow, named by `toEndWords`, goes back there. `follows`
+    /// is false while the page shows a part of the talk instead, such as the
+    /// part around a search hit, which `aim` scrolls to. `shown` hears the
+    /// ids of the rows on screen whenever they change.
     public init(
-        scroll: ScrollViewProxy? = nil,
+        rows: [TalkRow],
         toEnd: Int = 0,
         follows: Bool = true,
+        aim: TalkAim? = nil,
         toEndWords: AppWords,
+        shown: @escaping (Set<String>) -> Void = { _ in },
         @ViewBuilder title: () -> Title,
         @ViewBuilder note: () -> Note = { EmptyView() },
         @ViewBuilder controls: () -> Controls,
         @ViewBuilder banner: () -> Banner = { EmptyView() },
-        @ViewBuilder talk: () -> Talk,
         @ViewBuilder above: () -> Above = { EmptyView() },
         @ViewBuilder composer: () -> ComposerPart,
         @ViewBuilder panel: () -> Panel = { EmptyView() }
@@ -250,14 +258,15 @@ public struct ChatPage<
         self.note = note()
         self.controls = controls()
         self.banner = banner()
-        self.talk = talk()
+        self.rows = rows
         self.above = above()
         self.composer = composer()
         self.panel = panel()
-        self.scroll = scroll
         self.toEnd = toEnd
         self.follows = follows
+        self.aim = aim
         self.toEndWords = toEndWords
+        self.shown = shown
     }
 
     /// The band, then the chat's column beside the panel.
@@ -301,25 +310,36 @@ public struct ChatPage<
         .padding(.bottom, Space.related)
     }
 
-    /// The talk scrolls, and opens at its newest part, at the foot. This
-    /// stack makes all it holds, not only what is near the window: a lazy
-    /// stack held at the foot never settled once a reply came under the
-    /// newest message, and laid the page out again on every turn of the main
-    /// loop. The screen hands in a long talk's older rows in a lazy stack of
-    /// their own, above the newest.
+    /// The talk scrolls, and opens at its newest part, at the foot. The
+    /// round arrow stands in the room above the composer, so that it hides
+    /// none of the words.
     private var talkColumn: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.cards) { talk }
-                .id(WholeTalk())
-                .frame(maxWidth: PageWidth.reading.rawValue, alignment: .leading)
-                .frame(maxWidth: .infinity)
-                .padding(.top, Space.cards)
-                .padding(.horizontal, Space.parts)
+        TalkTable(
+            rows: Self.inTheColumn(rows), follows: follows, toEnd: toEnd + pressedToEnd,
+            aim: aim, shown: shown
+        ) { farFromTheEnd = $0 }
+        .overlay(alignment: .bottom) {
+            if farFromTheEnd {
+                ToEndButton(toEndWords) { pressedToEnd += 1 }
+                    .offset(y: roomUnderTheTalk - Space.inControl)
+            }
         }
-        .defaultScrollAnchor(.bottom)
-        .modifier(
-            HeldAtItsEnd(
-                scroll: scroll, toEnd: toEnd, mayFollow: follows, toEndWords: toEndWords))
+    }
+
+    /// The rows in the reading column. The room between two rows is under
+    /// the upper one, inside its own view, so that what a row shows in that
+    /// room, such as a message's controls, can be pressed there.
+    private static func inTheColumn(_ rows: [TalkRow]) -> [TalkRow] {
+        rows.enumerated().map { at, row in
+            TalkRow(
+                id: row.id,
+                view: row.view
+                    .frame(maxWidth: PageWidth.reading.rawValue, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, at == 0 ? Space.cards : 0)
+                    .padding(.bottom, Space.cards)
+                    .padding(.horizontal, Space.parts))
+        }
     }
 
     private var composerColumn: some View {
@@ -337,122 +357,6 @@ public struct ChatPage<
 
 /// How far the composer stands under the talk.
 private let roomUnderTheTalk = Space.parts
-
-/// Names the whole talk, so the page can scroll to its foot.
-private struct WholeTalk: Hashable {}
-
-/// Keeps the talk's end in view until the owner scrolls away from it, and
-/// then shows the way back. The scroll view's own anchor holds the end while
-/// rows come in, but not when a line comes under the composer and makes the
-/// talk's window shorter, nor when rows come in while others are still
-/// moving: the end is then below the window.
-private struct HeldAtItsEnd: ViewModifier {
-    let scroll: ScrollViewProxy?
-    let toEnd: Int
-    let mayFollow: Bool
-    let toEndWords: AppWords
-    /// Whether the owner is at the end. Only their own scroll, or the page
-    /// being told to go there, changes it. Where the page stands does not
-    /// tell: a change of height moves the end out of view with no hand on the
-    /// page.
-    @State private var ownerIsAtTheEnd = true
-    /// Whether more than a line or so of the talk is below the window.
-    @State private var endIsFarBelow = false
-    /// The last look at the end, taken once no height changes any more.
-    @State private var lastLook: Task<Void, Never>?
-
-    func body(content: Content) -> some View {
-        content
-            // The heights alone are watched, not the place: going to the end
-            // changes the place, and would call for itself again.
-            .onScrollGeometryChange(for: TalkHeights.self) {
-                TalkHeights($0)
-            } action: { _, _ in
-                follow()
-                followOnceStill()
-            }
-            .onScrollPhaseChange { before, now, page in
-                if now.isTheOwners {
-                    // Nothing pulls the page from under the owner's hand.
-                    ownerIsAtTheEnd = false
-                } else if before.isTheOwners {
-                    ownerIsAtTheEnd = page.geometry.showsTheEnd
-                }
-            }
-            .onChange(of: mayFollow) { follow() }
-            .onScrollGeometryChange(for: Bool.self) {
-                $0.endIsFarBelow
-            } action: { _, isFar in
-                endIsFarBelow = isFar
-            }
-            .onChange(of: toEnd) { bringTheOwnerToTheEnd() }
-            .overlay(alignment: .bottom) {
-                // While the page follows, the end is far below for a moment
-                // each time a row comes in. That is no reason to show it.
-                // It stands in the room above the composer, so that it hides
-                // none of the words.
-                if mayFollow, !ownerIsAtTheEnd, endIsFarBelow {
-                    ToEndButton(toEndWords, action: bringTheOwnerToTheEnd)
-                        .offset(y: roomUnderTheTalk - Space.inControl)
-                }
-            }
-    }
-
-    private func bringTheOwnerToTheEnd() {
-        ownerIsAtTheEnd = true
-        goToEnd()
-    }
-
-    private func follow() {
-        if mayFollow, ownerIsAtTheEnd { goToEnd() }
-    }
-
-    /// Follows again after the last change of height. On macOS 27, a scroll
-    /// that comes while the page is still moving can stop the move where it
-    /// is and then not go anywhere itself, so the end stays below the window.
-    /// The wait is longer than the page takes to move.
-    private func followOnceStill() {
-        lastLook?.cancel()
-        lastLook = Task {
-            guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
-            follow()
-        }
-    }
-
-    /// Goes once this update is over. A message just sent is laid out by
-    /// then, and a scroll the screen makes in the same update, to the row
-    /// that was first before older ones came in, is over: two scrolls in one
-    /// update add up to a place that is neither.
-    private func goToEnd() {
-        Task { scroll?.scrollTo(WholeTalk(), anchor: .bottom) }
-    }
-}
-
-/// The height of the talk and of the window it is seen through.
-private struct TalkHeights: Equatable {
-    let talk: CGFloat
-    let window: CGFloat
-
-    init(_ page: ScrollGeometry) {
-        talk = page.contentSize.height
-        window = page.containerSize.height
-    }
-}
-
-extension ScrollGeometry {
-    /// Within a point, since a window's sizes are rounded to pixels.
-    fileprivate var showsTheEnd: Bool { visibleRect.maxY >= contentSize.height - 1 }
-    /// Too far to be a small slip of the hand.
-    fileprivate var endIsFarBelow: Bool { visibleRect.maxY < contentSize.height - 40 }
-}
-
-extension ScrollPhase {
-    /// Whether the owner's hand moves the page, or the push it gave does. A
-    /// wheel, the scroll bar and Page Up all count as a hand.
-    fileprivate var isTheOwners: Bool {
-        self == .tracking || self == .interacting || self == .decelerating
-    }
-}
 
 /// The home page's frame: perhaps a band across the top, then its parts
 /// centred in the page, the greeting, the composer and the ways in.
