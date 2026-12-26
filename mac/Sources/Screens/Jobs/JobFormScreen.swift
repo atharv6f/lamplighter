@@ -412,6 +412,8 @@ private struct JobTimeField: View {
         )
         .fieldLook()
         .frame(width: 96)
+        // A plain field does not take its name from its label.
+        .accessibilityLabel(Text(verbatim: JobFormWords.timeOfDay.text))
         .focused($isTyping)
         .onChange(of: isTyping) {
             if !isTyping { typed = nil }
