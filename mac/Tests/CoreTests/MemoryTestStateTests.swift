@@ -108,8 +108,12 @@ private func last(_ result: MemoryTestResult?) -> ReadState<MemoryTestLastReturn
         state(last: last(memoryResult()), today: today).cost.text
             == "A run asks the model 60 questions, and counts toward your limit for a day: "
             + "$0.40 of $5.00 is spent.")
-    // Before any run the count is not known. With no limit there is none to near.
+    // With no limit there is none to near.
+    let unlimited = DayUse(
+        day: today.day, resetsAt: today.resetsAt, spent: 400_000, unpricedCalls: 0, runs: 14)
     #expect(
-        state(last: last(nil)).cost
-            == "A run asks the model each question twice.")
+        state(last: last(memoryResult()), today: unlimited).cost
+            == "A run asks the model 60 questions.")
+    // Before any run the count is not known.
+    #expect(state(last: last(nil)).cost == "A run asks the model each question twice.")
 }
