@@ -278,6 +278,43 @@ def test_a_change_cut_off_before_it_was_noted_gives_the_same_fact_again(
     assert desk.saved(old.id).replaced_by == again["id"]
 
 
+def test_a_change_to_another_fact_s_words_cut_off_gives_that_fact_again(
+    tmp_path: Path,
+) -> None:
+    old, other = _numbered(1), _numbered(2)
+    desk = _desk(tmp_path, old, other)
+    desk.acts.fail_next = True
+    # Other capitals than the fact has, which the first try took as the same.
+    text = other.text.upper()
+    first = _change(desk, old, text)
+    assert isinstance(first, Failure) and first.effect == "done"
+    desk.bench.clock.wall += timedelta(seconds=5)
+    again = _fact(
+        desk.again(
+            "memory.add",
+            MemoryAddParams,
+            text=text,
+            memory_type=old.type,
+            private=False,
+            replaces=old.id,
+        )
+    )
+    assert again["id"] == other.id and _in_use(desk) == [other.text]
+    assert desk.saved(old.id).replaced_by == other.id
+
+
+def test_new_capitals_for_a_fact_changed_since_are_refused_not_dropped(
+    tmp_path: Path,
+) -> None:
+    old = _numbered(1)
+    desk = _desk(tmp_path, old)
+    _fact(_change(desk, old, "Sam's made-up dog is called Pip."))
+    desk.bench.clock.wall += timedelta(seconds=5)
+    _refused(
+        _change(desk, old, "Sam's made-up dog is called PIP."), "changed_since_shown"
+    )
+
+
 # Keeping or discarding a held fact.
 
 
