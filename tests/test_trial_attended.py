@@ -83,7 +83,7 @@ from scripts.trial.sessions.attended_on_mac import (
 from tests.invariants import InboxRow, OutboxRow, Saved
 from tests.made_up_link import MadeUpConnection, MadeUpLink
 from tests.scaled_clock import WALL, ScaledClock
-from tests.test_job_runs import LIMITS
+from tests.test_job_runs import REPOS
 
 STAMP = "20261205T010000Z"
 # The script's session, which its first line, the lid's, starts.
@@ -1165,7 +1165,7 @@ def test_a_phone_message_with_a_row_unsent_is_not_answered() -> None:
 def test_the_once_job_is_one_the_service_reads() -> None:
     # 17:07 on the US west coast is 01:07 the next day in UTC.
     at = datetime(2026, 12, 4, 17, 7, tzinfo=ZoneInfo("America/Los_Angeles"))
-    read = read_jobs_file(once_job(at).encode(), LIMITS)
+    read = read_jobs_file(once_job(at).encode(), REPOS)
     assert isinstance(read, JobsFile)
     assert read.zone == "UTC"
     assert [(job.id, job.once, job.channel) for job in read.jobs] == [

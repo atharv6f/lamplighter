@@ -59,7 +59,7 @@ STAYS = (
     " model is paid: it is asked again only on a model on this Mac."
 )
 DOWN = "The model on this Mac, {name}, has not answered for a while."
-CAP = "Today's cap is reached, so no paid model is asked."
+CAP = "Today's limit is reached, so no paid model is asked."
 MOVED = (
     "This step's settings entry, {name}, now names another model, so the"
     " step cannot be sent again to the model it was sent to."

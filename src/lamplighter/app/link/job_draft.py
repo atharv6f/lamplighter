@@ -95,9 +95,7 @@ NO_NAME = "A new job needs a name with a letter or a digit in it."
 NO_JOB = "No job in force has that id."
 NO_ZONE = "Set your time zone first: a job's times are read in it."
 PHONE_PRIVATE = "A private job's result cannot go to the phone."
-CAP_REACHED = (
-    "Today's cap is reached, so no model drafts a check until it starts again."
-)
+CAP_REACHED = "Today's limit is reached, so no model drafts a check until tomorrow."
 NO_MODEL = "No model of the job's route is answering, so no check can be drafted."
 NO_CONFIG = "No config is in use, so no model is set up to draft the check."
 NO_SKILL = "No skill named {} is in use."
@@ -196,7 +194,7 @@ async def _formed(
         if found is None:
             return refusal("bad_job", NO_NAME)
         job_id, replaces = found, None
-    job = form_job(form, (job_id, before), zone, parts.limits)
+    job = form_job(form, (job_id, before), zone, parts.repos)
     if isinstance(job, str):
         return refusal("bad_job", job)
     keeps = before is not None and keeps_its_check(form, before, job)
@@ -246,7 +244,7 @@ def _in_file(parts: JobsParts) -> JobsFile | None | Refusal | Failure:
         return _unreadable(data)
     if data is None:
         return None
-    in_force = read_jobs_file(data, parts.limits)
+    in_force = read_jobs_file(data, parts.repos)
     if isinstance(in_force, Failure):
         # Its problem may name a private job, so it is not repeated here.
         return refusal("bad_job", FILE_PROBLEM)

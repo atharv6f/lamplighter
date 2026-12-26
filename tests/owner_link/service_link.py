@@ -27,12 +27,12 @@ from lamplighter.app.link import (
 from lamplighter.app.service_status import StatusParts, link_status
 from lamplighter.core import (
     DailyCaps,
+    DayCaps,
     Held,
     JobSessions,
     OpenQuestions,
     ReadySessions,
     Sender,
-    day_caps,
 )
 from lamplighter.core.jobs_reading import NO_JOBS, JobsReading
 from lamplighter.core.link import LEVELS, Challenges
@@ -123,7 +123,7 @@ def service_link(world: ServiceWorld) -> LinkService:
         clock=loop.clock,
         zone=lambda: ZoneInfo("UTC"),
         caps=DailyCaps(
-            loop.log, loop.clock, Held(day_caps(3.0, 100)), lambda: ZoneInfo("UTC")
+            loop.log, loop.clock, Held(DayCaps(3_000_000, 100)), lambda: ZoneInfo("UTC")
         ),
         readies=(ReadySessions(), ReadySessions()),
         questions=OpenQuestions(),

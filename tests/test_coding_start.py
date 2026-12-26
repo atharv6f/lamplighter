@@ -18,7 +18,7 @@ from lamplighter.adapters.in_memory import (
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core.coding_refusal import TURNED_AWAY
-from lamplighter.core.coding_spec import CodingLimits, coding_spec, job_coding_spec
+from lamplighter.core.coding_spec import coding_spec, job_coding_spec
 from lamplighter.core.coding_start import (
     RETRY_AFTER,
     CodingParts,
@@ -112,9 +112,6 @@ class Service(ChatService):
 ONE = "w" + "1" * 16
 OBJECT: JsonObject = {"type": "object", "properties": {}}
 ASK = WorkspaceAsk(ONE, code_request())
-LIMITS = CodingLimits(
-    max_steps=20, max_seconds=600, max_tokens=100_000, max_micro_dollars=500_000
-)
 IN_COPY = ScriptedReply((TextPart(text="Done in the copy."),), "end", USAGE)
 PRIVATELY = ScriptedReply((TextPart(text="Done privately."),), "end", USAGE)
 # The start of a run in the copy ASK asks for, as a run saves it now.
@@ -181,9 +178,7 @@ def parts_of(
     if review is None:
         remote = InMemoryRepoRemote(REPOS, {})
         review = ReviewStartParts(remote, InMemoryTestRunner(lambda _: PASSED), {})
-    return CodingParts(
-        workspace=workspace, rules={"shop": CODE_RULES}, limits=LIMITS, review=review
-    )
+    return CodingParts(workspace=workspace, rules={"shop": CODE_RULES}, review=review)
 
 
 def copies_of(shown: CopyPorts, private: CopyPorts | None = None) -> CopyParts:
@@ -223,7 +218,7 @@ def test_a_coding_session_runs_in_its_copy_on_the_coding_spec(tmp_path: Path) ->
     handle = shown.asked[0]
     assert handle.workspace_id == ONE
     (started,) = runs_started(events)
-    expected = coding_spec(SPEC, handle, CODE_RULES, LIMITS, wall_of(handle))
+    expected = coding_spec(SPEC, handle, CODE_RULES, wall_of(handle))
     assert started.payload["config_id"] == expected.config_id
     assert started.payload["workspace"] == kept_handle(handle)
     assert started.payload["wall"] == wall_of(handle)
@@ -255,8 +250,8 @@ def test_a_reply_under_a_coding_job_runs_in_its_copy_as_a_chat(tmp_path: Path) -
 
     job, yours = runs_started(asyncio.run(scenario()))
     handle = shown.asked[0]
-    of_the_job = job_coding_spec(SPEC, handle, CODE_RULES, LIMITS, wall_of(handle))
-    of_a_chat = coding_spec(SPEC, handle, CODE_RULES, LIMITS, wall_of(handle))
+    of_the_job = job_coding_spec(SPEC, handle, CODE_RULES, wall_of(handle))
+    of_a_chat = coding_spec(SPEC, handle, CODE_RULES, wall_of(handle))
     assert job.payload["config_id"] == of_the_job.config_id
     assert yours.payload["config_id"] == of_a_chat.config_id
     assert yours.payload["check"] == CLAIMS_CHECK

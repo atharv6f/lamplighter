@@ -260,7 +260,3 @@ dir = "~/lamplighter-code"
 git = "/opt/homebrew/bin/git"
 uv = "/opt/homebrew/bin/uv"
 author = "Lamplighter <lamplighter@localhost.invalid>"
-max_steps = 80
-max_seconds = 3600
-max_tokens = 10_000_000
-max_dollars = 3.0

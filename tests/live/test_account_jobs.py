@@ -28,7 +28,7 @@ from lamplighter.adapters import JobProposals
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.app.chat import Connectors, run_spec
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
-from lamplighter.app.job_ticker import run_limits
+from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import TurnEnd, account_tools, narrowed_sets
 from lamplighter.core.connector_grant import server_of
@@ -129,7 +129,7 @@ def connect(chat: LiveChat, worlds: ConnectedWorlds, job: ScheduledJob | None) -
         lambda: False,
         lambda: account_tools(sets),
         any_skill,
-        run_limits(chat.config),
+        code_repos(chat.config),
         InMemoryJobLedger(),
     )
     tools = JoinedTools(JoinedTools(chat.tooling.tools, worlds.tools), proposals)
@@ -169,7 +169,7 @@ async def one_run(
     file = Path(chat.config.store.dir) / "jobs.toml"
     if not file.exists():
         return row, None
-    read = read_jobs_file(file.read_bytes(), run_limits(chat.config))
+    read = read_jobs_file(file.read_bytes(), code_repos(chat.config))
     assert not isinstance(read, Failure), read
     return row, read.jobs[-1]
 

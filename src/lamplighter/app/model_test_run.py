@@ -85,8 +85,8 @@ def config_for(config: Config, entry: ModelEntry) -> Config:
     """
     run = dataclasses.replace(
         config.run,
-        max_steps=min(config.run.max_steps, _MOST_STEPS),
-        max_seconds=min(config.run.max_seconds, _MOST_SECONDS),
+        max_steps=_MOST_STEPS,
+        max_seconds=_MOST_SECONDS,
         model_max_output=min(config.run.model_max_output, _MOST_OUTPUT),
     )
     return dataclasses.replace(

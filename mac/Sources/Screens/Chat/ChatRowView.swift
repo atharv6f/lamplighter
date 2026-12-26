@@ -264,12 +264,7 @@ private struct NoticeRowView: View {
                 Button(ChatWords.leaveIt.text) { chat.leave(run) }
                     .buttonStyle(.canvas(.line, height: .small))
             case .capReached(let run)?:
-                if context.opens(.settings(.usage)) {
-                    Button(ChatWords.raiseTheCap.text) {
-                        context.navigation.open(.settings(.usage))
-                    }
-                    .buttonStyle(.canvas(.line, height: .small))
-                }
+                changeTheLimit
                 if let again = chat.carryOnHere {
                     Button(ChatWords.carryOnHere.text) {
                         Task { await chat.carryOnOnThisMac(run) }
@@ -277,9 +272,18 @@ private struct NoticeRowView: View {
                     .buttonStyle(.canvas(.line, height: .small))
                     .disabled(!again.state.isAtAnEnd)
                 }
+            case .runLimitReached?:
+                changeTheLimit
             case .noAnswer?, nil:
                 EmptyView()
             }
+        }
+    }
+
+    @ViewBuilder private var changeTheLimit: some View {
+        if context.opens(.settings(.usage)) {
+            Button(ChatWords.changeLimit.text) { context.navigation.open(.settings(.usage)) }
+                .buttonStyle(.canvas(.line, height: .small))
         }
     }
 }

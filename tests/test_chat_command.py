@@ -1411,8 +1411,8 @@ def test_the_chat_keeps_the_count_of_the_day_s_runs(
     assert (code, errors) == (0, "")
     session = screen.splitlines()[0].removeprefix("Session ")
     capped = (
-        "[Today's runs have reached the cap of 1 set in your settings, so this"
-        f" run did not start. {resets}]"
+        "[Today's runs have reached your limit of 1, so this run did not start."
+        f" {resets}]"
     )
     assert screen == (f"Session {session}\n> [model call 1]\nAnswer 1.\n> {capped}\n> ")
 

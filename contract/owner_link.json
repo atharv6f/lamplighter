@@ -335,7 +335,7 @@
    "doc": "How a run ended.",
    "values": {
     "done": "It finished. This says nothing about whether the work is right: the verdict does.",
-    "limit": "It reached a limit or a cap.",
+    "limit": "It reached a limit.",
     "cancelled": "It was stopped.",
     "failed": "It failed."
    }
@@ -1024,7 +1024,7 @@
     [
      "today",
      "DayUse",
-     "The day's spend and runs against the caps."
+     "The day's spend and runs, against the day's limits when any are set."
     ],
     [
      "phone",
@@ -1164,7 +1164,7 @@
    ]
   },
   "DayUse": {
-   "doc": "One day's use against the service's caps. The day is the UTC day, or the owner's when `day_follows_zone` is on and a zone is set.",
+   "doc": "One day's use against the day's limits, when any are set. The day is the UTC day, or the owner's when `day_follows_zone` is on and a zone is set.",
    "fields": [
     [
      "day",
@@ -1183,8 +1183,8 @@
     ],
     [
      "cap",
-     "Money",
-     "The day's cap in dollars."
+     "Money?",
+     "The most to spend in a day. Left out when there is no limit."
     ],
     [
      "unpriced_calls",
@@ -1198,8 +1198,8 @@
     ],
     [
      "cap_runs",
-     "int",
-     "The day's cap on runs."
+     "int?",
+     "The most runs in a day. Left out when there is no limit."
     ]
    ]
   },
@@ -1899,7 +1899,7 @@
     [
      "limit",
      "string",
-     "Which limit: steps, seconds, tokens or money of the run, or the day's cap in dollars or runs."
+     "Which limit: steps, seconds, tokens or money of the run, or the day's in dollars or runs."
     ],
     [
      "used",
@@ -1914,7 +1914,7 @@
     [
      "resets_at",
      "Time?",
-     "For a day's cap, when it starts again."
+     "For a day's limit, when the count starts again."
     ]
    ]
   },
@@ -3119,22 +3119,42 @@
    ]
   },
   "JobLimits": {
-   "doc": "A job's own limits. They can never be above the limits of a run.",
+   "doc": "A job's own limits on one run. One left out is the owner's own limit for any run, when they have set it.",
    "fields": [
     [
      "steps",
-     "int",
+     "int?",
      "Model calls a run may make."
     ],
     [
      "seconds",
-     "int",
+     "int?",
      "How long a run may take."
     ],
     [
      "cost",
-     "Money",
+     "Money?",
      "What a run may spend."
+    ]
+   ]
+  },
+  "RunUse": {
+   "doc": "What a run used.",
+   "fields": [
+    [
+     "steps",
+     "int",
+     "Model calls."
+    ],
+    [
+     "seconds",
+     "int",
+     "Time."
+    ],
+    [
+     "cost",
+     "Money",
+     "Money."
     ]
    ]
   },
@@ -5333,28 +5353,33 @@
     ]
    ]
   },
-  "RunLimits": {
-   "doc": "The limits of one run. A job's own limits can never be above them.",
+  "UsageLimits": {
+   "doc": "The limits the owner has set. One left out is no limit, which is how Lamplighter comes.",
    "fields": [
     [
-     "steps",
-     "int",
-     "Model calls."
+     "day_cost",
+     "Money?",
+     "The most to spend in a day."
     ],
     [
-     "seconds",
-     "int",
-     "Time."
+     "day_runs",
+     "int?",
+     "The most runs to start in a day."
     ],
     [
-     "tokens",
-     "int",
-     "Tokens."
+     "run_cost",
+     "Money?",
+     "The most one run may spend."
     ],
     [
-     "cost",
-     "Money",
-     "Money."
+     "run_seconds",
+     "int?",
+     "The longest one run may work."
+    ],
+    [
+     "run_steps",
+     "int?",
+     "The most model calls one run may make."
     ]
    ]
   },
@@ -6203,7 +6228,7 @@
    ]
   },
   "usage": {
-   "doc": "Cost and runs by day, the caps and the limits of a run.",
+   "doc": "Cost and runs by day, and the owner's limits.",
    "after": [
     "settings"
    ]
@@ -6368,7 +6393,7 @@
   },
   "cap_reached": {
    "kind": "denied",
-   "doc": "The day's cap is reached. A message sent with the call is saved, and the run it starts ends at once at the cap with nothing done. It does not run by itself later: `run.again` runs it once the cap starts again or is raised. A call that sends no message, `run.again` or `job.run_now`, saves nothing, and nor does a `session.send` with `replaces`."
+   "doc": "The day's limit is reached. A message sent with the call is saved, and the run it starts ends at once with nothing done. It does not run by itself later: `run.again` runs it once the day's count starts again or the limit is raised. A call that sends no message, `run.again` or `job.run_now`, saves nothing, and nor does a `session.send` with `replaces`."
   },
   "session_gone": {
    "kind": "invalid_input",
@@ -6982,7 +7007,7 @@
     [
      "replaces",
      "ItemId?",
-     "The message this one is sent in place of, when the owner changed it: one that started a run and is not in an earlier version. A run that is open is stopped, and all from that message on becomes an earlier version. It stays about the same thing. `images` and `files` may name that message's own. Refused with nothing saved at the cap, or when a private session's model is not answering."
+     "The message this one is sent in place of, when the owner changed it: one that started a run and is not in an earlier version. A run that is open is stopped, and all from that message on becomes an earlier version. It stays about the same thing. `images` and `files` may name that message's own. Refused with nothing saved at the day's limit, or when a private session's model is not answering."
     ]
    ],
    "result": [
@@ -7548,7 +7573,7 @@
     [
      "on_this_mac",
      "bool?",
-     "True to do it with only the model on this Mac: the choice offered at the cap. New to build."
+     "True to do it with only the model on this Mac: the choice offered at the day's limit. New to build."
     ]
    ],
    "result": [
@@ -7999,7 +8024,7 @@
   "job.use": {
    "kind": "read",
    "needs": "jobs",
-   "doc": "What a job's runs used against what they were allowed, added up, so that its limits can be fitted to them.",
+   "doc": "What a job's runs used, added up, so that limits can be fitted to them.",
    "params": [
     [
      "job",
@@ -8020,12 +8045,12 @@
     ],
     [
      "most",
-     "JobLimits",
+     "RunUse",
      "The most any one run used."
     ],
     [
      "typical",
-     "JobLimits",
+     "RunUse",
      "What the middle run used."
     ],
     [
@@ -8048,7 +8073,7 @@
   "job.run_now": {
    "kind": "act",
    "needs": "jobs",
-   "doc": "Run a job now, once, beside its schedule. It is a new row in the run ledger and counts against the caps.",
+   "doc": "Run a job now, once, beside its schedule. It is a new row in the run ledger and counts towards the day's limits.",
    "params": [
     [
      "job",
@@ -8201,7 +8226,7 @@
    ],
    "confirm": "service",
    "safe_mode": "works",
-   "why": "A job runs later with nobody watching. Setting one up or changing it adds standing power and takes the stronger confirmation, as it does in a chat (`standing_change`). A change that only takes power away, such as lower limits or a tighter mode, is a press. The service works out which from the draft.",
+   "why": "A job runs later with nobody watching. Setting one up or changing it adds standing power and takes the stronger confirmation, as it does in a chat (`standing_change`). A change that only takes power away, such as a tighter mode, is a press, and so is a change of its own limits. The service works out which from the draft.",
    "reasons": [
     "confirmation_needed",
     "changed_since_shown",
@@ -8315,7 +8340,7 @@
   "job.rehearse": {
    "kind": "act",
    "needs": "rehearsal",
-   "doc": "Rehearse a job once. It reads the web and the job's accounts as the job would, and every change is refused. It uses a model and counts against the caps.",
+   "doc": "Rehearse a job once. It reads the web and the job's accounts as the job would, and every change is refused. It uses a model and counts towards the day's limits.",
    "params": [
     [
      "job",
@@ -8532,7 +8557,7 @@
   "memory.test": {
    "kind": "act",
    "needs": "memory_test",
-   "doc": "Run the memory test. It works in a throwaway store, grades in code, and uses a model, so it counts against the caps.",
+   "doc": "Run the memory test. It works in a throwaway store, grades in code, and uses a model, so it counts towards the day's limits.",
    "result": [
     [
      "operation",
@@ -10247,7 +10272,7 @@
   "usage.get": {
    "kind": "read",
    "needs": "usage",
-   "doc": "Cost and runs by day, the day's caps and the limits of a run.",
+   "doc": "Cost and runs by day, and the owner's limits.",
    "params": [
     [
      "days",
@@ -10259,7 +10284,7 @@
     [
      "today",
      "DayUse",
-     "Today against the caps."
+     "Today against the day's limits."
     ],
     [
      "days",
@@ -10267,14 +10292,9 @@
      "Newest first."
     ],
     [
-     "run_limits",
-     "RunLimits",
-     "The limits of a run."
-    ],
-    [
-     "coding_limits",
-     "RunLimits?",
-     "The limits of a coding run, when coding is set up."
+     "limits",
+     "UsageLimits",
+     "The limits in force now."
     ],
     [
      "move_ups",
@@ -10283,32 +10303,20 @@
     ]
    ]
   },
-  "usage.set_caps": {
+  "usage.set_limits": {
    "kind": "act",
    "needs": "usage",
-   "doc": "Change the day's caps or the limits of a run. The service takes the change up with no restart.",
+   "doc": "Set the owner's limits, all of them at once: one left out is taken away. They hold from the next run on, with no restart.",
    "params": [
     [
-     "day_cost",
-     "Money?",
-     "The day's cap in dollars."
-    ],
-    [
-     "day_runs",
-     "int?",
-     "The day's cap on runs."
-    ],
-    [
-     "run_limits",
-     "RunLimits?",
-     "The limits of a run."
+     "limits",
+     "UsageLimits",
+     "The limits as they shall be."
     ]
    ],
-   "confirm": "service",
+   "confirm": "none",
    "safe_mode": "works",
-   "why": "Raising a cap or a limit lets Lamplighter spend or do more: it adds power. Lowering one takes power away and is a press.",
    "reasons": [
-    "confirmation_needed",
     "bad_setting"
    ]
   },
@@ -11246,7 +11254,7 @@
    ]
   },
   "limit_hit": {
-   "doc": "A run reached a limit or a cap.",
+   "doc": "A run reached a limit.",
    "gives": [
     "run"
    ]

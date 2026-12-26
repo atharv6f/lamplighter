@@ -100,6 +100,20 @@ def _here(config: Config) -> Config:
     return dataclasses.replace(config, settings_dir=str(REPO_ROOT))
 
 
+def _unlimited(config: Config) -> Config:
+    # What stops a trial and the day it runs in, which your own settings
+    # leave out.
+    run = dataclasses.replace(
+        config.run,
+        max_steps=None,
+        max_seconds=None,
+        max_tokens=None,
+        max_micro_dollars=None,
+    )
+    service = dataclasses.replace(config.service, daily_dollars=None, daily_runs=None)
+    return dataclasses.replace(config, run=run, service=service)
+
+
 def test_the_settings_give_a_trial_a_reader_of_the_images_ci_tests() -> None:
     # Without a browser a trial builds no reader, and the browser tasks
     # could only fail.
@@ -155,7 +169,7 @@ def test_the_local_configs_differ_only_in_their_models_and_route() -> None:
         same = dataclasses.replace(
             config, models=baseline.models, routes=baseline.routes
         )
-        assert _here(same) == baseline
+        assert _here(_unlimited(same)) == baseline
 
 
 def test_the_window_configs_differ_only_in_own_folder_memory_browser_and_limit() -> (
@@ -174,7 +188,7 @@ def test_the_window_configs_differ_only_in_own_folder_memory_browser_and_limit()
     whole = dataclasses.replace(
         full, context=own, memory=memory, browser=baseline.browser
     )
-    assert _here(whole) == baseline
+    assert _here(_unlimited(whole)) == baseline
     assert (small.context.max_prompt_tokens, small.run.model_max_output) == (
         24_000,
         4_000,
@@ -208,14 +222,8 @@ def test_a_long_task_config_differs_from_its_base_only_in_the_run_limits(
     )
     assert limits == (150, 3_600, 15_000_000, 5_000_000, output)
     expected = load_config(base)
-    run = dataclasses.replace(
-        found.run,
-        max_steps=expected.run.max_steps,
-        max_seconds=expected.run.max_seconds,
-        max_tokens=expected.run.max_tokens,
-        max_micro_dollars=expected.run.max_micro_dollars,
-        model_max_output=expected.run.model_max_output,
-    )
+    run = dataclasses.replace(found.run, model_max_output=expected.run.model_max_output)
     # The settings folder is where the file is, which no setting changes.
     expected = dataclasses.replace(expected, settings_dir=found.settings_dir)
-    assert dataclasses.replace(found, run=run) == expected
+    same = dataclasses.replace(found, run=run)
+    assert _unlimited(same) == _unlimited(expected)

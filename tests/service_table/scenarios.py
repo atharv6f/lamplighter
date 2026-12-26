@@ -511,10 +511,6 @@ def _with_code(config: Config) -> Config:
         author="Lamplighter <lamplighter@localhost.invalid>",
         max_lines=400,
         max_files=20,
-        max_steps=30,
-        max_seconds=900,
-        max_tokens=200_000,
-        max_micro_dollars=700_000,
         repos=(repo,),
     )
     return dataclasses.replace(config, code=code)

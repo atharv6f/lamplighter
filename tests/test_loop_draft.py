@@ -26,6 +26,7 @@ from lamplighter.ports import (
 )
 from tests.config_kit import SKILL, settings_file
 from tests.rollout_kit import THIRD, candidate, gate_passed, override
+from tests.settings_text import with_setting
 from tests.test_loop_propose import NoPut
 from tests.test_loop_try import Landing, NeverRead, Trying
 
@@ -210,8 +211,7 @@ def test_a_draft_that_was_a_candidate_of_another_config_is_refused(
 ) -> None:
     other = kit.settings.with_name("other.toml")
     text = kit.settings.read_text()
-    old = next(line for line in text.splitlines() if line.startswith("max_steps ="))
-    other.write_text(text.replace(old, "max_steps = 2"))
+    other.write_text(with_setting(text, "max_steps", 2))
     kit.append(override(kit.put(other), kit.active))
     # The draft is the kit's candidate, made from the config no longer in use.
     kit.set_setting("max_steps", 1)

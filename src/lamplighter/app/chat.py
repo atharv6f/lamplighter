@@ -51,7 +51,6 @@ from lamplighter.core import (
     TurnParts,
     Wake,
     config_id,
-    day_caps,
     drive,
     front_texts,
     pass_to_the_end,
@@ -475,7 +474,7 @@ class ChatConfigs:
         self._caps = DailyCaps(
             stores.log,
             parts.clock,
-            Held(day_caps(service.daily_dollars, service.daily_runs)),
+            Held(service.day_caps),
             self._day_zone,
         )
         self._toolings: list[Tooling] = []
@@ -846,10 +845,13 @@ def run_spec(
     the runs may use only models whose calls stay on this Mac. The spec is
     a chat's, with the protected paths of the settings: a trial puts its
     own kind and adds its own paths, neither of which is in a config id.
+    Its limits are the ones you set in the settings: the service puts those
+    you have set since in their place, and a trial its own.
     `check` is the claim check but for a job's run, which names its own,
     and `max_repairs` is 0 but for a job's run, which may be repaired.
     """
     run = config.run
+    limits = config.service.run_limits
     wall = tooling.executor.wall()
     tools = tooling.tools.list_tools()
     tool_settings = dataclasses.asdict(config.tools)
@@ -892,10 +894,10 @@ def run_spec(
         private=private,
         system_texts=front_texts(run.system, own.instructions, own.index()),
         context=config.context,
-        max_steps=run.max_steps,
-        max_seconds=run.max_seconds,
-        max_tokens=run.max_tokens,
-        max_micro_dollars=run.max_micro_dollars,
+        max_steps=limits.steps,
+        max_seconds=limits.seconds,
+        max_tokens=limits.tokens,
+        max_micro_dollars=limits.micro_dollars,
         model_max_output=run.model_max_output,
         model_deadline_ms=run.model_deadline_ms,
         model_retries=run.model_retries,

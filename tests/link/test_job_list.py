@@ -17,7 +17,6 @@ from lamplighter.core import JobsReading
 from lamplighter.core.link import jobs_mark
 from lamplighter.ports import (
     Failure,
-    JobLimits,
     JobsFile,
     JobSkip,
     read_jobs_file,
@@ -33,7 +32,7 @@ from tests.link.settings_kit import settings_parts
 from tests.skipping_ledger import SkippingLedger
 
 LIMIT = 200_000
-LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
+REPOS = None
 # The fake clock starts on Thursday 2026-11-26 at 07:35:12 UTC.
 JOBS = """v = 1
 zone = "Europe/Lisbon"
@@ -68,7 +67,7 @@ enabled = false
 
 
 def jobs_of(text: str) -> JobsFile:
-    found = read_jobs_file(text.encode(), LIMITS)
+    found = read_jobs_file(text.encode(), REPOS)
     assert not isinstance(found, Failure), found
     return found
 
@@ -89,7 +88,7 @@ class Bench:
             self.ledger,
             lambda: self.reading,
             self.folder,
-            LIMITS,
+            REPOS,
             InMemoryRolloutLedger(),
         )
         return LinkContext(
@@ -151,7 +150,7 @@ def test_the_jobs_come_in_the_file_s_order_with_every_default_filled_in(
     assert found.jobs[1].telling == "always"
     assert [job.skill for job in found.jobs[:2]] == ["weekly-report", None]
     assert [job.from_chat for job in found.jobs[:2]] == ["chat-1", None]
-    assert notes.limits == records.JobLimits(steps=12, seconds=600, cost=1_000_000)
+    assert notes.limits == records.JobLimits(steps=12, seconds=None, cost=None)
     assert (notes.catch_up_hours, notes.wait_hours) == (12, 72)
     assert notes.check == "claims"
     assert notes.first_look is None

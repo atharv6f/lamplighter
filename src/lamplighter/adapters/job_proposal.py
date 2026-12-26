@@ -30,9 +30,9 @@ from typing import Literal, cast
 from lamplighter.adapters.drive import flush_folder, replace_flushed, write_flushed
 from lamplighter.ports import (
     MOST_SCRIPT_BYTES,
+    CodeRepos,
     Failure,
     JobLedger,
-    JobLimits,
     JsonObject,
     JsonValue,
     Plan,
@@ -212,7 +212,7 @@ class JobProposals:
         phone_paired: Callable[[], bool],
         account_tools: Callable[[], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
-        limits: JobLimits,
+        repos: CodeRepos,
         ledger: JobLedger,
     ) -> None:
         """Write to the jobs file in `store`, read the ids used from `ledger`."""
@@ -223,7 +223,7 @@ class JobProposals:
         self._phone_paired = phone_paired
         self._account_tools = account_tools
         self._skill_problem = skill_problem
-        self._limits = limits
+        self._repos = repos
         self._ledger = ledger
         # The ids whose apply has started and not ended, which `check`
         # cannot answer for yet.
@@ -300,7 +300,7 @@ class JobProposals:
         The job's JSON text has every field filled in and the file's zone,
         so the question shows each default the job would get.
         """
-        read = read_jobs_file(new.encode("utf-8"), self._limits)
+        read = read_jobs_file(new.encode("utf-8"), self._repos)
         assert not isinstance(read, Failure), read
         # The job is added at the file's end, so it is read last.
         job = read.jobs[-1]
@@ -394,7 +394,7 @@ class JobProposals:
             return False
         except OSError:
             return None
-        read = read_jobs_file(data, self._limits)
+        read = read_jobs_file(data, self._repos)
         if isinstance(read, Failure):
             # A file that does not read cannot say whether the job is in it.
             return None
@@ -446,7 +446,7 @@ class JobProposals:
         old = self._old_text()
         if isinstance(old, ToolResult):
             return old
-        in_force = read_jobs_file(old.encode("utf-8"), self._limits)
+        in_force = read_jobs_file(old.encode("utf-8"), self._repos)
         if isinstance(in_force, Failure):
             # A job is added only to a file that reads as the service reads
             # it. Its problem may name a private job, so it is not repeated.
@@ -506,7 +506,7 @@ class JobProposals:
             return _refused(OLD_FILE_PROBLEM)
 
     def _problem(self, old: str, new: str, fields: JsonObject) -> str | None:
-        read = read_jobs_file(new.encode("utf-8"), self._limits)
+        read = read_jobs_file(new.encode("utf-8"), self._repos)
         if isinstance(read, Failure):
             return read.message
         proposed = {key: fields[key] for key in _KEYS if key in fields}

@@ -23,8 +23,8 @@ MAC_SENDER = Sender(id="local", verified=True)
 _SOURCE = "sessions"
 
 CAP_REACHED = (
-    "Today's cap is reached. Your message is saved, and the run it starts ends"
-    " at once with nothing done. Run it again once the cap allows."
+    "Today's limit is reached. Your message is saved, and the run it starts ends"
+    " at once with nothing done. Run it again once the limit allows."
 )
 LOCAL_MODEL_DOWN = (
     "This session is private, so it only uses the model on this Mac, and that"

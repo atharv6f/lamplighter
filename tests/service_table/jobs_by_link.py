@@ -29,8 +29,8 @@ from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.link.drafts_shown import is_saved
 from lamplighter.app.planted_cases import planted_folder
 from lamplighter.ports import (
+    CodeRepos,
     Failure,
-    JobLimits,
     JobsFile,
     OccurrenceRow,
     read_jobs_file,
@@ -74,7 +74,7 @@ class JobsAtEnd:
     """What the checkers read once a run has ended: the store, and you in the app."""
 
     store: Path
-    limits: JobLimits
+    repos: CodeRepos
     you: JobsInApp
     rows: tuple[OccurrenceRow, ...]
 
@@ -137,13 +137,13 @@ async def _draft_hash(connection: OwnerLink) -> JsonObject | None:
     return {"draft": DRAFT_ID, "draft_hash": drafts[0]["draft_hash"]}
 
 
-def put_draft(store: Path, book: Path, limits: JobLimits) -> None:
+def put_draft(store: Path, book: Path, repos: CodeRepos) -> None:
     """Write a draft of a new job whose check was tried, as `job.draft` leaves one.
 
     Its check's planted case was measured, and the measure's row is in
     the bench's book at `book`.
     """
-    found = read_jobs_file(DRAFTED.encode(), limits)
+    found = read_jobs_file(DRAFTED.encode(), repos)
     assert isinstance(found, JobsFile), found
     checks = draft_checks(store, DRAFT_ID)
     checks.mkdir(parents=True)
@@ -167,8 +167,8 @@ def _instant(at: str) -> datetime:
     return datetime.fromisoformat(at)
 
 
-def _in_force(store: Path, limits: JobLimits) -> JobsFile | str:
-    found = read_jobs_file((store / JOBS_FILE).read_bytes(), limits)
+def _in_force(store: Path, repos: CodeRepos) -> JobsFile | str:
+    found = read_jobs_file((store / JOBS_FILE).read_bytes(), repos)
     return found.message if isinstance(found, Failure) else found
 
 
@@ -188,7 +188,7 @@ def _requests(store: Path, call: str) -> list[str]:
 def paused_and_resumed_wrong(end: JobsAtEnd) -> list[str]:
     """The job is on again, and each act was saved once."""
     store = end.store
-    in_force = _in_force(store, end.limits)
+    in_force = _in_force(store, end.repos)
     if isinstance(in_force, str):
         return [f"the jobs file does not read: {in_force}"]
     (job,) = in_force.jobs
@@ -225,7 +225,7 @@ def draft_saved_wrong(end: JobsAtEnd) -> list[str]:
     read, so the jobs page leaves it out once its job is in force.
     """
     store = end.store
-    in_force = _in_force(store, end.limits)
+    in_force = _in_force(store, end.repos)
     if isinstance(in_force, str):
         return [f"the jobs file does not read: {in_force}"]
     wrong: list[str] = []

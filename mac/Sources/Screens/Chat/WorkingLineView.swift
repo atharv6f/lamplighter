@@ -1,6 +1,6 @@
 // What a chat shows under a run at work: the reply as the model writes it,
-// then a turning star, an emoji line for the kind of work, and how long the
-// run has worked. A held run says what it waits for instead. Everything moves
+// then a turning star, an emoji line for the kind of work, how long the run
+// has worked and what it has cost. A held run says what it waits for instead. Everything moves
 // on the app's own clock, so a picture of the page, taken at a set time,
 // always looks the same.
 
@@ -98,7 +98,7 @@ private struct LiveTextView: View {
     }
 }
 
-/// The turning star, the emoji line and the time worked, drawn again eight
+/// The turning star, the emoji line, the time worked and the cost, drawn again eight
 /// times a second.
 private struct WorkingLineView: View {
     let working: WorkingNow
@@ -121,6 +121,10 @@ private struct WorkingLineView: View {
                     TextRole.chatStepNow.on(ground))
                 Phrase(WorkingWords.elapsed(seconds: seconds), TextRole.chatStepAside.on(ground))
                     .monospacedDigit()
+                if let spent = working.spent {
+                    Phrase(moneyWords(spent), TextRole.chatStepAside.on(ground))
+                        .monospacedDigit()
+                }
             }
             .frame(minHeight: StepLayout.lineHeight)
             .accessibilityElement(children: .combine)

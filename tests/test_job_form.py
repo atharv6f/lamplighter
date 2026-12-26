@@ -6,23 +6,14 @@ import pytest
 
 from lamplighter.core import form_job, keeps_its_check, new_job_id
 from lamplighter.ports import (
-    CodingJobLimits,
     Failure,
-    JobLimits,
     ScheduledJob,
     read_jobs_file,
 )
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_records import JobForm
 
-LIMITS = JobLimits(
-    max_steps=30,
-    max_seconds=600,
-    max_micro_dollars=1_000_000,
-    coding=CodingJobLimits(
-        repos=("shop",), max_steps=80, max_seconds=1_800, max_micro_dollars=3_000_000
-    ),
-)
+REPOS = ("shop",)
 FORM = JobForm(
     name="Notes",
     brief="Read my made-up notes.",
@@ -35,14 +26,14 @@ FORM = JobForm(
 
 def job_of(table: str) -> ScheduledJob:
     text = f'v = 1\nzone = "UTC"\n[[jobs]]\n{table}\n'
-    found = read_jobs_file(text.encode(), LIMITS)
+    found = read_jobs_file(text.encode(), REPOS)
     assert not isinstance(found, Failure), found
     return found.jobs[0]
 
 
 def formed(form: JobForm, before: ScheduledJob | None = None) -> ScheduledJob:
     job_id = "notes" if before is None else before.id
-    found = form_job(form, (job_id, before), "UTC", LIMITS)
+    found = form_job(form, (job_id, before), "UTC", REPOS)
     assert isinstance(found, ScheduledJob), found
     return found
 
@@ -207,7 +198,7 @@ def test_a_change_can_take_tools_and_a_first_look_away() -> None:
         ({"times": ("25:00",)}, "times must be"),
         ({"times": None}, "exactly one of"),
         ({"reply_place": "phone", "private": True}, "private = true needs"),
-        ({"limits": records.JobLimits(steps=31, seconds=60, cost=1)}, "max_steps"),
+        ({"limits": records.JobLimits(steps=10_001, seconds=60, cost=1)}, "max_steps"),
         ({"repo": "elsewhere"}, "code must be the name"),
         ({"brief": ""}, "brief"),
     ],
@@ -216,7 +207,7 @@ def test_a_form_the_jobs_file_would_not_take_says_why_in_its_words(
     changes: dict[str, object], words: str
 ) -> None:
     found = form_job(
-        dataclasses.replace(FORM, **changes), ("notes", None), "UTC", LIMITS
+        dataclasses.replace(FORM, **changes), ("notes", None), "UTC", REPOS
     )
     assert isinstance(found, str) and found.startswith('jobs.toml: job "notes"')
     assert words in found, found

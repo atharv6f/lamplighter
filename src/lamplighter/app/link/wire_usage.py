@@ -4,10 +4,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
-from lamplighter.app.coding_parts import CodingBuild
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.owner import day_zone, read_owner
-from lamplighter.core import DailyCaps, DayCaps, Held, NoCoding, day_caps
+from lamplighter.core import DailyCaps, DayCaps, Held, RunLimits
 from lamplighter.ports import Failure
 
 
@@ -16,19 +15,15 @@ class UsageParts:
     """What the usage page reads and sets beside the settings file.
 
     `tally` counts the day's spend and runs against the caps `caps` holds;
-    a cap put there is taken up by the next run. `day_zone` gives the zone
-    whose midnight starts the day now. `coding` gives the coding sessions'
-    parts as they are now, or why there are none.
+    a cap put there is taken up at once. `run_limits` holds what stops one
+    run, which the next turn of a session is held to. `day_zone` gives the
+    zone whose midnight starts the day now.
     """
 
     tally: DailyCaps
     caps: Held[DayCaps]
+    run_limits: Held[RunLimits]
     day_zone: Callable[[], ZoneInfo]
-    coding: Callable[[], CodingBuild | NoCoding]
-
-
-# Why the reader gives no limits of a coding session.
-READER_CODES_NOTHING = "The service is stopped, and the reader starts no coding."
 
 
 def wire_usage(sources: WireSources) -> UsageParts | None:
@@ -43,18 +38,18 @@ def wire_usage(sources: WireSources) -> UsageParts | None:
         return UsageParts(
             tally=service.caps,
             caps=service.day_caps,
+            run_limits=service.run_limits,
             day_zone=service.day_zone,
-            coding=service.coding,
         )
     owner = read_owner(sources.folder)
     if isinstance(owner, Failure):
         return None
     settings = sources.config.service
-    caps = Held(day_caps(settings.daily_dollars, settings.daily_runs))
+    caps = Held(settings.day_caps)
     zone = day_zone(owner)
     return UsageParts(
         tally=DailyCaps(sources.stores.log, sources.clock, caps, lambda: zone),
         caps=caps,
+        run_limits=Held(settings.run_limits),
         day_zone=lambda: zone,
-        coding=lambda: NoCoding(READER_CODES_NOTHING),
     )

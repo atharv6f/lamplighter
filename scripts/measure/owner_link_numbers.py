@@ -327,8 +327,7 @@ async def mark_times(settings: Path, store: Path) -> list[float]:
     rollout = rollout_ledger(str(store))
     facts = ReaderFacts(
         owner=Owner() if isinstance(owner, Failure) else owner,
-        daily_dollars=config.service.daily_dollars,
-        daily_runs=config.service.daily_runs,
+        day_caps=config.service.day_caps,
         code_revision="measure",
         other_version="measure",
         trace_setting=config.traces.phoenix_url,

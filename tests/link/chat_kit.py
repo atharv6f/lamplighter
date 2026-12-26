@@ -37,7 +37,7 @@ from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.images import ImageParts
 from lamplighter.core import NO_KEY, JobSessions, ProofsNow, ReplyPlaces, Wake
-from lamplighter.core.day_tally import DayCount
+from lamplighter.core.day_tally import DayCaps, DayCount
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.link import (
     LEVELS,
@@ -68,7 +68,7 @@ from tests.sqlite.helpers import opened
 LIMIT = 200_000
 CLIENT = "Made-up Mac app"
 # The caps of the made-up day: five dollars, and ten runs.
-CAPS = (5_000_000, 10)
+CAPS = DayCaps(5_000_000, 10)
 
 
 def run[T](call: Coroutine[Any, Any, T]) -> T:
@@ -82,7 +82,7 @@ class MadeUpDay:
 
     micro_dollars: int = 0
     runs: int = 0
-    caps: tuple[int, int] = CAPS
+    caps: DayCaps = CAPS
 
     async def used(self) -> DayCount | Failure:
         """Give what the test set, as today's count."""

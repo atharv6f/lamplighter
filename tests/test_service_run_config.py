@@ -87,7 +87,7 @@ def variant_of(config: Config) -> Config:
         dataclasses.replace(entry, profile=profile) if entry == first else entry
         for entry in config.models
     )
-    run = dataclasses.replace(config.run, max_steps=config.run.max_steps - 1)
+    run = dataclasses.replace(config.run, model_retries=config.run.model_retries + 1)
     return dataclasses.replace(config, models=models, run=run)
 
 

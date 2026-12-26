@@ -15,10 +15,11 @@ def level(field: str, before: JsonValue, after: JsonValue) -> str:
 
 
 @pytest.mark.parametrize("field", ["limits.steps", "limits.seconds", "limits.cost"])
-def test_a_lower_limit_is_a_press_and_a_higher_one_strong(field: str) -> None:
+def test_any_change_of_a_limit_is_a_press(field: str) -> None:
     assert level(field, 30, 10) == "press"
-    assert level(field, 10, 30) == "strong"
-    assert level(field, None, 10) == "strong"
+    assert level(field, 10, 30) == "press"
+    assert level(field, None, 10) == "press"
+    assert level(field, 10, None) == "press"
 
 
 def test_a_tighter_mode_is_a_press_and_a_looser_one_strong() -> None:

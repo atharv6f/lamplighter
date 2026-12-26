@@ -136,12 +136,12 @@ def _set_mode(world: World, params: Any) -> Plan:
     )
 
 
-def _set_caps(world: World, params: Any) -> Plan:
+def _remove_rule(world: World, params: Any) -> Plan:
     # Its level rows are not written, as for any capability not built yet.
-    difference = Difference("day_cost", 5_000_000, params.day_cost)
+    difference = Difference("rule", params.id, None)
     return Plan(
         Saved(ActChange(), JobPauseReturns(at_pos=0)),
-        state="caps-1",
+        state="rules-1",
         differences=(difference,),
     )
 
@@ -334,7 +334,7 @@ def _bench(folder: Path, safe: bool = False) -> Bench:
         "job.run_now": _row(_run_now, world),
         "session.set_mode": _row(_set_mode, world),
         "job.resume": _row(_resume, world),
-        "usage.set_caps": _row(_set_caps, world),
+        "rule.remove": _row(_remove_rule, world),
         "job.save": _row(_save_job, world),
         "session.rename": _row(_rename, world),
         "session.stop": _row(_broken, world),
@@ -568,11 +568,11 @@ def test_an_act_the_service_finds_tighter_is_done_at_once(bench: Bench) -> None:
 def test_a_change_with_no_level_row_is_strong_and_says_what_changed(
     bench: Bench,
 ) -> None:
-    asked = bench.act("usage.set_caps", day_cost=1_000_000, request_id="r-1")
+    asked = bench.act("rule.remove", id="rule-1", draft_hash="a" * 64, request_id="r-1")
     refused = _refused(asked, "confirmation_needed")
     assert refused.challenge is not None
     assert refused.challenge.level == "strong"
-    assert [line.text for line in refused.challenge.statement] == ["day_cost changes."]
+    assert [line.text for line in refused.challenge.statement] == ["rule changes."]
 
 
 def test_a_press_challenge_is_confirmed_by_sending_it_back(bench: Bench) -> None:

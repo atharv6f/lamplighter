@@ -69,7 +69,7 @@ from lamplighter.app.model_keys import held_keys
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.secret_change import SECRET_NAMES
 from lamplighter.core import DEFAULT_SCREEN, NO_JOBS, Held, NoCoding
-from lamplighter.core.day_tally import DailyCaps, day_caps
+from lamplighter.core.day_tally import DailyCaps, DayCaps
 from lamplighter.core.link import FactUses
 from lamplighter.ports import (
     Check,
@@ -97,12 +97,12 @@ from tests.owner_link.no_phone import reply_place_parts
 from tests.owner_link.no_search import search_parts
 from tests.owner_link.not_safe import safe_mode_parts
 from tests.run_history import MAX_RECORD_BYTES
-from tests.schedule_kit import RUN_LIMITS
+from tests.schedule_kit import NO_REPOS
 
 
 def _chat_parts(loop: Loop) -> ChatParts:
     # No lane runs on the tests' link, so there is none to wake.
-    held = Held(day_caps(5.0, 10))
+    held = Held(DayCaps(5_000_000, 10))
     caps = DailyCaps(loop.log, loop.clock, held, lambda: ZoneInfo("UTC"))
     return ChatParts(
         wake_lanes=lambda: None,
@@ -335,7 +335,7 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
         ledger=loop.jobs,
         reading=lambda: NO_JOBS,
         folder=Path("made-up-store"),
-        limits=RUN_LIMITS,
+        repos=NO_REPOS,
         rollout=InMemoryRolloutLedger(),
     ),
     connector_parts,

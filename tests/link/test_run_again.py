@@ -42,7 +42,7 @@ from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
-from tests.schedule_kit import RUN_LIMITS, job, jobs_file
+from tests.schedule_kit import NO_REPOS, job, jobs_file
 from tests.store_samples import PHOTO, REPORT
 
 ABOUT = AboutThing("job", "notes")
@@ -274,7 +274,7 @@ def _job_bench(
         SqliteJobLedger(made.connection),
         lambda: JobsReading(jobs_file(*in_force), None, None),
         tmp_path,
-        RUN_LIMITS,
+        NO_REPOS,
         InMemoryRolloutLedger(),
     )
     parts = dataclasses.replace(made.context.feed.parts, outside=outside)

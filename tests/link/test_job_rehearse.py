@@ -45,7 +45,7 @@ from lamplighter.ports.owner_records import JobRehearseParams, OperationCancelPa
 from tests.fake_clock import FakeClock
 from tests.link.act_kit import Linked, linked
 from tests.run_history import History, call
-from tests.schedule_kit import RUN_LIMITS
+from tests.schedule_kit import NO_REPOS
 
 TEXT = """v = 1
 zone = "UTC"
@@ -159,7 +159,7 @@ def rehearsing(tmp_path: Path) -> Rehearsing:
     store = tmp_path / "store"
     store.mkdir()
     (store / JOBS_FILE).write_text(TEXT)
-    found = read_jobs_file(TEXT.encode(), RUN_LIMITS)
+    found = read_jobs_file(TEXT.encode(), NO_REPOS)
     assert isinstance(found, JobsFile), found
     reached = [NONE_REACHED]
     local = FakeHealth(True)
@@ -168,7 +168,7 @@ def rehearsing(tmp_path: Path) -> Rehearsing:
     stopped: list[str] = []
 
     def reading() -> JobsReading:
-        now = read_jobs_file((store / JOBS_FILE).read_bytes(), RUN_LIMITS)
+        now = read_jobs_file((store / JOBS_FILE).read_bytes(), NO_REPOS)
         assert isinstance(now, JobsFile), now
         return JobsReading(now, None, None)
 
@@ -189,7 +189,7 @@ def rehearsing(tmp_path: Path) -> Rehearsing:
         stop=stopped.append,
     )
     jobs = JobsParts(
-        InMemoryJobLedger(), reading, store, RUN_LIMITS, InMemoryRolloutLedger()
+        InMemoryJobLedger(), reading, store, NO_REPOS, InMemoryRolloutLedger()
     )
     log = InMemoryEventLog({}, 1_000_000)
     link = linked(tmp_path / "link", YieldingClock(), jobs, parts, log=log)
@@ -472,7 +472,7 @@ def test_the_brief_is_the_one_the_worker_builds_again_from_the_key(
         (brief,) = await made.pending()
         assert brief.private
         # The row is not stored: the worker builds it again from the key.
-        jobs = read_jobs_file(TEXT.encode(), RUN_LIMITS)
+        jobs = read_jobs_file(TEXT.encode(), NO_REPOS)
         assert isinstance(jobs, JobsFile)
         hashes = check_hashes(made.store, jobs, file_bytes)
         row = rehearsal_row(brief.native_id, jobs, hashes)

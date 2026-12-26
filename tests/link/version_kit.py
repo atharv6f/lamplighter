@@ -34,7 +34,7 @@ from lamplighter.app.link.wire_bench import BenchBook
 from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.app.link.wire_privacy import PrivacyParts
 from lamplighter.app.link.wire_usage import UsageParts
-from lamplighter.core import DailyCaps, Held, NoCoding, day_caps
+from lamplighter.core import NO_LIMITS, DailyCaps, DayCaps, Held
 from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.ports import (
     Event,
@@ -68,7 +68,7 @@ from lamplighter.ports.owner_records import (
     SkillRemoveParams,
     SkillSaveParams,
     Status,
-    UsageSetCapsParams,
+    UsageSetLimitsParams,
 )
 from tests.config_kit import settings_file
 from tests.fake_clock import FakeClock
@@ -107,7 +107,7 @@ PARAMS: dict[str, Any] = {
     "model.rename": ModelRenameParams,
     "model.test": ModelTestParams,
     "model.stop_test": ModelStopTestParams,
-    "usage.set_caps": UsageSetCapsParams,
+    "usage.set_limits": UsageSetLimitsParams,
     "privacy.set_keep_here": PrivacySetKeepHereParams,
 }
 
@@ -133,14 +133,14 @@ def models_running(has_key: bool = True) -> ModelsParts:
 
 
 def usage_parts(log: EventLog, stores: VersionStores) -> UsageParts:
-    """Give the usage parts over `log`: the settings' caps, UTC's days, no coding."""
-    caps = Held(day_caps(3.0, 100))
+    """Give the usage parts over `log`: no limits, UTC's days."""
+    caps = Held(DayCaps())
     zone = ZoneInfo("UTC")
     return UsageParts(
         tally=DailyCaps(log, stores.clock, caps, lambda: zone),
         caps=caps,
+        run_limits=Held(NO_LIMITS),
         day_zone=lambda: zone,
-        coding=lambda: NoCoding("Coding sessions are not set up."),
     )
 
 

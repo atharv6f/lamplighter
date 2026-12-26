@@ -5,7 +5,8 @@ import LinkRecords
 import Words
 
 /// The line under a run at work: the reply as the model writes it, then an
-/// emoji line picked for the kind of work, and how long the run has worked.
+/// emoji line picked for the kind of work, how long the run has worked and
+/// what it has cost.
 public struct WorkingNow: Sendable, Equatable {
     /// The run.
     public let run: RunId
@@ -13,6 +14,9 @@ public struct WorkingNow: Sendable, Equatable {
     public let session: SessionId
     /// When its work began, which the time beside the line counts from.
     public let since: Time
+    /// What it has cost so far, once a paid model has answered. No limit may
+    /// stop the run, so its cost is in sight while it works.
+    public let spent: Money?
     /// The kind of work, which chooses the words.
     public let theme: WorkingTheme
     /// Whether the session's live text is the reply of this run's newest
@@ -65,6 +69,7 @@ func workingNow(
         } ?? false
     return WorkingNow(
         run: run.id, session: session.id, since: run.workSince,
+        spent: run.totals.map(\.costAtLeast).flatMap { $0 > 0 ? $0 : nil },
         theme: workingTheme(steps, kind: session.sessionKind), showsText: showsText,
         held: session.held.map(heldLine),
         signIns: (session.signInWait?.accounts ?? []).map(SignInAwaited.init))

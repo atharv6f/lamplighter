@@ -640,7 +640,7 @@ public struct RunReason: RawRepresentable, Codable, Sendable, Hashable {
     /// It finished. This says nothing about whether the work is right: the verdict does.
     public static let done = RunReason(rawValue: "done")
 
-    /// It reached a limit or a cap.
+    /// It reached a limit.
     public static let limit = RunReason(rawValue: "limit")
 
     /// It was stopped.

@@ -59,6 +59,7 @@ from lamplighter.app.main import (
 )
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.shared_work_folder import SharedWorkFolder
+from lamplighter.app.trial_limits import trial_cost
 from lamplighter.app.work_bounds import MOST_DEPTH, MOST_ENTRIES, MOST_STATED_BYTES
 from lamplighter.bench import (
     NO_SCREEN,
@@ -369,8 +370,14 @@ def fitted(text: str, **values: str) -> str:
         "own_dir": f'"{MADE_UP_OWN}"',
     }
     for name, value in {**fit, **values}.items():
-        old = next(line for line in text.splitlines() if line.startswith(f"{name} ="))
-        text = text.replace(old, f"{name} = {value}")
+        lines = text.splitlines()
+        old = next((line for line in lines if line.startswith(f"{name} =")), None)
+        if old is None:
+            # A limit the settings leave out. The service's are its own.
+            table = "[service]\n" if name.startswith("daily_") else "[run]\n"
+            text = text.replace(table, f"{table}{name} = {value}\n")
+        else:
+            text = text.replace(old, f"{name} = {value}")
     return text
 
 
@@ -860,7 +867,7 @@ def test_a_trial_starts_only_when_each_started_run_could_reach_its_limit(
         (trial.job / name / "harness").mkdir(parents=True)
     spent = dataclasses.replace(SPENT, micro_dollars=700, least_micro_dollars=700)
     (trial.job / "trial-b" / "harness" / RECORD).write_text(record_text(spent))
-    limit = trial_config(trial.request()).run.max_micro_dollars
+    limit = trial_cost(trial_config(trial.request()))
     record = trial.run(playing(DONE), budget_micro_dollars=700 + 2 * limit + room)
     assert record.gradable == starts
     assert record.infra_reason == (None if starts else "budget_reached")

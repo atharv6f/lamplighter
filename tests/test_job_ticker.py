@@ -25,6 +25,7 @@ from lamplighter.app.job_ticker import (
     LAST_GOOD_FILE,
     LOADS_NOTICE,
     PROBLEM_NOTICE,
+    USUAL_JOB_SECONDS,
     JobParts,
     JobTicker,
     job_settings,
@@ -33,8 +34,10 @@ from lamplighter.app.job_ticker import (
 from lamplighter.core import (
     CLAIMS_REF,
     MAX_REPAIRS,
+    NO_LIMITS,
     UPCASTERS,
     GrantedSet,
+    RunLimits,
     RunSpec,
     WakePages,
     by_hand_row,
@@ -44,14 +47,12 @@ from lamplighter.ports import (
     JOBS_CHANNEL,
     USER_MESSAGE,
     CheckRef,
-    CodingJobLimits,
     DeliveryReceipt,
     Failure,
     Freshness,
     FreshnessReport,
     HealthCheck,
     Inbound,
-    JobLimits,
     JobSkip,
     NewEvent,
     OccurrenceRow,
@@ -72,16 +73,10 @@ from tests.run_history import History
 from tests.service_kit import service_config
 from tests.skipping_ledger import SkippingLedger
 from tests.stub_tools import StubTools
-from tests.test_coding_build import coded
 from tests.test_job_runs import row_of as job_row
 from tests.tooling_kit import tooling_for
 
-LIMITS = JobLimits(
-    max_steps=30,
-    max_seconds=600,
-    max_micro_dollars=1_000_000,
-    coding=CodingJobLimits(("shop",), 80, 1_800, 3_000_000),
-)
+REPOS = ("shop",)
 MOST = 4_194_304
 HEAD = 'v = 1\nzone = "UTC"\n'
 # Every five minutes, so a tick a few minutes on has one due.
@@ -172,7 +167,7 @@ class Jobs:
                 outbox=self.outbox,
                 log=self.log,
                 clock=self.clock,
-                limits=LIMITS,
+                repos=REPOS,
                 local_models=self.local_models,
                 skills=self.skills_in_use,
                 tell=self.telling,
@@ -757,9 +752,9 @@ def test_a_job_nobody_signs_in_for_is_refused_when_it_can_no_longer_catch_up(
     started(jobs)
     jobs.at(5)
     jobs.tick()
-    # The sign-in must hold through the run from its start: its seconds,
-    # capped by the run settings, and one wait for your yes.
-    wait = timedelta(seconds=LIMITS.max_seconds, hours=12)
+    # The sign-in must hold through the run from its start: the usual
+    # seconds of a run with no limit, and one wait for your yes.
+    wait = timedelta(seconds=USUAL_JOB_SECONDS, hours=12)
     assert broker.asked == [("notes", jobs.clock.now() + wait)]
     # A minute before its twelve hours to catch up end, it still waits.
     (first,) = jobs.rows()
@@ -775,7 +770,7 @@ def test_a_job_nobody_signs_in_for_is_refused_when_it_can_no_longer_catch_up(
         " again in the app, under Connections, or with"
         " lamplighter connectors sign-in notes."
     ]
-    # A job's own lower budget is the one counted.
+    # A job's own limit is the one counted.
     short = Jobs(tmp_path / "short", connectors=signed_in(Broker("needs_user")))
     (tmp_path / "short").mkdir()
     short.write(HEAD + NAMED + "max_seconds = 60\nwait_hours = 1\n")
@@ -1275,15 +1270,11 @@ def test_a_row_already_settled_is_not_settled_again(tmp_path: Path) -> None:
     assert (jobs.rows()[0].state, jobs.rows()[0].reason) == ("expired", None)
 
 
-def test_a_job_s_runs_keep_its_budgets_and_its_wait(tmp_path: Path) -> None:
+def test_a_job_s_runs_keep_its_wait(tmp_path: Path) -> None:
     config = service_config(tmp_path)
-    fields = ("wait_hours = 3", "max_steps = 7", "max_seconds = 60")
-    row = job_row(*fields, "max_dollars = 0.25")
-    settings = job_settings(config, row)
+    settings = job_settings(config, job_row("wait_hours = 3", "max_steps = 7"))
     assert settings.policy.approval_minutes == 180
-    assert (settings.run.max_steps, settings.run.max_seconds) == (7, 60)
-    assert settings.run.max_micro_dollars == 250_000
-    assert settings.run.model_max_output == config.run.model_max_output
+    assert settings.run == config.run
 
 
 def test_a_job_s_runs_keep_the_portable_id_of_the_config_they_run_on(
@@ -1299,37 +1290,41 @@ def test_a_job_s_runs_keep_the_portable_id_of_the_config_they_run_on(
     assert job_settings(stored, row).stored_as == "d" * 64
 
 
-def test_a_job_s_budgets_never_pass_the_run_settings_now_in_force(
+def limits_of(spec: RunSpec) -> RunLimits:
+    """Give the limits a spec holds its runs to."""
+    return RunLimits(
+        spec.max_steps, spec.max_seconds, spec.max_tokens, spec.max_micro_dollars
+    )
+
+
+def test_a_job_s_run_is_held_to_its_own_limits_and_else_to_yours(
     tmp_path: Path,
 ) -> None:
-    # The row holds the run's budgets of when it was written, then the
-    # settings are lowered before its run starts.
     config = service_config(tmp_path)
-    row = job_row("max_steps = 7")
-    lowered = dataclasses.replace(
-        config.run, max_steps=5, max_seconds=30, max_micro_dollars=200_000
-    )
-    settings = job_settings(dataclasses.replace(config, run=lowered), row)
-    assert settings.run.max_steps == 5
-    assert (settings.run.max_seconds, settings.run.max_micro_dollars) == (30, 200_000)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+
+    def held(yours: RunLimits, *fields: str) -> RunLimits:
+        row = job_row(*fields)
+        return limits_of(job_spec(config, row, tooling, tooling, "rev", False, yours))
+
+    assert held(NO_LIMITS) == NO_LIMITS
+    yours = RunLimits(steps=40, seconds=600, micro_dollars=1_000_000)
+    assert held(yours) == yours
+    # The job's own holds where it has one, also where it is the higher.
+    fields = ("max_steps = 7", "max_dollars = 2.5")
+    assert held(yours, *fields) == RunLimits(7, 600, None, 2_500_000)
+    assert held(NO_LIMITS, *fields) == RunLimits(7, None, None, 2_500_000)
 
 
-def test_a_coding_job_s_budgets_are_bounded_by_code_s_and_not_the_run_s(
-    tmp_path: Path,
-) -> None:
-    config = coded(tmp_path, "2.56.1")
-    low_run = dataclasses.replace(
-        config.run, max_steps=5, max_seconds=30, max_micro_dollars=100_000
+def test_a_change_of_the_limits_leaves_a_job_s_config_id(tmp_path: Path) -> None:
+    # So a run found open after a restart is carried on under the new ones.
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    first, second = (
+        job_spec(config, job_row(), tooling, tooling, "rev", False, limits)
+        for limits in (NO_LIMITS, RunLimits(steps=3))
     )
-    config = dataclasses.replace(config, run=low_run)
-    fields = ("max_steps = 60", "max_seconds = 1200", "max_dollars = 0.5")
-    settings = job_settings(config, job_row('code = "shop"', *fields))
-    # `[code]` allows 30 steps, 900 seconds and 0.70 dollars.
-    assert (settings.run.max_steps, settings.run.max_seconds) == (30, 900)
-    assert settings.run.max_micro_dollars == 500_000
-    # A job that codes nowhere keeps the run settings' bounds.
-    plain = job_settings(config, job_row("max_steps = 20"))
-    assert (plain.run.max_steps, plain.run.max_seconds) == (5, 30)
+    assert first.config_id == second.config_id
 
 
 def test_a_job_s_run_is_offered_no_sub_run(tmp_path: Path) -> None:
@@ -1337,7 +1332,7 @@ def test_a_job_s_run_is_offered_no_sub_run(tmp_path: Path) -> None:
     config = service_config(tmp_path)
     tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
     assert run_spec(config, tooling, "rev", False).sub_runs != ()
-    spec = job_spec(config, job_row(), tooling, tooling, "rev", False)
+    spec = job_spec(config, job_row(), tooling, tooling, "rev", False, NO_LIMITS)
     assert (spec.sub_runs, spec.max_sub_runs, spec.site_names) == ((), 0, ())
 
 
@@ -1348,7 +1343,7 @@ def test_a_job_s_held_call_lapses_when_its_time_to_catch_up_ends(
     tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
     # Due at 07:30, it may catch up for three hours.
     row = job_row("catch_up_hours = 3")
-    spec = job_spec(config, row, tooling, tooling, "rev", False)
+    spec = job_spec(config, row, tooling, tooling, "rev", False, NO_LIMITS)
     assert spec.hold_lapses_at == "2026-11-26T10:30:00.000Z"
     assert run_spec(config, tooling, "rev", False).hold_lapses_at is None
 
@@ -1370,7 +1365,9 @@ def expected_of(settings: Config, each: Tooling, private: bool) -> RunSpec:
 def test_a_job_s_run_has_the_tool_that_says_how_the_job_went(tmp_path: Path) -> None:
     config = service_config(tmp_path)
     tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
-    assert job_spec(config, job_row(), tooling, tooling, "rev", False).for_job
+    assert job_spec(
+        config, job_row(), tooling, tooling, "rev", False, NO_LIMITS
+    ).for_job
     assert not run_spec(config, tooling, "rev", False).for_job
 
 
@@ -1384,13 +1381,13 @@ def test_a_private_job_runs_on_the_private_tools(tmp_path: Path) -> None:
         (("private = true", 'channel = "terminal"'), private_tooling, True),
     ):
         row = job_row(*fields)
-        spec = job_spec(config, row, tooling, private_tooling, "rev", False)
+        spec = job_spec(config, row, tooling, private_tooling, "rev", False, NO_LIMITS)
         settings = job_settings(config, row)
         expected = expected_of(settings, each, private)
         assert (spec.config_id, spec.private) == (expected.config_id, private)
     # A session made private keeps the job's run private too.
     row = job_row()
-    spec = job_spec(config, row, tooling, private_tooling, "rev", True)
+    spec = job_spec(config, row, tooling, private_tooling, "rev", True, NO_LIMITS)
     settings = job_settings(config, row)
     expected = expected_of(settings, private_tooling, True)
     assert (spec.config_id, spec.private) == (expected.config_id, True)
@@ -1415,7 +1412,7 @@ def test_a_job_naming_no_connector_tool_is_granted_no_set_of_the_chat(
     granted = dataclasses.replace(plain, connectors=Connectors(sets=(notes,)))
     row = job_row()
     assert run_spec(config, granted, "rev", False).connector_sets == (notes,)
-    spec = job_spec(config, row, granted, plain, "rev", False)
+    spec = job_spec(config, row, granted, plain, "rev", False, NO_LIMITS)
     assert spec.connector_sets == ()
     assert (
         spec.config_id == expected_of(job_settings(config, row), plain, False).config_id
@@ -1431,7 +1428,7 @@ def test_a_job_is_granted_only_the_tools_it_names_with_their_sets_loaded(
     plain = tooling_for(config, StubTools(FakeClock()))(blobs)
     granted = dataclasses.replace(plain, connectors=Connectors(sets=(files, NOTES)))
     row = job_row('connector_tools = ["notes__find"]')
-    spec = job_spec(config, row, granted, plain, "rev", False)
+    spec = job_spec(config, row, granted, plain, "rev", False, NO_LIMITS)
     narrowed = GrantedSet("notes", "Made-up notes.", ("notes__find",))
     assert spec.connector_sets == (narrowed,)
     assert spec.preloaded_sets == ("notes",)
@@ -1450,14 +1447,16 @@ def test_a_job_s_run_names_its_check_with_the_hash_kept_at_the_claim(
     checked = dataclasses.replace(
         job_row('check = "notes-tidy"'), v=2, check_hash="c" * 64
     )
-    claims = job_spec(config, plain, tooling, tooling, "rev", False)
-    spec = job_spec(config, checked, tooling, tooling, "rev", False)
+    claims = job_spec(config, plain, tooling, tooling, "rev", False, NO_LIMITS)
+    spec = job_spec(config, checked, tooling, tooling, "rev", False, NO_LIMITS)
     assert claims.check == CLAIMS_REF
     assert spec.check == CheckRef("notes-tidy", "c" * 64)
     # Another check, or another version of it, is another config.
     assert spec.config_id != claims.config_id
     newer = dataclasses.replace(checked, check_hash="d" * 64)
-    assert job_spec(config, newer, tooling, tooling, "rev", False).config_id not in (
+    assert job_spec(
+        config, newer, tooling, tooling, "rev", False, NO_LIMITS
+    ).config_id not in (
         spec.config_id,
         claims.config_id,
     )
@@ -1474,9 +1473,9 @@ def test_a_session_whose_check_was_missing_still_gets_a_spec(tmp_path: Path) -> 
         state="refused",
         reason="check_missing",
     )
-    assert job_spec(config, refused, tooling, tooling, "rev", False).check == (
-        CLAIMS_REF
-    )
+    assert job_spec(
+        config, refused, tooling, tooling, "rev", False, NO_LIMITS
+    ).check == (CLAIMS_REF)
 
 
 def test_a_job_s_run_names_its_wake_test_with_the_hash_kept_at_the_claim(
@@ -1487,15 +1486,18 @@ def test_a_job_s_run_names_its_wake_test_with_the_hash_kept_at_the_claim(
     woken = dataclasses.replace(
         job_row('wake_test = "notes-new"'), v=2, wake_hash="b" * 64
     )
-    spec = job_spec(config, woken, tooling, tooling, "rev", False)
-    plain = job_spec(config, job_row(), tooling, tooling, "rev", False)
+    spec = job_spec(config, woken, tooling, tooling, "rev", False, NO_LIMITS)
+    plain = job_spec(config, job_row(), tooling, tooling, "rev", False, NO_LIMITS)
     assert spec.wake == CheckRef("notes-new", "b" * 64)
     assert plain.wake is None
     # It decides whether a run starts, not how a run behaves.
     assert spec.config_id == plain.config_id
     # A row whose test was missing is refused, and so has no test to run.
     missing = dataclasses.replace(woken, wake_hash="missing", state="refused")
-    assert job_spec(config, missing, tooling, tooling, "rev", False).wake is None
+    assert (
+        job_spec(config, missing, tooling, tooling, "rev", False, NO_LIMITS).wake
+        is None
+    )
 
 
 def test_a_job_that_wakes_on_page_changes_names_its_pages_in_order(
@@ -1505,8 +1507,8 @@ def test_a_job_that_wakes_on_page_changes_names_its_pages_in_order(
     tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
     pages = 'wake_on_change = ["https://example.com/b", "https://example.com/a"]'
     row = job_row(pages)
-    spec = job_spec(config, row, tooling, tooling, "rev", False)
-    plain = job_spec(config, job_row(), tooling, tooling, "rev", False)
+    spec = job_spec(config, row, tooling, tooling, "rev", False, NO_LIMITS)
+    plain = job_spec(config, job_row(), tooling, tooling, "rev", False, NO_LIMITS)
     urls = ("https://example.com/b", "https://example.com/a")
     # With the job's hash at the claim, so an edit is compared with no older run.
     assert spec.wake == WakePages(urls, row.job_hash)

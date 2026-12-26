@@ -59,7 +59,7 @@ from tests.made_up_link import MadeUpConnection, MadeUpLink
 from tests.played_service import with_server
 from tests.scaled_clock import WALL, ScaledClock
 from tests.test_invariants import clean
-from tests.test_job_runs import LIMITS
+from tests.test_job_runs import REPOS
 from tests.test_link_status import HELLOED, made_up, status_answers
 from tests.test_status_of_record import BUSY
 from tests.test_status_text import FACTS
@@ -240,7 +240,7 @@ def test_a_line_every_three_minutes_each_with_its_own_id() -> None:
 
 
 def test_the_jobs_file_is_one_the_service_reads() -> None:
-    read = read_jobs_file(JOBS_FILE.encode(), LIMITS)
+    read = read_jobs_file(JOBS_FILE.encode(), REPOS)
     assert isinstance(read, JobsFile)
     assert [(job.id, job.every_minutes, job.channel) for job in read.jobs] == [
         ("kills-line", 5, "telegram")

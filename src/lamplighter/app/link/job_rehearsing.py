@@ -28,8 +28,8 @@ class JobRehearsing:
 
 
 CAP_REACHED = (
-    "Half of today's spend cap is used, and a rehearsal never takes the money"
-    " of today's real runs. Try again tomorrow, or raise the cap."
+    "Half of today's limit on spend is used, and a rehearsal never takes the money"
+    " of today's real runs. Try again tomorrow, or raise the limit."
 )
 
 

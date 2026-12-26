@@ -44,14 +44,18 @@ def child_limits(
     Steps are the kind's alone, since a child's model calls are not the
     parent's steps. The seconds are whole seconds, rounded down.
     """
-    tokens_left = max(0, spec.max_tokens - view.used_tokens)
-    dollars_left = max(0, spec.max_micro_dollars - view.used_micro_dollars)
     return (
         kind.max_steps,
         min(kind.max_seconds, time_left_ms(view, spec) // 1000),
-        min(kind.max_tokens, tokens_left),
-        min(kind.max_micro_dollars, dollars_left),
+        _at_most_left(kind.max_tokens, view.used_tokens, spec.max_tokens),
+        _at_most_left(
+            kind.max_micro_dollars, view.used_micro_dollars, spec.max_micro_dollars
+        ),
     )
+
+
+def _at_most_left(most: int, used: int, limit: int | None) -> int:
+    return most if limit is None else min(most, max(0, limit - used))
 
 
 def brief_payload(brief: SubRunBrief) -> JsonObject:

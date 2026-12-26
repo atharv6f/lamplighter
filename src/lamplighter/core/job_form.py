@@ -18,8 +18,8 @@ from collections.abc import Mapping, Set
 
 from lamplighter.core.job_table import dollars_of, job_keys, table_text
 from lamplighter.ports import (
+    CodeRepos,
     Failure,
-    JobLimits,
     JsonValue,
     ScheduledJob,
     read_jobs_file,
@@ -57,7 +57,7 @@ def form_job(
     form: JobForm,
     job: tuple[str, ScheduledJob | None],
     zone: str,
-    limits: JobLimits,
+    repos: CodeRepos,
 ) -> ScheduledJob | str:
     """Give the job the form makes, or the jobs file's words for why it is not one.
 
@@ -67,12 +67,10 @@ def form_job(
     reads with the claims check here.
     """
     job_id, before = job
-    keys: dict[str, JsonValue] = (
-        {"id": job_id} if before is None else job_keys(before, limits)
-    )
+    keys: dict[str, JsonValue] = {"id": job_id} if before is None else job_keys(before)
     keys.pop("check", None)
     keys.update(_form_keys(form))
-    made = job_from_keys(_without_none(keys), zone, limits)
+    made = job_from_keys(_without_none(keys), zone, repos)
     if (
         isinstance(made, str)
         or before is None
@@ -83,11 +81,11 @@ def form_job(
 
 
 def job_from_keys(
-    keys: Mapping[str, JsonValue], zone: str, limits: JobLimits
+    keys: Mapping[str, JsonValue], zone: str, repos: CodeRepos
 ) -> ScheduledJob | str:
     """Give the job a table of these keys reads as, or why it reads as none."""
     text = f"v = 1\nzone = {toml_string(zone)}\n{table_text(keys)}"
-    read = read_jobs_file(text.encode("utf-8"), limits)
+    read = read_jobs_file(text.encode("utf-8"), repos)
     if isinstance(read, Failure):
         return read.message
     return read.jobs[0]
@@ -117,7 +115,8 @@ def _form_keys(form: JobForm) -> dict[str, JsonValue]:
     if form.limits is not None:
         found["max_steps"] = form.limits.steps
         found["max_seconds"] = form.limits.seconds
-        found["max_dollars"] = dollars_of(form.limits.cost)
+        cost = form.limits.cost
+        found["max_dollars"] = None if cost is None else dollars_of(cost)
     found["permission_mode"] = None if form.mode == "auto" else form.mode
     if form.telling is not None:
         found["telling"] = None if form.telling == "always" else form.telling

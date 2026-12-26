@@ -42,8 +42,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         SetUsageInputs(
             state: frame.state, usage: loader.state(Calls.usageGet, .init()),
             models: loader.state(Calls.modelList, .init()), facts: frame.source.store.facts,
-            zone: frame.zone),
-        presses: SetUsagePresses(acts: nil))
+            zone: frame.zone))
 }
 
 @MainActor @Test func theModelsPageHasItsAccountsAndTheModelsOnThisMac() throws {
@@ -146,6 +145,8 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         return
     }
     #expect(paid.spend?.count == "$0.40")
+    #expect(paid.spend?.of == "of $3.00 today")
+    #expect(paid.runs.of == "runs today")
     #expect(paid.week.count == 7)
     #expect(paid.week.last?.isToday == true)
     let costs: [AppWords] = paid.byModel.map(\.cost)
@@ -160,6 +161,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(alone.spend == nil)
     #expect(alone.week.isEmpty)
     #expect(alone.runs.count == "14")
+    #expect(alone.limits.saved == UsageLimits())
 }
 
 @MainActor @Test func protectionsAndItsLimitsReadOneList() throws {

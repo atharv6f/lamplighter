@@ -25,7 +25,7 @@ from lamplighter.ports import Failure, ScheduledJob, ToolReads, read_jobs_file
 from tests.check_draft_kit import USAGE, draft_reply
 from tests.config_kit import loaded
 from tests.model_by_request import ModelByRequest, model_set
-from tests.schedule_kit import RUN_LIMITS
+from tests.schedule_kit import NO_REPOS
 from tests.settings_text import with_local
 
 
@@ -51,7 +51,7 @@ def job_of(private: bool) -> ScheduledJob:
     if private:
         table += '\nprivate = true\nchannel = "mac"'
     found = read_jobs_file(
-        f'v = 1\nzone = "UTC"\n[[jobs]]\n{table}\n'.encode(), RUN_LIMITS
+        f'v = 1\nzone = "UTC"\n[[jobs]]\n{table}\n'.encode(), NO_REPOS
     )
     assert not isinstance(found, Failure), found
     return found.jobs[0]

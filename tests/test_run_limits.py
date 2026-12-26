@@ -143,8 +143,8 @@ def test_the_token_limit_stops_a_runaway() -> None:
         ran,
         "limit",
         "tokens",
-        "The run stopped at its limit of 1000 tokens. The work so far is saved. Send"
-        " a message to go on.",
+        "The run stopped at its limit of 1,000 tokens. The work so far is saved."
+        " Send a message to go on.",
     )
 
 

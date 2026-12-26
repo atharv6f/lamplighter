@@ -106,10 +106,10 @@ private func last(_ result: MemoryTestResult?) -> ReadState<MemoryTestLastReturn
         cap: 5_000_000, unpricedCalls: 0, runs: 14, capRuns: 400)
     #expect(
         state(last: last(memoryResult()), today: today).cost.text
-            == "A run asks the model 60 questions, and counts against today's cap: "
+            == "A run asks the model 60 questions, and counts toward your limit for a day: "
             + "$0.40 of $5.00 is spent.")
-    // Before any run the count is not known, and with no status the cap is not.
+    // Before any run the count is not known. With no limit there is none to near.
     #expect(
         state(last: last(nil)).cost
-            == "A run asks the model each question twice, and counts against today's cap.")
+            == "A run asks the model each question twice.")
 }

@@ -7,7 +7,7 @@ the copy of the last good version.
 
 from dataclasses import dataclass
 
-from lamplighter.ports import Failure, JobLimits, JobsFile, file_hash, read_jobs_file
+from lamplighter.ports import CodeRepos, Failure, JobsFile, file_hash, read_jobs_file
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,7 +42,7 @@ NO_JOBS = JobsReading(in_force=None, problem=None, failing_hash=None)
 
 
 def next_reading(
-    before: JobsReading, data: bytes | None, limits: JobLimits
+    before: JobsReading, data: bytes | None, repos: CodeRepos
 ) -> ReadOutcome:
     """Give the jobs in force after reading the file's bytes, None when it is missing.
 
@@ -60,7 +60,7 @@ def next_reading(
         )
     if hashed == before.failing_hash:
         return ReadOutcome(before, tell=False, last_good=None)
-    found = read_jobs_file(data, limits)
+    found = read_jobs_file(data, repos)
     if isinstance(found, Failure):
         failing = JobsReading(in_force, found.message, hashed)
         return ReadOutcome(failing, tell=True, last_good=None)
@@ -68,17 +68,17 @@ def next_reading(
 
 
 def first_reading(
-    data: bytes | None, last_good: bytes | None, limits: JobLimits
+    data: bytes | None, last_good: bytes | None, repos: CodeRepos
 ) -> ReadOutcome:
     """Give the jobs in force at start: the file, or its last good copy when it fails.
 
     The problem of a failing file is told at start as at any read. The copy
     is never saved again from itself.
     """
-    outcome = next_reading(NO_JOBS, data, limits)
+    outcome = next_reading(NO_JOBS, data, repos)
     if outcome.reading.problem is None or last_good is None:
         return outcome
-    kept = read_jobs_file(last_good, limits)
+    kept = read_jobs_file(last_good, repos)
     if isinstance(kept, Failure):
         return outcome
     reading = JobsReading(kept, outcome.reading.problem, outcome.reading.failing_hash)

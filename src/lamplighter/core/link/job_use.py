@@ -83,8 +83,8 @@ class UseSums:
     were. With no priced run at all, both costs are 0.
     """
 
-    most: records.JobLimits
-    typical: records.JobLimits
+    most: records.RunUse
+    typical: records.RunUse
     unpriced: int
 
 
@@ -98,12 +98,12 @@ def use_sums(used: Sequence[RunUse]) -> UseSums:
     steps = [run.steps for run in used]
     seconds = [run.seconds for run in used]
     return UseSums(
-        most=records.JobLimits(
+        most=records.RunUse(
             steps=max(steps, default=0),
             seconds=max(seconds, default=0),
             cost=max(costs, default=0),
         ),
-        typical=records.JobLimits(
+        typical=records.RunUse(
             steps=_middle(steps), seconds=_middle(seconds), cost=_middle(costs)
         ),
         unpriced=len(used) - len(costs),

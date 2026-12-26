@@ -51,6 +51,7 @@ max_blob_bytes = 67_108_864
 
 [run]
 system = "You are a made-up helper."
+# What stops a trial of the bench. A run of yours is held to none of these.
 max_steps = 40
 max_seconds = 1_200
 max_tokens = 1_000_000
@@ -76,8 +77,6 @@ fetch_max_bytes = 5_242_880
 fetch_seconds = 30
 
 [service]
-daily_dollars = 3.0
-daily_runs = 100
 
 [sub_runs]
 max_per_run = 4
@@ -208,3 +207,12 @@ def labelled(text: str, name: str, label: str) -> str:
     table = f'name = "{name}"\n'
     assert text.count(table) == 1, f"one table names {name}"
     return text.replace(table, f'{table}label = "{label}"\n')
+
+
+def with_setting(text: str, name: str, value: int) -> str:
+    """Give the settings text with this value where `name` is set, else in `[run]`."""
+    lines = text.splitlines()
+    old = next((line for line in lines if line.startswith(f"{name} =")), None)
+    if old is None:
+        return text.replace("[run]\n", f"[run]\n{name} = {value}\n")
+    return text.replace(old, f"{name} = {value}")

@@ -10,7 +10,7 @@ import re
 from collections.abc import Mapping
 
 from lamplighter.core.job_table import job_keys, table_text
-from lamplighter.ports import Failure, JobLimits, JobsFile, ScheduledJob, read_jobs_file
+from lamplighter.ports import CodeRepos, Failure, JobsFile, ScheduledJob, read_jobs_file
 
 # A table's header line, `[name]` or `[[name]]`, which ends the table above.
 _HEADER = re.compile(r"\s*\[")
@@ -23,7 +23,7 @@ def with_job_keys(
     in_force: JobsFile,
     changed: ScheduledJob,
     keys: Mapping[str, str | None],
-    limits: JobLimits,
+    repos: CodeRepos,
 ) -> str | None:
     """Give the text with one job's keys set or taken away, or None.
 
@@ -47,7 +47,7 @@ def with_job_keys(
     table = _keys_set(lines[start:end], keys)
     new = "".join([*lines[:start], *table, *lines[end:]])
     expected = tuple(changed if job.id == changed.id else job for job in in_force.jobs)
-    return new if _reads_as(new, in_force.zone, expected, limits) else None
+    return new if _reads_as(new, in_force.zone, expected, repos) else None
 
 
 def _table_of(lines: list[str], place: int) -> tuple[int, int] | None:
@@ -81,7 +81,7 @@ def _keys_set(table: list[str], keys: Mapping[str, str | None]) -> list[str]:
 
 
 def with_job_added(
-    text: str, in_force: JobsFile, job: ScheduledJob, limits: JobLimits
+    text: str, in_force: JobsFile, job: ScheduledJob, repos: CodeRepos
 ) -> str | None:
     """Give the text with the job's table added after the last line, or None.
 
@@ -89,15 +89,15 @@ def with_job_added(
     does not read as the same jobs with this one added last, such as when
     the file's last line opens a string the table would end up inside.
     """
-    table = table_text(job_keys(job, limits))
+    table = table_text(job_keys(job))
     # The newline ends the old file's last line, or leaves a blank one.
     new = f"{text}\n{table}"
     expected = (*in_force.jobs, job)
-    return new if _reads_as(new, in_force.zone, expected, limits) else None
+    return new if _reads_as(new, in_force.zone, expected, repos) else None
 
 
 def without_job(
-    text: str, in_force: JobsFile, job_id: str, limits: JobLimits
+    text: str, in_force: JobsFile, job_id: str, repos: CodeRepos
 ) -> str | None:
     """Give the text with one job's table taken out, or None.
 
@@ -121,7 +121,7 @@ def without_job(
         last += 1
     new = "".join([*lines[:start], *lines[last:]])
     expected = tuple(job for job in in_force.jobs if job.id != job_id)
-    return new if _reads_as(new, in_force.zone, expected, limits) else None
+    return new if _reads_as(new, in_force.zone, expected, repos) else None
 
 
 def _is_blank_or_comment(line: str) -> bool:
@@ -129,7 +129,7 @@ def _is_blank_or_comment(line: str) -> bool:
 
 
 def _reads_as(
-    text: str, zone: str, jobs: tuple[ScheduledJob, ...], limits: JobLimits
+    text: str, zone: str, jobs: tuple[ScheduledJob, ...], repos: CodeRepos
 ) -> bool:
-    read = read_jobs_file(text.encode("utf-8"), limits)
+    read = read_jobs_file(text.encode("utf-8"), repos)
     return not isinstance(read, Failure) and (read.zone, read.jobs) == (zone, jobs)

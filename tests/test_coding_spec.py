@@ -7,7 +7,6 @@ import pytest
 from lamplighter.core.child_spec import child_spec
 from lamplighter.core.coding_spec import (
     ASKING_RULES,
-    CodingLimits,
     ReviewOf,
     coding_spec,
     job_coding_spec,
@@ -63,25 +62,21 @@ HANDLE = WorkspaceHandle(
         FrozenPath("name", "conftest.py"),
     ),
 )
-LIMITS = CodingLimits(
-    max_steps=200, max_seconds=7_200, max_tokens=4_000_000, max_micro_dollars=8_000_000
-)
 WALL: JsonObject = {"system": "made-up", "work": COPY, "marker": "walls/w0"}
 RULES_OF_REVIEW = review_rules(CODE_RULES)
 
 
 def built(
     handle: WorkspaceHandle = HANDLE,
-    limits: CodingLimits = LIMITS,
     wall: JsonObject = WALL,
     private: bool = False,
 ) -> RunSpec:
     spec = dataclasses.replace(SPEC, private=private)
-    return coding_spec(spec, handle, CODE_RULES, limits, wall)
+    return coding_spec(spec, handle, CODE_RULES, wall)
 
 
 def test_a_coding_run_works_in_the_copy_behind_its_wall_with_its_rules() -> None:
-    spec = coding_spec(SPEC, HANDLE, CODE_RULES, LIMITS, WALL)
+    spec = coding_spec(SPEC, HANDLE, CODE_RULES, WALL)
     assert (spec.work_dir, spec.wall) == (COPY, WALL)
     assert (spec.workspace, spec.frozen, spec.tests) == (
         HANDLE,
@@ -93,7 +88,12 @@ def test_a_coding_run_works_in_the_copy_behind_its_wall_with_its_rules() -> None
         spec.max_seconds,
         spec.max_tokens,
         spec.max_micro_dollars,
-    ) == (200, 7_200, 4_000_000, 8_000_000)
+    ) == (
+        SPEC.max_steps,
+        SPEC.max_seconds,
+        SPEC.max_tokens,
+        SPEC.max_micro_dollars,
+    )
     # The chat's models, rules and protected paths stay as they are.
     assert (spec.models, spec.rules, spec.protected) == (
         SPEC.models,
@@ -108,25 +108,23 @@ def test_the_coding_text_comes_right_after_the_order_of_authority() -> None:
     skills = [SkillEntry("made-up", "A made-up skill.")]
     front = front_texts("A made-up system prompt.", "Standing.", skills)
     chat = dataclasses.replace(SPEC, system_texts=front)
-    spec = coding_spec(chat, HANDLE, CODE_RULES, LIMITS, WALL)
+    spec = coding_spec(chat, HANDLE, CODE_RULES, WALL)
     text = coding_text(HANDLE, CODE_RULES)
     assert spec.system_texts == (front[0], AUTHORITY_ORDER, text, *front[2:])
 
 
 def test_a_coding_run_is_private_when_the_chat_or_the_copy_is() -> None:
-    assert coding_spec(SPEC, HANDLE, CODE_RULES, LIMITS, WALL).private is False
+    assert coding_spec(SPEC, HANDLE, CODE_RULES, WALL).private is False
     private_copy = dataclasses.replace(HANDLE, private=True)
-    assert coding_spec(SPEC, private_copy, CODE_RULES, LIMITS, WALL).private is True
+    assert coding_spec(SPEC, private_copy, CODE_RULES, WALL).private is True
     private_chat = dataclasses.replace(SPEC, private=True)
-    assert coding_spec(private_chat, HANDLE, CODE_RULES, LIMITS, WALL).private is True
+    assert coding_spec(private_chat, HANDLE, CODE_RULES, WALL).private is True
 
 
 def test_the_config_id_is_the_same_for_the_same_chat_and_copy() -> None:
     first, again = built(), built()
     assert first == again
-    assert coding_spec(SPEC, HANDLE, CODE_RULES, LIMITS, WALL).config_id != (
-        SPEC.config_id
-    )
+    assert coding_spec(SPEC, HANDLE, CODE_RULES, WALL).config_id != (SPEC.config_id)
 
 
 @pytest.mark.parametrize(
@@ -137,38 +135,34 @@ def test_the_config_id_is_the_same_for_the_same_chat_and_copy() -> None:
         {"handle": dataclasses.replace(HANDLE, frozen=HANDLE.frozen[:2])},
         {"handle": dataclasses.replace(HANDLE, private=True)},
         {"private": True},
-        {"limits": dataclasses.replace(LIMITS, max_steps=201)},
-        {"limits": dataclasses.replace(LIMITS, max_tokens=4_000_001)},
         {"wall": {**WALL, "marker": "walls/w1"}},
     ],
 )
-def test_the_config_id_changes_with_the_copy_the_limits_and_the_wall(
+def test_the_config_id_changes_with_the_copy_and_the_wall(
     changed: dict[str, object],
 ) -> None:
     assert built(**changed).config_id != built().config_id  # pyright: ignore[reportArgumentType]
 
 
 def test_the_config_id_changes_with_the_chats_and_with_the_rules() -> None:
-    first = coding_spec(SPEC, HANDLE, CODE_RULES, LIMITS, WALL)
+    first = coding_spec(SPEC, HANDLE, CODE_RULES, WALL)
     other_chat = dataclasses.replace(SPEC, config_id="d" * 64)
-    assert coding_spec(other_chat, HANDLE, CODE_RULES, LIMITS, WALL).config_id != (
+    assert coding_spec(other_chat, HANDLE, CODE_RULES, WALL).config_id != (
         first.config_id
     )
     looser = dataclasses.replace(CODE_RULES, protected=("tests",))
-    assert coding_spec(SPEC, HANDLE, looser, LIMITS, WALL).config_id != (
-        first.config_id
-    )
+    assert coding_spec(SPEC, HANDLE, looser, WALL).config_id != (first.config_id)
 
 
 def test_the_spec_holds_the_handle_as_the_workspace_gave_it() -> None:
     tainted = dataclasses.replace(HANDLE, tainted=True)
     private_chat = dataclasses.replace(SPEC, private=True)
-    spec = coding_spec(private_chat, tainted, CODE_RULES, LIMITS, WALL)
+    spec = coding_spec(private_chat, tainted, CODE_RULES, WALL)
     assert spec.workspace == tainted and spec.private is True
 
 
 def test_the_config_id_changes_with_each_field_of_the_test_rules() -> None:
-    first = coding_spec(SPEC, HANDLE, CODE_RULES, LIMITS, WALL).config_id
+    first = coding_spec(SPEC, HANDLE, CODE_RULES, WALL).config_id
     for field, value in (
         ("command", ("python", "-m", "unittest")),
         ("protected", ()),
@@ -177,22 +171,22 @@ def test_the_config_id_changes_with_each_field_of_the_test_rules() -> None:
         ("max_lines", 400),
     ):
         changed = dataclasses.replace(CODE_RULES, **{field: value})  # pyright: ignore[reportArgumentType]
-        assert coding_spec(SPEC, HANDLE, changed, LIMITS, WALL).config_id != first
+        assert coding_spec(SPEC, HANDLE, changed, WALL).config_id != first
 
 
 def test_a_copy_marked_tainted_since_the_run_began_keeps_its_config_id() -> None:
     # A run that reads outside text marks its copy, and after a restart it
     # is carried on, not ended as one under other settings.
     tainted = dataclasses.replace(HANDLE, tainted=True)
-    assert coding_spec(SPEC, tainted, CODE_RULES, LIMITS, WALL).config_id == (
-        coding_spec(SPEC, HANDLE, CODE_RULES, LIMITS, WALL).config_id
+    assert coding_spec(SPEC, tainted, CODE_RULES, WALL).config_id == (
+        coding_spec(SPEC, HANDLE, CODE_RULES, WALL).config_id
     )
 
 
 def test_a_child_of_a_coding_run_keeps_the_copy_and_holds_no_workspace() -> None:
     asked = WorkspaceAsk(HANDLE.workspace_id, None)
     parent = dataclasses.replace(
-        coding_spec(SPEC, HANDLE, CODE_RULES, LIMITS, WALL), asked=asked
+        coding_spec(SPEC, HANDLE, CODE_RULES, WALL), asked=asked
     )
     brief = SubRunBrief(
         child="sub-made-up",
@@ -246,7 +240,7 @@ def reviewed(handle: WorkspaceHandle = REVIEW_HANDLE) -> RunSpec:
             enabled=True, max_index_tokens=1_000, recall_max=5, max_per_run=3
         ),
     )
-    return review_spec(spec, handle, REVIEW, LIMITS, WALL)
+    return review_spec(spec, handle, REVIEW, WALL)
 
 
 def test_a_review_run_reads_the_review_text_under_the_review_s_rules() -> None:
@@ -325,12 +319,12 @@ OFFERS_READER = dataclasses.replace(
 
 def test_a_review_of_your_branch_is_offered_the_explorer_and_never_the_reader() -> None:
     # A reader's report would come back without its hidden characters shown.
-    review = review_spec(OFFERS_READER, REVIEW_HANDLE, REVIEW, LIMITS, WALL)
+    review = review_spec(OFFERS_READER, REVIEW_HANDLE, REVIEW, WALL)
     assert (review.sub_runs, review.site_names) == (("explore",), ())
 
 
 def test_a_coding_run_keeps_the_chat_s_reader_and_its_sites() -> None:
-    spec = coding_spec(OFFERS_READER, HANDLE, CODE_RULES, LIMITS, WALL)
+    spec = coding_spec(OFFERS_READER, HANDLE, CODE_RULES, WALL)
     # It is offered a reviewer of its change as well.
     assert spec.sub_runs == ("read_pages", "explore", "review")
     assert spec.site_names == ("made-up-docs",)
@@ -341,7 +335,6 @@ def test_a_coding_run_keeps_the_chat_s_reader_and_its_sites() -> None:
         dataclasses.replace(OFFERS_READER, sub_runs=()),
         HANDLE,
         CODE_RULES,
-        LIMITS,
         WALL,
     )
     assert none.sub_runs == ()
@@ -349,11 +342,11 @@ def test_a_coding_run_keeps_the_chat_s_reader_and_its_sites() -> None:
 
 def test_a_job_is_told_when_to_call_its_reviewer_if_it_is_offered_one() -> None:
     copy_text = job_coding_text(HANDLE, CODE_RULES)
-    job = job_coding_spec(OFFERS_READER, HANDLE, CODE_RULES, LIMITS, WALL)
+    job = job_coding_spec(OFFERS_READER, HANDLE, CODE_RULES, WALL)
     assert job.sub_runs == ("read_pages", "explore", "review")
     assert f"{copy_text}\n\n{REVIEW_ADVICE}" in job.system_texts
     alone = dataclasses.replace(OFFERS_READER, sub_runs=())
-    none = job_coding_spec(alone, HANDLE, CODE_RULES, LIMITS, WALL)
+    none = job_coding_spec(alone, HANDLE, CODE_RULES, WALL)
     assert none.sub_runs == () and copy_text in none.system_texts
 
 
@@ -369,25 +362,23 @@ def test_a_review_s_config_id_changes_with_its_github_name() -> None:
     # must have read too.
     other = dataclasses.replace(REVIEW, github="made-up-owner/other")
     spec = dataclasses.replace(SPEC, connector_sets=GITHUB_SETS)
-    first = review_spec(spec, REVIEW_HANDLE, REVIEW, LIMITS, WALL)
-    second = review_spec(spec, REVIEW_HANDLE, other, LIMITS, WALL)
+    first = review_spec(spec, REVIEW_HANDLE, REVIEW, WALL)
+    second = review_spec(spec, REVIEW_HANDLE, other, WALL)
     assert first.config_id != second.config_id
 
 
 def test_a_coding_job_s_run_is_judged_by_its_tests_within_its_own_budgets() -> None:
-    # The job's spec has its own budgets: two lower than `[code]`'s, and
-    # one higher, as a row written before `[code]` was lowered would.
     job = dataclasses.replace(
         SPEC, max_steps=40, max_seconds=9_000, max_micro_dollars=1_000_000
     )
-    spec = job_coding_spec(job, HANDLE, CODE_RULES, LIMITS, WALL)
+    spec = job_coding_spec(job, HANDLE, CODE_RULES, WALL)
     assert spec.check == CheckRef("tests:shop", rules_hash(CODE_RULES))
     assert (
         spec.max_steps,
         spec.max_seconds,
         spec.max_tokens,
         spec.max_micro_dollars,
-    ) == (40, 7_200, 4_000_000, 1_000_000)
+    ) == (40, 9_000, SPEC.max_tokens, 1_000_000)
     assert spec.max_repairs == job.max_repairs
     # Otherwise it is a coding run in the copy, as any is.
     assert (spec.work_dir, spec.workspace, spec.tests) == (COPY, HANDLE, CODE_RULES)
@@ -474,9 +465,7 @@ def test_a_trial_s_review_is_a_review_s_run_in_every_other_way() -> None:
     assert spec.rules == (*ASKING_RULES, *ALLOWS_ALL)
     assert (
         spec.connector_sets
-        == review_spec(
-            CHAT_OF_REVIEW, REVIEW_HANDLE, REVIEW, LIMITS, WALL
-        ).connector_sets
+        == review_spec(CHAT_OF_REVIEW, REVIEW_HANDLE, REVIEW, WALL).connector_sets
     )
     assert spec.preloaded_sets == ("github.review",)
     assert (spec.sub_runs, spec.site_names, spec.memory) == (("explore",), (), None)
@@ -519,4 +508,4 @@ def test_a_review_s_reply_is_shown_and_its_explorer_s_report_is_not() -> None:
         settings={},
     )
     assert not child_spec(review, brief).shows_reply
-    assert not coding_spec(SPEC, HANDLE, CODE_RULES, LIMITS, WALL).shows_reply
+    assert not coding_spec(SPEC, HANDLE, CODE_RULES, WALL).shows_reply

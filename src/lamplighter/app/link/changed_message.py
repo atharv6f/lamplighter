@@ -24,7 +24,7 @@ from lamplighter.ports.owner_link import Refusal, refusal
 NOT_NOW = "That message can't be changed any more."
 # The refusals' own words: unlike a new message, a changed one isn't saved.
 _WORDS = {
-    "cap_reached": "Today's cap is reached, so nothing was changed.",
+    "cap_reached": "Today's limit is reached, so nothing was changed.",
     "local_model_down": (
         "The model on this Mac isn't answering, so nothing was changed."
     ),

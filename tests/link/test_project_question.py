@@ -16,7 +16,6 @@ from lamplighter.ports import (
     RUN_END,
     Event,
     Failure,
-    JobLimits,
     ToolCallPart,
     job_json,
     read_jobs_file,
@@ -47,7 +46,7 @@ CALL = ToolCallPart(
     },
 )
 OTHER = ToolCallPart(id="call-2", name="wait", arguments={"seconds": 1})
-LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
+REPOS = None
 
 
 def _asking(log: Log, channel: str = "telegram") -> tuple[SessionFold, int]:
@@ -437,7 +436,7 @@ MADE_UP_JOBS = (
 
 def _whole(**scripts: JsonValue) -> JsonObject:
     # What the job tool's plan shows of a made-up job, as the question saves it.
-    read = read_jobs_file(MADE_UP_JOBS.encode(), LIMITS)
+    read = read_jobs_file(MADE_UP_JOBS.encode(), REPOS)
     assert not isinstance(read, Failure)
     (job,) = read.jobs
     return {"job": job_json(job, read.zone), **scripts}

@@ -123,9 +123,11 @@ private func endingChoices(_ run: Run, session: Session, leftAlone: Set<RunId>) 
     case .cancelled?:
         return .stopped(run.id, undo: run.canUndo && run.changes > 0 ? run.changes : nil)
     case .limit? where run.limit?.resetsAt != nil:
-        // Only the day's cap starts again by itself; a run's own limit does
-        // not, and has nothing to raise here.
+        // Only the day's limit starts again by itself.
         return .capReached(run.id)
+    case .limit? where session.sessionKind != .job:
+        // A job may have a limit of its own, which its page changes.
+        return .runLimitReached
     default:
         return noAnswer(run, session: session).map(EndingChoices.noAnswer)
     }
