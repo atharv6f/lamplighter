@@ -29,6 +29,9 @@ public enum ChatWords {
     static let replyPrompt: AppWords = "Reply to Lamplighter"
     static let workingPrompt: AppWords = "Add to this while it works"
     static let waitingPrompt: AppWords = "Add to this while it waits"
+    /// While a question is open: a message closes it, and what it asked about
+    /// does not run.
+    static let askingPrompt: AppWords = "Send a message instead of answering"
 
     /// In place of the chat while its first read is on its way.
     public static let reading: AppWords = "Loading…"

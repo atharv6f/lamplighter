@@ -1,6 +1,7 @@
 // With Keyboard navigation on, as the Mac app's checks set it, each stop Tab
 // reaches on a chat's page shows where the keyboard is, and Tab reaches the
-// side menu's rows.
+// side menu's rows. On a page of settings it reaches a switch, which Space
+// turns.
 
 import AppKit
 import XCTest
@@ -54,6 +55,28 @@ final class FocusRingUITests: XCTestCase {
         for stop in stops where stop.ring <= 20 {
             XCTFail("No focus ring round \(stop.what) at \(stop.frame)")
         }
+    }
+
+    @MainActor func testTabReachesASwitchAndSpaceTurnsIt() throws {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--fixture", screens.appendingPathComponent("SetGeneral.json").path,
+            "-ApplePersistenceIgnoreState", "YES",
+        ]
+        app.launch()
+        let name = "Show in the menu bar"
+        let lamp = app.checkBoxes[name]
+        XCTAssertTrue(lamp.waitForExistence(timeout: drawn))
+        let before = String(describing: lamp.value)
+        for _ in 0..<mostTabs {
+            app.typeKey(.tab, modifierFlags: [])
+            // A switch may not say that the keyboard is on it, so Space is
+            // pressed there too, and on no control that says it is another.
+            if let focused = keyboardsElement(in: app), focused.label != name { continue }
+            app.typeKey(.space, modifierFlags: [])
+            if String(describing: lamp.value) != before { return }
+        }
+        XCTFail("Tab and Space never turned the switch \"\(name)\"")
     }
 
     /// Presses Tab until the keyboard comes back to where it first stopped,

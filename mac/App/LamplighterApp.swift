@@ -86,6 +86,9 @@ private struct MainWindow: View {
             dockAndMenuBar.windowOpened(
                 app: app, showsLamp: app.switches.value(of: .showInMenuBar), openWindow: open)
         }
+        .onChange(of: app.switches.value(of: .showInMenuBar)) { _, shows in
+            dockAndMenuBar.lampSwitched(on: shows, app: app)
+        }
         .onDisappear { dockAndMenuBar.windowClosed() }
     }
 
