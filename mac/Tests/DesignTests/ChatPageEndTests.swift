@@ -60,13 +60,30 @@ private struct MadeUpPage: View {
         return height - talk.documentVisibleRect.maxY
     }
 
-    /// Scrolls the talk toward its top, or toward its end for less than
-    /// nothing, as the owner's wheel does: the page tells the owner's own
-    /// scroll from one its code makes, and any move it did not make is the
-    /// owner's. The window is moved as AppKit moves it for a wheel. A
-    /// made-up wheel event is not used, since AppKit answers one over a
-    /// table by stopping the main run loop, which ends the test run there.
-    func scrollTowardTheTop(by points: CGFloat) throws {
+    /// Scrolls the talk by `points` toward its top, or toward its end for
+    /// less than nothing, as the owner's wheel does: the page tells the
+    /// owner's own scroll from one its code makes, and any move it did not
+    /// make is the owner's. The talk guesses the height of a row it has not
+    /// drawn yet and measures it as it comes into view, holding the row at
+    /// the top of the window in place, so a move falls short when the rows
+    /// it brings in are shorter than their guess. It moves again, as a
+    /// wheel's next steps do, until the end has moved by `points` or the
+    /// talk goes no farther.
+    func scroll(towardTheTopBy points: CGFloat) async throws {
+        let wanted = try below() + points
+        for _ in 0..<10 {
+            let before = try below()
+            guard abs(wanted - before) > 1 else { return }
+            try moveTheWindow(by: wanted - before)
+            try await settle()
+            if try abs(below() - before) < 1 { return }
+        }
+    }
+
+    /// Moves the talk's window as AppKit moves it for a wheel. A made-up
+    /// wheel event is not used, since AppKit answers one over a table by
+    /// stopping the main run loop, which ends the test run there.
+    private func moveTheWindow(by points: CGFloat) throws {
         let talk = try talk()
         let clip = talk.contentView
         let wanted = NSRect(
@@ -137,8 +154,7 @@ private struct MadeUpPage: View {
 @MainActor @Test func aSentMessageIsBroughtIntoViewFromAnywhere() async throws {
     let page = PageInAWindow()
     try await page.settle()
-    try page.scrollTowardTheTop(by: 500)
-    try await page.settle()
+    try await page.scroll(towardTheTopBy: 500)
     #expect(try page.below() > 400)
     page.chat.rows += 1
     page.chat.sent += 1
@@ -155,8 +171,7 @@ private struct MadeUpPage: View {
 @MainActor @Test func aRowThatComesInLeavesAPageScrolledUpWhereItIs() async throws {
     let page = PageInAWindow()
     try await page.settle()
-    try page.scrollTowardTheTop(by: 500)
-    try await page.settle()
+    try await page.scroll(towardTheTopBy: 500)
     let before = try page.below()
     page.chat.rows += 1
     try await page.settle()
@@ -166,8 +181,7 @@ private struct MadeUpPage: View {
 @MainActor @Test func theRoundArrowGoesBackToTheEndAndThePageFollowsAgain() async throws {
     let page = PageInAWindow()
     try await page.settle()
-    try page.scrollTowardTheTop(by: 500)
-    try await page.settle()
+    try await page.scroll(towardTheTopBy: 500)
     page.chat.rows += 1
     try await page.settle()
     #expect(try page.below() > 400)
@@ -185,8 +199,7 @@ func noRoundArrowStandsWhereItIsNotNeeded(scrolledUp: CGFloat, follows: Bool) as
     let page = PageInAWindow()
     try await page.settle()
     page.chat.follows = follows
-    try page.scrollTowardTheTop(by: scrolledUp)
-    try await page.settle()
+    try await page.scroll(towardTheTopBy: scrolledUp)
     let before = try page.below()
     #expect(before > 10)
     try await page.clickUnderTheTalk()
@@ -196,15 +209,13 @@ func noRoundArrowStandsWhereItIsNotNeeded(scrolledUp: CGFloat, follows: Bool) as
 @MainActor @Test func thePageFollowsAgainOnceTheOwnerIsBackAtTheEnd() async throws {
     let page = PageInAWindow()
     try await page.settle()
-    try page.scrollTowardTheTop(by: 500)
-    try await page.settle()
+    try await page.scroll(towardTheTopBy: 500)
     let before = try page.below()
     // A shorter window hides more of the talk and moves none of it.
     page.chat.lineUnderComposer = true
     try await page.settle()
     #expect(try abs(page.below() - before - 40) <= 1)
-    try page.scrollTowardTheTop(by: -1_000)
-    try await page.settle()
+    try await page.scroll(towardTheTopBy: -1_000)
     #expect(try abs(page.below()) <= 1)
     page.chat.rows += 1
     page.chat.lineUnderComposer = false
