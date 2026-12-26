@@ -25,9 +25,7 @@ struct JobFormReviewView: View {
                 ? JobFormReviewWords.noCheckTitle : words.title,
             back: { BackLink(words.back) { flow.backToTheForm() } },
             lead: {
-                Phrase(
-                    draft.keepsItsCheck || draft.hasNoCheckOfItsOwn
-                        ? JobFormReviewWords.notSavedYet : words.lead, .lead)
+                Phrase(lead, .lead)
             }
         ) {
             JobFormPlantedView(planted: draft.planted.filter(\.wrong), wrong: true)
@@ -60,6 +58,13 @@ struct JobFormReviewView: View {
                 }
             }
         }
+    }
+
+    /// What was tried, or only that nothing is in force when no check was.
+    private var lead: AppWords {
+        guard draft.keepsItsCheck || draft.hasNoCheckOfItsOwn else { return words.lead }
+        return draft.replaces == nil
+            ? JobFormReviewWords.notSetUpYet : JobFormReviewWords.notSavedYet
     }
 
     /// The card as the page draws it before the press, from the draft.
@@ -203,11 +208,12 @@ enum JobFormReviewWords {
     static let setUpByPress: AppWords = "Set up"
     static let changeTitle: AppWords = "Read the change"
     static let changeLead: AppWords =
-        "Lamplighter drafted the job as it would be, and tried its check again on planted answers. Nothing changes until you save it."
+        "Lamplighter drafted the job as it would be, and tried its new check on planted answers. Nothing changes until you save it."
+    static let notSetUpYet: AppWords = "Nothing runs until you set it up."
     static let notSavedYet: AppWords = "Nothing changes until you save it."
     static let changeTheJob: AppWords = "Change the job "
     static let changeWhy: AppWords =
-        "A change to what a job does, when, what it reaches, where it replies or its limits takes the stronger confirmation. A change that only takes power away is a press."
+        "A change to what a job does, when, its check, what it reaches, where it replies or its limits takes the stronger confirmation. A change that only takes power away is a press."
     static let save: AppWords = "Save, with Touch ID"
     static let saveByPress: AppWords = "Save"
 }

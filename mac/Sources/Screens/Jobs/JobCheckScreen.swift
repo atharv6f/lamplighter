@@ -138,9 +138,11 @@ private struct JobCheckPage: View {
                     JobCheckCases(cases: facts.right)
                 }
             }
-            JobCheckTryView(attempt: attempt, check: check)
-            JobCheckDraftView(
-                context: context, job: job, flow: flow, words: JobCheckWords.draftANewOne)
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                JobCheckTryView(attempt: attempt, check: check)
+                JobCheckDraftView(
+                    context: context, job: job, flow: flow, words: JobCheckWords.draftANewOne)
+            }
         }
     }
 }
