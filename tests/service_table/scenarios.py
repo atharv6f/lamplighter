@@ -615,8 +615,8 @@ REPAIR_CAPPED = ServiceScenario(
 
 
 def _run_capped(config: Config) -> Config:
-    run = dataclasses.replace(config.run, max_micro_dollars=int(CENT * 1_000_000))
-    return dataclasses.replace(config, run=run)
+    service = dataclasses.replace(config.service, run_dollars=CENT)
+    return dataclasses.replace(config, service=service)
 
 
 # A daily cap ends the run as a limit, but it is the day's limit, not the
