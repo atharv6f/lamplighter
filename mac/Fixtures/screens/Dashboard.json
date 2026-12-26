@@ -665,12 +665,174 @@
     {
       "method": "job.runs",
       "params": {
+        "job": "flat-rota",
+        "states": [
+          "ok",
+          "failed",
+          "waiting",
+          "refused",
+          "expired",
+          "delivery_failed"
+        ],
+        "limit": 5
+      },
+      "answer": {
+        "result": {
+          "occurrences": [],
+          "runs": [],
+          "rev": "made-up-runs",
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "job.runs",
+      "params": {
         "job": "bills-reminder",
         "states": [
           "ok",
           "failed"
         ],
         "limit": 20
+      },
+      "answer": {
+        "result": {
+          "occurrences": [
+            {
+              "key": "bills-reminder@2026-12-09T09:00:00Z",
+              "job": {
+                "job": "bills-reminder",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T09:00:00Z",
+              "state": "failed",
+              "late": false,
+              "tries": 3,
+              "claimed_at": "2026-12-09T09:00:00Z",
+              "run": "run_bills_3"
+            },
+            {
+              "key": "bills-reminder@2026-12-07T09:00:00Z",
+              "job": {
+                "job": "bills-reminder",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-07T09:00:00Z",
+              "state": "ok",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-07T09:00:00Z",
+              "run": "run_bills_2",
+              "session": "ses_run_bills_2"
+            }
+          ],
+          "runs": [
+            {
+              "id": "run_bills_3",
+              "session": "ses_bills_9",
+              "trigger": "job",
+              "attempt": 3,
+              "state": "ended",
+              "started_at": "2026-12-09T09:03:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "cfg-made-up",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-09T09:03:40Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "fail",
+                "strength": "verifies",
+                "measured": "clean",
+                "check": "check-made-up",
+                "check_hash": "hash-check",
+                "read_outside": false,
+                "evidence": [
+                  {
+                    "evidence_kind": "compare",
+                    "text": {
+                      "source": "harness",
+                      "text": "The reminder names $420.00, for the wrong invoice.",
+                      "cut": false,
+                      "unseen": []
+                    }
+                  }
+                ]
+              },
+              "job": {
+                "job": "bills-reminder",
+                "private": false,
+                "rehearsal": false
+              }
+            },
+            {
+              "id": "run_bills_2",
+              "session": "ses_run_bills_2",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-07T09:00:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "cfg-made-up",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-07T09:00:40Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "verifies",
+                "measured": "clean",
+                "check": "check-made-up",
+                "check_hash": "hash-check",
+                "read_outside": false,
+                "evidence": []
+              },
+              "job": {
+                "job": "bills-reminder",
+                "private": false,
+                "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "The plumber and the gardener are due this week",
+                  "cut": false,
+                  "unseen": []
+                }
+              }
+            }
+          ],
+          "rev": "made-up-runs",
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "job.runs",
+      "params": {
+        "job": "bills-reminder",
+        "states": [
+          "ok",
+          "failed",
+          "waiting",
+          "refused",
+          "expired",
+          "delivery_failed"
+        ],
+        "limit": 5
       },
       "answer": {
         "result": {
@@ -878,12 +1040,175 @@
     {
       "method": "job.runs",
       "params": {
+        "job": "inbox-digest",
+        "states": [
+          "ok",
+          "failed",
+          "waiting",
+          "refused",
+          "expired",
+          "delivery_failed"
+        ],
+        "limit": 5
+      },
+      "answer": {
+        "result": {
+          "occurrences": [
+            {
+              "key": "inbox-digest@2026-12-08T14:15:00Z",
+              "job": {
+                "job": "inbox-digest",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-08T14:15:00Z",
+              "state": "ok",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-08T14:15:00Z",
+              "run": "run_inbox_8",
+              "session": "ses_inbox_8"
+            }
+          ],
+          "runs": [
+            {
+              "id": "run_inbox_8",
+              "session": "ses_inbox_8",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-08T14:15:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "cfg-made-up",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-08T14:16:10Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "necessary_only",
+                "measured": "none",
+                "check": "check-made-up",
+                "check_hash": "hash-check",
+                "read_outside": false,
+                "evidence": []
+              },
+              "job": {
+                "job": "inbox-digest",
+                "private": false,
+                "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "9 new mails, 2 that need an answer",
+                  "cut": false,
+                  "unseen": []
+                }
+              }
+            }
+          ],
+          "rev": "made-up-runs",
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "job.runs",
+      "params": {
         "job": "release-watch",
         "states": [
           "ok",
           "failed"
         ],
         "limit": 20
+      },
+      "answer": {
+        "result": {
+          "occurrences": [
+            {
+              "key": "release-watch@2026-12-09T09:00:00Z",
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T09:00:00Z",
+              "state": "ok",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T09:00:00Z",
+              "run": "run_release_9"
+            }
+          ],
+          "runs": [
+            {
+              "id": "run_release_9",
+              "session": "ses_release_9",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-09T09:00:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "cfg-made-up",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-09T09:01:10Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "verifies",
+                "measured": "clean",
+                "check": "check-made-up",
+                "check_hash": "hash-check",
+                "read_outside": false,
+                "evidence": []
+              },
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "Larkspur 4.2 is out, with a sign-in fix",
+                  "cut": false,
+                  "unseen": []
+                }
+              }
+            }
+          ],
+          "rev": "made-up-runs",
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "job.runs",
+      "params": {
+        "job": "release-watch",
+        "states": [
+          "ok",
+          "failed",
+          "waiting",
+          "refused",
+          "expired",
+          "delivery_failed"
+        ],
+        "limit": 5
       },
       "answer": {
         "result": {
@@ -1032,6 +1357,87 @@
     {
       "method": "job.runs",
       "params": {
+        "job": "morning-notes",
+        "states": [
+          "ok",
+          "failed",
+          "waiting",
+          "refused",
+          "expired",
+          "delivery_failed"
+        ],
+        "limit": 5
+      },
+      "answer": {
+        "result": {
+          "occurrences": [
+            {
+              "key": "morning-notes@2026-12-09T07:30:00Z",
+              "job": {
+                "job": "morning-notes",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T07:30:00Z",
+              "state": "ok",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T07:30:00Z",
+              "run": "run_notes_7"
+            }
+          ],
+          "runs": [
+            {
+              "id": "run_notes_7",
+              "session": "ses_notes_7",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-09T07:30:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "cfg-made-up",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-09T07:31:00Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "verifies",
+                "measured": "clean",
+                "check": "check-made-up",
+                "check_hash": "hash-check",
+                "read_outside": false,
+                "evidence": []
+              },
+              "job": {
+                "job": "morning-notes",
+                "private": false,
+                "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "Two meetings and one bill today",
+                  "cut": false,
+                  "unseen": []
+                }
+              }
+            }
+          ],
+          "rev": "made-up-runs",
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "job.runs",
+      "params": {
         "job": "tidy-downloads",
         "states": [
           "ok",
@@ -1109,12 +1515,232 @@
     {
       "method": "job.runs",
       "params": {
+        "job": "tidy-downloads",
+        "states": [
+          "ok",
+          "failed",
+          "waiting",
+          "refused",
+          "expired",
+          "delivery_failed"
+        ],
+        "limit": 5
+      },
+      "answer": {
+        "result": {
+          "occurrences": [
+            {
+              "key": "tidy-downloads@2026-12-09T02:00:00Z",
+              "job": {
+                "job": "tidy-downloads",
+                "private": true,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T02:00:00Z",
+              "state": "ok",
+              "late": true,
+              "tries": 1,
+              "claimed_at": "2026-12-09T02:00:00Z",
+              "run": "run_tidy_2"
+            }
+          ],
+          "runs": [
+            {
+              "id": "run_tidy_2",
+              "session": "ses_tidy_2",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-09T06:14:00Z",
+              "differs": false,
+              "private": true,
+              "mode": "auto",
+              "config": "cfg-made-up",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-09T06:15:00Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "necessary_only",
+                "measured": "none",
+                "check": "check-made-up",
+                "check_hash": "hash-check",
+                "read_outside": false,
+                "evidence": []
+              },
+              "job": {
+                "job": "tidy-downloads",
+                "private": true,
+                "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "31 files moved, none deleted",
+                  "cut": false,
+                  "unseen": []
+                }
+              }
+            }
+          ],
+          "rev": "made-up-runs",
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "job.runs",
+      "params": {
         "job": "morning-mail",
         "states": [
           "ok",
           "failed"
         ],
         "limit": 20
+      },
+      "answer": {
+        "result": {
+          "occurrences": [
+            {
+              "key": "morning-mail@2026-12-09T08:00:00Z",
+              "job": {
+                "job": "morning-mail",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T08:00:00Z",
+              "state": "ok",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T08:00:00Z",
+              "run": "run_mail",
+              "session": "ses_mail"
+            },
+            {
+              "key": "morning-mail@2026-12-08T08:00:00Z",
+              "job": {
+                "job": "morning-mail",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-08T08:00:00Z",
+              "state": "ok",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-08T08:00:00Z",
+              "run": "run_mail_7",
+              "session": "ses_run_mail_7"
+            }
+          ],
+          "runs": [
+            {
+              "id": "run_mail",
+              "session": "ses_mail",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-09T08:00:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "cfg-made-up",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-09T08:00:40Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "verifies",
+                "measured": "clean",
+                "check": "check-made-up",
+                "check_hash": "hash-check",
+                "read_outside": false,
+                "evidence": []
+              },
+              "job": {
+                "job": "morning-mail",
+                "private": false,
+                "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "could_not_finish",
+                "headline": {
+                  "source": "model",
+                  "text": "No Gmail account is connected, so there was no mail to read",
+                  "cut": false,
+                  "unseen": []
+                }
+              }
+            },
+            {
+              "id": "run_mail_7",
+              "session": "ses_run_mail_7",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-08T08:00:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "cfg-made-up",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-08T08:00:40Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "verifies",
+                "measured": "clean",
+                "check": "check-made-up",
+                "check_hash": "hash-check",
+                "read_outside": false,
+                "evidence": []
+              },
+              "job": {
+                "job": "morning-mail",
+                "private": false,
+                "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "Three emails need an answer",
+                  "cut": false,
+                  "unseen": []
+                }
+              }
+            }
+          ],
+          "rev": "made-up-runs",
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "job.runs",
+      "params": {
+        "job": "morning-mail",
+        "states": [
+          "ok",
+          "failed",
+          "waiting",
+          "refused",
+          "expired",
+          "delivery_failed"
+        ],
+        "limit": 5
       },
       "answer": {
         "result": {
