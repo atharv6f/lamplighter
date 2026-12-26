@@ -1,9 +1,9 @@
 // The talk's table makes only the rows near the window, gives each row the
-// height its view wants and a view of its own, keeps the rows the owner
-// reads in place as others come in or are measured above them, tells
-// accessibility of the rows on screen alone, leads Tab through them, says
-// which rows are on screen, goes where it is aimed, and goes to its end
-// when told to.
+// height its view wants under the page's settings and a view of its own,
+// keeps the rows the owner reads in place as others come in or are
+// measured above them, tells accessibility of the rows on screen alone,
+// leads Tab through them, says which rows are on screen, goes where it is
+// aimed, and goes to its end when told to.
 
 import AppKit
 import SwiftUI
@@ -46,7 +46,7 @@ import Testing
     private func row(_ id: String, height: CGFloat) -> TalkRow {
         TalkRow(
             id: id,
-            view: Color.clear.frame(height: height)
+            view: GrowsWithTheSettings(height: height)
                 .accessibilityElement().accessibilityLabel(Text(verbatim: id)))
     }
 
@@ -60,10 +60,29 @@ import Testing
         }
     }
 
+    /// How much taller the page's settings make each row, as a bigger text
+    /// size does.
+    var growth: CGFloat = 0
+
     /// Puts `count` rows of `height` above the oldest.
     func comeInAbove(_ count: Int, height: CGFloat) {
         oldest -= count
         heights = Array(repeating: height, count: count) + heights
+    }
+}
+
+extension EnvironmentValues {
+    /// How much taller the made-up page's settings make each row.
+    @Entry fileprivate var madeUpGrowth: CGFloat = 0
+}
+
+/// A row as tall as it is told, and taller by what the page's settings say.
+private struct GrowsWithTheSettings: View {
+    let height: CGFloat
+    @Environment(\.madeUpGrowth) private var growth
+
+    var body: some View {
+        Color.clear.frame(height: height + growth)
     }
 }
 
@@ -90,7 +109,8 @@ import Testing
             contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.borderless],
             backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: MadeUpTable(talk: talk, heard: heard))
+        window.contentView = NSHostingView(
+            rootView: TableWithSettings(talk: talk, heard: heard))
     }
 
     func table() throws -> NSTableView {
@@ -155,6 +175,18 @@ import Testing
             window.displayIfNeeded()
             try await Task.sleep(for: .milliseconds(20))
         }
+    }
+}
+
+/// The made-up talk's table under the page's settings. Only the settings
+/// change when the growth does: the table and its rows stay as they were,
+/// as a chat's do when its text size changes.
+private struct TableWithSettings: View {
+    let talk: MadeUpTalk
+    let heard: Heard
+
+    var body: some View {
+        MadeUpTable(talk: talk, heard: heard).environment(\.madeUpGrowth, talk.growth)
     }
 }
 
@@ -223,6 +255,16 @@ private struct MadeUpTable: View {
     let backIn = try #require(table.previousKeyView)
     #expect(backIn === last || backIn.isDescendant(of: last))
     #expect(frames.first?.previousKeyView === before)
+}
+
+@MainActor @Test func eachRowFollowsAChangeOfThePagesSettings() async throws {
+    let page = TableInAWindow(rows: 20, height: 40)
+    try await page.settle()
+    let table = try page.table()
+    #expect(table.rect(ofRow: 0).height == 40)
+    page.talk.growth = 30
+    try await page.settle()
+    #expect(table.rect(ofRow: 0).height == 70)
 }
 
 @MainActor @Test func eachRowIsAsTallAsItsViewAndFollowsIt() async throws {
