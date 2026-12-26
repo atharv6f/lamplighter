@@ -127,6 +127,23 @@ private func shown(
         ])
 }
 
+@Test func aSuggestionWithNoTrialIsPutInUseWithoutOne() throws {
+    let candidate = madeUpCandidate(stage: .suggested, readOutside: true, notMeasured: true)
+    let page = try shown(
+        CandidateGetReturns(
+            candidate: candidate, after: releaseNotesText, gate: [], reports: [], moves: [],
+            atPos: 42))
+    #expect(page.presses == .putInUseOrWithdraw)
+    #expect(
+        page.lead
+            == "It isn't in use yet, and there's no trial for it. Those runs read text from outside, so read every line."
+    )
+    #expect(page.foot == nil)
+    // Once it is on its way or away, its stage says the presses.
+    let away = madeUpCandidate(stage: .withdrawn, notMeasured: true)
+    #expect(try shown(madeUpCandidateAnswer(away)).presses == .none)
+}
+
 @Test func aTrialNotStartedSaysSoWithoutTheOutsideWarningWhenItReadNone() throws {
     let candidate = madeUpCandidate(stage: .suggested, readOutside: false)
     let answer = CandidateGetReturns(

@@ -16,6 +16,7 @@ import hashlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from lamplighter.app.loop_try import candidate_type
 from lamplighter.bench import GateDecision as BenchDecision
 from lamplighter.core.link.candidate_stage import StageMove, stage_moves
 from lamplighter.core.link.marked_text import marked
@@ -82,7 +83,8 @@ def candidate_record(
         ),
         reason=marked(body.reason, proposer_source(found)),
         read_outside=body.from_outside,
-        not_measured=body.unmeasured,
+        # Read from the type it has now: one given a type since has a trial.
+        not_measured=candidate_type(rows, found) is None,
         cases=body.cases,
         share_permille=None if in_rollout is None else in_rollout.share_permille,
         promote_after=None if notice is None else notice.body.promote_after,

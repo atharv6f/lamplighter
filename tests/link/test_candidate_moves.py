@@ -329,9 +329,20 @@ def test_the_candidate_in_rollout_is_withdrawn_with_a_press(moves: Moves) -> Non
     assert moves.back.rows() == rows
 
 
-def test_a_candidate_not_in_rollout_is_not_withdrawn(moves: Moves) -> None:
+def test_a_candidate_that_waits_for_its_trial_is_withdrawn(moves: Moves) -> None:
     own = moves.own
     moves.back.add(override(own.old, None), candidate(own.new, own.old))
+    params = CandidateWithdrawParams(candidate=own.new, request_id="w1")
+    assert moves.link.act("candidate.withdraw", params) == {"at_pos": 0}
+    row = moves.last()
+    assert isinstance(row, MoveRow) and isinstance(row.body, WithdrawnMove)
+    assert (row.body.candidate, row.body.why) == (own.new, "you")
+    assert rollout_state(moves.back.rows()).active == own.old
+
+
+def test_a_candidate_in_use_is_not_withdrawn(moves: Moves) -> None:
+    own = moves.own
+    moves.back.add(*whole_rollout(own.new, own.old))
     params = CandidateWithdrawParams(candidate=own.new, request_id="w1")
     moves.unchanged("candidate.withdraw", params, "bad_request")
 

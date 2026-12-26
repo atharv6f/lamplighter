@@ -144,7 +144,7 @@ private func skillQuestion(_ text: MarkedText?) throws -> Question {
     let rig = ActRig(capabilities: ["link", "skills", "improvement"])
     let live = SkillUnmeasured(acts: rig.runner, suggestion: nil)
     #expect(live.control == nil)
-    #expect(live.offBecause == "This cannot be done from the app yet")
+    #expect(live.offBecause == "Keep it first, then put it in use from Skills")
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))

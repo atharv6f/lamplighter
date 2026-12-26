@@ -83,7 +83,7 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
     let write = askWords(
         for: asked(["action_class": .string("reversible_write")]), now: askedOn, in: london)
     #expect([job.yes.text, job.no.text] == ["Set up, with Touch ID", "Don't"])
-    #expect([skill.yes.text, skill.no.text] == ["Keep and try it, with Touch ID", "Don't"])
+    #expect([skill.yes.text, skill.no.text] == ["Keep it, with Touch ID", "Don't"])
     #expect([post.yes.text, post.no.text] == ["Post, with Touch ID", "Don't post"])
     #expect([write.yes.text, write.no.text] == ["Allow once", "Don't allow"])
     #expect(job.sentence.text.hasPrefix("A job runs without you"))
