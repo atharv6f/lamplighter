@@ -23,7 +23,7 @@ from lamplighter.adapters import MadeUpWorld
 from lamplighter.adapters.in_memory import InMemoryTraceCursor, InMemoryTraceSink
 from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.config import Config
-from lamplighter.app.job_ticker import JOBS_FILE, run_limits
+from lamplighter.app.job_ticker import JOBS_FILE, code_repos
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.ports import (
@@ -181,7 +181,7 @@ class Outside:
 
     def expected(self) -> Expected:
         """Give the stretch's jobs, as the service reads them."""
-        read = read_jobs_file(jobs_file(self.stretch).encode(), run_limits(self.config))
+        read = read_jobs_file(jobs_file(self.stretch).encode(), code_repos(self.config))
         assert not isinstance(read, Failure), read
         return Expected(jobs=Jobs(read.zone, read.jobs))
 

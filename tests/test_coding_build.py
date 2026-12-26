@@ -31,13 +31,12 @@ from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.connector_approval import copy_path as reviewed_path
 from lamplighter.app.connector_file import mapping_path
-from lamplighter.app.job_ticker import run_limits
+from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.shared_work_folder import SharedWorkFolder
-from lamplighter.core import NO_CODE_SETTINGS, SCREEN_PORTS, CodingLimits, NoCoding
+from lamplighter.core import NO_CODE_SETTINGS, SCREEN_PORTS, NoCoding
 from lamplighter.ports import (
     BlobStore,
     Clock,
-    CodingJobLimits,
     Command,
     CopyWall,
     Failure,
@@ -88,10 +87,6 @@ def coded(folder: Path, version: str) -> Config:
         author="Lamplighter <lamplighter@localhost.invalid>",
         max_lines=400,
         max_files=20,
-        max_steps=30,
-        max_seconds=900,
-        max_tokens=200_000,
-        max_micro_dollars=700_000,
         repos=(repo,),
     )
     return dataclasses.replace(config, code=code)
@@ -162,7 +157,7 @@ def test_the_git_the_settings_name_is_the_one_asked_for_its_version(
     assert asyncio.run(asked(fixed)) is None
 
 
-def test_a_git_with_the_fix_builds_each_repository_s_rules_and_the_limits(
+def test_a_git_with_the_fix_builds_each_repository_s_rules(
     tmp_path: Path,
 ) -> None:
     config = coded(tmp_path, "2.57.0")
@@ -172,7 +167,6 @@ def test_a_git_with_the_fix_builds_each_repository_s_rules_and_the_limits(
     (repo,) = config.code.repos
     assert built.rules == {"shop": rules_of_repo(repo, config.code)}
     assert built.rules["shop"].modules == ("pytest",)
-    assert built.limits == CodingLimits(30, 900, 200_000, 700_000)
 
 
 def test_a_review_fetches_only_from_a_repository_s_own_remote(tmp_path: Path) -> None:
@@ -622,19 +616,10 @@ def test_the_build_clears_the_tests_runs_left_in_the_copies_folder(
     assert ends.ends == [str(Path(config.code.dir) / "walls" / "0123456789abcdef")]
 
 
-def test_a_job_may_code_in_each_repository_up_to_code_s_limits(
-    tmp_path: Path,
-) -> None:
+def test_a_job_may_code_in_each_repository(tmp_path: Path) -> None:
     config = coded(tmp_path, "2.56.1")
-    limits = run_limits(config)
-    run = config.run
-    assert (limits.max_steps, limits.max_seconds, limits.max_micro_dollars) == (
-        run.max_steps,
-        run.max_seconds,
-        run.max_micro_dollars,
-    )
-    assert limits.coding == CodingJobLimits(("shop",), 30, 900, 700_000)
-    assert run_limits(dataclasses.replace(config, code=None)).coding is None
+    assert code_repos(config) == ("shop",)
+    assert code_repos(dataclasses.replace(config, code=None)) is None
 
 
 # Loopback: a copy's wall, and each wall of its tests, reach this Mac's own

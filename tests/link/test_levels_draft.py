@@ -198,17 +198,17 @@ def test_routes_without_knowing_which_models_are_on_this_mac_are_strong() -> Non
 # run spend or do more.
 
 
-def test_a_run_limit_lowered_is_done_and_raised_is_strong() -> None:
+def test_a_trial_limit_moved_either_way_is_done() -> None:
     lower = {**RUN_TABLE, "max_steps": 20}
     higher = {**RUN_TABLE, "max_micro_dollars": 9_000_000}
     assert level(RUN, RUN_TABLE, lower, CLEAN) == "none"
-    assert level(RUN, RUN_TABLE, higher, CLEAN) == "strong"
+    assert level(RUN, RUN_TABLE, higher, CLEAN) == "none"
 
 
 def test_any_other_key_of_the_run_table_that_moves_is_strong() -> None:
     other = {**RUN_TABLE, "system": "Other made-up system text."}
     assert level(RUN, RUN_TABLE, other, CLEAN) == "strong"
-    # Even a number that goes down: only the four limits have a rule.
+    # Even a number that goes down: only the four limits of a trial have a rule.
     fewer_retries = {**RUN_TABLE, "model_retries": 1}
     assert level(RUN, RUN_TABLE, fewer_retries, CLEAN) == "strong"
 

@@ -22,6 +22,7 @@ from scripts.measure.coding_settings import (
     TEST_COMMAND,
     TEST_SECONDS,
     code_table,
+    with_longer_runs,
 )
 from scripts.measure.coding_tests_wall import (
     failed_ids,
@@ -30,6 +31,7 @@ from scripts.measure.coding_tests_wall import (
     last_line,
     passed_count,
 )
+from scripts.measure.own_settings import own_settings
 
 SUMMARY = """\
 ........F.....E.....                                   [100%]
@@ -166,9 +168,10 @@ def test_the_suite_runs_a_worker_a_core_within_the_cap() -> None:
     assert repo["test_seconds"] == TEST_SECONDS == 3_600
 
 
-def test_a_coding_run_may_outlast_the_suite_s_cap() -> None:
-    table = tomllib.loads(code_table(Path("/made-up/copies"), None))
-    assert table["code"]["max_seconds"] == RUN_SECONDS > TEST_SECONDS
+def test_a_coding_run_may_outlast_the_suite_s_cap(tmp_path: Path) -> None:
+    text = with_longer_runs(own_settings(tmp_path).settings.read_text())
+    service = tomllib.loads(text)["service"]
+    assert service["run_seconds"] == RUN_SECONDS > TEST_SECONDS
 
 
 def test_a_reply_waits_for_a_review_s_preparation_and_its_run() -> None:

@@ -1,4 +1,4 @@
-// The usage page as one value: today against the day's caps, the last
+// The usage page as one value: today against the day's limits, the last
 // seven days' cost, where today's money went by model, and the limits. With
 // only the model on this Mac chosen it is "SetUsageLocal": the money is
 // taken out, not greyed out, since a call with no price is never $0.00.
@@ -28,9 +28,9 @@ public enum SetUsageShown: Sendable, Equatable {
 
 /// The page once the usage is read.
 public struct SetUsageRead: Sendable, Equatable {
-    /// Today's spend against its cap. Nil on the page with no money.
+    /// Today's spend. Nil on the page with no money.
     public let spend: SetUsageMeter?
-    /// Today's runs against their cap.
+    /// Today's runs.
     public let runs: SetUsageMeter
     /// Today's calls with no price, which are in no sum, while there are
     /// some.
@@ -45,14 +45,22 @@ public struct SetUsageRead: Sendable, Equatable {
     public let movedUp: AppWords?
     /// The limits and what may change them.
     public let limits: SetUsageLimits
+    /// The place in the event log the answer was read at.
+    public let atPos: Pos
 }
 
-/// One count against its cap: "$0.40 of $3.00 today".
+/// One count: "$0.40 today", or "$0.40 of $3.00 today" with a limit.
 public struct SetUsageMeter: Sendable, Equatable {
     /// The count so far.
     public let count: AppWords
-    /// "of" the cap and what it counts.
-    public let ofCap: AppWords
+    /// What it counts, "of" the limit where there is one.
+    public let of: AppWords
+    /// How near the limit it is. Nil with no limit.
+    public let nearing: SetUsageNearing?
+}
+
+/// How near a count is to its limit.
+public struct SetUsageNearing: Sendable, Equatable {
     /// How far the bar is filled, from 0 to 1.
     public let share: Double
     /// "Starts again at" the time the count starts again.
@@ -81,20 +89,24 @@ public struct SetUsageModelCost: Sendable, Equatable {
     public let cost: AppWords
 }
 
-/// The limits group.
+/// The limits' two groups.
 public struct SetUsageLimits: Sendable, Equatable {
-    /// "Spend in a day": the cap as it stands. Nil on the page with no money.
-    public let dayCost: AppWords?
-    /// "Runs in a day".
-    public let dayRuns: AppWords
-    /// "One run": what stops a run, and a coding run when coding is set up.
-    public let oneRun: AppWords
-    /// The limits of a run as they stand, which the form starts from.
-    public let runLimits: RunLimits
+    /// The limits on a day. The money is left out on the page with no money.
+    public let day: [SetUsageLimitRow]
+    /// The limits on one run, the money left out likewise.
+    public let run: [SetUsageLimitRow]
+    /// Every limit as it stands, a left out one included.
+    public let saved: UsageLimits
     /// Whether a limit may change now.
     public let change: MaySend
-    /// Where the last change is.
-    public let act: ActState
+}
+
+/// One limit's row.
+public struct SetUsageLimitRow: Sendable, Equatable {
+    /// Which limit.
+    public let limit: SetUsageLimit
+    /// What its field shows. Empty is no limit.
+    public let shown: String
 }
 
 /// What the usage page is built from beyond its presses.
@@ -124,10 +136,8 @@ public struct SetUsageInputs: Sendable {
     }
 }
 
-/// The usage page from its inputs and its act.
-@MainActor public func setUsageState(_ inputs: SetUsageInputs, presses: SetUsagePresses)
-    -> SetUsageState
-{
+/// The usage page from its inputs.
+public func setUsageState(_ inputs: SetUsageInputs) -> SetUsageState {
     let local: Bool
     if case .loaded(let models) = inputs.models {
         local = models.choice == .thisMacOnly
@@ -139,15 +149,21 @@ public struct SetUsageInputs: Sendable {
     case .failed: return SetUsageState(local: local, shown: .couldNotRead)
     case .loaded(let answer):
         let limits = SetUsageLimits(
-            dayCost: local ? nil : moneyWords(answer.today.cap),
-            dayRuns: countWords(answer.today.capRuns),
-            oneRun: SetUsageWords.oneRun(
-                answer.runLimits, coding: answer.codingLimits, local: local),
-            runLimits: answer.runLimits,
-            change: inputs.state.maySend(Calls.usageSetCaps.row, offered: inputs.facts),
-            act: presses.caps?.state ?? .ready)
+            day: rows([.dayCost, .dayRuns], of: answer.limits, local: local),
+            run: rows([.runCost, .runSeconds, .runSteps], of: answer.limits, local: local),
+            saved: answer.limits,
+            change: inputs.state.maySend(Calls.usageSetLimits.row, offered: inputs.facts))
         return SetUsageState(
             local: local, shown: .read(read(answer, local: local, limits, inputs)))
+    }
+}
+
+private func rows(_ limits: [SetUsageLimit], of saved: UsageLimits, local: Bool)
+    -> [SetUsageLimitRow]
+{
+    limits.filter { !(local && $0.isMoney) }.map {
+        SetUsageLimitRow(
+            limit: $0, shown: SetUsageTyped.shown(saved.value(of: $0), for: $0))
     }
 }
 
@@ -163,24 +179,24 @@ private func read(
         spend: local
             ? nil
             : SetUsageMeter(
-                count: moneyWords(today.spent), ofCap: SetUsageWords.ofSpend(today.cap),
-                share: share(today.spent, of: today.cap), resets: resets),
+                count: moneyWords(today.spent), of: SetUsageWords.ofSpend(today.cap),
+                nearing: nearing(today.spent, today.cap, resets: resets)),
         runs: SetUsageMeter(
-            count: countWords(today.runs), ofCap: SetUsageWords.ofRuns(today.capRuns),
-            share: share(today.runs, of: today.capRuns), resets: resets),
+            count: countWords(today.runs), of: SetUsageWords.ofRuns(today.capRuns),
+            nearing: nearing(today.runs, today.capRuns, resets: resets)),
         unpricedToday: today.unpricedCalls > 0
             ? SetUsageWords.unpriced(today.unpricedCalls) : nil,
         week: local ? [] : week(answer.days, today: today.day),
         weekTotal: moneyWords(answer.days.reduce(0) { $0 + $1.cost }),
         byModel: local ? [] : byModel(answer.days.first { $0.day == today.day }, inputs.models),
         movedUp: !local && moved > 0 ? SetUsageWords.movedUp(moved) : nil,
-        limits: limits)
+        limits: limits, atPos: answer.atPos)
 }
 
-/// How far a bar is filled: never past full, and empty under a cap of none.
-private func share(_ count: Int, of cap: Int) -> Double {
-    guard cap > 0 else { return count > 0 ? 1 : 0 }
-    return min(1, Double(count) / Double(cap))
+/// How near a count is to its limit, its bar never past full.
+private func nearing(_ count: Int, _ limit: Int?, resets: AppWords) -> SetUsageNearing? {
+    guard let limit, limit > 0 else { return nil }
+    return SetUsageNearing(share: min(1, Double(count) / Double(limit)), resets: resets)
 }
 
 private func week(_ days: [DayCost], today: Day) -> [SetUsageDay] {

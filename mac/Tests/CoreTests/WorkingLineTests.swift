@@ -21,6 +21,17 @@ private func written(_ text: String, step: Int = 2, run: String = "r1") -> Signa
 private let working = runJSON(
     fields: #""state": "working", "differs": false, "changes": 0, "can_undo": false"#)
 
+/// The run at work, once a model has answered, at this cost so far.
+private func working(costAtLeast cost: Int) -> String {
+    runJSON(
+        fields: #"""
+            "state": "working", "differs": false, "changes": 0, "can_undo": false,
+            "totals": {"steps": 2, "tool_calls": 1, "tokens_in": 900, "tokens_out": 40,
+                       "cost": null, "cost_at_least": \#(cost), "models": ["made-up"],
+                       "moved_up": false, "skills": []}
+            """#)
+}
+
 /// The line under the run at work, as the chat's rows hold it.
 @MainActor private func workingLine(_ store: Store) -> WorkingNow? {
     guard case .working(let working) = shownRows(store).last else { return nil }
@@ -40,6 +51,20 @@ private let working = runJSON(
     let call = try #require(store.writing.calls[SessionId(rawValue: "s1")])
     #expect(call.run == RunId(rawValue: "r1") && call.step == 2)
     #expect(store.writing.calls.count == 1)
+}
+
+@MainActor @Test func theLineSaysWhatThePaidModelsHaveCostSoFar() throws {
+    func spent(_ run: String) throws -> Money? {
+        let store = try chatStore(
+            session: sessionJSON(state: "working"),
+            items: [messageJSON("m1", "Tidy the made-up notes")], runs: [run])
+        return try #require(workingLine(store)).spent
+    }
+    #expect(try spent(working(costAtLeast: 420_000)) == 420_000)
+    // The model on this Mac costs nothing, and neither does a run whose
+    // model has not answered yet.
+    #expect(try spent(working(costAtLeast: 0)) == nil)
+    #expect(try spent(working) == nil)
 }
 
 @MainActor @Test func aStartOverForgetsWhatWasBeingWritten() {

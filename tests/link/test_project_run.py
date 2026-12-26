@@ -221,6 +221,24 @@ def test_a_reply_with_no_price_leaves_the_cost_unknown() -> None:
     assert (totals.cost, totals.cost_at_least) == (None, 0)
 
 
+def _reported(log: Log, spent: int) -> Event:
+    report = {"child": "made-up-child", "tokens": 10, "micro_dollars": spent}
+    result = {"call_id": "call-1", "text": "A report.", "is_error": False}
+    return log.in_run(TOOL_RESULT, {**result, "sub_run": report})
+
+
+@pytest.mark.parametrize(("own", "cost"), [(30, 530), (None, None)])
+def test_the_cost_holds_what_the_helpers_of_the_run_cost(
+    own: int | None, cost: int | None
+) -> None:
+    log = Log()
+    call = ToolCallPart(id="call-1", name="explore", arguments={"task": "Look."})
+    events = [log.started(), log.run(), log.asked_model(), log.replied(call, cost=own)]
+    totals = _run(_fold_all([*events, _reported(log, 500), _end(log)])).totals
+    assert totals is not None
+    assert (totals.cost, totals.cost_at_least) == (cost, (own or 0) + 500)
+
+
 def test_a_move_up_shows_in_the_totals() -> None:
     log = Log()
     chose: dict[str, JsonValue] = {

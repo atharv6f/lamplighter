@@ -77,7 +77,7 @@ def test_a_store_with_another_config_in_use_stops_the_measurement(
     own = own_settings(tmp_path)
     put_in_use(own)
     text = own.settings.read_text()
-    own.settings.write_text(text.replace("max_steps = 40", "max_steps = 41", 1))
+    own.settings.write_text(text.replace("model_retries = 2", "model_retries = 1", 1))
     with pytest.raises(SystemExit, match="has config .* in use"):
         put_in_use(own)
     assert len(_rows(own)) == 1

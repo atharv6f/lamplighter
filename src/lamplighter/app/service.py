@@ -42,7 +42,7 @@ from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
 from lamplighter.app.held_secrets import HeldSecrets
-from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec, run_limits
+from lamplighter.app.job_ticker import JobParts, JobTicker, code_repos, job_spec
 from lamplighter.app.job_tools import tools_on_jobs
 from lamplighter.app.job_tools_parts import (
     JobToolsParts,
@@ -144,6 +144,7 @@ from lamplighter.core import (
     RolloutRule,
     RouteDeps,
     RunConfigs,
+    RunLimits,
     RunningSessions,
     RunSpec,
     Sender,
@@ -157,7 +158,7 @@ from lamplighter.core import (
     Worker,
     WorkerParts,
     account_tools,
-    day_caps,
+    held_to,
     none_coming,
     project_while_open,
     run_chat_intake,
@@ -418,8 +419,8 @@ class RunningService:
     stores it opened. `settings` holds your own settings as they are now.
     `teller` tells you a notice. `safe` says whether the service runs in
     safe mode, where nothing runs. `caps` is the day's caps and use,
-    `day_caps` holds the caps it reads, and `day_zone` gives the zone
-    whose midnight starts the day now.
+    `day_caps` holds the caps it reads, `run_limits` what stops one run, and
+    `day_zone` gives the zone whose midnight starts the day now.
     `running` marks each session a run holds now, and `questions` each
     question open now. `sender` pushes what is due to a channel. `jobs`
     is the ticker of your jobs, and `job_parts` what it runs them with.
@@ -461,6 +462,7 @@ class RunningService:
     safe: bool
     caps: DailyCaps
     day_caps: Held[DayCaps]
+    run_limits: Held[RunLimits]
     day_zone: Callable[[], ZoneInfo]
     running: RunningSessions
     questions: OpenQuestions
@@ -753,10 +755,9 @@ class _Service:
         self._up_at = parts.clock.monotonic()
         self._up_since = parts.clock.now()
         stores = opened.stores
-        # The caps you set from the app are put here, and taken up at once.
-        self._day_caps = Held(
-            day_caps(config.service.daily_dollars, config.service.daily_runs)
-        )
+        # The limits you set from the app are put here, and taken up at once.
+        self._day_caps = Held(config.service.day_caps)
+        self._run_limits = Held(config.service.run_limits)
         self._caps = DailyCaps(stores.log, parts.clock, self._day_caps, self._day_zone)
         self._job_sessions = JobSessions(opened.jobs)
         self._channels = ReplyPlaces(stores.log, self._job_sessions)
@@ -870,10 +871,7 @@ class _Service:
             outbox=stores.outbox,
             log=stores.log,
             clock=self._parts.clock,
-            # A job's budget is checked against the config the service
-            # started on. Each run is still held to its own config's
-            # limits, which `job_spec` takes.
-            limits=run_limits(self._config),
+            repos=code_repos(self._config),
             local_models=self._active_local_models,
             skills=lambda: self._of_active(self._skills_of),
             tell=self._teller,
@@ -977,6 +975,7 @@ class _Service:
             safe=safe,
             caps=self._caps,
             day_caps=self._day_caps,
+            run_limits=self._run_limits,
             day_zone=self._day_zone,
             running=self._running,
             questions=self._questions,
@@ -1565,8 +1564,15 @@ class _Service:
             True: run_spec(config, private, revision, True),
         }
 
+        def spec_of_chat(private: bool) -> RunSpec:
+            # The limits as you have them now, not as they were at the start.
+            return held_to(specs[private], self._run_limits.get())
+
         def spec_of_job(row: OccurrenceRow, session_private: bool) -> RunSpec:
-            return job_spec(config, row, tooling, private, revision, session_private)
+            yours = self._run_limits.get()
+            return job_spec(
+                config, row, tooling, private, revision, session_private, yours
+            )
 
         def spec_of_rehearsal(row: OccurrenceRow, private: bool) -> RunSpec:
             return dataclasses.replace(spec_of_job(row, private), kind="shadow")
@@ -1575,7 +1581,7 @@ class _Service:
         return ConfigRunParts(
             deps=self._deps(tooling, models, reader),
             private_deps=self._deps(private, models, reader),
-            spec=specs.__getitem__,
+            spec=spec_of_chat,
             job_spec=spec_of_job,
             shadow_spec=spec_of_rehearsal,
             copies=self._copy_parts(specs[False].portable_config_id, config, models),
@@ -1829,7 +1835,7 @@ class _Service:
             self._phone_paired,
             JobToolsParts(
                 folder=self._folder,
-                limits=run_limits(self._config),
+                repos=code_repos(self._config),
                 ledger=self._opened.jobs,
                 log=self._opened.stores.log,
                 clock=self._parts.clock,
@@ -2085,7 +2091,7 @@ def _shared(coding: CodingBuild | NoCoding) -> CodingParts | NoCoding:
     # config's own, and come with the config's parts.
     if isinstance(coding, NoCoding):
         return coding
-    return CodingParts(coding.workspace, coding.rules, coding.limits, coding.review)
+    return CodingParts(coding.workspace, coding.rules, coding.review)
 
 
 async def _checked(coding: CodingBuild | NoCoding) -> CodingBuild | NoCoding:

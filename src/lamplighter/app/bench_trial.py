@@ -44,6 +44,7 @@ from lamplighter.app.connector_offers import REACHES, TITLES
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
+from lamplighter.app.trial_limits import trial_cost, trial_limits
 from lamplighter.app.visible_results import VisibleResults
 from lamplighter.app.work_bounds import out_of_bounds
 from lamplighter.bench import (
@@ -71,6 +72,7 @@ from lamplighter.core import (
     RunSummary,
     TurnEnd,
     granted_sets,
+    held_to,
     prepared_row,
     run_summary,
     run_turn,
@@ -192,7 +194,7 @@ async def run_trial(parts: TrialParts, request: TrialRequest) -> TrialRecord:
     config = trial_config(request)
     harness = request.trial_folder / "harness"
     harness.mkdir()
-    at_most = committed(request.trial_folder.parent, config.run.max_micro_dollars)
+    at_most = committed(request.trial_folder.parent, trial_cost(config))
     if at_most > request.budget_micro_dollars:
         return _written(harness, _stopped(parts, config, None, "budget_reached", began))
     store = parts.open_store(harness / "store", config)
@@ -417,7 +419,7 @@ def _trial_spec(
     kept = tuple(path for path in chat_spec.protected if path != config.bench_dir)
     # A trial's reader reads only the task's pages, so it is offered no site.
     return dataclasses.replace(
-        chat_spec,
+        held_to(chat_spec, trial_limits(config)),
         kind="trial",
         protected=(*kept, *parts.protected, store),
         site_names=(),

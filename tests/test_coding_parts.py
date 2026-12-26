@@ -25,7 +25,6 @@ from lamplighter.app.service import ServiceStores, run_service
 from lamplighter.core import (
     NO_CODE_SETTINGS,
     UPCASTERS,
-    CodingLimits,
     ReviewStartParts,
 )
 from lamplighter.core.coding_refusal import TURNED_AWAY
@@ -87,9 +86,6 @@ from tests.workspace_kit import CODE_RULES, REPOS, SHOP, code_request
 ONE = "w" + "1" * 16
 TWO = "w" + "2" * 16
 AT = "2026-11-26T07:30:00.000Z"
-LIMITS = CodingLimits(
-    max_steps=20, max_seconds=600, max_tokens=100_000, max_micro_dollars=500_000
-)
 PASSED_TESTS = TestReport("exited", 0, "1 passed in 0.10s", None, 100)
 
 
@@ -316,7 +312,6 @@ def coding_on(made: Served, copies: Path, git_said: str | None = None) -> Coding
     coding = CodingBuild(
         workspace=InMemoryWorkspace(copies, REPOS, {"shop": CODE_RULES}),
         rules={"shop": CODE_RULES},
-        limits=LIMITS,
         tooling=tooling,
         git_problem=lambda: said(git_said),
         clear_test_runs=no_runs_left,

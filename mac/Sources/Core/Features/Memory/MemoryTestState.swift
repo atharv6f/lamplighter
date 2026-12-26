@@ -21,7 +21,7 @@ public struct MemoryTestState: Sendable, Equatable {
     /// The words of the control that runs the test.
     public let run: AppWords
     /// Before the control: how many model questions a run asks, and what
-    /// today's cap has left, since each run counts against it.
+    /// is left of the day's limit where there is one.
     public let cost: AppWords
 }
 
@@ -81,14 +81,15 @@ public func memoryTestState(
 
 /// What a run asks of the model, said before the press. A run asks each
 /// question twice, with memory on and off. The app cannot price it, since
-/// the model and its price are the service's, so it says the cap instead.
+/// the model and its price are the service's, so it says how near the day's
+/// limit is instead, where there is one.
 private func testCost(questions: Int?, today: DayUse?) -> AppWords {
     let asks: AppWords =
         questions.map { "A run asks the model \(countWords($0 * 2)) questions" }
         ?? "A run asks the model each question twice"
-    guard let today else { return asks + ", and counts against today's cap." }
-    return asks + ", and counts against today's cap: " + moneyWords(today.spent) + " of "
-        + moneyWords(today.cap) + " is spent."
+    guard let today, let limit = today.cap else { return asks + "." }
+    return asks + ", and counts toward your limit for a day: " + moneyWords(today.spent) + " of "
+        + moneyWords(limit) + " is spent."
 }
 
 /// The newest of the last result read and the results of ended runs.

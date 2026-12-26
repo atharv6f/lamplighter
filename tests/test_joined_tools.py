@@ -8,12 +8,12 @@ import pytest
 from lamplighter.adapters import JobProposals
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.app.joined_tools import JoinedTools
-from lamplighter.ports import JobLimits, JsonObject, Plan, ToolResult
+from lamplighter.ports import JsonObject, Plan, ToolResult
 from tests.any_skill import any_skill
 from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
 
-LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
+REPOS = None
 ARGUMENTS: JsonObject = {
     "id": "made-up",
     "once": "2030-01-01 09:00",
@@ -30,7 +30,7 @@ def jobs(store: Path) -> JobProposals:
         lambda: True,
         dict,
         any_skill,
-        LIMITS,
+        REPOS,
         InMemoryJobLedger(),
     )
 

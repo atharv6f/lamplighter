@@ -103,10 +103,10 @@ def scratch_repository(folder: Path, files: Mapping[str, str] = FILES) -> Path:
 def code_table(copies: Path, repo: Path) -> str:
     """Give `[code]`: the copies in `copies`, and the made-up repository.
 
-    Each attempt may spend a dollar at most, so the three a job may make
-    stay within the measurement's estimate.
+    The measurement's settings let each attempt spend a dollar at most, so
+    the three a job may make stay within the estimate.
     """
-    header = f'\n[code]\ndir = "{copies}"\nmax_dollars = 1.0\n'
+    header = f'\n[code]\ndir = "{copies}"\n'
     return header + shop_entry(repo)
 
 

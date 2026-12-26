@@ -76,6 +76,9 @@ CHANGED = {
     ("service", "instance"): "trial",
     ("service", "daily_dollars"): 1.0,
     ("service", "daily_runs"): 400,
+    ("service", "run_dollars"): 1.0,
+    ("service", "run_seconds"): 3_600,
+    ("service", "run_steps"): 80,
     ("policy", "approval_minutes"): 1,
 }
 
@@ -146,8 +149,11 @@ def test_trial_toml_is_lamplighter_toml_with_only_the_trial_s_settings_changed()
     trial = _plain(REPO_ROOT / "trial.toml")
     for (section, name), value in CHANGED.items():
         assert trial[section][name] == value
-        trial[section][name] = yours[section].get(name)
-    del trial["service"]["instance"]
+        if name in yours[section]:
+            trial[section][name] = yours[section][name]
+        else:
+            # A limit or the instance's name, which your own settings leave out.
+            del trial[section][name]
     assert trial == yours
 
 

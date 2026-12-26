@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
-from lamplighter.core.day_tally import DayCount
+from lamplighter.core.day_tally import DayCaps, DayCount
 from lamplighter.ports import Failure
 
 
@@ -12,8 +12,8 @@ class DayUse(Protocol):
     """Today's use of the paid model, and the caps it is held to."""
 
     @property
-    def caps(self) -> tuple[int, int]:
-        """The dollars cap in millionths of a dollar, and the runs cap."""
+    def caps(self) -> DayCaps:
+        """The day's caps."""
         ...
 
     async def used(self) -> DayCount | Failure:

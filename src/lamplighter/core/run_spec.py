@@ -42,25 +42,27 @@ CLAIMS_REF = CheckRef(CLAIMS, CLAIMS_CHECK_HASH)
 
 @dataclass(frozen=True, slots=True)
 class RunSettings:
-    """The ten run settings from the settings file.
+    """The run settings from the settings file.
 
-    The four `max_` values are the run's limits: model calls, seconds of
-    model and tool calls, tokens, and millionths of a dollar.
-    `ladder_share_permille` is the share, in thousandths, of the steps and
-    seconds a model on this Mac below the top of its ladder may use before
-    the run moves up.
+    The four `max_` values bound a trial of the bench, so two configs are
+    compared under the same limits: model calls, seconds of model and tool
+    calls, tokens, and millionths of a dollar. A run of yours is held to the
+    limits you set in `[service]` instead, so going back to an earlier
+    config never changes what you allow. `ladder_share_permille` is the
+    share, in thousandths, of the steps and seconds a model on this Mac
+    below the top of its ladder may use before the run moves up.
     """
 
     system: str
-    max_steps: int
-    max_seconds: int
-    max_tokens: int
-    max_micro_dollars: int
     model_max_output: int
     model_deadline_ms: int
     model_retries: int
     cancel_bound_ms: int
     ladder_share_permille: int
+    max_steps: int | None = None
+    max_seconds: int | None = None
+    max_tokens: int | None = None
+    max_micro_dollars: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,8 +72,9 @@ class RunSpec:
     `config_id` is one hash over all of it, saved on `run_started`, so a run
     found open under another config after a restart is ended and not
     carried on under new settings. The four `max_` values are the run's
-    limits: model calls, seconds of model and tool calls, tokens, and
-    millionths of a dollar. `model_deadline_ms` bounds one model call with
+    limits, each None for no limit, and are in no config id: model calls,
+    seconds of model and tool calls, tokens, and millionths of a dollar.
+    `model_deadline_ms` bounds one model call with
     its retries, and `cancel_bound_ms` is how long a call that is being cut
     short gets to stop. `ladder_share_permille` is the share of the steps
     and seconds left at a choice that a model on this Mac below the top of
@@ -134,10 +137,10 @@ class RunSpec:
     behaves.
 
     `sub_runs` are the kinds of sub-run this run may start, each through
-    its tool, at most `max_sub_runs` times, and a sub-run's report is cut
-    to `sub_run_output_cap` characters. `sub_run_kind` is the kind of a
-    child's run, and None for a run that is no child. `depth` is 0 for a
-    run that is no child, and one more than its parent's for a child.
+    its tool, and a sub-run's report is cut to `sub_run_output_cap`
+    characters. `sub_run_kind` is the kind of a child's run, and None for a
+    run that is no child. `depth` is 0 for a run that is no child, and one
+    more than its parent's for a child.
     `site_names` are the sites a reader may be started with, as the app
     read them; the core reads no browser settings of its own.
 
@@ -186,10 +189,10 @@ class RunSpec:
     private: bool
     system_texts: tuple[str, ...]
     context: ContextSettings
-    max_steps: int
-    max_seconds: int
-    max_tokens: int
-    max_micro_dollars: int
+    max_steps: int | None
+    max_seconds: int | None
+    max_tokens: int | None
+    max_micro_dollars: int | None
     model_max_output: int
     model_deadline_ms: int
     model_retries: int
@@ -208,7 +211,6 @@ class RunSpec:
     max_repairs: int
     wake: CheckRef | WakePages | None
     sub_runs: tuple[str, ...] = ()
-    max_sub_runs: int = 0
     sub_run_output_cap: int = 0
     sub_run_kind: str | None = None
     depth: int = 0

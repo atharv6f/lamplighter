@@ -457,7 +457,8 @@ async def _model_move(
     # A new choice ends the move. The loop builds the view again, and the
     # next move calls the model it names. With no model above to move to,
     # a move on a share used carries on with the run's model.
-    answer = await route_step(session_id, view, spec, deps, move.signal)
+    free_only = move.spent is not None
+    answer = await route_step(session_id, view, spec, deps, move.signal, free_only)
     match answer:
         case Failure():
             return answer
@@ -468,7 +469,7 @@ async def _model_move(
             wait = awaiting(session_id, view, spec, answer.ladder, known, deps)
             if wait is not None:
                 return wait
-            ending = _no_model_end(view, spec, deps, answer)
+            ending = move.spent or _no_model_end(view, spec, deps, answer)
             return await _end_in_copy(session_id, view, ending, spec, deps)
         case Keep():
             return await context_step(session_id, view, events, tools, spec, deps)

@@ -31,7 +31,7 @@ from lamplighter.adapters import JobProposals
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryJobLedger
 from lamplighter.app.chat import Connectors, run_spec
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
-from lamplighter.app.job_ticker import run_limits
+from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.job_tools import tools_on_jobs
 from lamplighter.app.job_tools_parts import JobToolsParts, not_private
 from lamplighter.app.jobs_file_lock import JOBS_FILE
@@ -342,7 +342,7 @@ class JobsPlace:
         skill_problem: Callable[[str], Awaitable[str | None]] = any_skill,
     ) -> None:
         self.folder = Path(chat.config.store.dir)
-        self.limits = run_limits(chat.config)
+        self.repos = code_repos(chat.config)
         self.ledger = InMemoryJobLedger()
         self.log = InMemoryEventLog({}, 1_000_000)
         sets = worlds.sets()
@@ -354,7 +354,7 @@ class JobsPlace:
         (self.folder / JOBS_FILE).write_text(text)
         parts = JobToolsParts(
             folder=self.folder,
-            limits=self.limits,
+            repos=self.repos,
             ledger=self.ledger,
             log=self.log,
             clock=chat.clock,
@@ -368,7 +368,7 @@ class JobsPlace:
             lambda: False,
             lambda: self.accounts,
             skill_problem,
-            self.limits,
+            self.repos,
             self.ledger,
         )
         tools = JoinedTools(JoinedTools(chat.tooling.tools, worlds.tools), proposals)
@@ -385,7 +385,7 @@ class JobsPlace:
         return {job.id: job for job in self._file().jobs}
 
     def _file(self) -> JobsFile:
-        read = read_jobs_file((self.folder / JOBS_FILE).read_bytes(), self.limits)
+        read = read_jobs_file((self.folder / JOBS_FILE).read_bytes(), self.repos)
         assert not isinstance(read, Failure), read
         return read
 

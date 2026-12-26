@@ -11,7 +11,7 @@ public struct ChatRefusedSend: Sendable, Equatable {
     /// control whose act was refused.
     public let after: ActAfter
     /// Whether the day's cap refused the message and nothing was saved, so
-    /// "Raise today's cap" stands under it, where the gate opens the usage
+    /// "Change limit" stands under it, where the gate opens the usage
     /// settings. A message saved before its run ended at the cap is drawn
     /// by its run, whose ending offers the same.
     public let offersTheCap: Bool

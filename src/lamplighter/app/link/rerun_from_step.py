@@ -83,7 +83,7 @@ async def rerun_from_step(
     if isinstance(found, Refusal | Failure):
         return found
     here = stays_on_this_mac(found, params.run) or asker.keep_here()
-    cannot = await cap_reached(rehearsing)
+    cannot = await cap_reached(context, rehearsing, here)
     if cannot is None and here:
         cannot = await no_local_model(rehearsing, LOCAL_MODEL_DOWN)
     if cannot is not None:

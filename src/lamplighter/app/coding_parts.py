@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
-from lamplighter.core import CodingLimits, ReviewStartParts
+from lamplighter.core import ReviewStartParts
 from lamplighter.ports import (
     BlobStore,
     Failure,
@@ -50,7 +50,6 @@ class CodingBuild:
 
     workspace: Workspace
     rules: Mapping[str, TestRules]
-    limits: CodingLimits
     tooling: Callable[[Config, BlobStore, WorkspaceHandle], CopyTooling | Failure]
     git_problem: Callable[[], Awaitable[str | None]]
     clear_test_runs: Callable[[], Awaitable[tuple[str, ...]]]

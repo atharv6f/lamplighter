@@ -25,6 +25,8 @@ _ONE_DAY = timedelta(days=1)
 class CapsReached:
     """Which daily caps today has reached, each with its value, or None.
 
+    A cap that is not set is never reached.
+
     `micro_dollars` is the dollars cap, in millionths of a dollar, once
     today's spend is at or above it. `runs` is the runs cap once today's
     count of started runs is above it, so the run that is one too many
@@ -58,15 +60,13 @@ class DayCount:
 
 @dataclass(frozen=True, slots=True)
 class DayCaps:
-    """The day's caps: dollars, in millionths of a dollar, and runs started."""
+    """The day's caps: dollars, in millionths of a dollar, and runs started.
 
-    micro_dollars: int
-    runs: int
+    Each is None for no cap, which is what it is until you set one.
+    """
 
-
-def day_caps(daily_dollars: float, daily_runs: int) -> DayCaps:
-    """Give the caps the settings' `[service]` table names, in dollars and runs."""
-    return DayCaps(round(daily_dollars * 1_000_000), daily_runs)
+    micro_dollars: int | None = None
+    runs: int | None = None
 
 
 NONE_REACHED = CapsReached(micro_dollars=None, runs=None, half_spent=False)
@@ -134,17 +134,22 @@ class DayTally:
             return DayCount(day, 0, 0, 0, zone)
         return DayCount(day, self._micro_dollars, self._runs, self._unpriced, zone)
 
-    def reached(self, day: str, micro_dollars: int, runs: int) -> CapsReached:
+    def reached(self, day: str, caps: DayCaps) -> CapsReached:
         """Say which of the caps are reached on `day`."""
         used = self.used(day)
         spent, started = used.micro_dollars, used.runs
+        dollars, runs = caps.micro_dollars, caps.runs
         return CapsReached(
-            micro_dollars=micro_dollars if spent >= micro_dollars else None,
-            runs=runs if started > runs else None,
+            micro_dollars=dollars if _at_least(spent, dollars) else None,
+            runs=runs if runs is not None and started > runs else None,
             # Doubled rather than halved, so an odd cap is not rounded.
-            half_spent=2 * spent >= micro_dollars,
+            half_spent=_at_least(2 * spent, dollars),
             zone=self.zone.key,
         )
+
+
+def _at_least(used: int, cap: int | None) -> bool:
+    return cap is not None and used >= cap
 
 
 def local_day(at: str, zone: ZoneInfo) -> str:
@@ -205,18 +210,16 @@ class DailyCaps:
         self._after = 0
 
     @property
-    def caps(self) -> tuple[int, int]:
-        """The caps now: the dollars in millionths of a dollar, and the runs."""
-        held = self._caps.get()
-        return held.micro_dollars, held.runs
+    def caps(self) -> DayCaps:
+        """The caps now."""
+        return self._caps.get()
 
     async def __call__(self) -> CapsReached | Failure:
         """Give the caps reached today, after counting the events saved since."""
         today = await self._caught_up()
         if isinstance(today, Failure):
             return today
-        held = self._caps.get()
-        return self._tally.reached(today, held.micro_dollars, held.runs)
+        return self._tally.reached(today, self._caps.get())
 
     async def used(self) -> DayCount | Failure:
         """Give today's spend, its count of runs and its calls with no price."""

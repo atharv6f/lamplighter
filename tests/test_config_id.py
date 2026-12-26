@@ -140,7 +140,7 @@ POLICY = PolicySettings(
 MEMORY = MemorySettings(
     enabled=True, max_index_tokens=2_000, recall_max=10, max_per_run=10
 )
-SUB_RUNS = SubRunSettings(max_per_run=4)
+SUB_RUNS = SubRunSettings(offered=True)
 OFFERED = ("explore",)
 # The texts the code puts in every front, made up.
 FIXED = ("Made-up order of authority.", "Made-up facts.")
@@ -148,7 +148,7 @@ FIXED = ("Made-up order of authority.", "Made-up facts.")
 # and no connector sets, checked by running sha256sum on that text, and
 # pinned here, so a change to how the id is made shows up as a change to
 # this value.
-PINNED = "3cb947028663df74f1fc973e1f3d44ce47507802c6ba3cf586624bc235b0f881"
+PINNED = "67248c5a48bf000d773a5f31cd26a36c5c807c07647be28d672c78afd2f4d047"
 
 
 def made(
@@ -342,7 +342,7 @@ def test_a_change_to_any_part_gives_another_id() -> None:
         *(made(own_files=files) for files in own_files_changed()),
         *(made(policy=policy) for policy in policies_changed()),
         *(made(memory=memory) for memory in memories_changed()),
-        made(sub_runs=SubRunSettings(max_per_run=3)),
+        made(sub_runs=SubRunSettings(offered=False)),
         made(offered=()),
         made(offered=("explore", "read_pages")),
         made(browser={"image": "made-up/browser@sha256:" + "a" * 64}),

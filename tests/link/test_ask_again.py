@@ -25,7 +25,7 @@ from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.wire_reruns import Asker, RerunParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry
-from lamplighter.core import DailyCaps, Held, Prices, TurnEnd, day_caps
+from lamplighter.core import DailyCaps, DayCaps, Held, Prices, TurnEnd
 from lamplighter.core.event_types import MODEL_REQUEST, MODEL_RESPONSE, SPEND_NOTED
 from lamplighter.ports import (
     RUN_STARTED,
@@ -196,7 +196,9 @@ def bench(
     clock = FakeClock()
     connection = opened(tmp_path / "state.db")
     log = SqliteEventLog(connection, {}, LIMIT)
-    caps = DailyCaps(log, clock, Held(day_caps(10.0, 100)), lambda: ZoneInfo("UTC"))
+    caps = DailyCaps(
+        log, clock, Held(DayCaps(10_000_000, 100)), lambda: ZoneInfo("UTC")
+    )
     client: list[ModelClient] = [ModelByRequest(Reader(pages), profile=profile)]
     closed: list[bool] = []
 
@@ -319,9 +321,7 @@ def test_a_model_on_this_mac_that_is_down_is_refused(tmp_path: Path) -> None:
 
 def test_a_paid_model_past_today_s_cap_is_refused(tmp_path: Path) -> None:
     b = bench(tmp_path)
-    caps = DailyCaps(
-        b.log, FakeClock(), Held(day_caps(0.0, 100)), lambda: ZoneInfo("UTC")
-    )
+    caps = DailyCaps(b.log, FakeClock(), Held(DayCaps(0, 100)), lambda: ZoneInfo("UTC"))
     b.asker = dataclasses.replace(b.asker, caps=caps)
     # No cap holds a model on this Mac.
     refused(b.plan(), "cap_reached")

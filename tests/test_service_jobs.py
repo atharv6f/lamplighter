@@ -25,7 +25,7 @@ from lamplighter.app.job_ticker import (
     JOBS_FILE,
     LAST_GOOD_FILE,
     PROBLEM_NOTICE,
-    run_limits,
+    code_repos,
 )
 from lamplighter.app.job_tools_parts import JobToolsParts, any_job
 from lamplighter.app.main import service_parts
@@ -483,7 +483,7 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
             return plan
         return await jobs.apply("propose_job", fields, plan)
 
-    over = {**arguments, "max_steps": config.run.max_steps + 1}
+    over = {**arguments, "max_steps": 0}
     found = asyncio.run(proposed(over))
     assert isinstance(found, ToolResult) and "max_steps" in found.text
     found = asyncio.run(proposed(arguments))
@@ -500,7 +500,7 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
     assert not isinstance(opened, Failure), opened
     on_jobs = JobToolsParts(
         folder=made.folder,
-        limits=run_limits(made.config),
+        repos=code_repos(made.config),
         ledger=opened.jobs,
         log=opened.stores.log,
         clock=made.parts.clock,

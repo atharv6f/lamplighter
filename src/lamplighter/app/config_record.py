@@ -34,9 +34,9 @@ from lamplighter.app.config import (
     check_context_ranges,
     check_memory,
     check_run,
-    check_sub_runs,
     check_tool_ranges,
     load_config,
+    with_unset,
 )
 from lamplighter.app.hidden_text import hidden_in
 from lamplighter.app.model_settings import (
@@ -425,6 +425,11 @@ def _model_table(entry: ModelEntry) -> JsonObject:
     return table
 
 
+def _run_table(run: RunSettings) -> JsonObject:
+    # A trial's limit that is not set is left out, as the file leaves it out.
+    return {key: value for key, value in _plain(run).items() if value is not None}
+
+
 def _policy_table(policy: PolicySettings) -> JsonObject:
     # A field a rule leaves unset is left out, as the file leaves it out.
     rules: list[JsonValue] = []
@@ -518,7 +523,7 @@ def _behaviour(settings: JsonObject) -> _Behaviour:
         models = read_model_behaviour(settings["models"])
         routes = read_routes(settings["routes"])
         policy = read_policy(settings["policy"])
-        run = from_plain(RunSettings, settings["run"])
+        run = from_plain(RunSettings, with_unset(RunSettings, settings["run"]))
         check_run(run)
         tools = _with_place(ToolSettings, settings["tools"], TOOL_PLACE)
         check_tool_ranges(tools)
@@ -550,9 +555,7 @@ def _sub_runs(settings: JsonObject) -> SubRunSettings:
     # stored it did before sub-runs existed.
     if SUB_RUNS_TABLE not in settings:
         return DEFAULT_SUB_RUNS
-    sub_runs = from_plain(SubRunSettings, settings[SUB_RUNS_TABLE])
-    check_sub_runs(sub_runs)
-    return sub_runs
+    return from_plain(SubRunSettings, settings[SUB_RUNS_TABLE])
 
 
 def _screen(settings: JsonObject) -> ScreenSettings:
@@ -580,7 +583,7 @@ def _written(behaviour: _Behaviour) -> JsonObject:
             {"id": route.id, "when": route.when, "models": list(route.models)}
             for route in behaviour.routes
         ],
-        "run": _plain(behaviour.run),
+        "run": _run_table(behaviour.run),
         "tools": _without(_plain(behaviour.tools), TOOL_PLACE),
         "context": _without(_plain(behaviour.context), CONTEXT_PLACE),
         "policy": _policy_table(behaviour.policy),

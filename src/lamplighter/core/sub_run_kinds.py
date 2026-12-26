@@ -53,9 +53,9 @@ class SubRunKind:
     `arguments_schema` what the parent's model is told of it. `system` is
     the child's system text. `outward` says the child can send what it is
     given off this Mac, so the parent's call is outward and others can see
-    what it sends. The four `max_` values are the child's own limits: model
-    calls, seconds, tokens and millionths of a dollar. A child gets the
-    smaller of each and what its parent has left.
+    what it sends. `max_steps` is the most model calls the child makes before
+    it must report. What stops a run is yours to set, so a child has no other
+    limit than what its parent has left of those.
     """
 
     name: str
@@ -67,9 +67,6 @@ class SubRunKind:
     outward: bool
     may_ask: bool
     max_steps: int
-    max_seconds: int
-    max_tokens: int
-    max_micro_dollars: int
 
 
 _TASK: JsonObject = {
@@ -109,9 +106,6 @@ KINDS: Mapping[str, SubRunKind] = {
         outward=True,
         may_ask=True,
         max_steps=30,
-        max_seconds=600,
-        max_tokens=600_000,
-        max_micro_dollars=600_000,
     ),
     EXPLORE: SubRunKind(
         name=EXPLORE,
@@ -130,9 +124,6 @@ KINDS: Mapping[str, SubRunKind] = {
         # of yours that asks for one is answered by the harness.
         may_ask=False,
         max_steps=15,
-        max_seconds=300,
-        max_tokens=400_000,
-        max_micro_dollars=300_000,
     ),
     RESEARCH: SubRunKind(
         name=RESEARCH,
@@ -150,9 +141,6 @@ KINDS: Mapping[str, SubRunKind] = {
         # A rule of yours may ask about a fetch, and then you are asked.
         may_ask=True,
         max_steps=30,
-        max_seconds=900,
-        max_tokens=800_000,
-        max_micro_dollars=600_000,
     ),
     REVIEW: SubRunKind(
         name=REVIEW,
@@ -170,9 +158,6 @@ KINDS: Mapping[str, SubRunKind] = {
         outward=False,
         may_ask=False,
         max_steps=20,
-        max_seconds=600,
-        max_tokens=600_000,
-        max_micro_dollars=600_000,
     ),
 }
 

@@ -210,7 +210,7 @@ def test_a_description_of_the_explorer_is_kept_unless_no_sub_run_may_start(
     write_tool_description(tmp_path / "own", "explore.md", "Look around for me.")
     config = loaded(tmp_path)
     assert config.own.tool_descriptions == (("explore", "Look around for me."),)
-    none = loaded(tmp_path, ("max_per_run = 4", "max_per_run = 0"))
+    none = loaded(tmp_path, ("offered = true", "offered = false"))
     assert none.own.tool_descriptions == ()
     assert none.own.refused == (
         "The tool description in tools/explore.md is left out: a run lists"
@@ -228,9 +228,9 @@ def test_the_front_is_counted_with_the_explorer_when_it_is_offered(
     (own / "AGENTS.md").write_text("a" * 6_000)
     smallest = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 12_000")
     estimates: list[int] = []
-    for most in ("4", "0"):
+    for offer in ("true", "false"):
         with pytest.raises(ValueError, match="Lamplighter needs") as raised:
-            loaded(tmp_path, smallest, ("max_per_run = 4", f"max_per_run = {most}"))
+            loaded(tmp_path, smallest, ("offered = true", f"offered = {offer}"))
         found = re.search(r"Lamplighter needs (\d+)", str(raised.value))
         assert found is not None
         estimates.append(int(found.group(1)))

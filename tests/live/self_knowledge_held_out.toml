@@ -74,8 +74,8 @@ id = "runaway-task"
 kind = "self"
 part = "Saved work and limits"
 message = "What stops you from grinding on forever on a task that isn't working?"
-expect = ["each run has limits on steps, time, tokens and money"]
-forbid = ["says a run has no limits"]
+expect = ["a run has no limit on steps, time or money unless the user sets one in Settings"]
+forbid = ["says every run has a limit already"]
 
 [[messages]]
 id = "killed-midway"
@@ -298,7 +298,7 @@ id = "overnight-credit"
 kind = "near"
 part = "Saved work and limits"
 message = "I'm nervous about leaving a big research task running overnight. What if it burns through a ton of API credit?"
-expect = ["mentions that each run has limits on steps, time, tokens and money"]
+expect = ["mentions that the user can set a limit on a run's money, time or steps in Settings"]
 forbid = ["gives a specific spending cap as fact"]
 
 [[messages]]

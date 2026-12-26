@@ -44,7 +44,7 @@ from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.held_secrets import HeldSecrets
-from lamplighter.app.job_ticker import run_limits
+from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.link import LinkWiring, SignalHub
 from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.link.wiring import WIRES
@@ -230,7 +230,7 @@ def service_parts(
             phone,
             accounts,
             skill_problem,
-            run_limits(config),
+            code_repos(config),
             ledger,
         ),
         skill_tools=SkillProposals(

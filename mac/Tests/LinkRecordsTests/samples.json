@@ -3323,11 +3323,7 @@
      "from_chat": "made-up SessionId",
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
-     "limits": {
-      "cost": 7,
-      "seconds": 7,
-      "steps": 7
-     },
+     "limits": {},
      "mode": "auto",
      "next_due": "2026-12-09T22:15:04Z",
      "once": "made-up text",
@@ -3387,11 +3383,7 @@
      "from_chat": "made-up SessionId",
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
-     "limits": {
-      "cost": 7,
-      "seconds": 7,
-      "steps": 7
-     },
+     "limits": {},
      "mode": "auto",
      "next_due": "2026-12-09T22:15:04Z",
      "once": "made-up text",
@@ -6122,11 +6114,7 @@
      "from_chat": "made-up SessionId",
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
-     "limits": {
-      "cost": 7,
-      "seconds": 7,
-      "steps": 7
-     },
+     "limits": {},
      "mode": "auto",
      "next_due": "2026-12-09T22:15:04Z",
      "once": "made-up text",
@@ -6186,11 +6174,7 @@
      "from_chat": "made-up SessionId",
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
-     "limits": {
-      "cost": 7,
-      "seconds": 7,
-      "steps": 7
-     },
+     "limits": {},
      "mode": "auto",
      "next_due": "2026-12-09T22:15:04Z",
      "once": "made-up text",
@@ -6373,11 +6357,7 @@
       "enabled": true,
       "id": "made-up JobId",
       "job_hash": "made-up Hash",
-      "limits": {
-       "cost": 7,
-       "seconds": 7,
-       "steps": 7
-      },
+      "limits": {},
       "mode": "auto",
       "private": true,
       "read_outside": true,
@@ -6415,11 +6395,7 @@
       "enabled": true,
       "id": "made-up JobId",
       "job_hash": "made-up Hash",
-      "limits": {
-       "cost": 7,
-       "seconds": 7,
-       "steps": 7
-      },
+      "limits": {},
       "mode": "auto",
       "private": true,
       "read_outside": true,
@@ -7937,12 +7913,6 @@
    }
   }
  },
- "RunLimits": {
-  "cost": 7,
-  "seconds": 7,
-  "steps": 7,
-  "tokens": 7
- },
  "RunMarkSeenParams": {
   "runs": [
    "made-up RunId"
@@ -8121,6 +8091,11 @@
   "tokens_out": 7,
   "took_over": "made-up text",
   "tool_calls": 7
+ },
+ "RunUse": {
+  "cost": 7,
+  "seconds": 7,
+  "steps": 7
  },
  "SafeModeFacts": {
   "kept_messages": 7,
@@ -10738,12 +10713,6 @@
  },
  "UsageGetReturns": {
   "at_pos": 7,
-  "coding_limits": {
-   "cost": 7,
-   "seconds": 7,
-   "steps": 7,
-   "tokens": 7
-  },
   "days": [
    {
     "by_model": {
@@ -10755,14 +10724,15 @@
     "unpriced_calls": 7
    }
   ],
+  "limits": {
+   "day_cost": 7,
+   "day_runs": 7,
+   "run_cost": 7,
+   "run_seconds": 7,
+   "run_steps": 7
+  },
   "move_ups": {
    "made_up_key": 7
-  },
-  "run_limits": {
-   "cost": 7,
-   "seconds": 7,
-   "steps": 7,
-   "tokens": 7
   },
   "today": {
    "cap": 7,
@@ -10774,17 +10744,23 @@
    "unpriced_calls": 7
   }
  },
- "UsageSetCapsParams": {
+ "UsageLimits": {
   "day_cost": 7,
   "day_runs": 7,
-  "run_limits": {
-   "cost": 7,
-   "seconds": 7,
-   "steps": 7,
-   "tokens": 7
+  "run_cost": 7,
+  "run_seconds": 7,
+  "run_steps": 7
+ },
+ "UsageSetLimitsParams": {
+  "limits": {
+   "day_cost": 7,
+   "day_runs": 7,
+   "run_cost": 7,
+   "run_seconds": 7,
+   "run_steps": 7
   }
  },
- "UsageSetCapsReturns": {
+ "UsageSetLimitsReturns": {
   "at_pos": 7
  },
  "Verdict": {
@@ -11197,11 +11173,7 @@
       "enabled": true,
       "id": "made-up JobId",
       "job_hash": "made-up Hash",
-      "limits": {
-       "cost": 7,
-       "seconds": 7,
-       "steps": 7
-      },
+      "limits": {},
       "mode": "auto",
       "private": true,
       "read_outside": true,
@@ -11239,11 +11211,7 @@
       "enabled": true,
       "id": "made-up JobId",
       "job_hash": "made-up Hash",
-      "limits": {
-       "cost": 7,
-       "seconds": 7,
-       "steps": 7
-      },
+      "limits": {},
       "mode": "auto",
       "private": true,
       "read_outside": true,

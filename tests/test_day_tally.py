@@ -5,7 +5,7 @@ from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.in_memory import InMemoryEventLog
-from lamplighter.core import Held, day_caps
+from lamplighter.core import Held
 from lamplighter.core.day_tally import (
     NONE_REACHED,
     CapsReached,
@@ -35,6 +35,7 @@ DAY_AFTER = "2026-11-27"
 # A cap of three cents and one of two runs.
 CAP = 30_000
 RUNS = 2
+CAPS = DayCaps(CAP, RUNS)
 HALF = CapsReached(micro_dollars=None, runs=None, half_spent=True)
 SPENT = CapsReached(micro_dollars=CAP, runs=None, half_spent=True)
 
@@ -65,31 +66,31 @@ def started(day: str) -> Event:
 
 
 def test_nothing_counted_reaches_nothing() -> None:
-    assert DayTally(UTC_ZONE).reached(DAY, CAP, RUNS) == NONE_REACHED
+    assert DayTally(UTC_ZONE).reached(DAY, CAPS) == NONE_REACHED
 
 
 def test_the_spend_reaches_the_cap_at_the_cap_and_not_below() -> None:
     tally = DayTally(UTC_ZONE)
     tally.add([reply(DAY, 10_000), reply(DAY, 19_999)])
-    assert tally.reached(DAY, CAP, RUNS) == HALF
+    assert tally.reached(DAY, CAPS) == HALF
     tally.add([reply(DAY, 1)])
-    assert tally.reached(DAY, CAP, RUNS) == SPENT
+    assert tally.reached(DAY, CAPS) == SPENT
 
 
 def test_half_the_spend_is_reached_at_half_and_not_below() -> None:
     tally = DayTally(UTC_ZONE)
     tally.add([reply(DAY, CAP // 2 - 1)])
-    assert tally.reached(DAY, CAP, RUNS) == NONE_REACHED
+    assert tally.reached(DAY, CAPS) == NONE_REACHED
     tally.add([reply(DAY, 1)])
-    assert tally.reached(DAY, CAP, RUNS) == HALF
+    assert tally.reached(DAY, CAPS) == HALF
 
 
 def test_half_of_an_odd_cap_is_not_rounded_down() -> None:
     tally = DayTally(UTC_ZONE)
     tally.add([reply(DAY, 2)])
-    assert not tally.reached(DAY, 5, RUNS).half_spent
+    assert not tally.reached(DAY, DayCaps(5, RUNS)).half_spent
     tally.add([reply(DAY, 1)])
-    assert tally.reached(DAY, 5, RUNS).half_spent
+    assert tally.reached(DAY, DayCaps(5, RUNS)).half_spent
 
 
 def test_a_rehearsal_s_run_is_not_counted_but_its_spend_is() -> None:
@@ -97,7 +98,7 @@ def test_a_rehearsal_s_run_is_not_counted_but_its_spend_is() -> None:
     shadow = event(RUN_STARTED, f"{DAY}T07:00:00.000Z", {"trigger": "shadow"})
     tally.add([started(DAY), started(DAY), shadow, shadow, reply(DAY, 7)])
     assert tally.used(DAY) == DayCount(DAY, 7, RUNS, 0, "UTC")
-    assert tally.reached(DAY, CAP, RUNS) == NONE_REACHED
+    assert tally.reached(DAY, CAPS) == NONE_REACHED
 
 
 def test_a_compaction_summary_is_paid_for_like_a_reply() -> None:
@@ -106,15 +107,15 @@ def test_a_compaction_summary_is_paid_for_like_a_reply() -> None:
     summary = event(COMPACTION, f"{DAY}T07:00:00.000Z", {"cost_micro_dollars": 1})
     tally.add([summary])
     assert tally.used(DAY) == DayCount(DAY, CAP, 0, 0, "UTC")
-    assert tally.reached(DAY, CAP, RUNS) == SPENT
+    assert tally.reached(DAY, CAPS) == SPENT
 
 
 def test_the_runs_cap_is_reached_by_the_run_that_is_one_too_many() -> None:
     tally = DayTally(UTC_ZONE)
     tally.add([started(DAY), started(DAY)])
-    assert tally.reached(DAY, CAP, RUNS) == NONE_REACHED
+    assert tally.reached(DAY, CAPS) == NONE_REACHED
     tally.add([started(DAY)])
-    assert tally.reached(DAY, CAP, RUNS) == CapsReached(
+    assert tally.reached(DAY, CAPS) == CapsReached(
         micro_dollars=None, runs=RUNS, half_spent=False
     )
 
@@ -125,16 +126,16 @@ def test_a_reply_with_no_whole_cost_adds_nothing() -> None:
     tally.add([reply(DAY, None), reply(DAY, True), reply(DAY, 1.5)])
     tally.add([event(MODEL_RESPONSE, f"{DAY}T07:00:00.000Z")])
     tally.add([reply(DAY, CAP // 2 - 1)])
-    assert tally.reached(DAY, CAP, RUNS) == NONE_REACHED
+    assert tally.reached(DAY, CAPS) == NONE_REACHED
 
 
 def test_a_newer_day_starts_the_count_again() -> None:
     tally = DayTally(UTC_ZONE)
     tally.add([reply(DAY, CAP), started(DAY), started(DAY), started(DAY)])
     tally.add([reply(DAY_AFTER, 5)])
-    assert tally.reached(DAY_AFTER, CAP, RUNS) == NONE_REACHED
+    assert tally.reached(DAY_AFTER, CAPS) == NONE_REACHED
     tally.add([reply(DAY_AFTER, CAP)])
-    assert tally.reached(DAY_AFTER, CAP, RUNS).micro_dollars == CAP
+    assert tally.reached(DAY_AFTER, CAPS).micro_dollars == CAP
 
 
 def test_an_event_of_an_older_day_is_left_out() -> None:
@@ -142,13 +143,13 @@ def test_an_event_of_an_older_day_is_left_out() -> None:
     tally.add([reply(DAY, 5)])
     tally.add([reply(DAY_BEFORE, CAP), started(DAY_BEFORE), started(DAY_BEFORE)])
     tally.add([started(DAY_BEFORE)])
-    assert tally.reached(DAY, CAP, RUNS) == NONE_REACHED
+    assert tally.reached(DAY, CAPS) == NONE_REACHED
 
 
 def test_a_day_with_no_events_yet_has_spent_nothing() -> None:
     tally = DayTally(UTC_ZONE)
     tally.add([reply(DAY, CAP), started(DAY), started(DAY), started(DAY)])
-    assert tally.reached(DAY_AFTER, CAP, RUNS) == NONE_REACHED
+    assert tally.reached(DAY_AFTER, CAPS) == NONE_REACHED
 
 
 def spent_outside(day: str, payload: JsonObject) -> Event:
@@ -160,10 +161,10 @@ def test_spend_outside_a_run_counts_its_cost_and_its_runs() -> None:
     noted: JsonObject = {"micro_dollars": 29_999, "runs": 3, "by": "memory_test"}
     tally.add([spent_outside(DAY, noted)])
     assert tally.used(DAY) == DayCount(DAY, 29_999, 3, 0, "UTC")
-    reached = tally.reached(DAY, CAP, RUNS)
+    reached = tally.reached(DAY, CAPS)
     assert (reached.micro_dollars, reached.runs) == (None, RUNS)
     tally.add([reply(DAY, 1)])
-    assert tally.reached(DAY, CAP, RUNS).micro_dollars == CAP
+    assert tally.reached(DAY, CAPS).micro_dollars == CAP
 
 
 def test_spend_outside_a_run_with_no_price_is_counted_as_unpriced() -> None:
@@ -178,24 +179,32 @@ def test_spend_outside_a_run_of_another_day_is_not_today_s() -> None:
     assert tally.used(DAY_AFTER) == DayCount(DAY_AFTER, 0, 0, 0, "UTC")
 
 
-def test_the_caps_in_dollars_are_kept_in_millionths() -> None:
-    assert day_caps(0.03, RUNS) == DayCaps(CAP, RUNS)
-    assert day_caps(2.5, 40) == DayCaps(2_500_000, 40)
-    # 2.01 times a million is a hair below 2,010,000 in floating point.
-    assert day_caps(2.01, 1) == DayCaps(2_010_000, 1)
+def test_with_no_caps_nothing_is_ever_reached() -> None:
+    tally = DayTally(UTC_ZONE)
+    tally.add([reply(DAY, 10**12), *[started(DAY)] * 500])
+    assert tally.reached(DAY, DayCaps()) == NONE_REACHED
+
+
+def test_a_cap_on_one_alone_leaves_the_other_open() -> None:
+    tally = DayTally(UTC_ZONE)
+    tally.add([reply(DAY, CAP), *[started(DAY)] * (RUNS + 1)])
+    assert tally.reached(DAY, DayCaps(micro_dollars=CAP)) == SPENT
+    assert tally.reached(DAY, DayCaps(runs=RUNS)) == CapsReached(
+        micro_dollars=None, runs=RUNS, half_spent=False
+    )
 
 
 def test_a_cap_put_in_the_holder_is_taken_up_at_the_next_call() -> None:
     async def scene() -> None:
         clock = FakeClock()
         log = InMemoryEventLog({}, 200_000)
-        held = Held(day_caps(0.03, RUNS))
+        held = Held(CAPS)
         caps = DailyCaps(log, clock, held, lambda: UTC_ZONE)
         await save(log, clock, 3, 10_000)
         assert await caps() == SPENT
         held.put(DayCaps(60_000, RUNS))
         assert await caps() == HALF
-        assert caps.caps == (60_000, RUNS)
+        assert caps.caps == DayCaps(60_000, RUNS)
 
     asyncio.run(scene())
 
@@ -216,7 +225,7 @@ def test_the_caps_count_every_event_saved_since_the_last_call() -> None:
     async def scene() -> None:
         clock = FakeClock()
         log = InMemoryEventLog({}, 200_000)
-        caps = DailyCaps(log, clock, Held(day_caps(0.03, RUNS)), lambda: UTC_ZONE)
+        caps = DailyCaps(log, clock, Held(CAPS), lambda: UTC_ZONE)
         assert await caps() == NONE_REACHED
         # More than one page of the log's tail, so the tally reads on.
         await save(log, clock, 2_999, 10)
@@ -224,7 +233,7 @@ def test_the_caps_count_every_event_saved_since_the_last_call() -> None:
         await save(log, clock, 1, 10)
         assert await caps() == SPENT
         assert await caps.used() == DayCount(DAY, CAP, 0, 0, "UTC")
-        assert caps.caps == (CAP, RUNS)
+        assert caps.caps == CAPS
         # The UTC day turns over with nothing new saved.
         clock.wall += timedelta(days=1)
         assert await caps() == NONE_REACHED
@@ -245,7 +254,7 @@ def test_a_failure_of_the_log_is_returned() -> None:
         caps = DailyCaps(
             FailingTail({}, 200_000),
             FakeClock(),
-            Held(day_caps(0.03, RUNS)),
+            Held(CAPS),
             lambda: UTC_ZONE,
         )
         reached = await caps()
@@ -294,7 +303,7 @@ def test_a_day_that_turns_in_another_zone_is_counted_again_from_the_log() -> Non
         clock = FakeClock()
         log = InMemoryEventLog({}, 200_000)
         zone = [UTC_ZONE]
-        caps = DailyCaps(log, clock, Held(day_caps(0.03, RUNS)), lambda: zone[0])
+        caps = DailyCaps(log, clock, Held(CAPS), lambda: zone[0])
         earlier = f"{DAY_BEFORE}T09:00:00.000Z"
         now = utc_text(clock.now())
         batch = [

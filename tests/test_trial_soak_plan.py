@@ -19,7 +19,7 @@ from scripts.trial.soak_plan import (
     draw_soak,
     night_windows,
 )
-from tests.test_job_runs import LIMITS
+from tests.test_job_runs import REPOS
 
 STAMP = "20261205T010000Z"
 PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -153,7 +153,7 @@ def test_a_night_that_the_clocks_go_back_in_is_an_hour_longer() -> None:
 
 
 def test_the_jobs_file_is_one_the_service_reads() -> None:
-    read = read_jobs_file(JOBS_FILE.encode(), LIMITS)
+    read = read_jobs_file(JOBS_FILE.encode(), REPOS)
     assert isinstance(read, JobsFile)
     [job] = read.jobs
     assert (job.id, job.every_minutes, job.channel, job.check) == (

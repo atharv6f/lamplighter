@@ -1,8 +1,9 @@
 """Writes a settings file whose store and folders all lie in one new folder.
 
 A measurement runs the real commands on it, so nothing it does reaches
-your store, your work folder or your own folder. The models, routes and
-limits are those of the repo's `lamplighter.toml`.
+your store, your work folder or your own folder. The models and routes are
+those of the repo's `lamplighter.toml`. The limits are the measurement's own:
+nobody watches what it spends.
 """
 
 import re
@@ -23,6 +24,14 @@ _FOLDER_LINES = (
 # The spans of a measurement go under a project of their own, so they
 # never mix with your runs' if your Phoenix is up.
 _PROJECT_LINE = ('project = "lamplighter"', 'project = "lamplighter-measure"')
+# What a measurement may use, put at the top of `[service]`.
+LIMITS = """
+daily_dollars = 3.0
+daily_runs = 100
+run_dollars = 1.0
+run_seconds = 1_200
+run_steps = 40
+"""
 # Every command runs without a question, so a measurement needs no one at
 # the keyboard. The wall still holds each command in the work folder.
 ALLOW_COMMANDS = """
@@ -69,10 +78,11 @@ def without_coding(text: str) -> str:
 def own_settings(root: Path) -> Own:
     """Write the settings in `root/settings`, make the folders, and give them.
 
-    The rule that allows every command is added at the end, and coding is
-    off: a measurement that codes adds a `[code]` of its own. The settings
-    sit in a folder of their own, since the policy refuses every change to
-    the settings' folder and the work folder must not lie in it.
+    The limits go into `[service]`, the rule that allows every command is
+    added at the end, and coding is off: a measurement that codes adds a
+    `[code]` of its own. The settings sit in a folder of their own, since the
+    policy refuses every change to the settings' folder and the work folder
+    must not lie in it.
     """
     # The settings refuse a folder reached through a symbolic link, and on
     # a Mac the temporary folder is one: /var is a link to /private/var.
@@ -84,6 +94,7 @@ def own_settings(root: Path) -> Own:
         key = line.split(" = ")[0]
         text = replaced_once(text, line, f'{key} = "{folder}"')
     text = without_coding(replaced_once(text, *_PROJECT_LINE))
+    text = replaced_once(text, "\n[service]\n", f"\n[service]{LIMITS}")
     (root / "settings").mkdir(mode=0o700)
     settings = root / "settings" / "lamplighter.toml"
     settings.write_text(text + ALLOW_COMMANDS)

@@ -89,7 +89,7 @@ ID_TAKEN = "A job of this id was set up since this was drafted. Draft it again."
 ZONE_CHANGED = "The jobs' time zone changed since this was drafted. Draft it again."
 NOT_WRITTEN = (
     "jobs.toml could not take the job as drafted without touching other"
-    " lines, or within the run settings' limits now. Draft it again."
+    " lines. Draft it again."
 )
 CHECK_TAKEN = "A check named {name} with other words is in the checks folder already."
 JOB_RUNNING = "A run of this job is going on. Wait for it to end."
@@ -234,14 +234,12 @@ def _new_text(
         # one's rows in the ledger.
         if current is not None or job_id in used:
             return refusal("changed_since_shown", ID_TAKEN)
-        new = with_job_added(text, in_force, draft.job, parts.limits)
+        new = with_job_added(text, in_force, draft.job, parts.repos)
     else:
         if current is None or job_hash(job_json(current, draft.zone)) != draft.replaces:
             return refusal("changed_since_shown", JOB_CHANGED)
-        keys = changed_keys(
-            job_keys(current, parts.limits), job_keys(draft.job, parts.limits)
-        )
-        new = with_job_keys(text, in_force, draft.job, keys, parts.limits)
+        keys = changed_keys(job_keys(current), job_keys(draft.job))
+        new = with_job_keys(text, in_force, draft.job, keys, parts.repos)
     return refusal("bad_job", NOT_WRITTEN) if new is None else new
 
 
@@ -292,7 +290,7 @@ def _file_now(parts: JobsParts, zone: str) -> tuple[str, JobsFile] | Refusal | F
     if data is None:
         start = f"v = 1\nzone = {toml_string(zone)}\n"
         return start, JobsFile(zone, (), file_hash(start.encode("utf-8")))
-    in_force = read_jobs_file(data, parts.limits)
+    in_force = read_jobs_file(data, parts.repos)
     if isinstance(in_force, Failure):
         # Its problem may name a private job, so it is not repeated here.
         return refusal("bad_job", FILE_PROBLEM)
@@ -351,12 +349,12 @@ def _removed_held(
         return _unavailable(data, "none")
     if data is None:
         return JobRemoveReturns(at_pos=0)
-    in_force = read_jobs_file(data, parts.limits)
+    in_force = read_jobs_file(data, parts.repos)
     if isinstance(in_force, Failure):
         return refusal("bad_job", FILE_PROBLEM_REMOVE)
     if job_id not in {job.id for job in in_force.jobs}:
         return JobRemoveReturns(at_pos=0)
-    new = without_job(data.decode("utf-8"), in_force, job_id, parts.limits)
+    new = without_job(data.decode("utf-8"), in_force, job_id, parts.repos)
     if new is None:
         return refusal("bad_job", NOT_REMOVED)
     write_jobs_file(parts.folder, new)

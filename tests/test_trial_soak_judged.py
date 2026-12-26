@@ -11,7 +11,7 @@ from scripts.trial.sessions.soak import Played
 from scripts.trial.sessions.soak_judged import Soaked, away_spans, soak_rules
 from scripts.trial.soak_plan import JOBS_FILE
 from tests.invariants import Saved
-from tests.test_job_runs import LIMITS
+from tests.test_job_runs import REPOS
 
 BEGAN = datetime(2026, 12, 5, 1, 0, tzinfo=UTC)
 END = BEGAN + timedelta(hours=3)
@@ -98,7 +98,7 @@ def test_a_kill_is_away_until_its_start() -> None:
 
 
 def _job() -> JobsFile:
-    read = read_jobs_file(JOBS_FILE.encode(), LIMITS)
+    read = read_jobs_file(JOBS_FILE.encode(), REPOS)
     assert isinstance(read, JobsFile)
     return read
 

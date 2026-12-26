@@ -16,7 +16,7 @@ from lamplighter.adapters import KeychainSecrets, SystemClock
 from lamplighter.adapters.heartbeat_ping import PING_NAME
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.git_output import git_output
-from lamplighter.app.job_ticker import run_limits
+from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.service_log import log_folder
 from lamplighter.app.trial_secrets import keychain_service
 from lamplighter.ports import JobsFile, Secret, SecretStore, read_jobs_file
@@ -734,7 +734,7 @@ def _soaked(
     stopped_at: datetime,
 ) -> Soaked:
     log = Path(config.tools.work_dir) / LOG
-    jobs = read_jobs_file(SOAK_JOBS.encode(), run_limits(config))
+    jobs = read_jobs_file(SOAK_JOBS.encode(), code_repos(config))
     # The soak's own jobs file, which its tests read, is a bug if refused.
     assert isinstance(jobs, JobsFile)
     power = run_command(["pmset", "-g", "log"], 120.0).output

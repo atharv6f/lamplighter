@@ -1,8 +1,8 @@
 """A job as the keys of its table in the jobs file, each default left out. Pure.
 
 A key the file would fill in by itself is not written, so a job set up
-from the app reads as one you wrote by hand, and its budgets follow the
-run settings unless it has its own.
+from the app reads as one you wrote by hand, and a limit it has none of is
+not in its table.
 """
 
 import math
@@ -12,7 +12,6 @@ from lamplighter.ports import (
     CLAIMS,
     DEFAULT_WAIT_HOURS,
     WEEKDAYS,
-    JobLimits,
     JsonValue,
     ScheduledJob,
     toml_value,
@@ -22,13 +21,11 @@ from lamplighter.ports import (
 _CATCH_UP_HOURS = 12
 
 
-def job_keys(job: ScheduledJob, limits: JobLimits) -> dict[str, JsonValue]:
+def job_keys(job: ScheduledJob) -> dict[str, JsonValue]:
     """Give the keys of the job's table, in the file's order, each default left out.
 
-    Read back with `limits`, the table gives `job` again. The budgets are
-    bounded by `[code]`'s limits for a coding job, as the file reads them.
+    Read back, the table gives `job` again.
     """
-    bound = _bound_of(job, limits)
     keys: dict[str, JsonValue] = {"id": job.id}
     keys.update(_schedule_keys(job))
     keys["brief"] = job.brief
@@ -38,9 +35,9 @@ def job_keys(job: ScheduledJob, limits: JobLimits) -> dict[str, JsonValue]:
     keys.update(_flag("outside", job.outside, False))
     keys.update(_flag("catch_up_hours", job.catch_up_hours, _CATCH_UP_HOURS))
     keys.update(_flag("wait_hours", job.wait_hours, DEFAULT_WAIT_HOURS))
-    keys.update(_flag("max_steps", job.max_steps, bound.max_steps))
-    keys.update(_flag("max_seconds", job.max_seconds, bound.max_seconds))
-    if job.max_micro_dollars != bound.max_micro_dollars:
+    keys.update(_flag("max_steps", job.max_steps, None))
+    keys.update(_flag("max_seconds", job.max_seconds, None))
+    if job.max_micro_dollars is not None:
         keys["max_dollars"] = dollars_of(job.max_micro_dollars)
     keys.update(_flag("enabled", job.enabled, True))
     keys.update(_flag("paused_at", job.paused_at, None))
@@ -114,11 +111,3 @@ def _schedule_keys(job: ScheduledJob) -> dict[str, JsonValue]:
 
 def _flag(key: str, value: JsonValue, default: JsonValue) -> dict[str, JsonValue]:
     return {} if value == default else {key: value}
-
-
-def _bound_of(job: ScheduledJob, limits: JobLimits) -> JobLimits:
-    # A coding job's budgets are read against `[code]`'s limits.
-    coding = limits.coding
-    if job.code is None or coding is None:
-        return limits
-    return JobLimits(coding.max_steps, coding.max_seconds, coding.max_micro_dollars)

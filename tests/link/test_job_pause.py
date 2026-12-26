@@ -29,7 +29,7 @@ from lamplighter.ports import (
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import Challenge, Confirm, PresenceProof
 from tests.link.job_act_bench import JobActBench, job_act_bench
-from tests.schedule_kit import RUN_LIMITS
+from tests.schedule_kit import NO_REPOS
 
 TEXT = """v = 1
 zone = "UTC"
@@ -68,7 +68,7 @@ class Bench(JobActBench):
         return (self.folder / JOBS_FILE).read_text()
 
     def jobs(self) -> JobsFile:
-        found = read_jobs_file((self.folder / JOBS_FILE).read_bytes(), RUN_LIMITS)
+        found = read_jobs_file((self.folder / JOBS_FILE).read_bytes(), NO_REPOS)
         assert not isinstance(found, Failure), found
         return found
 

@@ -10,8 +10,8 @@ import pytest
 
 from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.core import ROUTE_DECIDED, Deps
-from lamplighter.core.model_choice import Choice, Keep, NoModel, Signal
-from lamplighter.core.route_step import route_step
+from lamplighter.core.model_choice import Choice, Keep, LastChoice, NoModel, Signal
+from lamplighter.core.route_step import next_call_is_free, route_step
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.user_message import user_message_payload
@@ -99,9 +99,11 @@ class Saved:
         given: Signal | None = None,
         clients: tuple[str, ...] = (LOCAL, FRONTIER),
         kept_here: bool = False,
+        free_only: bool = False,
     ) -> Choice | Keep | NoModel | Failure:
         deps = self.deps(health or {}, clients, kept_here)
-        return asyncio.run(route_step(SESSION, self.view(), spec, deps, given))
+        step = route_step(SESSION, self.view(), spec, deps, given, free_only)
+        return asyncio.run(step)
 
     def choices(self) -> list[dict[str, Any]]:
         return [dict(e.payload) for e in self.events() if e.type == ROUTE_DECIDED]
@@ -109,6 +111,17 @@ class Saved:
 
 def started(private_run: bool = False) -> History:
     return History().start(private=private_run)
+
+
+def test_a_repair_s_next_call_is_free_when_its_attempt_ran_on_this_mac() -> None:
+    fresh = dataclasses.replace(Saved(started()).view(), trigger="repair")
+
+    def free(position: int) -> bool:
+        before = LastChoice("default", position)
+        view = dataclasses.replace(fresh, repaired_choice=before)
+        return next_call_is_free(view, LADDER, private=False)
+
+    assert (free(0), free(1)) == (True, False)
 
 
 def test_a_new_run_asks_each_model_and_saves_its_first_choice() -> None:
@@ -395,6 +408,16 @@ def test_a_run_moved_here_by_the_hold_goes_back_to_its_route_once_it_is_off() ->
     history.chose(LOCAL, 0, route_id="private")
     saved = Saved(history)
     assert saved.step() == Choice("default", LOCAL, 0, "start")
+    assert saved.choices()[-1]["private"] is False
+
+
+def test_once_the_money_is_spent_only_a_model_on_this_mac_is_chosen() -> None:
+    history = started()
+    history.chose(FRONTIER, 1)
+    saved = Saved(history)
+    answer = saved.step(free_only=True)
+    # The run stays on its route and is not marked private.
+    assert answer == Choice("default", LOCAL, 0, "start")
     assert saved.choices()[-1]["private"] is False
 
 

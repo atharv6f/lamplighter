@@ -121,18 +121,18 @@ private func jobLiveName(_ name: StepName) -> JobsLine {
     }
 }
 
-/// "Step 3 of 10. 1 minute of its 5. No money spent." The money is left out
-/// while the timeline has not given the run's totals.
+/// "Step 3 of 10. 1 minute of its 5. No money spent.", or "Step 3. 1 minute."
+/// for a job with no limits of its own. The money is left out while the
+/// timeline has not given the run's totals.
 func jobLiveUsed(_ working: Working, limits: JobLimits, cost: Money?, now: Date) -> AppWords {
     let minutes = max(0, Int(now.timeIntervalSince(working.since.date)) / 60)
-    let allowed = max(1, limits.seconds / 60)
-    let time: AppWords =
+    let worked: AppWords =
         minutes == 0
-        ? "Under a minute of its " + countWords(allowed) + "."
-        : countWords(minutes) + (minutes == 1 ? " minute" : " minutes") + " of its "
-            + countWords(allowed) + "."
+        ? "Under a minute" : countWords(minutes) + (minutes == 1 ? " minute" : " minutes")
+    let ofItsTime = limits.seconds.map { " of its " + countWords(max(1, $0 / 60)) } ?? ""
+    let ofItsSteps = limits.steps.map { " of " + countWords($0) } ?? ""
     let step: AppWords =
-        "Step " + countWords(working.step) + " of " + countWords(limits.steps) + ". " + time
+        "Step " + countWords(working.step) + ofItsSteps + ". " + worked + ofItsTime + "."
     guard let cost else { return step }
     return step + (cost == 0 ? " No money spent." : " " + moneyWords(cost) + " spent.")
 }

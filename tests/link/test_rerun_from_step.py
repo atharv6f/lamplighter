@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -44,6 +45,7 @@ from tests.link.test_ask_again import (
     private,
 )
 from tests.link.test_notices import context_of
+from tests.link.version_kit import version_stores
 from tests.run_history import SESSION
 
 
@@ -87,7 +89,9 @@ def context(b: Bench, parts: JobRehearsing, served: bool = True) -> LinkContext:
         undoer=None,
         summarized_by=frozenset(),
     )
-    own = OwnParts([record, parts, RerunParts(b.asker if served else None)])
+    # No config is in use here, so a run that may ask a paid model is not free.
+    version = version_stores(Path(tempfile.mkdtemp(prefix="version-")))
+    own = OwnParts([record, parts, version, RerunParts(b.asker if served else None)])
     return dataclasses.replace(context_of(b.loop.log), own=own)
 
 

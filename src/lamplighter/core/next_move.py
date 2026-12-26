@@ -21,6 +21,7 @@ from lamplighter.core.harness_texts import (
     CONFIG_REVERTED_NOTICE,
     CUT_REPLY_LINE,
     EMPTY_REPLY_NOTICE,
+    GOES_IN_CIRCLES_NOTICE,
     REFUSED_NOTICE,
     RETRYABLE_KINDS,
     SHADOW_BUDGET_NOTICE,
@@ -50,7 +51,7 @@ from lamplighter.core.limits import (
 )
 from lamplighter.core.model_choice import Signal, has_model_above
 from lamplighter.core.proofs_taken import NO_KEY, ProofsNow, saved_proof_holds
-from lamplighter.core.repeat_rule import ends_the_run
+from lamplighter.core.repeat_rule import ends_the_run, goes_in_circles
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_places import MAC_CHANNEL
 from lamplighter.core.reply_shape import (
@@ -63,7 +64,7 @@ from lamplighter.core.reply_shape import (
     tool_calls,
 )
 from lamplighter.core.route_signals import ending_signal
-from lamplighter.core.route_step import is_private, profiles
+from lamplighter.core.route_step import is_private, next_call_is_free, profiles
 from lamplighter.core.run_spec import RunSpec, WakePages
 from lamplighter.core.run_view import (
     Answer,
@@ -407,9 +408,14 @@ class CallModel:
 
     The signal stands only for this move. When no model above is up or
     fits, the run's model is asked as it would have been.
+
+    `spent` is set once the day's money is used up and the run goes on for
+    free, on a model on this Mac. No paid model is asked then, and the run
+    ends as `spent` says when none on this Mac is up.
     """
 
     signal: Signal | None = None
+    spent: EndRun | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -529,7 +535,8 @@ def next_move(
     # A job's brief, or a repair's, waits for a run of its own, so the open
     # run sees it as no message waiting: it sets no question aside.
     yours = [row for row in rows if not _is_job_brief(row)]
-    move = _in_open_run(view, yours, spec, entries, now, (caps, out_of_use, proofs))
+    read = caps, out_of_use, proofs, keep_here
+    move = _in_open_run(view, yours, spec, entries, now, read)
     move = _after_a_sign_in(move, view, spec, now, sign_ins)
     if keep_here:
         move = _kept_here(move, bool(yours), spec, entries, now)
@@ -759,11 +766,11 @@ def _in_open_run(
     spec: RunSpec,
     entries: Mapping[str, ToolEntry],
     now: str,
-    read: tuple[CapsReached, frozenset[str], ProofsNow],
+    read: tuple[CapsReached, frozenset[str], ProofsNow, bool],
 ) -> Move:
-    # What the pass read once: the caps reached, the configs out of use,
-    # and the proofs taken now.
-    caps, out_of_use, proofs = read
+    # What the pass read once: the caps reached, the configs out of use, the
+    # proofs taken now, and whether you keep all work on this Mac.
+    caps, out_of_use, proofs, keep_here = read
     first = view.open_calls[0] if view.open_calls else None
     stop_pending = any(ends_the_open_run(row.inbound) for row in rows)
     if first is not None and first.intents:
@@ -773,7 +780,8 @@ def _in_open_run(
         if ending is None:
             ending = _what_the_reply_leads_to(view, spec)
         if ending is not None:
-            return _ending_move(view, spec, ending, stop_pending, caps, out_of_use)
+            read_now = caps, out_of_use, keep_here
+            return _ending_move(view, spec, ending, stop_pending, read_now)
     config_end = _config_end(view, spec, out_of_use)
     if config_end is not None:
         return config_end
@@ -788,7 +796,7 @@ def _in_open_run(
     hit = first_limit_reached(view, spec)
     if hit is not None:
         return _limit_end(hit)
-    return _before_the_call(view, rows, spec, caps)
+    return _before_the_call(view, rows, spec, caps, keep_here)
 
 
 def _in_copy(
@@ -833,13 +841,14 @@ def _ending_move(
     spec: RunSpec,
     ending: EndRun,
     stop_pending: bool,
-    caps: CapsReached,
-    out_of_use: frozenset[str],
+    read: tuple[CapsReached, frozenset[str], bool],
 ) -> Move:
+    caps, out_of_use, keep_here = read
     if ending.reason == "done" and view.verdict is None:
         # The check runs after the last action and before the reply is
         # final. A stop waits for it: the reply is already whole.
-        may = not stop_pending and _may_send_back(view, spec, caps, out_of_use)
+        private = is_private(view, spec) or keep_here
+        may = not stop_pending and _may_send_back(view, spec, private, caps, out_of_use)
         return RunCheck(ending, stop_pending, may)
     if stop_pending:
         # A stop asks for no more work, so no repair follows: the reply is
@@ -849,18 +858,18 @@ def _ending_move(
 
 
 def _may_send_back(
-    view: RunView, spec: RunSpec, caps: CapsReached, out_of_use: frozenset[str]
+    view: RunView,
+    spec: RunSpec,
+    private: bool,
+    caps: CapsReached,
+    out_of_use: frozenset[str],
 ) -> bool:
     # Once in a run: a second reply is sent whatever it says, so no model
     # is asked for ever. Whatever would end the run before its next model
     # call comes first, or a whole reply would be lost to a notice.
-    if spec.kind == "shadow":
-        spent = caps.half_spent
-    else:
-        spent = caps.micro_dollars is not None and not is_private(view, spec)
     return (
         not view.sent_back
-        and not spent
+        and (_spent_end(spec, caps) is None or next_call_is_free(view, spec, private))
         and _config_end(view, spec, out_of_use) is None
         and first_limit_reached(view, spec) is None
     )
@@ -914,6 +923,13 @@ def _may_read_again(
     )
 
 
+def _going_nowhere(view: RunView, first: OpenCall) -> str | None:
+    # What to tell you when the model only does again what it has done.
+    if ends_the_run(view, first.index):
+        return repeated_call_notice(first.call.name)
+    return GOES_IN_CIRCLES_NOTICE if goes_in_circles(view, first.index) else None
+
+
 def _for_open_call(
     view: RunView,
     first: OpenCall,
@@ -924,9 +940,9 @@ def _for_open_call(
 ) -> Move:
     if time_is_up(view, spec):
         return _limit_end(seconds_hit(view, spec))
-    if ends_the_run(view, first.index):
-        notice = repeated_call_notice(first.call.name)
-        return EndRun("failed", REPEATED_CALL, "notice", notice)
+    going_nowhere = _going_nowhere(view, first)
+    if going_nowhere is not None:
+        return EndRun("failed", REPEATED_CALL, "notice", going_nowhere)
     if first.place >= MOST_CALLS_OF_A_REPLY:
         return AnswerCall(first, "over_the_most")
     if first.cut:
@@ -1074,15 +1090,30 @@ def _limit_end(hit: LimitHit) -> EndRun:
     return EndRun("limit", hit.limit, "notice", notice, limit=hit)
 
 
+def _spent_end(spec: RunSpec, caps: CapsReached) -> EndRun | None:
+    # How a run ends at its next paid call once the day's money is used up, or
+    # None before that. A rehearsal is held to half of the cap.
+    if spec.kind == "shadow":
+        return _SHADOW_BUDGET_END if caps.half_spent else None
+    if caps.micro_dollars is None:
+        return None
+    notice = daily_dollars_notice(caps.micro_dollars, caps.zone)
+    return EndRun("limit", "daily_cap", "notice", notice)
+
+
 def _before_the_call(
-    view: RunView, rows: Sequence[InboxEntry], spec: RunSpec, caps: CapsReached
+    view: RunView,
+    rows: Sequence[InboxEntry],
+    spec: RunSpec,
+    caps: CapsReached,
+    keep_here: bool,
 ) -> Move:
     # Messages are taken first, so a message that came after the cap is
     # saved, and the notice answers it. Only a run with no model call yet
-    # is held to the runs cap: it is the one that is one too many. A run
-    # whose calls stay on this Mac spends no dollars, so the dollars cap
-    # does not end it. A rehearsal is held to half of the dollars cap
-    # instead of either. The screen reads after every row that ends the
+    # is held to the runs cap: it is the one that is one too many. The
+    # dollars cap ends a run only where its next call would cost money: one
+    # on a model on this Mac goes on, and asks no paid one. A rehearsal is
+    # held to no runs cap. The screen reads after every row that ends the
     # run or takes a message, so its notes are in the first request that
     # holds a result.
     late = _late_answer(view, rows)
@@ -1091,19 +1122,20 @@ def _before_the_call(
     messages = tuple(row for row in rows if row.inbound.kind == "message")
     if messages:
         return TakeMessages(messages)
+    private = is_private(view, spec) or keep_here
+    # A private run asks no paid model in any case, so it is told what any
+    # private run is when no model on this Mac is up.
+    spent = None if private else _spent_end(spec, caps)
+    if spent is not None and not next_call_is_free(view, spec, private):
+        return spent
     if spec.kind == "shadow":
-        return _SHADOW_BUDGET_END if caps.half_spent else CallModel()
-    if caps.micro_dollars is not None and not is_private(view, spec):
-        notice = daily_dollars_notice(caps.micro_dollars, caps.zone)
-        return EndRun("limit", "daily_cap", "notice", notice)
+        return CallModel(spent=spent)
     if caps.runs is not None and view.step == 0:
         notice = daily_runs_notice(caps.runs, caps.zone)
         return EndRun("limit", "daily_cap", "notice", notice)
     if spec.screen is not None and view.unscreened:
         return ScreenResults(view.unscreened)
-    if share_used(view, spec):
-        return CallModel("share_used")
-    return CallModel()
+    return CallModel("share_used" if share_used(view, spec) else None, spent)
 
 
 def _late_answer(view: RunView, rows: Sequence[InboxEntry]) -> InboxEntry | None:

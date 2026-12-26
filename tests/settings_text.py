@@ -51,6 +51,7 @@ max_blob_bytes = 67_108_864
 
 [run]
 system = "You are a made-up helper."
+# What stops a trial of the bench. A run of yours is held to none of these.
 max_steps = 40
 max_seconds = 1_200
 max_tokens = 1_000_000
@@ -76,11 +77,9 @@ fetch_max_bytes = 5_242_880
 fetch_seconds = 30
 
 [service]
-daily_dollars = 3.0
-daily_runs = 100
 
 [sub_runs]
-max_per_run = 4
+offered = true
 
 [traces]
 phoenix_url = "http://127.0.0.1:6006"
@@ -193,6 +192,14 @@ def with_local(base: str = GOOD) -> str:
     return base[:at] + LOCAL.lstrip() + "\n" + PRIVATE_ROUTE.lstrip() + "\n" + base[at:]
 
 
+def with_local_first() -> str:
+    """Give the settings with the local model as the main one, the paid one after it."""
+    paid = 'when = "always"\nmodels = ["frontier"]'
+    text = with_local()
+    assert text.count(paid) == 1
+    return text.replace(paid, 'when = "always"\nmodels = ["local", "frontier"]')
+
+
 def with_profile(config: Config, profile: ModelProfile) -> Config:
     """Give the settings with the profile of the model an ordinary run starts on."""
     first = config.default_model()
@@ -208,3 +215,12 @@ def labelled(text: str, name: str, label: str) -> str:
     table = f'name = "{name}"\n'
     assert text.count(table) == 1, f"one table names {name}"
     return text.replace(table, f'{table}label = "{label}"\n')
+
+
+def with_setting(text: str, name: str, value: int) -> str:
+    """Give the settings text with this value where `name` is set, else in `[run]`."""
+    lines = text.splitlines()
+    old = next((line for line in lines if line.startswith(f"{name} =")), None)
+    if old is None:
+        return text.replace("[run]\n", f"[run]\n{name} = {value}\n")
+    return text.replace(old, f"{name} = {value}")

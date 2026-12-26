@@ -31,7 +31,6 @@ from lamplighter.core.check_drafter import (
     read_check_draft,
 )
 from lamplighter.core.coding_spec import (
-    CodingLimits,
     trial_coding_spec,
     trial_review_spec,
 )
@@ -61,7 +60,6 @@ from lamplighter.core.day_tally import (
     DailyCaps,
     DayCaps,
     DayCount,
-    day_caps,
 )
 from lamplighter.core.deleted_session import (
     deleted_event,
@@ -287,6 +285,7 @@ from lamplighter.core.run_configs import (
 )
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
+from lamplighter.core.run_limits import NO_LIMITS, RunLimits, held_to
 from lamplighter.core.run_spans import SPAN_LAYOUT, spans_of_run
 from lamplighter.core.run_spec import CLAIMS_REF, RunSettings, RunSpec, WakePages
 from lamplighter.core.run_summary import RunSummary, run_summary
@@ -454,6 +453,9 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import HOLDERS_UNKNOWN, workspaces_text
 
 __all__ = [
+    "NO_LIMITS",
+    "RunLimits",
+    "held_to",
     "CHOOSE_OFFER",
     "Chosen",
     "Look",
@@ -481,7 +483,6 @@ __all__ = [
     "Held",
     "MAC_CHANNEL",
     "PHONE_CHANNEL",
-    "day_caps",
     "catch_up_ends",
     "deleted_event",
     "deleted_notice",
@@ -538,7 +539,6 @@ __all__ = [
     "survey_days",
     "tainted_results",
     "NO_CODE_SETTINGS",
-    "CodingLimits",
     "CodingParts",
     "ReviewStartParts",
     "CopyDeps",

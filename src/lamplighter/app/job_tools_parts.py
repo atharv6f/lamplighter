@@ -8,10 +8,10 @@ from lamplighter.app.check_hashes import file_bytes
 from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.ports import (
     Clock,
+    CodeRepos,
     EventLog,
     Failure,
     JobLedger,
-    JobLimits,
     JobsFile,
     ScheduledJob,
     ToolResult,
@@ -53,7 +53,7 @@ class JobToolsParts:
     """
 
     folder: Path
-    limits: JobLimits
+    repos: CodeRepos
     ledger: JobLedger
     log: EventLog
     clock: Clock
@@ -77,7 +77,7 @@ def jobs_now(parts: JobToolsParts) -> JobsFile | ToolResult | Failure:
         )
     if data is None:
         return ToolResult(NO_JOBS, is_error=False, effect="none", clean=True)
-    read = read_jobs_file(data, parts.limits)
+    read = read_jobs_file(data, parts.repos)
     return refused(FILE_PROBLEM) if isinstance(read, Failure) else read
 
 

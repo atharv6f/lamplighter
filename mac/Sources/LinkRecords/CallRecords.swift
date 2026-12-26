@@ -741,8 +741,8 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// The message this one is sent in place of, when the owner changed it: one that started a run
     /// and is not in an earlier version. A run that is open is stopped, and all from that message
     /// on becomes an earlier version. It stays about the same thing. `images` and `files` may name
-    /// that message's own. Refused with nothing saved at the cap, or when a private session's model
-    /// is not answering.
+    /// that message's own. Refused with nothing saved at the day's limit, or when a private
+    /// session's model is not answering.
     public let replaces: ItemId?
 
     /// Makes the record from its fields.
@@ -1618,7 +1618,8 @@ public struct RunAgainParams: Codable, Sendable, Equatable {
     /// The run to do again.
     public let run: RunId
 
-    /// True to do it with only the model on this Mac: the choice offered at the cap. New to build.
+    /// True to do it with only the model on this Mac: the choice offered at the day's limit. New to
+    /// build.
     public let onThisMac: Bool?
 
     /// Makes the record from its fields.
@@ -2325,8 +2326,7 @@ public struct JobDayReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// What a job's runs used against what they were allowed, added up, so that its limits can be
-/// fitted to them.
+/// What a job's runs used, added up, so that limits can be fitted to them.
 public struct JobUseParams: Codable, Sendable, Equatable {
     /// Which.
     public let job: JobId
@@ -2346,17 +2346,16 @@ public struct JobUseParams: Codable, Sendable, Equatable {
     }
 }
 
-/// What a job's runs used against what they were allowed, added up, so that its limits can be
-/// fitted to them.
+/// What a job's runs used, added up, so that limits can be fitted to them.
 public struct JobUseReturns: Codable, Sendable, Equatable {
     /// How many runs were added up.
     public let counted: Int
 
     /// The most any one run used.
-    public let most: JobLimits
+    public let most: RunUse
 
     /// What the middle run used.
-    public let typical: JobLimits
+    public let typical: RunUse
 
     /// Runs whose cost has no price and is in no sum.
     public let unpriced: Int
@@ -2371,7 +2370,7 @@ public struct JobUseReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(counted: Int, most: JobLimits, typical: JobLimits, unpriced: Int, firstLooks: Int, nothingNew: Int, atPos: Pos) {
+    public init(counted: Int, most: RunUse, typical: RunUse, unpriced: Int, firstLooks: Int, nothingNew: Int, atPos: Pos) {
         self.counted = counted
         self.most = most
         self.typical = typical
@@ -2392,8 +2391,8 @@ public struct JobUseReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Run a job now, once, beside its schedule. It is a new row in the run ledger and counts against
-/// the caps.
+/// Run a job now, once, beside its schedule. It is a new row in the run ledger and counts towards
+/// the day's limits.
 public struct JobRunNowParams: Codable, Sendable, Equatable {
     /// Which.
     public let job: JobId
@@ -2408,8 +2407,8 @@ public struct JobRunNowParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Run a job now, once, beside its schedule. It is a new row in the run ledger and counts against
-/// the caps.
+/// Run a job now, once, beside its schedule. It is a new row in the run ledger and counts towards
+/// the day's limits.
 public struct JobRunNowReturns: Codable, Sendable, Equatable {
     /// The new occurrence.
     public let occurrence: Occurrence
@@ -2833,7 +2832,7 @@ public struct AuditLabelReturns: Codable, Sendable, Equatable {
 }
 
 /// Rehearse a job once. It reads the web and the job's accounts as the job would, and every change
-/// is refused. It uses a model and counts against the caps.
+/// is refused. It uses a model and counts towards the day's limits.
 public struct JobRehearseParams: Codable, Sendable, Equatable {
     /// Which.
     public let job: JobId
@@ -2849,7 +2848,7 @@ public struct JobRehearseParams: Codable, Sendable, Equatable {
 }
 
 /// Rehearse a job once. It reads the web and the job's accounts as the job would, and every change
-/// is refused. It uses a model and counts against the caps.
+/// is refused. It uses a model and counts towards the day's limits.
 public struct JobRehearseReturns: Codable, Sendable, Equatable {
     /// The rehearsal.
     public let operation: LinkOperation
@@ -3153,7 +3152,7 @@ public struct MemoryForgetReturns: Codable, Sendable, Equatable {
 }
 
 /// Run the memory test. It works in a throwaway store, grades in code, and uses a model, so it
-/// counts against the caps.
+/// counts towards the day's limits.
 public struct MemoryTestParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.
     public init() {
@@ -3161,7 +3160,7 @@ public struct MemoryTestParams: Codable, Sendable, Equatable {
 }
 
 /// Run the memory test. It works in a throwaway store, grades in code, and uses a model, so it
-/// counts against the caps.
+/// counts towards the day's limits.
 public struct MemoryTestReturns: Codable, Sendable, Equatable {
     /// The test.
     public let operation: LinkOperation
@@ -5852,7 +5851,7 @@ public struct ModelStopTestReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Cost and runs by day, the day's caps and the limits of a run.
+/// Cost and runs by day, and the owner's limits.
 public struct UsageGetParams: Codable, Sendable, Equatable {
     /// How many days back. Left out: 7.
     public let days: Int?
@@ -5867,19 +5866,16 @@ public struct UsageGetParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Cost and runs by day, the day's caps and the limits of a run.
+/// Cost and runs by day, and the owner's limits.
 public struct UsageGetReturns: Codable, Sendable, Equatable {
-    /// Today against the caps.
+    /// Today against the day's limits.
     public let today: DayUse
 
     /// Newest first.
     public let days: [DayCost]
 
-    /// The limits of a run.
-    public let runLimits: RunLimits
-
-    /// The limits of a coding run, when coding is set up.
-    public let codingLimits: RunLimits?
+    /// The limits in force now.
+    public let limits: UsageLimits
 
     /// Runs that moved up to a paid model in the period, by the code's reason for the move.
     public let moveUps: [String: Int]
@@ -5888,11 +5884,10 @@ public struct UsageGetReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(today: DayUse, days: [DayCost], runLimits: RunLimits, codingLimits: RunLimits? = nil, moveUps: [String: Int], atPos: Pos) {
+    public init(today: DayUse, days: [DayCost], limits: UsageLimits, moveUps: [String: Int], atPos: Pos) {
         self.today = today
         self.days = days
-        self.runLimits = runLimits
-        self.codingLimits = codingLimits
+        self.limits = limits
         self.moveUps = moveUps
         self.atPos = atPos
     }
@@ -5900,40 +5895,31 @@ public struct UsageGetReturns: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case today
         case days
-        case runLimits = "run_limits"
-        case codingLimits = "coding_limits"
+        case limits
         case moveUps = "move_ups"
         case atPos = "at_pos"
     }
 }
 
-/// Change the day's caps or the limits of a run. The service takes the change up with no restart.
-public struct UsageSetCapsParams: Codable, Sendable, Equatable {
-    /// The day's cap in dollars.
-    public let dayCost: Money?
-
-    /// The day's cap on runs.
-    public let dayRuns: Int?
-
-    /// The limits of a run.
-    public let runLimits: RunLimits?
+/// Set the owner's limits, all of them at once: one left out is taken away. They hold from the next
+/// run on, with no restart.
+public struct UsageSetLimitsParams: Codable, Sendable, Equatable {
+    /// The limits as they shall be.
+    public let limits: UsageLimits
 
     /// Makes the record from its fields.
-    public init(dayCost: Money? = nil, dayRuns: Int? = nil, runLimits: RunLimits? = nil) {
-        self.dayCost = dayCost
-        self.dayRuns = dayRuns
-        self.runLimits = runLimits
+    public init(limits: UsageLimits) {
+        self.limits = limits
     }
 
     private enum CodingKeys: String, CodingKey {
-        case dayCost = "day_cost"
-        case dayRuns = "day_runs"
-        case runLimits = "run_limits"
+        case limits
     }
 }
 
-/// Change the day's caps or the limits of a run. The service takes the change up with no restart.
-public struct UsageSetCapsReturns: Codable, Sendable, Equatable {
+/// Set the owner's limits, all of them at once: one left out is taken away. They hold from the next
+/// run on, with no restart.
+public struct UsageSetLimitsReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos

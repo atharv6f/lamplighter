@@ -12,12 +12,12 @@ from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteJobLedger
 from lamplighter.app.jobs_commands import NO_FILE, jobs_check, jobs_list
 from lamplighter.app.main import main
-from lamplighter.ports import Failure, JobLimits
+from lamplighter.ports import Failure
 from tests.sqlite.helpers import opened
 from tests.test_job_runs import row_of
 from tests.test_store_commands import settings_for
 
-LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
+REPOS = None
 # A made-up Thursday, 21:45 in Chatham, after its 20:15 job.
 NOW = datetime(2026, 11, 26, 8, 0, tzinfo=UTC)
 JOBS = (
@@ -36,7 +36,7 @@ PROBLEM = (
 
 def check(folder: Path) -> tuple[int, str]:
     out = io.StringIO()
-    code = jobs_check(folder, LIMITS, frozenset(), out, io.StringIO())
+    code = jobs_check(folder, REPOS, frozenset(), out, io.StringIO())
     return code, out.getvalue()
 
 
@@ -45,7 +45,7 @@ def listed(
 ) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
     made = ledger or InMemoryJobLedger()
-    code = asyncio.run(jobs_list(folder, LIMITS, made, NOW, out, err))
+    code = asyncio.run(jobs_list(folder, REPOS, made, NOW, out, err))
     return code, out.getvalue(), err.getvalue()
 
 
@@ -53,7 +53,7 @@ def test_check_says_how_many_jobs_or_the_first_problem(tmp_path: Path) -> None:
     unreadable = tmp_path / "unreadable"
     (unreadable / "jobs.toml").mkdir(parents=True)
     err = io.StringIO()
-    assert jobs_check(unreadable, LIMITS, frozenset(), io.StringIO(), err) == 1
+    assert jobs_check(unreadable, REPOS, frozenset(), io.StringIO(), err) == 1
     assert err.getvalue() == "jobs.toml could not be read: Is a directory.\n"
     assert check(tmp_path) == (0, NO_FILE + "\n")
     (tmp_path / "jobs.toml").write_text(JOBS)
@@ -71,19 +71,19 @@ def test_check_says_which_connector_tools_no_reviewed_server_offers(
     (tmp_path / "jobs.toml").write_text(named)
     out = io.StringIO()
     rows = frozenset({"notes__find"})
-    assert jobs_check(tmp_path, LIMITS, rows, out, io.StringIO()) == 1
+    assert jobs_check(tmp_path, REPOS, rows, out, io.StringIO()) == 1
     assert out.getvalue() == (
         'jobs.toml: job "paused": connector_tools names mail__read_inbox,'
         " which no reviewed server offers now: lamplighter connectors list.\n"
     )
     out = io.StringIO()
     rows = frozenset({"notes__find", "mail__read_inbox"})
-    assert jobs_check(tmp_path, LIMITS, rows, out, io.StringIO()) == 0
+    assert jobs_check(tmp_path, REPOS, rows, out, io.StringIO()) == 0
     assert out.getvalue() == "jobs.toml is valid: 4 jobs.\n"
 
 
-def test_check_reads_the_run_limits_as_the_service_does(tmp_path: Path) -> None:
-    (tmp_path / "jobs.toml").write_text(JOBS + "max_steps = 31\n")
+def test_check_reads_a_job_s_limits_as_the_service_does(tmp_path: Path) -> None:
+    (tmp_path / "jobs.toml").write_text(JOBS + "max_steps = 10_001\n")
     code, text = check(tmp_path)
     assert code == 1
     assert text.startswith('jobs.toml: job "paused": max_steps must be')

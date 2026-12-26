@@ -511,10 +511,6 @@ def _with_code(config: Config) -> Config:
         author="Lamplighter <lamplighter@localhost.invalid>",
         max_lines=400,
         max_files=20,
-        max_steps=30,
-        max_seconds=900,
-        max_tokens=200_000,
-        max_micro_dollars=700_000,
         repos=(repo,),
     )
     return dataclasses.replace(config, code=code)
@@ -619,8 +615,8 @@ REPAIR_CAPPED = ServiceScenario(
 
 
 def _run_capped(config: Config) -> Config:
-    run = dataclasses.replace(config.run, max_micro_dollars=int(CENT * 1_000_000))
-    return dataclasses.replace(config, run=run)
+    service = dataclasses.replace(config.service, run_dollars=CENT)
+    return dataclasses.replace(config, service=service)
 
 
 # A daily cap ends the run as a limit, but it is the day's limit, not the

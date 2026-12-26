@@ -77,7 +77,7 @@ extension DeveloperWords {
         public static let trial: AppWords = "Trial copy"
         /// The line under that row's name.
         public static let trialDetail: AppWords =
-            "A second Lamplighter to try things on. Its own data, chat and caps"
+            "A second Lamplighter to try things on. Its own data, chats and limits"
         /// Said while the trial copy starts.
         public static let trialOpening: AppWords = "Starting the trial copy"
         /// Said in an app that cannot start the trial copy.

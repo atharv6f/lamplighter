@@ -1,9 +1,8 @@
-// The usage page, "SetUsage" and "SetUsageLocal": today against the caps in
-// two cards, the last days' bars, where today's money went by model, and
-// the limits, each changed in place. With only the model on this Mac the
-// spend card is "No price" and the money is taken out. A change that raises
-// a cap comes back with the service's card, and a refusal with its line,
-// under the limit that was changed.
+// The usage page, "SetUsage" and "SetUsageLocal": today in two cards, the
+// last days' bars, where today's money went by model, and the limits, each a
+// field that is empty until the owner sets one. With only the model on this
+// Mac the spend card is "No price" and the money is taken out. What a change
+// comes back with stands under the limit that was changed.
 
 import Core
 import Design
@@ -32,8 +31,7 @@ struct SetUsagePage: View {
             SetUsageInputs(
                 state: context.state, usage: loader.state(Calls.usageGet, UsageGetParams()),
                 models: loader.state(Calls.modelList, ModelListParams()),
-                facts: context.source.store.facts, zone: context.zone),
-            presses: presses)
+                facts: context.source.store.facts, zone: context.zone))
         PlacePage(SetUsageWords.title) {
             switch state.shown {
             case .loading: EmptyView()
@@ -49,13 +47,11 @@ struct SetUsagePage: View {
                 if let spend = read.spend, !read.byModel.isEmpty {
                     UsageByModel(read: read, spent: spend.count)
                 }
-                UsageLimits(
-                    limits: read.limits, local: state.local, presses: presses,
-                    zone: context.zone)
+                UsageLimitGroups(read: read, presses: presses, zone: context.zone)
             }
         }
         .holdingRead(Calls.usageGet, UsageGetParams(), in: loader)
-        .onDisappear { presses.caps?.leave() }
+        .onDisappear { presses.limits?.leave() }
     }
 }
 
@@ -117,10 +113,12 @@ private struct UsageMeters: View {
         UsageCard {
             HStack(alignment: .firstTextBaseline, spacing: Space.related) {
                 Phrase(meter.count, .usageFigure)
-                Phrase(meter.ofCap, .usageOf)
+                Phrase(meter.of, .usageOf)
             }
-            ProgressBar(meter.share)
-            Phrase(meter.resets, .usageNote)
+            if let nearing = meter.nearing {
+                ProgressBar(nearing.share)
+                Phrase(nearing.resets, .usageNote)
+            }
         }
     }
 }
@@ -192,160 +190,101 @@ private struct UsageByModel: View {
     }
 }
 
-/// The limits, each changed in place, and the card of a change the
-/// service asks to confirm.
-private struct UsageLimits: View {
-    let limits: SetUsageLimits
-    let local: Bool
+/// The limits on a day and on one run, a field for each.
+private struct UsageLimitGroups: View {
+    let read: SetUsageRead
     let presses: SetUsagePresses
     let zone: DrawingZone
-    @State private var dayCost = ""
-    @State private var dayRuns = ""
-    @State private var editingRun = false
-    @State private var run = UsageRunForm()
 
     var body: some View {
-        SettingsGroup(
-            SetUsageWords.limits, note: local ? SetUsageWords.localNote : SetUsageWords.note
-        ) {
-            if let cost = limits.dayCost {
-                SettingsRow(
-                    title: { Phrase(SetUsageWords.spendInADay, .itemTitle) },
-                    detail: { cameBack(for: .dayCost) },
-                    control: {
-                        // The day's spend is the cap most often changed, so its
-                        // field takes the keys as the page opens.
-                        field(SetUsageWords.spendInADay, text: $dayCost, shown: cost) { typed in
-                            guard let cap = SetUsageTyped.dollars(typed) else { return nil }
-                            return { await presses.setDayCost(cap) }
-                        }
-                        .takesTheKeysAsItOpens()
-                    })
-            }
-            SettingsRow(
-                title: { Phrase(SetUsageWords.runsInADay, .itemTitle) },
-                detail: { cameBack(for: .dayRuns) },
-                control: {
-                    field(SetUsageWords.runsInADay, text: $dayRuns, shown: limits.dayRuns) {
-                        typed in
-                        guard let cap = SetUsageTyped.count(typed) else { return nil }
-                        return { await presses.setDayRuns(cap) }
-                    }
-                })
-            SettingsRow(
-                title: { Phrase(SetUsageWords.oneRun, .itemTitle) },
-                detail: {
-                    if editingRun {
-                        UsageRunFields(form: $run) { limits in
-                            editingRun = false
-                            Task { await presses.setRunLimits(limits) }
-                        }
-                    } else {
-                        Phrase(limits.oneRun, .itemDetail)
-                    }
-                    cameBack(for: .oneRun)
-                },
-                control: {
-                    if limits.change.drawn, !editingRun {
-                        TextLink(SetUsageWords.change) {
-                            run = UsageRunForm(limits.runLimits)
-                            editingRun = true
-                        }
-                        .disabled(!limits.change.sends)
-                    }
-                })
-        }
-        if case .disabled(let state) = limits.change {
+        group(SetUsageWords.dayLimits, read.limits.day)
+        group(SetUsageWords.runLimits, read.limits.run)
+        if case .disabled(let state) = read.limits.change {
             Phrase(state.controlsOffWords, .note)
         }
     }
 
-    /// What came back from the last change, under the limit it changed: the
-    /// card of a raise to confirm, or why the change was refused.
-    @ViewBuilder private func cameBack(for limit: SetUsageLimit) -> some View {
-        if presses.pressedLast == limit, let control = presses.caps {
-            SettingsActAfter(
-                control: control, zone: zone, confirm: { await presses.confirm() })
+    private func group(_ label: AppWords, _ rows: [SetUsageLimitRow]) -> some View {
+        SettingsGroup(label) {
+            ForEach(rows, id: \.limit) { row in
+                UsageLimitRow(row: row, read: read, presses: presses, zone: zone)
+            }
         }
     }
-
-    /// A cap's field: it shows the cap as it stands, and sends what was
-    /// typed when the owner presses Return and it reads as a value.
-    private func field(
-        _ name: AppWords, text: Binding<String>, shown: AppWords,
-        send: @escaping (String) -> (@MainActor () async -> Void)?
-    ) -> some View {
-        TextField(name.text, text: text)
-            .fieldLook()
-            .frame(width: 96)
-            .multilineTextAlignment(.trailing)
-            .disabled(!limits.change.sends)
-            .onAppear { text.wrappedValue = shown.text }
-            .onChange(of: shown) { text.wrappedValue = shown.text }
-            .onSubmit {
-                guard let press = send(text.wrappedValue) else {
-                    text.wrappedValue = shown.text
-                    return
-                }
-                Task { await press() }
-            }
-    }
 }
 
-/// What the owner types into one run's limits.
-private struct UsageRunForm {
-    var steps = ""
-    var minutes = ""
-    var tokens = ""
-    var dollars = ""
-
-    init() {}
-
-    /// The form, filled with the limits as they stand.
-    init(_ limits: RunLimits) {
-        steps = "\(limits.steps)"
-        minutes = "\(limits.seconds / 60)"
-        tokens = "\(limits.tokens)"
-        // Dollars as the field reads them back: "1.0", "0.05".
-        dollars = String(Double(limits.cost) / 1_000_000)
-    }
-
-    /// The limits typed, when each field reads as a value.
-    var limits: RunLimits? {
-        SetUsageTyped.runLimits(steps: steps, minutes: minutes, tokens: tokens, cost: dollars)
-    }
-}
-
-/// One run's four fields and "Save". With only the model on this Mac the
-/// money field is still there, since the limit is still in the settings.
-private struct UsageRunFields: View {
-    @Binding var form: UsageRunForm
-    let save: (RunLimits) -> Void
+/// One limit: its name and its field. What is typed is sent on Return, or
+/// when the owner goes on to something else, as in macOS's own settings.
+private struct UsageLimitRow: View {
+    let row: SetUsageLimitRow
+    let read: SetUsageRead
+    let presses: SetUsagePresses
+    let zone: DrawingZone
+    @State private var typed = ""
+    @State private var notAValue = false
+    /// What was sent last, which leaving the field does not send again.
+    @State private var sent: String?
+    @FocusState private var typing: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.blocks) {
-            HStack(spacing: Space.blocks) {
-                labelled(SetUsageWords.steps, $form.steps)
-                labelled(SetUsageWords.minutes, $form.minutes)
-                labelled(SetUsageWords.tokens, $form.tokens)
-                labelled(SetUsageWords.dollars, $form.dollars)
-            }
-            if form.limits == nil {
-                Phrase(SetUsageWords.notAValue, .note)
-            }
-            Button(SetUsageWords.save.text) {
-                if let limits = form.limits { save(limits) }
-            }
-            .buttonStyle(.canvas(.ink, height: .small))
-            .disabled(form.limits == nil)
-        }
-        .padding(.top, Space.related)
+        SettingsRow(
+            title: { Phrase(SetUsageWords.name(row.limit), .itemTitle) },
+            detail: {
+                if notAValue {
+                    Phrase(SetUsageWords.notAValue(row.limit), .itemDetail)
+                } else if let detail = SetUsageWords.detail(row.limit) {
+                    Phrase(detail, .itemDetail)
+                }
+                if presses.pressedLast == row.limit, let control = presses.limits {
+                    SettingsActAfter(control: control, zone: zone) { await control.confirm() }
+                }
+            },
+            control: {
+                if row.limit == .dayCost {
+                    // The one limit most often changed, so its field takes
+                    // the keys as the page opens.
+                    field.takesTheKeysAsItOpens()
+                } else {
+                    field
+                }
+            })
     }
 
-    private func labelled(_ name: AppWords, _ text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: Space.inControl) {
-            Phrase(name, .detailName)
-            TextField(name.text, text: text).fieldLook()
+    private var field: some View {
+        TextField(text: $typed, prompt: Text(verbatim: SetUsageWords.noLimit.text)) {
+            Text(verbatim: SetUsageWords.name(row.limit).text)
         }
+        // A plain field on the Mac does not take its name from the label
+        // view, so VoiceOver would call every one of these "No limit".
+        .accessibilityLabel(Text(verbatim: SetUsageWords.nameSaid(row.limit).text))
+        .fieldLook()
+        .frame(width: 96)
+        .multilineTextAlignment(.trailing)
+        .disabled(!read.limits.change.sends)
+        .focused($typing)
+        .onAppear { typed = row.shown }
+        .onChange(of: row.shown) {
+            typed = row.shown
+            sent = nil
+        }
+        .onChange(of: typed) { notAValue = false }
+        .onChange(of: typing) { if !typing, typed != sent { send() } }
+        .onSubmit { send() }
+    }
+
+    private func send() {
+        guard typed != row.shown else { return }
+        switch SetUsageTyped(typed, for: row.limit) {
+        case .noLimit: set(nil)
+        case .value(let value): set(value)
+        case .notAValue: notAValue = true
+        }
+    }
+
+    private func set(_ value: Int?) {
+        // As the field will show it once the change is read back.
+        typed = SetUsageTyped.shown(value, for: row.limit)
+        sent = typed
+        Task { await presses.set(row.limit, to: value, over: read) }
     }
 }

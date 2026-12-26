@@ -51,7 +51,9 @@ def capped_settings_at(root: Path, dollars: float) -> Own:
     """Write the measurement's settings, with the day's cap at `dollars`."""
     own = own_settings(root)
     text = own.settings.read_text()
-    capped = replaced_once(text, "daily_dollars = 3.0", f"daily_dollars = {dollars}")
+    capped = replaced_once(
+        text, "\ndaily_dollars = 3.0\n", f"\ndaily_dollars = {dollars}\n"
+    )
     own.settings.write_text(capped)
     return own
 

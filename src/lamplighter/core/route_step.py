@@ -47,7 +47,7 @@ def _still_fits(
     chosen: RouteFact | None,
     route: Route,
     known: Mapping[str, ModelProfile],
-    private: bool,
+    stays_on_mac: bool,
 ) -> RouteFact | None:
     # The run's choice, while it still fits. Keeping all work on this Mac,
     # switched on while a run works, moves the run to the route and the
@@ -55,7 +55,7 @@ def _still_fits(
     # route of a run that is not private.
     if chosen is None or chosen.route_id != route.id:
         return None
-    if private and not known[chosen.model].stays_on_mac:
+    if stays_on_mac and not known[chosen.model].stays_on_mac:
         return None
     return chosen
 
@@ -65,12 +65,33 @@ def profiles(spec: RunSpec) -> Mapping[str, ModelProfile]:
     return {entry.name: entry.profile for entry in spec.models}
 
 
+def next_call_is_free(view: RunView, spec: RunSpec, private: bool) -> bool:
+    """Say whether the run's next call goes to a model on this Mac, which costs nothing.
+
+    That is the model it runs on or, before its first choice, the one its
+    route starts on: its attempt's for a repair, else the first. `private`
+    says the run must stay on this Mac, and then every call it makes is free.
+    """
+    if private:
+        return True
+    route = route_for(spec.routes, private)
+    known = profiles(spec)
+    kept = _still_fits(view.route, route, known, private)
+    if kept is not None:
+        return known[kept.model].stays_on_mac
+    before = view.repaired_choice if view.trigger == "repair" else None
+    fits = before is not None and before.route_id == route.id
+    start = before.position if before is not None and fits else 0
+    return known[route.models[start]].stays_on_mac
+
+
 async def route_step(
     session_id: str,
     view: RunView,
     spec: RunSpec,
     deps: Deps,
     given: Signal | None,
+    free_only: bool = False,
 ) -> Choice | Keep | NoModel | Failure:
     """Give the model the run calls next, and save a new choice as `route_decided`.
 
@@ -88,20 +109,23 @@ async def route_step(
     one is. A choice made before you switched it on or off that no longer
     fits, on another route or on a model whose calls leave this Mac, is
     made again from the start of the new route at the next model call.
+
+    `free_only` says the day's money is used up, so no paid model is chosen.
     """
     signal = given or view.signal
     # Read once, so the route and the veto below agree.
     private = is_private(view, spec) or deps.keep_here()
     route = route_for(spec.routes, private)
     known = profiles(spec)
-    kept = _still_fits(view.route, route, known, private)
+    stays = private or free_only
+    kept = _still_fits(view.route, route, known, stays)
     if kept is not None and signal is None:
         # A run carried on by a process that built no client for its model,
         # such as one started with no key, cannot call it.
         if kept.model not in deps.models:
             return NoModel(kept.route_id, (kept.model,))
         return Keep()
-    names = [name for _, name in allowed(route, known, private)]
+    names = [name for _, name in allowed(route, known, stays)]
     asked = [name for name in names if name in deps.health]
     answers = {
         name: "up" if answer is None else answer.kind
@@ -116,6 +140,7 @@ async def route_step(
         spec.model_max_output,
         spec.context.max_prompt_tokens,
         bool(view.images),
+        free_only,
     )
     up = {name: answer == "up" for name, answer in answers.items()}
     if view.route is None and view.trigger == "repair":

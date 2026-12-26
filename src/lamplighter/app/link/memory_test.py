@@ -46,8 +46,8 @@ from lamplighter.ports.owner_records import (
 from lamplighter.ports.owner_wire import read_result, to_wire
 
 _log = logging.getLogger(__name__)
-CAP_REACHED = "The day's cap is reached, so no memory test starts until tomorrow."
-SPENT = "The test stopped: what it spent reached what the day's cap had left."
+CAP_REACHED = "Today's limit is reached, so no memory test starts until tomorrow."
+SPENT = "The test stopped: what it spent reached what today's limit had left."
 LOCAL_DOWN = "The model on this Mac is not answering, and your settings use it."
 # Who noted the spend of a test's runs, in the service's own session.
 BY = "memory.test"
@@ -130,7 +130,7 @@ class _TestRun:
     result_file: Path
     probe_set: ProbeSet
     config: Config
-    budget_micro_dollars: int
+    budget_micro_dollars: int | None
 
     async def work(self, progress: Progress) -> JsonValue | Refusal | Failure:
         # The throwaway stores of a test a kill cut off are removed first.
@@ -156,7 +156,8 @@ class _TestRun:
             for place, probe in enumerate(self.probe_set.probes, start=1):
                 if progress.cancel_asked:
                     return None
-                if tally.spent >= self.budget_micro_dollars:
+                budget = self.budget_micro_dollars
+                if budget is not None and tally.spent >= budget:
                     return refusal("cap_reached", SPENT)
                 line = f"Memory {arm}: question {place} of {questions}."
                 await progress.step(tally.done, tally.of, line)
@@ -233,8 +234,9 @@ def _spend(micro_dollars: int | None, runs: int, at: str) -> NewEvent:
     return spend_noted(micro_dollars, runs, BY, at)
 
 
-async def _day_left(tester: MemoryTester) -> int | Refusal | Failure:
-    # What the day's cap has left, in millionths of a dollar.
+async def _day_left(tester: MemoryTester) -> int | None | Refusal | Failure:
+    # What the day's cap has left, in millionths of a dollar, or None for a day
+    # with no cap.
     reached = await tester.caps()
     if isinstance(reached, Failure):
         return reached
@@ -243,7 +245,8 @@ async def _day_left(tester: MemoryTester) -> int | Refusal | Failure:
     used = await tester.caps.used()
     if isinstance(used, Failure):
         return used
-    return tester.caps.caps[0] - used.micro_dollars
+    cap = tester.caps.caps.micro_dollars
+    return None if cap is None else cap - used.micro_dollars
 
 
 async def _model_answers(tester: MemoryTester, config: Config) -> bool:

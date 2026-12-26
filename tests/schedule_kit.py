@@ -3,11 +3,11 @@
 import dataclasses
 from datetime import UTC, datetime
 
-from lamplighter.ports import WEEKDAYS, JobLimits, JobsFile, ScheduledJob, Weekday
+from lamplighter.ports import WEEKDAYS, JobsFile, ScheduledJob, Weekday
 
 # The run settings' limits the made-up jobs are read within: the budgets
 # `job` gives each one.
-RUN_LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
+NO_REPOS = None
 
 
 def job(

@@ -44,7 +44,7 @@ from tests.check_draft_kit import (
 )
 from tests.model_samples import PROFILE
 from tests.planted_kit import TOTAL
-from tests.schedule_kit import RUN_LIMITS
+from tests.schedule_kit import NO_REPOS
 
 JOBS = (
     b'v = 1\nzone = "UTC"\n[[jobs]]\nid = "sums"\nevery_minutes = 30\n'
@@ -60,7 +60,7 @@ TOOLS = JobRunTools(
 
 
 def job_of() -> Any:
-    found = read_jobs_file(JOBS, RUN_LIMITS)
+    found = read_jobs_file(JOBS, NO_REPOS)
     assert not isinstance(found, Failure), found
     return found.jobs[0]
 

@@ -83,6 +83,18 @@ def run_summary(events: Iterable[Event]) -> RunSummary | None:
     return _summed(newest, by_run[newest])
 
 
+def sub_runs_cost(events: Iterable[Event]) -> int:
+    """Give what the sub-runs of a run cost, by the reports its events hold.
+
+    A `RunSummary` counts the run's own replies alone. The run pays for its
+    sub-runs too, and its money limit counts them, so what you are shown as
+    the run's cost adds this. A sub-run that has not reported adds nothing yet.
+    """
+    reports = (e.payload.get("sub_run") for e in events if e.type == TOOL_RESULT)
+    costs = (r.get("micro_dollars") for r in reports if isinstance(r, dict))
+    return sum(cost for cost in costs if isinstance(cost, int))
+
+
 def _summed(run_id: str, events: list[Event]) -> RunSummary:
     steps = tool_calls = uncached = read = written = output = 0
     reason: str | None = None

@@ -9,9 +9,9 @@ from lamplighter.app.job_ticker import NOT_OFFERED
 from lamplighter.app.jobs_file_lock import JOBS_FILE, LAST_GOOD_FILE
 from lamplighter.core import counted, first_reading, next_after
 from lamplighter.ports import (
+    CodeRepos,
     Failure,
     JobLedger,
-    JobLimits,
     JobsFile,
     OccurrenceRow,
     ScheduledJob,
@@ -26,7 +26,7 @@ NO_FILE = "There is no jobs.toml, so no jobs are in force."
 
 def jobs_check(
     folder: Path,
-    limits: JobLimits,
+    repos: CodeRepos,
     connector_rows: frozenset[str],
     out: TextIO,
     err: TextIO,
@@ -45,7 +45,7 @@ def jobs_check(
     if data is None:
         print(NO_FILE, file=out)
         return 0
-    found = read_jobs_file(data, limits)
+    found = read_jobs_file(data, repos)
     if isinstance(found, Failure):
         print(found.message, file=out)
         return 1
@@ -62,7 +62,7 @@ def jobs_check(
 
 async def jobs_list(
     folder: Path,
-    limits: JobLimits,
+    repos: CodeRepos,
     ledger: JobLedger,
     now: datetime,
     out: TextIO,
@@ -80,7 +80,7 @@ async def jobs_list(
         print(f"jobs.toml could not be read: {data.strerror}.", file=err)
         return 1
     kept = None if isinstance(last_good, OSError) else last_good
-    reading = first_reading(data, kept, limits).reading
+    reading = first_reading(data, kept, repos).reading
     if reading.problem is not None:
         print(reading.problem, file=out)
         print("So the last good version is in force, if there is one.", file=out)
