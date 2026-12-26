@@ -50,10 +50,10 @@ async def job_rehearse(
 ) -> Plan | Refusal | Failure:
     """Plan a rehearsal of the job in force, on the config in use.
 
-    It is refused with `cap_reached` once half the day's dollars are spent,
-    since a rehearsal ends there, with `no_such` when the job's skill is not
-    in use, and with `local_model_down` for a private job when no model of
-    this Mac is up.
+    It is refused with `cap_reached` once half the day's dollars are spent and
+    it would begin on a paid model, since it ends there, with `no_such` when
+    the job's skill is not in use, and with `local_model_down` for a private
+    job when no model of this Mac is up.
     """
     parts = context.own.get(JobsParts)
     rehearsing = context.own.get(JobRehearsing)
@@ -62,7 +62,7 @@ async def job_rehearse(
     job = next((one for one in jobs if one.id == params.job), None)
     if in_force is None or job is None:
         return refusal("no_such", NO_SUCH_JOB)
-    cannot = await cap_reached(rehearsing)
+    cannot = await cap_reached(context, rehearsing, job.private)
     if cannot is None and job.skill is not None:
         cannot = await _skill_gone(rehearsing, job.skill)
     if cannot is None and job.private:

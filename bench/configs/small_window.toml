@@ -244,7 +244,7 @@ daily_dollars = 3.0
 daily_runs = 100
 
 [sub_runs]
-max_per_run = 4
+offered = true
 
 [traces]
 # Phoenix's address: http://127.0.0.1: and its port. No other form is taken.
@@ -258,7 +258,3 @@ dir = "~/lamplighter-code"
 git = "/opt/homebrew/bin/git"
 uv = "/opt/homebrew/bin/uv"
 author = "Lamplighter <lamplighter@localhost.invalid>"
-max_steps = 80
-max_seconds = 3600
-max_tokens = 10_000_000
-max_dollars = 3.0

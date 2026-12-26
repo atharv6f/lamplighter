@@ -35,7 +35,7 @@ from tests.link.made_events import Log
 from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
-from tests.schedule_kit import RUN_LIMITS, job, jobs_file, utc
+from tests.schedule_kit import NO_REPOS, job, jobs_file, utc
 from tests.skipping_ledger import SkippingLedger
 
 LIMIT = 200_000
@@ -124,7 +124,7 @@ class JobsBench:
         assert isinstance(head, int)
         hub = SignalHub()
         parts = JobsParts(
-            self.ledger, lambda: self.reading, self.folder, RUN_LIMITS, self.rollout
+            self.ledger, lambda: self.reading, self.folder, NO_REPOS, self.rollout
         )
 
         async def status() -> Status | Failure:

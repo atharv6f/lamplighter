@@ -29,10 +29,12 @@ from lamplighter.core import (
     JobsReading,
     ReadOutcome,
     Repair,
+    RunLimits,
     RunSpec,
     WakePages,
     catch_up_ends,
     first_reading,
+    held_to,
     job_ask,
     job_inbound,
     job_of,
@@ -54,7 +56,7 @@ from lamplighter.ports import (
     SIGN_IN_NEEDED,
     CheckRef,
     Clock,
-    CodingJobLimits,
+    CodeRepos,
     CredentialBroker,
     EventLog,
     Failure,
@@ -62,7 +64,6 @@ from lamplighter.ports import (
     Inbound,
     Inbox,
     JobLedger,
-    JobLimits,
     JobsFile,
     OccurrenceRow,
     Outbox,
@@ -86,6 +87,9 @@ LOCAL_MODEL_DOWN = "the local model is not answering"
 NOT_OFFERED = "which no reviewed server offers now: lamplighter connectors list"
 # The most of a wait for your yes that a sign-in must hold through.
 SIGN_IN_WAIT_HOURS = 12
+# How long a job's run is taken to need, to judge a sign-in by, where the job
+# has no limit on its time.
+USUAL_JOB_SECONDS = 3_600
 NEEDS_SIGN_IN = "needs you to sign in again"
 HELD_BACK = "is held back until you review it"
 CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be read"
@@ -133,7 +137,7 @@ class JobParts:
     outbox: Outbox
     log: EventLog
     clock: Clock
-    limits: JobLimits
+    repos: CodeRepos
     local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | None | Failure]]
     skills: Callable[[], Awaitable[frozenset[str] | None | Failure]]
     tell: Telling
@@ -178,10 +182,10 @@ class JobTicker:
     async def begin(self) -> Failure | None:
         """Read the jobs in force at start: the file, or else its last good copy."""
         folder = self._parts.folder
-        limits = self._parts.limits
+        repos = self._parts.repos
         data = self._read(folder / JOBS_FILE)
         last_good = self._read(folder / LAST_GOOD_FILE)
-        outcome = start_outcome(data, last_good, limits)
+        outcome = start_outcome(data, last_good, repos)
         return await self._took(outcome, from_file=not isinstance(data, OSError))
 
     async def tick(self) -> Failure | None:
@@ -189,7 +193,7 @@ class JobTicker:
         parts = self._parts
         data = self._read(parts.folder / JOBS_FILE)
         if not isinstance(data, OSError):
-            outcome = next_reading(self.reading, data, parts.limits)
+            outcome = next_reading(self.reading, data, parts.repos)
             failed = await self._took(outcome, from_file=True)
             if failed is not None:
                 return failed
@@ -286,7 +290,7 @@ class JobTicker:
         data = file_bytes(self._parts.folder / JOBS_FILE)
         if isinstance(data, OSError):
             return self.reading.in_force
-        return next_reading(self.reading, data, self._parts.limits).reading.in_force
+        return next_reading(self.reading, data, self._parts.repos).reading.in_force
 
     def _check_hashes(self) -> dict[str, str | None]:
         # A file that cannot be read is logged once while it lasts.
@@ -484,22 +488,18 @@ class JobTicker:
     async def _sign_in_refusal(
         self, job: ScheduledJob, connectors: Connectors, awaited: str | None
     ) -> tuple[str, str] | None:
-        # Each sign-in must hold through the run: its own seconds from now,
-        # as the run settings cap them, or `[code]`'s for a coding job as
-        # in `job_settings`, and one wait for your yes, which its seconds
-        # do not count. Of a wait of days only the first hours count, or a
-        # daily job would be refused days before its sign-in ends. A run
-        # that waits longer may outlast that, and a call then that finds the
-        # sign-in ended says so in its result. One the service could not
-        # reach now may answer by the call, so the job starts; only one that
-        # needs you stops it.
+        # Each sign-in must hold through the run: the job's own seconds from
+        # now, or the usual ones of a job with no such limit, and one wait
+        # for your yes, which its seconds do not count. Of a wait of days
+        # only the first hours count, or a daily job would be refused days
+        # before its sign-in ends. A run that waits longer may outlast that,
+        # and a call then that finds the sign-in ended says so in its result.
+        # One the service could not reach now may answer by the call, so the
+        # job starts; only one that needs you stops it.
         broker = connectors.broker
         if broker is None:
             return None
-        limits = self._parts.limits
-        coding = None if job.code is None else limits.coding
-        bound = limits.max_seconds if coding is None else coding.max_seconds
-        seconds = min(job.max_seconds, bound)
+        seconds = USUAL_JOB_SECONDS if job.max_seconds is None else job.max_seconds
         hours = min(job.wait_hours, SIGN_IN_WAIT_HOURS)
         wait = timedelta(seconds=seconds, hours=hours)
         servers = sorted({server_of(tool) for tool in job.connector_tools})
@@ -619,7 +619,7 @@ class JobTicker:
 
 
 def start_outcome(
-    data: bytes | None | OSError, last_good: bytes | None | OSError, limits: JobLimits
+    data: bytes | None | OSError, last_good: bytes | None | OSError, repos: CodeRepos
 ) -> ReadOutcome:
     """Give the jobs a start puts in force: the file's, or else its last good copy's.
 
@@ -629,8 +629,8 @@ def start_outcome(
     """
     kept = None if isinstance(last_good, OSError) else last_good
     if isinstance(data, OSError):
-        return first_reading(kept, None, limits)
-    return first_reading(data, kept, limits)
+        return first_reading(kept, None, repos)
+    return first_reading(data, kept, repos)
 
 
 def _loaded(reading: JobsReading) -> bool:
@@ -648,55 +648,43 @@ def _missing_check(row: OccurrenceRow, job: ScheduledJob) -> str | None:
     return None
 
 
-def run_limits(config: Config) -> JobLimits:
-    """Give the limits a job's own budgets may not pass, and what it may code in.
-
-    A job that codes is bounded by `[code]`'s limits, one that does not by
-    the run settings'.
-    """
-    run = config.run
+def code_repos(config: Config) -> CodeRepos:
+    """Give the names of the repositories a job may code in, None with no `[code]`."""
     code = config.code
-    coding = None
-    if code is not None:
-        repos = tuple(repo.name for repo in code.repos)
-        coding = CodingJobLimits(
-            repos, code.max_steps, code.max_seconds, code.max_micro_dollars
-        )
-    return JobLimits(run.max_steps, run.max_seconds, run.max_micro_dollars, coding)
+    return None if code is None else tuple(repo.name for repo in code.repos)
 
 
 def job_settings(config: Config, row: OccurrenceRow) -> Config:
-    """Give the settings a job's runs keep: the file's, with the job's budgets and wait.
+    """Give the settings a job's runs keep: the file's, with the job's own wait.
 
     The job is the one its row holds, as it was when the row was written,
-    so a change to the jobs file never changes a run already claimed. A
-    budget is never above the run setting in force, or `[code]`'s for a
-    coding job: the row holds the setting of when it was written, which
-    may since have been lowered.
-    The wait is in the config id, as every run setting is. The portable id
+    so a change to the jobs file never changes a run already claimed. The
+    wait is in the config id, as every run setting is. The portable id
     stays the given config's. A job's run starts no sub-run: its check
     and its repairs see only the changes of the job's own session, so a
     child's change, such as a reader's press, would go unjudged.
     """
     job, _ = job_of(row)
-    limits = config.run
-    # A coding job's budgets are bounded by `[code]`'s, which its run in
-    # the copy keeps in place of the run settings'.
-    code = config.code
-    bound = limits if job.code is None or code is None else code
-    run = dataclasses.replace(
-        limits,
-        max_steps=min(job.max_steps, bound.max_steps),
-        max_seconds=min(job.max_seconds, bound.max_seconds),
-        max_micro_dollars=min(job.max_micro_dollars, bound.max_micro_dollars),
-    )
     policy = dataclasses.replace(config.policy, approval_minutes=job.wait_hours * 60)
-    sub_runs = dataclasses.replace(config.sub_runs, max_per_run=0)
+    sub_runs = dataclasses.replace(config.sub_runs, offered=False)
     # The job runs on the config it was given, so its runs save that
     # config's portable id, which a later run of the session is built from.
     own = config.stored_as or config_record_id(config_record(config))
-    return dataclasses.replace(
-        config, run=run, policy=policy, sub_runs=sub_runs, stored_as=own
+    return dataclasses.replace(config, policy=policy, sub_runs=sub_runs, stored_as=own)
+
+
+def job_limits(job: ScheduledJob, yours: RunLimits) -> RunLimits:
+    """Give what stops one run of the job: each limit it has, else the one you set.
+
+    A job's own limit counts also where it is the higher one, since you set
+    it for that job.
+    """
+    steps, seconds, cost = job.max_steps, job.max_seconds, job.max_micro_dollars
+    return replace(
+        yours,
+        steps=yours.steps if steps is None else steps,
+        seconds=yours.seconds if seconds is None else seconds,
+        micro_dollars=yours.micro_dollars if cost is None else cost,
     )
 
 
@@ -707,8 +695,12 @@ def job_spec(
     private_tooling: Tooling,
     code_revision: str,
     session_private: bool,
+    yours: RunLimits,
 ) -> RunSpec:
     """Give a job's run spec: its settings, its check, and the private tools if private.
+
+    `yours` are the limits you set for any run, which hold where the job
+    has none of its own.
 
     It is private when the job is, or when the session has become private,
     as when you attach to it with --private. The hashes of the check and
@@ -733,6 +725,7 @@ def job_spec(
         run_spec(settings, each, code_revision, private, check, MAX_REPAIRS)
     )
     lapses_at = catch_up_ends(row.due_at, job.catch_up_hours)
+    spec = held_to(spec, job_limits(job, yours))
     return dataclasses.replace(spec, wake=_wake_of(row, job), hold_lapses_at=lapses_at)
 
 

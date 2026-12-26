@@ -21,7 +21,11 @@ private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata", orThisMacs: "UTC")
     )
     #expect(
         ShellBand.trial(cap: 1_000_000, capRuns: 400).words(in: london).text
-            == "Trial copy. Its own data, chats and caps: $1.00 and 400 runs a day. Nothing here touches your real Lamplighter."
+            == "Trial copy. Its own data and chats, limited to $1.00 and 400 runs a day. Nothing here touches your real Lamplighter."
+    )
+    #expect(
+        ShellBand.trial(cap: nil, capRuns: nil).words(in: london).text
+            == "Trial copy. Its own data and chats. Nothing here touches your real Lamplighter."
     )
 }
 

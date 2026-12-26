@@ -1,4 +1,4 @@
-"""Starts a sub-run for a parent's call: the cap, the limits, the intent and the brief.
+"""Starts a sub-run for a parent's call: the limits, the intent and the brief.
 
 The start saves the call's intent with the brief first, then puts the
 child's one message in the inbox. The next pass finds the intent and
@@ -54,10 +54,10 @@ async def start_sub_run(
 ) -> Failure | None:
     """Save the call's intent with its brief, then put the child's message.
 
-    A run at its cap of sub-runs, or with no time, tokens or money left
-    for one, starts nothing: the harness answers the call. So does a
-    reviewer's call when the save before it holds no change to read. The
-    intent carries `decision`, as every call's does.
+    A run with no time, tokens or money left for one starts nothing: the
+    harness answers the call. So it does for a reviewer's call when the
+    save before it holds no change to read. The intent carries `decision`,
+    as every call's does.
     """
     arguments = call.call.arguments
     if arguments is None:
@@ -69,11 +69,8 @@ async def start_sub_run(
             return await _answer(
                 session_id, view, call, "sub_run_no_change", text, deps
             )
-    if view.sub_runs_started >= spec.max_sub_runs:
-        text = harness_texts.sub_run_cap(view.sub_runs_started)
-        return await _answer(session_id, view, call, "sub_run_cap", text, deps)
     limits = child_limits(kind, view, spec)
-    if 0 in limits:
+    if 0 in (limits.seconds, limits.tokens, limits.micro_dollars):
         text = harness_texts.SUB_RUN_NO_BUDGET
         return await _answer(session_id, view, call, "sub_run_no_budget", text, deps)
     made = await _brief_text(kind, arguments, view, spec, deps)
@@ -85,10 +82,10 @@ async def start_sub_run(
         child=sub_session_id(session_id, intent_seq),
         kind=kind.name,
         text=text,
-        max_steps=limits[0],
-        max_seconds=limits[1],
-        max_tokens=limits[2],
-        max_micro_dollars=limits[3],
+        max_steps=kind.max_steps,
+        max_seconds=limits.seconds,
+        max_tokens=limits.tokens,
+        max_micro_dollars=limits.micro_dollars,
         depth=spec.depth + 1,
         settings=child_settings(kind, arguments),
         inputs=inputs,

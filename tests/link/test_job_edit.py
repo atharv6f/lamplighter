@@ -56,7 +56,7 @@ from lamplighter.ports.owner_records import (
 from tests.fake_clock import FakeClock
 from tests.ledger_kit import planted
 from tests.link.act_kit import Linked, asked, linked, present, refused, run
-from tests.schedule_kit import RUN_LIMITS, utc
+from tests.schedule_kit import NO_REPOS, utc
 from tests.sqlite.helpers import opened
 
 TEXT = """v = 1
@@ -79,7 +79,7 @@ HEAD = 'v = 1\nzone = "UTC"\n[[jobs]]\n'
 
 
 def job_of(table: str) -> ScheduledJob:
-    found = read_jobs_file(f"{HEAD}{table}\n".encode(), RUN_LIMITS)
+    found = read_jobs_file(f"{HEAD}{table}\n".encode(), NO_REPOS)
     assert not isinstance(found, Failure), found
     return found.jobs[0]
 
@@ -106,7 +106,7 @@ class Edit:
     link: Linked
 
     def jobs(self) -> JobsFile:
-        found = read_jobs_file((self.store / JOBS_FILE).read_bytes(), RUN_LIMITS)
+        found = read_jobs_file((self.store / JOBS_FILE).read_bytes(), NO_REPOS)
         assert not isinstance(found, Failure), found
         return found
 
@@ -191,11 +191,11 @@ def edit(tmp_path: Path) -> Iterator[Edit]:
         path = store / JOBS_FILE
         if not path.exists():
             return JobsReading(None, None, None)
-        found = read_jobs_file(path.read_bytes(), RUN_LIMITS)
+        found = read_jobs_file(path.read_bytes(), NO_REPOS)
         assert not isinstance(found, Failure), found
         return JobsReading(found, None, None)
 
-    jobs = JobsParts(ledger, reading, store, RUN_LIMITS, InMemoryRolloutLedger())
+    jobs = JobsParts(ledger, reading, store, NO_REPOS, InMemoryRolloutLedger())
     checks = ChecksParts(store / CHECKS_FOLDER, book)
     link = linked(tmp_path / "link", FakeClock(), jobs, checks)
     yield Edit(store, book, ledger, link)

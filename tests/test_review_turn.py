@@ -52,7 +52,6 @@ from tests.model_by_request import ModelByRequest
 from tests.question_kit import DONE, asks, put, scene_of
 from tests.run_history import SPEC
 from tests.test_coding_start import (
-    LIMITS,
     ONE,
     PASSED,
     USAGE,
@@ -205,7 +204,7 @@ def test_a_review_s_run_has_the_review_spec(tmp_path: Path) -> None:
     handle = shown.asked[0]
     (started,) = runs_started(events)
     review = ReviewOf(PullAsk("shop", OWN, "main"), GITHUB, review_rules(CODE_RULES))
-    expected = review_spec(SPEC, handle, review, LIMITS, wall_of(handle))
+    expected = review_spec(SPEC, handle, review, wall_of(handle))
     assert started.payload["config_id"] == expected.config_id
     # The model reads the review text, not the coding text.
     (model,) = shown.models

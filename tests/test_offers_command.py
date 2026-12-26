@@ -42,7 +42,7 @@ from tests.fake_clock import FakeClock
 from tests.memory_kit import item
 from tests.model_by_request import Choose, ModelByRequest
 from tests.offer_log import FRIDAY, OfferLog, before, choosing
-from tests.schedule_kit import RUN_LIMITS
+from tests.schedule_kit import NO_REPOS
 from tests.settings_text import with_local
 from tests.test_check_drafting import Health, model_set
 from tests.test_trace_commands import saved, settings
@@ -276,12 +276,12 @@ def test_an_offer_is_worded_for_you(reason: Reason, words: str) -> None:
 def test_the_jobs_are_read_by_name_with_the_start_of_their_brief(
     tmp_path: Path,
 ) -> None:
-    assert known_jobs(tmp_path, RUN_LIMITS) == ()
+    assert known_jobs(tmp_path, NO_REPOS) == ()
     jobs = tmp_path / "jobs.toml"
     jobs.write_text(JOBS, encoding="utf-8")
-    assert known_jobs(tmp_path, RUN_LIMITS) == (KnownJob("sums", BRIEF[:300]),)
+    assert known_jobs(tmp_path, NO_REPOS) == (KnownJob("sums", BRIEF[:300]),)
     jobs.write_text("v = 9", encoding="utf-8")
-    assert isinstance(known_jobs(tmp_path, RUN_LIMITS), Failure)
+    assert isinstance(known_jobs(tmp_path, NO_REPOS), Failure)
 
 
 def refusal(tmp_path: Path, up: bool, by_us: bool, service_runs: bool) -> str | None:

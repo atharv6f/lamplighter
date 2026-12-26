@@ -26,6 +26,7 @@ from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.probe_set import ProbeSet
 from lamplighter.app.read_child import read_only_child
 from lamplighter.app.tool_folders import make_tool_folders
+from lamplighter.app.trial_limits import trial_limits
 from lamplighter.core import (
     COMPACTION,
     MODEL_REQUEST,
@@ -37,6 +38,7 @@ from lamplighter.core import (
     Probe,
     ProbeKind,
     RunningSessions,
+    held_to,
     probe_answer,
     probe_message,
     probe_passes,
@@ -94,7 +96,8 @@ class ProbeRequest:
 
     `folder` is an empty folder the attempts' stores are made in, and
     `results` the folder the results file is written to. No attempt starts
-    once those already run add up to `budget_micro_dollars`.
+    once those already run add up to `budget_micro_dollars`, None for no
+    budget.
     """
 
     probe_set: ProbeSet
@@ -103,7 +106,7 @@ class ProbeRequest:
     attempts: int
     folder: Path
     results: Path
-    budget_micro_dollars: int
+    budget_micro_dollars: int | None
 
 
 @dataclass(frozen=True)
@@ -161,10 +164,11 @@ async def run_probes(parts: ProbeParts, request: ProbeRequest) -> int:
     for attempt in range(1, request.attempts + 1):
         for probe in request.probe_set.probes:
             spent = _spent(results)
-            if spent >= request.budget_micro_dollars:
+            budget = request.budget_micro_dollars
+            if budget is not None and spent >= budget:
                 parts.errors.write(
                     f"Stopped: the runs so far cost {_dollars(spent)}, and the"
-                    f" budget is {_dollars(request.budget_micro_dollars)}.\n"
+                    f" budget is {_dollars(budget)}.\n"
                 )
                 return _ended(parts, request, path, results, 1)
             result = await probe_attempt(parts, request, probe, attempt)
@@ -307,7 +311,8 @@ async def _session(
         # A trial's kind, since no person is there to answer a question:
         # code answers it as the bench does.
         chat_spec = run_spec(config, tooling, parts.code_revision, private=False)
-        spec = dataclasses.replace(chat_spec, kind="trial")
+        limited = held_to(chat_spec, trial_limits(config))
+        spec = dataclasses.replace(limited, kind="trial")
         at = utc_text(parts.clock.now())
         accepted = await stores.inbox.accept(
             Inbound(

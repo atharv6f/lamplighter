@@ -82,11 +82,12 @@ def _near_limit(view: RunView, spec: RunSpec) -> bool:
     # Steps, time and cost: the three limits the owner sets for a job.
     used_and_allowed = (
         (view.step, spec.max_steps),
-        (view.used_ms, spec.max_seconds * 1000),
+        (view.used_ms, None if spec.max_seconds is None else spec.max_seconds * 1000),
         (view.used_micro_dollars, spec.max_micro_dollars),
     )
     return any(
-        used * 10 >= allowed * _NEAR_TENTHS for used, allowed in used_and_allowed
+        allowed is not None and used * 10 >= allowed * _NEAR_TENTHS
+        for used, allowed in used_and_allowed
     )
 
 

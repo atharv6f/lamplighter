@@ -7,7 +7,7 @@ link.
 """
 
 from lamplighter.app.check_hashes import file_bytes
-from lamplighter.app.job_ticker import run_limits, start_outcome
+from lamplighter.app.job_ticker import code_repos, start_outcome
 from lamplighter.app.jobs_file_lock import JOBS_FILE, LAST_GOOD_FILE
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.own_parts import WireSources
@@ -18,7 +18,7 @@ def wire_jobs(sources: WireSources) -> JobsParts:
     """Give the jobs' parts, from the stores and the jobs a tick would put in force."""
     folder = sources.folder
     service = sources.service
-    limits = run_limits(sources.config)
+    repos = code_repos(sources.config)
     if service is not None:
         ticker = service.jobs
 
@@ -30,10 +30,10 @@ def wire_jobs(sources: WireSources) -> JobsParts:
             data = file_bytes(folder / JOBS_FILE)
             if isinstance(data, OSError):
                 return ticker.reading
-            return next_reading(ticker.reading, data, limits).reading
+            return next_reading(ticker.reading, data, repos).reading
 
         return JobsParts(
-            sources.stores.jobs, as_next_tick, folder, limits, sources.rollout
+            sources.stores.jobs, as_next_tick, folder, repos, sources.rollout
         )
 
     def on_disk() -> JobsReading:
@@ -41,6 +41,6 @@ def wire_jobs(sources: WireSources) -> JobsParts:
         # a start of the service would put in force.
         data = file_bytes(folder / JOBS_FILE)
         last_good = file_bytes(folder / LAST_GOOD_FILE)
-        return start_outcome(data, last_good, limits).reading
+        return start_outcome(data, last_good, repos).reading
 
-    return JobsParts(sources.stores.jobs, on_disk, folder, limits, sources.rollout)
+    return JobsParts(sources.stores.jobs, on_disk, folder, repos, sources.rollout)

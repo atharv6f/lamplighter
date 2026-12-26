@@ -1,4 +1,4 @@
-"""The rule for a model that makes the same call again and again.
+"""The rules for a model that goes round in circles.
 
 Two calls are the same when the tool name, the arguments and the result
 text are all equal. A tool asked the same thing that answers something new
@@ -7,9 +7,22 @@ a warning at the end of its result. Once the model has seen that warning,
 the next such call ends the run. Only the calls since the run's last
 choice of a model count, so a model the run has just moved to is not held
 to the calls of the one before it.
+
+A model can also go round a few calls: read a file, write it, read it, write
+it. A run has no limit on its steps unless you set one, so this ends it too,
+once it has been round the same calls with the same results ten times. That
+is far more than for one call, since a run that waits for something may check
+on it many times with a wait in between.
 """
 
+from itertools import pairwise
+
 from lamplighter.core.run_view import CallRecord, RunView
+
+# The most calls in one round. A longer one is rare, and each round of it does
+# more work before it comes back to where it was.
+_LONGEST_ROUND = 8
+_ROUNDS = 10
 
 
 def deserves_warning(view: RunView, index: int, result: str) -> bool:
@@ -46,6 +59,35 @@ def ends_the_run(view: RunView, index: int) -> bool:
         _since_choice(view, before)
         and all(_same(call, this, first_result) for call in before)
         and before[-1].reply_seq < this.reply_seq
+    )
+
+
+def goes_in_circles(view: RunView, index: int) -> bool:
+    """Say whether the call at `index` would begin one more round of the same calls.
+
+    It would when the calls before it are the same two to eight calls, with
+    the same results, ten times over, and it is the first of them again.
+    Each round is of a later reply than the one before it, so the model saw
+    what the last one gave before it went round again.
+    """
+    return any(
+        _begins_a_round(view, index, length) for length in range(2, _LONGEST_ROUND + 1)
+    )
+
+
+def _begins_a_round(view: RunView, index: int, length: int) -> bool:
+    first = index - length * _ROUNDS
+    if first < 0 or view.calls[first].key != view.calls[index].key:
+        return False
+    before = view.calls[first:index]
+    starts = [call.reply_seq for call in view.calls[first : index + 1 : length]]
+    return (
+        _since_choice(view, before)
+        and all(earlier < later for earlier, later in pairwise(starts))
+        and all(
+            call.result is not None and _same(again, call, call.result)
+            for call, again in zip(before, before[length:], strict=False)
+        )
     )
 
 

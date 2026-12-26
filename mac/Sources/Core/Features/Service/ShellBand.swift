@@ -31,8 +31,8 @@ public enum ShellBand: Sendable, Equatable {
     /// A change could not be read, so the store was read again from now.
     /// Not drawn.
     case readAgain
-    /// The page shows the trial copy, with its own caps for a day.
-    case trial(cap: Money, capRuns: Int)
+    /// The page shows the trial copy, with its own limits for a day.
+    case trial(cap: Money?, capRuns: Int?)
 }
 
 /// Which source a shell is drawn from.
@@ -111,8 +111,8 @@ extension ShellBand {
         case .readAgain:
             "A change could not be read. What this app shows was read again from Lamplighter."
         case .trial(let cap, let capRuns):
-            "Trial copy. Its own data, chats and caps: " + moneyWords(cap) + " and "
-                + countWords(capRuns) + " runs a day. Nothing here touches your real Lamplighter."
+            "Trial copy. Its own data and chats" + trialLimits(cap, capRuns)
+                + ". Nothing here touches your real Lamplighter."
         }
     }
 
@@ -125,6 +125,14 @@ extension ShellBand {
         case .llamaCpp: "Start your llama.cpp server again."
         default: "Start it in the app that runs it."
         }
+    }
+
+    /// "limited to $1.00 and 400 runs a day", with each limit the trial has.
+    private func trialLimits(_ cap: Money?, _ capRuns: Int?) -> AppWords {
+        let limits = [cap.map { moneyWords($0) }, capRuns.map { countWords($0) + " runs" }]
+            .compactMap(\.self)
+        guard !limits.isEmpty else { return "" }
+        return ", limited to " + AppWords.joined(limits, separator: " and ") + " a day"
     }
 
     /// What safe mode's band adds when the status says since when and how

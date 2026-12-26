@@ -406,23 +406,25 @@ func ties(_ rows: [ChatRow]) -> [RowTie] {
     #expect(runLineOf(rows)?.changed == [])
 }
 
-@MainActor @Test func aRunsOwnLimitOffersNothingToRaise() throws {
-    // A limit that does not start again by itself is the run's own, not
-    // the day's cap.
+@MainActor @Test(arguments: ["chat", "job"])
+func aRunsOwnLimitOffersToChangeItButNotInAJob(kind: String) throws {
+    // A limit that does not start again by itself is the run's own. A job
+    // may have one of its own, which Settings does not change.
     let limited = runJSON(
         fields: #"""
             "state": "ended", "reason": "limit", "differs": false, "changes": 0,
             "can_undo": false, "limit": {"limit": "steps", "used": 40, "allowed": 40}
             """#)
     let store = try chatStore(
-        session: sessionJSON(),
+        session: sessionJSON().replacing(
+            #""session_kind": "chat""#, with: #""session_kind": "\#(kind)""#),
         items: [messageJSON("m1", "Plan the made-up trip"), replyJSON("y1", kind: "notice")],
         runs: [limited])
     guard case .notice(let notice) = shownRows(store)[1] else {
         Issue.record("no notice")
         return
     }
-    #expect(notice.ending == nil)
+    #expect(notice.ending == (kind == "chat" ? .runLimitReached : nil))
 }
 
 @MainActor @Test func aFailedCheckShowsItsFirstEvidenceUnderTheLine() throws {

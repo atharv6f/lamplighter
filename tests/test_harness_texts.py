@@ -165,8 +165,9 @@ def test_the_notes_to_the_model_are_pinned() -> None:
     ("limit", "allowed", "expected"),
     [
         ("steps", 40, "The run stopped at its limit of 40 steps."),
-        ("seconds", 1200, "The run stopped at its limit of 1200 seconds."),
-        ("tokens", 1000000, "The run stopped at its limit of 1000000 tokens."),
+        ("steps", 1, "The run stopped at its limit of 1 step."),
+        ("seconds", 1200, "The run stopped at its limit of 20 minutes."),
+        ("tokens", 1000000, "The run stopped at its limit of 1,000,000 tokens."),
         ("micro_dollars", 1_000_000, "The run stopped at its limit of $1.00."),
         ("micro_dollars", 250_000, "The run stopped at its limit of $0.25."),
         ("micro_dollars", 1_234_999, "The run stopped at its limit of $1.23."),
@@ -245,8 +246,8 @@ def _part_lines() -> list[str]:
 def test_the_facts_about_lamplighter_fit_their_budget() -> None:
     # Every request carries them, and a front must fit twice in each
     # model's limit. The tightest shipped settings, small_window.toml, have
-    # about 250 tokens to spare with them, about 500 bytes.
-    assert len(texts.ABOUT_LAMPLIGHTER.encode("utf-8")) <= 2_800
+    # about 230 tokens to spare with them, about 460 bytes.
+    assert len(texts.ABOUT_LAMPLIGHTER.encode("utf-8")) <= 2_840
 
 
 def test_the_facts_do_not_say_that_a_private_session_sends_nothing() -> None:

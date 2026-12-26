@@ -1,5 +1,5 @@
 // The first field of a form the owner opens to type into takes the keys as
-// it opens: a rule's form, a new skill's name, the day's spend cap, and a new
+// it opens: a rule's form, a new skill's name, the day's spend limit, and a new
 // folder's name in the side menu and in a chat's menu. Typing straight away,
 // with no click on the field, puts the words in it.
 
@@ -96,9 +96,10 @@ final class FirstFieldUITests: XCTestCase {
         found.allElementsBoundByIndex.max { $0.frame.maxX < $1.frame.maxX }?.click()
     }
 
-    @MainActor func testTheDaysSpendCapTakesTheKeysAsUsageOpens() throws {
+    @MainActor func testTheDaysSpendLimitTakesTheKeysAsUsageOpens() throws {
         let app = launched(on: "SetUsage")
-        let field = app.textFields.firstMatch
+        // By the name VoiceOver says, as the page has a field for each limit.
+        let field = app.textFields["Spend in a day"]
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
         typeIntoTheFocus("7", of: app, reaching: field)
     }

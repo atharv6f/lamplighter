@@ -36,7 +36,7 @@ from lamplighter.core.link.copies import (
     sessions_by_copy,
     unread_copies_mark,
 )
-from lamplighter.core.link.day_cap import cap_ends_its_run
+from lamplighter.core.link.day_cap import money_is_used_up, no_run_may_start
 from lamplighter.core.link.due_times import day_span, due_times, next_times
 from lamplighter.core.link.fact_record import (
     FORGOTTEN_IN_APP,
@@ -176,7 +176,8 @@ __all__ = [
     "attention_mark",
     "attention_of",
     "built",
-    "cap_ends_its_run",
+    "money_is_used_up",
+    "no_run_may_start",
     "deleted_notice_of",
     "error_of",
     "fold",

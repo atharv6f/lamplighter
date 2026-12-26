@@ -11,7 +11,8 @@ from collections.abc import Awaitable, Callable
 from lamplighter.app.link.attached import NOTHING_ATTACHED, Attached
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
-from lamplighter.core.link import cap_ends_its_run
+from lamplighter.app.link.free_run import begins_free
+from lamplighter.core.link import money_is_used_up, no_run_may_start
 from lamplighter.ports import Failure, Inbound, Sender
 from lamplighter.ports.inbox_check import check_accept
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -23,8 +24,8 @@ MAC_SENDER = Sender(id="local", verified=True)
 _SOURCE = "sessions"
 
 CAP_REACHED = (
-    "Today's cap is reached. Your message is saved, and the run it starts ends"
-    " at once with nothing done. Run it again once the cap allows."
+    "Today's limit is reached. Your message is saved, and the run it starts ends"
+    " at once with nothing done. Run it again once the limit allows."
 )
 LOCAL_MODEL_DOWN = (
     "This session is private, so it only uses the model on this Mac, and that"
@@ -89,12 +90,13 @@ async def why_it_ends(
     """Give why the run a message goes to would end at once, or None.
 
     `private` is whether the run uses only the model on this Mac, as a
-    private session's runs do. Such a run spends no dollars, so the lane
-    holds it to the runs cap only. `own_model` is the model you set for the
-    chat. The watch asks only the models every chat starts on, so whether
-    that one answers is found by the run. `starts_run` says whether the message
-    starts a run rather than joining one. The watch's last answer is
-    read, so the act lock never waits on a program that does not answer.
+    private session's runs do. `own_model` is the model you set for the
+    chat. A run that begins on a model on this Mac spends no dollars, so it
+    is held to the runs cap only. The watch asks only the models every chat
+    starts on, so whether `own_model` answers is found by the run.
+    `starts_run` says whether the message starts a run rather than joining
+    one. The watch's last answer is read, so the act lock never waits on a
+    program that does not answer.
     """
     if private and own_model is None:
         up = await _local_model_up(context)
@@ -106,12 +108,15 @@ async def why_it_ends(
     used = await day.used()
     if isinstance(used, Failure):
         return used
-    if cap_ends_its_run(used, day.caps, starts_run=False, on_this_mac=private):
-        return refusal("cap_reached", CAP_REACHED)
-    if not cap_ends_its_run(used, day.caps, starts_run=True, on_this_mac=private):
+    if money_is_used_up(used, day.caps):
+        free = await begins_free(context, private, own_model)
+        if isinstance(free, Failure):
+            return free
+        if not free:
+            return refusal("cap_reached", CAP_REACHED)
+    if not no_run_may_start(used, day.caps):
         return None
-    # Only the runs cap is reached: it ends the run only if the message
-    # starts one.
+    # The runs cap ends the run only if the message starts one.
     opens = await starts_run()
     if isinstance(opens, Failure):
         return opens

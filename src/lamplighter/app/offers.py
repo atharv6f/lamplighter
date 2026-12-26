@@ -41,10 +41,10 @@ from lamplighter.core import (
 from lamplighter.core.reply import Reply
 from lamplighter.ports import (
     Clock,
+    CodeRepos,
     ErrorEvent,
     EventLog,
     Failure,
-    JobLimits,
     ModelRequest,
     read_jobs_file,
     utc_text,
@@ -282,14 +282,14 @@ def _answer(parts: OfferParts) -> str | None:
             return answer
 
 
-def known_jobs(folder: Path, limits: JobLimits) -> tuple[KnownJob, ...] | Failure:
+def known_jobs(folder: Path, repos: CodeRepos) -> tuple[KnownJob, ...] | Failure:
     """Give the jobs in force now, by name, each with the start of its brief."""
     data = file_bytes(folder / JOBS_FILE)
     if data is None:
         return ()
     if isinstance(data, OSError):
         return _refused(f"jobs.toml could not be read: {data.strerror}.")
-    read = read_jobs_file(data, limits)
+    read = read_jobs_file(data, repos)
     if isinstance(read, Failure):
         return read
     return tuple(KnownJob(job.id, job.brief[:_MOST_BRIEF_CHARS]) for job in read.jobs)

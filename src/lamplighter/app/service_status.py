@@ -111,7 +111,7 @@ async def facts_of(
     kept = await parts.inbox.pending() if safe_mode else ()
     if isinstance(kept, Failure):
         return kept
-    cap_micro_dollars, cap_runs = parts.caps.caps
+    caps = parts.caps.caps
     return StatusFacts(
         now=parts.clock.now(),
         zone=parts.zone(),
@@ -122,9 +122,9 @@ async def facts_of(
         spent_micro_dollars=used.micro_dollars,
         counted_day=used.day,
         counted_zone=used.zone,
-        cap_micro_dollars=cap_micro_dollars,
+        cap_micro_dollars=caps.micro_dollars,
         runs=used.runs,
-        cap_runs=cap_runs,
+        cap_runs=caps.runs,
         unpriced_calls=used.unpriced,
         telegram_set_up=parts.telegram is not None,
         telegram_stopped=parts.sender.stopped.get("telegram"),

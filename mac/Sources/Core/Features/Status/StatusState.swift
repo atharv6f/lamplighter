@@ -1,5 +1,5 @@
 // The status page: how the service is and since when, each program it needs
-// and whether it answers, the heartbeat, the day's use against its caps, and
+// and whether it answers, the heartbeat, the day's use against its limits, and
 // the latest notices. "Status" and "StatusLocal" are this page; the second is
 // the page while only the model on this Mac does the work, where no money is
 // spent and nothing is said to be missing.
@@ -18,7 +18,7 @@ public struct StatusState: Sendable, Equatable {
     public let programs: [StatusProgram]
     /// The heartbeat's row.
     public let heartbeat: StatusHeartbeat
-    /// The day's use against the caps.
+    /// The day's use against the limits.
     public let today: StatusToday
     /// The latest three notices, newest first. Nil when the service lists
     /// no `notices`, so the part is left out.
@@ -195,12 +195,18 @@ private func heartbeat(_ facts: HeartbeatFacts, now: Date, zone: DrawingZone) ->
     return StatusHeartbeat(detail: StatusWords.heartbeatOn, state: state)
 }
 
-/// "Today: $0.40 of $3.00, and 14 of 100 runs". With only the model on this
-/// Mac there is no spend to show, since that model has no price, which is
-/// not $0.00. Calls with no price are in no sum, so the line under says how
-/// many there were rather than counting them as free.
+/// "Today: $0.40 of $3.00, and 14 of 100 runs", or "Today: $0.40, and 14 runs"
+/// where no limit is set. With only the model on this Mac there is no spend
+/// to show, since that model has no price, which is not $0.00. Calls with no
+/// price are in no sum, so the line under says how many there were rather
+/// than counting them as free.
 private func today(_ day: DayUse, onlyThisMac: Bool) -> StatusToday {
-    let runs: AppWords = "\(countWords(day.runs)) of \(countWords(day.capRuns)) runs"
+    let runs: AppWords =
+        if let most = day.capRuns {
+            "\(countWords(day.runs)) of \(countWords(most)) runs"
+        } else {
+            day.runs == 1 ? "1 run" : "\(countWords(day.runs)) runs"
+        }
     if onlyThisMac {
         return StatusToday(line: "Today: " + runs, detail: StatusWords.noMoneySpent)
     }
@@ -210,7 +216,6 @@ private func today(_ day: DayUse, onlyThisMac: Bool) -> StatusToday {
         case 1: "1 call had no price, so it is in no sum."
         default: "\(countWords(day.unpricedCalls)) calls had no price, so they are in no sum."
         }
-    return StatusToday(
-        line: "Today: " + moneyWords(day.spent) + " of " + moneyWords(day.cap) + ", and " + runs,
-        detail: unpriced)
+    let spent = moneyWords(day.spent) + (day.cap.map { " of " + moneyWords($0) } ?? "")
+    return StatusToday(line: "Today: " + spent + ", and " + runs, detail: unpriced)
 }

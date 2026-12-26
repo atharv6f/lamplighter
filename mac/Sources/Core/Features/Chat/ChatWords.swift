@@ -152,8 +152,8 @@ public enum ChatWords {
     public static let goToNewest: AppWords = "Jump to latest"
     /// What "Continue" sends, as the owner's own message.
     public static let carryOnMessage: AppWords = "Continue."
-    /// The controls under a run that stopped at the day's cap.
-    public static let raiseTheCap: AppWords = "Raise today's cap"
+    /// Under a run that stopped at a limit you set: opens where it is set.
+    public static let changeLimit: AppWords = "Change limit"
     /// Carries the run on with the model on this Mac, which has no price.
     public static let carryOnHere: AppWords = "Continue with the model on this Mac"
 

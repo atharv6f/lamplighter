@@ -25,7 +25,7 @@ from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.memory_link import memory_bench
 from tests.memory_kit import by_command
-from tests.schedule_kit import RUN_LIMITS, job, jobs_file
+from tests.schedule_kit import NO_REPOS, job, jobs_file
 
 NOTES = job("notes", every_minutes=60)
 FACT_ID = "m-0123456789ab"
@@ -41,7 +41,7 @@ def _jobs(bench: ChatBench, *in_force: ScheduledJob) -> None:
     reading = JobsReading(jobs_file(*in_force), None, None) if in_force else NO_JOBS
     ledger = SqliteJobLedger(bench.connection)
     rollout = InMemoryRolloutLedger()
-    _with(bench, JobsParts(ledger, lambda: reading, Path(), RUN_LIMITS, rollout))
+    _with(bench, JobsParts(ledger, lambda: reading, Path(), NO_REPOS, rollout))
 
 
 def _facts(bench: ChatBench, *items: MemoryItem) -> None:

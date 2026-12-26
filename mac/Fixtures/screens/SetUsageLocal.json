@@ -50,8 +50,6 @@
         "day": "2026-12-09",
         "runs": 14,
         "spent": 400000,
-        "cap": 5000000,
-        "cap_runs": 400,
         "unpriced_calls": 0,
         "resets_at": "2026-12-10T00:00:00Z"
       },
@@ -98,10 +96,8 @@
             "day": "2026-12-09",
             "resets_at": "2026-12-10T00:00:00Z",
             "spent": 0,
-            "cap": 3000000,
             "unpriced_calls": 0,
-            "runs": 14,
-            "cap_runs": 100
+            "runs": 14
           },
           "days": [
             {
@@ -154,20 +150,9 @@
               "by_model": {}
             }
           ],
-          "run_limits": {
-            "steps": 40,
-            "seconds": 1200,
-            "tokens": 400000,
-            "cost": 1000000
-          },
-          "coding_limits": {
-            "steps": 80,
-            "seconds": 3600,
-            "tokens": 1200000,
-            "cost": 3000000
-          },
           "move_ups": {},
-          "at_pos": 120
+          "at_pos": 120,
+          "limits": {}
         }
       }
     },

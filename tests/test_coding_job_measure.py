@@ -11,10 +11,8 @@ from lamplighter.app.config import load_config
 from lamplighter.core.event_types import CHECK_VERDICT, WORKSPACE_SAVED
 from lamplighter.ports import (
     RUN_STARTED,
-    CodingJobLimits,
     Event,
     Failure,
-    JobLimits,
     JsonObject,
     read_jobs_file,
 )
@@ -74,14 +72,16 @@ def test_the_settings_with_the_made_up_repository_load(
 ) -> None:
     own = settings_written(tmp_path, monkeypatch)
     repo = tmp_path / "shop"
-    code = load_config(own.settings).code
+    config = load_config(own.settings)
+    code = config.code
     assert code is not None
     (only,) = code.repos
     assert (only.name, only.path, only.protected) == (REPO, str(repo), PROTECTED)
     assert only.test_command[1:3] == ("-m", "unittest")
     # The module the command runs is protected too, as the service reads it.
     assert protected_of(own) == ("tests", "unittest.py", "unittest")
-    assert code.max_micro_dollars == 1_000_000
+    # Nobody watches what it spends, so each attempt has a limit.
+    assert config.service.run_limits.micro_dollars == 1_000_000
 
 
 def test_tests_run_by_a_python_in_your_home_folder_stop_the_measurement(
@@ -103,10 +103,7 @@ def test_the_made_up_repository_ignores_byte_code(tmp_path: Path) -> None:
 
 
 def test_the_jobs_file_names_the_made_up_repository() -> None:
-    coding = CodingJobLimits((REPO,), 80, 3600, 1_000_000)
-    read = read_jobs_file(
-        f'v = 1\nzone = "UTC"\n\n{JOBS}'.encode(), JobLimits(40, 600, 500_000, coding)
-    )
+    read = read_jobs_file(f'v = 1\nzone = "UTC"\n\n{JOBS}'.encode(), (REPO,))
     assert not isinstance(read, Failure), read
     (job,) = read.jobs
     assert (job.id, job.code, job.channel) == (JOB, REPO, "terminal")

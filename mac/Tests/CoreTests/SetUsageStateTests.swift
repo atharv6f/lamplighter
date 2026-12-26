@@ -1,8 +1,8 @@
-// The usage page: today against the caps in the owner's time, the week's
-// bars with a day of calls that had no price never drawn as $0.00, the page
-// with no money when only the model on this Mac works, typed caps read as
-// the act takes them, and a raised cap drawing the challenge's own lines on
-// a card while a lowered one ends at once.
+// The usage page: today against the limits in the owner's time, and with
+// none, the week's bars with a day of calls that had no price never drawn as
+// $0.00, the page with no money when only the model on this Mac works, what
+// is typed read as the act takes it, and a change that leaves the other
+// limits as they stand.
 
 import Foundation
 import LinkRecords
@@ -17,11 +17,14 @@ private let zone = DrawingZone(ownerZone: "America/Los_Angeles", orThisMacs: "UT
 /// Midnight UTC, which is 4:00 PM the day before in the owner's zone.
 private let resets = Time(Date(timeIntervalSince1970: 1_796_947_200))
 
-private let usage = ReadState<UsageGetReturns>.loaded(
+private let someLimits = UsageLimits(dayCost: 3_000_000, dayRuns: 100, runSeconds: 1_200)
+private let usage = answer(someLimits)
+
+private func answer(_ limits: UsageLimits, resetsAt: Time = resets) -> UsageGetReturns {
     UsageGetReturns(
         today: DayUse(
-            day: Day(rawValue: "2026-12-11"), resetsAt: resets, spent: 400_000, cap: 3_000_000,
-            unpricedCalls: 11, runs: 14, capRuns: 100),
+            day: Day(rawValue: "2026-12-11"), resetsAt: resetsAt, spent: 400_000,
+            cap: limits.dayCost, unpricedCalls: 11, runs: 14, capRuns: limits.dayRuns),
         days: [
             DayCost(
                 day: Day(rawValue: "2026-12-11"), cost: 400_000, unpricedCalls: 11, runs: 14,
@@ -32,9 +35,8 @@ private let usage = ReadState<UsageGetReturns>.loaded(
                 day: Day(rawValue: "2026-12-09"), cost: 1_070_000, unpricedCalls: 0, runs: 9,
                 byModel: ["made-up-paid": 1_070_000]),
         ],
-        runLimits: RunLimits(steps: 40, seconds: 1_200, tokens: 200_000, cost: 1_000_000),
-        codingLimits: RunLimits(steps: 80, seconds: 3_600, tokens: 400_000, cost: 3_000_000),
-        moveUps: ["struggled": 2, "repair": 1], atPos: 3))
+        limits: limits, moveUps: ["struggled": 2, "repair": 1], atPos: 3)
+}
 
 private func models(_ choice: RouteChoice) -> ReadState<ModelListReturns> {
     .loaded(
@@ -47,13 +49,13 @@ private func models(_ choice: RouteChoice) -> ReadState<ModelListReturns> {
             rev: Rev(rawValue: "made-up-rev"), atPos: 2))
 }
 
-@MainActor private func page(
-    _ choice: RouteChoice = .thisMacFirst, presses: SetUsagePresses = SetUsagePresses(acts: nil)
-) -> SetUsageState {
+private func page(_ choice: RouteChoice = .thisMacFirst, _ read: UsageGetReturns = usage)
+    -> SetUsageState
+{
     setUsageState(
         SetUsageInputs(
-            state: .serving, usage: usage, models: models(choice), facts: facts, zone: zone),
-        presses: presses)
+            state: .serving, usage: .loaded(read), models: models(choice), facts: facts,
+            zone: zone))
 }
 
 private func read(_ state: SetUsageState) -> SetUsageRead? {
@@ -61,15 +63,16 @@ private func read(_ state: SetUsageState) -> SetUsageRead? {
     return nil
 }
 
-@MainActor @Test func todayIsCountedAgainstItsCapsAndStartsAgainInTheOwnersTime() {
+@Test func todayIsCountedAgainstItsLimitsAndStartsAgainInTheOwnersTime() {
     let shown = read(page())
     #expect(
         shown?.spend
             == SetUsageMeter(
-                count: "$0.40", ofCap: "of $3.00 today", share: 400_000.0 / 3_000_000,
-                resets: "Starts again at 4:00 PM"))
+                count: "$0.40", of: "of $3.00 today",
+                nearing: SetUsageNearing(
+                    share: 400_000.0 / 3_000_000, resets: "Starts again at 4:00 PM")))
     #expect(shown?.runs.count == "14")
-    #expect(shown?.runs.ofCap == "of 100 runs today")
+    #expect(shown?.runs.of == "of 100 runs today")
     #expect(shown?.unpricedToday == "11 calls today had no price, and are in no sum.")
     #expect(shown?.movedUp == "3 runs moved up to the paid model in these days.")
     #expect(
@@ -80,7 +83,23 @@ private func read(_ state: SetUsageState) -> SetUsageRead? {
         ])
 }
 
-@MainActor @Test func aDayOfCallsWithNoPriceIsNeverDrawnAsNothingSpent() {
+@Test func withNoLimitTodayIsOnlyCounted() {
+    let shown = read(page(.thisMacFirst, answer(UsageLimits())))
+    #expect(shown?.spend == SetUsageMeter(count: "$0.40", of: "today", nearing: nil))
+    #expect(shown?.runs == SetUsageMeter(count: "14", of: "runs today", nearing: nil))
+    let rows = (shown?.limits.day ?? []) + (shown?.limits.run ?? [])
+    #expect(rows.map(\.limit) == SetUsageLimit.allCases)
+    #expect(rows.allSatisfy { $0.shown.isEmpty })
+}
+
+@Test func eachLimitIsShownAsItIsTyped() {
+    let limits = read(page())?.limits
+    #expect(limits?.day.map(\.shown) == ["$3.00", "100"])
+    #expect(limits?.run.map(\.shown) == ["", "20", ""])
+    #expect(limits?.saved == someLimits)
+}
+
+@Test func aDayOfCallsWithNoPriceIsNeverDrawnAsNothingSpent() {
     let week = read(page())?.week
     #expect(week?.map(\.label) == [.words("Wed"), .words("Thu"), .words("Today")])
     #expect(week?.map(\.cost) == ["$1.07", "no price", "$0.40"])
@@ -89,123 +108,96 @@ private func read(_ state: SetUsageState) -> SetUsageRead? {
     #expect(read(page())?.weekTotal == "$1.47")
 }
 
-@MainActor @Test func withOnlyTheModelOnThisMacTheMoneyIsTakenOut() {
+@Test func withOnlyTheModelOnThisMacTheMoneyIsTakenOut() {
     let local = page(.thisMacOnly)
     #expect(local.local)
     let shown = read(local)
     #expect(shown?.spend == nil)
     #expect(shown?.week == [])
     #expect(shown?.byModel == [])
-    #expect(shown?.limits.dayCost == nil)
-    let localRun: AppWords =
-        "A chore or a job stops after 40 steps or 20 minutes. A coding run after 80 "
-        + "steps or 60 minutes."
-    #expect(shown?.limits.oneRun == localRun)
-    let paidRun: AppWords =
-        "A chore or a job stops after 20 minutes or $1.00. A coding run after 60 "
-        + "minutes or $3.00."
-    #expect(read(page())?.limits.oneRun == paidRun)
+    #expect(shown?.limits.day.map(\.limit) == [.dayRuns])
+    #expect(shown?.limits.run.map(\.limit) == [.runSeconds, .runSteps])
 }
 
-@Test func typedCapsAreReadAsTheActTakesThem() {
-    #expect(SetUsageTyped.dollars("3") == 3_000_000)
-    #expect(SetUsageTyped.dollars("$3.5") == 3_500_000)
-    #expect(SetUsageTyped.dollars(" 0.05 ") == 50_000)
-    for refused in ["", "$", "3.", ".5", "3.005", "-1", "3,00", "１"] {
-        #expect(SetUsageTyped.dollars(refused) == nil)
+@Test func voiceOverTellsEachLimitsFieldFromTheOthers() {
+    let said = SetUsageLimit.allCases.map { SetUsageWords.nameSaid($0).text }
+    #expect(Set(said).count == said.count)
+}
+
+@Test func whatIsTypedIsReadAsTheActTakesIt() {
+    #expect(SetUsageTyped("3", for: .dayCost) == .value(3_000_000))
+    #expect(SetUsageTyped("$3.5", for: .runCost) == .value(3_500_000))
+    #expect(SetUsageTyped(" 0.05 ", for: .dayCost) == .value(50_000))
+    #expect(SetUsageTyped("1,000", for: .dayRuns) == .value(1_000))
+    #expect(SetUsageTyped("20", for: .runSeconds) == .value(1_200))
+    #expect(SetUsageTyped("10080", for: .runSeconds) == .value(604_800))
+    #expect(SetUsageTyped("40", for: .runSteps) == .value(40))
+    for limit in SetUsageLimit.allCases {
+        #expect(SetUsageTyped("  ", for: limit) == .noLimit)
+        for refused in ["0", "-1", "no", "1,00", "１", "10081", "99999999"] {
+            #expect(SetUsageTyped(refused, for: limit) == .notAValue)
+        }
     }
-    #expect(SetUsageTyped.count("100") == 100)
-    #expect(SetUsageTyped.count("1.5") == nil)
-    #expect(
-        SetUsageTyped.runLimits(steps: "40", minutes: "20", tokens: "200000", cost: "1")
-            == RunLimits(steps: 40, seconds: 1_200, tokens: 200_000, cost: 1_000_000))
-    #expect(SetUsageTyped.runLimits(steps: "40", minutes: "", tokens: "1", cost: "1") == nil)
-    // A run's limit is often millions of tokens: the trial's is four million.
-    #expect(
-        SetUsageTyped.runLimits(steps: "40", minutes: "20", tokens: "4000000", cost: "1")?.tokens
-            == 4_000_000)
-    #expect(SetUsageTyped.tokens("1000000001") == nil)
-    #expect(SetUsageTyped.count("1000001") == nil)
+    for refused in ["$", "3.", ".5", "3.005", "10000.01"] {
+        #expect(SetUsageTyped(refused, for: .dayCost) == .notAValue)
+    }
+    #expect(SetUsageTyped("1.5", for: .runSteps) == .notAValue)
 }
 
-/// A challenge to raise the day's cap, with the service's own lines.
-private let raiseChallenge = Challenge(
-    id: ChallengeId(rawValue: "made-up-raise"), level: .press,
-    statement: [
-        MarkedText(text: "Raise the day's cap", source: .harness, unseen: [], cut: false),
-        MarkedText(text: "from $3.00 to $5.00", source: .harness, unseen: [], cut: false),
-    ],
-    accepts: [], expiresAt: Time(Date(timeIntervalSince1970: 1_796_854_564)))
+@Test func whatAFieldShowsReadsBackAsTheSameLimit() {
+    #expect(SetUsageTyped.shown(1_200_000_000, for: .dayCost) == "$1200.00")
+    #expect(SetUsageTyped.shown(10_000, for: .dayRuns) == "10,000")
+    #expect(SetUsageTyped.shown(90, for: .runSeconds) == "1.5")
+    for (limit, value) in [
+        (SetUsageLimit.dayCost, 10_000_000_000), (.dayRuns, 10_000), (.runSeconds, 604_800),
+    ] {
+        #expect(SetUsageTyped(SetUsageTyped.shown(value, for: limit), for: limit) == .value(value))
+    }
+}
 
-@MainActor @Test(.timeLimit(.minutes(1))) func raisingACapDrawsTheChallengesOwnLinesOnACard()
-    async
-{
+/// The limits a sent line gives.
+private func limits(in sent: [String: Json]) -> Json? {
+    guard case .object(let params) = sent["params"] else { return nil }
+    return params["limits"]
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aChangeLeavesTheOtherLimitsAsTheyStand() async {
     let rig = ActRig(capabilities: ["link", "usage"])
     let farEnd = await rig.link.connect()
     let presses = SetUsagePresses(acts: rig.runner)
-    async let raised: Void = presses.setDayCost(5_000_000)
-    let sent = await sentCall(farEnd)
-    #expect(sent["method"] == .string("usage.set_caps"))
-    guard case .object(let params) = sent["params"] else {
-        Issue.record("no params")
-        return
-    }
-    #expect(params["day_cost"] == .int(5_000_000))
-    await farEnd.write(
-        refusalLine(
-            callNumber(sent),
-            madeUpRefusal("confirmation_needed", kind: .needsUser, challenge: raiseChallenge)))
-    await raised
-    #expect(presses.caps?.card?.challenge.statement == raiseChallenge.statement)
-    guard case .read(let shown) = page(presses: presses).shown else {
+    guard let shown = read(page()) else {
         Issue.record("not read")
         return
     }
-    #expect(shown.limits.act == .confirming(raiseChallenge))
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func loweringACapEndsAtOnce() async {
-    let rig = ActRig(capabilities: ["link", "usage"])
-    let farEnd = await rig.link.connect()
-    let presses = SetUsagePresses(acts: rig.runner)
-    async let lowered: Void = presses.setDayRuns(50)
+    async let first: Void = presses.set(.runSteps, to: 40, over: shown)
     let sent = await sentCall(farEnd)
-    await farEnd.write(resultLine(callNumber(sent), UsageSetCapsReturns(atPos: 4)))
-    await lowered
-    #expect(presses.caps?.card == nil)
-    #expect(presses.caps?.state == .done)
-}
-
-@MainActor @Test func theLimitChangedLastIsKnownSoWhatCameBackStandsBesideIt() async {
-    let presses = SetUsagePresses(acts: nil)
-    #expect(presses.pressedLast == nil)
-    await presses.setDayRuns(299)
-    #expect(presses.pressedLast == .dayRuns)
-    await presses.setDayCost(5_000_000)
+    #expect(sent["method"] == .string("usage.set_limits"))
+    #expect(
+        limits(in: sent)
+            == .object([
+                "day_cost": .int(3_000_000), "day_runs": .int(100), "run_seconds": .int(1_200),
+                "run_steps": .int(40),
+            ]))
+    await farEnd.write(resultLine(callNumber(sent), UsageSetLimitsReturns(atPos: 4)))
+    await first
+    #expect(presses.limits?.state == .done)
+    // The page still shows what it read before the first change: the second
+    // must not undo it. Nil takes a limit away.
+    async let second: Void = presses.set(.dayCost, to: nil, over: shown)
+    let next = await sentCall(farEnd)
+    #expect(
+        limits(in: next)
+            == .object([
+                "day_runs": .int(100), "run_seconds": .int(1_200), "run_steps": .int(40),
+            ]))
+    await farEnd.write(resultLine(callNumber(next), UsageSetLimitsReturns(atPos: 5)))
+    await second
     #expect(presses.pressedLast == .dayCost)
-    await presses.setRunLimits(RunLimits(steps: 9, seconds: 60, tokens: 1_000, cost: 50_000))
-    #expect(presses.pressedLast == .oneRun)
 }
 
-@MainActor @Test func countsThatStartAgainAtMidnightSaySo() {
-    guard case .loaded(let answer) = usage else { return }
-    let today = answer.today
+@Test func countsThatStartAgainAtMidnightSaySo() {
     // The service's next midnight in the owner's zone: 8:00 AM UTC.
     let midnight = Time(Date(timeIntervalSince1970: 1_796_976_000))
-    let atMidnight = UsageGetReturns(
-        today: DayUse(
-            day: today.day, resetsAt: midnight, spent: today.spent, cap: today.cap,
-            unpricedCalls: today.unpricedCalls, runs: today.runs, capRuns: today.capRuns),
-        days: answer.days, runLimits: answer.runLimits, codingLimits: answer.codingLimits,
-        moveUps: answer.moveUps, atPos: answer.atPos)
-    let shown = setUsageState(
-        SetUsageInputs(
-            state: .serving, usage: .loaded(atMidnight), models: models(.thisMacFirst),
-            facts: facts, zone: zone),
-        presses: SetUsagePresses(acts: nil))
-    guard case .read(let read) = shown.shown else {
-        Issue.record("The page did not read")
-        return
-    }
-    #expect(read.runs.resets == "Starts again at midnight")
+    let shown = read(page(.thisMacFirst, answer(someLimits, resetsAt: midnight)))
+    #expect(shown?.runs.nearing?.resets == "Starts again at midnight")
 }

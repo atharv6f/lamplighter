@@ -80,6 +80,10 @@ private func lines(_ facts: JobLiveFacts) -> [String] {
     #expect(
         jobLiveUsed(working, limits: job.limits, cost: nil, now: later)
             == "Step 3 of 10. 3 minutes of its 5.")
+    // A job comes with no limits of its own.
+    #expect(
+        jobLiveUsed(working, limits: JobLimits(), cost: 20_000, now: now)
+            == "Step 3. 1 minute. $0.02 spent.")
 }
 
 @Test func aCallThatWaitsOnTheOwnerIsWhatTheRunDoesNow() {

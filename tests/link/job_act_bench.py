@@ -36,7 +36,7 @@ from tests.link.feeds import quiet_feed
 from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
-from tests.schedule_kit import RUN_LIMITS
+from tests.schedule_kit import NO_REPOS
 from tests.sqlite.helpers import opened
 
 LIMIT = 200_000
@@ -101,7 +101,7 @@ def job_act_bench(
     ledger = SqliteJobLedger(connection)
     hub = SignalHub()
     in_use = InMemoryRolloutLedger() if rollout is None else rollout
-    parts = JobsParts(ledger, reading, folder, RUN_LIMITS, in_use)
+    parts = JobsParts(ledger, reading, folder, NO_REPOS, in_use)
     context = LinkContext(
         log=log,
         status=_no_status,

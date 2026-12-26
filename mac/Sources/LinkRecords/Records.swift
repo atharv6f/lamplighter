@@ -392,7 +392,7 @@ public struct Status: Codable, Sendable, Equatable {
     /// The questions waiting for the owner.
     public let asking: [Asking]
 
-    /// The day's spend and runs against the caps.
+    /// The day's spend and runs, against the day's limits when any are set.
     public let today: DayUse
 
     /// How the phone's channel stands.
@@ -575,8 +575,8 @@ public struct Asking: Codable, Sendable, Equatable {
     }
 }
 
-/// One day's use against the service's caps. The day is the UTC day, or the owner's when
-/// `day_follows_zone` is on and a zone is set.
+/// One day's use against the day's limits, when any are set. The day is the UTC day, or the owner's
+/// when `day_follows_zone` is on and a zone is set.
 public struct DayUse: Codable, Sendable, Equatable {
     /// The day counted.
     public let day: Day
@@ -587,8 +587,8 @@ public struct DayUse: Codable, Sendable, Equatable {
     /// Spent so far.
     public let spent: Money
 
-    /// The day's cap in dollars.
-    public let cap: Money
+    /// The most to spend in a day. Left out when there is no limit.
+    public let cap: Money?
 
     /// Model calls so far that have no price. They are in no sum, and are never counted as zero.
     public let unpricedCalls: Int
@@ -596,11 +596,11 @@ public struct DayUse: Codable, Sendable, Equatable {
     /// Runs started so far.
     public let runs: Int
 
-    /// The day's cap on runs.
-    public let capRuns: Int
+    /// The most runs in a day. Left out when there is no limit.
+    public let capRuns: Int?
 
     /// Makes the record from its fields.
-    public init(day: Day, resetsAt: Time, spent: Money, cap: Money, unpricedCalls: Int, runs: Int, capRuns: Int) {
+    public init(day: Day, resetsAt: Time, spent: Money, cap: Money? = nil, unpricedCalls: Int, runs: Int, capRuns: Int? = nil) {
         self.day = day
         self.resetsAt = resetsAt
         self.spent = spent
@@ -1586,8 +1586,7 @@ public struct TestsResult: Codable, Sendable, Equatable {
 
 /// The limit a run stopped at.
 public struct LimitHit: Codable, Sendable, Equatable {
-    /// Which limit: steps, seconds, tokens or money of the run, or the day's cap in dollars or
-    /// runs.
+    /// Which limit: steps, seconds, tokens or money of the run, or the day's in dollars or runs.
     public let limit: String
 
     /// How much was used.
@@ -1596,7 +1595,7 @@ public struct LimitHit: Codable, Sendable, Equatable {
     /// How much was allowed.
     public let allowed: Int
 
-    /// For a day's cap, when it starts again.
+    /// For a day's limit, when the count starts again.
     public let resetsAt: Time?
 
     /// Makes the record from its fields.
@@ -1658,10 +1657,11 @@ public struct RunTotals: Codable, Sendable, Equatable {
     /// Tokens received.
     public let tokensOut: Int
 
-    /// What it cost. Null when a model it called has no price, as the model on this Mac.
+    /// What it cost, with what its helpers cost once they report. Null when a model it called has
+    /// no price, as the model on this Mac.
     public let cost: Money?
 
-    /// The sum of the priced calls.
+    /// The sum of the priced calls, and of what its helpers cost.
     public let costAtLeast: Money
 
     /// What it would have cost with no cache, less what it cost. Below zero when it stored more
@@ -3248,15 +3248,41 @@ public struct DueTime: Codable, Sendable, Equatable {
     }
 }
 
-/// A job's own limits. They can never be above the limits of a run.
+/// A job's own limits on one run. One left out is the owner's own limit for any run, when they have
+/// set it.
 public struct JobLimits: Codable, Sendable, Equatable {
     /// Model calls a run may make.
-    public let steps: Int
+    public let steps: Int?
 
     /// How long a run may take.
-    public let seconds: Int
+    public let seconds: Int?
 
     /// What a run may spend.
+    public let cost: Money?
+
+    /// Makes the record from its fields.
+    public init(steps: Int? = nil, seconds: Int? = nil, cost: Money? = nil) {
+        self.steps = steps
+        self.seconds = seconds
+        self.cost = cost
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case steps
+        case seconds
+        case cost
+    }
+}
+
+/// What a run used.
+public struct RunUse: Codable, Sendable, Equatable {
+    /// Model calls.
+    public let steps: Int
+
+    /// Time.
+    public let seconds: Int
+
+    /// Money.
     public let cost: Money
 
     /// Makes the record from its fields.
@@ -5800,33 +5826,38 @@ public struct DayCost: Codable, Sendable, Equatable {
     }
 }
 
-/// The limits of one run. A job's own limits can never be above them.
-public struct RunLimits: Codable, Sendable, Equatable {
-    /// Model calls.
-    public let steps: Int
+/// The limits the owner has set. One left out is no limit, which is how Lamplighter comes.
+public struct UsageLimits: Codable, Sendable, Equatable {
+    /// The most to spend in a day.
+    public let dayCost: Money?
 
-    /// Time.
-    public let seconds: Int
+    /// The most runs to start in a day.
+    public let dayRuns: Int?
 
-    /// Tokens.
-    public let tokens: Int
+    /// The most one run may spend.
+    public let runCost: Money?
 
-    /// Money.
-    public let cost: Money
+    /// The longest one run may work.
+    public let runSeconds: Int?
+
+    /// The most model calls one run may make.
+    public let runSteps: Int?
 
     /// Makes the record from its fields.
-    public init(steps: Int, seconds: Int, tokens: Int, cost: Money) {
-        self.steps = steps
-        self.seconds = seconds
-        self.tokens = tokens
-        self.cost = cost
+    public init(dayCost: Money? = nil, dayRuns: Int? = nil, runCost: Money? = nil, runSeconds: Int? = nil, runSteps: Int? = nil) {
+        self.dayCost = dayCost
+        self.dayRuns = dayRuns
+        self.runCost = runCost
+        self.runSeconds = runSeconds
+        self.runSteps = runSteps
     }
 
     private enum CodingKeys: String, CodingKey {
-        case steps
-        case seconds
-        case tokens
-        case cost
+        case dayCost = "day_cost"
+        case dayRuns = "day_runs"
+        case runCost = "run_cost"
+        case runSeconds = "run_seconds"
+        case runSteps = "run_steps"
     }
 }
 

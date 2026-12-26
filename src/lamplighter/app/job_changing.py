@@ -247,10 +247,10 @@ class JobChanges:
         # The accounts' tools may have changed since the plan, and the job not.
         if hashes != [probe.get("before"), probe.get("after")]:
             return refused(MOVED)
-        limits = self._parts.limits
-        keys = changed_keys(job_keys(before, limits), job_keys(after, limits))
+        repos = self._parts.repos
+        keys = changed_keys(job_keys(before), job_keys(after))
         text = (self._parts.folder / JOBS_FILE).read_bytes().decode("utf-8")
-        new = with_job_keys(text, jobs, after, keys, limits)
+        new = with_job_keys(text, jobs, after, keys, repos)
         if new is None:
             return refused(NOT_CLEAN)
         write_jobs_file(self._parts.folder, new)
@@ -271,7 +271,7 @@ class JobChanges:
         if isinstance(tools, str):
             return refused(tools)
         given = {key: arguments[key] for key in _FIELDS if key in arguments}
-        reader = (jobs.zone, self._parts.limits)
+        reader = (jobs.zone, self._parts.repos)
         after = changed_job(before, given, tools, reader, at)
         if isinstance(after, str):
             return refused(after)

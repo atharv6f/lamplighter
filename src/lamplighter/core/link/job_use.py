@@ -2,13 +2,13 @@
 
 A run's steps and seconds are read from the same view the limits check,
 so a job's limits fitted to these numbers stop a run where the numbers
-say. Its cost is the sum of its replies' prices, as the day report sums it.
+say. Its cost is the sum of its replies' prices and of its sub-runs'.
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from lamplighter.core.run_summary import run_summary
+from lamplighter.core.run_summary import run_summary, sub_runs_cost
 from lamplighter.core.run_view import view_of
 from lamplighter.ports import RUN_END, RUN_STARTED, Event, Failure
 from lamplighter.ports import owner_records as records
@@ -51,12 +51,14 @@ def runs_used(events: Sequence[Event]) -> list[RunUse] | Failure:
         view = view_of(events[:end])
         if isinstance(view, Failure):
             return view
-        summary = run_summary(e for e in events[place:end] if e.run_id == event.run_id)
+        its_own = [e for e in events[place:end] if e.run_id == event.run_id]
+        summary = run_summary(its_own)
+        own = None if summary is None else summary.micro_dollars
         used.append(
             RunUse(
                 steps=view.step,
                 seconds=view.used_ms // 1000,
-                cost=None if summary is None else summary.micro_dollars,
+                cost=None if own is None else own + sub_runs_cost(its_own),
             )
         )
     used.reverse()
@@ -83,8 +85,8 @@ class UseSums:
     were. With no priced run at all, both costs are 0.
     """
 
-    most: records.JobLimits
-    typical: records.JobLimits
+    most: records.RunUse
+    typical: records.RunUse
     unpriced: int
 
 
@@ -98,12 +100,12 @@ def use_sums(used: Sequence[RunUse]) -> UseSums:
     steps = [run.steps for run in used]
     seconds = [run.seconds for run in used]
     return UseSums(
-        most=records.JobLimits(
+        most=records.RunUse(
             steps=max(steps, default=0),
             seconds=max(seconds, default=0),
             cost=max(costs, default=0),
         ),
-        typical=records.JobLimits(
+        typical=records.RunUse(
             steps=_middle(steps), seconds=_middle(seconds), cost=_middle(costs)
         ),
         unpriced=len(used) - len(costs),

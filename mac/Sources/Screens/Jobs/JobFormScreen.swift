@@ -96,10 +96,7 @@ private struct JobFormView: View {
             JobFormFields(flow: flow, context: context) {
                 SettingsRow(
                     title: { Text(verbatim: JobFormWords.limits.text) },
-                    detail: { Text(verbatim: JobFormWords.limitsDetail.text) }
-                ) {
-                    Phrase(JobFormWords.theUsual, .pairValue)
-                }
+                    control: { Phrase(jobsSameAsSettings, .pairValue) })
             }
             JobFormDraftingView(flow: flow)
             FlowRow(spacing: Space.blocks) {
@@ -449,9 +446,6 @@ enum JobFormWords {
     static let checkEachRunDetail: AppWords =
         "A check says if a run did its job. Drafting it takes a few minutes."
     static let limits: AppWords = "Limits for one run"
-    static let limitsDetail: AppWords =
-        "The usual limits. A job's own are set from what its runs use."
-    static let theUsual: AppWords = "The usual"
     static let draftItsCheck: AppWords = "Draft its check"
     static let setUp: AppWords = "Set up"
     static let cancel: AppWords = "Cancel"

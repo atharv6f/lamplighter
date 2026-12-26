@@ -91,7 +91,7 @@ from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_secrets import HeldSecrets
-from lamplighter.app.job_ticker import JOBS_FILE, run_limits
+from lamplighter.app.job_ticker import JOBS_FILE, code_repos
 from lamplighter.app.link import OwnParts, SignalHub
 from lamplighter.app.link.bench_book import BenchBook
 from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
@@ -139,7 +139,6 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import (
     NO_CODE_SETTINGS,
-    CodingLimits,
     Held,
     NoCoding,
     ReviewStartParts,
@@ -447,7 +446,7 @@ class ServiceWorld:
         """Give the jobs in force through the run, from the scenario's jobs file."""
         if not self.scenario.jobs:
             return Expected()
-        read = read_jobs_file(self.scenario.jobs.encode(), run_limits(self.config))
+        read = read_jobs_file(self.scenario.jobs.encode(), code_repos(self.config))
         if isinstance(read, Failure):
             # A file that never loads puts no job in force.
             return Expected()
@@ -681,7 +680,7 @@ def _with_jobs_app(world: ServiceWorld, scenario: ServiceScenario) -> None:
         return
     world.jobs_app = app_jobs.you()
     if app_jobs.draft_waiting:
-        put_draft(world.store, world.book, run_limits(world.config))
+        put_draft(world.store, world.book, code_repos(world.config))
 
 
 def _with_versions(world: ServiceWorld, scenario: ServiceScenario) -> None:
@@ -1311,7 +1310,7 @@ def _parts(
             phone,
             accounts,
             skill_problem,
-            run_limits(config),
+            code_repos(config),
             ledger,
         ),
         skill_tools=SkillProposals(
@@ -1496,13 +1495,9 @@ def _coding(
         built = Tooling(tools, CountedExecutor(executor, counter), check=check)
         return CopyTooling(built, lambda: None, lambda: False)
 
-    limits = CodingLimits(
-        code.max_steps, code.max_seconds, code.max_tokens, code.max_micro_dollars
-    )
     return CodingBuild(
         workspace=CountedWorkspace(copies, counter),
         rules={"shop": CODE_RULES},
-        limits=limits,
         tooling=tooling,
         git_problem=_git_will_do,
         clear_test_runs=_no_runs_left,

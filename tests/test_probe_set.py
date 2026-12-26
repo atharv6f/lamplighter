@@ -197,5 +197,14 @@ def test_the_set_settings_differ_from_lamplighter_toml_only_in_your_folder() -> 
         context=context,
         own=baseline.own,
         settings_dir=baseline.settings_dir,
+        # What stops a probe and its day, which your own settings leave out.
+        run=dataclasses.replace(
+            probe.run,
+            max_steps=None,
+            max_seconds=None,
+            max_tokens=None,
+            max_micro_dollars=None,
+        ),
+        service=baseline.service,
     )
     assert here == baseline

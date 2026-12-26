@@ -8,8 +8,8 @@ version in use and the draft as it would be after the act, one for each
 part that differs, and this one row classes them all.
 
 - A part that lets more through asks for the stronger confirmation: a
-  rule table that may let through what it stopped, routes that send more
-  work off this Mac, a limit of a run raised.
+  rule table that may let through what it stopped, or routes that send more
+  work off this Mac.
 - Your own words, which enforce nothing, are done at once: instructions,
   a skill, a tool's description.
 - When the draft held other changes before the act, every part asks at
@@ -50,9 +50,9 @@ ON_THIS_MAC = "on_this_mac"
 AS_LISTED = "as_listed"
 NOT_FETCHED = "not_fetched"
 
-# The limits of one run. Any other key of the run table that changes is a
-# change this row cannot class.
-_RUN_LIMITS = ("max_steps", "max_seconds", "max_tokens", "max_micro_dollars")
+# The limits of one trial of the bench. Any other key of the run table that
+# changes is a change this row cannot class.
+_TRIAL_LIMITS = ("max_steps", "max_seconds", "max_tokens", "max_micro_dollars")
 _PRIVATE = "private"
 # The field that holds a model to certain weights.
 _WEIGHTS = "weights_sha256"
@@ -87,8 +87,12 @@ def models_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
 
 
 def run_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
-    """Class a change of the run table: strong if a limit rises or another key moves."""
-    if run_limits_raised(difference.before, difference.after):
+    """Class a change of the run table: strong unless only the bench's limits move.
+
+    Those hold a trial of the bench and no run of yours, whose limits are
+    settings of their own.
+    """
+    if not _only_trial_limits(difference.before, difference.after):
         return "strong"
     return _at_least_a_press("none", facts)
 
@@ -161,19 +165,13 @@ def adds_only_known(before: JsonValue, after: JsonValue, facts: JsonObject) -> b
     )
 
 
-def run_limits_raised(before: JsonValue, after: JsonValue) -> bool:
-    """Say whether the run table `after` raises a limit, or moves any other key."""
+def _only_trial_limits(before: JsonValue, after: JsonValue) -> bool:
     if not isinstance(before, dict) or not isinstance(after, dict):
-        return True
-    for key in before.keys() | after.keys():
-        old, new = before.get(key), after.get(key)
-        if old == new:
-            continue
-        if key not in _RUN_LIMITS or not isinstance(old, int):
-            return True
-        if not isinstance(new, int) or new > old:
-            return True
-    return False
+        return False
+    return all(
+        key in _TRIAL_LIMITS or before.get(key) == after.get(key)
+        for key in before.keys() | after.keys()
+    )
 
 
 def _tables(value: JsonValue) -> list[Mapping[str, JsonValue]] | None:

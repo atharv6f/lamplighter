@@ -7,7 +7,6 @@ session starts.
 """
 
 import dataclasses
-import math
 import os
 import re
 import unicodedata
@@ -65,10 +64,6 @@ CODE_DEFAULTS: Mapping[str, Any] = {
     "author": "Lamplighter <lamplighter@localhost.invalid>",
     "max_lines": 1000,
     "max_files": 50,
-    "max_steps": 80,
-    "max_seconds": 3600,
-    "max_tokens": 10_000_000,
-    "max_dollars": 3.0,
     "repos": [],
 }
 # The files the test runner or Python loads on their own, by default.
@@ -116,13 +111,11 @@ class CodeRepo:
 
 @dataclass(frozen=True, slots=True)
 class CodeSettings:
-    """The `[code]` table: the copies' folder, the programs, a coding run's limits.
+    """The `[code]` table: the copies' folder, the programs, the repositories.
 
     `dir` is the real folder under your home folder that holds the
     copies, the stages and their caches. `git` and `uv` are the programs
     the harness runs; `uv` is checked only when a repository asks for it.
-    The run limits take the place of `[run]`'s in a coding run. The file
-    gives the dollars as `max_dollars`, a number above 0.
     """
 
     dir: str
@@ -131,10 +124,6 @@ class CodeSettings:
     author: str
     max_lines: int
     max_files: int
-    max_steps: int
-    max_seconds: int
-    max_tokens: int
-    max_micro_dollars: int
     repos: tuple[CodeRepo, ...]
 
 
@@ -190,7 +179,6 @@ def read_code(
         return None
     code = _filled("code", table, CODE_DEFAULTS, ())
     listed = _listed(code.pop("repos"))
-    code["max_micro_dollars"] = _micro_dollars(code.pop("max_dollars"))
     settings = _from("code", CodeSettings, {**code, "repos": []})
     _check_limits(settings)
     folder = _code_dir(settings.dir, home, {**taken, **protected})
@@ -266,16 +254,6 @@ def _from[T](where: str, record: type[T], plain: dict[str, Any]) -> T:
         raise ValueError(f"{where}: {error}") from None
 
 
-def _micro_dollars(value: object) -> int:
-    # As a job's limit is read: a whole number or a finite one with a
-    # point, rounded down to micro-dollars, and at least one of those.
-    number = type(value) in (int, float) and math.isfinite(cast(float, value))
-    micro = int(cast(float, value) * 1_000_000) if number else 0
-    if micro < 1:
-        raise ValueError("code.max_dollars must be a number above 0")
-    return micro
-
-
 def _listed(value: object) -> list[object]:
     if not isinstance(value, list):
         raise ValueError("code.repos must be a list of tables")
@@ -290,9 +268,6 @@ def _check_limits(settings: CodeSettings) -> None:
     for name, (value, most) in ranges.items():
         if not 1 <= value <= most:
             raise ValueError(f"code.{name} must be from 1 to {most:,}, not {value}")
-    for name in ("max_steps", "max_seconds", "max_tokens"):
-        if getattr(settings, name) < 1:
-            raise ValueError(f"code.{name} must be at least 1")
     if not _is_author(settings.author):
         raise ValueError("code.author must be 'Name <address>', 3 to 200 characters")
 

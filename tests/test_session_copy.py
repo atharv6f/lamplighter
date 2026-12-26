@@ -9,7 +9,7 @@ import pytest
 from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryWorkspace
 from lamplighter.core import TurnEnd, run_turn
-from lamplighter.core.coding_spec import CodingLimits, coding_spec
+from lamplighter.core.coding_spec import coding_spec
 from lamplighter.core.session_copy import (
     Busy,
     PrepareReview,
@@ -43,9 +43,6 @@ ONE = "w" + "1" * 16
 ASK = WorkspaceAsk(ONE, code_request())
 OTHER = "sess-b"
 USAGE = Usage(input_uncached=100, cache_read=0, cache_write=0, output=20)
-LIMITS = CodingLimits(
-    max_steps=20, max_seconds=600, max_tokens=100_000, max_micro_dollars=500_000
-)
 
 
 def workspace_on(tmp_path: Path) -> InMemoryWorkspace:
@@ -128,7 +125,7 @@ def first_run(loop: Loop, workspace: InMemoryWorkspace) -> tuple[Event, ...]:
         found = await session_copy(SESSION, (), pending, {}, workspace, NOW)
         assert isinstance(found, WorkspaceHandle), found
         wall = {"system": "made-up", "work": found.folder}
-        spec = coding_spec(SPEC, found, CODE_RULES, LIMITS, wall)
+        spec = coding_spec(SPEC, found, CODE_RULES, wall)
         spec = dataclasses.replace(spec, asked=ASK)
         assert isinstance(
             await run_turn(
@@ -178,7 +175,7 @@ def test_a_later_run_names_its_copy_and_asks_for_nothing_new(
         assert not isinstance(pending, Failure)
         found = await session_copy(SESSION, events, pending, {}, workspace, NOW)
         assert found == handle
-        spec = coding_spec(SPEC, handle, CODE_RULES, LIMITS, {"system": "made-up"})
+        spec = coding_spec(SPEC, handle, CODE_RULES, {"system": "made-up"})
         assert isinstance(
             await run_turn(
                 SESSION, spec, dataclasses.replace(loop.deps, workspace=workspace)
@@ -213,7 +210,7 @@ def test_a_stop_before_the_first_message_leaves_the_copy_asked_for(
         assert [e.type for e in events] == ["session_started"]
         found = await session_copy(SESSION, events, pending, {}, workspace, NOW)
         assert isinstance(found, WorkspaceHandle), found
-        spec = coding_spec(SPEC, found, CODE_RULES, LIMITS, {"system": "made-up"})
+        spec = coding_spec(SPEC, found, CODE_RULES, {"system": "made-up"})
         spec = dataclasses.replace(spec, asked=ASK)
         assert isinstance(
             await run_turn(
@@ -367,7 +364,7 @@ def test_a_copy_s_first_run_with_no_ask_on_its_spec_is_a_bug(tmp_path: Path) -> 
         accepted = await loop.inbox.accept(coding_row("m1"))
         assert not isinstance(accepted, Failure), accepted
         handle = made(await workspace.create(ONE, code_request(), NOW))
-        spec = coding_spec(SPEC, handle, CODE_RULES, LIMITS, {"system": "made-up"})
+        spec = coding_spec(SPEC, handle, CODE_RULES, {"system": "made-up"})
         await run_turn(
             SESSION, spec, dataclasses.replace(loop.deps, workspace=workspace)
         )

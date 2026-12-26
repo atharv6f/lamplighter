@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters.sqlite import SqliteEventLog, open_read_only
 from lamplighter.app.config import Config
 from lamplighter.app.owner import Owner, day_zone, read_owner
-from lamplighter.core import UPCASTERS, DailyCaps, DayCount, Held, day_caps
+from lamplighter.core import UPCASTERS, DailyCaps, DayCaps, DayCount, Held
 from lamplighter.ports import Clock, Failure
 
 # How long a read waits on a write of the running trial.
@@ -57,12 +57,11 @@ def day_cap_reached(config: Config, clock: Clock) -> NoRoom | None:
         )
     try:
         log = SqliteEventLog(connection, UPCASTERS, config.store.max_record_bytes)
-        service = config.service
         zone = _day_zone(Path(config.store.dir))
         caps = DailyCaps(
             log,
             clock,
-            Held(day_caps(service.daily_dollars, service.daily_runs)),
+            Held(config.service.day_caps),
             lambda: zone,
         )
         used = asyncio.run(caps.used())
@@ -92,17 +91,17 @@ def _day_named(zone: str) -> str:
     return "this UTC day" if zone == "UTC" else f"this day in {zone}"
 
 
-def _reached(used: DayCount, caps: tuple[int, int]) -> NoRoom | None:
+def _reached(used: DayCount, caps: DayCaps) -> NoRoom | None:
     spent, started = used.micro_dollars, used.runs
-    most_spent, most_started = caps
-    if spent >= most_spent:
+    most_spent, most_started = caps.micro_dollars, caps.runs
+    if most_spent is not None and spent >= most_spent:
         why = (
             f"The trial has spent {_dollars(spent)} {_day_named(used.zone)},"
             f" and its cap is {_dollars(most_spent)}: {_AT_ONCE}"
         )
         return NoRoom(why, after_midnight(used.zone))
     # The runs cap lets the run that reaches it start, and stops the next.
-    if started >= most_started:
+    if most_started is not None and started >= most_started:
         why = (
             f"The trial has started {started} runs {_day_named(used.zone)},"
             f" its cap: {_AT_ONCE}"

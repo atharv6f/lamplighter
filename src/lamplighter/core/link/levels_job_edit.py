@@ -3,8 +3,9 @@
 A job runs later with nobody watching, so setting one up, or changing
 what it does, when, where its result goes, what it may use or what
 judges it, adds standing power and asks for the stronger confirmation.
-A change that only takes power away is a press: a lower limit, a tighter
-mode, or telling you after every run. Every field a draft can change is
+A change that only takes power away is a press: a tighter mode, or telling
+you after every run. So is any change of the job's own limits, since a job
+has none unless you want one. Every field a draft can change is
 named here, so none falls to the rule for an unnamed field by accident.
 """
 
@@ -47,14 +48,8 @@ def strong(difference: Difference, facts: JsonObject) -> ConfirmLevel:
 
 
 def limit_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
-    """Class a change of a limit: lower is a press, higher is strong.
-
-    A value that is not a whole number is strong, as a field with no rule is.
-    """
-    del facts
-    before, after = difference.before, difference.after
-    if not isinstance(before, int) or not isinstance(after, int) or after > before:
-        return "strong"
+    """Class a change of a limit, set, moved or taken away: a press."""
+    del difference, facts
     return "press"
 
 

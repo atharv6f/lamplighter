@@ -19,9 +19,7 @@ from lamplighter.core.job_runs import (
 )
 from lamplighter.ports import (
     JOBS_CHANNEL,
-    CodingJobLimits,
     Failure,
-    JobLimits,
     OccurrenceRow,
     OutboxRow,
     OutboxState,
@@ -38,17 +36,7 @@ from lamplighter.ports import (
 from tests.run_history import History, call
 from tests.test_request_moves import closed, waiting
 
-LIMITS = JobLimits(
-    max_steps=30,
-    max_seconds=600,
-    max_micro_dollars=1_000_000,
-    coding=CodingJobLimits(
-        repos=("shop", "notes"),
-        max_steps=80,
-        max_seconds=1_800,
-        max_micro_dollars=3_000_000,
-    ),
-)
+REPOS = ("shop", "notes")
 # Chatham is 13 hours and 45 minutes ahead of UTC in its summer.
 ZONE = "Pacific/Chatham"
 KEY = "morning-notes@2026-11-26T07:30:00Z"
@@ -67,7 +55,7 @@ def row_of(*fields: str, mode: str = "catch_up") -> OccurrenceRow:
             *fields,
         )
     )
-    jobs = read_jobs_file(text.encode(), LIMITS)
+    jobs = read_jobs_file(text.encode(), REPOS)
     assert not isinstance(jobs, Failure), jobs
     as_json = job_json(jobs.jobs[0], ZONE)
     return OccurrenceRow(

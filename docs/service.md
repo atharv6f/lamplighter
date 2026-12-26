@@ -6,7 +6,7 @@ The service is the process that runs all day on the Mac. launchd starts it at lo
 
 | What | Where | When it is missing |
 |---|---|---|
-| The settings | `lamplighter.toml`, with its `[service]` section of daily caps | The service does not start |
+| The settings | `lamplighter.toml`, with its `[service]` section of your limits | The service does not start |
 | Your settings and your paired phone | `<store>/owner.toml`, written by `lamplighter telegram pair`, which keeps the settings already there | No Telegram channel, and times in UTC. `status` and the log say so |
 | The bot's token | The Keychain: service `lamplighter`, account `telegram` | No Telegram channel |
 | The heartbeat's ping URL | The Keychain: service `lamplighter`, account `heartbeat` | No ping. `status` says `Heartbeat: not set up.` |
@@ -83,13 +83,27 @@ In a chat you can ask Lamplighter to set up a job, and it may propose one with i
 
 The tool adds the job at the end of `jobs.toml`, checks the new file as the service would and reads it back, then renames it over the old one. Nothing else in the file changes.
 
-## The daily caps
+## Limits
 
-`[service]` in `lamplighter.toml` caps one day, the UTC day unless `day_follows_zone` and a zone are set in `owner.toml`: `daily_dollars` of model calls, and `daily_runs` runs started. A run that reaches the dollars cap stops before its next model call, and a run past the runs cap does not start. Each says why, and the cap resets at the day's next midnight. The count is worked out from the saved events of the day that holds now, so changing the setting moves the day's start and resets nothing. A day can pass the dollars cap by at most the model calls that were already in flight.
+There is no limit on what a run or a day may use unless you set one, in the app's settings under Usage or in `[service]` in `lamplighter.toml`. One set in the app holds at once, and one written in the file after a restart. Your limits are in no config, so putting an earlier config back in use never changes them.
+
+| Key | What it limits |
+|---|---|
+| `daily_dollars` | What model calls may cost in one day |
+| `daily_runs` | The runs started in one day |
+| `run_dollars` | What one run may cost |
+| `run_seconds` | How long one run may work, its model calls and tool calls together. The time it waits for you does not count |
+| `run_steps` | The model calls one run may make |
+
+A run that reaches a limit stops before its next model call, its work so far is saved, and it says which limit it was. A run past `daily_runs` does not start. A job may have limits of its own in `jobs.toml`, which hold in place of yours, higher or lower.
+
+With no limit a run ends when the model gives its answer, when you stop it, when a model call fails and no other model can take over, or when it makes the same call, or goes round the same few calls, again and again and gets the same results.
+
+A day is the UTC day unless `day_follows_zone` and a zone are set in `owner.toml`, and its count starts again at the next midnight. The count is worked out from the saved events of the day that holds now, so changing the setting moves the day's start and resets nothing. A day can pass its limit by at most the model calls that were already in flight.
 
 ## Status
 
-`lamplighter service status`, or `/status` on Telegram, shows what the service is doing: since when it is up, what is running, the question waiting for you, the next jobs, today's spend and runs against their caps, the heartbeat, and whether Phoenix and the model on this Mac answer. On Telegram a private job is named `a private job`.
+`lamplighter service status`, or `/status` on Telegram, shows what the service is doing: since when it is up, what is running, the question waiting for you, the next jobs, today's spend and runs, against your limits if you set any, the heartbeat, and whether Phoenix and the model on this Mac answer. On Telegram a private job is named `a private job`.
 
 When the service is not running, `service status` says when it was last alive, from its heartbeat file, and the state of each launchd agent.
 

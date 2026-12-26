@@ -15,7 +15,9 @@ from lamplighter.core import (
     TurnEnd,
     run_turn,
 )
+from lamplighter.core.day_tally import NONE_REACHED, CapsReached
 from lamplighter.core.harness_texts import (
+    daily_dollars_notice,
     no_key_notice,
     no_model_notice,
     private_no_model_notice,
@@ -118,12 +120,17 @@ class Ladder:
         }
         self.loop = in_memory(self.local)
         self.health = dict(health or {})
+        self.caps = NONE_REACHED
 
     async def run(self, spec: RunSpec = LADDER) -> Turned:
+        async def reached() -> CapsReached:
+            return self.caps
+
         deps = dataclasses.replace(
             self.loop.deps,
             models=self.clients,
             health=self.health,
+            daily_cap=reached,
         )
         return await run_turn(SESSION, spec, deps)
 
@@ -451,6 +458,39 @@ def test_a_lower_model_moves_up_once_it_has_used_its_share_of_the_steps() -> Non
     asyncio.run(scenario())
 
 
+SPENT = dataclasses.replace(NONE_REACHED, micro_dollars=3_000_000, half_spent=True)
+
+
+def test_once_the_day_s_money_is_used_a_free_run_goes_on_and_asks_no_paid_model() -> (
+    None
+):
+    ladder = Ladder(waits(6), in_order(DONE))
+    ladder.caps = SPENT
+
+    async def scene() -> None:
+        # With money left it would move up here, as its share is used.
+        spec = dataclasses.replace(LADDER, max_steps=10, ladder_share_permille=400)
+        ended = await ladder.ask(spec)
+        assert isinstance(ended, TurnEnd) and ended.reason == "done"
+        assert ladder.frontier.requests == []
+        assert await ladder.reasons() == ["start"]
+
+    asyncio.run(scene())
+
+
+def test_once_the_day_s_money_is_used_a_run_with_no_free_model_up_says_so() -> None:
+    ladder = Ladder(in_order(), in_order(DONE), {LOCAL: SteeredHealth(DOWN)})
+    ladder.caps = SPENT
+
+    async def scene() -> None:
+        await ladder.ask()
+        assert await ladder.end() == ("limit", "daily_cap")
+        assert await ladder.said() == [daily_dollars_notice(3_000_000, SPENT.zone)]
+        assert ladder.frontier.requests == [] and ladder.local.requests == []
+
+    asyncio.run(scene())
+
+
 def test_a_model_at_the_top_of_its_ladder_may_use_the_rest_of_the_run() -> None:
     async def scenario() -> None:
         top = dataclasses.replace(
@@ -500,6 +540,23 @@ def test_a_lower_model_moves_up_once_it_has_used_its_share_of_the_seconds() -> N
         assert (len(ladder.local.requests), len(ladder.frontier.requests)) == (2, 1)
 
     asyncio.run(scenario())
+
+
+def test_with_no_limit_a_lower_model_moves_up_after_half_of_a_usual_run() -> None:
+    no_limit = dataclasses.replace(LADDER, max_steps=None, max_seconds=None)
+
+    async def local_calls(seconds: float) -> int:
+        ladder = Ladder(waits(30), in_order(DONE))
+        ladder.local = ModelByRequest(waits(30), ladder.loop.clock, seconds)
+        ladder.clients[LOCAL] = ladder.local
+        ended = await ladder.ask(no_limit)
+        assert isinstance(ended, TurnEnd) and ended.reason == "done"
+        assert await ladder.reasons() == ["start", "share_used"]
+        return len(ladder.local.requests)
+
+    # Half of 40 steps, or of 20 minutes: the third call of 250 seconds passes it.
+    assert asyncio.run(local_calls(0.0)) == 20
+    assert asyncio.run(local_calls(250.0)) == 3
 
 
 def test_a_model_off_this_mac_has_no_share_and_keeps_a_run_from_its_backup() -> None:

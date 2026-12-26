@@ -96,9 +96,7 @@ public func jobsHours(_ hours: Int) -> AppWords {
 }
 
 /// How many steps one run may take.
-public let jobsStepsChoices: [JobsChoice<Int>] = [10, 20, 40, 80, 160].map {
-    JobsChoice(words: jobsSteps($0), value: $0)
-}
+public let jobsStepsChoices = limitChoices([10, 20, 40, 80, 160], words: jobsSteps)
 
 /// "1 step", "40 steps".
 public func jobsSteps(_ steps: Int) -> AppWords {
@@ -106,13 +104,19 @@ public func jobsSteps(_ steps: Int) -> AppWords {
 }
 
 /// How long one run may take, in seconds.
-public let jobsSecondsChoices: [JobsChoice<Int>] = [60, 300, 600, 1200, 2400, 3600].map {
-    JobsChoice(words: jobsTook(seconds: $0), value: $0)
+public let jobsSecondsChoices = limitChoices([60, 300, 600, 1200, 2400, 3600]) {
+    jobsTook(seconds: $0)
 }
 
 /// How much one run may cost.
-public let jobsCostChoices: [JobsChoice<Money>] = [50_000, 250_000, 1_000_000, 5_000_000].map {
-    JobsChoice(words: moneyWords($0), value: $0)
+public let jobsCostChoices = limitChoices([50_000, 250_000, 1_000_000, 5_000_000]) {
+    moneyWords($0)
+}
+
+/// The values one of a job's limits is picked from, after none of its own.
+private func limitChoices(_ values: [Int], words: (Int) -> AppWords) -> [JobsChoice<Int?>] {
+    [JobsChoice(words: jobsSameAsSettings, value: nil)]
+        + values.map { JobsChoice(words: words($0), value: $0) }
 }
 
 /// A catch-up the list does not hold: "Run up to 6 hours late". The list

@@ -94,10 +94,6 @@ def test_a_table_with_only_what_is_needed_takes_every_default(home: Home) -> Non
         author="Lamplighter <lamplighter@localhost.invalid>",
         max_lines=1000,
         max_files=50,
-        max_steps=80,
-        max_seconds=3600,
-        max_tokens=10_000_000,
-        max_micro_dollars=3_000_000,
         repos=(
             CodeRepo(
                 name="notes-app",
@@ -137,10 +133,6 @@ def test_every_setting_given_is_kept(home: Home) -> None:
         author="Sam Example <sam@example.invalid>",
         max_lines=10,
         max_files=2,
-        max_steps=5,
-        max_seconds=60,
-        max_tokens=1000,
-        max_dollars=0.5,
     )
     table["repos"][0] |= {
         "default_branch": "trunk",
@@ -156,10 +148,9 @@ def test_every_setting_given_is_kept(home: Home) -> None:
     settings = home.read(table)
     assert settings is not None
     assert settings.dir == str((home.path / "elsewhere").resolve())
-    assert (settings.author, settings.max_lines, settings.max_micro_dollars) == (
+    assert (settings.author, settings.max_lines) == (
         "Sam Example <sam@example.invalid>",
         10,
-        500_000,
     )
     (repo,) = settings.repos
     assert (repo.default_branch, repo.github, repo.env, repo.record) == (
@@ -175,18 +166,11 @@ def test_every_setting_given_is_kept(home: Home) -> None:
     ("changed", "says"),
     [
         ({"colour": "blue"}, "code has a key it does not know: colour"),
+        # A coding run follows the limits you set for any run.
+        ({"max_steps": 80}, "code has a key it does not know: max_steps"),
         ({"max_lines": 0}, "code.max_lines must be from 1 to 100,000"),
         ({"max_lines": 100_001}, "code.max_lines must be from 1 to 100,000"),
         ({"max_files": 10_001}, "code.max_files must be from 1 to 10,000"),
-        ({"max_steps": 0}, "code.max_steps must be at least 1"),
-        ({"max_seconds": 0}, "code.max_seconds must be at least 1"),
-        ({"max_tokens": 0}, "code.max_tokens must be at least 1"),
-        ({"max_dollars": 0.0}, "code.max_dollars must be a number above 0"),
-        ({"max_dollars": 1e-9}, "code.max_dollars must be a number above 0"),
-        ({"max_dollars": float("inf")}, "code.max_dollars must be a number above 0"),
-        ({"max_dollars": float("nan")}, "code.max_dollars must be a number above 0"),
-        ({"max_dollars": True}, "code.max_dollars must be a number above 0"),
-        ({"max_dollars": "3"}, "code.max_dollars must be a number above 0"),
         ({"max_lines": True}, "code: expected int, got bool"),
         ({"author": "Sam"}, "code.author must be 'Name <address>'"),
         ({"author": "Sam <sam@x.invalid>\t"}, "code.author must be 'Name <address>'"),
@@ -205,13 +189,13 @@ def test_a_code_setting_that_breaks_its_rule_is_refused(
     assert says in refused(home, home.table(**changed))
 
 
-def test_a_whole_number_of_dollars_and_the_longest_author_are_taken(
+def test_the_longest_author_is_taken(
     home: Home,
 ) -> None:
     author = "S" * 186 + " <s@x.invalid>"
-    settings = home.read(home.table(max_dollars=3, author=author))
+    settings = home.read(home.table(author=author))
     assert settings is not None
-    assert (settings.max_micro_dollars, len(author)) == (3_000_000, 200)
+    assert (settings.author, len(author)) == (author, 200)
 
 
 def test_a_git_that_is_not_there_is_left_for_the_service_to_say(home: Home) -> None:

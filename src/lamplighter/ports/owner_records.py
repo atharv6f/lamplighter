@@ -1107,7 +1107,7 @@ class Status:
     # The questions waiting for the owner.
     asking: tuple[Asking, ...]
 
-    # The day's spend and runs against the caps.
+    # The day's spend and runs, against the day's limits when any are set.
     today: DayUse
 
     # How the phone's channel stands.
@@ -1206,8 +1206,8 @@ class Asking:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DayUse:
-    """One day's use against the service's caps. The day is the UTC day, or the
-    owner's when `day_follows_zone` is on and a zone is set."""
+    """One day's use against the day's limits, when any are set. The day is the UTC
+    day, or the owner's when `day_follows_zone` is on and a zone is set."""
 
     # The day counted.
     day: Day
@@ -1218,8 +1218,8 @@ class DayUse:
     # Spent so far.
     spent: Money
 
-    # The day's cap in dollars.
-    cap: Money
+    # The most to spend in a day. Left out when there is no limit.
+    cap: Money | None = None
 
     # Model calls so far that have no price. They are in no sum, and are never counted
     # as zero.
@@ -1228,8 +1228,8 @@ class DayUse:
     # Runs started so far.
     runs: int
 
-    # The day's cap on runs.
-    cap_runs: int
+    # The most runs in a day. Left out when there is no limit.
+    cap_runs: int | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1737,8 +1737,8 @@ class TestsResult:
 class LimitHit:
     """The limit a run stopped at."""
 
-    # Which limit: steps, seconds, tokens or money of the run, or the day's cap in
-    # dollars or runs.
+    # Which limit: steps, seconds, tokens or money of the run, or the day's in dollars
+    # or runs.
     limit: str
 
     # How much was used.
@@ -1747,7 +1747,7 @@ class LimitHit:
     # How much was allowed.
     allowed: int
 
-    # For a day's cap, when it starts again.
+    # For a day's limit, when the count starts again.
     resets_at: Time | None = None
 
 
@@ -1787,10 +1787,11 @@ class RunTotals:
     # Tokens received.
     tokens_out: int
 
-    # What it cost. Null when a model it called has no price, as the model on this Mac.
+    # What it cost, with what its helpers cost once they report. Null when a model it
+    # called has no price, as the model on this Mac.
     cost: Money | None = None
 
-    # The sum of the priced calls.
+    # The sum of the priced calls, and of what its helpers cost.
     cost_at_least: Money
 
     # What it would have cost with no cache, less what it cost. Below zero when it
@@ -2585,15 +2586,30 @@ class DueTime:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobLimits:
-    """A job's own limits. They can never be above the limits of a run."""
+    """A job's own limits on one run. One left out is the owner's own limit for any
+    run, when they have set it."""
 
     # Model calls a run may make.
-    steps: int
+    steps: int | None = None
 
     # How long a run may take.
-    seconds: int
+    seconds: int | None = None
 
     # What a run may spend.
+    cost: Money | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunUse:
+    """What a run used."""
+
+    # Model calls.
+    steps: int
+
+    # Time.
+    seconds: int
+
+    # Money.
     cost: Money
 
 
@@ -4102,20 +4118,24 @@ class DayCost:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RunLimits:
-    """The limits of one run. A job's own limits can never be above them."""
+class UsageLimits:
+    """The limits the owner has set. One left out is no limit, which is how
+    Lamplighter comes."""
 
-    # Model calls.
-    steps: int
+    # The most to spend in a day.
+    day_cost: Money | None = None
 
-    # Time.
-    seconds: int
+    # The most runs to start in a day.
+    day_runs: int | None = None
 
-    # Tokens.
-    tokens: int
+    # The most one run may spend.
+    run_cost: Money | None = None
 
-    # Money.
-    cost: Money
+    # The longest one run may work.
+    run_seconds: int | None = None
+
+    # The most model calls one run may make.
+    run_steps: int | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5094,7 +5114,7 @@ class SessionSendParams:
     # started a run and is not in an earlier version. A run that is open is stopped, and
     # all from that message on becomes an earlier version. It stays about the same
     # thing. `images` and `files` may name that message's own. Refused with nothing
-    # saved at the cap, or when a private session's model is not answering.
+    # saved at the day's limit, or when a private session's model is not answering.
     replaces: ItemId | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
@@ -5701,8 +5721,8 @@ class RunAgainParams:
     # The run to do again.
     run: RunId
 
-    # True to do it with only the model on this Mac: the choice offered at the cap. New
-    # to build.
+    # True to do it with only the model on this Mac: the choice offered at the day's
+    # limit. New to build.
     on_this_mac: bool | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
@@ -6169,8 +6189,7 @@ class JobDayReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobUseParams:
-    """What a job's runs used against what they were allowed, added up, so that its
-    limits can be fitted to them."""
+    """What a job's runs used, added up, so that limits can be fitted to them."""
 
     # Which.
     job: JobId
@@ -6181,17 +6200,16 @@ class JobUseParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobUseReturns:
-    """What a job's runs used against what they were allowed, added up, so that its
-    limits can be fitted to them."""
+    """What a job's runs used, added up, so that limits can be fitted to them."""
 
     # How many runs were added up.
     counted: int
 
     # The most any one run used.
-    most: JobLimits
+    most: RunUse
 
     # What the middle run used.
-    typical: JobLimits
+    typical: RunUse
 
     # Runs whose cost has no price and is in no sum.
     unpriced: int
@@ -6209,7 +6227,7 @@ class JobUseReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobRunNowParams:
     """Run a job now, once, beside its schedule. It is a new row in the run ledger
-    and counts against the caps."""
+    and counts towards the day's limits."""
 
     # Which.
     job: JobId
@@ -6225,7 +6243,7 @@ class JobRunNowParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobRunNowReturns:
     """Run a job now, once, beside its schedule. It is a new row in the run ledger
-    and counts against the caps."""
+    and counts towards the day's limits."""
 
     # The new occurrence.
     occurrence: Occurrence
@@ -6540,7 +6558,7 @@ class AuditLabelReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobRehearseParams:
     """Rehearse a job once. It reads the web and the job's accounts as the job would,
-    and every change is refused. It uses a model and counts against the caps."""
+    and every change is refused. It uses a model and counts towards the day's limits."""
 
     # Which.
     job: JobId
@@ -6556,7 +6574,7 @@ class JobRehearseParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobRehearseReturns:
     """Rehearse a job once. It reads the web and the job's accounts as the job would,
-    and every change is refused. It uses a model and counts against the caps."""
+    and every change is refused. It uses a model and counts towards the day's limits."""
 
     # The rehearsal.
     operation: Operation
@@ -6766,7 +6784,7 @@ class MemoryForgetReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryTestParams:
     """Run the memory test. It works in a throwaway store, grades in code, and uses a
-    model, so it counts against the caps."""
+    model, so it counts towards the day's limits."""
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -6779,7 +6797,7 @@ class MemoryTestParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryTestReturns:
     """Run the memory test. It works in a throwaway store, grades in code, and uses a
-    model, so it counts against the caps."""
+    model, so it counts towards the day's limits."""
 
     # The test.
     operation: Operation
@@ -8683,7 +8701,7 @@ class ModelStopTestReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class UsageGetParams:
-    """Cost and runs by day, the day's caps and the limits of a run."""
+    """Cost and runs by day, and the owner's limits."""
 
     # How many days back. Left out: 7.
     days: int | None = None
@@ -8691,19 +8709,16 @@ class UsageGetParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class UsageGetReturns:
-    """Cost and runs by day, the day's caps and the limits of a run."""
+    """Cost and runs by day, and the owner's limits."""
 
-    # Today against the caps.
+    # Today against the day's limits.
     today: DayUse
 
     # Newest first.
     days: tuple[DayCost, ...]
 
-    # The limits of a run.
-    run_limits: RunLimits
-
-    # The limits of a coding run, when coding is set up.
-    coding_limits: RunLimits | None = None
+    # The limits in force now.
+    limits: UsageLimits
 
     # Runs that moved up to a paid model in the period, by the code's reason for the
     # move.
@@ -8714,18 +8729,12 @@ class UsageGetReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UsageSetCapsParams:
-    """Change the day's caps or the limits of a run. The service takes the change up
-    with no restart."""
+class UsageSetLimitsParams:
+    """Set the owner's limits, all of them at once: one left out is taken away. They
+    hold from the next run on, with no restart."""
 
-    # The day's cap in dollars.
-    day_cost: Money | None = None
-
-    # The day's cap on runs.
-    day_runs: int | None = None
-
-    # The limits of a run.
-    run_limits: RunLimits | None = None
+    # The limits as they shall be.
+    limits: UsageLimits
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -8736,9 +8745,9 @@ class UsageSetCapsParams:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UsageSetCapsReturns:
-    """Change the day's caps or the limits of a run. The service takes the change up
-    with no restart."""
+class UsageSetLimitsReturns:
+    """Set the owner's limits, all of them at once: one left out is taken away. They
+    hold from the next run on, with no restart."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -11186,18 +11195,15 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
-    "usage.set_caps": CallRow(
-        name="usage.set_caps",
+    "usage.set_limits": CallRow(
+        name="usage.set_limits",
         kind="act",
         capability="usage",
-        params=UsageSetCapsParams,
-        returns=UsageSetCapsReturns,
-        confirm="service",
+        params=UsageSetLimitsParams,
+        returns=UsageSetLimitsReturns,
+        confirm="none",
         safe_mode="works",
-        reasons=(
-            "confirmation_needed",
-            "bad_setting",
-        ),
+        reasons=("bad_setting",),
     ),
     "privacy.left": CallRow(
         name="privacy.left",
@@ -11865,7 +11871,7 @@ CAPABILITIES = {
         "usage",
         (
             "usage.get",
-            "usage.set_caps",
+            "usage.set_limits",
         ),
         ("settings",),
     ),
