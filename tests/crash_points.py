@@ -146,7 +146,7 @@ READS: Mapping[str, frozenset[str]] = {
     "EventLog": frozenset({"read", "sessions", "tail", "head", "session_of_run"}),
     "Inbox": frozenset({"pending", "session_of"}),
     "EffectLedger": frozenset({"unresolved", "effects_of", "effect"}),
-    "BlobStore": frozenset({"get", "exists"}),
+    "BlobStore": frozenset({"get", "exists", "held_as"}),
     "Outbox": frozenset(
         {"due", "session_of", "session_of_approval", "rows_of", "row", "sent_between"}
     ),

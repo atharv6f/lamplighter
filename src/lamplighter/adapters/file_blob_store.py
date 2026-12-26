@@ -10,6 +10,7 @@ from pathlib import Path
 
 from lamplighter.adapters.drive import flush_folder, is_full, write_flushed
 from lamplighter.ports import (
+    ANY_BYTES,
     BlobHandle,
     Clock,
     Failure,
@@ -83,6 +84,19 @@ class FileBlobStore:
         if refused is not None:
             return refused
         return (self._folder / handle.sha256).is_file()
+
+    async def held_as(self, sha256: str) -> BlobHandle | None | Failure:
+        """Give a handle of the blob held under this hash, or None."""
+        refused = check_handle(BlobHandle(sha256, 0, ANY_BYTES), _SOURCE)
+        if refused is not None:
+            return refused
+        try:
+            size = (self._folder / sha256).stat().st_size
+        except FileNotFoundError:
+            return None
+        except OSError as error:
+            return _os_failure(error)
+        return BlobHandle(sha256, size, ANY_BYTES)
 
     async def renew(self, handle: BlobHandle) -> bool | Failure:
         """Keep a held blob as if it were put now, and say whether it is held.

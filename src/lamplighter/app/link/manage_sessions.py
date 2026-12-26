@@ -97,8 +97,7 @@ class ManageSessionsParts:
     """What the acts on whole sessions do beside the log.
 
     `export` writes one session into the folder given, unless a whole
-    export of it is there already, which it gives as it is. It refuses a
-    session it cannot export whole, and writes nothing then. `folder_for`
+    export of it is there already, which it gives as it is. `folder_for`
     names that folder from the session and the request, so a repeat names
     the same one.
 
@@ -111,7 +110,7 @@ class ManageSessionsParts:
     files are now removed from the store where nothing else uses them.
     """
 
-    export: Callable[[str, Path], Awaitable[Exported | Refusal | Failure]]
+    export: Callable[[str, Path], Awaitable[Exported | Failure]]
     folder_for: Callable[[str, str], str]
     delete_refused: Callable[[str, Set[str]], Failure | None]
     clear_after_delete: Callable[[str], bool]

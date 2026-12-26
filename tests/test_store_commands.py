@@ -261,8 +261,8 @@ def test_export_says_which_copied_files_the_store_lost(
     out = tmp_path / "copy"
     assert store_command(tmp_path, "export", "sess-a", str(out)) == 0
     assert (
-        "1 files a command's copy listed were no longer in the store, so they"
-        " are not in the export" in capsys.readouterr().out
+        "1 files were no longer whole in the store, so they are not in the"
+        " export" in capsys.readouterr().out
     )
 
 
