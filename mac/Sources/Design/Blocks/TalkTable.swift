@@ -38,11 +38,6 @@ public struct TalkRow {
 public struct TalkTable: NSViewRepresentable {
     let rows: [TalkRow]
     let shown: (Set<String>) -> Void
-    /// The page's settings, such as its ground or its text size. Read here
-    /// and not from the context, they have SwiftUI update the table each
-    /// time one changes: the rows' views stay the same when the text size
-    /// does, so nothing else would.
-    @Environment(\.self) private var settings
 
     /// The table of `rows`, oldest first.
     public init(rows: [TalkRow], shown: @escaping (Set<String>) -> Void = { _ in }) {
@@ -85,7 +80,9 @@ public struct TalkTable: NSViewRepresentable {
     public func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.shown = shown
         // A view in a hosting view of its own does not see the page's
-        // settings, so each row is handed them.
+        // settings, such as its ground or its text size, so each row is
+        // handed them.
+        let settings = context.environment
         context.coordinator.update(
             rows: rows.map { TalkRow(id: $0.id, view: $0.view.environment(\.self, settings)) })
     }
@@ -364,7 +361,7 @@ final class TalkCell: NSHostingView<AnyView> {
     /// keyboard. The round is followed by hand, and only while it stays in
     /// the row: AppKit's own search for the next view that takes the
     /// keyboard would ask each row below whether it does, and each of
-    /// those would search again, which hung the app on a long talk.
+    /// those would search again, which hung the chat page's tests.
     private var holdsAKeyView: Bool {
         var view = super.nextKeyView
         for _ in 0..<Self.mostViewsInARound {
