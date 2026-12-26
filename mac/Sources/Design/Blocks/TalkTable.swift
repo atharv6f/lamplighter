@@ -346,11 +346,24 @@ struct TalkEndRule {
         _ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int
     ) -> NSView? {
         let id = rows[row].id
+        Self.noteIfFar(row: row, in: tableView)
         let cell = cells[id] ?? TalkCell()
         cells[id] = cell
         cell.rootView = measured(rows[row])
         used(id)
         return cell
+    }
+
+    nonisolated(unsafe) static var farTold = 0
+
+    /// Throwaway: who makes a row far from the window.
+    static func noteIfFar(row: Int, in table: NSTableView) {
+        let near = table.visibleRect.insetBy(dx: 0, dy: -3_000)
+        guard !near.intersects(table.rect(ofRow: row)), farTold < 6 else { return }
+        farTold += 1
+        TalkCell.note(
+            "far row \(row) made, visible \(table.visibleRect), stack:\n"
+                + Thread.callStackSymbols.prefix(40).joined(separator: "\n"))
     }
 
     /// Notes the row's hosting view as the one used last, and lets go of
