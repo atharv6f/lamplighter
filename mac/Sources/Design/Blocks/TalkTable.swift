@@ -92,6 +92,9 @@ public struct TalkTable: NSViewRepresentable {
         scroll.documentView = table
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
+        // Tab passes the scroller, as it passed a stack's: it is moved by
+        // the rows' own keys and shows no ring.
+        scroll.verticalScroller?.refusesFirstResponder = true
         scroll.autohidesScrollers = true
         if variant == "noscroller" { scroll.hasVerticalScroller = false }
         if variant != "nowatch" { context.coordinator.watch(table, in: scroll) }
@@ -322,6 +325,18 @@ struct TalkEndRule {
     /// No row is picked: a talk is read, not chosen from.
     public func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
         false
+    }
+
+    /// The row's frame, which leads Tab on from the row to the next.
+    public func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        // The table keeps frames that scroll away, under their kind, for
+        // the rows that come in.
+        if let kept = tableView.makeView(withIdentifier: TalkRowView.kind, owner: nil) {
+            return kept as? TalkRowView
+        }
+        let made = TalkRowView()
+        made.identifier = TalkRowView.kind
+        return made
     }
 
     /// The row's view, in the row's own hosting view.
@@ -728,11 +743,38 @@ final class TalkCell: NSHostingView<AnyView> {
     }
 }
 
+/// The frame of one row, which leads Tab and Shift-Tab on to the rows
+/// beside it through the table.
+final class TalkRowView: NSTableRowView {
+    static let kind = NSUserInterfaceItemIdentifier("talk row")
+
+    /// The last of the row's own views that Tab comes to. AppKit leads it
+    /// back to the row's frame, so the frame's view before is that one.
+    var lastOfItsOwn: NSView? {
+        super.previousKeyView
+    }
+
+    override var nextKeyView: NSView? {
+        get { (superview as? TalkTableView)?.keyView(after: self) ?? super.nextKeyView }
+        set { super.nextKeyView = newValue }
+    }
+
+    override var previousKeyView: NSView? {
+        (superview as? TalkTableView)?.keyView(before: self) ?? super.previousKeyView
+    }
+}
+
 /// The table, which tells accessibility of the rows on screen alone. An
 /// AppKit table tells it of every row, and makes each row's view to do so,
-/// which for thousands of rows held the app still. It takes no keyboard,
-/// so Tab goes past the talk as it went past a stack, and the app's keys
-/// reach the window.
+/// which for thousands of rows held the app still. It takes no keyboard
+/// itself, so the app's keys reach the window, but Tab goes through the
+/// buttons of the rows on screen, from the top.
+///
+/// AppKit leaves a table's rows out of the window's round of Tab: each
+/// row's views lead round to the row's frame and back, so Tab that came
+/// to a row with a button in it never left it. Here the table leads Tab
+/// into its first row on screen, each row on to the next, and the last
+/// out to what follows the table; Shift-Tab goes the same way back.
 final class TalkTableView: NSTableView {
     override func accessibilityRole() -> NSAccessibility.Role? {
         .group
@@ -750,6 +792,40 @@ final class TalkTableView: NSTableView {
 
     override func accessibilityRows() -> [any NSAccessibilityRow]? {
         nil
+    }
+
+    override var nextKeyView: NSView? {
+        get { rowsOnScreen.first?.view(atColumn: 0) as? NSView ?? super.nextKeyView }
+        set { super.nextKeyView = newValue }
+    }
+
+    override var previousKeyView: NSView? {
+        rowsOnScreen.last.map { $0.lastOfItsOwn ?? $0 } ?? super.previousKeyView
+    }
+
+    /// Where Tab goes after the row: into the next row on screen, or out of
+    /// the table after the last. Nil for a row off screen, which keeps its
+    /// own round.
+    func keyView(after row: TalkRowView) -> NSView? {
+        let rows = rowsOnScreen
+        guard let at = rows.firstIndex(where: { $0 === row }) else { return nil }
+        return rows.indices.contains(at + 1)
+            ? rows[at + 1].view(atColumn: 0) as? NSView : super.nextKeyView
+    }
+
+    /// Where Shift-Tab goes before the row: to the last of the row above
+    /// on screen, or out of the table before the first.
+    func keyView(before row: TalkRowView) -> NSView? {
+        let rows = rowsOnScreen
+        guard let at = rows.firstIndex(where: { $0 === row }) else { return nil }
+        return rows.indices.contains(at - 1)
+            ? rows[at - 1].lastOfItsOwn ?? rows[at - 1] : super.previousKeyView
+    }
+
+    /// The frames of the rows with any part on screen, top first.
+    private var rowsOnScreen: [TalkRowView] {
+        let range = Range(rows(in: visibleRect)) ?? 0..<0
+        return range.compactMap { rowView(atRow: $0, makeIfNecessary: false) as? TalkRowView }
     }
 }
 
