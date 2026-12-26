@@ -41,7 +41,11 @@ runs of these kinds in every job. It did not pass, on 2026-12-26: 36 of 48 fine 
 Six of the misses were its own mistake, an event longer than its job asks for. The
 others were a check that took no shell command for a look, one that wanted a channel's
 name in its id, and one that looked for its own names of the days. Since then a
-command counts among a run's reads too. The fourth set has 8 new jobs.
+command counts among a run's reads too.
+
+The fourth `judge` set, 8 new jobs, passed with Qwen4 on 2026-12-26: 16 of 16 drafts
+end in a check, 46 of 48 fine runs pass, no check fails every fine run, 16 of 16 runs
+that did nothing fail, and 47 of 48 other wrong ones.
 """
 
 import asyncio
