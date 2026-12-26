@@ -60,6 +60,17 @@ public enum SetUsageWords {
         }
     }
 
+    /// A limit's name as VoiceOver says it, where no group's label is seen.
+    public static func nameSaid(_ limit: SetUsageLimit) -> AppWords {
+        switch limit {
+        case .dayCost: "Spend in a day"
+        case .dayRuns: "Runs in a day"
+        case .runCost: "Spend in one run"
+        case .runSeconds: "Minutes in one run"
+        case .runSteps: "Steps in one run"
+        }
+    }
+
     /// What a limit counts, where its name does not say.
     public static func detail(_ limit: SetUsageLimit) -> AppWords? {
         limit == .runSteps ? "One step is one call to the model" : nil

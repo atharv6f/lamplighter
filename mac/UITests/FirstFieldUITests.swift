@@ -98,7 +98,8 @@ final class FirstFieldUITests: XCTestCase {
 
     @MainActor func testTheDaysSpendLimitTakesTheKeysAsUsageOpens() throws {
         let app = launched(on: "SetUsage")
-        let field = app.textFields.firstMatch
+        // By the name VoiceOver says, as the page has a field for each limit.
+        let field = app.textFields["Spend in a day"]
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
         typeIntoTheFocus("7", of: app, reaching: field)
     }

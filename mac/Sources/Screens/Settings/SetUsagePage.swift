@@ -240,24 +240,36 @@ private struct UsageLimitRow: View {
                 }
             },
             control: {
-                TextField(
-                    SetUsageWords.name(row.limit).text, text: $typed,
-                    prompt: Text(verbatim: SetUsageWords.noLimit.text)
-                )
-                .fieldLook()
-                .frame(width: 96)
-                .multilineTextAlignment(.trailing)
-                .disabled(!read.limits.change.sends)
-                .focused($typing)
-                .onAppear { typed = row.shown }
-                .onChange(of: row.shown) {
-                    typed = row.shown
-                    sent = nil
+                if row.limit == .dayCost {
+                    // The one limit most often changed, so its field takes
+                    // the keys as the page opens.
+                    field.takesTheKeysAsItOpens()
+                } else {
+                    field
                 }
-                .onChange(of: typed) { notAValue = false }
-                .onChange(of: typing) { if !typing, typed != sent { send() } }
-                .onSubmit { send() }
             })
+    }
+
+    private var field: some View {
+        TextField(text: $typed, prompt: Text(verbatim: SetUsageWords.noLimit.text)) {
+            Text(verbatim: SetUsageWords.name(row.limit).text)
+        }
+        // A plain field on the Mac does not take its name from the label
+        // view, so VoiceOver would call every one of these "No limit".
+        .accessibilityLabel(Text(verbatim: SetUsageWords.nameSaid(row.limit).text))
+        .fieldLook()
+        .frame(width: 96)
+        .multilineTextAlignment(.trailing)
+        .disabled(!read.limits.change.sends)
+        .focused($typing)
+        .onAppear { typed = row.shown }
+        .onChange(of: row.shown) {
+            typed = row.shown
+            sent = nil
+        }
+        .onChange(of: typed) { notAValue = false }
+        .onChange(of: typing) { if !typing, typed != sent { send() } }
+        .onSubmit { send() }
     }
 
     private func send() {
