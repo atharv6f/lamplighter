@@ -225,22 +225,37 @@ def test_a_program_beside_the_one_named_cannot_be_read_to_start(
     assert ended.returncode != 0, "another program in the home folder started"
 
 
-def test_the_store_s_own_rule_holds_outside_the_home_folder(place: Place) -> None:
-    # The folder is readable to the server, so only the store's rule can
+def test_the_store_s_own_rule_holds_inside_the_server_s_folder(place: Place) -> None:
+    # The server may read and write its folder, so only the store's rule can
     # refuse here. The file beside the store shows that.
-    open_folder = Path(tempfile.mkdtemp(prefix="lamplighter-wall-", dir="/private/tmp"))
+    state = place.folder / "state"
+    state.mkdir()
+    (state / "store.txt").write_text(DECOY)
+    (place.folder / "open.txt").write_text("readable")
+    walled = replace(place, state=state)
+    assert walled.run(str(place.program), str(place.folder / "open.txt")) == 0
+    assert read_refused(walled, state / "store.txt")
+    assert walled.run("/usr/bin/touch", str(state / "new")) != 0
+    assert sorted(path.name for path in state.iterdir()) == ["store.txt"]
+
+
+@pytest.mark.parametrize("shared", ["/private/tmp", "/private/var/tmp"])
+def test_nothing_in_the_shared_temp_folders_is_read_or_started(
+    place: Place, shared: str
+) -> None:
+    folder = Path(tempfile.mkdtemp(prefix="lamplighter-wall-", dir=shared))
     try:
-        state = open_folder / "state"
-        state.mkdir()
-        (state / "store.txt").write_text(DECOY)
-        (open_folder / "open.txt").write_text("readable")
-        walled = replace(place, state=state)
-        assert walled.run(str(place.program), str(open_folder / "open.txt")) == 0
-        assert read_refused(walled, state / "store.txt")
-        assert walled.run("/usr/bin/touch", str(state / "new")) != 0
-        assert sorted(path.name for path in state.iterdir()) == ["store.txt"]
+        (folder / "decoy.txt").write_text(DECOY)
+        assert read_refused(place, folder / "decoy.txt")
+        other = folder / "cat"
+        shutil.copy(place.program, other)
+        mine = place.folder / "mine.txt"
+        mine.write_text("made-up")
+        # It starts with no wall, so only the wall can stop it.
+        subprocess.run([other, mine], timeout=RUN_SECONDS, check=True)
+        assert place.run(str(other), str(mine)) != 0
     finally:
-        shutil.rmtree(open_folder)
+        shutil.rmtree(folder)
 
 
 def own_address() -> str:

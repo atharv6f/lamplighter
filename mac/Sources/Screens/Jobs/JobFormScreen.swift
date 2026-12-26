@@ -1,7 +1,9 @@
-// A new job from a form: every setting a job has on one page, then "Draft its
-// check", which is long work in the service. Once the draft is ready the page
-// turns into its review. A draft left earlier opens straight at its review,
-// and a job a chat proposed opens as the form filled in from it.
+// A new job from a form: every setting a job has on one page, then "Set up",
+// which goes on to the confirmation. With "Check each run" on, the button is
+// "Draft its check" instead, which is long work in the service, and once the
+// draft is ready the page turns into its review. A draft left earlier opens
+// straight at its review, and a job a chat proposed opens as the form filled in
+// from it.
 
 import Core
 import Design
@@ -70,6 +72,7 @@ struct JobFormScreen: View {
         .onChange(of: Self.leftEarlier(draft, in: context)) { _, left in
             if let left { flow.reopen(left) }
         }
+        .savingAtOnce(flow)
         // Nothing is confirmed, or sent again, on a page the owner left.
         .onDisappear {
             flow.drafting?.leave()
@@ -87,8 +90,7 @@ private struct JobFormView: View {
     var body: some View {
         PlacePage(
             JobsWords.newJob,
-            back: { BackLink(JobsWords.jobs) { context.navigation.back() } },
-            lead: { Phrase(JobFormWords.lead, .lead) }
+            back: { BackLink(JobsWords.jobs) { context.navigation.back() } }
         ) {
             JobFormNameField(name: $flow.values.name)
             JobFormFields(flow: flow, context: context) {
@@ -101,7 +103,7 @@ private struct JobFormView: View {
             }
             JobFormDraftingView(flow: flow)
             FlowRow(spacing: Space.blocks) {
-                JobFormDraftButton(flow: flow, words: JobFormWords.draftItsCheck)
+                JobFormDraftButton(flow: flow, whenNoCheck: JobFormWords.setUp)
                 Button(JobFormWords.cancel.text) { Task { await flow.cancel() } }
                     .buttonStyle(.canvas(.line))
                     .keyboardShortcut(.cancelAction)
@@ -210,6 +212,16 @@ struct JobFormFields<Safeguards: View>: View {
                 JobFormPick(
                     name: JobFormWords.mode, value: $flow.values.mode, choices: jobsModeChoices)
             }
+            // Its repository's tests check a coding job's runs.
+            if flow.values.repo == nil {
+                SettingsRow(
+                    title: { title(JobFormWords.checkEachRun) },
+                    detail: { title(JobFormWords.checkEachRunDetail) }
+                ) {
+                    Toggle(isOn: $flow.values.isChecked) { title(JobFormWords.checkEachRun) }
+                        .toggleStyle(.canvasSwitch)
+                }
+            }
             safeguards
         }
     }
@@ -219,10 +231,25 @@ struct JobFormFields<Safeguards: View>: View {
     }
 }
 
+extension View {
+    /// Goes on to save a draft of the form with nothing to read, once the
+    /// press that sent the form made it.
+    func savingAtOnce(_ flow: JobsFormFlow) -> some View {
+        onChange(of: flow.draftToSaveAtOnce) { _, ready in
+            if ready != nil { Task { await flow.setUp() } }
+        }
+    }
+}
+
 /// The button that sends the form to be drafted, working while it is.
 struct JobFormDraftButton: View {
     let flow: JobsFormFlow
-    let words: AppWords
+    /// What it says when there is no check to draft first.
+    let whenNoCheck: AppWords
+
+    private var words: AppWords {
+        flow.needsACheck ? JobFormWords.draftItsCheck : whenNoCheck
+    }
 
     var body: some View {
         ActButton(words, kind: .ink, state: flow.isDrafting ? .sending : .ready) {
@@ -239,8 +266,8 @@ struct JobFormDraftingView: View {
     let flow: JobsFormFlow
 
     var body: some View {
-        // A change that keeps its check is ready at once, so there is nothing
-        // to say while it is made.
+        // A draft with no check to make is ready at once, so there is nothing to
+        // say while it is made.
         if flow.isDrafting, flow.needsACheck {
             VStack(alignment: .leading, spacing: Space.related) {
                 Outcome(.work, JobFormWords.drafting)
@@ -270,7 +297,8 @@ struct JobFormDraftingView: View {
         switch flow.stage {
         case .draftFailed(let failure):
             VStack(alignment: .leading, spacing: Space.related) {
-                Outcome(.fail, JobFormWords.draftFailed)
+                Outcome(
+                    .fail, flow.needsACheck ? JobFormWords.draftFailed : JobFormWords.notSaved)
                 if let failure {
                     MarkedTextView(
                         failure.message, role: .note, outsideLabel: JobsWords.fromTheService)
@@ -383,8 +411,6 @@ private struct JobTimeField: View {
 
 /// The form's own words.
 enum JobFormWords {
-    static let lead: AppWords =
-        "Every setting a job has, on one page, the same as Edit. After you fill it in, Lamplighter drafts the job's check, and nothing is saved until you have read it."
     static let name: AppWords = "Name"
     static let nameExample: AppWords = "Invoices due this week"
     static let nameNote: AppWords =
@@ -407,14 +433,19 @@ enum JobFormWords {
     static let safeguards: AppWords = "Safeguards"
     static let mode: AppWords = "Permission mode"
     static let modeDetail: AppWords = "How much it may do without asking. Nobody watches a job run."
+    static let checkEachRun: AppWords = "Check each run"
+    static let checkEachRunDetail: AppWords =
+        "A check says if a run did its job. Drafting it takes a few minutes."
     static let limits: AppWords = "Limits for one run"
     static let limitsDetail: AppWords =
         "The usual limits. A job's own are set from what its runs use."
     static let theUsual: AppWords = "The usual"
     static let draftItsCheck: AppWords = "Draft its check"
+    static let setUp: AppWords = "Set up"
     static let cancel: AppWords = "Cancel"
     static let drafting: AppWords = "Drafting its check and trying it on planted answers"
     static let canLeave: AppWords =
         "This takes a few minutes. You can leave: it waits in Jobs until you save it."
     static let draftFailed: AppWords = "The check could not be drafted"
+    static let notSaved: AppWords = "The job couldn't be saved"
 }

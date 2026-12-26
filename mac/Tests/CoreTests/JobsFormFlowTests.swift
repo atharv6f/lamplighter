@@ -36,8 +36,8 @@ private let drafted = JobsMadeUp.draft(
     "draft_1", job: "garden-water", checkDrafted: true,
     planted: [(wrong: true, caught: true), (wrong: false, caught: true)])
 
-/// A flow whose form was sent and whose drafting is done, so it shows the
-/// review.
+/// A flow whose form was sent, with a check wanted, and whose drafting is done,
+/// so it shows the review.
 @MainActor private func reviewing(
     _ rig: ActRig, _ farEnd: PipeFarEnd, of draft: JobDraft = drafted
 ) async -> (JobsFormFlow, Navigation) {
@@ -46,6 +46,7 @@ private let drafted = JobsMadeUp.draft(
     flow.values.name = "Garden water"
     flow.values.brief = "Made-up words of a job."
     flow.values.schedule = .atTimes(["18:00"], days: [.sun])
+    flow.values.isChecked = true
     async let sent: Void = flow.draftItsCheck()
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("job.draft"))
@@ -54,6 +55,7 @@ private let drafted = JobsMadeUp.draft(
         return (flow, navigation)
     }
     #expect(form["name"] == .string("Garden water"))
+    #expect(form["draft_check"] == .bool(true))
     await farEnd.write(
         resultLine(callNumber(line), JobDraftReturns(operation: work("running"), atPos: 2)))
     await sent
@@ -212,7 +214,37 @@ func aJobNoFairCheckWasDraftedForSaysSoAndCanBeSetUp() async {
         jobFields: ["check": .string("claims")])
     let (flow, _) = await reviewing(rig, farEnd, of: none)
     #expect(flow.reviewHasNoCheck == JobsWords.noFairCheck)
+    // The owner wanted one, so they are told before the job is set up.
+    #expect(flow.draftToSaveAtOnce == nil)
     #expect(flow.reviewGotWrong == nil)
+    #expect(flow.whySetUpIsOff == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aNewJobWithNoCheckGoesOnToTheConfirmationAtOnce() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: Navigation())
+    flow.values.name = "Garden water"
+    flow.values.brief = "Made-up words of a job."
+    #expect(!flow.needsACheck)
+    async let sent: Void = flow.draftItsCheck()
+    let line = await sentCall(farEnd)
+    guard case .object(let form) = params(line)["form"] else {
+        Issue.record("job.draft was sent with no form")
+        return
+    }
+    #expect(form["draft_check"] == .bool(false))
+    let none = JobsMadeUp.draft(
+        "draft_1", job: "garden-water", checkDrafted: false,
+        jobFields: ["check": .string("claims")])
+    await farEnd.write(
+        resultLine(
+            callNumber(line), JobDraftReturns(operation: work("done", result: none), atPos: 2)))
+    await sent
+    #expect(flow.draftToSaveAtOnce == none.draftHash)
+    // None was wanted, so none is missed.
+    #expect(flow.reviewHasNoCheck == nil)
     #expect(flow.whySetUpIsOff == nil)
 }
 
@@ -341,20 +373,20 @@ func theFormSaysItIsDraftingFromThePressToTheReview() async {
     #expect(!values.canDraft)
     values.name = "Inbox digest"
     #expect(values.canDraft)
-    #expect(values.form.name == "Inbox digest")
+    #expect(values.form(draftCheck: nil).name == "Inbox digest")
     // A change is sent by its id: it needs no name and sends none.
     values.job = JobId(rawValue: "inbox-digest")
     values.name = ""
     #expect(values.canDraft)
     values.name = "Something else"
-    #expect(values.form.name == nil)
+    #expect(values.form(draftCheck: nil).name == nil)
 }
 
 @Test func theFormSendsOnlyTheScheduleItHas() {
     var values = JobsFormValues()
     values.brief = "Made-up words of a job."
     values.schedule = .every(minutes: 120)
-    let form = values.form
+    let form = values.form(draftCheck: nil)
     #expect(form.everyMinutes == 120 && form.times == nil && form.days == nil && form.once == nil)
     #expect(form.mode == .ask && form.catchUpHours == 12 && form.limits == nil)
 }
@@ -372,7 +404,7 @@ func theFormSaysItIsDraftingFromThePressToTheReview() async {
     #expect(flow.values.job == nil)
     // Drafted again, the same name makes the same id.
     #expect(flow.values.name == "garden-water")
-    #expect(flow.values.form.name == "garden-water")
+    #expect(flow.values.form(draftCheck: nil).name == "garden-water")
     flow.reopen(drafted)
     #expect(flow.stage == .filling)
 }
