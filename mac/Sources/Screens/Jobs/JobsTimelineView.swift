@@ -140,7 +140,8 @@ private struct JobsNowView: View {
 }
 
 /// A run's dot: black once it ran, amber while it needs the owner, a ring
-/// while it is to come. The words beside it say the same.
+/// while it is to come, and a dash for a time it did not run at. The words
+/// beside it say the same.
 struct JobsDotView: View {
     let dot: JobsDot
 
@@ -156,6 +157,7 @@ struct JobsDotView: View {
         case .needsYou: Dot(.needs, size: .size12)
         case .working: Dot(.work, size: .size12)
         case .coming: Circle().strokeBorder(Palette.soft, lineWidth: 2)
+        case .skipped: Capsule().fill(Palette.soft).frame(height: 2)
         }
     }
 }

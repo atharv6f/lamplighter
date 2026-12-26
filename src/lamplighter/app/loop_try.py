@@ -90,6 +90,7 @@ from lamplighter.ports import (
     screen_decision_fault,
     screen_gate_fault,
     utc_text,
+    withdrawn_untried,
 )
 
 # The fewest held-out tasks below full passes with which a keep can happen.
@@ -407,6 +408,8 @@ async def _step(
     read = await _read(parts)
     if isinstance(read, str):
         return parts.refuse(read)
+    if withdrawn_untried(read.rows, chosen.candidate):
+        return parts.refuse(_withdrawn(chosen.candidate))
     if not any(
         isinstance(r, DecisionRow) and r.experiment == name for r in read.ledger
     ):
@@ -493,6 +496,10 @@ def named_candidate(rows: Sequence[RolloutRow], named: str) -> CandidateRow | st
     return found[0] if found else f"No candidate {named}."
 
 
+def _withdrawn(candidate: str) -> str:
+    return f"Candidate {candidate[:SHOWN]} was withdrawn, so it is not tried."
+
+
 def _rollout_fault(
     rows: Sequence[RolloutRow], state: RolloutState, found: CandidateRow, revision: str
 ) -> str | None:
@@ -507,6 +514,8 @@ def _rollout_fault(
             f"Candidate {state.rollout.candidate[:SHOWN]} is in rollout."
             " Withdraw it first."
         )
+    if withdrawn_untried(rows, candidate):
+        return _withdrawn(candidate)
     if any(_gate_passed(row, candidate, revision) for row in rows):
         return (
             f"{candidate[:SHOWN]} went through the gate at this code revision"

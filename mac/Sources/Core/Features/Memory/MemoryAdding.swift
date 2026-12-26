@@ -16,6 +16,8 @@ import Observation
     public var kind = MemoryType.user
     /// Whether only private chats see it.
     public var isPrivate = false
+    /// The fact whose words the form changes. None when it adds one.
+    public var replaces: MemoryId?
     /// What the form opened with: nothing, or the fact that is changed.
     private var opened = ""
     /// The act, or nil on a source with no act runner.
@@ -39,6 +41,7 @@ import Observation
         text = fact
         kind = .user
         isPrivate = false
+        replaces = nil
         isOpen = true
     }
 
@@ -46,7 +49,9 @@ import Observation
     /// keeps what was typed when it was not.
     public func add() async {
         guard let control, hasFact else { return }
-        await control.press(MemoryAddParams(text: text, memoryType: kind, private: isPrivate))
+        await control.press(
+            MemoryAddParams(
+                text: text, memoryType: kind, private: isPrivate, replaces: replaces))
         closeIfAdded()
     }
 

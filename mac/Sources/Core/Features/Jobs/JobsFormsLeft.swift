@@ -1,9 +1,10 @@
 // The forms of jobs the owner left with something in them the service does not
 // have. While a check is being drafted, or could not be, the page says that
 // they can leave, so the form is kept here with what they typed until its
-// draft is ready, which the service then lists itself. A new job's form that
-// was not sent is kept too, as a chat keeps the message typed in it, for the
-// next "New job". Kept while the app is open, not after.
+// draft is ready, which the service then lists itself. A form that was not
+// sent is kept too, as a chat keeps the message typed in it: a new job's for
+// the next "New job", and a change for the next "Edit" of its job. Kept while
+// the app is open, not after.
 
 import Foundation
 import LinkRecords
@@ -18,8 +19,8 @@ import Words
     public init() {}
 
     /// The page of the form was left. The form is kept while its check is
-    /// being drafted, or could not be, and while it holds a new job that was
-    /// not sent. A finished draft is in the service's own list.
+    /// being drafted, or could not be, and while it holds a new job or a
+    /// change that was not sent. A finished draft is in the service's own list.
     public func pageLeft(_ flow: JobsFormFlow) {
         kept.removeAll { $0 === flow || !$0.isKeptWhenLeft }
         if flow.isKeptWhenLeft { kept.append(flow) }
@@ -36,7 +37,7 @@ import Words
 
     /// The form of a change to the job, the newest one left.
     public func form(changing job: JobId) -> JobsFormFlow? {
-        kept.last { $0.editing?.id == job && $0.waitingRow != nil }
+        kept.last { $0.editing?.id == job && $0.isKeptWhenLeft }
     }
 
     /// The rows the jobs show for the forms kept, oldest first.
@@ -44,7 +45,9 @@ import Words
 }
 
 extension JobsFormFlow {
-    fileprivate var isKeptWhenLeft: Bool { waitingRow != nil || holdsAnUnsentJob }
+    fileprivate var isKeptWhenLeft: Bool {
+        waitingRow != nil || holdsAnUnsentJob || holdsAnUnsentChange
+    }
 
     /// The jobs' row of a form whose check is being drafted or could not be,
     /// or nil at any other stage. It goes by the id of the long work, as

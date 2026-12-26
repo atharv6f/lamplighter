@@ -134,6 +134,55 @@ func aChangeLeftWhileItsCheckIsDraftedOpensOnTheJobsOwnPage() async {
     #expect(left.unsentNewJob == nil)
 }
 
+/// The form of a change to a job, with other words typed in it.
+@MainActor private func changed(_ rig: ActRig, _ job: Job) -> JobsFormFlow {
+    let flow = JobsFormFlow(
+        store: rig.link.store, acts: rig.runner, navigation: Navigation(top: .jobs))
+    flow.startEditing(job)
+    flow.values.brief = "Other made-up words."
+    return flow
+}
+
+@MainActor @Test func aChangeLeftBeforeItWasSentIsThereForTheNextEdit() {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let job = JobsMadeUp.job("tidy-downloads")
+    let flow = changed(rig, job)
+    let left = JobsFormsLeft()
+    left.pageLeft(flow)
+    #expect(left.form(changing: job.id) === flow)
+    #expect(left.form(changing: job.id)?.values.brief == "Other made-up words.")
+    #expect(left.form(changing: JobId(rawValue: "flat-rota")) == nil)
+    // Nothing of it is saved anywhere, so the jobs list no row for it.
+    #expect(left.rows.isEmpty)
+    // A form set back to what the job has holds no change.
+    flow.values.brief = job.brief.text
+    left.pageLeft(flow)
+    #expect(left.form(changing: job.id) == nil)
+}
+
+@MainActor @Test func whatWasTypedAfterBackToTheFormIsKept() {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let job = JobsMadeUp.job("tidy-downloads")
+    let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: Navigation())
+    flow.startEditing(job)
+    flow.openWaitingChange(JobsMadeUp.draft("draft_1", job: "tidy-downloads", checkDrafted: true))
+    flow.backToTheForm()
+    flow.values.brief = "Other made-up words."
+    let left = JobsFormsLeft()
+    left.pageLeft(flow)
+    #expect(left.form(changing: job.id) === flow)
+}
+
+@MainActor @Test func cancelDropsWhatWasTypedInAChange() async {
+    let job = JobsMadeUp.job("tidy-downloads")
+    let flow = changed(ActRig(capabilities: ["link", "jobs", "job_edit"]), job)
+    let left = JobsFormsLeft()
+    left.pageLeft(flow)
+    await flow.cancel()
+    #expect(left.form(changing: job.id) == nil)
+    #expect(flow.values.brief == job.brief.text)
+}
+
 @MainActor @Test func onlyANewJobNoOneElseHoldsIsTheNextNewJob() {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
     let draft = JobsMadeUp.draft("draft_1", job: "garden-water", checkDrafted: true)

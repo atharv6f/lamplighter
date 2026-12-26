@@ -53,7 +53,7 @@ class RolloutState:
     first was. `revert_to` is the config a plain revert makes active, or
     None. `out_of_use` holds every config a row took out of use and no
     later row brought back. `streak` counts the promotions since the last
-    override, withdrawal or revert.
+    override, revert or withdrawal from a rollout.
     """
 
     active: str | None
@@ -89,6 +89,29 @@ def rollout_state(rows: Sequence[RolloutRow]) -> RolloutState:
         out_of_use=tally.out_of_use,
         streak=tally.streak,
     )
+
+
+def waits_for_a_trial(state: RolloutState, candidate: str | None) -> bool:
+    """Say whether a stored candidate was never in rollout, used or put away."""
+    in_rollout = state.rollout is not None and state.rollout.candidate == candidate
+    return (
+        not in_rollout
+        and candidate not in state.history
+        and candidate not in state.out_of_use
+    )
+
+
+def withdrawn_untried(rows: Sequence[RolloutRow], candidate: str | None) -> bool:
+    """Say whether a candidate was withdrawn before it ever passed the gate.
+
+    Its trial can still be running then. What it finds puts nothing in
+    rollout, since you said no.
+    """
+    first = next(
+        (r for r in rows if isinstance(r, MoveRow) and r.body.candidate == candidate),
+        None,
+    )
+    return first is not None and isinstance(first.body, WithdrawnMove)
 
 
 def last_made_active(rows: Sequence[RolloutRow]) -> OverrideRow | MoveRow | None:
@@ -131,6 +154,10 @@ def _moved(tally: _Tally, row: MoveRow) -> _Tally:
             replace(tally, rollout=None), body.candidate, streak=tally.streak + 1
         )
     if isinstance(body, WithdrawnMove) and body.candidate is not None:
+        if tally.rollout is None or tally.rollout.candidate != body.candidate:
+            # One that waited for its trial: no rollout ends with it, and the
+            # promotions counted so far still stand.
+            return replace(tally, out_of_use=tally.out_of_use | {body.candidate})
         return replace(
             tally,
             rollout=None,

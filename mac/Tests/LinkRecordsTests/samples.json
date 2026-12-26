@@ -4133,6 +4133,7 @@
  "MemoryAddParams": {
   "memory_type": "reference",
   "private": true,
+  "replaces": "made-up MemoryId",
   "text": "made-up text"
  },
  "MemoryAddReturns": {

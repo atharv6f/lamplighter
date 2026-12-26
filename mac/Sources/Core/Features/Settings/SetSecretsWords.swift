@@ -96,6 +96,8 @@ public enum SecretAddWords {
     public static let missing: AppWords = "Not found in the Keychain."
     /// The mark beside a secret found.
     public static let foundMark: AppWords = "Found"
+    /// The mark beside a secret that is there and did not work.
+    public static let refusedMark: AppWords = "Doesn't work"
     /// The mark beside a secret not found.
     public static let missingMark: AppWords = "Missing"
     /// The scan's row.

@@ -114,6 +114,22 @@ public enum JobsFormSchedule: Sendable, Equatable {
         return nil
     }
 
+    /// The times of day the form has a field for: the job's, or an empty one
+    /// for a job that has none yet.
+    public var timeFields: [String] {
+        guard let times else { return [] }
+        return times.isEmpty ? [""] : times
+    }
+
+    /// The same schedule with the time in one of its fields changed. The
+    /// other times stay as they are.
+    public func changing(timeField index: Int, to time: String) -> JobsFormSchedule {
+        var changed = timeFields
+        guard changed.indices.contains(index) else { return self }
+        changed[index] = time
+        return .atTimes(changed, days: days)
+    }
+
     var everyMinutes: Int? {
         if case .every(let minutes) = self { return minutes }
         return nil

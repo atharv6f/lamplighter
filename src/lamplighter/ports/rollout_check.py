@@ -30,7 +30,13 @@ from lamplighter.ports.rollout_ledger import (
     WithdrawnMove,
 )
 from lamplighter.ports.rollout_shape import shape_fault
-from lamplighter.ports.rollout_state import Rollout, RolloutState, rollout_state
+from lamplighter.ports.rollout_state import (
+    Rollout,
+    RolloutState,
+    rollout_state,
+    waits_for_a_trial,
+    withdrawn_untried,
+)
 from lamplighter.ports.screen_gate import screen_gate_fault
 
 SOURCE = "rollout_ledger"
@@ -117,13 +123,15 @@ def refused_rollout_row(rows: Sequence[RolloutRow], row: RolloutRow) -> Failure 
     outside on a surface other than a skill; a move or override approved by
     something its writer may not claim; an override not by you or that does
     not replace the active config; a move of no stored candidate; a gate
-    pass during a rollout, twice at one code revision, on decisions that do
-    not keep it against the active config, or at another code revision,
-    where a change to the screen is kept by the screen's own rule and only
-    it keeps the screen's facts; a step of a candidate not in rollout, at
-    another code revision than its gate, or out of its stage's order; a
-    promotion by a rule, or by a wait that did not run its course; a revert
-    from a config not active or to one never active; and a report or notice
+    pass during a rollout, of a candidate withdrawn before it passed, twice
+    at one code revision, on decisions that do not keep it against the
+    active config, or at another code revision, where a change to the screen
+    is kept by the screen's own rule and only it keeps the screen's facts; a
+    step of a candidate not in rollout, except a withdrawal of one that
+    still waits for its trial; a step at another code revision than its
+    gate, or out of its stage's order; a promotion by a rule, or by a wait
+    that did not run its course; a revert from a config not active or to one
+    never active; and a report or notice
     that is not this rollout's next one.
     """
     try:
@@ -227,6 +235,11 @@ def _gate_passed_rules(
             "conflict",
             f"Candidate {_short(state.rollout.candidate)} is in rollout.",
         )
+    if withdrawn_untried(rows, body.candidate):
+        return _refused(
+            "conflict",
+            f"Candidate {_short(body.candidate)} was withdrawn before its trial ended.",
+        )
     if any(_gate_passed_at(r, body.candidate, row.code_revision) for r in rows):
         return _refused(
             "conflict",
@@ -316,6 +329,10 @@ def _rollout_step_rules(
         return None
     rollout = state.rollout
     if rollout is None or rollout.candidate != row.body.candidate:
+        if isinstance(row.body, WithdrawnMove) and waits_for_a_trial(
+            state, row.body.candidate
+        ):
+            return None
         return _refused(
             "conflict",
             f"Candidate {_short(row.body.candidate)} is not in rollout.",

@@ -21,8 +21,8 @@ What a handler expects to fail, and what each becomes:
   `changed_since_shown`.
 - `candidate.promote` not measured of a candidate made from another
   config, or that has bench tasks of its kind: `bad_request`.
-- `candidate.withdraw` of a candidate that is not in rollout:
-  `bad_request`, as the contract gives the press no other reason.
+- `candidate.withdraw` of a candidate that is in use or was: `bad_request`,
+  as the contract gives the press no other reason.
 - `improvement.go_back` to a config that is not the one before:
   `changed_since_shown`.
 - A row that lands between the read and the append, so the ledger's
@@ -62,6 +62,7 @@ from lamplighter.ports import (
     refused_rollout_row,
     rollout_state,
     utc_text,
+    waits_for_a_trial,
 )
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -133,10 +134,12 @@ async def candidate_promote(
 async def candidate_withdraw(
     context: LinkContext, params: CandidateWithdrawParams, client: str
 ) -> Plan | Refusal | Failure:
-    """Plan to take the candidate in rollout off your jobs, in one `withdrawn` row.
+    """Plan to put a candidate away, in one `withdrawn` row.
 
-    It takes power away, so it is a press. A candidate already withdrawn
-    is done with nothing written, so a repeat after a kill is done too.
+    It is the one in rollout, which comes off your jobs, or one that still
+    waits for its trial. It takes power away, so it is a press. A candidate
+    already withdrawn is done with nothing written, so a repeat after a
+    kill is done too.
     """
     del client
     parts = context.own.get(ImprovementParts)
@@ -151,9 +154,14 @@ async def candidate_withdraw(
     state = _hashed([config, _stage_of(now.rows, config)])
     if _withdrawn(now.rows, config):
         return Plan(way=Written(_given(result)), state=state)
-    rollout = rollout_state(now.rows).rollout
-    if rollout is None or rollout.candidate != config:
-        return refusal("bad_request", f"Candidate {config[:SHOWN]} is not in rollout.")
+    standing = rollout_state(now.rows)
+    rollout = standing.rollout
+    in_rollout = rollout is not None and rollout.candidate == config
+    if not in_rollout and not waits_for_a_trial(standing, config):
+        return refusal(
+            "bad_request",
+            f"Candidate {config[:SHOWN]} is in use, or was. Go back from it instead.",
+        )
     row = _move_row(
         parts,
         now,

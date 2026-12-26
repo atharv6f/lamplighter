@@ -316,11 +316,18 @@ private struct DisconnectQuestion: View {
         }
     }
 
-    /// What still works after it, and the jobs that won't.
+    /// What else it removes, what still works after it, and the jobs that
+    /// won't.
     private var more: [JobsLine] {
-        let jobs = context.source.loader.state(Calls.jobList, JobListParams())
-        return [kept.map { JobsLine($0) }, jobsStopWithout(account: head.server, in: jobs)]
-            .compactMap { $0 }
+        let loader = context.source.loader
+        let jobs = loader.state(Calls.jobList, JobListParams())
+        let client = clientRemovedWith(
+            account: head.server, in: loader.state(Calls.connectorList, ConnectorListParams()))
+        return [
+            client.map { JobsLine($0) }, kept.map { JobsLine($0) },
+            jobsStopWithout(account: head.server, in: jobs),
+        ]
+        .compactMap { $0 }
     }
 
     private func leave() {

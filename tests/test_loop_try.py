@@ -7,6 +7,7 @@ import json
 import shutil
 from collections.abc import Callable
 from pathlib import Path
+from threading import Thread
 from typing import TextIO, cast
 
 import pytest
@@ -453,6 +454,30 @@ def test_a_try_you_asked_to_stop_stops_before_its_next_experiment(
     # Tried again, it carries on from what ran.
     assert kit.tried() == 0, kit.said()
     assert kit.experiments() == [EARLIER, dev, kit.guard_name(), held_out]
+
+
+def test_a_candidate_withdrawn_while_it_is_tried_is_tried_no_further(
+    kit: Trying,
+) -> None:
+    dev, _ = kit.names()
+    jobs = kit.bench.jobs
+    start = len(jobs.jobs)
+
+    def withdraw_after_the_dev_set() -> bool:
+        if len(jobs.jobs) == start + 2:
+            # The app's press lands from outside the try's own event loop.
+            press = Thread(target=kit.append, args=(withdrawn(kit.candidate, "you"),))
+            press.start()
+            press.join()
+        return False
+
+    parts = dataclasses.replace(kit.parts(), stop_asked=withdraw_after_the_dev_set)
+    assert asyncio.run(try_candidate(parts, kit.candidate)) == 1
+    said = f"Candidate {kit.candidate[:12]} was withdrawn, so it is not tried.\n"
+    assert kit.said() == said
+    assert kit.experiments() == [EARLIER, dev]
+    # Nor is it tried again.
+    assert refused(kit) == said
 
 
 def test_a_try_cut_part_way_carries_on_where_it_stopped(kit: Trying) -> None:

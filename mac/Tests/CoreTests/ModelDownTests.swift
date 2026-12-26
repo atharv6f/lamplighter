@@ -31,6 +31,21 @@ private let down = Model(name: "local", onThisMac: true, priced: false, up: fals
     #expect(rig.loader.modelDown == ModelDown(since: since, onlyModel: true))
 }
 
+@MainActor @Test func aModelAnAppOfTheOwnersRunsIsTheirsToStart() {
+    func ownersApp(of app: ModelApp?) -> ModelApp? {
+        let rig = LoaderRig()
+        let down = Model(
+            name: "local", onThisMac: true, priced: false, up: false, downSince: since, app: app)
+        rig.loader.holdAnswers([models([down], choice: .thisMacOnly)])
+        return rig.loader.modelDown?.ownersApp
+    }
+    #expect(ownersApp(of: .ollama) == .ollama)
+    #expect(ownersApp(of: .llamaCpp) == .llamaCpp)
+    // Lamplighter runs these two itself.
+    #expect(ownersApp(of: .lamplighter) == nil)
+    #expect(ownersApp(of: nil) == nil)
+}
+
 @MainActor @Test func aModelThatAnswersOrIsNotOnThisMacIsNotDown() {
     let rig = LoaderRig()
     #expect(rig.loader.modelDown == nil)

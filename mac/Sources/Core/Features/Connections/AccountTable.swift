@@ -34,7 +34,15 @@ struct AccountEntry: Sendable {
     let limit: AppWords?
     /// What still works once it is disconnected, when something does.
     let kept: AppWords?
+    /// What the owner typed to sign in, that is kept for every account of the
+    /// company and so goes with the last one. Nil where nothing is.
+    let typedClient: TypedClient?
     let groups: [ToolGroup]
+}
+
+/// The client of a company's sign-in, as the owner got it from the company.
+enum TypedClient: Sendable {
+    case id, idAndSecret
 }
 
 /// Tools that do one thing for the owner, drawn as one row with one switch.
@@ -73,13 +81,39 @@ func accountEntry(_ server: String) -> AccountEntry? {
     accountTable.first { $0.server == server }
 }
 
+/// What disconnecting the account also removes: the client the owner typed, once
+/// no other account of its company is signed in with it. Nil when it stays, or
+/// there was none. Until the accounts are read it is said, so nobody loses it
+/// unawares.
+public func clientRemovedWith(account server: String, in accounts: ReadState<ConnectorListReturns>)
+    -> AppWords?
+{
+    guard let entry = accountEntry(server), let client = entry.typedClient else { return nil }
+    if case .loaded(let list) = accounts,
+        list.connectors.contains(where: { other in
+            other.server != server && other.signedInSince != nil
+                && accountEntry(other.server)?.company == entry.company
+        })
+    {
+        return nil
+    }
+    return switch client {
+    case .id:
+        "This also removes your " + entry.company
+            + " client ID. You'll need it to connect again."
+    case .idAndSecret:
+        "This also removes your " + entry.company
+            + " client ID and secret. You'll need them to connect again."
+    }
+}
+
 private let accountTable = [gmail, calendar, notion, slack, github]
 
 private let gmail = AccountEntry(
     server: "gmail", name: "Gmail", icon: .mail, company: "Google",
     example: "Which emails from this week still need a reply?",
     limit: "Can't send or delete email",
-    kept: nil,
+    kept: nil, typedClient: .idAndSecret,
     groups: [
         ToolGroup(
             title: "Read your email", detail: nil,
@@ -100,7 +134,7 @@ private let calendar = AccountEntry(
     server: "calendar", name: "Google Calendar", icon: .calendar, company: "Google",
     example: "When am I free for an hour tomorrow?",
     limit: "Can't change or delete existing events",
-    kept: nil,
+    kept: nil, typedClient: .idAndSecret,
     groups: [
         ToolGroup(
             title: "See your calendars", detail: nil,
@@ -118,7 +152,7 @@ private let notion = AccountEntry(
     server: "notion", name: "Notion", icon: .page, company: "Notion",
     example: "What did I write about our summer plans?",
     limit: "Can't edit or share existing pages",
-    kept: nil,
+    kept: nil, typedClient: nil,
     groups: [
         ToolGroup(
             title: "Read your pages", detail: nil,
@@ -133,7 +167,7 @@ private let slack = AccountEntry(
     server: "slack", name: "Slack", icon: .messages, company: "Slack",
     example: "What did I miss in Slack today?",
     limit: nil,
-    kept: nil,
+    kept: nil, typedClient: .id,
     groups: [
         ToolGroup(
             title: "Read messages", detail: "Includes direct messages",
@@ -157,7 +191,7 @@ private let github = AccountEntry(
     server: "github", name: "GitHub", icon: .github, company: "GitHub",
     example: "Which pull requests are waiting for my review?",
     limit: "Only works in the repositories you picked for the token",
-    kept: "The token works until you delete it at GitHub.",
+    kept: "The token works until you delete it at GitHub.", typedClient: nil,
     groups: [
         ToolGroup(
             title: "Read code and history", detail: nil,

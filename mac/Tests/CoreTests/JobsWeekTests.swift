@@ -39,6 +39,7 @@ private func days(_ row: JobsWeekRow?) -> String {
         case .needsYou: "!"
         case .working: ">"
         case .coming: "o"
+        case .skipped: "s"
         case nil: "-"
         }
     }.joined()
@@ -129,11 +130,16 @@ private func ran(_ day: Int, _ state: String, run: String? = nil, reason: String
     #expect(days(shown?.rows.first) == "!!>----")
 }
 
-@Test func aSkippedDayIsEmptyUnlessTheJobLookedAndFoundNothingNew() {
+@Test func aMissedDayShowsAsSkippedAndNotAsDone() {
     let job = JobsMadeUp.job("inbox-digest", ["next_due": .null])
     let shown = week(
         [job], [ran(7, "skipped", reason: "nothing_new"), ran(8, "skipped", reason: "collapsed")])
-    #expect(days(shown?.rows.first) == "x------")
+    #expect(days(shown?.rows.first) == "xs-----")
+    #expect(shown?.explained == [.done, .needsYou, .coming, .skipped])
+    // One that ran the same day is what the day says.
+    let caughtUp = week([job], [ran(8, "skipped", reason: "collapsed"), ran(8, "ok")])
+    #expect(days(caughtUp?.rows.first) == "-x-----")
+    #expect(caughtUp?.explained == [.done, .needsYou, .coming])
 }
 
 @Test func aRehearsalIsNotInTheWeek() {

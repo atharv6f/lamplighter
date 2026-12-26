@@ -235,11 +235,10 @@ private struct MemoryFactControls: View {
                         MemoryActButton(
                             DeletingWords.delete,
                             maySend: context.memoryMaySend(Calls.memoryForget),
-                            state: acts.forget?.state
+                            state: nil
                         ) { context.askToDelete(fact: acts.fact, saying: page.text) }
                     }
                 }
-                MemoryAfter(control: acts.forget, zone: context.zone)
                 MemoryAfter(control: acts.confirm, zone: context.zone)
             }
         }

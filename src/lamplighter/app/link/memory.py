@@ -65,6 +65,7 @@ _NO_SUCH = "No fact has that id."
 _DECIDE = "memory.decide"
 _FORGET = "memory.forget"
 _NOT_SAVED = "The fact is not saved."
+_FACT_CHANGED = "The fact changed. Look again."
 _BAD_FACT = {
     "empty": "The fact is empty.",
     "too_long": f"A fact is at most {MOST_TEXT_CHARS} characters.",
@@ -155,6 +156,9 @@ async def memory_add(
     A fact that says what one in use says already is not saved again: that
     one is marked confirmed and given back. So a repeat after a kill gives
     the fact the first try saved.
+
+    One that names a fact in `replaces` is that fact's new words: it goes out
+    of use in the same act, so a change leaves one fact, never both or none.
     """
     del client
     parts = context.own.get(MemoryParts)
@@ -164,7 +168,9 @@ async def memory_add(
         if isinstance(stored, Failure):
             return stored
         at = _now(context)
-        made = your_fact(params.text, params.memory_type, params.private, at)
+        made = your_fact(
+            params.text, params.memory_type, params.private, at, params.replaces
+        )
         decision = gate(made, stored.items, parts.looks_secret)
         refused = _bad_fact(decision)
         if refused is not None:
@@ -347,6 +353,8 @@ def _bad_fact(decision: Decision) -> Refusal | None:
         return None
     if decision.reason in ("duplicate", "already_saved"):
         return None
+    if decision.reason == "bad_replaces":
+        return refusal("changed_since_shown", _FACT_CHANGED)
     return refusal("bad_fact", _BAD_FACT.get(decision.reason, _NOT_SAVED))
 
 
@@ -382,7 +390,7 @@ def _changed_or(failure: Failure) -> Refusal | Failure:
     # A conflict is the fact changed since it was read, by a run or a
     # command: you look again. Anything else is the store failing.
     if failure.kind == "conflict":
-        return refusal("changed_since_shown", "The fact changed. Look again.")
+        return refusal("changed_since_shown", _FACT_CHANGED)
     return failure
 
 
