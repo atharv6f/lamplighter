@@ -347,17 +347,20 @@ private struct JobFormScheduleControl: View {
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: Space.related) {
-                ForEach(schedule.timeFields.indices, id: \.self) { index in
-                    JobTimeField(
-                        time: Binding(
-                            get: {
-                                // A field on its way out is drawn once more
-                                // after its time is gone.
-                                let times = schedule.timeFields
-                                return times.indices.contains(index) ? times[index] : ""
-                            },
-                            set: { schedule = schedule.changing(timeField: index, to: $0) }))
+            // An empty column would still take its space beside the pick.
+            if !schedule.timeFields.isEmpty {
+                VStack(alignment: .leading, spacing: Space.related) {
+                    ForEach(schedule.timeFields.indices, id: \.self) { index in
+                        JobTimeField(
+                            time: Binding(
+                                get: {
+                                    // A field on its way out is drawn once more
+                                    // after its time is gone.
+                                    let times = schedule.timeFields
+                                    return times.indices.contains(index) ? times[index] : ""
+                                },
+                                set: { schedule = schedule.changing(timeField: index, to: $0) }))
+                    }
                 }
             }
         }
