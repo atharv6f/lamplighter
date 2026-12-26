@@ -63,8 +63,8 @@ final class ChatScrollUITests: XCTestCase {
         app.launch()
         let newest = app.showing("Made-up reply number \(items / 2).")
         XCTAssertTrue(newest.waitForExistence(timeout: drawn))
-        let wheel = wheelToOldest(
-            in: app, newest: newest, book: book, frames: frames, for: scrollingAtMost)
+        let wheel = try wheelToOldest(
+            in: app, book: book, frames: frames, for: scrollingAtMost)
         let reach = "\(wheel.pages) of \(items / pageItems) pages read, in \(wheel.batches) batches"
         let reachNote = XCTAttachment(
             string: ([reach] + wheel.log).joined(separator: "\n"))
@@ -181,11 +181,12 @@ final class ChatScrollUITests: XCTestCase {
             "--fixture", fixture.path, "--book", book.path, "-ApplePersistenceIgnoreState", "YES",
             "--turn-wheel",
         ]
+        let counts = folder.appendingPathComponent("diag_counts.txt")
+        app.launchEnvironment["DIAG_KEYS_LOG"] = counts.path
         app.launch()
         let newest = app.showing("Made-up reply number \(fivePages / 2).")
         XCTAssertTrue(newest.waitForExistence(timeout: drawn))
-        let wheel = wheelToOldest(
-            in: app, newest: newest, book: book, frames: nil, for: 3 * 60)
+        let wheel = try wheelToOldest(in: app, book: book, frames: nil, for: 3 * 60)
         let log = XCTAttachment(string: wheel.log.joined(separator: "\n"))
         log.name = "chat_wheel_pages"
         log.lifetime = .keepAlways
@@ -198,6 +199,19 @@ final class ChatScrollUITests: XCTestCase {
         // row made costs every frame of a scroll, wherever it is.
         let middle = app.showing("Made-up reply number \(fivePages / 4).")
         XCTAssertFalse(middle.exists, "A row far from the window was made")
+        Thread.sleep(forTimeInterval: 4)
+        let written = (try? String(contentsOf: counts, encoding: .utf8)) ?? "no log"
+        let countsNote = XCTAttachment(string: written)
+        countsNote.name = "diag_counts"
+        countsNote.lifetime = .keepAlways
+        add(countsNote)
+        addTeardownBlock { @MainActor in
+            let after = (try? String(contentsOf: counts, encoding: .utf8)) ?? "no log"
+            let note = XCTAttachment(string: after)
+            note.name = "diag_counts_after"
+            note.lifetime = .keepAlways
+            self.add(note)
+        }
         // The page is audited with its older rows in, which are a group of
         // their own, as the chat's own audit does: right of the side menu,
         // and contrast left to the Design tests.
@@ -224,21 +238,26 @@ final class ChatScrollUITests: XCTestCase {
 
     /// Lets the app's wheel turn over the chat, a batch of time at a time,
     /// until its first message shows or the time is up. After each batch it
-    /// notes the pages read, and where the newest reply and the line above
-    /// the first row are, so a run that stops short says where it stopped.
+    /// notes the pages read, and where the talk's scroller and the line
+    /// above the first row are, so a run that stops short says where it
+    /// stopped.
     /// Only the frames while the wheel turns are kept: a look at the app's
     /// views holds its main thread for the test's sake.
     @MainActor private func wheelToOldest(
-        in app: XCUIApplication, newest: XCUIElement, book: URL, frames: URL?,
-        for seconds: TimeInterval
-    ) -> WheelTurned {
+        in app: XCUIApplication, book: URL, frames: URL?, for seconds: TimeInterval
+    ) throws -> WheelTurned {
         // The period ends the number, so message 10 is not message 1.
         let oldest = app.showing("Made-up message number 1.")
         let line = app.showing("Reading earlier messages")
         var turned = WheelTurned()
         var pages = pagesRead(in: book)
-        var newestAt = newest.frame.minY
-        let window = app.windows.firstMatch.frame
+        // The talk makes no row far from its window, so the newest reply
+        // goes once the wheel takes it out of sight, and the talk's scroller
+        // says how far the wheel has gone. The talk is the tallest scroll
+        // view: the side menu's chats and the composer stand in lower ones.
+        let talk = try XCTUnwrap(
+            app.scrollViews.allElementsBoundByIndex.max { $0.frame.height < $1.frame.height })
+        var at = scrolled(talk)
         let stop = Date().addingTimeInterval(seconds)
         while !turned.reached, Date() < stop {
             if frames != nil { Thread.sleep(forTimeInterval: recordWritten) }
@@ -249,25 +268,33 @@ final class ChatScrollUITests: XCTestCase {
                 turned.frames += frameTimes(in: frames).dropFirst(before)
             }
             let pagesBefore = pages
-            let newestWasAt = newestAt
+            let wasAt = at
             pages = pagesRead(in: book)
-            newestAt = newest.frame.minY
+            at = scrolled(talk)
             turned.batches += 1
             turned.log.append(
                 "batch \(turned.batches): \(pages) pages,"
-                    + " newest at y \(Int(newestAt)) in a window to y \(Int(window.maxY)),"
+                    + " scroller \(at.map { "at \(Int($0 * 100))%" } ?? "hidden"),"
                     + " line \(line.exists ? (line.isHittable ? "in view" : "out of view") : "gone")"
             )
             turned.reached = oldest.exists && oldest.isHittable
-            // A batch that read no page and left the newest reply where it
-            // was scrolled nothing, and more time would not either.
-            if !turned.reached, pages == pagesBefore, newestAt == newestWasAt {
+            // A batch that read no page and left the scroller where it was
+            // scrolled nothing, and more time would not either.
+            if !turned.reached, pages == pagesBefore, at == wasAt {
                 turned.log.append("the wheel moved nothing")
                 break
             }
         }
         turned.pages = pagesRead(in: book)
         return turned
+    }
+
+    /// Where the talk's scroller stands, from 0 at the talk's top to 1 at
+    /// its end, or nil while it is hidden, as an overlay scroller is while
+    /// the talk stands still.
+    @MainActor private func scrolled(_ talk: XCUIElement) -> Double? {
+        let scroller = talk.scrollBars.firstMatch
+        return scroller.exists ? (scroller.value as? NSNumber)?.doubleValue : nil
     }
 
     /// A folder for the trial app's request book, which must be there

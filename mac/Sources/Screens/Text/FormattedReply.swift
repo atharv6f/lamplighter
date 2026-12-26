@@ -52,7 +52,7 @@ struct FormattedReply: View {
         VStack(alignment: .leading, spacing: Space.blocks) {
             ForEach(Array(cut.parts.enumerated()), id: \.offset) { index, part in
                 if index == cut.found {
-                    view(of: part, marking: foundWord).id(FoundWordPart())
+                    view(of: part, marking: foundWord).aimedInTheTalk()
                 } else {
                     view(of: part, marking: nil)
                 }
