@@ -24,6 +24,7 @@ from lamplighter.core import (
     service_session_started,
 )
 from lamplighter.core.ask_once import Stopped, ask_once
+from lamplighter.core.cost import NO_COUNTS
 from lamplighter.core.event_types import COMPACTION, MODEL_REQUEST, MODEL_RESPONSE
 from lamplighter.core.from_step import stays_on_this_mac
 from lamplighter.core.link import Difference, marked, marked_up_to_limit
@@ -70,7 +71,6 @@ NOT_WHOLE = (
 )
 NO_CLIENT = "No key for {name} is held: add it in Settings and start the service again."
 NOT_HERE = "This service does not ask models again."
-_NO_COUNTS = Usage(input_uncached=None, cache_read=None, cache_write=None, output=None)
 
 
 async def rerun_ask_again(
@@ -252,7 +252,7 @@ class _Asking:
         prices = self.entry.named().prices
         if prices is None:
             return None
-        return cost_micro_dollars(usage or _NO_COUNTS, prices)
+        return cost_micro_dollars(usage or NO_COUNTS, prices)
 
     async def _noted(self, cost: int | None) -> Failure | None:
         # Saved before the answer is shown, so the caps count what was spent.

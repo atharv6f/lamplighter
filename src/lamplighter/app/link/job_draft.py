@@ -24,7 +24,6 @@ from lamplighter.adapters.script_check import (
     script_path,
 )
 from lamplighter.app.check_drafting import (
-    Drafted,
     ask_drafter,
     drafted_check_name,
     write_drafted,
@@ -385,15 +384,13 @@ async def _check_made(
         await progress.step(None, None, _asking(refused))
         request = partial(_drafter_request, drafting_for, refused)
         drafted = await _asked(context, config, job, progress, request)
-        if not isinstance(drafted, Drafted):
+        if not isinstance(drafted, Reply):
             return drafted
         earlier = None if newest is None else newest.tried
-        tried = await _check_tried(
-            context, drafting_for, drafted.reply, earlier, progress
-        )
+        tried = await _check_tried(context, drafting_for, drafted, earlier, progress)
         if not isinstance(tried, _SentBack):
             return tried
-        refused = (drafted.reply, tried)
+        refused = (drafted, tried)
         newest = newest if tried.tried is None else tried
     return await asyncio.to_thread(_still_wrong, checks_of(making), newest)
 
@@ -465,23 +462,27 @@ async def _asked(
     job: ScheduledJob,
     progress: Progress,
     request: Callable[[ModelProfile], ModelRequest],
-) -> Drafted | Refusal | Failure | None:
-    # One call to the drafter, its spend noted whatever its reply. None
-    # when you cancelled meanwhile.
+) -> Reply | Refusal | Failure | None:
+    # The drafter's reply to one call, its spend noted whatever it is. None
+    # when you cancelled meanwhile, which ends the call.
     drafted = await ask_drafter(
-        config, context.own.get(JobDrafting).models, job, request
+        config,
+        context.own.get(JobDrafting).models,
+        job,
+        request,
+        lambda: progress.cancel_asked,
     )
     if drafted is None:
         return refusal("local_model_down", NO_MODEL)
     noted = await _spend_noted(context, drafted.micro_dollars)
     if isinstance(noted, Failure):
         return noted
-    if progress.cancel_asked:
+    if drafted.reply is None or progress.cancel_asked:
         return None
     if isinstance(drafted.reply.end, ErrorEvent):
         # The call itself failed, which says nothing of the job.
         return refusal("local_model_down", NOT_ANSWERED.format(drafted.model))
-    return drafted
+    return drafted.reply
 
 
 async def _spend_noted(

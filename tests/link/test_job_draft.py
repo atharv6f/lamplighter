@@ -10,7 +10,13 @@ from typing import Any, cast
 
 import pytest
 
-from lamplighter.adapters import CountingIds, FileLedger, ScriptedBreak, ScriptedReply
+from lamplighter.adapters import (
+    CountingIds,
+    FileLedger,
+    ScriptedBreak,
+    ScriptedReply,
+    SystemClock,
+)
 from lamplighter.adapters.in_memory import InMemoryJobLedger, InMemoryRolloutLedger
 from lamplighter.adapters.script_check import measured_path
 from lamplighter.app.check_drafting import drafted_check_name
@@ -160,6 +166,11 @@ class Drafting:
             await asyncio.sleep(0.01)
         raise AssertionError(f"{operation_id} never ended")
 
+    async def cancelled(self, operation_id: str) -> None:
+        cancel = OperationCancelParams(operation=operation_id, request_id="r-2")
+        found = await self.link.runner.run("operation.cancel", cancel, "app")
+        assert not isinstance(found, Failure), found
+
     async def drafted(
         self, form: JobForm = TIDY, request: str = "r-1"
     ) -> dict[str, Any]:
@@ -189,6 +200,7 @@ def drafting(
     ),
     zone: str | None = None,
     repos: CodeRepos = NO_REPOS,
+    seconds: float = 0.0,
 ) -> Drafting:
     plant = planting(tmp_path)
     store = plant.parts.store_dir
@@ -200,7 +212,7 @@ def drafting(
     skill = ReadSkill("weekly-report", "Made-up skill.", "Do it.\n", (), (), "")
     own = dataclasses.replace(config.own, skills=(skill,))
     config = dataclasses.replace(config, own=own)
-    model = ModelByRequest(reply)
+    model = ModelByRequest(reply, SystemClock(), seconds)
     reached = [NONE_REACHED]
     saved: list[ActChange] = []
     local_up = FakeHealth(True)
@@ -934,21 +946,41 @@ def test_a_drafted_check_whose_cases_cannot_be_judged_keeps_nothing(
     scene(test)
 
 
-def test_a_draft_cancelled_while_it_waits_keeps_nothing(tmp_path: Path) -> None:
+def test_a_draft_cancelled_while_it_waits_asks_no_model_and_keeps_nothing(
+    tmp_path: Path,
+) -> None:
     made = drafting(tmp_path)
 
     async def test() -> None:
         async with made.link.context.own.get(JobDrafting).one_at_a_time:
             operation_id = await made.started()
-            cancel = OperationCancelParams(operation=operation_id, request_id="r-2")
-            found = await made.link.runner.run("operation.cancel", cancel, "app")
-            assert not isinstance(found, Failure), found
+            await made.cancelled(operation_id)
         row = await made.ended(operation_id)
         assert row.state == "cancelled", row
+        assert made.model.requests == []
         assert await made.listed() == ()
         assert not (made.store / DRAFTS_FOLDER).exists() or not any(
             (made.store / DRAFTS_FOLDER).iterdir()
         )
+
+    scene(test)
+
+
+def test_a_cancel_ends_the_model_s_answer_part_way(tmp_path: Path) -> None:
+    # The model would write for an hour, far longer than `ended` waits.
+    made = drafting(tmp_path, seconds=3600.0)
+
+    async def test() -> None:
+        operation_id = await made.started()
+        while not made.model.requests:
+            await asyncio.sleep(0.01)
+        await made.cancelled(operation_id)
+        row = await made.ended(operation_id)
+        assert row.state == "cancelled", row
+        assert (len(made.model.requests), made.model.closed) == (1, 1)
+        # A paid model may charge for what it wrote, so the call is counted.
+        assert [note["micro_dollars"] for note in made.noted()] == [None]
+        assert await made.listed() == ()
 
     scene(test)
 

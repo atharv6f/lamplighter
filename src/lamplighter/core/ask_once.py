@@ -1,8 +1,7 @@
-"""Send one request to a model and fold its reply, with no tool run and no retry.
+"""Send one request to a model and fold its reply, with no tool run, until you stop it.
 
-A developer asks the model again at one saved step to see whether it would
-do the same. Nothing of the answer is acted on, and nothing is saved here:
-the caller shows it.
+For a call you wait on outside a run: a saved step asked again, or a job's
+check being drafted. Nothing is saved here: that is the caller's part.
 """
 
 import asyncio

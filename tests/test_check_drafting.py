@@ -5,7 +5,9 @@ import hashlib
 from collections.abc import Callable
 from pathlib import Path
 
+from lamplighter.adapters import SystemClock
 from lamplighter.app.check_drafting import (
+    Drafted,
     ask_drafter,
     drafted_check_name,
     drafter_ladder,
@@ -103,6 +105,7 @@ def test_the_drafter_s_reply_comes_with_its_cost_and_the_models_are_closed(
             models_of(model, health, closed),
             job_of(False),
             lambda profile: check_draft_request(job_of(False), NO_TOOLS, profile),
+            lambda: False,
         )
     )
     assert drafted is not None
@@ -125,6 +128,7 @@ def test_a_model_on_this_mac_drafts_at_no_cost(tmp_path: Path) -> None:
             models_of(model, health, closed),
             job_of(True),
             lambda profile: check_draft_request(job_of(True), NO_TOOLS, profile),
+            lambda: False,
         )
     )
     assert drafted is not None
@@ -142,11 +146,51 @@ def test_with_the_local_model_down_no_private_check_is_drafted(
             models_of(model, health, closed),
             job_of(True),
             lambda profile: check_draft_request(job_of(True), NO_TOOLS, profile),
+            lambda: False,
         )
     )
     assert drafted is None
     assert model.requests == []
     assert closed == [1]
+
+
+async def stopped(
+    tmp_path: Path, private: bool, asked_first: bool = False
+) -> tuple[Drafted | None, ModelByRequest]:
+    # What is left of a call to a model that would write for an hour, once it
+    # is stopped: before the call, or while the model writes.
+    config = loaded(tmp_path, with_local())
+    model = ModelByRequest(lambda request: draft_reply(), SystemClock(), 3600.0)
+    job = job_of(private)
+    drafted = await asyncio.wait_for(
+        ask_drafter(
+            config,
+            models_of(model, Health(True), []),
+            job,
+            lambda profile: check_draft_request(job, NO_TOOLS, profile),
+            lambda: asked_first or bool(model.requests),
+        ),
+        timeout=20,
+    )
+    return drafted, model
+
+
+def test_a_stop_ends_the_model_s_call_while_it_writes(tmp_path: Path) -> None:
+    drafted, model = asyncio.run(stopped(tmp_path, private=True))
+    # A model on this Mac costs nothing, however much of its reply came.
+    assert drafted == Drafted(None, 0, "local")
+    assert (len(model.requests), model.closed) == (1, 1)
+
+
+def test_a_paid_call_stopped_part_way_has_no_known_cost(tmp_path: Path) -> None:
+    drafted, _ = asyncio.run(stopped(tmp_path, private=False))
+    assert drafted == Drafted(None, None, "frontier")
+
+
+def test_a_paid_call_stopped_before_it_went_out_cost_nothing(tmp_path: Path) -> None:
+    drafted, model = asyncio.run(stopped(tmp_path, private=False, asked_first=True))
+    assert drafted == Drafted(None, 0, "frontier")
+    assert model.requests == []
 
 
 def test_a_check_s_name_holds_its_job_and_the_start_of_its_script_s_hash() -> None:
