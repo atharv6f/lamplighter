@@ -109,6 +109,7 @@ public struct TalkTable: NSViewRepresentable {
     /// Hands the table the rows and the rules as they are now.
     public func updateNSView(_ scroll: NSScrollView, context: Context) {
         TalkCell.count("updateNSView")
+        TalkCell.note("updateNSView textScale=\(settings.textScale) rows=\(rows.count)")
         context.coordinator.shown = shown
         context.coordinator.farFromTheEnd = farFromTheEnd
         context.coordinator.update(
@@ -915,4 +916,12 @@ final class TalkTableView: NSTableView {
 /// Throwaway: the table with no responsive scrolling.
 final class TalkTableViewNotResponsive: NSTableView {
     override class var isCompatibleWithResponsiveScrolling: Bool { false }
+}
+
+/// Throwaway: a line in the key log from outside the design module.
+public enum DiagLog {
+    /// Writes the line to the key log, if there is one.
+    @MainActor public static func note(_ line: String) {
+        TalkCell.note(line)
+    }
 }
