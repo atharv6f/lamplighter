@@ -119,6 +119,11 @@ private func read(_ state: SetUsageState) -> SetUsageRead? {
     #expect(shown?.limits.run.map(\.limit) == [.runSeconds, .runSteps])
 }
 
+@Test func voiceOverTellsEachLimitsFieldFromTheOthers() {
+    let said = SetUsageLimit.allCases.map { SetUsageWords.nameSaid($0).text }
+    #expect(Set(said).count == said.count)
+}
+
 @Test func whatIsTypedIsReadAsTheActTakesIt() {
     #expect(SetUsageTyped("3", for: .dayCost) == .value(3_000_000))
     #expect(SetUsageTyped("$3.5", for: .runCost) == .value(3_500_000))
