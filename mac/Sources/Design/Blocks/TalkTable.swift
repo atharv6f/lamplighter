@@ -569,6 +569,116 @@ final class TalkCell: NSHostingView<AnyView> {
     override func isAccessibilityElement() -> Bool {
         false
     }
+
+    // Throwaway: what Tab does in a row's hosting view.
+    static let diagKeys = ProcessInfo.processInfo.environment["DIAG_KEYS"] ?? ""
+    static let diagLog = ProcessInfo.processInfo.environment["DIAG_KEYS_LOG"]
+
+    static func note(_ line: String) {
+        guard let diagLog else { return }
+        let url = URL(fileURLWithPath: diagLog)
+        let data = Data((line + "\n").utf8)
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(data)
+            try? handle.close()
+        } else {
+            try? data.write(to: url)
+        }
+    }
+
+    static func name(_ view: Any?) -> String {
+        guard let view = view as? NSObject else { return "nil" }
+        let address = String(UInt(bitPattern: ObjectIdentifier(view).hashValue), radix: 16)
+        return "\(type(of: view))@\(address)"
+    }
+
+    private var table: NSTableView? {
+        var view = superview
+        while let current = view, !(current is NSTableView) { view = current.superview }
+        return view as? NSTableView
+    }
+
+    private func visibleCells() -> [TalkCell] {
+        guard let table else { return [] }
+        let range = Range(table.rows(in: table.visibleRect)) ?? 0..<0
+        return range.compactMap {
+            table.view(atColumn: 0, row: $0, makeIfNecessary: false) as? TalkCell
+        }
+    }
+
+    private func chain() -> String {
+        var line = "self=\(Self.name(self)) next=\(Self.name(super.nextKeyView))"
+        line += " nextValid=\(Self.name(super.nextValidKeyView)) prev=\(Self.name(previousKeyView))"
+        line += " canBecomeKey=\(canBecomeKeyView) accepts=\(acceptsFirstResponder)"
+        if let table {
+            line +=
+                " table.next=\(Self.name(table.nextKeyView)) table.nextValid=\(Self.name(table.nextValidKeyView))"
+            line += " scroll.next=\(Self.name(table.enclosingScrollView?.nextKeyView))"
+            line += " scroll.prev=\(Self.name(table.enclosingScrollView?.previousKeyView))"
+            line += " scroll.super=\(Self.name(table.enclosingScrollView?.superview))"
+            line +=
+                " scroll.super.next=\(Self.name(table.enclosingScrollView?.superview?.nextKeyView))"
+        }
+        line +=
+            " first=\(Self.name(window?.firstResponder)) auto=\(window?.autorecalculatesKeyViewLoop ?? false)"
+        return line
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let took = super.becomeFirstResponder()
+        Self.note("become took=\(took) \(chain())")
+        return took
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let gave = super.resignFirstResponder()
+        Self.note("resign gave=\(gave) self=\(Self.name(self))")
+        return gave
+    }
+
+    override func keyDown(with event: NSEvent) {
+        Self.note("keyDown \(event.keyCode) before first=\(Self.name(window?.firstResponder))")
+        super.keyDown(with: event)
+        Self.note("keyDown after first=\(Self.name(window?.firstResponder))")
+    }
+
+    override func insertTab(_ sender: Any?) {
+        Self.note("insertTab \(chain())")
+        super.insertTab(sender)
+    }
+
+    override func selectNextKeyView(_ sender: Any?) {
+        Self.note("selectNextKeyView")
+        super.selectNextKeyView(sender)
+    }
+
+    override var nextValidKeyView: NSView? {
+        let plain = super.nextValidKeyView
+        guard Self.diagKeys == "valid" else {
+            Self.note("nextValidKeyView asked, plain \(Self.name(plain))")
+            return plain
+        }
+        let cells = visibleCells()
+        let after = cells.firstIndex { $0 === self }.map { cells[($0 + 1)...] } ?? []
+        let next = after.first { $0.canBecomeKeyView } ?? table?.nextValidKeyView
+        Self.note(
+            "nextValidKeyView asked, valid gives \(Self.name(next)), plain \(Self.name(plain))")
+        return next
+    }
+
+    override var previousValidKeyView: NSView? {
+        let plain = super.previousValidKeyView
+        guard Self.diagKeys == "valid" else {
+            Self.note("previousValidKeyView asked, plain \(Self.name(plain))")
+            return plain
+        }
+        let cells = visibleCells()
+        let before = cells.firstIndex { $0 === self }.map { cells[..<$0] } ?? []
+        let previous = before.last { $0.canBecomeKeyView } ?? table?.previousValidKeyView
+        Self.note("previousValidKeyView asked, valid gives \(Self.name(previous))")
+        return previous
+    }
 }
 
 /// The table, which tells accessibility of the rows on screen alone. An
