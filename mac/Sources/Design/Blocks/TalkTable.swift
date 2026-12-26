@@ -109,7 +109,7 @@ public struct TalkTable: NSViewRepresentable {
         context.coordinator.shown = shown
         context.coordinator.farFromTheEnd = farFromTheEnd
         context.coordinator.update(
-            rows: rows, settings: settings,
+            rows: rows, settings: context.environment,
             end: TalkEndRule(follows: follows, toEnd: toEnd, aim: aim))
     }
 }
@@ -585,7 +585,7 @@ final class TalkCell: NSHostingView<AnyView> {
     }
 
     override func isAccessibilityElement() -> Bool {
-        false
+        true
     }
 
     // Tab. SwiftUI gives a row's buttons no place of their own in AppKit's
@@ -609,6 +609,8 @@ final class TalkCell: NSHostingView<AnyView> {
     /// keyboard would ask each row below whether it does, and each of
     /// those would search again, which hung the app on a long talk.
     private var holdsAKeyView: Bool {
+        // Throwaway break: only the first view of the round, in the row or not.
+        if let first = super.nextKeyView { return first.canBecomeKeyView }
         var view = super.nextKeyView
         for _ in 0..<Self.mostViewsInARound {
             guard let current = view, current !== self, current.isDescendant(of: self) else {
@@ -637,7 +639,7 @@ final class TalkRowView: NSTableRowView {
     }
 
     override var nextKeyView: NSView? {
-        get { (superview as? TalkTableView)?.keyView(after: self) ?? super.nextKeyView }
+        get { super.nextKeyView }
         set { super.nextKeyView = newValue }
     }
 
