@@ -5,6 +5,9 @@ from typing import Protocol
 
 from lamplighter.ports.failure import Failure
 
+# The media type of a blob nothing says more about.
+ANY_BYTES = "application/octet-stream"
+
 
 @dataclass(frozen=True, slots=True)
 class BlobHandle:
@@ -38,6 +41,9 @@ class BlobStore(Protocol):
     - `renew` of a blob the store holds counts as a put of its bytes for that
       hour, without the bytes. It says False, and keeps nothing, for a blob
       the store does not hold.
+    - `held_as` finds a blob by its hash alone, for a caller that has no
+      handle of it. The size it gives is that of the bytes held, so a `get`
+      through it checks the hash only.
     """
 
     async def put(self, data: bytes, media_type: str) -> BlobHandle | Failure:
@@ -50,6 +56,14 @@ class BlobStore(Protocol):
 
     async def exists(self, handle: BlobHandle) -> bool | Failure:
         """Say whether the store holds a blob under the handle's hash."""
+        ...
+
+    async def held_as(self, sha256: str) -> BlobHandle | None | Failure:
+        """Give a handle of the blob held under this hash, or None.
+
+        Its media type is the one for bytes of any kind, since the store
+        keeps none.
+        """
         ...
 
     async def renew(self, handle: BlobHandle) -> bool | Failure:

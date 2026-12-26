@@ -4867,9 +4867,8 @@ async def _screen_swept(store: SweptStore) -> int:
 def _say_gone(gone: tuple[str, ...]) -> None:
     if gone:
         print(
-            f"{len(gone)} files a command's copy listed were no longer in the"
-            " store, so they are not in the export, and an undo could not put"
-            " them back."
+            f"{len(gone)} files were no longer whole in the store, so they are"
+            " not in the export, and an undo could not put them back."
         )
 
 

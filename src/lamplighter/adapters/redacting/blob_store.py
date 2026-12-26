@@ -41,6 +41,10 @@ class RedactingBlobStore:
         """Give what `inner` gives."""
         return await self._inner.exists(handle)
 
+    async def held_as(self, sha256: str) -> BlobHandle | None | Failure:
+        """Give what `inner` gives."""
+        return await self._inner.held_as(sha256)
+
     async def renew(self, handle: BlobHandle) -> bool | Failure:
         """Give what `inner` gives."""
         return await self._inner.renew(handle)

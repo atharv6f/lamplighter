@@ -260,6 +260,9 @@ class ShownPutsFail:
     async def exists(self, handle: BlobHandle) -> bool | Failure:
         return await self.inner.exists(handle)
 
+    async def held_as(self, sha256: str) -> BlobHandle | None | Failure:
+        return await self.inner.held_as(sha256)
+
     async def renew(self, handle: BlobHandle) -> bool | Failure:
         return await self.inner.renew(handle)
 

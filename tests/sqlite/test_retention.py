@@ -29,6 +29,9 @@ from lamplighter.adapters.sqlite import (
     store_sizes,
 )
 from lamplighter.app.main import told_deleted
+from lamplighter.core.event_types import MEMORY_SNAPSHOT
+from lamplighter.core.memory_settings import MemorySettings
+from lamplighter.core.memory_snapshot import snapshot_payload
 from lamplighter.ports import (
     Begun,
     BlobHandle,
@@ -37,6 +40,7 @@ from lamplighter.ports import (
     Inbound,
     NewEvent,
     Outbound,
+    StoredItems,
     deleted_notice_id,
     event_id_for,
     notice_out_id,
@@ -200,19 +204,49 @@ def test_an_export_with_a_missing_blob_fails_and_writes_no_manifest(
     assert not (tmp_path / "out" / "manifest.json").exists()
 
 
-def test_a_blob_named_by_its_hash_alone_stops_the_delete_before_anything(
+def test_a_blob_named_by_its_hash_alone_goes_into_the_copy_before_the_delete(
     store: Store, tmp_path: Path
 ) -> None:
-    # The sweep would keep it while the row lives, and remove it after the
-    # delete, so a blob the export cannot copy must stop the delete.
-    recipe = store.put(b"the file as it was")
-    undo = NewEvent(type="note", v=1, payload={"blob": recipe.sha256}, at=AT)
-    store.append("sess-c", undo)
-    failure = failure_of(store.delete("sess-c", tmp_path / "out"))
-    assert (failure.kind, failure.effect) == ("needs_user", "none")
-    assert recipe.sha256 in failure.message
-    assert not (tmp_path / "out").exists()
-    assert len(events_in(store, "sess-c")) == 1
+    # The sweep keeps it while the row lives and may take it afterwards, so
+    # the copy must hold it or the delete would lose it.
+    kept = store.put(b"the file as it was")
+    named = NewEvent(type="note", v=1, payload={"hash": kept.sha256}, at=AT)
+    store.append("sess-c", named)
+    report = store.delete("sess-c", tmp_path / "out")
+    assert isinstance(report, DeleteReport), report
+    assert report.export.blobs == (kept.sha256,)
+    copied = tmp_path / "out" / "blobs" / kept.sha256
+    assert copied.read_bytes() == b"the file as it was"
+    assert events_in(store, "sess-c") == ()
+
+
+def test_a_chat_begun_with_no_memory_is_deleted_beside_a_saved_empty_file(
+    store: Store, tmp_path: Path
+) -> None:
+    # The snapshot's fingerprint is that of no bytes, which every empty file
+    # is saved under, whichever chat saved it.
+    empty = store.put(b"")
+    settings = MemorySettings(True, 1_000, 10, 10)
+    nothing = snapshot_payload(StoredItems((), ()), settings, False, 4)
+    assert nothing["hash"] == empty.sha256
+    began = NewEvent(type=MEMORY_SNAPSHOT, v=1, payload=nothing, at=AT)
+    store.append("sess-c", began)
+    report = store.delete("sess-c", tmp_path / "out")
+    assert isinstance(report, DeleteReport), report
+    assert events_in(store, "sess-c") == ()
+
+
+def test_a_damaged_blob_named_by_its_hash_alone_does_not_stop_the_delete(
+    store: Store, tmp_path: Path
+) -> None:
+    kept = store.put(b"the file as it was")
+    (store.folder / "blobs" / kept.sha256).write_bytes(b"other bytes")
+    named = NewEvent(type="note", v=1, payload={"hash": kept.sha256}, at=AT)
+    store.append("sess-c", named)
+    report = store.delete("sess-c", tmp_path / "out")
+    assert isinstance(report, DeleteReport), report
+    assert (report.export.blobs, report.export.blobs_gone) == ((), (kept.sha256,))
+    assert not (tmp_path / "out" / "blobs" / kept.sha256).exists()
 
 
 def test_a_hash_that_names_no_blob_does_not_stop_an_export(

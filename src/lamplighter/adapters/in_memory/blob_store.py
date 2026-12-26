@@ -3,6 +3,7 @@
 import hashlib
 
 from lamplighter.ports import (
+    ANY_BYTES,
     BlobHandle,
     Failure,
     blob_damage,
@@ -47,6 +48,14 @@ class InMemoryBlobStore:
         if refused is not None:
             return refused
         return handle.sha256 in self.by_hash
+
+    async def held_as(self, sha256: str) -> BlobHandle | None | Failure:
+        """Give a handle of the blob held under this hash, or None."""
+        refused = check_handle(BlobHandle(sha256, 0, ANY_BYTES), _SOURCE)
+        if refused is not None:
+            return refused
+        data = self.by_hash.get(sha256)
+        return None if data is None else BlobHandle(sha256, len(data), ANY_BYTES)
 
     async def renew(self, handle: BlobHandle) -> bool | Failure:
         """Say whether the store holds the blob. Nothing here is ever swept."""

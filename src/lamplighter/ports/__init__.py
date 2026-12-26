@@ -47,7 +47,7 @@ from lamplighter.ports.blob_check import (
     check_put,
     is_blob_damage,
 )
-from lamplighter.ports.blob_store import BlobHandle, BlobStore
+from lamplighter.ports.blob_store import ANY_BYTES, BlobHandle, BlobStore
 from lamplighter.ports.channel import Capabilities, Channel
 from lamplighter.ports.check import (
     MOST_SCRIPT_BYTES,
@@ -970,6 +970,7 @@ __all__ = [
     "Action",
     "ActionClass",
     "Begun",
+    "ANY_BYTES",
     "BlobHandle",
     "BlobStore",
     "MISSING",
