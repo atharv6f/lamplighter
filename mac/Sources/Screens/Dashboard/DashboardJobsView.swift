@@ -36,7 +36,7 @@ struct DashboardJobsView: View {
     }
 }
 
-/// One job's tile, which holds its own read, so one that fails says so and
+/// One job's tile, which holds its own reads, so one that fails says so and
 /// the others stay.
 private struct DashboardJobView: View {
     let job: JobId
@@ -46,6 +46,7 @@ private struct DashboardJobView: View {
     var body: some View {
         let loader = context.source.loader
         let runs = dashboardRuns(of: job)
+        let newest = dashboardNewest(of: job)
         TileButton(isOpen: context.opens(.job(job))) {
             context.navigation.open(.job(job))
         } words: {
@@ -55,7 +56,8 @@ private struct DashboardJobView: View {
                 if isPaused { Phrase(DashboardWords.paused, .dashboardDay) }
             }
             switch dashboardFound(
-                loader.state(Calls.jobRuns, runs), now: context.now(), zone: context.zone)
+                loader.state(Calls.jobRuns, runs), newest: loader.state(Calls.jobRuns, newest),
+                now: context.now(), zone: context.zone)
             {
             case .loading: EmptyView()
             case .failed: Phrase(ReadWords.couldNotRead, .note)
@@ -72,6 +74,7 @@ private struct DashboardJobView: View {
             }
         }
         .holdingRead(Calls.jobRuns, runs, in: loader)
+        .holdingRead(Calls.jobRuns, newest, in: loader)
     }
 }
 

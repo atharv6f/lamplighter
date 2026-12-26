@@ -36,12 +36,18 @@ public func dashboardJobs(_ read: ReadState<JobListReturns>) -> DashboardJobs {
 }
 
 /// The newest runs of one job, enough to pass over those that found nothing
-/// new, and the times that came to something the owner should know. One that
-/// is still at work, or was skipped, says nothing on the tile.
+/// new.
 public func dashboardRuns(of job: JobId) -> JobRunsParams {
+    JobRunsParams(job: job, states: [.ok, .failed], limit: 20)
+}
+
+/// The newest times of one job, whatever they came to, for what it needs. A
+/// read of its own: a job that is refused every few minutes would otherwise
+/// push what it last found out of the read above. One still at work, or
+/// skipped, says nothing on the tile.
+public func dashboardNewest(of job: JobId) -> JobRunsParams {
     JobRunsParams(
-        job: job,
-        states: [.ok, .failed, .waiting, .refused, .expired, .deliveryFailed], limit: 20)
+        job: job, states: [.ok, .failed, .waiting, .refused, .expired, .deliveryFailed], limit: 5)
 }
 
 /// What a job's tile says.
@@ -57,28 +63,34 @@ public enum DashboardFound: Sendable, Equatable {
     case found(RecordText, when: AppWords, needs: JobsLine?)
 }
 
-/// The tile from its job's read.
+/// The tile from its job's two reads.
 public func dashboardFound(
-    _ read: ReadState<JobRunsReturns>, now: Date, zone: DrawingZone
+    _ read: ReadState<JobRunsReturns>, newest: ReadState<JobRunsReturns>, now: Date,
+    zone: DrawingZone
 ) -> DashboardFound {
-    switch read {
-    case .notAsked, .loading: return .loading
-    case .failed(let failure): return .failed(failure)
-    case .loaded(let page):
-        let runs = Dictionary(
-            page.runs.map { ($0.id, $0) }, uniquingKeysWith: { _, newer in newer })
-        let tries = page.occurrences.filter { !$0.job.rehearsal }.map { occurrence in
-            (occurrence, occurrence.run.flatMap { runs[$0]?.jobEnding })
-        }
-        let needs = needsTheOwner(tries)
+    switch (read, newest) {
+    case (.failed(let failure), _), (_, .failed(let failure)): return .failed(failure)
+    case (.loaded(let page), .loaded(let latest)):
+        let needs = needsTheOwner(tries(latest))
         guard
-            let (occurrence, said) = tries.first(where: {
+            let (occurrence, said) = tries(page).first(where: {
                 $0.0.state == .ok && $0.1?.ending == .done
             }), let said
         else { return .nothing(needs: needs) }
         return .found(
             RecordText(said.headline.text),
             when: jobsWhenPast(occurrence.dueAt.date, now: now, zone: zone), needs: needs)
+    default: return .loading
+    }
+}
+
+/// The times of a read, newest first, with how the job said each went. A
+/// rehearsal is none of them.
+private func tries(_ page: JobRunsReturns) -> [(Occurrence, JobEnding?)] {
+    let runs = Dictionary(
+        page.runs.map { ($0.id, $0) }, uniquingKeysWith: { _, newer in newer })
+    return page.occurrences.filter { !$0.job.rehearsal }.map { occurrence in
+        (occurrence, occurrence.run.flatMap { runs[$0]?.jobEnding })
     }
 }
 

@@ -11,12 +11,18 @@ import Words
 private let london = skillsLondon
 private let now = skillsNow
 
-private func jobFound(_ occurrences: [Occurrence], runs: [Run]) -> DashboardFound {
-    dashboardFound(
+/// The tile of a job, with the same times in each of its two reads unless told
+/// otherwise.
+private func jobFound(
+    _ occurrences: [Occurrence], runs: [Run], newest: [Occurrence]? = nil
+) -> DashboardFound {
+    func read(_ occurrences: [Occurrence]) -> ReadState<JobRunsReturns> {
         .loaded(
             JobRunsReturns(
-                occurrences: occurrences, runs: runs, rev: Rev(rawValue: "r"), atPos: 1)),
-        now: now, zone: london)
+                occurrences: occurrences, runs: runs, rev: Rev(rawValue: "r"), atPos: 1))
+    }
+    return dashboardFound(
+        read(occurrences), newest: read(newest ?? occurrences), now: now, zone: london)
 }
 
 private func ran(
@@ -92,8 +98,18 @@ private let didNotFinish = JobsLine("Its newest run didn't finish")
     // The owner paused it themselves, and the tile says "Paused".
     let calledOff = ran("2026-12-09T09:00:00Z", nil, state: "refused", reason: "called_off")
     #expect(jobFound([calledOff], runs: []) == .nothing(needs: nil))
+    // However often it was refused, what it last found stays on the tile.
     #expect(
-        dashboardRuns(of: JobId(rawValue: "release-watch")).states
+        jobFound(
+            [ran("2026-12-07T09:00:00Z", "run_1")],
+            runs: [JobsMadeUp.ended("run_1", "done", "4.1 is out")], newest: [refused])
+            == .found(
+                RecordText("4.1 is out"), when: "Mon 9:00 AM",
+                needs: JobsLine("Not run: the model on this Mac was not running.")))
+    let job = JobId(rawValue: "release-watch")
+    #expect(dashboardRuns(of: job).states == [.ok, .failed])
+    #expect(
+        dashboardNewest(of: job).states
             == [.ok, .failed, .waiting, .refused, .expired, .deliveryFailed])
 }
 
