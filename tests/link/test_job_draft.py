@@ -51,6 +51,7 @@ from lamplighter.app.own_files import ReadSkill
 from lamplighter.core import CapsReached, JobsReading, cost_micro_dollars
 from lamplighter.core.day_tally import NONE_REACHED
 from lamplighter.core.event_types import SPEND_NOTED
+from lamplighter.core.route_table import Route
 from lamplighter.ports import (
     CLAIMS,
     ActChange,
@@ -204,6 +205,7 @@ def drafting(
     zone: str | None = None,
     limits: JobLimits = RUN_LIMITS,
     seconds: float = 0.0,
+    routes: tuple[Route, ...] | None = None,
 ) -> Drafting:
     plant = planting(tmp_path)
     store = plant.parts.store_dir
@@ -214,7 +216,7 @@ def drafting(
     # One skill in use, which a job may work by.
     skill = ReadSkill("weekly-report", "Made-up skill.", "Do it.\n", (), (), "")
     own = dataclasses.replace(config.own, skills=(skill,))
-    config = dataclasses.replace(config, own=own)
+    config = dataclasses.replace(config, own=own, routes=routes or config.routes)
     model = ModelByRequest(reply, SystemClock(), seconds)
     reached = [NONE_REACHED]
     saved: list[ActChange] = []
@@ -598,6 +600,68 @@ def test_a_jobs_file_with_a_problem_drafts_nothing(tmp_path: Path) -> None:
 def test_a_day_at_its_cap_drafts_no_check(tmp_path: Path) -> None:
     made = drafting(tmp_path)
     made.reached[0] = CapsReached(micro_dollars=5_000_000, runs=None, half_spent=True)
+
+    async def test() -> None:
+        assert refused(await made.start(), "cap_reached").message.text == CAP_REACHED
+        assert made.model.requests == []
+
+    scene(test)
+
+
+# A route that goes on to the model on this Mac when the paid one is not there.
+PAID_THEN_LOCAL = (Route("default", "always", ("frontier", "local")),)
+
+
+def test_a_day_with_its_dollars_spent_drafts_on_this_mac_for_free(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path, routes=PAID_THEN_LOCAL)
+    made.reached[0] = CapsReached(micro_dollars=5_000_000, runs=None, half_spent=True)
+
+    async def test() -> None:
+        assert (await made.drafted())["planted"] is not None
+        assert [note["micro_dollars"] for note in made.noted()] == [0]
+
+    scene(test)
+
+
+def test_with_all_work_kept_on_this_mac_no_brief_leaves_it_for_a_check(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path, routes=PAID_THEN_LOCAL)
+    held = made.link.context.settings.held
+
+    async def test() -> None:
+        await made.drafted()
+        held.put(dataclasses.replace(held.get(), keep_here=True))
+        await made.drafted(request="r-2")
+        paid, kept = [note["micro_dollars"] for note in made.noted()]
+        assert paid > 0 and kept == 0
+
+    scene(test)
+
+
+def test_all_work_kept_on_this_mac_while_a_check_is_drafted_holds_its_next_call(
+    tmp_path: Path,
+) -> None:
+    def reply(request: ModelRequest) -> ScriptedReply:
+        held = made.link.context.settings.held
+        held.put(dataclasses.replace(held.get(), keep_here=True))
+        return draft_reply(drafted_arguments(cases=drafted_cases()[:3]))
+
+    made = drafting(tmp_path, reply, routes=PAID_THEN_LOCAL)
+
+    async def test() -> None:
+        await made.drafted()
+        paid, *kept = [note["micro_dollars"] for note in made.noted()]
+        assert paid > 0 and kept == [0, 0]
+
+    scene(test)
+
+
+def test_a_day_with_its_runs_used_up_drafts_no_check(tmp_path: Path) -> None:
+    made = drafting(tmp_path, routes=PAID_THEN_LOCAL)
+    made.reached[0] = CapsReached(micro_dollars=None, runs=5, half_spent=False)
 
     async def test() -> None:
         assert refused(await made.start(), "cap_reached").message.text == CAP_REACHED

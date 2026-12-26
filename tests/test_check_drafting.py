@@ -1,6 +1,7 @@
 """Which model drafts a job's check, what the call cost, and the check written out."""
 
 import asyncio
+import dataclasses
 import hashlib
 from collections.abc import Callable
 from pathlib import Path
@@ -11,6 +12,7 @@ from lamplighter.app.check_drafting import (
     ask_drafter,
     drafted_check_name,
     drafter_ladder,
+    first_up,
     write_drafted,
 )
 from lamplighter.app.config import Config
@@ -23,6 +25,7 @@ from lamplighter.core import (
     check_draft_request,
     cost_micro_dollars,
 )
+from lamplighter.core.route_table import Route
 from lamplighter.ports import Failure, ScheduledJob, ToolReads, read_jobs_file
 from tests.check_draft_kit import USAGE, draft_reply
 from tests.config_kit import loaded
@@ -85,14 +88,24 @@ def test_an_ordinary_job_s_check_is_drafted_on_the_default_route(
     tmp_path: Path,
 ) -> None:
     config, *_ = made(tmp_path)
-    assert drafter_ladder(config, job_of(False)) == ("frontier",)
+    assert drafter_ladder(config, private=False, dollars_spent=False) == ("frontier",)
 
 
 def test_a_private_job_s_check_is_drafted_only_by_a_model_on_this_mac(
     tmp_path: Path,
 ) -> None:
     config, *_ = made(tmp_path)
-    assert drafter_ladder(config, job_of(True)) == ("local",)
+    assert drafter_ladder(config, private=True, dollars_spent=False) == ("local",)
+
+
+def test_with_the_day_s_dollars_spent_only_a_model_on_this_mac_drafts(
+    tmp_path: Path,
+) -> None:
+    config, *_ = made(tmp_path)
+    assert drafter_ladder(config, private=False, dollars_spent=True) == ()
+    both = (Route("default", "always", ("frontier", "local")),)
+    config = dataclasses.replace(config, routes=both)
+    assert drafter_ladder(config, private=False, dollars_spent=True) == ("local",)
 
 
 def test_the_drafter_s_reply_comes_with_its_cost_and_the_models_are_closed(
@@ -103,7 +116,7 @@ def test_the_drafter_s_reply_comes_with_its_cost_and_the_models_are_closed(
         ask_drafter(
             config,
             models_of(model, health, closed),
-            job_of(False),
+            ("frontier",),
             lambda profile: check_draft_request(job_of(False), NO_TOOLS, profile),
             lambda: False,
         )
@@ -126,7 +139,7 @@ def test_a_model_on_this_mac_drafts_at_no_cost(tmp_path: Path) -> None:
         ask_drafter(
             config,
             models_of(model, health, closed),
-            job_of(True),
+            ("local",),
             lambda profile: check_draft_request(job_of(True), NO_TOOLS, profile),
             lambda: False,
         )
@@ -144,7 +157,7 @@ def test_with_the_local_model_down_no_private_check_is_drafted(
         ask_drafter(
             config,
             models_of(model, health, closed),
-            job_of(True),
+            ("local",),
             lambda profile: check_draft_request(job_of(True), NO_TOOLS, profile),
             lambda: False,
         )
@@ -166,7 +179,7 @@ async def stopped(
         ask_drafter(
             config,
             models_of(model, Health(True), []),
-            job,
+            drafter_ladder(config, private, dollars_spent=False),
             lambda profile: check_draft_request(job, NO_TOOLS, profile),
             lambda: asked_first or bool(model.requests),
         ),
@@ -198,6 +211,15 @@ def test_a_check_s_name_holds_its_job_and_the_start_of_its_script_s_hash() -> No
     assert drafted_check_name("sums", "echo ok\n") == f"sums-{digest}"
     name = drafted_check_name("a" * 40, "echo ok\n")
     assert name == f"{'a' * 31}-{digest}" and len(name) == 40
+
+
+def test_a_paid_model_with_no_key_held_is_passed_over(tmp_path: Path) -> None:
+    config, model, health, _ = made(tmp_path)
+    keyless = ModelSet(
+        {"local": model}, {"local": health}, model_set(config, model).close
+    )
+    assert asyncio.run(first_up(keyless, ("frontier", "local"))) == "local"
+    assert asyncio.run(first_up(keyless, ("frontier",))) is None
 
 
 def test_a_drafted_check_is_written_as_the_planted_cases_are_read(
