@@ -416,7 +416,8 @@ func aRunsOwnLimitOffersToChangeItButNotInAJob(kind: String) throws {
             "can_undo": false, "limit": {"limit": "steps", "used": 40, "allowed": 40}
             """#)
     let store = try chatStore(
-        session: sessionJSON().replacing(#""session_kind": "chat""#, with: #""session_kind": "\#(kind)""#),
+        session: sessionJSON().replacing(
+            #""session_kind": "chat""#, with: #""session_kind": "\#(kind)""#),
         items: [messageJSON("m1", "Plan the made-up trip"), replyJSON("y1", kind: "notice")],
         runs: [limited])
     guard case .notice(let notice) = shownRows(store)[1] else {
