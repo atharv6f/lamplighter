@@ -887,6 +887,20 @@
               "run": "run_bills_7"
             },
             {
+              "key": "morning-mail@2026-12-07T08:00:00Z",
+              "job": {
+                "job": "morning-mail",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-07T08:00:00Z",
+              "state": "skipped",
+              "late": true,
+              "tries": 1,
+              "claimed_at": "2026-12-07T21:00:00Z",
+              "reason": "too_late"
+            },
+            {
               "key": "morning-notes@2026-12-07T07:30:00Z",
               "job": {
                 "job": "morning-notes",
