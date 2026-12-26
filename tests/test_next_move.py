@@ -53,7 +53,14 @@ from lamplighter.ports import (
     ToolEntry,
     Usage,
 )
-from tests.ladder_kit import DEFAULT_ROUTE, FRONTIER, LADDER, LOCAL, private
+from tests.ladder_kit import (
+    DEFAULT_ROUTE,
+    FRONTIER,
+    LADDER,
+    LOCAL,
+    PRIVATE_ROUTE,
+    private,
+)
 from tests.model_samples import REASONING
 from tests.run_history import (
     AT,
@@ -87,8 +94,10 @@ def move(
     entries: Mapping[str, ToolEntry] = TOOLS,
     now: str = AT,
     caps: CapsReached = NONE_REACHED,
+    keep_here: bool = False,
 ) -> Move:
-    return next_move(view(history), rows, spec, entries, now, caps, frozenset())
+    made = view(history)
+    return next_move(made, rows, spec, entries, now, caps, frozenset(), keep_here)
 
 
 def interrupted(answered: Move, call_id: str = "call_a") -> bool:
@@ -1088,6 +1097,45 @@ def test_the_spend_cap_does_not_end_a_run_kept_on_this_mac() -> None:
 
 def test_the_spend_cap_does_not_end_a_run_of_a_private_session() -> None:
     assert move(History().start(private=True), caps=SPENT) == CallModel()
+
+
+# The other way round from LADDER: the paid model first, then the one here.
+PAID_ROUTE = dataclasses.replace(DEFAULT_ROUTE, models=(FRONTIER, LOCAL))
+PAID_FIRST = dataclasses.replace(LADDER, routes=(PRIVATE_ROUTE, PAID_ROUTE))
+SPENT_ENDING = ended("limit", "daily_cap", SPEND_NOTICE)
+
+
+def on_model(model: str, position: int) -> History:
+    """A run that chose the model, asked it and has a tool's result to send it."""
+    history = History().start()
+    history.chose(model, position)
+    history.step_with(call("call_a"))
+    history.ran(call("call_a"))
+    return history
+
+
+def test_the_spend_cap_lets_a_run_that_begins_on_this_mac_start() -> None:
+    # It asks no paid model from here on, and says how it ends without one.
+    free = CallModel(spent=SPENT_ENDING)
+    assert move(opened(), spec=LADDER, caps=SPENT) == free
+    assert move(opened(), spec=PAID_FIRST, caps=SPENT) == SPENT_ENDING
+
+
+def test_the_spend_cap_goes_by_the_model_a_run_is_on() -> None:
+    free = CallModel(spent=SPENT_ENDING)
+    assert move(on_model(LOCAL, 0), spec=LADDER, caps=SPENT) == free
+    # It moved up before the money was used, so its next call would cost some.
+    assert move(on_model(FRONTIER, 1), spec=LADDER, caps=SPENT) == SPENT_ENDING
+
+
+def test_the_spend_cap_does_not_end_a_run_while_you_keep_all_work_on_this_mac() -> None:
+    assert move(opened(), spec=PAID_FIRST, caps=SPENT, keep_here=True) == CallModel()
+
+
+def test_half_the_spend_lets_a_rehearsal_that_begins_on_this_mac_start() -> None:
+    assert move(opened(), spec=SHADOW_LADDER, caps=HALF) == CallModel(
+        spent=BUDGET_ENDING
+    )
 
 
 def test_the_runs_cap_still_ends_a_new_run_kept_on_this_mac() -> None:

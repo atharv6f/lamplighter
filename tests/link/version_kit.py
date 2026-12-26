@@ -187,6 +187,17 @@ def rows_of(stores: VersionStores) -> list[RolloutRow]:
     return list(found)
 
 
+def put_in_use(stores: VersionStores) -> str:
+    """Put the settings file as it is in use, and give its config's id."""
+    draft = read_draft(stores.settings)
+    assert not isinstance(draft, str), draft
+    config_id = stored(stores, draft.record)
+    row = override(config_id, rollout_state(rows_of(stores)).active)
+    refused = asyncio.run(stores.rollout.append(row))
+    assert refused is None, refused
+    return config_id
+
+
 async def _no_status() -> Status | Failure:
     raise AssertionError("the version in use reads no status")
 
@@ -213,13 +224,7 @@ class VersionLink:
 
     def draft_put_in_use(self) -> str:
         """Put your draft in use as it is, by an override row, as `config use` does."""
-        draft = read_draft(self.stores.settings)
-        assert not isinstance(draft, str), draft
-        config_id = stored(self.stores, draft.record)
-        row = override(config_id, rollout_state(rows_of(self.stores)).active)
-        refused = asyncio.run(self.stores.rollout.append(row))
-        assert refused is None, refused
-        return config_id
+        return put_in_use(self.stores)
 
     def saved(self, events: Sequence[Event]) -> None:
         """Save made-up events to the link's log, each batch of one session."""

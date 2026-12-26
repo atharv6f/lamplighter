@@ -44,8 +44,10 @@ from lamplighter.ports import (
 from lamplighter.ports.owner_records import JobRehearseParams, OperationCancelParams
 from tests.fake_clock import FakeClock
 from tests.link.act_kit import Linked, linked
+from tests.link.version_kit import put_in_use, version_stores
 from tests.run_history import History, call
 from tests.schedule_kit import NO_REPOS
+from tests.settings_text import GOOD, with_local_first
 
 TEXT = """v = 1
 zone = "UTC"
@@ -155,7 +157,8 @@ def _as_new(event: Event) -> NewEvent:
     )
 
 
-def rehearsing(tmp_path: Path) -> Rehearsing:
+def rehearsing(tmp_path: Path, settings: str = GOOD) -> Rehearsing:
+    """Give a link that rehearses the jobs of `TEXT` on the config of `settings`."""
     store = tmp_path / "store"
     store.mkdir()
     (store / JOBS_FILE).write_text(TEXT)
@@ -192,7 +195,9 @@ def rehearsing(tmp_path: Path) -> Rehearsing:
         InMemoryJobLedger(), reading, store, NO_REPOS, InMemoryRolloutLedger()
     )
     log = InMemoryEventLog({}, 1_000_000)
-    link = linked(tmp_path / "link", YieldingClock(), jobs, parts, log=log)
+    version = version_stores(tmp_path / "version", settings)
+    put_in_use(version)
+    link = linked(tmp_path / "link", YieldingClock(), jobs, parts, version, log=log)
     return Rehearsing(store, log, link, reached, local, skills, woken, stopped)
 
 
@@ -419,6 +424,19 @@ def test_half_the_day_s_cap_spent_refuses_a_rehearsal(tmp_path: Path) -> None:
         found = await made.start()
         assert (found.reason, found.message.text) == ("cap_reached", CAP_REACHED)
         assert await made.pending() == []
+
+    scene(test)
+
+
+def test_half_the_cap_spent_refuses_no_rehearsal_on_a_model_of_this_mac(
+    tmp_path: Path,
+) -> None:
+    made = rehearsing(tmp_path, with_local_first())
+    made.reached[0] = dataclasses.replace(NONE_REACHED, half_spent=True)
+
+    async def test() -> None:
+        await made.start()
+        assert len(await made.pending()) == 1
 
     scene(test)
 

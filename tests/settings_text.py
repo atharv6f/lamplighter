@@ -192,6 +192,14 @@ def with_local(base: str = GOOD) -> str:
     return base[:at] + LOCAL.lstrip() + "\n" + PRIVATE_ROUTE.lstrip() + "\n" + base[at:]
 
 
+def with_local_first() -> str:
+    """Give the settings with the local model as the main one, the paid one after it."""
+    paid = 'when = "always"\nmodels = ["frontier"]'
+    text = with_local()
+    assert text.count(paid) == 1
+    return text.replace(paid, 'when = "always"\nmodels = ["local", "frontier"]')
+
+
 def with_profile(config: Config, profile: ModelProfile) -> Config:
     """Give the settings with the profile of the model an ordinary run starts on."""
     first = config.default_model()

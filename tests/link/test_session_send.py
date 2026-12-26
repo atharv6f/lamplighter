@@ -1,5 +1,6 @@
 """You send a message to a session through the link: one inbox row on `mac`."""
 
+import dataclasses
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -23,7 +24,7 @@ from lamplighter.ports import (
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import SessionSendParams
-from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
+from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, local_first, run
 
 CHAT = "sess-chat"
 
@@ -198,6 +199,36 @@ def test_at_the_dollars_cap_even_a_message_that_joins_an_open_run_is_told(
     _private_run(bench, private=False)
     bench.day.micro_dollars = 5_000_000
     assert _refused(_send(bench), "cap_reached").effect == "done"
+
+
+def test_at_the_dollars_cap_a_chat_on_a_model_of_this_mac_is_not_told(
+    bench: ChatBench,
+) -> None:
+    free = local_first(bench)
+    free.started(CHAT)
+    free.day.micro_dollars = 5_000_000
+    assert _answer(_send(free))["kept"] is False
+
+
+def test_at_the_dollars_cap_a_chat_with_a_paid_model_of_its_own_is_told(
+    bench: ChatBench,
+) -> None:
+    free = local_first(bench)
+    free.started(CHAT)
+    own: JsonObject = {"session": CHAT, "to": "frontier", "client": "Made-up"}
+    free.save(side_log_id(CHAT), CHAT_MODEL_SET, own)
+    free.day.micro_dollars = 5_000_000
+    assert _refused(_send(free), "cap_reached").effect == "done"
+
+
+def test_at_the_dollars_cap_no_chat_is_told_while_all_work_stays_here(
+    bench: ChatBench,
+) -> None:
+    bench.started(CHAT)
+    held = bench.context.settings.held
+    held.put(dataclasses.replace(held.get(), keep_here=True))
+    bench.day.micro_dollars = 5_000_000
+    assert _answer(_send(bench))["kept"] is False
 
 
 def test_at_the_dollars_cap_a_private_session_is_not_told(bench: ChatBench) -> None:

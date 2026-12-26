@@ -42,6 +42,7 @@ from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
+from tests.link.version_kit import version_stores
 from tests.schedule_kit import NO_REPOS, job, jobs_file
 from tests.store_samples import PHOTO, REPORT
 
@@ -281,7 +282,7 @@ def _job_bench(
     context = dataclasses.replace(
         made.context,
         feed=Feed(parts, 0),
-        own=OwnParts([made.parts, jobs]),
+        own=OwnParts([made.parts, jobs, version_stores(tmp_path / "version")]),
     )
     return dataclasses.replace(made, context=context)
 

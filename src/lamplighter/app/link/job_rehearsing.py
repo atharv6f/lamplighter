@@ -3,6 +3,8 @@
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 
+from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.free_run import begins_free
 from lamplighter.core import CapsReached
 from lamplighter.ports import Failure, HealthCheck
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -33,14 +35,22 @@ CAP_REACHED = (
 )
 
 
-async def cap_reached(rehearsing: JobRehearsing) -> Refusal | Failure | None:
-    """Refuse a rehearsal once half the day's dollars cap is spent: it ends at once."""
+async def cap_reached(
+    context: LinkContext, rehearsing: JobRehearsing, private: bool
+) -> Refusal | Failure | None:
+    """Refuse a rehearsal once half the day's dollars cap is spent: it ends at once.
+
+    One that begins on a model on this Mac costs nothing, so it is not refused.
+    """
     reached = await rehearsing.caps()
     if isinstance(reached, Failure):
         return reached
-    if reached.half_spent or reached.micro_dollars is not None:
-        return refusal("cap_reached", CAP_REACHED)
-    return None
+    if not reached.half_spent:
+        return None
+    free = await begins_free(context, private, None)
+    if isinstance(free, Failure):
+        return free
+    return None if free else refusal("cap_reached", CAP_REACHED)
 
 
 async def no_local_model(rehearsing: JobRehearsing, down: str) -> Refusal | None:

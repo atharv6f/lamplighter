@@ -10,8 +10,8 @@ import pytest
 
 from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.core import ROUTE_DECIDED, Deps
-from lamplighter.core.model_choice import Choice, Keep, NoModel, Signal
-from lamplighter.core.route_step import route_step
+from lamplighter.core.model_choice import Choice, Keep, LastChoice, NoModel, Signal
+from lamplighter.core.route_step import next_call_is_free, route_step
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.user_message import user_message_payload
@@ -109,6 +109,17 @@ class Saved:
 
 def started(private_run: bool = False) -> History:
     return History().start(private=private_run)
+
+
+def test_a_repair_s_next_call_is_free_when_its_attempt_ran_on_this_mac() -> None:
+    fresh = dataclasses.replace(Saved(started()).view(), trigger="repair")
+
+    def free(position: int) -> bool:
+        before = LastChoice("default", position)
+        view = dataclasses.replace(fresh, repaired_choice=before)
+        return next_call_is_free(view, LADDER, private=False)
+
+    assert (free(0), free(1)) == (True, False)
 
 
 def test_a_new_run_asks_each_model_and_saves_its_first_choice() -> None:
