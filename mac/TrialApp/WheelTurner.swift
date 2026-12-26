@@ -26,12 +26,6 @@ final class WheelTurnerView: NSView {
     private var turner: Timer?
     private var ticks = 0
     private weak var chat: NSScrollView?
-    /// The chat's height at the last turn.
-    private var heightLast: CGFloat = 0
-    /// Turns in a row with the chat at its top and no taller.
-    private var ticksAtTheTop = 0
-    /// Three seconds of turns.
-    private let ticksToRest = 180
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -56,21 +50,6 @@ final class WheelTurnerView: NSView {
             let event = NSEvent(cgEvent: made)
         else { return }
         scroller.scrollWheel(with: event)
-        stopsOnceAllIsRead(in: scroller)
-    }
-
-    /// Stops the wheel once the chat has stood at its top for three
-    /// seconds with nothing older coming in above it: its first message
-    /// shows, and a wheel that went on turning against the top would keep
-    /// the app busy while the test looks at the window.
-    private func stopsOnceAllIsRead(in scroller: NSScrollView) {
-        let height = height(of: scroller)
-        let atTheTop = scroller.contentView.bounds.minY <= 0 && height == heightLast
-        heightLast = height
-        ticksAtTheTop = atTheTop ? ticksAtTheTop + 1 : 0
-        if ticksAtTheTop >= ticksToRest {
-            turner?.invalidate()
-        }
     }
 
     /// The long chat's scrolling view, once the window shows it. Nothing

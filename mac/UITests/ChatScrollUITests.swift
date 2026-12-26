@@ -205,6 +205,13 @@ final class ChatScrollUITests: XCTestCase {
         countsNote.name = "diag_counts"
         countsNote.lifetime = .keepAlways
         add(countsNote)
+        addTeardownBlock { @MainActor in
+            let after = (try? String(contentsOf: counts, encoding: .utf8)) ?? "no log"
+            let note = XCTAttachment(string: after)
+            note.name = "diag_counts_after"
+            note.lifetime = .keepAlways
+            self.add(note)
+        }
         // The page is audited with its older rows in, which are a group of
         // their own, as the chat's own audit does: right of the side menu,
         // and contrast left to the Design tests.

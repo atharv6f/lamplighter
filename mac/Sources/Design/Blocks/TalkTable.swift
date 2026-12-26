@@ -250,6 +250,7 @@ struct TalkEndRule {
     /// each change of its size or of the table's.
     func watch(_ table: NSTableView, in scroll: NSScrollView) {
         self.table = table
+        TalkCell.startBeats(table: table)
         let clip = scroll.contentView
         clip.postsBoundsChangedNotifications = true
         clip.postsFrameChangedNotifications = true
@@ -651,9 +652,9 @@ final class TalkCell: NSHostingView<AnyView> {
 
     // Throwaway: what Tab does in a row's hosting view.
     static let diagKeys = ProcessInfo.processInfo.environment["DIAG_KEYS"] ?? ""
-    static let diagLog = ProcessInfo.processInfo.environment["DIAG_KEYS_LOG"]
+    nonisolated static let diagLog = ProcessInfo.processInfo.environment["DIAG_KEYS_LOG"]
 
-    static func note(_ line: String) {
+    nonisolated static func note(_ line: String) {
         guard let diagLog else { return }
         let url = URL(fileURLWithPath: diagLog)
         let data = Data((line + "\n").utf8)
@@ -668,6 +669,41 @@ final class TalkCell: NSHostingView<AnyView> {
 
     nonisolated(unsafe) static var counts: [String: Int] = [:]
     nonisolated(unsafe) static var since = Date()
+
+    nonisolated(unsafe) static var lastBeat = Date()
+    nonisolated(unsafe) static var beating = false
+
+    /// Throwaway: a beat on the main thread four times a second, and a
+    /// watch on another thread that notes when the beats stop.
+    static func startBeats(table: NSTableView) {
+        guard diagLog != nil, !beating else { return }
+        beating = true
+        var ticks = 0
+        let timer = Timer(timeInterval: 0.25, repeats: true) { [weak table] _ in
+            MainActor.assumeIsolated {
+                let gap = Date().timeIntervalSince(lastBeat)
+                lastBeat = Date()
+                ticks += 1
+                if gap > 0.6 { note("beat gap \(String(format: "%.2f", gap)) s") }
+                if ticks % 8 == 0, let table {
+                    let top = table.enclosingScrollView?.contentView.bounds.minY ?? -1
+                    note("beat top=\(top) height=\(table.frame.height) rows=\(table.numberOfRows)")
+                }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        Thread.detachNewThread {
+            var told = 0
+            while true {
+                Thread.sleep(forTimeInterval: 1)
+                let stalled = Int(Date().timeIntervalSince(lastBeat))
+                if stalled >= 2, stalled != told {
+                    told = stalled
+                    note("main stalled for \(stalled) s")
+                }
+            }
+        }
+    }
 
     static func count(_ what: String) {
         counts[what, default: 0] += 1
