@@ -64,6 +64,7 @@ final class ChatUITests: XCTestCase {
         var found: [String] = []
         try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { issue in
             guard let element = issue.element else { return false }
+            _ = page
             found.append(
                 "\(issue.compactDescription) | \(issue.detailedDescription) | \(element.debugDescription)"
             )
