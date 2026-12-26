@@ -70,6 +70,7 @@ from lamplighter.core.event_types import (
     REPLY_READY,
     SESSION_STARTED,
 )
+from lamplighter.core.harness_texts import LimitName, limit_notice
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.reply_footer import above_footer
 from lamplighter.ports import (
@@ -215,15 +216,23 @@ def _before_the_model_was_named(
     return Front(tools, spec.system_texts)
 
 
-@pytest.fixture
-def before_the_model_was_named(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ask each model as code did before a request said which model it is.
+def _before_one_was_singular(limit: LimitName, allowed: int) -> str:
+    return limit_notice(limit, allowed).replace("limit of 1 step.", "limit of 1 steps.")
 
-    That text counts in a request's size and its hash, so without this no
-    request could be compared with one a store holds.
+
+@pytest.fixture
+def as_the_stores_were_written(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Write the two texts that have changed since as the code wrote them then.
+
+    A request did not say which model it is. That text counts in a request's
+    size and its hash, so without this no request could be compared with one
+    a store holds. A run that stopped at one step said "1 steps".
     """
     monkeypatch.setattr(
         "lamplighter.core.context_step._front", _before_the_model_was_named
+    )
+    monkeypatch.setattr(
+        "lamplighter.core.next_move.limit_notice", _before_one_was_singular
     )
 
 
@@ -795,7 +804,7 @@ def read_through_this_code(
     return from_file
 
 
-@pytest.mark.usefixtures("before_the_model_was_named")
+@pytest.mark.usefixtures("as_the_stores_were_written")
 def test_the_frozen_tool_store_with_all_reads_as_this_code_would_write_it(
     tmp_path: Path,
 ) -> None:
@@ -818,7 +827,7 @@ def test_the_frozen_tool_store_with_all_reads_as_this_code_would_write_it(
     assert saved and all("seen_by_others" not in action for action in saved)
 
 
-@pytest.mark.usefixtures("before_the_model_was_named")
+@pytest.mark.usefixtures("as_the_stores_were_written")
 def test_the_frozen_tool_store_with_seen_by_others_reads_as_this_code_would_write_it(
     tmp_path: Path,
 ) -> None:
@@ -833,7 +842,7 @@ def test_the_frozen_tool_store_with_seen_by_others_reads_as_this_code_would_writ
     assert without_footers(read) == without_footers(expected)
 
 
-@pytest.mark.usefixtures("before_the_model_was_named")
+@pytest.mark.usefixtures("as_the_stores_were_written")
 def test_the_frozen_tool_store_of_layout_7_reads_as_this_code_writes_it(
     tmp_path: Path,
 ) -> None:
@@ -848,7 +857,7 @@ def test_the_frozen_tool_store_of_layout_7_reads_as_this_code_writes_it(
     assert without_footers(read) == without_footers(expected)
 
 
-@pytest.mark.usefixtures("before_the_model_was_named")
+@pytest.mark.usefixtures("as_the_stores_were_written")
 def test_the_newest_frozen_tool_store_reads_as_this_code_writes_it(
     tmp_path: Path,
 ) -> None:
