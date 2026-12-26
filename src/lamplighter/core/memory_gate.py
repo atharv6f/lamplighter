@@ -6,7 +6,8 @@ already answers as saved, so a call run again after a kill gives its first
 answer and finishes its writes. Then a run past its most proposals, an
 empty or long text, a hidden character, an unknown type, or the look of a
 secret is rejected. A change you made to a fact and saved already answers as
-saved, for the same reason. A correction must name an item in use. A twin, an
+saved, or as a duplicate where another fact had the new words, for the same
+reason. A correction must name an item in use. A twin, an
 item with the same normal text, makes a duplicate, and a fact you said no
 to before is not held again. The fact whose words you change is no twin of
 its new words, so a change of one capital letter counts. Last, your command
@@ -121,6 +122,9 @@ def gate(
     changed = _change_saved_already(candidate, text, stored)
     if changed is not None:
         return _as_saved(changed, stored, candidate.sees_private)
+    said = _change_said_already(candidate, text, stored)
+    if said is not None:
+        return _duplicate(candidate, said)
     if candidate.replaces is not None and not _names_one_in_use(candidate, stored):
         return Decision("rejected", "bad_replaces")
     verdict = _verdict(candidate, quote)
@@ -270,6 +274,40 @@ def _change_saved_already(
     )
 
 
+def _change_said_already(
+    candidate: Candidate, text: str, stored: Sequence[MemoryItem]
+) -> MemoryItem | None:
+    # Your change to words another fact had already saved no new item: the
+    # old fact names the one that took its place. The words are compared as
+    # that first try compared them. A fact made by a change is left to
+    # `_change_saved_already`, so a new capital letter in it still counts.
+    if candidate.proposed_by != "you":
+        return None
+    old = next((item for item in stored if item.id == candidate.replaces), None)
+    if old is None or old.replaced_by is None:
+        return None
+    return next(
+        (
+            item
+            for item in stored
+            if item.id == old.replaced_by
+            and item.status == "active"
+            and item.replaces != old.id
+            and normal(item.text) == normal(text)
+        ),
+        None,
+    )
+
+
+def _duplicate(
+    candidate: Candidate, twin: MemoryItem, gone: tuple[str, ...] = ()
+) -> Decision:
+    # A rerun after the confirm was written finds the same time, so it names
+    # the same confirm, and its write changes nothing.
+    confirm = twin.id if twin.confirmed_at <= candidate.at else None
+    return Decision("rejected", "duplicate", twin, gone, confirm)
+
+
 def _verdict(candidate: Candidate, quote: str | None) -> _Verdict:
     if candidate.proposed_by == "you":
         return _Verdict("accepted", "command", "you")
@@ -301,14 +339,12 @@ def _twin_decision(
     accepted = verdict.outcome == "accepted"
     clean = [twin for twin in used if not twin.tainted]
     if clean:
-        twin = clean[0]
-        # A rerun after the confirm was written finds the same time, so it
-        # names the same confirm, and its write changes nothing.
-        confirm = twin.id if accepted and twin.confirmed_at <= candidate.at else None
+        if not accepted:
+            return Decision("rejected", "duplicate", clean[0])
         # Your change to words another fact has already leaves that one alone
         # in use.
         gone = () if reworded is None else (reworded,)
-        return Decision("rejected", "duplicate", twin, gone, confirm)
+        return _duplicate(candidate, clean[0], gone)
     if accepted:
         return None
     held = [twin for twin in same if twin in used or twin.status == "quarantined"]
