@@ -39,6 +39,13 @@ import WebKit
         self.walls = walls
     }
 
+    /// Shows the text unless it is the page shown now. The view asks again
+    /// each time it comes back on the screen, and what was typed into the
+    /// page must still be there.
+    func open(_ html: String) async {
+        if view == nil || self.html != html { await show(html) }
+    }
+
     /// Shows the text as a page. Each text gets a new view, so nothing of
     /// the page before it is left.
     func show(_ html: String) async {

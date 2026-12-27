@@ -106,6 +106,7 @@ OFFERED = (
     "notices",
     "operations",
     "sessions",
+    "artifacts",
     "images",
     "files",
     "run_record",
