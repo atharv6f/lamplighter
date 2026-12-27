@@ -76,7 +76,7 @@ extension WalledPage: WKNavigationDelegate {
             webView === view
             && WalledMoves.allows(
                 action.request.url?.absoluteString ?? "", inPageItself: inPageItself,
-                isItsFirstLoad: firstLoadToCome)
+                isItsFirstLoad: firstLoadToCome, isReload: action.navigationType == .reload)
         if inPageItself { firstLoadToCome = false }
         return allowed ? .allow : .cancel
     }
@@ -132,6 +132,13 @@ final class WalledWebView: WKWebView {
     private static let staying: Set<String> = [
         "WKMenuItemIdentifierCopy", "WKMenuItemIdentifierPaste",
     ]
+
+    let copyWatch = CopyWatch()
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { copyWatch.stop() } else { copyWatch.start() }
+    }
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
