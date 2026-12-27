@@ -53,7 +53,10 @@ def world(tmp_path: Path) -> Iterator[World]:
 
 def context(world: World, *forms: SheetForm) -> LinkContext:
     changes = artifact_parts.ArtifactParts(
-        world.store, world.library, {form.type: form for form in forms}
+        world.store,
+        world.library,
+        world.comments,
+        {form.type: form for form in forms},
     )
     things = things_with({"artifact": ArtifactReader(world.library)})
     own = OwnParts([things, ArtifactParts(world.library), ChangeParts(changes)])

@@ -113,11 +113,25 @@ public struct InTheStore: Sendable, Equatable {
         }
     }
 
+    /// The newest answer of a read an open screen holds, also when a later
+    /// send of it failed: what a screen drew stays over a short break in the
+    /// connection.
+    func newestAnswer<Params, Returns>(_ call: Call<Params, Returns>, _ params: Params) -> Returns?
+    {
+        if case .loaded(let answer) = state(call, params) { return answer }
+        return entries[ReadKey(call.row.name, params)]?.newest as? Returns
+    }
+
     /// How many times a read an open screen holds was sent when its newest
     /// answer was. It moves with each answer, also when the answer is the
     /// same as the one before.
     func answerNumber<Params, Returns>(_ call: Call<Params, Returns>, _ params: Params) -> Int {
         entries[ReadKey(call.row.name, params)]?.applied ?? 0
+    }
+
+    /// How many times a read an open screen holds was sent.
+    func sendNumber<Params, Returns>(_ call: Call<Params, Returns>, _ params: Params) -> Int {
+        entries[ReadKey(call.row.name, params)]?.sent ?? 0
     }
 
     /// What the screens have of a read that fills the store. Its answer is
@@ -307,7 +321,11 @@ struct ReadKey: Hashable {
 @MainActor @Observable final class ReadEntry {
     /// How many open screens name the read.
     var screens = 0
-    var state = HeldState.notAsked
+    var state = HeldState.notAsked {
+        didSet { if case .loaded(let answer) = state { newest = answer } }
+    }
+    /// The newest answer, which stays when a later read fails.
+    private(set) var newest: (any Sendable)?
     /// The number of the newest send.
     var sent = 0
     /// The number of the send whose answer was applied last.

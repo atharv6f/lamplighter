@@ -149,5 +149,5 @@ def open_chat(folder: Path, spec: RunSpec = SPEC) -> ArtifactChat:
     world = open_world(folder)
     tools = ScriptedTools([ScriptedTool(PAGE, _page, taints=True, outside=True)])
     loop = in_memory(ModelByRequest(lambda _: ScriptedReply((), "end")), tools=tools)
-    loop.artifacts = ArtifactParts(world.store, world.library, FORMS)
+    loop.artifacts = ArtifactParts(world.store, world.library, world.comments, FORMS)
     return ArtifactChat(world, loop, artifact_run_spec(spec, FORMS))

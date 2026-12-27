@@ -18,9 +18,17 @@ struct ScriptedPageView: View {
     /// there, so it stays where it was scrolled to.
     @State private var html: String
 
-    init(shown: ShownArtifact, onPage: some ArtifactOnPage) {
+    private let appears: (WalledPage) -> Void
+
+    /// `beside` is another script of the app's own for the same page, and
+    /// `appears` is told of the page, so that its functions can be called.
+    init(
+        shown: ShownArtifact, onPage: some ArtifactOnPage, beside other: PageScript,
+        appears: @escaping (WalledPage) -> Void
+    ) {
         self.shown = shown
-        _page = State(initialValue: ScriptedPage(onPage))
+        self.appears = appears
+        _page = State(initialValue: ScriptedPage(onPage, beside: other))
         _html = State(initialValue: PageFonts.added(to: onPage.page(of: shown), look: shown.look))
     }
 
@@ -37,6 +45,7 @@ struct ScriptedPageView: View {
             .task(id: Moment(version: shown.version, isOpen: page.walled.state == .open)) {
                 await page.show(shown)
             }
+            .onAppear { appears(page.walled) }
             .onDisappear { Task { [artifact = page.artifact] in await artifact.leaves() } }
     }
 }
@@ -47,17 +56,16 @@ struct ScriptedPageView: View {
     let artifact: any ArtifactOnPage
     private let script: String
 
-    init<OnPage: ArtifactOnPage>(_ artifact: OnPage) {
+    init<OnPage: ArtifactOnPage>(_ artifact: OnPage, beside other: PageScript? = nil) {
         self.artifact = artifact
         script = OnPage.scriptName
         // The script lives as long as the page, and the page's keeper is not
         // made yet when the script is.
         let keeper = Keeper()
-        walled = WalledPage(scripts: [
-            PageScript(name: OnPage.scriptName, source: OnPage.script) { text in
-                keeper.page?.hear(text)
-            }
-        ])
+        let own = PageScript(name: OnPage.scriptName, source: OnPage.script) { text in
+            keeper.page?.hear(text)
+        }
+        walled = WalledPage(scripts: [own] + (other.map { [$0] } ?? []))
         keeper.page = self
     }
 

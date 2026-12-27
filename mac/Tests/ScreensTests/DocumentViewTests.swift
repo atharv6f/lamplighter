@@ -55,6 +55,9 @@ private func answers() -> [HeldAnswer] {
         let page = try #require(artifactPage(in: window.contentView))
         page.configuration.preferences.inactiveSchedulingPolicy = .none
         try await press("p[data-part]", in: page)
+        // A press also makes it the part the next message is about.
+        let marked = "return document.querySelector('[data-lamplighter]')?.textContent ?? ''"
+        #expect(try await comesTrue { await asked(page, marked) == "Bring a rope." })
         _ = await asked(
             page,
             """
@@ -71,6 +74,8 @@ private func answers() -> [HeldAnswer] {
                     == ActWords.notRunning.text
             })
         #expect(await asked(page, words) == "Bring a rope. And a map.")
+        // Who types in it says nothing about it.
+        #expect(try await comesTrue { await asked(page, marked) == "" })
     }
 
     @Test(.timeLimit(.minutes(2))) func aLongPageIsLaidOutOnSheetsOfPaper() async throws {

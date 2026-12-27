@@ -544,6 +544,8 @@ from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.ports import (
     ActStore,
     Anchor,
+    ArtifactForm,
+    ArtifactType,
     BlobStore,
     Check,
     ChildStart,
@@ -3664,11 +3666,11 @@ def bare_artifact_stores(
 def artifact_parts(stores: ArtifactStores, sheets: SheetForm) -> ArtifactParts:
     """Give what a run makes artifacts with: the stores, and a form for each type."""
     documents = MarkdownDocuments()
-    return ArtifactParts(
-        stores.store,
-        stores.library,
-        {documents.type: documents, sheets.type: sheets},
-    )
+    forms: dict[ArtifactType, ArtifactForm] = {
+        documents.type: documents,
+        sheets.type: sheets,
+    }
+    return ArtifactParts(stores.store, stores.library, stores.comments, forms)
 
 
 def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:

@@ -52,16 +52,20 @@ public struct ArtifactGetReturns: Codable, Sendable, Equatable {
     /// Where the next piece starts. Null at the end.
     public let nextOffset: Int?
 
+    /// The mark of the `artifacts` collection.
+    public let rev: Rev
+
     /// The place in the event log this answer was read at.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(artifact: Artifact, version: Int, look: ArtifactLook, parts: String, nextOffset: Int? = nil, atPos: Pos) {
+    public init(artifact: Artifact, version: Int, look: ArtifactLook, parts: String, nextOffset: Int? = nil, rev: Rev, atPos: Pos) {
         self.artifact = artifact
         self.version = version
         self.look = look
         self.parts = parts
         self.nextOffset = nextOffset
+        self.rev = rev
         self.atPos = atPos
     }
 
@@ -71,6 +75,7 @@ public struct ArtifactGetReturns: Codable, Sendable, Equatable {
         case look
         case parts
         case nextOffset = "next_offset"
+        case rev
         case atPos = "at_pos"
     }
 }
@@ -119,6 +124,339 @@ public struct ArtifactChangeReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case version
+        case atPos = "at_pos"
+    }
+}
+
+/// The comments on an artifact. When they are too many for one answer, the oldest that were kept or
+/// undone are left out first. A deleted artifact is `no_such`.
+public struct ArtifactCommentsParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// The comments on an artifact. When they are too many for one answer, the oldest that were kept or
+/// undone are left out first. A deleted artifact is `no_such`.
+public struct ArtifactCommentsReturns: Codable, Sendable, Equatable {
+    /// The comments, oldest first.
+    public let comments: [Comment]
+
+    /// The mark of the `comments` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(comments: [Comment], rev: Rev, atPos: Pos) {
+        self.comments = comments
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comments
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// The comments shown in a chat, but those on a deleted artifact. A client sets them among the
+/// messages by their times. When they are too many for one answer, the oldest that were kept or
+/// undone are left out first.
+public struct SessionCommentsParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let session: SessionId
+
+    /// Makes the record from its fields.
+    public init(session: SessionId) {
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+    }
+}
+
+/// The comments shown in a chat, but those on a deleted artifact. A client sets them among the
+/// messages by their times. When they are too many for one answer, the oldest that were kept or
+/// undone are left out first.
+public struct SessionCommentsReturns: Codable, Sendable, Equatable {
+    /// The comments, oldest first.
+    public let comments: [Comment]
+
+    /// The mark of the `comments` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(comments: [Comment], rev: Rev, atPos: Pos) {
+        self.comments = comments
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comments
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// Say what to change in an artifact, or ask about it. It is saved before the call returns, and
+/// answered by a helper of its own beside the chat. In safe mode it waits. The same comment sent
+/// again is saved once.
+public struct ArtifactCommentParams: Codable, Sendable, Equatable {
+    /// Its id, made by the client.
+    public let comment: CommentId
+
+    /// What it is on.
+    public let artifact: ArtifactId
+
+    /// The part it is on. Null for all of it.
+    public let part: PartId?
+
+    /// The version you were shown.
+    public let version: Int
+
+    /// The words it is about.
+    public let marked: MarkedWords?
+
+    /// What you say.
+    public let text: String
+
+    /// The chat it is shown in.
+    public let session: SessionId?
+
+    /// Makes the record from its fields.
+    public init(comment: CommentId, artifact: ArtifactId, part: PartId? = nil, version: Int, marked: MarkedWords? = nil, text: String, session: SessionId? = nil) {
+        self.comment = comment
+        self.artifact = artifact
+        self.part = part
+        self.version = version
+        self.marked = marked
+        self.text = text
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+        case artifact
+        case part
+        case version
+        case marked
+        case text
+        case session
+    }
+}
+
+/// Say what to change in an artifact, or ask about it. It is saved before the call returns, and
+/// answered by a helper of its own beside the chat. In safe mode it waits. The same comment sent
+/// again is saved once.
+public struct ArtifactCommentReturns: Codable, Sendable, Equatable {
+    /// The comment as it now is.
+    public let comment: Comment
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(comment: Comment, atPos: Pos) {
+        self.comment = comment
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+        case atPos = "at_pos"
+    }
+}
+
+/// Say more under a comment that has its answer. The same helper goes on with it.
+public struct ArtifactCommentReplyParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let comment: CommentId
+
+    /// The number of the last line you were shown.
+    public let after: Int
+
+    /// What you say.
+    public let text: String
+
+    /// Makes the record from its fields.
+    public init(comment: CommentId, after: Int, text: String) {
+        self.comment = comment
+        self.after = after
+        self.text = text
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+        case after
+        case text
+    }
+}
+
+/// Say more under a comment that has its answer. The same helper goes on with it.
+public struct ArtifactCommentReplyReturns: Codable, Sendable, Equatable {
+    /// The comment as it now is.
+    public let comment: Comment
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(comment: Comment, atPos: Pos) {
+        self.comment = comment
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+        case atPos = "at_pos"
+    }
+}
+
+/// Keep what a comment changed, or put its answer away.
+public struct ArtifactCommentKeepParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let comment: CommentId
+
+    /// The number of the last line you were shown.
+    public let after: Int
+
+    /// Makes the record from its fields.
+    public init(comment: CommentId, after: Int) {
+        self.comment = comment
+        self.after = after
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+        case after
+    }
+}
+
+/// Keep what a comment changed, or put its answer away.
+public struct ArtifactCommentKeepReturns: Codable, Sendable, Equatable {
+    /// The comment as it now is.
+    public let comment: Comment
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(comment: Comment, atPos: Pos) {
+        self.comment = comment
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+        case atPos = "at_pos"
+    }
+}
+
+/// Take back all that a comment changed, in one new version. When something in the same place
+/// changed later, nothing is taken back and `changed_up_to` says so: ask, and send it again as
+/// `up_to` to lose that too.
+public struct ArtifactCommentUndoParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let comment: CommentId
+
+    /// The number of the last line you were shown.
+    public let after: Int
+
+    /// The version up to which later changes in the same places may be lost: `changed_up_to` of the
+    /// answer before.
+    public let upTo: Int?
+
+    /// Makes the record from its fields.
+    public init(comment: CommentId, after: Int, upTo: Int? = nil) {
+        self.comment = comment
+        self.after = after
+        self.upTo = upTo
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+        case after
+        case upTo = "up_to"
+    }
+}
+
+/// Take back all that a comment changed, in one new version. When something in the same place
+/// changed later, nothing is taken back and `changed_up_to` says so: ask, and send it again as
+/// `up_to` to lose that too.
+public struct ArtifactCommentUndoReturns: Codable, Sendable, Equatable {
+    /// The comment as it now is.
+    public let comment: Comment
+
+    /// Set when nothing was taken back, since something in the same place changed later. The
+    /// artifact's version then.
+    public let changedUpTo: Int?
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(comment: Comment, changedUpTo: Int? = nil, atPos: Pos) {
+        self.comment = comment
+        self.changedUpTo = changedUpTo
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+        case changedUpTo = "changed_up_to"
+        case atPos = "at_pos"
+    }
+}
+
+/// Delete a comment, answered or not. Its helper stops, and what it changed stays in the artifact.
+/// It is kept for 30 days, and `deleted.bring_back` puts it back.
+public struct ArtifactCommentDeleteParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let comment: CommentId
+
+    /// Makes the record from its fields.
+    public init(comment: CommentId) {
+        self.comment = comment
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+    }
+}
+
+/// Delete a comment, answered or not. Its helper stops, and what it changed stays in the artifact.
+/// It is kept for 30 days, and `deleted.bring_back` puts it back.
+public struct ArtifactCommentDeleteReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
         case atPos = "at_pos"
     }
 }
