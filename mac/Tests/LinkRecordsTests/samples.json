@@ -1557,7 +1557,7 @@
  },
  "CollectionSignal": {
   "kind": "collection",
-  "name": "operations",
+  "name": "deleted",
   "rev": "made-up Rev"
  },
  "ComparisonRow": {
@@ -2134,6 +2134,39 @@
   "strong": "adds_power",
   "tool": "made-up text"
  },
+ "DeletedBringBackParams": {
+  "id": "made-up text",
+  "thing_kind": "skill"
+ },
+ "DeletedBringBackReturns": {
+  "at_pos": 7
+ },
+ "DeletedEmptyParams": {
+  "expect": "made-up Rev"
+ },
+ "DeletedEmptyReturns": {
+  "at_pos": 7,
+  "emptied": 7
+ },
+ "DeletedListParams": {},
+ "DeletedListReturns": {
+  "at_pos": 7,
+  "rev": "made-up Rev",
+  "things": [
+   {
+    "deleted_at": "2026-12-09T22:15:04Z",
+    "id": "made-up text",
+    "thing_kind": "skill",
+    "title": "made-up text"
+   }
+  ]
+ },
+ "DeletedThing": {
+  "deleted_at": "2026-12-09T22:15:04Z",
+  "id": "made-up text",
+  "thing_kind": "skill",
+  "title": "made-up text"
+ },
  "DeliveryShownParams": {
   "out_id": "made-up OutId"
  },
@@ -2407,7 +2440,7 @@
   "replaces": "made-up MemoryId",
   "said_by": "made-up text",
   "session": "made-up SessionId",
-  "status": "replaced",
+  "status": "emptied",
   "text": {
    "cut": true,
    "source": "outside",
@@ -2480,7 +2513,7 @@
    "replaces": "made-up MemoryId",
    "said_by": "made-up text",
    "session": "made-up SessionId",
-   "status": "replaced",
+   "status": "emptied",
    "text": {
     "cut": true,
     "source": "outside",
@@ -4898,7 +4931,7 @@
    "replaces": "made-up MemoryId",
    "said_by": "made-up text",
    "session": "made-up SessionId",
-   "status": "replaced",
+   "status": "emptied",
    "text": {
     "cut": true,
     "source": "outside",
@@ -4975,7 +5008,7 @@
    "replaces": "made-up MemoryId",
    "said_by": "made-up text",
    "session": "made-up SessionId",
-   "status": "replaced",
+   "status": "emptied",
    "text": {
     "cut": true,
     "source": "outside",
@@ -5054,7 +5087,7 @@
    "replaces": "made-up MemoryId",
    "said_by": "made-up text",
    "session": "made-up SessionId",
-   "status": "replaced",
+   "status": "emptied",
    "text": {
     "cut": true,
     "source": "outside",
@@ -5101,7 +5134,7 @@
   "cursor": "made-up Cursor",
   "limit": 7,
   "statuses": [
-   "replaced"
+   "emptied"
   ]
  },
  "MemoryListReturns": {
@@ -5140,7 +5173,7 @@
     "replaces": "made-up MemoryId",
     "said_by": "made-up text",
     "session": "made-up SessionId",
-    "status": "replaced",
+    "status": "emptied",
     "text": {
      "cut": true,
      "source": "outside",
@@ -5184,7 +5217,7 @@
      "replaces": "made-up MemoryId",
      "said_by": "made-up text",
      "session": "made-up SessionId",
-     "status": "replaced",
+     "status": "emptied",
      "text": {
       "cut": true,
       "source": "outside",
@@ -9583,14 +9616,11 @@
  },
  "SessionDeleteParams": {
   "expect": 7,
-  "export_to": "made-up text",
   "session": "made-up SessionId"
  },
  "SessionDeleteReturns": {
   "at_pos": 7,
-  "bytes": 7,
-  "events": 7,
-  "path": "made-up text"
+  "events": 7
  },
  "SessionDeleted": {
   "kind": "session_deleted",

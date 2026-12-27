@@ -28,7 +28,8 @@ import Testing
     }
     #expect(
         back.map(\.0) == [
-            .modelTest, .ruleTry(nil), .limits, .privacyLeft, .protections, .signedConfirmation,
+            .deleted, .modelTest, .ruleTry(nil), .limits, .privacyLeft, .protections,
+            .signedConfirmation,
             .secrets, .secretAdd(name: nil),
         ])
     for (page, from, words) in back {
@@ -70,6 +71,7 @@ import Testing
 private func capability(_ page: SettingsPage) -> String {
     switch page {
     case .general, .developer, .signedConfirmation: "settings"
+    case .deleted: "deleted"
     case .models, .modelTest: "models"
     case .permissions, .ruleTry: "rules"
     case .usage: "usage"

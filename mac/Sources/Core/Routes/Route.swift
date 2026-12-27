@@ -97,7 +97,7 @@ public enum SetUpPage: String, Sendable, Hashable, CaseIterable {
 
 /// A page of the settings.
 public enum SettingsPage: Sendable, Hashable, CaseIterable {
-    case general, models, modelTest, permissions
+    case general, deleted, models, modelTest, permissions
     /// The page that tries a rule before it is added: with the rule, or with
     /// none when it was opened some other way.
     case ruleTry(SettingsRuleTried?)
@@ -111,7 +111,8 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
     /// Every page, the secret's form with none picked and the rule's trial
     /// with no rule.
     public static let allCases: [SettingsPage] = [
-        .general, .models, .modelTest, .permissions, .ruleTry(nil), .usage, .limits, .privacy,
+        .general, .deleted, .models, .modelTest, .permissions, .ruleTry(nil), .usage, .limits,
+        .privacy,
         .privacyLeft, .protections, .signedConfirmation, .secrets, .secretAdd(name: nil), .phone,
         .developer,
     ]
@@ -129,7 +130,7 @@ public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case status, notices, keepHere
     // Each settings page has a name of its own, so one page can have its own
     // line, with its own needs, in the area that draws it.
-    case settingsGeneral, settingsModels, settingsModelTest, settingsPermissions
+    case settingsGeneral, settingsDeleted, settingsModels, settingsModelTest, settingsPermissions
     case settingsRuleTry, settingsUsage, settingsLimits, settingsPrivacy, settingsPrivacyLeft
     case settingsProtections, settingsSignedConfirmation, settingsSecrets, settingsSecretAdd
     case settingsPhone, settingsDeveloper
@@ -143,6 +144,7 @@ extension SettingsPage {
     public var routeName: RouteName {
         switch self {
         case .general: .settingsGeneral
+        case .deleted: .settingsDeleted
         case .models: .settingsModels
         case .modelTest: .settingsModelTest
         case .permissions: .settingsPermissions

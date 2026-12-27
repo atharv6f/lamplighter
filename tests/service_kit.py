@@ -301,6 +301,7 @@ def served(
             SqliteJobStore(connection),
             act_store_on(connection, config, clock, redaction),
             operation_store_on(connection, config, redaction),
+            artifact_stores_on(connection, config, clock, redaction),
             flag,
             signals,
             connection,

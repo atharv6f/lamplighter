@@ -9,12 +9,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from lamplighter.core.event_types import SESSION_DELETED, SESSION_STARTED, USER_MESSAGE
+from lamplighter.core.link.log_tally import LogTally
 from lamplighter.core.skill_loads import SkillLoads
 from lamplighter.ports import RUN_END, RUN_STARTED, Event, EventLog, Failure
 from lamplighter.ports import owner_records as records
-
-# How many events one read of the log gives while the tally catches up.
-_PAGE = 1_000
 
 
 @dataclass(slots=True)
@@ -107,28 +105,14 @@ class SkillUseTally:
 
 
 class SkillUses:
-    """Each skill's uses, read from every session's events as they are saved.
+    """Each skill's uses, read from every session's events as they are saved."""
 
-    Each call reads the events saved since the last. A `Failure` from the
-    log is returned as it is, and the next call reads from where the last
-    whole page ended.
-    """
-
-    __slots__ = ("_after", "_log", "_tally")
+    __slots__ = ("_tally",)
 
     def __init__(self, log: EventLog) -> None:
         """Count from the start of the log, at the first call."""
-        self._log = log
-        self._tally = SkillUseTally()
-        self._after = 0
+        self._tally = LogTally(log, SkillUseTally)
 
     async def caught_up(self) -> SkillUseTally | Failure:
         """Give the tally, after reading what was saved since the last call."""
-        while True:
-            events = await self._log.tail(self._after, _PAGE)
-            if isinstance(events, Failure):
-                return events
-            if not events:
-                return self._tally
-            self._tally.add(events)
-            self._after = events[-1].pos
+        return await self._tally.caught_up()

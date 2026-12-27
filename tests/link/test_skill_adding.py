@@ -21,7 +21,7 @@ from lamplighter.app.link.skill_adding import (
 )
 from lamplighter.app.link.skills import skill_get
 from lamplighter.app.own_context import loadable
-from lamplighter.app.skill_header import skill_file_text
+from lamplighter.app.skill_header import others_header_lines, skill_file_text
 from lamplighter.ports import Failure, SkillFolder, SourceFile
 from lamplighter.ports.owner_records import (
     FoundSkill,
@@ -233,7 +233,12 @@ def test_your_old_text_of_that_name_cannot_take_the_place_of_theirs(
     link.act("skill.save", name="meeting-notes", description="Mine.", text="Mine.\n")
     mine = got(link).skill.skill_rev
     link.act("skill.remove", name="meeting-notes")
-    link.act("skill.add", found=found(link).found)
+    # The app gives a deleted skill's name to no other, but your hand can.
+    skill_folder(link).mkdir(parents=True)
+    header = others_header_lines("made-up.example", "Lena Park")
+    theirs = skill_file_text("meeting-notes", "Theirs.", "Theirs.\n", header)
+    (skill_folder(link) / "SKILL.md").write_text(theirs)
+    link.draft_put_in_use()
 
     assert got(link).versions == ()
     refused(link.act("skill.go_back", name="meeting-notes", to=mine), "no_such")
@@ -332,3 +337,19 @@ def test_a_skill_of_the_same_name_as_a_hand_made_one_is_said_at_the_look(
     mine = skill_file_text("meeting-notes", "Mine.", "Mine.\n")
     (skill_folder(link) / "SKILL.md").write_text(mine)
     refused(looked(link), "no_skill_there")
+
+
+def test_a_skill_named_as_one_you_deleted_is_not_added(tmp_path: Path) -> None:
+    link = adding_link(tmp_path)
+    shown = found(link)
+    link.act("skill.save", name="meeting-notes", description="Mine.", text="Mine.\n")
+    link.act("skill.remove", name="meeting-notes")
+
+    said = refused(link.act("skill.add", found=shown.found), "bad_skill")
+
+    assert said.message.text == (
+        "You deleted a skill named meeting-notes. Bring it back, or pick another name."
+    )
+    again = refused(looked(link), "no_skill_there")
+    assert again.message.text == said.message.text
+    assert not skill_folder(link).exists()
