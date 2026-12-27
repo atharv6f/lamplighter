@@ -40,7 +40,7 @@ def link_of(folder: Path, settings: str = GOOD, zone: str = "UTC") -> VersionLin
     return version_link(
         folder,
         stores=stores,
-        settings=settings_parts(Owner(zone=zone)),
+        settings=settings_parts(owner=Owner(zone=zone)),
         more=[jobs, folders],
     )
 
@@ -98,13 +98,13 @@ def test_only_what_is_kept_is_counted(tmp_path: Path) -> None:
 
 def test_days_that_are_no_days_are_refused(tmp_path: Path) -> None:
     link = link_of(tmp_path)
-    for given in (
-        {"first": "yesterday"},
-        {"last": "0001-01-03"},
-        {"first": "2026-11-27"},
-        {"first": "2026-11-09", "last": "2026-11-08"},
+    for first, last in (
+        ("yesterday", None),
+        (None, "0001-01-03"),
+        ("2026-11-27", None),
+        ("2026-11-09", "2026-11-08"),
     ):
-        refused(view(link, **given), "bad_request")
+        refused(view(link, first, last), "bad_request")
 
 
 def test_a_call_to_a_model_on_this_mac_is_not_said_to_have_no_price(
