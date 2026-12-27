@@ -89,6 +89,9 @@ class CountedComments:
     async def waiting(self) -> tuple[ArtifactComment, ...] | Failure:
         return await self.inner.waiting()
 
+    async def mark(self) -> str | Failure:
+        return await self.inner.mark()
+
     async def in_chat(self, session_id: str) -> tuple[ArtifactComment, ...] | Failure:
         return await self.inner.in_chat(session_id)
 
