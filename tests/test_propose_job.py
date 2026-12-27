@@ -36,6 +36,7 @@ from lamplighter.ports import (
     ToldLine,
     ToolCallPart,
     ToolResult,
+    Until,
     job_from_json,
 )
 from scripts.made_up_jobs import write_jobs
@@ -742,3 +743,17 @@ def test_the_question_saves_the_job_its_plan_showed(tmp_path: Path) -> None:
     assert isinstance(whole, dict) and whole["check"] == TIDY["script"]
     job = job_from_json(str(whole["job"]))
     assert (job.id, job.check) == ("evening-walk", "notes-tidy")
+
+
+def test_a_job_that_ends_is_saved_with_what_ends_it(tmp_path: Path) -> None:
+    made = tool(tmp_path)
+    ends = proposed(until="the parcel has arrived")
+    assert propose(made, ends) == saved("evening-walk")
+    assert propose(made, proposed(id="other-walk", until="")) == saved("other-walk")
+    kept = asyncio.run(saved_at(tmp_path).all())
+    assert not isinstance(kept, Failure)
+    until = {each.job.id: each.job.until for each in kept}
+    assert until == {
+        "evening-walk": Until(None, "the parcel has arrived"),
+        "other-walk": None,
+    }

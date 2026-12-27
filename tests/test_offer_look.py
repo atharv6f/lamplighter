@@ -159,7 +159,7 @@ def test_a_reply_says_not_yet_in_its_first_sentence_only() -> None:
     assert "The app knows" not in told(late)
 
 
-def test_a_repeat_shows_the_same_requests_and_no_other_of_that_day() -> None:
+def test_a_way_of_working_shows_the_whole_days_they_asked_the_same() -> None:
     stock = "Which glazes are running low?"
     friday = date(2026, 12, 11)
     past = (
@@ -168,11 +168,14 @@ def test_a_repeat_shows_the_same_requests_and_no_other_of_that_day() -> None:
         Typed(friday, "What rhymes with glaze?"),
     )
     chat = Moment(day=DAY, said=(stock,), reply="Ochre.", past=past)
-    assert [line.text for line in look_of(chat).lines] == [stock] * 3
     corrected = replace(chat, said=(stock, "No, by colour"))
     skill = Reason("skill", "Save it", stock)
     lines = look_at(corrected, (skill,)).lines
-    assert lines[-1].text == "What rhymes with glaze?"
+    assert [line.text for line in lines[-3:]] == [
+        stock,
+        stock,
+        "What rhymes with glaze?",
+    ]
 
 
 def test_many_earlier_requests_show_only_the_newest() -> None:

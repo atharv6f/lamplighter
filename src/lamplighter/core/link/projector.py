@@ -32,6 +32,8 @@ from lamplighter.core.event_types import (
     NOTICE_SAVED,
     PRIVACY_CHANGED,
     READ_VERSION,
+    REPEAT_DECLINED,
+    REPEAT_OFFERED,
     REPLY_READY,
     ROUTE_DECIDED,
     RUN_SEEN,
@@ -49,6 +51,7 @@ from lamplighter.core.link import (
     project_context,
     project_message,
     project_notice,
+    project_offer,
     project_owner,
     project_question,
     project_run,
@@ -78,6 +81,8 @@ SIDE_LOG_TYPES = frozenset(
         RUN_SEEN,
         MESSAGE_TAKEN_BACK,
         ANSWER_SAVED,
+        REPEAT_OFFERED,
+        REPEAT_DECLINED,
     }
 )
 
@@ -136,6 +141,8 @@ SIDE_CASES: Mapping[str, Case] = {
     SESSION_MOVED: project_owner.session_moved,
     MESSAGE_TAKEN_BACK: project_owner.message_taken_back,
     RUN_SEEN: project_run.run_seen,
+    REPEAT_OFFERED: project_offer.repeat_offered,
+    REPEAT_DECLINED: project_offer.repeat_declined,
 }
 
 

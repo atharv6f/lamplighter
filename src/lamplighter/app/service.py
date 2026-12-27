@@ -89,6 +89,8 @@ from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ServerPlace
+from lamplighter.app.offer_marks import offer_book
+from lamplighter.app.offers import AskModel, model_on_this_mac
 from lamplighter.app.other_version import other_version
 from lamplighter.app.owner import (
     Owner,
@@ -103,6 +105,7 @@ from lamplighter.app.phone_line import PhoneLine
 from lamplighter.app.pings_noted import pings_began
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.read_chat import ReadChat
+from lamplighter.app.repeat_offers import RepeatOffers, RepeatParts
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
@@ -788,6 +791,9 @@ class _Service:
             parts.place,
             parts.servers_now,
         )
+        self._configs_of = BuiltConfigs[Config](
+            lambda each: each, parts.configs, parts.place, parts.servers_now
+        )
         # Every tooling made for a config, whose commands a stop ends.
         self._toolings: list[Tooling] = []
         # The tools kept in each copy, shown and private, once the workers
@@ -852,15 +858,16 @@ class _Service:
                 acts=opened.acts, operations=opened.operations, clock=parts.clock
             )
         )
+        self._things = kept_things(
+            opened.connection,
+            stores.memory,
+            opened.artifacts,
+            parts.file_sweep,
+            Path(self._config.store.dir),
+        )
         self._emptier = DailyEmptier(
             EmptierParts(
-                things=kept_things(
-                    opened.connection,
-                    stores.memory,
-                    opened.artifacts,
-                    parts.file_sweep,
-                    Path(self._config.store.dir),
-                ),
+                things=self._things,
                 acts=opened.acts,
                 clock=parts.clock,
                 lock=self._act_lock,
@@ -1721,6 +1728,7 @@ class _Service:
             "projector": asyncio.ensure_future(_projecting(projector, parts.clock)),
             "owner link": link_failed,
             "notices": asyncio.ensure_future(self._saying()),
+            "offers": asyncio.ensure_future(_offering(self._repeat_offers())),
         }
         tasks["intake"] = asyncio.ensure_future(
             self._phone.line.run(
@@ -1729,6 +1737,34 @@ class _Service:
         )
         tasks["ticker"] = asyncio.ensure_future(run_ticker(self._ticker_parts(False)))
         return tasks
+
+    def _repeat_offers(self) -> RepeatOffers:
+        opened = self._opened
+        return RepeatOffers(
+            RepeatParts(
+                log=opened.stores.log,
+                acts=opened.acts,
+                jobs=opened.saved_jobs,
+                deleted=self._things.store,
+                outside=self._outside_of,
+                book=offer_book(self._folder),
+                model=self._model_on_this_mac,
+                way=self._way,
+                clock=self._parts.clock,
+                zone=self._zone_now,
+                lock=self._act_lock,
+                saved=opened.feed_flag.wake,
+            )
+        )
+
+    async def _model_on_this_mac(self) -> AskModel | Failure:
+        config = await self._of_active(self._configs_of)
+        if isinstance(config, Failure):
+            return config
+        # The offers' look runs in this very process, so a model file that
+        # Lamplighter holds is not loaded a second time.
+        used = config or self._config
+        return await model_on_this_mac(used, self._models_of(used), False)
 
     def _intake(self, telegram: TelegramChannel, safe: bool) -> ChatIntake:
         stores = self._opened.stores
@@ -2145,6 +2181,15 @@ async def _projecting(projector: TraceProjector, clock: Clock) -> Failure | None
         await project_while_open(projector.run_pass, clock, first_failure, ended)
     except Exception:
         _log.exception("Sending spans stopped after an error in the projector.")
+    return None
+
+
+async def _offering(offers: RepeatOffers) -> Failure | None:
+    # An offer is an extra: a bug in it must not end the service.
+    try:
+        await offers.run()
+    except Exception:
+        _log.exception("The chats' offers stopped after an error.")
     return None
 
 

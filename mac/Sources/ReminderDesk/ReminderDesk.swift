@@ -31,7 +31,9 @@ public protocol ReminderLists {
 
 /// The mark of the reminder with this key.
 func mark(of key: String) -> URL? {
-    URL(string: "lamplighter://reminder/" + key)
+    var address = URLComponents()
+    (address.scheme, address.host, address.path) = ("lamplighter", "reminder", "/" + key)
+    return address.url
 }
 
 /// Does what the request asks for in the lists, and gives the answer.

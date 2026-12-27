@@ -11,6 +11,7 @@ from lamplighter.core.asking import ASKED, Asked, asked_text
 from lamplighter.core.job_runs import brief_alone
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_choice import after_message
+from lamplighter.core.link.project_offer import without_offer
 from lamplighter.core.link.project_session import (
     first_words,
     names_added,
@@ -97,7 +98,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         session = replace(session, first_words=words, started_at=began)
         changes.append(records.SessionChange(session=session))
     moved = Folded(replace(fold, session=session), tuple(changes), True)
-    return after_message(moved, event)
+    return without_offer(after_message(moved, event))
 
 
 def reply_ready(fold: SessionFold, event: Event) -> Folded | None:

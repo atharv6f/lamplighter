@@ -73,6 +73,7 @@ _CHECKS_FOLDER = "checks"
 _SCRIPT_KEYS = ("check", "wake_test")
 _ACCOUNTS = "accounts"
 _SKILL = "skill"
+_UNTIL = "until"
 _PROBE_KIND = "job_saved"
 # A result is short, so this is room enough.
 _OUTPUT_CAP = 2_000
@@ -124,6 +125,11 @@ _SCHEMA: JsonObject = {
             "type": "array",
             "description": "The connected accounts the brief needs, such as"
             " gmail for open_gmail, or [] for none. A run can use no other.",
+        },
+        _UNTIL: {
+            "type": "string",
+            "description": "What ends the job for good, when the person said so,"
+            " such as: the parcel has arrived. Left out for a job that goes on.",
         },
         _SKILL: {
             "type": "string",
@@ -348,6 +354,8 @@ class JobProposals:
         fields.update(name=named, zone=zone, starts=[start], told=[_line(arguments)])
         if arguments.get(_SKILL):
             fields[_SKILL] = arguments[_SKILL]
+        if arguments.get(_UNTIL):
+            fields[_UNTIL] = {"words": arguments[_UNTIL]}
         if "max_dollars" in arguments:
             most = micro_dollars(arguments["max_dollars"])
             if isinstance(most, str):
