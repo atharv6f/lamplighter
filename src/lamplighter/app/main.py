@@ -3664,7 +3664,10 @@ def artifact_parts(stores: ArtifactStores, sheets: SheetForm) -> ArtifactParts:
     """Give what a run makes artifacts with: the stores, and a form for each type."""
     forms: tuple[ArtifactForm, ...] = (MarkdownDocuments(), sheets, WhiteboardForm())
     return ArtifactParts(
-        stores.store, stores.library, {form.type: form for form in forms}
+        stores.store,
+        stores.library,
+        stores.comments,
+        {form.type: form for form in forms},
     )
 
 

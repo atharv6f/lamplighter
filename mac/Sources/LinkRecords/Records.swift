@@ -162,6 +162,128 @@ public struct ArtifactChangeAsked: Codable, Sendable, Equatable {
     }
 }
 
+/// The words of a part that a comment is about, with a few on each side to find them by.
+public struct MarkedWords: Codable, Sendable, Equatable {
+    /// What stands before them.
+    public let before: String
+
+    /// The words.
+    public let words: String
+
+    /// What stands after them.
+    public let after: String
+
+    /// Makes the record from its fields.
+    public init(before: String, words: String, after: String) {
+        self.before = before
+        self.words = words
+        self.after = after
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case before
+        case words
+        case after
+    }
+}
+
+/// One line of a comment.
+public struct CommentLine: Codable, Sendable, Equatable {
+    /// Its place, from 1.
+    public let number: Int
+
+    /// When it was written.
+    public let at: Time
+
+    /// Who wrote it.
+    public let by: CommentWriter
+
+    /// Where the comment stood after it.
+    public let state: CommentState
+
+    /// What it says. Empty for a Keep and an Undo. It may repeat text from outside when the
+    /// artifact holds some.
+    public let text: MarkedText
+
+    /// The version of the artifact it made. Null when it changed nothing.
+    public let landedIn: Int?
+
+    /// Makes the record from its fields.
+    public init(number: Int, at: Time, by: CommentWriter, state: CommentState, text: MarkedText, landedIn: Int? = nil) {
+        self.number = number
+        self.at = at
+        self.by = by
+        self.state = state
+        self.text = text
+        self.landedIn = landedIn
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case number
+        case at
+        case by
+        case state
+        case text
+        case landedIn = "landed_in"
+    }
+}
+
+/// A comment on an artifact, with its answers.
+public struct Comment: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: CommentId
+
+    /// What it is on.
+    public let artifact: ArtifactId
+
+    /// The part it is on, which may be gone by now. Null for all of it.
+    public let part: PartId?
+
+    /// A few words that name the part, such as its heading. Null for all of it, and while the
+    /// service is down.
+    public let label: String?
+
+    /// The words it is about. Null for the whole part.
+    public let marked: MarkedWords?
+
+    /// The chat it is shown in.
+    public let session: SessionId?
+
+    /// Whether what it changed is still in the artifact, so an Undo has something to take back.
+    public let changed: Bool
+
+    /// The parts that still read as it left them, for the app to mark.
+    public let parts: [PartId]
+
+    /// Its lines, oldest first. The newest one's `state` is the comment's.
+    public let lines: [CommentLine]
+
+    /// Makes the record from its fields.
+    public init(id: CommentId, artifact: ArtifactId, part: PartId? = nil, label: String? = nil, marked: MarkedWords? = nil, session: SessionId? = nil, changed: Bool, parts: [PartId], lines: [CommentLine]) {
+        self.id = id
+        self.artifact = artifact
+        self.part = part
+        self.label = label
+        self.marked = marked
+        self.session = session
+        self.changed = changed
+        self.parts = parts
+        self.lines = lines
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case artifact
+        case part
+        case label
+        case marked
+        case session
+        case changed
+        case parts
+        case lines
+    }
+}
+
 /// One thing that needs the owner, with the ids to open it.
 public struct AttentionEntry: Codable, Sendable, Equatable {
     /// Stays the same while the thing still needs the owner.
@@ -1575,7 +1697,7 @@ public struct DeletedThing: Codable, Sendable, Equatable {
     public let id: String
 
     /// What it was called: a chat's name or its first words, a fact's words, an artifact's title,
-    /// or a name. Empty for a chat that had neither.
+    /// what a comment says first, or a name. Empty for a chat that had neither.
     public let title: String
 
     /// When it was deleted.

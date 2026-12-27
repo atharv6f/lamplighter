@@ -1,4 +1,4 @@
-// Deleting a job, a draft, a folder, a skill or a fact: one yes sends the one act for
+// Deleting a job, a draft, a folder, a skill, a fact or a comment: one yes sends the one act for
 // it, and the page of what is gone gives way to the page that listed it. The
 // window holds one question at a time, only over the source it was asked in.
 
@@ -24,7 +24,9 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 @MainActor private func sent(
     _ make: (ActRunner) -> any Deletion
 ) async -> (method: Json?, params: [String: Json]) {
-    let rig = ActRig(capabilities: ["link", "jobs", "job_edit", "folders", "skills", "memory"])
+    let rig = ActRig(capabilities: [
+        "link", "jobs", "job_edit", "folders", "skills", "memory", "artifacts",
+    ])
     let farEnd = await rig.link.connect()
     let deletion = make(rig.runner)
     async let pressed: Void = deletion.delete()
@@ -63,6 +65,11 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     }
     #expect(fact.method == .string("memory.forget"))
     #expect(fact.params["memory"] == .string("mem_1"))
+    let comment = await sent {
+        deletion(ofComment: CommentId(rawValue: "c-1"), saying: tea, acts: $0)
+    }
+    #expect(comment.method == .string("artifact.comment_delete"))
+    #expect(comment.params["comment"] == .string("c-1"))
 }
 
 @MainActor @Test func theQuestionNamesTheKindAndWhatStays() {
@@ -82,7 +89,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 @MainActor @Test func onlyWhatIsKeptSaysThatItCanComeBack() {
     let kept: [Deletable] = [
         .chat(invoices), .folder(larkspur.id, chats: 1), .skill(SkillName(rawValue: "trip-plans")),
-        .fact(MemoryId(rawValue: "mem_1")), .job(watch),
+        .fact(MemoryId(rawValue: "mem_1")), .job(watch), .comment(CommentId(rawValue: "c-1")),
     ]
     let gone: [Deletable] = [.jobDraft("drf_1", isChange: false), .everythingDeleted]
     for thing in kept {

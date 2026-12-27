@@ -68,6 +68,13 @@ class ReasonRow:
 # The id of an artifact: a document, slides, a sheet, a page or a whiteboard.
 type ArtifactId = str
 
+# The id of a part of an artifact, such as a paragraph or a box on a slide.
+type PartId = str
+
+# The id of a comment on an artifact: `c-` and twelve small hex digits. The client makes
+# it.
+type CommentId = str
+
 # A session's id, as the event log has it.
 type SessionId = str
 
@@ -172,6 +179,23 @@ ARTIFACT_CHANGE_KIND_VALUES: tuple[ArtifactChangeKind, ...] = (
     "remove",
     "move",
     "arrange",
+)
+
+# Where a comment stands after one of its lines.
+type CommentState = Literal["waiting", "asks", "done", "kept", "undone"]
+COMMENT_STATE_VALUES: tuple[CommentState, ...] = (
+    "waiting",
+    "asks",
+    "done",
+    "kept",
+    "undone",
+)
+
+# Who wrote a line of a comment.
+type CommentWriter = Literal["you", "lamplighter"]
+COMMENT_WRITER_VALUES: tuple[CommentWriter, ...] = (
+    "you",
+    "lamplighter",
 )
 
 # Why something needs the owner.
@@ -362,10 +386,13 @@ ACCOUNT_ANSWER_VALUES: tuple[AccountAnswer, ...] = (
 )
 
 # What kind of thing was deleted. It names the thing together with its id.
-type DeletedKind = Literal["artifact", "chat", "fact", "folder", "job", "skill"]
+type DeletedKind = Literal[
+    "artifact", "chat", "comment", "fact", "folder", "job", "skill"
+]
 DELETED_KIND_VALUES: tuple[DeletedKind, ...] = (
     "artifact",
     "chat",
+    "comment",
     "fact",
     "folder",
     "job",
@@ -507,6 +534,8 @@ type CollectionName = Literal[
     "phone",
     "folders",
     "operations",
+    "artifacts",
+    "comments",
     "deleted",
 ]
 COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
@@ -528,6 +557,8 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
     "phone",
     "folders",
     "operations",
+    "artifacts",
+    "comments",
     "deleted",
 )
 
@@ -744,13 +775,14 @@ ACCOUNT_WHY_VALUES: tuple[AccountWhy, ...] = (
 
 # What started a run. These are the values `_trigger` in `core/routing.py` saves on
 # `run_started`.
-type RunTrigger = Literal["message", "job", "repair", "sub_run", "shadow"]
+type RunTrigger = Literal["message", "job", "repair", "sub_run", "shadow", "comment"]
 RUN_TRIGGER_VALUES: tuple[RunTrigger, ...] = (
     "message",
     "job",
     "repair",
     "sub_run",
     "shadow",
+    "comment",
 )
 
 # Where a run stands.
@@ -1100,6 +1132,79 @@ class ArtifactChangeAsked:
 
     # For `arrange`: the settings that change, as the JSON text of an object.
     settings: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MarkedWords:
+    """The words of a part that a comment is about, with a few on each side to find
+    them by."""
+
+    # What stands before them.
+    before: str
+
+    # The words.
+    words: str
+
+    # What stands after them.
+    after: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CommentLine:
+    """One line of a comment."""
+
+    # Its place, from 1.
+    number: int
+
+    # When it was written.
+    at: Time
+
+    # Who wrote it.
+    by: CommentWriter
+
+    # Where the comment stood after it.
+    state: CommentState
+
+    # What it says. Empty for a Keep and an Undo. It may repeat text from outside when
+    # the artifact holds some.
+    text: MarkedText
+
+    # The version of the artifact it made. Null when it changed nothing.
+    landed_in: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Comment:
+    """A comment on an artifact, with its answers."""
+
+    # Its id.
+    id: CommentId
+
+    # What it is on.
+    artifact: ArtifactId
+
+    # The part it is on, which may be gone by now. Null for all of it.
+    part: PartId | None = None
+
+    # A few words that name the part, such as its heading. Null for all of it, and while
+    # the service is down.
+    label: str | None = None
+
+    # The words it is about. Null for the whole part.
+    marked: MarkedWords | None = None
+
+    # The chat it is shown in.
+    session: SessionId | None = None
+
+    # Whether what it changed is still in the artifact, so an Undo has something to take
+    # back.
+    changed: bool
+
+    # The parts that still read as it left them, for the app to mark.
+    parts: tuple[PartId, ...]
+
+    # Its lines, oldest first. The newest one's `state` is the comment's.
+    lines: tuple[CommentLine, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1860,7 +1965,8 @@ class DeletedThing:
     id: str
 
     # What it was called: a chat's name or its first words, a fact's words, an
-    # artifact's title, or a name. Empty for a chat that had neither.
+    # artifact's title, what a comment says first, or a name. Empty for a chat that had
+    # neither.
     title: str
 
     # When it was deleted.
@@ -5415,6 +5521,9 @@ class ArtifactGetReturns:
     # Where the next piece starts. Null at the end.
     next_offset: int | None = None
 
+    # The mark of the `artifacts` collection.
+    rev: Rev
+
     # The place in the event log this answer was read at.
     at_pos: Pos
 
@@ -5448,6 +5557,236 @@ class ArtifactChangeReturns:
 
     # The version that holds the changes. The one shown, when they change nothing.
     version: int
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentsParams:
+    """The comments on an artifact. When they are too many for one answer, the oldest
+    that were kept or undone are left out first. A deleted artifact is `no_such`."""
+
+    # Which.
+    artifact: ArtifactId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentsReturns:
+    """The comments on an artifact. When they are too many for one answer, the oldest
+    that were kept or undone are left out first. A deleted artifact is `no_such`."""
+
+    # The comments, oldest first.
+    comments: tuple[Comment, ...]
+
+    # The mark of the `comments` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionCommentsParams:
+    """The comments shown in a chat, but those on a deleted artifact. A client sets
+    them among the messages by their times. When they are too many for one answer,
+    the oldest that were kept or undone are left out first."""
+
+    # Which.
+    session: SessionId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionCommentsReturns:
+    """The comments shown in a chat, but those on a deleted artifact. A client sets
+    them among the messages by their times. When they are too many for one answer,
+    the oldest that were kept or undone are left out first."""
+
+    # The comments, oldest first.
+    comments: tuple[Comment, ...]
+
+    # The mark of the `comments` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentParams:
+    """Say what to change in an artifact, or ask about it. It is saved before the
+    call returns, and answered by a helper of its own beside the chat. In safe mode
+    it waits. The same comment sent again is saved once."""
+
+    # Its id, made by the client.
+    comment: CommentId
+
+    # What it is on.
+    artifact: ArtifactId
+
+    # The part it is on. Null for all of it.
+    part: PartId | None = None
+
+    # The version you were shown.
+    version: int
+
+    # The words it is about.
+    marked: MarkedWords | None = None
+
+    # What you say.
+    text: str
+
+    # The chat it is shown in.
+    session: SessionId | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentReturns:
+    """Say what to change in an artifact, or ask about it. It is saved before the
+    call returns, and answered by a helper of its own beside the chat. In safe mode
+    it waits. The same comment sent again is saved once."""
+
+    # The comment as it now is.
+    comment: Comment
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentReplyParams:
+    """Say more under a comment that has its answer. The same helper goes on with it."""
+
+    # Which.
+    comment: CommentId
+
+    # The number of the last line you were shown.
+    after: int
+
+    # What you say.
+    text: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentReplyReturns:
+    """Say more under a comment that has its answer. The same helper goes on with it."""
+
+    # The comment as it now is.
+    comment: Comment
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentKeepParams:
+    """Keep what a comment changed, or put its answer away."""
+
+    # Which.
+    comment: CommentId
+
+    # The number of the last line you were shown.
+    after: int
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentKeepReturns:
+    """Keep what a comment changed, or put its answer away."""
+
+    # The comment as it now is.
+    comment: Comment
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentUndoParams:
+    """Take back all that a comment changed, in one new version. When something in
+    the same place changed later, nothing is taken back and `changed_up_to` says so:
+    ask, and send it again as `up_to` to lose that too."""
+
+    # Which.
+    comment: CommentId
+
+    # The number of the last line you were shown.
+    after: int
+
+    # The version up to which later changes in the same places may be lost:
+    # `changed_up_to` of the answer before.
+    up_to: int | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentUndoReturns:
+    """Take back all that a comment changed, in one new version. When something in
+    the same place changed later, nothing is taken back and `changed_up_to` says so:
+    ask, and send it again as `up_to` to lose that too."""
+
+    # The comment as it now is.
+    comment: Comment
+
+    # Set when nothing was taken back, since something in the same place changed later.
+    # The artifact's version then.
+    changed_up_to: int | None = None
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentDeleteParams:
+    """Delete a comment, answered or not. Its helper stops, and what it changed stays
+    in the artifact. It is kept for 30 days, and `deleted.bring_back` puts it back."""
+
+    # Which.
+    comment: CommentId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentDeleteReturns:
+    """Delete a comment, answered or not. Its helper stops, and what it changed stays
+    in the artifact. It is kept for 30 days, and `deleted.bring_back` puts it back."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -11128,6 +11467,76 @@ CALLS = {
             "changed_since_shown",
         ),
     ),
+    "artifact.comments": CallRow(
+        name="artifact.comments",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactCommentsParams,
+        returns=ArtifactCommentsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "session.comments": CallRow(
+        name="session.comments",
+        kind="read",
+        capability="artifacts",
+        params=SessionCommentsParams,
+        returns=SessionCommentsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "artifact.comment": CallRow(
+        name="artifact.comment",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactCommentParams,
+        returns=ArtifactCommentReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=("session_gone",),
+    ),
+    "artifact.comment_reply": CallRow(
+        name="artifact.comment_reply",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactCommentReplyParams,
+        returns=ArtifactCommentReplyReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
+    "artifact.comment_keep": CallRow(
+        name="artifact.comment_keep",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactCommentKeepParams,
+        returns=ArtifactCommentKeepReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
+    "artifact.comment_undo": CallRow(
+        name="artifact.comment_undo",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactCommentUndoParams,
+        returns=ArtifactCommentUndoReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
+    "artifact.comment_delete": CallRow(
+        name="artifact.comment_delete",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactCommentDeleteParams,
+        returns=ArtifactCommentDeleteReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
+    ),
     "delivery.shown": CallRow(
         name="delivery.shown",
         kind="act",
@@ -13161,6 +13570,13 @@ CAPABILITIES = {
         (
             "artifact.get",
             "artifact.change",
+            "artifact.comments",
+            "session.comments",
+            "artifact.comment",
+            "artifact.comment_reply",
+            "artifact.comment_keep",
+            "artifact.comment_undo",
+            "artifact.comment_delete",
             "sheet.values",
             "sheet.behind",
             "artifact.file",
