@@ -277,6 +277,13 @@
    }
   }
  },
+ "AskedAccount": {
+  "address": "made-up text",
+  "app": "made-up text",
+  "id": "made-up text",
+  "name": "made-up text",
+  "why": "main"
+ },
  "AskedAgain": {
   "calls": [
    "made-up text"
@@ -5775,6 +5782,13 @@
   "accepts": [
    "code"
   ],
+  "account": {
+   "address": "made-up text",
+   "app": "made-up text",
+   "id": "made-up text",
+   "name": "made-up text",
+   "why": "main"
+  },
   "action_class": "external_message",
   "answer_waiting": {
    "answer": "unexpected",
@@ -6090,6 +6104,13 @@
    "accepts": [
     "code"
    ],
+   "account": {
+    "address": "made-up text",
+    "app": "made-up text",
+    "id": "made-up text",
+    "name": "made-up text",
+    "why": "main"
+   },
    "action_class": "external_message",
    "answer_waiting": {
     "answer": "unexpected",
@@ -6348,6 +6369,13 @@
     "accepts": [
      "code"
     ],
+    "account": {
+     "address": "made-up text",
+     "app": "made-up text",
+     "id": "made-up text",
+     "name": "made-up text",
+     "why": "main"
+    },
     "action_class": "external_message",
     "answer_waiting": {
      "answer": "unexpected",
@@ -11168,6 +11196,13 @@
     "accepts": [
      "code"
     ],
+    "account": {
+     "address": "made-up text",
+     "app": "made-up text",
+     "id": "made-up text",
+     "name": "made-up text",
+     "why": "main"
+    },
     "action_class": "external_message",
     "answer_waiting": {
      "answer": "unexpected",

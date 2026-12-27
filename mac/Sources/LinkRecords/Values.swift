@@ -1251,6 +1251,35 @@ public struct Answer: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [Answer] = [Answer.yes, Answer.no, Answer.unexpected]
 }
 
+/// Why a call goes to the account it goes to.
+public struct AccountWhy: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The owner named it.
+    public static let named = AccountWhy(rawValue: "named")
+
+    /// What the call is about is in it.
+    public static let there = AccountWhy(rawValue: "there")
+
+    /// The chat used it for its last change in this app.
+    public static let chat = AccountWhy(rawValue: "chat")
+
+    /// It is the one the owner last wrote to these people from.
+    public static let people = AccountWhy(rawValue: "people")
+
+    /// It is the app's main account.
+    public static let main = AccountWhy(rawValue: "main")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AccountWhy] = [AccountWhy.named, AccountWhy.there, AccountWhy.chat, AccountWhy.people, AccountWhy.main]
+}
+
 /// What started a run. These are the values `_trigger` in `core/routing.py` saves on `run_started`.
 public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

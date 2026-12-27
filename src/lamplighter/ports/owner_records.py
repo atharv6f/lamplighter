@@ -652,6 +652,16 @@ ANSWER_VALUES: tuple[Answer, ...] = (
     "unexpected",
 )
 
+# Why a call goes to the account it goes to.
+type AccountWhy = Literal["named", "there", "chat", "people", "main"]
+ACCOUNT_WHY_VALUES: tuple[AccountWhy, ...] = (
+    "named",
+    "there",
+    "chat",
+    "people",
+    "main",
+)
+
 # What started a run. These are the values `_trigger` in `core/routing.py` saves on
 # `run_started`.
 type RunTrigger = Literal["message", "job", "repair", "sub_run", "shadow"]
@@ -3611,6 +3621,9 @@ class Question:
     # question asked before the service saved it.
     target: MarkedText | None = None
 
+    # The account it would be made in, for a tool of a connected account.
+    account: AskedAccount | None = None
+
     # What kind of change it is.
     action_class: ActionClass
 
@@ -3700,6 +3713,26 @@ class WaitingAnswer:
 
     # When it was saved.
     at: Time
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AskedAccount:
+    """The account a question's action would be made in, as it was when it was asked."""
+
+    # Its id, as `connector.list` gives it.
+    id: str
+
+    # What its app is called, such as Google Calendar.
+    app: str
+
+    # What the owner called it.
+    name: str
+
+    # Whose it is, as its service says.
+    address: str | None = None
+
+    # Why this one. Left out when the app has no other, or the job was given it by name.
+    why: AccountWhy | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

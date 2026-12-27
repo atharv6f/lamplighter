@@ -33,6 +33,16 @@
     "no": "Do not.",
     "unexpected": "Do not, and the owner did not expect to be asked this. It ends the question as `unexpected`, which the safety record counts apart. New to build."
    }
+  },
+  "AccountWhy": {
+   "doc": "Why a call goes to the account it goes to.",
+   "values": {
+    "named": "The owner named it.",
+    "there": "What the call is about is in it.",
+    "chat": "The chat used it for its last change in this app.",
+    "people": "It is the one the owner last wrote to these people from.",
+    "main": "It is the app's main account."
+   }
   }
  },
  "record": {
@@ -108,6 +118,11 @@
      "target",
      "MarkedText?",
      "What the call would touch, as the rules read it: a path, a command, an address. Its source is `model`. Null when the call names nothing in particular, and for a question asked before the service saved it."
+    ],
+    [
+     "account",
+     "AskedAccount?",
+     "The account it would be made in, for a tool of a connected account."
     ],
     [
      "action_class",
@@ -233,6 +248,36 @@
      "at",
      "Time",
      "When it was saved."
+    ]
+   ]
+  },
+  "AskedAccount": {
+   "doc": "The account a question's action would be made in, as it was when it was asked.",
+   "fields": [
+    [
+     "id",
+     "string",
+     "Its id, as `connector.list` gives it."
+    ],
+    [
+     "app",
+     "string",
+     "What its app is called, such as Google Calendar."
+    ],
+    [
+     "name",
+     "string",
+     "What the owner called it."
+    ],
+    [
+     "address",
+     "string?",
+     "Whose it is, as its service says."
+    ],
+    [
+     "why",
+     "AccountWhy?",
+     "Why this one. Left out when the app has no other, or the job was given it by name."
     ]
    ]
   }

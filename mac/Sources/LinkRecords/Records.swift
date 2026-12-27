@@ -4782,6 +4782,9 @@ public struct Question: Codable, Sendable, Equatable {
     /// the service saved it.
     public let target: MarkedText?
 
+    /// The account it would be made in, for a tool of a connected account.
+    public let account: AskedAccount?
+
     /// What kind of change it is.
     public let actionClass: ActionClass
 
@@ -4857,7 +4860,7 @@ public struct Question: Codable, Sendable, Equatable {
     public let endedOn: Place?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -4871,6 +4874,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.tool = tool
         self.label = label
         self.target = target
+        self.account = account
         self.actionClass = actionClass
         self.arguments = arguments
         self.canUndo = canUndo
@@ -4910,6 +4914,7 @@ public struct Question: Codable, Sendable, Equatable {
         case tool
         case label
         case target
+        case account
         case actionClass = "action_class"
         case arguments
         case canUndo = "can_undo"
@@ -4950,6 +4955,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.tool = try container.decode(String.self, forKey: .tool)
         self.label = try container.decodeIfPresent(String.self, forKey: .label)
         self.target = try container.decodeIfPresent(MarkedText.self, forKey: .target)
+        self.account = try container.decodeIfPresent(AskedAccount.self, forKey: .account)
         self.actionClass = try container.decode(ActionClass.self, forKey: .actionClass)
         self.arguments = try container.decode([Argument].self, forKey: .arguments)
         self.canUndo = try container.decode(Bool.self, forKey: .canUndo)
@@ -4991,6 +4997,7 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encode(tool, forKey: .tool)
         try container.encodeIfPresent(label, forKey: .label)
         try container.encodeIfPresent(target, forKey: .target)
+        try container.encodeIfPresent(account, forKey: .account)
         try container.encode(actionClass, forKey: .actionClass)
         try container.encode(arguments, forKey: .arguments)
         try container.encode(canUndo, forKey: .canUndo)
@@ -5035,6 +5042,41 @@ public struct WaitingAnswer: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case answer
         case at
+    }
+}
+
+/// The account a question's action would be made in, as it was when it was asked.
+public struct AskedAccount: Codable, Sendable, Equatable {
+    /// Its id, as `connector.list` gives it.
+    public let id: String
+
+    /// What its app is called, such as Google Calendar.
+    public let app: String
+
+    /// What the owner called it.
+    public let name: String
+
+    /// Whose it is, as its service says.
+    public let address: String?
+
+    /// Why this one. Left out when the app has no other, or the job was given it by name.
+    public let why: AccountWhy?
+
+    /// Makes the record from its fields.
+    public init(id: String, app: String, name: String, address: String? = nil, why: AccountWhy? = nil) {
+        self.id = id
+        self.app = app
+        self.name = name
+        self.address = address
+        self.why = why
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case app
+        case name
+        case address
+        case why
     }
 }
 

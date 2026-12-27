@@ -6,6 +6,7 @@ reply that made the call, and the question's own event.
 
 from dataclasses import replace
 
+from lamplighter.core.account_picks import SavedPick
 from lamplighter.core.button_answers import CANNOT_UNDO
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_session import place_of_channel
@@ -13,6 +14,7 @@ from lamplighter.core.link.project_step import step_asked, step_label, step_targ
 from lamplighter.core.link.proposed_job import proposed_job
 from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import Folded, SessionFold
+from lamplighter.core.pick_account import PickRule
 from lamplighter.ports import Event, ToolCallPart, saved_json
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject, JsonValue
@@ -24,6 +26,16 @@ _CODE_REASONS: tuple[records.StrongReason, ...] = (
     "outside_text",
     "standing_change",
 )
+
+# What is said of why a call has its account. A job's own tools were given to it
+# by name, and a change is never made in every account.
+_WHY: dict[PickRule, records.AccountWhy] = {
+    "named": "named",
+    "there": "there",
+    "chat": "chat",
+    "people": "people",
+    "main": "main",
+}
 
 # The fields of a question saved as text, in the order they are read.
 _TEXT_KEYS = (
@@ -61,8 +73,9 @@ def approval_asked(fold: SessionFold, event: Event) -> Folded | None:
     payload = event.payload
     found = _call_of(fold, payload)
     question = None if found is None else _question(session, run, found, payload, event)
-    if question is None:
+    if question is None or found is None or fold.reply is None:
         return None
+    question = replace(question, account=_account(fold.reply.picks.get(found[2].id)))
     session = replace(session, question=question.id)
     run = replace(run, state="asking")
     asked, step = step_asked(
@@ -196,6 +209,18 @@ def _question(
         proposes_job=proposed_job(
             payload.get("whole"), (approval_id, shown, level), session.id, event.at
         ),
+    )
+
+
+def _account(pick: SavedPick | None) -> records.AskedAccount | None:
+    if pick is None or pick.account is None:
+        return None
+    return records.AskedAccount(
+        id=pick.account,
+        app=pick.app,
+        name=pick.name,
+        address=pick.address,
+        why=_WHY.get(pick.rule) if pick.several else None,
     )
 
 
