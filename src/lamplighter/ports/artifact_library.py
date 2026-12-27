@@ -1,0 +1,144 @@
+"""The port that reads artifacts, their earlier versions and what they say."""
+
+from dataclasses import dataclass
+from typing import Protocol
+
+from lamplighter.ports.artifact_store import ArtifactType, Look
+from lamplighter.ports.failure import Failure
+from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.thing_change import ChangedBy
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactHead:
+    """What an artifact is, without its parts. `deleted_at` is None while it is kept."""
+
+    artifact_id: str
+    type: ArtifactType
+    title: str
+    private: bool
+    outside: bool
+    version: int
+    made_at: str
+    changed_at: str
+    deleted_at: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactPart:
+    """One part as it is at a version.
+
+    `layout_since` and `contents_since` are the versions that last changed
+    where it is and what it holds.
+    """
+
+    part_id: str
+    kind: str
+    parent: str | None
+    name: str
+    settings: JsonObject
+    body: JsonObject
+    layout_since: int
+    contents_since: int
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactAt:
+    """An artifact at one version: its look, and its parts in reading order.
+
+    Each part comes before the parts under it. `head` is as it is now.
+    """
+
+    head: ArtifactHead
+    version: int
+    look: Look
+    parts: tuple[ArtifactPart, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactVersion:
+    """One version: who made it, when, and the line that says what it was.
+
+    `layout` says that it changed the layout or the look, not only contents.
+    """
+
+    version: int
+    at: str
+    by: ChangedBy
+    line: str
+    layout: bool
+
+
+@dataclass(frozen=True, slots=True)
+class FoundArtifact:
+    """An artifact a search found: by its title, or by a part and its words.
+
+    `line` is the text around the found words. `part_id` is None when the
+    title was found.
+    """
+
+    head: ArtifactHead
+    part_id: str | None
+    line: str
+
+
+class ArtifactLibrary(Protocol):
+    """Reads the artifacts. It saves nothing.
+
+    Callers can rely on this:
+    - `head`, `get`, `part_at` and `versions` don't ask who reads: the gate
+      does, before the call. A run named in `versions` is a name too, and
+      goes through the gate by itself. They give a deleted artifact too. Once it is
+      emptied, `get` and `part_at` give None and `versions` none, and `head` still says
+      that it was there, with no title. An id that was never made gives
+      None, and no version.
+    - `get` of an earlier version gives exactly the parts and the look it
+      had. A version that was never made gives None.
+    - `private` says whether the asker may know of private artifacts.
+      Without it, `all` and `find` give what they would give if there were
+      none, the `limit` included. Neither gives a deleted one.
+    - `find` takes what was typed. Every word must be in the title, or in
+      one part, and the last one may be half typed. A title that holds the
+      whole words comes first, then a title with the last one half typed,
+      then parts in the same two steps, and in each the newest change
+      first. An artifact is given once.
+    - A search of over 256 characters or a `limit` over 1,000 is
+      `invalid_input`.
+    - `find` looks only at what the artifact says now, and of a row only at
+      the cells whose column is there.
+    - An expected failure is returned, never raised.
+    """
+
+    async def head(self, artifact_id: str) -> ArtifactHead | None | Failure:
+        """Give what the artifact is, without its parts."""
+        ...
+
+    async def get(self, artifact_id: str) -> ArtifactAt | None | Failure:
+        """Give the artifact as it is now."""
+        ...
+
+    async def get_at(
+        self, artifact_id: str, version: int
+    ) -> ArtifactAt | None | Failure:
+        """Give the artifact as it was at a version."""
+        ...
+
+    async def part_at(
+        self, artifact_id: str, version: int, part_id: str
+    ) -> ArtifactPart | None | Failure:
+        """Give one part as it was at a version, or None when it was not there."""
+        ...
+
+    async def versions(self, artifact_id: str) -> tuple[ArtifactVersion, ...] | Failure:
+        """Give every version, newest first."""
+        ...
+
+    async def all(self, private: bool) -> tuple[ArtifactHead, ...] | Failure:
+        """Give every artifact that is not deleted, newest change first."""
+        ...
+
+    async def find(
+        self, typed: str, limit: int, private: bool
+    ) -> tuple[FoundArtifact, ...] | Failure:
+        """Give at most `limit` artifacts that hold what was typed."""
+        ...

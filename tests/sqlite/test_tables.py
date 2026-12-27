@@ -8,7 +8,8 @@ from lamplighter.adapters.sqlite.tables import TABLES
 from tests.sqlite.helpers import opened
 
 # A delete leaves the run ledger's row of a job, or the job would run again.
-_KEEPS_A_CHAT = {"occurrences"}
+# A comment on an artifact outlives the chat it was written in.
+_KEEPS_A_CHAT = {"occurrences", "artifact_comments"}
 
 
 # The tables with JSON whose key is a text, which SQLite makes no value for.
@@ -16,6 +17,7 @@ _TEXT_KEYS = {
     "act_requests": "request_id",
     "operations": "operation_id",
     "occurrences": "key",
+    "artifact_comments": "comment_id",
 }
 
 
@@ -29,8 +31,10 @@ def test_every_table_and_text_column_of_the_layout_is_listed(tmp_path: Path) -> 
             )
         }
         for (table,) in connection.execute(
-            "SELECT name FROM sqlite_schema"
-            " WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+            # A word index and the tables it keeps for itself hold no text
+            # but that of a table which is listed.
+            "SELECT name FROM pragma_table_list WHERE type = 'table'"
+            " AND schema = 'main' AND name NOT LIKE 'sqlite_%'"
         )
     }
     listed = {table.name: {*table.json, *table.plain} for table in TABLES}
@@ -72,7 +76,7 @@ def _save_only(
     """Save one row whose other columns hold as little as the layout lets them."""
     row: dict[str, object] = {column: text}
     for name, kind in connection.execute(
-        'SELECT name, type FROM pragma_table_info(?) WHERE "notnull" AND NOT pk',
+        'SELECT name, type FROM pragma_table_info(?) WHERE "notnull"',
         (table,),
     ):
         # The text is one no other row has, for the columns that must differ.
