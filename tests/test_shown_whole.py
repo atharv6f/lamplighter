@@ -115,12 +115,14 @@ def test_a_yes_does_what_was_shown_or_nothing(
     assert tool.watered == watered
 
 
-def test_only_a_new_job_s_call_is_given_the_chat_it_was_asked_in() -> None:
+def test_a_call_that_words_a_job_is_given_your_message_it_answers() -> None:
     marks: JsonObject = {"private": False, "outside": False}
-    for name, given in (
-        ("propose_job", {**marks, "from_chat": SESSION}),
-        ("change_job", marks),
-    ):
+    for name in ("propose_job", "change_job"):
         tool = Watering(name)
-        after_a_yes(tool, lambda: None)
-        assert tool.marks == [given]
+        events = after_a_yes(tool, lambda: None)
+        # The message that asked for it, and not the later one that says yes.
+        asked = of_type(events, "user_message")[0]
+        assert tool.marks == [{**marks, "from_chat": SESSION, "message": asked.seq}]
+    other = Watering("rename_job")
+    after_a_yes(other, lambda: None)
+    assert other.marks == [marks]
