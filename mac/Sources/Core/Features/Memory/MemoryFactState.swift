@@ -1,76 +1,41 @@
-// One fact, on its own page or open in its place in the list. A fact that
-// waits for the owner's OK shows the text it came from with "Keep" and
-// "Discard". Any other fact shows where it came from, the chat that looked it
-// up last, and the controls that change or delete it. Its state is built from
-// `memory.get` and the store's chats.
+// One fact, open in its place on the memory page. It says where the fact came
+// from. A fact that waits for the owner's OK also shows the text it came after,
+// and any other has the controls that change or forget it. Its state is built
+// from `memory.get` and the store's chats.
 
 import Foundation
 import LinkRecords
 import Words
 
-/// What one fact's page shows.
+/// What an open fact shows.
 public enum MemoryFactState: Sendable, Equatable {
     /// The fact has not come.
     case loading
     /// The fact could not be read.
     case failed(ReadFailure)
-    /// A fact held until the owner decides.
-    case held(MemoryHeldPage)
-    /// A fact in use, or one that is no longer used.
+    /// The fact.
     case fact(MemoryFactPage)
 }
 
-/// A held fact's page.
-public struct MemoryHeldPage: Sendable, Equatable {
-    /// The fact.
-    public let id: MemoryId
-    /// The fact's words, as the page's title.
-    public let text: MarkedText
-    /// Why it is held: outside text came before it, or no quote of the
-    /// owner's words was found for it.
-    public let lead: AppWords
-    /// The chat it came from, which the page opens, when the service names
-    /// one.
-    public let chat: MemoryChat?
-    /// Whether outside text came before it. Only then does the page show
-    /// the text it came from, and warn that such text can mislead.
-    public let cameAfterOutside: Bool
-    /// The outside text it came from, when the service kept it.
-    public let source: MarkedText?
-    /// Where that text came from, as its box names it.
-    public let sourceLabel: AppWords
-    /// Under "Keep" and "Discard".
-    public let foot: AppWords
-    /// The fact as the page drew it, which "Keep" and "Discard" pass back.
-    public let shown: Rev
-}
-
-/// The page of a fact that is not held.
+/// An open fact.
 public struct MemoryFactPage: Sendable, Equatable {
     /// The fact.
     public let id: MemoryId
-    /// The fact's words, as the page's title.
+    /// The fact's words.
     public let text: MarkedText
-    /// Who said it, in which chat and when.
+    /// Where it came from: the chat and the day, or that the owner typed it.
     public let from: [MemoryPiece]
-    /// The chat it came from, which its name in `from` opens. Nil for a fact
-    /// from no chat, or from one this app has not read.
-    public let chat: SessionId?
-    /// The words it came from, when they were kept.
-    public let quote: MarkedText?
-    /// That outside text came before it, or how long it is unconfirmed, when
-    /// either is so.
+    /// What the line opens: the chat, at the message that says the fact when
+    /// there is one. Nil for a fact from no chat, or from one deleted since.
+    public let opens: Route?
+    /// What else is worth knowing of it, when anything is.
     public let note: AppWords?
-    /// The outside text it came from, for a fact the owner kept after
-    /// outside text.
-    public let source: MarkedText?
-    /// The chat that looked it up last. Being given it at a chat's start is no
-    /// use worth telling: most chats are.
-    public let lastUse: MemoryUse?
-    /// Whether it is still used. A fact that is not has no controls.
+    /// The outside text it came after, for a fact that came after any.
+    public let source: MemorySource?
+    /// Whether it is used. Only a fact in use has controls here.
     public let inUse: MemoryInUse
-    /// Whether the page offers "It still holds": the fact was last
-    /// confirmed 90 days ago or more.
+    /// Whether "Still true" is offered: the fact was last confirmed 90 days
+    /// ago or more.
     public let looksAgain: Bool
     /// What a correction copies from the fact.
     public let kind: MemoryType
@@ -78,27 +43,20 @@ public struct MemoryFactPage: Sendable, Equatable {
     public let isPrivate: Bool
 }
 
-/// The chat a held fact came from.
-public struct MemoryChat: Sendable, Equatable {
-    /// The chat, which "Open" opens.
-    public let session: SessionId
-    /// Its name, or its id when this app has not read it, and when the fact
-    /// was made.
-    public let title: [MemoryPiece]
+/// The outside text a fact came after.
+public enum MemorySource: Sendable, Equatable {
+    /// The text.
+    case text(MarkedText)
+    /// It is not there any more, as when its chat was deleted.
+    case notKept
 }
 
-/// The last run that looked the fact up.
-public struct MemoryUse: Sendable, Equatable {
-    /// The chat the run was in.
-    public let session: SessionId
-    /// "Last looked up in", the chat's name and the day.
-    public let line: [MemoryPiece]
-}
-
-/// Whether a fact is still used.
+/// Whether a fact is used.
 public enum MemoryInUse: Sendable, Equatable {
-    /// It is used, and the page offers to correct or delete it.
+    /// It is used, and can be changed or forgotten.
     case yes
+    /// It waits for the owner's OK, which its card asks for.
+    case waits
     /// It is not, with the app's words for why and the service's reason
     /// when it gave one.
     case no(AppWords, reason: MarkedText?)
@@ -110,40 +68,16 @@ let memoryHeldDays = 30
 /// How long a fact goes unconfirmed before it is offered for another look.
 let memoryLookAgainDays = 90
 
-/// Builds one fact's page from `memory.get` and the store's chats.
+/// Builds an open fact from `memory.get` and the store's chats.
 public func memoryFactState(
     _ read: ReadState<MemoryGetReturns>, sessions: [SessionId: Session], now: Date,
     zone: DrawingZone
 ) -> MemoryFactState {
     switch read {
-    case .notAsked, .loading:
-        return .loading
-    case .failed(let failure):
-        return .failed(failure)
-    case .loaded(let answer) where answer.fact.status == .quarantined:
-        return .held(heldPage(answer, sessions: sessions, now: now, zone: zone))
-    case .loaded(let answer):
-        return .fact(factPage(answer, sessions: sessions, now: now, zone: zone))
+    case .notAsked, .loading: .loading
+    case .failed(let failure): .failed(failure)
+    case .loaded(let answer): .fact(factPage(answer, sessions: sessions, now: now, zone: zone))
     }
-}
-
-private func heldPage(
-    _ answer: MemoryGetReturns, sessions: [SessionId: Session], now: Date, zone: DrawingZone
-) -> MemoryHeldPage {
-    let fact = answer.fact
-    let made = fact.createdAt.date
-    let when = MemoryDays.near(made, now: now, in: zone) + " at " + clockTime(made, in: zone)
-    let outside = fact.readOutside
-    return MemoryHeldPage(
-        id: fact.id, text: fact.text,
-        lead: outside ? MemoryWords.heldLead : MemoryWords.heldWithoutQuoteLead,
-        chat: fact.session.map {
-            MemoryChat(session: $0, title: [chatPiece($0, sessions), .words(", \(when)")])
-        },
-        cameAfterOutside: outside, source: outside ? answer.source : nil,
-        sourceLabel: "From outside: read before this fact was made, \(when)",
-        foot: outside ? MemoryWords.heldFoot : MemoryWords.heldWithoutQuoteFoot,
-        shown: fact.factRev)
 }
 
 private func factPage(
@@ -152,54 +86,46 @@ private func factPage(
     let fact = answer.fact
     let unconfirmed = MemoryDays.days(from: fact.confirmedAt.date, to: now, in: zone)
     let looksAgain = fact.status == .active && unconfirmed >= memoryLookAgainDays
-    let chat = fact.session.flatMap { sessions[$0] }
     return MemoryFactPage(
-        id: fact.id, text: fact.text, from: from(fact, chat, zone), chat: chat?.id,
-        quote: fact.quote, note: note(fact, looksAgain: looksAgain, zone),
-        source: fact.readOutside ? answer.source : nil,
-        lastUse: lastUse(answer.usedIn, sessions, now: now, zone), inUse: inUse(fact),
-        looksAgain: looksAgain, kind: fact.memoryType, isPrivate: fact.private)
+        id: fact.id, text: fact.text, from: from(answer, sessions, now: now, zone),
+        opens: opens(answer), note: note(fact, looksAgain: looksAgain, now: now, zone),
+        source: fact.readOutside ? answer.source.map { .text($0) } ?? .notKept : nil,
+        inUse: inUse(fact), looksAgain: looksAgain, kind: fact.memoryType,
+        isPrivate: fact.private)
 }
 
-/// "You said so in the chat "Flights to Porto" on November 3." The name of a
-/// chat is often a whole sentence, so it stands in quotes.
-private func from(_ fact: Fact, _ chat: Session?, _ zone: DrawingZone) -> [MemoryPiece] {
-    let said: AppWords = fact.saidBy == "you" ? "You said so" : "Lamplighter put it forward"
-    let when: AppWords = " on \(dayAndWholeMonth(fact.createdAt.date, in: zone))."
-    guard let chat else { return [.words(said + when)] }
-    return [.words(said + " in the chat \""), .chat(chatName(chat)), .words("\"" + when)]
+/// "From Flights to Porto, Sunday", or "You typed this on November 3".
+private func from(
+    _ answer: MemoryGetReturns, _ sessions: [SessionId: Session], now: Date, _ zone: DrawingZone
+) -> [MemoryPiece] {
+    let day = MemoryDays.made(answer.fact.createdAt.date, now: now, in: zone)
+    guard let chat = answer.fact.session else {
+        let isNear = day == "today" || day == "yesterday"
+        return [.words("You typed this " + (isNear ? day : "on " + day))]
+    }
+    if answer.chatDeleted { return [.words("From a deleted chat, " + day)] }
+    // The chats are read beside the facts, so its name can come a moment later.
+    guard let session = sessions[chat] else { return [.words("From a chat, " + day)] }
+    return [.words("From "), .chat(chatName(session)), .words(", " + day)]
 }
 
-private func note(_ fact: Fact, looksAgain: Bool, _ zone: DrawingZone) -> AppWords? {
+private func opens(_ answer: MemoryGetReturns) -> Route? {
+    guard let chat = answer.fact.session, !answer.chatDeleted else { return nil }
+    return answer.saidIn.map { .chatAround(chat, $0) } ?? .chat(chat)
+}
+
+private func note(
+    _ fact: Fact, looksAgain: Bool, now: Date, _ zone: DrawingZone
+) -> AppWords? {
     var lines: [AppWords] = []
-    if fact.readOutside { lines.append(MemoryWords.cameAfterOutside) }
-    if fact.private { lines.append(MemoryWords.onlyPrivate + ".") }
+    // A fact that waits says so on its card.
+    if fact.readOutside && fact.status == .active { lines.append(MemoryWords.cameAfterOutside) }
+    if fact.private { lines.append(MemoryWords.onlyPrivate) }
     if looksAgain {
-        let since = dayAndWholeMonth(fact.confirmedAt.date, in: zone)
+        let since = MemoryDays.made(fact.confirmedAt.date, now: now, in: zone)
         lines.append("You last confirmed it on \(since).")
     }
     return lines.isEmpty ? nil : .joined(lines, separator: " ")
-}
-
-private func lastUse(
-    _ uses: [FactUse], _ sessions: [SessionId: Session], now: Date, _ zone: DrawingZone
-) -> MemoryUse? {
-    let last = uses.filter(\.lookedUp).max { $0.at.date < $1.at.date }
-    return last.map { use in
-        let day = MemoryDays.onNear(use.at.date, now: now, in: zone)
-        return MemoryUse(
-            session: use.session,
-            line: [
-                .words("Last looked up \(day) in the chat \""),
-                chatPiece(use.session, sessions), .words("\"."),
-            ])
-    }
-}
-
-/// A chat's name, or its id when this app has not read the chat.
-private func chatPiece(_ session: SessionId, _ sessions: [SessionId: Session]) -> MemoryPiece {
-    sessions[session].map { .chat(chatName($0)) }
-        ?? .record(RecordText(session.rawValue, look: .mono))
 }
 
 private func inUse(_ fact: Fact) -> MemoryInUse {
@@ -211,14 +137,16 @@ private func inUse(_ fact: Fact) -> MemoryInUse {
     switch fact.status {
     case .active:
         return .yes
+    case .quarantined:
+        return .waits
     case .forgotten where given != nil:
-        return .no("This fact was deleted. No chat sees it.", reason: given)
+        return .no("This fact was forgotten. No chat sees it.", reason: given)
     case .forgotten where own?.hasPrefix("forgotten: session ") == true:
         return .no(
-            "You deleted every fact from the chat it came from. No chat sees it.", reason: nil
+            "You forgot every fact from the chat it came from. No chat sees it.", reason: nil
         )
     case .forgotten:
-        return .no("You deleted this fact. No chat sees it.", reason: nil)
+        return .no("You forgot this fact. No chat sees it.", reason: nil)
     case .rejected where own == "expired":
         return .no(
             "It waited \(memoryHeldDays) days for your OK, so it was discarded. No chat sees it.",
