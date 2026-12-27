@@ -21,6 +21,8 @@ ARGUMENTS: JsonObject = {
     "brief": "Hi.",
     "private": False,
     "outside": False,
+    "from_chat": "chat-1",
+    "from_run": "run-1",
 }
 
 
