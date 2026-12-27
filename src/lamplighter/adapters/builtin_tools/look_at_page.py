@@ -43,7 +43,7 @@ async def look_at_page(use: ImageUse, arguments: JsonObject) -> ToolResult:
         return _error(f"There is no file {number} in this chat.")
     file = from_stored(AttachedFile, kept)
     if file.pages is None:
-        return _error(f"File {number} is a text file, which has no pages.")
+        return _error(f"File {number} is no PDF, so it has no pages.")
     if type(page) is not int or not 1 <= page <= file.pages:
         return _error(f"File {number} has pages 1 to {file.pages}.")
     made = await use.keep_page(file, page)

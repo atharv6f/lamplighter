@@ -182,7 +182,7 @@ import WebKit
     func findsWebRTC() async -> Bool? {
         await withCheckedContinuation { continuation in
             answered = continuation
-            view.loadHTMLString(WalledText.page("<iframe></iframe>"), baseURL: nil)
+            view.loadHTMLString(WalledText.page("<iframe></iframe>"), baseURL: WalledText.url)
             timer = Task {
                 try? await Task.sleep(for: Self.timeLimit)
                 answer(nil)
