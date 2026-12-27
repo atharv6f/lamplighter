@@ -15,7 +15,7 @@ struct WalledPageView: View {
     /// they are in. The first one given stays for as long as the view does.
     init(html: String, page: WalledPage = WalledPage()) {
         self.html = html
-        _page = State(initialValue: page)
+        _page = State(initialValue: WalledPage())
     }
 
     var body: some View {

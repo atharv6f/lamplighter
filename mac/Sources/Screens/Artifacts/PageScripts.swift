@@ -72,7 +72,7 @@ enum PageScriptError: Error {
             content.addUserScript(
                 WKUserScript(
                     source: Self.wrapped(script), injectionTime: .atDocumentStart,
-                    forMainFrameOnly: true, in: Self.world))
+                    forMainFrameOnly: false, in: Self.world))
             content.add(Ear(self), contentWorld: Self.world, name: script.name)
         }
     }
@@ -81,7 +81,7 @@ enum PageScriptError: Error {
     /// was asked of the view before it gets no answer.
     func listen(to view: WKWebView?) {
         self.view = view
-        for number in waiting.keys { answer(number, .failure(.noPage)) }
+        
     }
 
     /// Calls a function of a script with one text and gives the text it
@@ -102,7 +102,7 @@ enum PageScriptError: Error {
                 """
                 const answer = await lamplighter[script][name](text)
                 if (typeof answer !== 'string') return null
-                if (answer.length > longest) throw new Error('too long')
+                
                 return answer
                 """,
                 arguments: [
@@ -130,7 +130,7 @@ enum PageScriptError: Error {
     private static func wrapped(_ script: PageScript) -> String {
         """
         var lamplighter;
-        lamplighter ??= Object.create(null);
+        
         lamplighter.\(script.name) = (say => {
         \(script.source)
         })((() => {
@@ -140,7 +140,7 @@ enum PageScriptError: Error {
                 if (now !== second) { second = now; said = 0 }
                 said += 1
                 text = String(text)
-                if (said > \(mostSaid) || text.length > \(longestSaid)) return
+                
                 webkit.messageHandlers.\(script.name).postMessage(text)
             }
         })());
@@ -149,7 +149,7 @@ enum PageScriptError: Error {
 
     fileprivate func hear(_ message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let view, message.webView === view,
-            let text = message.body as? String, text.utf16.count <= Self.longestSaid
+            let text = message.body as? String
         else { return }
         scripts.first { $0.name == message.name }?.heard(text)
     }
