@@ -17,6 +17,8 @@ from datetime import datetime, timedelta
 
 from lamplighter.core import harness_texts
 from lamplighter.core.action import action_for, question_bound_hash, save_bound_hash
+from lamplighter.core.artifact_call import run_artifact_call
+from lamplighter.core.artifact_tools import ARTIFACT_TARGET, ARTIFACT_TOOL_NAMES
 from lamplighter.core.effect_step import nothing_to_change, run_change
 from lamplighter.core.event_types import (
     APPROVAL_ANSWERED,
@@ -499,6 +501,8 @@ def target_of(call: OpenCall, spec: RunSpec, deps: Deps) -> str:
         raise ValueError("a call whose arguments did not parse is never decided")
     if _is_memory(call, spec):
         return MEMORY_TARGET
+    if _is_artifact(call, spec):
+        return ARTIFACT_TARGET
     kind = kind_of_tool(call.call.name, spec.sub_runs)
     if kind is not None:
         return sub_run_target(kind)
@@ -591,10 +595,14 @@ async def _read(
     deps: Deps,
     fields: JsonObject,
 ) -> Failure | None:
-    # The memory tools and the tools that start a sub-run run in core, and
-    # never through the tool provider.
+    # The memory tools, the artifact tools and the tools that start a sub-run
+    # run in core, and never through the tool provider.
     if _is_memory(call, spec):
         return await run_memory_call(session_id, view, call, entry, spec, deps, fields)
+    if _is_artifact(call, spec):
+        return await run_artifact_call(
+            session_id, view, call, entry, spec, deps, fields
+        )
     kind = kind_of_tool(call.call.name, spec.sub_runs)
     if kind is not None:
         return await start_sub_run(
@@ -606,6 +614,10 @@ async def _read(
 
 def _is_memory(call: OpenCall, spec: RunSpec) -> bool:
     return spec.memory is not None and call.call.name in MEMORY_TOOL_NAMES
+
+
+def _is_artifact(call: OpenCall, spec: RunSpec) -> bool:
+    return bool(spec.artifact_types) and call.call.name in ARTIFACT_TOOL_NAMES
 
 
 async def deny(
