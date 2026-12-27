@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 
 from lamplighter.core.link.session_fold import SessionFold
 from lamplighter.core.link.session_state import StateFacts, session_state
-from lamplighter.core.signed_texts import question_text
+from lamplighter.core.signed_texts import always_text, question_text
 from lamplighter.ports import approval_code
 from lamplighter.ports import owner_records as records
 
@@ -112,5 +112,12 @@ def question_as_sent(question: records.Question, now: Now) -> records.Question:
         if "signature" in accepts
         else None
     )
+    sign_always = (
+        always_text(question.id, question.shown, question.expires_at, question.always)
+        if sign is not None and question.always is not None
+        else None
+    )
     code = approval_code(question.id) if "code" in accepts else None
-    return replace(question, accepts=accepts, sign=sign, code=code)
+    return replace(
+        question, accepts=accepts, sign=sign, sign_always=sign_always, code=code
+    )

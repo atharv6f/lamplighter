@@ -26,6 +26,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
+from lamplighter.core.kept_yes import command_to_allow
 from lamplighter.core.kind_of_yes import AskedCall, yes_needed
 from lamplighter.core.late_yes import looked_at_first
 from lamplighter.core.memory_call import run_memory_call
@@ -797,6 +798,11 @@ async def ask(
         **_told(action, shown),
         **_details_kept(decision),
     }
+    kept = command_to_allow(action, shown, spec.rules)
+    # A rule gives more power, so it is offered only where the yes takes your
+    # touch, and never where a page may have chosen the command.
+    if kept is not None and needed.reason is not None and not view.tainted:
+        asked = {**asked, "always": list(kept)}
     if server_asked is not None:
         asked = {**asked, "question_hash": server_asked.hash}
     if plan is not None and plan.whole is not None:

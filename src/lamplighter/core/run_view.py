@@ -219,6 +219,12 @@ class Request:
         return value
 
     @property
+    def always(self) -> tuple[str, ...] | None:
+        """Give the command "Always allow" would allow, None when not offered."""
+        words = self.payload.get("always")
+        return tuple(str(word) for word in words) if isinstance(words, list) else None
+
+    @property
     def only_on_mac(self) -> bool:
         """Say whether its yes is given on the Mac and nowhere else.
 

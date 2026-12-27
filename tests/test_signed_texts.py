@@ -1,6 +1,11 @@
 """The exact texts a signing key signs, which the Mac app reads by their first line."""
 
-from lamplighter.core.signed_texts import act_text, enrolment_text, question_text
+from lamplighter.core.signed_texts import (
+    act_text,
+    always_text,
+    enrolment_text,
+    question_text,
+)
 
 AT = "2026-12-18T10:00:00.000Z"
 
@@ -14,6 +19,13 @@ def test_an_act_s_text_is_the_confirmation_line_then_the_challenge() -> None:
 def test_a_question_s_text_is_the_confirmation_line_then_the_yes() -> None:
     assert question_text("q-1", "cd34", AT) == (
         "Lamplighter confirmation\nq-1\nyes\ncd34\n" + AT
+    )
+
+
+def test_an_always_names_the_command_and_is_no_plain_yes() -> None:
+    text = always_text("q-1", "cd34", AT, ("sips", "*"))
+    assert text == (
+        "Lamplighter confirmation\nq-1\nyes, and always: sips *\ncd34\n" + AT
     )
 
 

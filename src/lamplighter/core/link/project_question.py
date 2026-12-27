@@ -224,6 +224,7 @@ def _question(
         level=level,
         why_strong=reason,
         only_on_mac=payload.get("only_on_mac") is True,
+        always=_command(payload.get("always")),
         accepts=(),
         summary=marked(summary, "harness"),
         tool=call.name,
@@ -245,6 +246,10 @@ def _question(
             payload.get("whole"), (approval_id, shown, level), session.id, event.at
         ),
     )
+
+
+def _command(saved: JsonValue) -> tuple[str, ...] | None:
+    return tuple(str(word) for word in saved) if isinstance(saved, list) else None
 
 
 def _saved_texts(payload: JsonObject) -> tuple[str, ...] | None:

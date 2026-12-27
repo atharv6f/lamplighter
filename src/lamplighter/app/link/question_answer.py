@@ -6,6 +6,10 @@ takes the press as it takes one from the phone, and checks a yes's proof
 again as it does. The act then waits a moment for the lane, and answers
 with the question as it then is: closed, or still open with the answer
 waiting.
+
+A yes with `always` also adds a rule for the command. The rule is put in
+use first, and the press saved with the act after it, so a kill in between
+leaves the question open: the same answer sent again finds the rule there.
 """
 
 from dataclasses import replace
@@ -16,10 +20,11 @@ from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold, session_events
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, MAC_SENDER, unfit
+from lamplighter.app.link.rules import always_allow
 from lamplighter.core import ProofsNow
 from lamplighter.core.event_types import ANSWER_SAVED, READ_VERSION
 from lamplighter.core.link import SessionFold, now_of, question_as_sent, timeline_of
-from lamplighter.core.signed_texts import question_text
+from lamplighter.core.signed_texts import always_text, question_text
 from lamplighter.ports import (
     ActChange,
     Failure,
@@ -42,6 +47,7 @@ _ALREADY_SAVED = (
     " Your answer changed nothing."
 )
 _CHANGED = "The question changed since you saw it. Look again."
+_NOT_OFFERED = "That question does not offer to always allow it."
 _PROOF_NEEDED = "A yes to this question needs its proof."
 _PROOF_REFUSED = "That proof is not one this service takes for this question."
 # How long the act waits for a lane to take the answer, in seconds.
@@ -63,8 +69,9 @@ async def question_answer(
     if isinstance(asked, Refusal | Failure):
         return asked
     fold, question = asked
-    if params.shown != question.shown:
-        return refusal("changed_since_shown", _CHANGED)
+    not_this = _not_this_question(params, question)
+    if not_this is not None:
+        return not_this
     service = await context.feed.parts.service_now()
     if isinstance(service, Failure):
         return service
@@ -96,7 +103,7 @@ async def question_answer(
         replace(question, answer_waiting=waiting), now_of(service, (fold,))
     )
     result = records.QuestionAnswerReturns(question=shown, at_pos=0)
-    return Plan(Saved(change, result), state="", session_id=question.session)
+    return await _with_its_rule(context, params, question, Saved(change, result))
 
 
 async def after_answer(
@@ -144,6 +151,28 @@ async def _open_question(
     return fold, question
 
 
+def _not_this_question(
+    params: records.QuestionAnswerParams, question: records.Question
+) -> Refusal | None:
+    if params.shown != question.shown:
+        return refusal("changed_since_shown", _CHANGED)
+    if params.always and (params.answer != "yes" or question.always is None):
+        return refusal("bad_setting", _NOT_OFFERED)
+    return None
+
+
+async def _with_its_rule(
+    context: LinkContext,
+    params: records.QuestionAnswerParams,
+    question: records.Question,
+    answer: Saved,
+) -> Plan | Refusal | Failure:
+    # The rule of a yes with `always` goes in use before the answer is saved.
+    if params.always and question.always is not None:
+        return await always_allow(context, question.always, answer, question.session)
+    return Plan(answer, state="", session_id=question.session)
+
+
 def _proof_of(
     params: records.QuestionAnswerParams,
     question: records.Question,
@@ -160,7 +189,14 @@ def _proof_of(
         return refusal("proof_needed", _PROOF_NEEDED)
     if proof.kind not in proofs.for_questions:
         return refusal("proof_refused", _PROOF_REFUSED)
-    signed = question_text(question.id, question.shown, question.expires_at)
+    asked = (question.id, question.shown, question.expires_at)
+    signed = question_text(*asked)
+    if params.always and question.always is not None:
+        # A rule gives more power, which is said yes to on the Mac: the code is
+        # for a channel with no touch.
+        if proof.kind == "code":
+            return refusal("proof_refused", _PROOF_REFUSED)
+        signed = always_text(*asked, question.always)
     match proof:
         case records.PresenceProof():
             return SavedProof(kind="presence", by=proof.by)

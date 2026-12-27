@@ -1695,7 +1695,8 @@ public enum Calls {
     /// answer, because it ran out or an earlier message set it aside, that ending stands and the
     /// answer is not used. In safe mode nothing can act on an answer, so it is refused: a question
     /// left open by a kill is closed with its run when the service next starts normally, and no
-    /// answer means no.
+    /// answer means no. With `always`, the rule is in force before the answer is saved. A kill in
+    /// between leaves the rule and the open question, and the same answer sent again ends it.
     public static let questionAnswer =
         Call<QuestionAnswerParams, QuestionAnswerReturns>(
         row: CallRow(
@@ -1704,7 +1705,7 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown"]))
+            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown", "bad_setting"]))
 
     /// Past questions with how each ended, newest first.
     public static let questionHistory =

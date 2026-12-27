@@ -3619,6 +3619,11 @@ class Question:
     # field.
     only_on_mac: bool | None = None
 
+    # The `command` of the rule that "Always allow" would add, such as `sips`, `*`. Null
+    # when it is not offered: the line is not one plain command, its program runs other
+    # programs or takes files away, or the chat has read text from outside.
+    always: tuple[str, ...] | None = None
+
     # The proofs the service takes for a yes, when it is strong.
     accepts: tuple[ProofKind, ...]
 
@@ -3670,6 +3675,11 @@ class Question:
     # The exact text a `signature` proof signs, when `accepts` lists `signature`. The
     # service writes it from the question's id, its `shown` hash and its expiry.
     sign: str | None = None
+
+    # The exact text a `signature` proof signs for a yes with `always`, when `accepts`
+    # lists `signature` and `always` is not null. It is another text than `sign`, so a
+    # yes can never be made into an "always".
+    sign_always: str | None = None
 
     # The four digits a client that asks for a typed code shows and takes back, when
     # `accepts` lists `code`. It is worked out from the question's id, as today, so it
@@ -8984,7 +8994,9 @@ class QuestionAnswerParams:
     ran out or an earlier message set it aside, that ending stands and the answer is
     not used. In safe mode nothing can act on an answer, so it is refused: a question
     left open by a kill is closed with its run when the service next starts normally,
-    and no answer means no."""
+    and no answer means no. With `always`, the rule is in force before the answer is
+    saved. A kill in between leaves the rule and the open question, and the same
+    answer sent again ends it."""
 
     # Which.
     question: QuestionId
@@ -8997,6 +9009,11 @@ class QuestionAnswerParams:
 
     # For a yes to a `strong` question.
     proof: Proof | None = None
+
+    # With a yes to a question whose `always` is not null: also add that rule, in force
+    # from the next run. A `signature` is then over `sign_always`, and a typed code is
+    # not taken.
+    always: bool | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -9018,7 +9035,9 @@ class QuestionAnswerReturns:
     ran out or an earlier message set it aside, that ending stands and the answer is
     not used. In safe mode nothing can act on an answer, so it is refused: a question
     left open by a kill is closed with its run when the service next starts normally,
-    and no answer means no."""
+    and no answer means no. With `always`, the rule is in force before the answer is
+    saved. A kill in between leaves the rule and the open question, and the same
+    answer sent again ends it."""
 
     # The question as it now is: closed, or still open with `answer_waiting` set. A
     # repeat sent after a worker turned the answer down gives it open with
@@ -11372,6 +11391,7 @@ CALLS = {
             "proof_needed",
             "proof_refused",
             "changed_since_shown",
+            "bad_setting",
         ),
     ),
     "question.history": CallRow(

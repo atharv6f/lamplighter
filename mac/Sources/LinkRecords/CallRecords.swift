@@ -6046,7 +6046,9 @@ public struct ProtectionDrillReturns: Codable, Sendable, Equatable {
 /// says so. If the question closes another way before the worker reaches the answer, because it ran
 /// out or an earlier message set it aside, that ending stands and the answer is not used. In safe
 /// mode nothing can act on an answer, so it is refused: a question left open by a kill is closed
-/// with its run when the service next starts normally, and no answer means no.
+/// with its run when the service next starts normally, and no answer means no. With `always`, the
+/// rule is in force before the answer is saved. A kill in between leaves the rule and the open
+/// question, and the same answer sent again ends it.
 public struct QuestionAnswerParams: Codable, Sendable, Equatable {
     /// Which.
     public let question: QuestionId
@@ -6060,12 +6062,17 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
     /// For a yes to a `strong` question.
     public let proof: Proof?
 
+    /// With a yes to a question whose `always` is not null: also add that rule, in force from the
+    /// next run. A `signature` is then over `sign_always`, and a typed code is not taken.
+    public let always: Bool?
+
     /// Makes the record from its fields.
-    public init(question: QuestionId, answer: Answer, shown: Hash, proof: Proof? = nil) {
+    public init(question: QuestionId, answer: Answer, shown: Hash, proof: Proof? = nil, always: Bool? = nil) {
         self.question = question
         self.answer = answer
         self.shown = shown
         self.proof = proof
+        self.always = always
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -6073,6 +6080,7 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
         case answer
         case shown
         case proof
+        case always
     }
 }
 
@@ -6084,7 +6092,9 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
 /// says so. If the question closes another way before the worker reaches the answer, because it ran
 /// out or an earlier message set it aside, that ending stands and the answer is not used. In safe
 /// mode nothing can act on an answer, so it is refused: a question left open by a kill is closed
-/// with its run when the service next starts normally, and no answer means no.
+/// with its run when the service next starts normally, and no answer means no. With `always`, the
+/// rule is in force before the answer is saved. A kill in between leaves the rule and the open
+/// question, and the same answer sent again ends it.
 public struct QuestionAnswerReturns: Codable, Sendable, Equatable {
     /// The question as it now is: closed, or still open with `answer_waiting` set. A repeat sent
     /// after a worker turned the answer down gives it open with `answer_waiting` null.

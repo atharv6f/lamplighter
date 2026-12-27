@@ -4857,6 +4857,11 @@ public struct Question: Codable, Sendable, Equatable {
     /// power. A no is taken from anywhere. Null from a service older than this field.
     public let onlyOnMac: Bool?
 
+    /// The `command` of the rule that "Always allow" would add, such as `sips`, `*`. Null when it
+    /// is not offered: the line is not one plain command, its program runs other programs or takes
+    /// files away, or the chat has read text from outside.
+    public let always: [String]?
+
     /// The proofs the service takes for a yes, when it is strong.
     public let accepts: [ProofKind]
 
@@ -4909,6 +4914,11 @@ public struct Question: Codable, Sendable, Equatable {
     /// writes it from the question's id, its `shown` hash and its expiry.
     public let sign: String?
 
+    /// The exact text a `signature` proof signs for a yes with `always`, when `accepts` lists
+    /// `signature` and `always` is not null. It is another text than `sign`, so a yes can never be
+    /// made into an "always".
+    public let signAlways: String?
+
     /// The four digits a client that asks for a typed code shows and takes back, when `accepts`
     /// lists `code`. It is worked out from the question's id, as today, so it is no secret: it
     /// stops an accident and nothing more. The app never shows it.
@@ -4958,7 +4968,7 @@ public struct Question: Codable, Sendable, Equatable {
     public let endedOn: Place?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, always: [String]? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, signAlways: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -4968,6 +4978,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.level = level
         self.whyStrong = whyStrong
         self.onlyOnMac = onlyOnMac
+        self.always = always
         self.accepts = accepts
         self.summary = summary
         self.tool = tool
@@ -4982,6 +4993,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.ruleReason = ruleReason
         self.shown = shown
         self.sign = sign
+        self.signAlways = signAlways
         self.code = code
         self.askedOn = askedOn
         self.answerWaiting = answerWaiting
@@ -5009,6 +5021,7 @@ public struct Question: Codable, Sendable, Equatable {
         case level
         case whyStrong = "why_strong"
         case onlyOnMac = "only_on_mac"
+        case always
         case accepts
         case summary
         case tool
@@ -5023,6 +5036,7 @@ public struct Question: Codable, Sendable, Equatable {
         case ruleReason = "rule_reason"
         case shown
         case sign
+        case signAlways = "sign_always"
         case code
         case askedOn = "asked_on"
         case answerWaiting = "answer_waiting"
@@ -5051,6 +5065,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.level = try container.decode(ConfirmLevel.self, forKey: .level)
         self.whyStrong = try container.decodeIfPresent(StrongReason.self, forKey: .whyStrong)
         self.onlyOnMac = try container.decodeIfPresent(Bool.self, forKey: .onlyOnMac)
+        self.always = try container.decodeIfPresent([String].self, forKey: .always)
         self.accepts = try container.decode([ProofKind].self, forKey: .accepts)
         self.summary = try container.decode(MarkedText.self, forKey: .summary)
         self.tool = try container.decode(String.self, forKey: .tool)
@@ -5065,6 +5080,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.ruleReason = try container.decode(MarkedText.self, forKey: .ruleReason)
         self.shown = try container.decode(Hash.self, forKey: .shown)
         self.sign = try container.decodeIfPresent(String.self, forKey: .sign)
+        self.signAlways = try container.decodeIfPresent(String.self, forKey: .signAlways)
         self.code = try container.decodeIfPresent(String.self, forKey: .code)
         self.askedOn = try container.decode(Place.self, forKey: .askedOn)
         self.answerWaiting = try container.decodeIfPresent(WaitingAnswer.self, forKey: .answerWaiting)
@@ -5094,6 +5110,7 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encode(level, forKey: .level)
         try container.encodeIfPresent(whyStrong, forKey: .whyStrong)
         try container.encodeIfPresent(onlyOnMac, forKey: .onlyOnMac)
+        try container.encodeIfPresent(always, forKey: .always)
         try container.encode(accepts, forKey: .accepts)
         try container.encode(summary, forKey: .summary)
         try container.encode(tool, forKey: .tool)
@@ -5108,6 +5125,7 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encode(ruleReason, forKey: .ruleReason)
         try container.encode(shown, forKey: .shown)
         try container.encodeIfPresent(sign, forKey: .sign)
+        try container.encodeIfPresent(signAlways, forKey: .signAlways)
         try container.encodeIfPresent(code, forKey: .code)
         try container.encode(askedOn, forKey: .askedOn)
         try container.encodeIfPresent(answerWaiting, forKey: .answerWaiting)
