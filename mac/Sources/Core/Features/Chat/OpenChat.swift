@@ -196,6 +196,14 @@ import Words
         takeBack()
     }
 
+    /// Starts the owner's next message with `start`, before what they typed
+    /// already. It goes to the chat, not to a part they had pressed.
+    public func begin(_ start: String) {
+        comments.letGo()
+        guard !unsent.text.hasPrefix(start) else { return }
+        unsent.text = start + unsent.text
+    }
+
     /// The owner pressed "Change" beside the line that says the mode blocked
     /// a change.
     public func askForModes() {

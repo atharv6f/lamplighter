@@ -65,3 +65,12 @@ import Testing
     chats.acts.newChat.text = "A made-up start"
     #expect(chats.acts.holdsUnsent)
 }
+
+@MainActor @Test func aMessageBegunForTheOwnerKeepsWhatTheyTyped() {
+    let chat = TwoChats().open("s1", typed: "dark green")
+    chat.begin("Give it this look: ")
+    #expect(chat.draft == "Give it this look: dark green")
+    // Pressed twice, it stands there once.
+    chat.begin("Give it this look: ")
+    #expect(chat.draft == "Give it this look: dark green")
+}

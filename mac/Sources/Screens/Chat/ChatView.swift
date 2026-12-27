@@ -277,7 +277,7 @@ struct ChatView: View {
             if let artifact {
                 ArtifactPanel(
                     artifact: artifact, comments: chat.comments, context: context,
-                    ask: { await chat.ask($0) }
+                    ask: { await chat.ask($0) }, begin: { chat.begin($0) }
                 ) {
                     context.navigation.closeChatPanel(of: state.session)
                 }
