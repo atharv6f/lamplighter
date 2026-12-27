@@ -80,6 +80,7 @@ public enum ToolNames {
         ("remember", "Remember a fact"),
         ("recall", "Look up a fact"),
         ("search_chats", "Search past chats"),
+        ("read_chat", "Read a past chat"),
         ("forget", "Forget a fact"),
         ("end_job", "Say how the job went"),
         ("propose_change", "Suggest a change to how Lamplighter works"),

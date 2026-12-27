@@ -31,8 +31,11 @@ from lamplighter.app.link.coding import ACTS
 from lamplighter.app.link.files import FileParts, file_add
 from lamplighter.app.link.images import IMAGE_NOT_HERE, ImageParts, image_add
 from lamplighter.app.link.link_coding import Copies, LinkCoding
+from lamplighter.app.link.linked import PRIVATE_THING
 from lamplighter.app.link.mac_rows import CAP_REACHED, LOCAL_MODEL_DOWN
+from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.app.link.wire_models import ModelsParts
+from lamplighter.app.readers import FactReader
 from lamplighter.core import NoCoding
 from lamplighter.core.event_types import MODE_CHANGED
 from lamplighter.core.session_model import model_now
@@ -56,9 +59,12 @@ from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.copies_kit import FIRST, GIT_GONE, THIRD, failing
+from tests.link.memory_link import memory_bench
 from tests.link.version_kit import version_link, version_stores
 from tests.made_up_images import png
+from tests.memory_kit import by_command
 from tests.settings_text import with_local
+from tests.things_kit import things_with
 from tests.workspace_kit import CODE_RULES, REPOS, code_request
 
 TEXT = "Add a made-up discount."
@@ -151,6 +157,7 @@ def _start(
     mode: records.PermissionMode | None = "ask",
     images: tuple[str, ...] | None = None,
     files: tuple[str, ...] | None = None,
+    links: tuple[str, ...] | None = None,
     model: str | None = None,
 ) -> object:
     params = records.CodeStartParams(
@@ -161,6 +168,7 @@ def _start(
         mode=mode,
         images=images,
         files=files,
+        links=links,
         model=model,
         request_id="req-1",
     )
@@ -241,6 +249,34 @@ def test_a_coding_start_carries_the_images_it_names(bench: CodeBench) -> None:
     ((image,),) = [entry.inbound.images for entry in pending]
     assert image.handle.sha256 == added.image.blob.id
     assert [ask is not None for _, _, ask, _ in bench.asks()] == [True]
+
+
+def _with_facts(bench: CodeBench, private: bool) -> None:
+    fact = by_command("m-0123456789ab", "Tea is green.", private=private)
+    memory = memory_bench(fact).context.own.get(MemoryParts)
+    own = bench.chat.context.own
+    kept = [own.get(kind) for kind in (LinkCoding, ImageParts, FileParts)]
+    things = things_with({"fact": FactReader(memory.store)})
+    parts = OwnParts([bench.chat.parts, *kept, things])
+    bench.chat.context = dataclasses.replace(bench.chat.context, own=parts)
+
+
+def test_a_coding_start_carries_what_it_links(bench: CodeBench) -> None:
+    _with_facts(bench, private=False)
+    _answer(_start(bench, links=("lamplighter://fact/m-0123456789ab",)))
+    pending = run(bench.chat.inbox.pending())
+    assert not isinstance(pending, Failure), pending
+    ((link,),) = [entry.inbound.links for entry in pending]
+    assert link.shown == "Tea is green."
+
+
+def test_only_a_private_coding_start_links_something_private(bench: CodeBench) -> None:
+    # Its copy is private or not from its start, so it isn't made private.
+    _with_facts(bench, private=True)
+    links = ("lamplighter://fact/m-0123456789ab",)
+    _refused(_start(bench, links=links), "private_thing", PRIVATE_THING)
+    assert bench.asks() == []
+    _answer(_start(bench, links=links, private=True))
 
 
 def test_a_coding_start_carries_the_files_it_names(bench: CodeBench) -> None:

@@ -20,6 +20,12 @@ extension View {
     }
 }
 
+/// Gives the keyboard to the composer of the page in the window the owner
+/// works in, for a control beside it that begins something to type.
+@MainActor public func typeInTheComposer() {
+    NSApp.keyWindow?.contentView.flatMap(composerToTypeIn)?.awaitKeyboard()
+}
+
 private struct KeyboardFromComposer: NSViewRepresentable {
     let isDone: @MainActor () -> Bool
 

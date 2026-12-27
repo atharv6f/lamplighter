@@ -56,6 +56,8 @@ struct ComposerField: NSViewRepresentable {
         if view.string != text {
             view.string = text
         }
+        view.takesPastedText = context.environment.composerTakesPastedText
+        view.marksEnd(context.environment.composerMarkedEnd)
         if view.awaitsKeyboard { view.takeAwaitedKeyboard() }
     }
 
@@ -110,6 +112,14 @@ extension EnvironmentValues {
     /// How the composers inside take a pasted image or file. Nil: they take none.
     @Entry public var composerFilePaste: ComposerFilePaste? = nil
 
+    /// What takes a text pasted into the composers inside in place of the
+    /// field, and says whether it did, such as a link that becomes a chip.
+    @Entry public var composerTakesPastedText: (@MainActor (String) -> Bool)? = nil
+
+    /// How many characters at the end of the draft the composers inside draw
+    /// marked: the "@" and what is typed after it, while its list is open.
+    @Entry public var composerMarkedEnd = 0
+
     /// Whether the composers inside take the keyboard as they open.
     @Entry fileprivate var composerTakesTheKeyboard = false
 }
@@ -127,6 +137,7 @@ extension View {
 final class PlainTextView: NSTextView {
     var onReturn: () -> Void = {}
     var filePaste: ComposerFilePaste?
+    var takesPastedText: (@MainActor (String) -> Bool)?
     /// Whether the field takes the keyboard: once as its page opens, and once
     /// each time a menu or an image over the page closes.
     var takesKeyboard = false
@@ -178,6 +189,8 @@ final class PlainTextView: NSTextView {
     override func paste(_ sender: Any?) {
         if let filePaste, filePaste.holdsFile(copied) {
             filePaste.take(copied)
+        } else if let text = copied.string(forType: .string), takesPastedText?(text) == true {
+            // It stands beside the draft now, and not in it.
         } else {
             super.paste(sender)
         }
@@ -242,6 +255,26 @@ final class PlainTextView: NSTextView {
         defaultParagraphStyle = lines
         typingAttributes = [.font: font, .paragraphStyle: lines]
         layoutManager?.delegate = centredLines
+    }
+
+    /// Draws the last characters of the draft marked. The mark is no part of
+    /// the words: it lies on the layout alone, so what is sent stays plain.
+    func marksEnd(_ count: Int) {
+        guard let layoutManager else { return }
+        let words = string as NSString
+        let everything = NSRange(location: 0, length: words.length)
+        for key in [NSAttributedString.Key.backgroundColor, .foregroundColor] {
+            layoutManager.removeTemporaryAttribute(key, forCharacterRange: everything)
+        }
+        // A character can be of several units of the text view's.
+        let length = String(string.suffix(count)).utf16.count
+        guard length > 0 else { return }
+        layoutManager.addTemporaryAttributes(
+            [
+                .backgroundColor: Palette.forAppKit(Palette.lampHalo),
+                .foregroundColor: Palette.forAppKit(Palette.teal),
+            ],
+            forCharacterRange: NSRange(location: words.length - length, length: length))
     }
 
     /// How many lines the words take at a width, measured on the words

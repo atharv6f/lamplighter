@@ -66,6 +66,7 @@ from lamplighter.ports import (
     FolderRow,
     NewEvent,
     SessionDelete,
+    ThingName,
     utc_text,
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
@@ -232,6 +233,12 @@ class ChatBench:
         """Delete a chat, which is then kept."""
         delete = SessionDelete(deleted_chat(session_id, private=private))
         saved = run(self.acts.save(None, ActChange(delete=delete)))
+        assert not isinstance(saved, Failure), saved
+
+    def brought_back(self, session_id: str) -> None:
+        """Bring a deleted chat back, as it was."""
+        back = (ThingName("chat", session_id),)
+        saved = run(self.acts.save(None, ActChange(restore=back)))
         assert not isinstance(saved, Failure), saved
 
     def events(self, stream: str) -> Sequence[Event]:
