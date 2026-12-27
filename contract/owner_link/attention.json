@@ -19,12 +19,10 @@
    "values": {
     "safe_mode": "The service went into safe mode, or left it.",
     "program_down": "A watched program stopped answering, or answers again.",
-    "jobs_file": "The jobs file did not load, or loads again.",
     "connector": "A connector was held back, or a sign-in is ending.",
     "improvement": "A step of the improvement loop: a trial began, ended, or a wait started.",
     "was_off": "The service was off for more than a day.",
     "phone": "The phone's channel stopped, or another program is taking its messages.",
-    "session_deleted": "A session was deleted.",
     "key_enrolled": "A key for the stronger confirmation was enrolled. New to build.",
     "key_removed": "A key for the stronger confirmation was dropped, because it left the anchor. New to build."
    }

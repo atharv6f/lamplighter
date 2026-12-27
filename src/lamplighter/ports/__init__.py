@@ -150,6 +150,7 @@ from lamplighter.ports.credential_broker import (
     FreshnessReport,
     where_to_sign_in,
 )
+from lamplighter.ports.deleted_store import DELETED_KEPT, DeletedStore, DeletedThing
 from lamplighter.ports.derived_ids import (
     approval_code,
     artifact_id_for,
@@ -157,7 +158,6 @@ from lamplighter.ports.derived_ids import (
     automatic_answer_id,
     closed_answer_out_id,
     closed_out_id,
-    deleted_notice_id,
     effect_key,
     event_id_for,
     inbound_event_id,
@@ -294,6 +294,17 @@ from lamplighter.ports.inbox_check import (
     check_mark_routed,
     unknown_inbox_row,
 )
+from lamplighter.ports.job_check import check_job_put
+from lamplighter.ports.job_fields import (
+    MOST_NAME_CHARS,
+    job_fields,
+    job_from_fields,
+    job_from_json,
+    job_hash,
+    job_json,
+    micro_dollars,
+    name_from_id,
+)
 from lamplighter.ports.job_ledger import (
     CHECKED_ROW_VERSION,
     END_STATES,
@@ -312,20 +323,25 @@ from lamplighter.ports.job_ledger import (
     sign_in_wait_reason,
 )
 from lamplighter.ports.job_result import Change, JobResult, ToolReads, group_of
-from lamplighter.ports.jobs_file import (
-    DEFAULT_WAIT_HOURS,
+from lamplighter.ports.job_starts import (
+    START_FIELDS,
     WEEKDAYS,
-    CodeRepos,
-    DeliverTo,
-    JobsFile,
-    ScheduledJob,
+    AtTimes,
+    Every,
+    Once,
+    Start,
     Weekday,
-    file_hash,
-    is_zone,
-    job_from_json,
-    job_hash,
-    job_json,
-    read_jobs_file,
+    is_date,
+    start_asked,
+    start_fields,
+    start_from_fields,
+)
+from lamplighter.ports.job_store import (
+    JobPut,
+    JobRemoval,
+    JobStore,
+    SavedJob,
+    job_with_id,
 )
 from lamplighter.ports.json_text import (
     as_saved,
@@ -519,6 +535,16 @@ from lamplighter.ports.rollout_state import (
     waits_for_a_trial,
     withdrawn_untried,
 )
+from lamplighter.ports.scheduled_job import (
+    DEFAULT_WAIT_HOURS,
+    DeliverTo,
+    NextStep,
+    ScheduledJob,
+    Standing,
+    ToldLine,
+    Until,
+    told_text,
+)
 from lamplighter.ports.screen import (
     MOST_PROMPT_BYTES,
     MOST_SCORE_PPM,
@@ -569,6 +595,11 @@ from lamplighter.ports.sheet_calculator import (
     WorkedOut,
 )
 from lamplighter.ports.skill_source import SkillFolder, SkillSource, SourceFile
+from lamplighter.ports.standing_fields import (
+    standing_from_json,
+    standing_json,
+    standing_problem,
+)
 from lamplighter.ports.test_rules import RepoEnv, TestRules, review_rules
 from lamplighter.ports.test_runner import (
     LinesSeen,
@@ -590,6 +621,7 @@ from lamplighter.ports.tests_verdict import (
     verdict_on_tests,
 )
 from lamplighter.ports.thing_change import (
+    ByLamplighter,
     ByRun,
     ByYou,
     ChangedBy,
@@ -599,6 +631,7 @@ from lamplighter.ports.thing_change import (
     by_from_json,
     by_json,
     by_problem,
+    run_that_calls,
 )
 from lamplighter.ports.thing_link import HowLinked, LinksSet, LinkStore, ThingLink
 from lamplighter.ports.thing_name import (
@@ -609,7 +642,6 @@ from lamplighter.ports.thing_name import (
     thing_link,
     thing_name,
 )
-from lamplighter.ports.toml_text import toml_string, toml_value
 from lamplighter.ports.tool_provider import (
     Plan,
     ServerQuestion,
@@ -730,8 +762,13 @@ from lamplighter.ports.workspace_rules import (
     protected_paths,
     tree_problem,
 )
+from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "ByLamplighter",
+    "DELETED_KEPT",
+    "DeletedStore",
+    "DeletedThing",
     "check_artifact_change",
     "check_comment",
     "check_comment_line",
@@ -835,8 +872,6 @@ __all__ = [
     "screen_test_fault",
     "screen_decision_fault",
     "TESTS_PREFIX",
-    "toml_string",
-    "toml_value",
     "verdict_before_tests",
     "verdict_on_tests",
     "check_id_of_tests",
@@ -1028,8 +1063,6 @@ __all__ = [
     "is_branch_name",
     "verdict_problems",
     "JobLedger",
-    "CodeRepos",
-    "JobsFile",
     "OccurrenceMode",
     "JobSkip",
     "RowsQuery",
@@ -1038,12 +1071,41 @@ __all__ = [
     "ScheduledJob",
     "Weekday",
     "job_from_json",
+    "check_job_put",
+    "MOST_NAME_CHARS",
+    "job_fields",
+    "job_from_fields",
+    "micro_dollars",
+    "name_from_id",
+    "START_FIELDS",
+    "AtTimes",
+    "Every",
+    "Once",
+    "Start",
+    "is_date",
+    "start_asked",
+    "start_fields",
+    "start_from_fields",
+    "JobPut",
+    "JobRemoval",
+    "run_that_calls",
+    "JobStore",
+    "SavedJob",
+    "job_with_id",
+    "NextStep",
+    "Standing",
+    "ToldLine",
+    "Until",
+    "told_text",
+    "standing_from_json",
+    "standing_json",
+    "standing_problem",
+    "zone_names",
     "job_hash",
     "job_json",
     "job_notice_out_id",
     "phone_copy_out_id",
     "notice_out_id",
-    "deleted_notice_id",
     "service_session_id",
     "side_log_id",
     "job_session_id",
@@ -1060,9 +1122,7 @@ __all__ = [
     "approval_code",
     "artifact_id_for",
     "artifact_part_id_for",
-    "read_jobs_file",
     "is_zone",
-    "file_hash",
     "WEEKDAYS",
     "DEFAULT_WAIT_HOURS",
     "DeliverTo",

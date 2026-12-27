@@ -9,7 +9,6 @@ import pytest
 
 from lamplighter.adapters import FileBlobStore
 from lamplighter.adapters.sqlite import (
-    DeleteReport,
     export_session,
     hashes_in_copies,
     hashes_in_use,
@@ -78,12 +77,13 @@ def test_the_sweep_keeps_the_files_a_saved_command_s_copy_lists(
     assert OLD_HASH in swept(store)
 
 
-def test_once_its_session_is_deleted_the_copy_s_files_go(
+def test_the_copy_s_files_stay_while_its_session_can_come_back(
     store: Store, tmp_path: Path
 ) -> None:
     finished(store, "sess-a", commanded(store, tmp_path))
-    report = store.delete("sess-a", tmp_path / "out")
-    assert isinstance(report, DeleteReport), report
+    assert isinstance(store.delete("sess-a"), int)
+    assert OLD_HASH in swept(store)
+    assert isinstance(store.empty("sess-a"), int)
     assert OLD_HASH not in swept(store)
 
 

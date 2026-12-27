@@ -42,7 +42,6 @@ def row(
         mode="on_time" if claimed else None,
         session_id=job_session_id(key) if claimed else None,
         deliver_to="telegram",
-        jobs_hash="a" * 64,
         job_hash="b" * 64,
         job_json='{"id":"' + job_id + '"}',
         claimed_at=AT,

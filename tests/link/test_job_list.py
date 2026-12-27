@@ -1,7 +1,8 @@
-"""The jobs as the link gives them: each job, a failing file's problem, the mark."""
+"""The jobs as the link gives them: each job, and the mark of them all."""
 
 import asyncio
 import dataclasses
+from collections.abc import Sequence
 from pathlib import Path
 
 from lamplighter.adapters.in_memory import (
@@ -13,28 +14,32 @@ from lamplighter.app.link import JobsParts, LinkContext, OwnParts, SignalHub
 from lamplighter.app.link.handlers import MARKS
 from lamplighter.app.link.jobs import job_list
 from lamplighter.app.link.marks import marks_of
-from lamplighter.core import JobsReading
 from lamplighter.core.link import jobs_mark
 from lamplighter.ports import (
+    AtTimes,
+    Every,
     Failure,
-    JobsFile,
     JobSkip,
-    read_jobs_file,
+    ScheduledJob,
+    ToldLine,
+    Until,
 )
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import TEXT_CHARS
 from lamplighter.ports.owner_records import JobListParams, JobListReturns, Status
+from scripts.made_up_jobs import jobs_in
 from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
 from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
+from tests.saved_jobs_kit import store_of
+from tests.schedule_kit import NO_REPOS, paused
 from tests.skipping_ledger import SkippingLedger
 
 LIMIT = 200_000
-REPOS = None
 # The fake clock starts on Thursday 2026-11-26 at 07:35:12 UTC.
-JOBS = """v = 1
+JOBS = """
 zone = "Europe/Lisbon"
 
 [[jobs]]
@@ -62,22 +67,19 @@ id = "inbox-look"
 once = "2026-12-24 09:00"
 brief = "Look at the made-up inbox."
 wake_test = "inbox-new"
-enabled = false
 """
 
 
-def jobs_of(text: str) -> JobsFile:
-    found = read_jobs_file(text.encode(), REPOS)
-    assert not isinstance(found, Failure), found
-    return found
+NOTES, WATCH, LOOK = jobs_in(JOBS)
+ALL = (NOTES, WATCH, paused(LOOK))
 
 
 @dataclasses.dataclass
 class Bench:
-    """A link context whose jobs come from `reading`, with a store folder of its own."""
+    """A link context on a store that holds `jobs`, with a folder of its own."""
 
     folder: Path
-    reading: JobsReading
+    jobs: Sequence[ScheduledJob] = ALL
     ledger: SkippingLedger = dataclasses.field(default_factory=SkippingLedger)
     clock: FakeClock = dataclasses.field(default_factory=FakeClock)
 
@@ -86,9 +88,9 @@ class Bench:
         hub = SignalHub()
         parts = JobsParts(
             self.ledger,
-            lambda: self.reading,
+            store_of(*self.jobs),
             self.folder,
-            REPOS,
+            NO_REPOS,
             InMemoryRolloutLedger(),
         )
         return LinkContext(
@@ -124,20 +126,16 @@ async def _no_status() -> Status | Failure:
     raise AssertionError("the jobs read no status")
 
 
-def in_force(text: str) -> JobsReading:
-    return JobsReading(jobs_of(text), problem=None, failing_hash=None)
-
-
-def test_the_jobs_come_in_the_file_s_order_with_every_default_filled_in(
+def test_the_jobs_come_in_the_order_they_were_set_up_with_every_default_filled_in(
     tmp_path: Path,
 ) -> None:
-    found = Bench(tmp_path, in_force(JOBS)).listed()
+    found = Bench(tmp_path).listed()
     assert [job.id for job in found.jobs] == [
         "weekday-notes",
         "page-watch",
         "inbox-look",
     ]
-    assert (found.drafts, found.problem) == ((), None)
+    assert found.drafts == ()
     notes = found.jobs[0]
     assert notes.times == ("07:30", "18:00")
     assert notes.days == ("mon", "tue", "wed", "thu", "fri")
@@ -163,7 +161,7 @@ def test_the_jobs_come_in_the_file_s_order_with_every_default_filled_in(
 def test_a_job_set_up_after_outside_text_shows_its_brief_as_from_outside(
     tmp_path: Path,
 ) -> None:
-    watch = Bench(tmp_path, in_force(JOBS)).listed().jobs[1]
+    watch = Bench(tmp_path).listed().jobs[1]
     assert watch.read_outside
     assert watch.brief.source == "outside"
     assert watch.reply_place == "phone"
@@ -177,7 +175,7 @@ def test_a_job_set_up_after_outside_text_shows_its_brief_as_from_outside(
 def test_a_paused_job_is_due_never_and_shows_its_first_look_s_script(
     tmp_path: Path,
 ) -> None:
-    bench = Bench(tmp_path, in_force(JOBS))
+    bench = Bench(tmp_path)
     bench.script("inbox-new", b"#!/bin/sh\ntest -s made-up-inbox\n")
     look = bench.listed().jobs[2]
     assert (look.enabled, look.next_due, look.once) == (
@@ -195,12 +193,12 @@ def test_a_paused_job_is_due_never_and_shows_its_first_look_s_script(
 def test_a_first_look_whose_script_is_gone_still_names_the_look(
     tmp_path: Path,
 ) -> None:
-    look = Bench(tmp_path, in_force(JOBS)).listed().jobs[2]
+    look = Bench(tmp_path).listed().jobs[2]
     assert look.first_look == records.FirstLook(script=None, addresses=())
 
 
 def test_a_script_past_the_link_s_limit_is_cut_and_marked_so(tmp_path: Path) -> None:
-    bench = Bench(tmp_path, in_force(JOBS))
+    bench = Bench(tmp_path)
     bench.script("inbox-new", b"#" * (TEXT_CHARS + 5) + b"\xff")
     look = bench.listed().jobs[2]
     assert look.first_look is not None and look.first_look.script is not None
@@ -209,40 +207,50 @@ def test_a_script_past_the_link_s_limit_is_cut_and_marked_so(tmp_path: Path) -> 
 
 
 def test_a_coding_job_is_judged_by_its_repository_s_tests(tmp_path: Path) -> None:
-    coding = dataclasses.replace(
-        jobs_of(JOBS).jobs[1], code="shop", wake_on_change=None
-    )
-    reading = JobsReading(JobsFile("UTC", (coding,), "b" * 64), None, None)
-    (found,) = Bench(tmp_path, reading).listed().jobs
+    coding = dataclasses.replace(WATCH, code="shop", wake_on_change=None)
+    (found,) = Bench(tmp_path, (coding,)).listed().jobs
     assert (found.repo, found.base, found.check) == ("shop", None, "tests:shop")
 
 
-def test_a_failing_file_keeps_its_jobs_in_force_and_says_what_is_wrong(
+def test_a_job_shows_its_name_what_it_was_told_and_when_it_is_over(
     tmp_path: Path,
 ) -> None:
-    line = 'jobs.toml, job "page-watch": every_minutes must divide 1440'
-    reading = JobsReading(jobs_of(JOBS), problem=line, failing_hash="c" * 64)
-    found = Bench(tmp_path, reading).listed()
-    assert len(found.jobs) == 3
-    assert found.problem is not None
-    assert (found.problem.text, found.problem.source) == (line, "harness")
+    told = (ToldLine("Watch the page.", "chat-1", 4), ToldLine("Only the tides."))
+    several = dataclasses.replace(
+        WATCH,
+        name="Tide page",
+        told=told,
+        starts=(AtTimes(("07:30",)), Every(720)),
+        until=Until("2027-01-31", "when I move"),
+        model="main",
+        outside=False,
+    )
+    (found,) = Bench(tmp_path, (several,)).listed().jobs
+    assert (found.name, found.model) == ("Tide page", "main")
+    assert found.brief.text == "Watch the page.\nOnly the tides."
+    assert found.told is not None and found.starts is not None
+    assert [(one.text.text, one.chat, one.message) for one in found.told] == [
+        ("Watch the page.", "chat-1", 4),
+        ("Only the tides.", None, None),
+    ]
+    assert len(found.starts) == 2
+    # Several starts fit none of the older fields, which say one.
+    assert (found.times, found.every_minutes, found.once) == (None, None, None)
+    assert found.until == records.JobUntil(date="2027-01-31", words="when I move")
 
 
-def test_with_no_version_ever_in_force_there_are_no_jobs(tmp_path: Path) -> None:
-    reading = JobsReading(None, problem="jobs.toml: made up", failing_hash="c" * 64)
-    found = Bench(tmp_path, reading).listed()
-    assert found.jobs == ()
-    assert found.problem is not None
+def test_with_no_job_set_up_there_are_none(tmp_path: Path) -> None:
+    assert Bench(tmp_path, ()).listed().jobs == ()
 
 
 def test_the_mark_is_the_answer_s_and_moves_only_when_the_answer_does(
     tmp_path: Path,
 ) -> None:
-    bench = Bench(tmp_path, in_force(JOBS))
+    bench = Bench(tmp_path)
     first = bench.mark()
     assert bench.listed().rev == first
     assert bench.mark() == first
-    bench.reading = in_force(JOBS.replace("Sum up", "Sum up all"))
+    bench.jobs = (dataclasses.replace(NOTES, name="Notes, all"), *ALL[1:])
     moved = bench.mark()
     assert moved != first
     bench.script("inbox-new", b"#!/bin/sh\nexit 0\n")
@@ -251,12 +259,10 @@ def test_the_mark_is_the_answer_s_and_moves_only_when_the_answer_does(
     bench.ledger.skipped = (JobSkip("page-watch", "2026-11-26T08:00:00.000Z"),)
     skipped = bench.mark()
     assert skipped != scripted
-    bench.reading = dataclasses.replace(bench.reading, problem="made up")
-    assert bench.mark() != skipped
 
 
 def test_a_ledger_that_fails_fails_the_read_and_the_mark(tmp_path: Path) -> None:
-    bench = Bench(tmp_path, in_force(JOBS))
+    bench = Bench(tmp_path)
     broken = Failure(kind="unavailable", effect="none", message="made up", source="T")
     bench.ledger.skipped = broken
     assert asyncio.run(job_list(bench.context(), JobListParams())) == broken
@@ -264,8 +270,6 @@ def test_a_ledger_that_fails_fails_the_read_and_the_mark(tmp_path: Path) -> None
 
 
 def test_a_link_with_no_jobs_wired_marks_them_as_none(tmp_path: Path) -> None:
-    context = dataclasses.replace(
-        Bench(tmp_path, in_force(JOBS)).context(), own=OwnParts()
-    )
+    context = dataclasses.replace(Bench(tmp_path).context(), own=OwnParts())
     found = asyncio.run(marks_of(context, ["jobs"]))
-    assert found == {"jobs": jobs_mark((), (), None, ())}
+    assert found == {"jobs": jobs_mark((), (), ())}

@@ -1,6 +1,6 @@
-"""A job in force as the owner link gives it, and the mark of the jobs. Pure.
+"""A job as the owner link gives it, and the mark of the jobs. Pure.
 
-The jobs file already holds every fact. These functions only put them in
+A saved job already holds every fact. These functions only put them in
 the contract's records, so each read builds a job the same way.
 """
 
@@ -8,43 +8,57 @@ import hashlib
 from collections.abc import Sequence
 from datetime import datetime
 
+from lamplighter.core.job_state import job_state
 from lamplighter.core.link.marked_text import marked, marked_up_to_limit
 from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
     WEEKDAYS,
+    AtTimes,
+    Every,
     JobSkip,
+    Once,
+    SavedJob,
     ScheduledJob,
+    Standing,
+    Start,
     canonical_json,
     check_id_of_tests,
     job_hash,
     job_json,
+    told_text,
     utc_text,
 )
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_wire import to_wire
 
 
-def job_record(
-    job: ScheduledJob, zone: str, wake_script: str | None, now: datetime
-) -> records.Job:
-    """Give a job in force as the link shows it, with its next due time after `now`.
+def job_record(saved: SavedJob, wake_script: str | None, now: datetime) -> records.Job:
+    """Give a job as the link shows it, with its next due time after `now`.
 
-    `zone` is the jobs file's. `wake_script` is the text of the job's wake
-    test, which its first look runs, or None when it has none. A paused job
-    is due never, so its `next_due` is None.
+    `wake_script` is the text of the job's wake test, which its first look
+    runs, or None when it has none. A job that is paused or over is due
+    never, so its `next_due` is None.
     """
-    due = next_after(job, zone, now) if job.enabled else None
+    job = saved.job
+    state, due = job_state(job, now), next_after(job, now)
+    told = _told(job)
+    # The four older fields hold a job's one start. One that starts in several
+    # ways has none of them, and only `starts` says how.
+    only = job.starts[0] if len(job.starts) == 1 else None
+    at_times = only if isinstance(only, AtTimes) else None
     return records.Job(
         id=job.id,
-        job_hash=job_hash(job_json(job, zone)),
-        # A brief set up after its chat read outside text holds that text.
-        brief=marked(job.brief, "outside" if job.outside else "you"),
-        times=job.times,
+        job_hash=job_hash(job_json(job)),
+        name=job.name,
+        brief=_words(told_text(job), job),
+        told=told,
+        starts=tuple(map(_start, job.starts)),
+        times=None if at_times is None else at_times.times,
         # Every day is said by no list, as the contract asks.
-        days=None if job.days in (None, WEEKDAYS) else job.days,
-        every_minutes=job.every_minutes,
-        once=job.once,
-        zone=zone,
+        days=None if at_times is None or at_times.days == WEEKDAYS else at_times.days,
+        every_minutes=only.minutes if isinstance(only, Every) else None,
+        once=only.at if isinstance(only, Once) else None,
+        zone=job.zone,
         reply_place="mac" if job.channel == "terminal" else "phone",
         private=job.private,
         read_outside=job.outside,
@@ -53,7 +67,15 @@ def job_record(
         limits=records.JobLimits(
             steps=job.max_steps, seconds=job.max_seconds, cost=job.max_micro_dollars
         ),
-        enabled=job.enabled,
+        enabled=state == "on",
+        # A pause whose day has come is over, and is no news.
+        paused_until=job.paused_until if state == "paused" else None,
+        until=None
+        if job.until is None
+        else records.JobUntil(date=job.until.date, words=job.until.words),
+        ended_at=job.ended_at,
+        model=job.model,
+        standing=None if saved.standing is None else _standing(saved.standing),
         # A coding job is judged by its repository's tests.
         check=job.check if job.code is None else check_id_of_tests(job.code),
         first_look=_first_look(job, wake_script),
@@ -65,6 +87,46 @@ def job_record(
         skill=job.skill,
         from_chat=job.from_chat,
         next_due=None if due is None else utc_text(due),
+    )
+
+
+def _words(text: str, job: ScheduledJob) -> records.MarkedText:
+    # Words set down after their chat read outside text may hold that text.
+    return marked(text, "outside" if job.outside else "you")
+
+
+def _told(job: ScheduledJob) -> tuple[records.ToldLine, ...]:
+    return tuple(
+        records.ToldLine(
+            text=_words(line.text, job), chat=line.chat, message=line.message
+        )
+        for line in job.told
+    )
+
+
+def _start(start: Start) -> records.JobStart:
+    match start:
+        case AtTimes(times, days):
+            return records.AtTimesStart(times=times, days=days)
+        case Every(minutes):
+            return records.EveryStart(minutes=minutes)
+        case Once(at):
+            return records.OnceStart(at=at)
+
+
+def _standing(standing: Standing) -> records.JobStanding:
+    # A model wrote these words, after outside text or not.
+    written = "outside" if standing.outside else "model"
+    return records.JobStanding(
+        headline=marked(standing.headline, written),
+        line=marked(standing.line, written) if standing.line else None,
+        next=tuple(
+            records.JobNextStep(text=marked(step.text, written), date=step.date)
+            for step in standing.next
+        ),
+        due_at=standing.due_at,
+        session=standing.session_id,
+        private=standing.private,
     )
 
 
@@ -90,20 +152,18 @@ def _script_text(script: str) -> records.MarkedText:
 def jobs_mark(
     jobs: Sequence[records.Job],
     drafts: Sequence[records.JobDraft],
-    problem: records.MarkedText | None,
     skips: Sequence[JobSkip],
 ) -> str:
     """Give the mark of the jobs: it moves whenever `job.list` would answer otherwise.
 
-    It is worked out from the answer itself, so a change the file's bytes
-    do not show, such as an edit of a first look's script or a due time
+    It is worked out from the answer itself, so a change no saved
+    row shows, such as an edit of a first look's script or a due time
     passing, moves it too. The due times you skipped are in it, which the
     page of each job shows.
     """
     shown = [
         [to_wire(job) for job in jobs],
         [to_wire(draft) for draft in drafts],
-        None if problem is None else to_wire(problem),
         [[skip.job_id, skip.due_at] for skip in skips],
     ]
     return hashlib.sha256(canonical_json(shown).encode("utf-8")).hexdigest()

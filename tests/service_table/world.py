@@ -77,6 +77,7 @@ from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
+    SqliteJobStore,
     SqliteSessionSearch,
     open_database,
 )
@@ -90,13 +91,12 @@ from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_secrets import HeldSecrets
-from lamplighter.app.job_ticker import JOBS_FILE, code_repos
 from lamplighter.app.link import OwnParts, SignalHub
 from lamplighter.app.link.bench_book import BenchBook
-from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
-from lamplighter.app.link.own_parts import LinkWiring, WireSources
+from lamplighter.app.link.own_parts import LinkWiring
 from lamplighter.app.link.wire_checks import wire_checks
 from lamplighter.app.link.wire_coding import wire_coding
+from lamplighter.app.link.wire_deleted import wire_deleted
 from lamplighter.app.link.wire_folders import wire_folders
 from lamplighter.app.link.wire_improvement import (
     LoopBuilt,
@@ -145,11 +145,13 @@ from lamplighter.core import (
     ReviewStartParts,
     Wake,
 )
+from lamplighter.core.event_types import NOTICE_SAVED
 from lamplighter.core.kept_image import keep_image
 from lamplighter.core.policy import PolicySettings
 from lamplighter.ports import (
     END_STATES,
     JOBS_CHANNEL,
+    SESSION_ATTRIBUTE,
     WAKE_CHECKED,
     BlobStore,
     Check,
@@ -161,6 +163,7 @@ from lamplighter.ports import (
     JobLedger,
     JobResult,
     JobSkip,
+    JsonObject,
     ModelClient,
     ModelEvent,
     ModelProfile,
@@ -168,18 +171,22 @@ from lamplighter.ports import (
     OccurrenceRow,
     OccurrenceState,
     Outbound,
+    Plan,
     RolloutLedger,
     RowsQuery,
     Secret,
     TestReport,
+    ToolResult,
     WakeAnswer,
     WorkspaceHandle,
     approval_code,
+    canonical_json,
     inbound_event_id,
-    read_jobs_file,
+    service_session_id,
     utc_text,
 )
-from lamplighter.ports.owner_link import NewConnection, Refusal
+from lamplighter.ports.owner_link import NewConnection
+from scripts.made_up_jobs import jobs_in, write_jobs
 from tests.account_kit import no_checks
 from tests.crash_table.world import ASKED_TEXT, nothing_left
 from tests.fake_bot_api import OWNER_ID, MadeUpToken
@@ -187,14 +194,13 @@ from tests.faults.hook import FaultHook, Passed, Point
 from tests.hex_ids import HexIds
 from tests.invariants import (
     Expected,
-    Jobs,
     Saved,
     Seen,
     SeenRequest,
     SeenTick,
     open_jobs,
 )
-from tests.kill_kit import Killed
+from tests.kill_kit import Killed, as_the_model_gave
 from tests.lying_tools import Lie, LyingTools
 from tests.made_up_keys import KEY
 from tests.model_by_request import ModelByRequest, model_set
@@ -212,6 +218,7 @@ from tests.port_counter import (
     CountedExecutor,
     CountedInbox,
     CountedJobs,
+    CountedJobStore,
     CountedKeyFile,
     CountedLedger,
     CountedLog,
@@ -230,6 +237,7 @@ from tests.port_counter import (
 )
 from tests.real_folder import RealFolder, new_folder
 from tests.redaction_kit import NO_SECRETS, keychain_with_key
+from tests.saved_jobs_kit import jobs_saved
 from tests.service_kit import (
     PID,
     REVISION,
@@ -277,10 +285,9 @@ from tests.sheet_kit import NO_SHEETS
 from tests.short_folder import short_folder
 from tests.sim_bot_api import SimBotApi, Update
 from tests.store_reading import (
-    read_exported,
+    read_brought_back,
     read_saved,
     read_unsettled,
-    with_exported,
 )
 from tests.test_rollout_rule import RULE_FILE
 from tests.tooling_kit import ENDED_WELL
@@ -348,8 +355,9 @@ class ServiceWorld:
     code of each process that ended by itself, in order. `link` is the
     running process's owner link, `reads` counts its reads of the inbox,
     `racing` says a late take back is being sent from inside one, and
-    `resumed_before` says the process started after your resume. `said_in_delete`
-    says your message from the phone in the delete's moment was sent.
+    `resumed_before` says the process started after your resume. `said_before_delete`
+    says your message from the phone in the delete's moment was sent, and
+    `before_empty` is what the store held before you emptied your chat.
     `configs` and `rollout` are the stored configs and the rollout's rows,
     which outlive every process as the disk would, and `owed` your draft
     and what the rollout's rows left owed, when the scenario puts a rule.
@@ -380,6 +388,7 @@ class ServiceWorld:
     owed: SkillOwed | None = None
     placer: PlaceChanger | None = None
     deleter: ChatDeleter | None = None
+    before_empty: Saved | None = None
     resumer: Resumer | None = None
     promoter: Promoter | None = None
     phone: PhoneChanger | None = None
@@ -394,6 +403,7 @@ class ServiceWorld:
     spun: str | None = None
     copies: InMemoryWorkspace | None = None
     jobs_app: JobsInApp | None = None
+    job_asked: tuple[str, str] | None = None
     configs: ConfigStore = field(
         default_factory=lambda: InMemoryConfigStore(refused_config)
     )
@@ -407,7 +417,7 @@ class ServiceWorld:
     reads: int = 0
     racing: bool = False
     resumed_before: bool = False
-    said_in_delete: bool = False
+    said_before_delete: bool = False
 
     @property
     def store(self) -> Path:
@@ -436,7 +446,11 @@ class ServiceWorld:
             ),
             shown=tuple(self.shown),
             starts=(*self.made.started, *(folder.started if folder else ())),
-            changes=(*self.made.changed, *(folder.changed if folder else ())),
+            changes=(
+                *self.made.changed,
+                *(folder.changed if folder else ()),
+                *self._jobs_set_up(),
+            ),
             requests=tuple(
                 SeenRequest(session_of[_first_said(r)], stays, r) for r in self.requests
             ),
@@ -444,31 +458,35 @@ class ServiceWorld:
             quiet_at=self.quiet_at,
         )
 
+    def _jobs_set_up(self) -> tuple[tuple[str, str], ...]:
+        # The call that set your job up, once for each time it is in the store.
+        if self.job_asked is None:
+            return ()
+        return (self.job_asked,) * len(jobs_saved(self.store))
+
     def expected(self) -> Expected:
-        """Give the jobs in force through the run, from the scenario's jobs file."""
+        """Give the jobs there are through the run, from the scenario's text."""
         if not self.scenario.jobs:
             return Expected()
-        read = read_jobs_file(self.scenario.jobs.encode(), code_repos(self.config))
-        if isinstance(read, Failure):
-            # A file that never loads puts no job in force.
-            return Expected()
-        return Expected(jobs=Jobs(read.zone, read.jobs))
+        return Expected(jobs=jobs_in(self.scenario.jobs))
 
     def saved(self) -> Saved:
         """Give what the store holds."""
         return read_saved(self.store)
 
     def kept(self) -> Saved:
-        """Give what the store holds, with each deleted chat's export added back.
+        """Give what the store would hold with the chat you deleted brought back.
 
-        A chat you deleted lives on only in its export, so the rules about
-        messages and replies read it there.
+        So the rules about messages and replies hold it too. Once you empty
+        it, it is what the store held just before.
         """
+        if self.before_empty is not None:
+            return self.before_empty
         saved = self.saved()
         deleter = self.deleter
-        if deleter is None or deleter.deleted is None:
+        if deleter is None or deleter.deleted is None or deleter.chat is None:
             return saved
-        return with_exported(saved, read_exported(Path(deleter.deleted.path)))
+        return read_brought_back(self.store, deleter.chat)
 
 
 def native_id(update: Update) -> str:
@@ -521,6 +539,13 @@ def _first_said(request: ModelRequest) -> str:
     return your_texts(request)[0]
 
 
+class NeverUp:
+    """A program beside the service that never answers. Satisfies HealthCheck."""
+
+    async def health(self) -> Failure | None:
+        return Failure("unavailable", "none", "It refused the connection.", "viewer")
+
+
 def is_done(world: ServiceWorld) -> bool:
     """Say whether every update is taken and nothing is left to do with it.
 
@@ -530,7 +555,8 @@ def is_done(world: ServiceWorld) -> bool:
     want one once a reply has shown you its undo line. With an app at the
     owner link, a row on the Mac is done once the app said it showed it.
     A candidate in share is done once its wait started, or you promoted it.
-    Your jobs are changed once the service answered each act.
+    Your jobs are changed once the service answered each act. A viewer that
+    never answers is done with once you were told.
     """
     saved = world.kept()
     taken = {row.inbound.native_id for row in saved.inbox}
@@ -549,12 +575,19 @@ def is_done(world: ServiceWorld) -> bool:
     put = world.putter is None or world.putter.done
     placed = world.placer is None or world.placer.done
     deleter = world.deleter
-    deleted = deleter is None or deleter.deleted is not None
+    # An emptied chat goes from the trace store in a pass of its own, which a
+    # kill can cut off. The next start does it again.
+    deleted = deleter is None or (deleter.done and not still_traced(world))
     resumer = world.resumer
     resumed = resumer is None or (resumer.done and (not resumer.late or resumer.raced))
     phoned = world.phone is None or world.phone.done
     signed = world.signer is None or world.signer.enrolled
     asked_again = world.rerunner is None or world.rerunner.done
+    # The service tells of a program once it failed three ticks in a row.
+    told = not world.scenario.viewer_down or any(
+        event.type == NOTICE_SAVED
+        for event in saved.events.get(service_session_id(), ())
+    )
     shown = not world.apps or all(
         row.state not in ("pending", "sending")
         for row in saved.outbox
@@ -577,8 +610,24 @@ def is_done(world: ServiceWorld) -> bool:
         and phoned
         and signed
         and asked_again
+        and told
         and nothing_left(saved)
     )
+
+
+def still_traced(world: ServiceWorld) -> list[str]:
+    """Give the spans the trace store holds of the chat you emptied.
+
+    A chat you only deleted keeps its trace, as it can come back.
+    """
+    deleter = world.deleter
+    if deleter is None or deleter.emptied is None:
+        return []
+    return [
+        span.name
+        for span in world.sink.held
+        if span.attributes[SESSION_ATTRIBUTE] == deleter.chat
+    ]
 
 
 def new_world(scenario: ServiceScenario) -> ServiceWorld:
@@ -617,7 +666,7 @@ def _fill_store(world: ServiceWorld) -> None:
     world.store.mkdir(mode=0o700, parents=True)
     assert write_owner(world.store, Owner(OWNER_ID, ZONE)) is None
     if scenario.jobs:
-        (world.store / JOBS_FILE).write_text(scenario.jobs)
+        write_jobs(world.store, scenario.jobs)
     if scenario.safe_mode:
         _crashed_thrice(world.store, world.clock.now())
     if scenario.check_file is not None:
@@ -642,9 +691,10 @@ def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
     if scenario.moves_chat:
         world.placer = PlaceChanger()
     if scenario.deletes_chat:
-        exports = world.root / "exports"
-        exports.mkdir(mode=0o700)
-        world.deleter = ChatDeleter(exports)
+        world.deleter = ChatDeleter(
+            partial(_said_before_delete, world),
+            partial(_kept_before_empty, world) if scenario.empties_deleted else None,
+        )
     if scenario.resumes:
         late = scenario.takes_back_at is not None
         world.resumer = Resumer(kept=len(scenario.said), late=late)
@@ -682,7 +732,7 @@ def _with_jobs_app(world: ServiceWorld, scenario: ServiceScenario) -> None:
         return
     world.jobs_app = app_jobs.you()
     if app_jobs.draft_waiting:
-        put_draft(world.store, world.book, code_repos(world.config))
+        put_draft(world.store, world.book)
 
 
 def _with_versions(world: ServiceWorld, scenario: ServiceScenario) -> None:
@@ -917,7 +967,7 @@ def _capabilities_used(world: ServiceWorld) -> tuple[str, ...]:
         (world.promoter, ("improvement",)),
         (world.putter, ("rules",)),
         (world.placer, ("reply_place", "manage_sessions")),
-        (world.deleter, ("manage_sessions",)),
+        (world.deleter, ("manage_sessions", "deleted")),
         (world.resumer, ("safe_mode_messages",)),
         (world.phone, ("phone",)),
         (world.signer, ("signed_confirmation",)),
@@ -1148,6 +1198,21 @@ class _ThreadsInPlace(ThreadPoolExecutor):
         return done
 
 
+class _JobsAsked(JobProposals):
+    # The tool that sets up a job, telling the world which call it carries
+    # out, before it saves anything.
+
+    def __init__(self, world: ServiceWorld, *parts: Any) -> None:
+        super().__init__(world.store, *parts)
+        self._world = world
+
+    async def apply(
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
+    ) -> ToolResult | Failure:
+        self._world.job_asked = (name, canonical_json(as_the_model_gave(arguments)))
+        return await super().apply(name, arguments, plan, confirmed)
+
+
 class _Asked:
     # The model, telling the world of each request as its call starts and
     # before its wait, so a stop typed then, or a polite stop, comes while
@@ -1226,6 +1291,7 @@ def _parts(
             clock,
         )
         jobs = CountedJobs(seen, counter)
+        saved_jobs = CountedJobStore(SqliteJobStore(connection), counter)
         acts = CountedActs(
             act_store_on(connection, config, clock, world.redaction), counter
         )
@@ -1243,8 +1309,10 @@ def _parts(
             told,
             conversations,
             jobs,
+            saved_jobs,
             acts,
             operations,
+            artifact_stores_on(connection, config, clock, world.redaction),
             flag,
             signals,
             connection,
@@ -1311,14 +1379,8 @@ def _parts(
     return ServiceParts(
         models=lambda each: model_set(each, counted_model),
         tooling=lambda _, blobs: tooling(blobs),
-        job_tools=lambda ledger, zone, phone, accounts, skill_problem: JobProposals(
-            world.store,
-            zone,
-            phone,
-            accounts,
-            skill_problem,
-            code_repos(config),
-            ledger,
+        job_tools=lambda saved, zone, phone, accounts, skill_problem: _JobsAsked(
+            world, saved, zone, phone, accounts, skill_problem, clock
         ),
         skill_tools=SkillProposals(
             rollout, configs, clock, world.ids, REVISION, str(world.store)
@@ -1333,7 +1395,7 @@ def _parts(
         telegram=telegram,
         socket=socket,
         ping=None,
-        phoenix=None,
+        phoenix=(lambda _: NeverUp()) if world.scenario.viewer_down else None,
         sink=lambda _: CountedSink(world.sink, counter),
         cursor=CountedCursor(FileTraceCursor(world.store, CURSOR_TARGET), counter),
         code_revision=REVISION,
@@ -1395,7 +1457,7 @@ def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring:
         *_CHAT_WIRES,
         *(() if owed is None else (wire_version,)),
         *(() if world.placer is None else (wire_reply_place,)),
-        *(() if world.deleter is None else (_meeting_delete(world),)),
+        *(() if world.deleter is None else (wire_manage_sessions, wire_deleted)),
         *(() if world.resumer is None else (wire_safe_mode_messages,)),
         *(() if promoter is None else (wire_improvement,)),
         *(() if world.phone is None else (wire_phone, wire_secrets)),
@@ -1434,50 +1496,39 @@ def _loop(world: ServiceWorld, clock: Clock, counter: Counter) -> LoopBuilt:
     return LoopBuilt(read, folder, world.ids, no_try)
 
 
-# How long, on the clock, a message from the phone sent in a delete's
-# moment may take to be saved before the world says it never was.
+# How long, on the clock, a message from the phone sent just before a delete
+# may take to be saved before the world says it never was.
 _TAKEN_WITHIN_S = 60
 
 
-def _meeting_delete(
-    world: ServiceWorld,
-) -> Callable[[WireSources], ManageSessionsParts | None]:
-    # The real parts of the acts on whole sessions, but the first export
-    # that reaches its end waits there until a message you send from the
-    # phone is saved, so it lands between the export and the delete's save.
-    text = world.scenario.said_in_delete
+async def _said_before_delete(world: ServiceWorld) -> None:
+    # The app deletes the chat as it last saw it, so the message you send
+    # from the phone just before the first delete makes the service refuse it.
+    text = world.scenario.said_before_delete
+    if text is None or world.said_before_delete:
+        return
+    world.said_before_delete = True
+    world.api.message(text, world.now())
+    await _until_taken(world, text)
 
-    def wire(sources: WireSources) -> ManageSessionsParts | None:
-        parts = wire_manage_sessions(sources)
-        if parts is None or text is None:
-            return parts
-        export, said = parts.export, text
 
-        async def meeting(
-            session_id: str, folder: Path
-        ) -> Exported | Refusal | Failure:
-            exported = await export(session_id, folder)
-            if not world.said_in_delete:
-                world.said_in_delete = True
-                world.api.message(said, world.now())
-                await _until_taken(world, said)
-            return exported
-
-        return dataclasses.replace(parts, export=meeting)
-
-    return wire
+def _kept_before_empty(world: ServiceWorld) -> None:
+    # Nothing can bring your chat back once it is emptied, so the store is
+    # read just before.
+    world.before_empty = None
+    world.before_empty = world.kept()
 
 
 async def _until_taken(world: ServiceWorld, text: str) -> None:
     # Waits on the clock until the store holds your message, so the service
     # does the work of other tasks meanwhile, as a real phone's message
-    # would arrive while the delete still had its save to come.
+    # would arrive while you press Delete.
     for _ in range(_TAKEN_WITHIN_S):
         if any(row.inbound.text == text for row in world.saved().inbox):
             return
         await world.clock.sleep(1)
     assert world.deleter is not None
-    world.deleter.wrong.append(f"{text!r} was not saved while the delete waited")
+    world.deleter.wrong.append(f"{text!r} was not saved before the delete")
 
 
 # What every tests run in a copy gives.

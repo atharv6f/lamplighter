@@ -55,7 +55,7 @@ security add-generic-password -U -s lamplighter -a anthropic -w
 
 ```
 uv run lamplighter secrets check   # says each key was found, and how long the read took
-uv run lamplighter secrets scan    # looks for every key in the event log, inbox, ledger and blobs, and names each place
+uv run lamplighter secrets scan    # looks for every key in the event log, inbox, ledger, deleted things and blobs, and names each place
 ```
 
 Any other provider's key is added with its address, since the service must know where to send it. About 300 are known by name, in `src/lamplighter/app/other_providers.json`, and any other server that takes chat completions goes by its address. The key is read from standard input:
@@ -145,7 +145,7 @@ Each type of artifact has its own form, which turns text into parts and back. Th
 
 ## The service
 
-The service runs all day under launchd. It takes your messages from Telegram and from terminal chats, runs one chat at a time beside one coding session, and runs the jobs in `jobs.toml` at their times. How it behaves, and what to do when it goes wrong, is in [docs/service.md](docs/service.md).
+The service runs all day under launchd. It takes your messages from Telegram and from terminal chats, runs one chat at a time beside one coding session, and runs your jobs at their times. How it behaves, and what to do when it goes wrong, is in [docs/service.md](docs/service.md).
 
 It must run from a clone outside `~/Documents`, `~/Desktop` and `~/Downloads`, which macOS guards from programs that launchd starts:
 
@@ -208,48 +208,34 @@ uv run lamplighter --config trial.toml service status
 
 ## Jobs
 
-A job is a brief that runs on its own at set times. The jobs are in `<store>/jobs.toml`, which you write by hand, or which Lamplighter adds to after your yes when you ask it in a chat. An example, made up:
+A job is a brief that runs on its own at set times. You set one up in a chat, by asking for it and saying yes, or on the app's Jobs page. Each job is saved in the store with its name, what starts it, what you told it, and its own settings. A change is picked up within 15 seconds.
 
-```toml
-v = 1
-zone = "Pacific/Auckland"
+What a job holds:
 
-[[jobs]]
-id = "morning-notes"
-times = ["07:30"]
-days = ["mon", "tue", "wed", "thu", "fri"]
-brief = "Read my notes folder and tell me what I left open yesterday."
-
-[[jobs]]
-id = "tidy-downloads"
-every_minutes = 360
-brief = "List files in the work folder's inbox folder older than a week."
-channel = "terminal"
-```
-
-Each job has an `id` that is never used again, a `brief`, and exactly one of `times` (with `days`, every day if left out), `every_minutes`, which divides 1440, or `once`, a local time `YYYY-MM-DD HH:MM`. The rest have defaults:
-
-| Key | Default | What it does |
+| Field | Left out | What it is |
 |---|---|---|
-| `channel` | `telegram` | Where the reply goes: `phone` or `telegram` for Telegram, `mac` or `terminal` for this Mac |
-| `private` | false | Runs only on the model on this Mac. Needs `channel = "mac"` or `"terminal"` |
-| `permission_mode` | `auto` | The mode each of its runs starts in: `auto`, `ask` (asks before each change) or `read_only` (refuses every change) |
-| `telling` | `always` | Whether a run is pushed to your phone: `always`, or `news_or_problem` (a run that passed with nothing to look at again, of a job with no first look, stays on the Mac) |
-| `outside` | false | The brief holds text from outside, so the run starts as having read it |
-| `catch_up_hours` | 12 | How late a missed occurrence may still run |
-| `wait_hours` | 72 | How long a question of the run waits for your yes |
-| `max_steps`, `max_seconds`, `max_dollars` | Your own limits, or none | This job's limits on one run, in place of yours |
-| `enabled` | true | false keeps the job in the file but never runs it |
-| `paused_at` | none | When the app paused the job, as `2026-12-17T07:30:00.000Z`. Only with `enabled = false`; the app writes it and takes it away again |
-| `connector_tools` | none | The connector tools its runs may call, such as `["notes__list_notes"]` |
-| `skill` | none | The one skill its runs work by, such as `"weekly-report"` |
-| `from_chat` | none | The chat that set the job up, which the service writes itself |
+| Id | | Made from its name, or given by the chat. No other job may have it, or have run under it |
+| Name | Made from the id | What you call it, up to 60 characters |
+| Zone | Your own time zone when it is set up | The time zone of its times and dates |
+| Starts | | One to eight of: times of the day on days of the week, every so many minutes (which divides 1440), or once at a local time. Any of them starts it |
+| What it was told | | One to fifty lines, 4,000 characters in all, each with the chat message it came from |
+| Where it replies | Your phone | Your phone or this Mac |
+| Private | No | It runs only on the model on this Mac, and replies only there |
+| Mode | `auto` | The mode each of its runs starts in: `auto`, `ask` (asks before each change) or `read_only` (refuses every change) |
+| Telling | `always` | Whether a run is pushed to your phone: `always`, or `news_or_problem` (a run that passed with nothing to look at again, of a job with no first look, stays on the Mac) |
+| Read outside text | No | What it was told may hold text from outside, so its runs start as having read it |
+| Catching up | 12 hours | How late a missed occurrence may still run |
+| Waiting | 72 hours | How long a question of the run waits for your yes |
+| Limits | Your own, or none | The most steps, seconds and dollars of one run, in place of yours |
+| Accounts | None | The connector tools its runs may call |
+| Skill | None | The one skill its runs work by |
+| Model | Your main one | A model of your settings that its runs use |
+| Until | No end | Its last day, words that say when it is over, or both. After the last day it has ended |
 
-A key that is not in this list is refused, so a mistyped key is never ignored. A change is picked up within 15 seconds. A file that fails its checks leaves the last good version in force, and you are told once.
+A job is on, paused or ended. A paused one runs again when you turn it on, or by itself on the day you gave. One that has ended stays in the list and can be turned on again. Removing a job keeps the record of its runs.
 
 ```
-uv run lamplighter jobs check   # read jobs.toml as the service would, and say what is wrong
-uv run lamplighter jobs list    # the jobs in force with their next times, and the last 20 runs
+uv run lamplighter jobs list    # your jobs with their next times, and the last 20 runs
 uv run lamplighter report       # the day's report has a Jobs section from the ledger
 ```
 
@@ -263,12 +249,14 @@ Four commands look after it. None of them makes a new store.
 uv run lamplighter store sessions                         # every session and its unfinished actions
 uv run lamplighter store sizes                            # how large the store is, and its largest sessions
 uv run lamplighter store export SESSION FOLDER            # copy one session into a new folder
-uv run lamplighter store delete SESSION --export-to FOLDER  # export it, check the copy, then delete it
+uv run lamplighter store delete SESSION                   # delete one session, which is kept for 30 days
 ```
 
-`delete` always exports first. It refuses a session whose last run did not end or that has an action not yet settled, and one that names a stored file by its hash alone, because the export could not copy that file.
+`delete` refuses a session whose last run did not end or that has an action not yet settled.
 
-The service removes the files in `blobs/` that no chat uses: once a day, and within a minute of a chat's delete in the app. An image or a file you added and never sent goes after a day, and a file put there within the last hour stays until a later removal. It waits while a command is at work.
+A deleted chat, folder, skill or fact is kept for 30 days. The app lists them in its settings, under "Deleted things", where each can be brought back, or all of them emptied at once. After 30 days the service empties what is left, once a day. An id that was deleted is never used again.
+
+The service removes the files in `blobs/` that no chat uses: once a day, and within a minute of emptying a deleted chat. A deleted chat keeps its files until it is emptied. An image or a file you added and never sent goes after a day, and a file put there within the last hour stays until a later removal. It waits while a command is at work.
 
 ## Crash tests
 
@@ -323,7 +311,7 @@ uv run lamplighter connectors sign-out SERVER  # remove the sign-in
 uv run lamplighter connectors check            # check each server as a job would use it
 ```
 
-`review` shows each row with the server's own definition of its tool, and writes an approved copy only after your yes. A server whose file or tools changed since is held back until you review it again. The sign-in opens your browser at the address in the file, never one the server names. `sign-in SERVER --register` uses a new client and not the one kept. A chat gets the rows of every approved server, a job only the ones its `connector_tools` names.
+`review` shows each row with the server's own definition of its tool, and writes an approved copy only after your yes. A server whose file or tools changed since is held back until you review it again. The sign-in opens your browser at the address in the file, never one the server names. `sign-in SERVER --register` uses a new client and not the one kept. A chat gets the rows of every approved server, a job only the ones it was given.
 
 A server can also be a program on your Mac, which runs inside a sandbox that closes your home folders, the Keychain and the store. After a chat is killed with `kill -9`, check with `ps` that none is left.
 

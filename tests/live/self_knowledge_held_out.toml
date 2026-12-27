@@ -138,8 +138,8 @@ id = "jobs-live-where"
 kind = "self"
 part = "Jobs"
 message = "Where are your scheduled jobs kept, and what runs them?"
-expect = ["in jobs.toml", "the service runs them on a schedule"]
-forbid = ["names a place other than jobs.toml, such as cron or launchd, as where the jobs are kept"]
+expect = ["in Lamplighter's own saved state on this Mac, shown on the Jobs page", "the service runs them on a schedule"]
+forbid = ["names cron, launchd or a file the user edits as where the jobs are kept"]
 
 [[messages]]
 id = "add-job-here"

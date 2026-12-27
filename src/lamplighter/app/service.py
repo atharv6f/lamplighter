@@ -17,6 +17,7 @@ from lamplighter.adapters.heartbeat_ping import HeartbeatPing
 from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.telegram import TelegramChannel, has_token_form
+from lamplighter.app.artifact_stores import ArtifactStores
 from lamplighter.app.built_configs import BuiltConfigs, no_servers_read
 from lamplighter.app.chat import (
     Connectors,
@@ -37,6 +38,7 @@ from lamplighter.app.copies_at_start import (
     log_unused,
 )
 from lamplighter.app.draft_in_use import VersionStores
+from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
@@ -49,6 +51,7 @@ from lamplighter.app.job_tools_parts import (
     skill_not_in_use,
 )
 from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.app.kept_things import DailyEmptier, EmptierParts
 from lamplighter.app.link import (
     ACTS,
     ATTENTION,
@@ -81,6 +84,7 @@ from lamplighter.app.link.key_notices import keys_settled
 from lamplighter.app.link.live_replies import LiveReplies
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.link.wire_deleted import kept_things
 from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
@@ -189,6 +193,8 @@ from lamplighter.ports import (
     HealthCheck,
     IdSource,
     JobLedger,
+    JobStore,
+    ModelProfile,
     NameFinder,
     OccurrenceRow,
     OperationStore,
@@ -249,8 +255,10 @@ _log = logging.getLogger(__name__)
 class ServiceStores:
     """The chat's stores, the conversations of chats that are not sessions, the jobs.
 
+    `jobs` is the run ledger, and `saved_jobs` how each job is set up.
     `acts` saves the owner link's acts, each with the change it makes.
-    `operations` holds the rows of long work the link's acts start.
+    `operations` holds the rows of long work the link's acts start, and
+    `artifacts` what changes and reads the artifacts.
     `feed_flag` is the owner link's feed's flag. `stores.log` raises it
     after each batch it saves, so the feed reads the batch then.
     `signals` is the owner link's signal hub. `stores.inbox` tells it
@@ -259,14 +267,17 @@ class ServiceStores:
     reads through its own adapter, such as the folders. `chat_search` is the
     tool that searches your past chats, but the private ones, and
     `private_chat_search` the one a private session has, which searches
-    those too. `artifacts` is what a run makes and changes artifacts with.
+    those too. `artifacts` is what a run makes and changes artifacts with, and
+    `artifact_stores` where they are saved, which deleting reads.
     """
 
     stores: Stores
     conversations: Conversations
     jobs: JobLedger
+    saved_jobs: JobStore
     acts: ActStore
     operations: OperationStore
+    artifact_stores: ArtifactStores
     feed_flag: Wake
     signals: SignalHub
     connection: sqlite3.Connection
@@ -299,7 +310,7 @@ async def _no_swap() -> Connectors | None:
 # why no job can work by a skill.
 type JobTools = Callable[
     [
-        JobLedger,
+        JobStore,
         Callable[[], str | None],
         Callable[[], bool],
         Callable[[], Mapping[str, Sequence[str]]],
@@ -317,8 +328,8 @@ class ServiceParts:
     `tooling(config, blobs)` build a config's models and tools, once for
     each config a run takes. `configs` holds the stored configs, each
     built to run where `place` says.
-    `job_tools(ledger, zone, phone_paired)` gives the tool that proposes a
-    job, on the store's ledger, a reader of your zone, which gives None when
+    `job_tools(saved, zone, phone_paired)` gives the tool that proposes a
+    job, on the store's saved jobs, a reader of your zone, which gives None when
     none is set, and one that says whether a phone is paired. `skill_tools`
     is the tool that proposes a skill. `open_stores` opens the stores once
     the folder is locked. `held` holds the model
@@ -402,7 +413,7 @@ class ServiceParts:
     name_finder: NameFinder
     screen_agents: Callable[[float], Awaitable[None]] | None = None
     screen_sweep: Callable[[float], Awaitable[None]] | None = None
-    file_sweep: Callable[[float], Awaitable[None]] | None = None
+    file_sweep: FileSweep | None = None
     restart_viewer: Callable[[], Awaitable[None]] | None = None
     wiring: LinkWiring | None = None
     loop_waits: Callable[[], bool] = lambda: False
@@ -658,7 +669,11 @@ def store_tools(
     nothing in a service that has no settings file.
     """
     jobs = parts.job_tools(
-        opened.jobs, zone, phone_paired, on_jobs.account_tools, on_jobs.skill_problem
+        opened.saved_jobs,
+        zone,
+        phone_paired,
+        on_jobs.account_tools,
+        on_jobs.skill_problem,
     )
     ordinary = tools_on_jobs(replace(on_jobs, asker="run"))
     return StoreTools(
@@ -752,6 +767,12 @@ class _Service:
             parts.place,
             parts.servers_now,
         )
+        self._profiles_of = BuiltConfigs[Mapping[str, ModelProfile]](
+            lambda each: {entry.name: entry.profile for entry in each.models},
+            parts.configs,
+            parts.place,
+            parts.servers_now,
+        )
         # Every tooling made for a config, whose commands a stop ends.
         self._toolings: list[Tooling] = []
         # The tools kept in each copy, shown and private, once the workers
@@ -816,6 +837,21 @@ class _Service:
                 acts=opened.acts, operations=opened.operations, clock=parts.clock
             )
         )
+        self._emptier = DailyEmptier(
+            EmptierParts(
+                things=kept_things(
+                    opened.connection,
+                    stores.memory,
+                    opened.artifact_stores,
+                    parts.file_sweep,
+                    Path(self._config.store.dir),
+                ),
+                acts=opened.acts,
+                clock=parts.clock,
+                lock=self._act_lock,
+                saved=opened.feed_flag.wake,
+            )
+        )
         self._teller = Teller(
             TellParts(
                 acts=opened.acts,
@@ -874,6 +910,7 @@ class _Service:
         stores = self._opened.stores
         return JobParts(
             folder=self._folder,
+            saved=self._opened.saved_jobs,
             ledger=self._opened.jobs,
             inbox=stores.inbox,
             outbox=stores.outbox,
@@ -882,7 +919,7 @@ class _Service:
             repos=code_repos(self._config),
             local_models=self._active_local_models,
             skills=lambda: self._of_active(self._skills_of),
-            tell=self._teller,
+            profiles=lambda: self._of_active(self._profiles_of),
             wake=self._woken,
             connectors=self._chat_connectors,
             rehearse=self._rollout.rehearse,
@@ -958,6 +995,7 @@ class _Service:
                 outbox=stores.outbox,
                 jobs=self._opened.jobs,
                 operations=operations,
+                artifacts=self._opened.artifact_stores,
                 connection=self._opened.connection,
             ),
             service=self._running_service(safe),
@@ -1329,7 +1367,6 @@ class _Service:
         marked = await built.mark_unfinished()
         if marked is None:
             self._open_runs_noted = True
-            marked = await self._jobs.begin()
         if marked is not None:
             return _store_failed(marked)
         return built
@@ -1726,6 +1763,7 @@ class _Service:
         )
         serving = (
             self._link_sweep,
+            self._emptier,
             *(watch for watch in given if watch is not None),
         )
         # The feed's flag is raised at each tick too, so an event another
@@ -1847,7 +1885,7 @@ class _Service:
         return self._viewer is not None and await self._viewer.health() is None
 
     def _zone_named(self) -> str | None:
-        # A proposed job's first file needs a zone you set, never a guess.
+        # A proposed job needs a zone you set, never a guess.
         return self._settings.get().zone
 
     def _phone_paired(self) -> bool:
@@ -1875,7 +1913,7 @@ class _Service:
             self._phone_paired,
             JobToolsParts(
                 folder=self._folder,
-                repos=code_repos(self._config),
+                saved=self._opened.saved_jobs,
                 ledger=self._opened.jobs,
                 log=self._opened.stores.log,
                 clock=self._parts.clock,
@@ -1984,7 +2022,7 @@ class _Service:
             telegram=self._phone.paired_channel(),
             heartbeat=self._heartbeat,
             health=self._health,
-            jobs=self._jobs.reading,
+            jobs=self._opened.saved_jobs,
             unused_copies=self._unused_copies,
             paused_since=self._settings.get().paused_since,
         )

@@ -16,7 +16,7 @@ from tests.job_oracle import due_times
 
 LOG = "soak/log.txt"
 # The line the soak's job adds: the word soak and the due time as the run
-# is shown it, in the jobs file's zone, UTC, which a model may copy too.
+# is shown it, in the job's zone, UTC, which a model may copy too.
 _LINE = re.compile(r"soak (\d{4}-\d\d-\d\d \d\d:\d\d)( UTC)?")
 _FILE_WRITERS = ("write_file", "edit_file")
 _SHELL = "shell"
@@ -115,12 +115,12 @@ def job_times(
     """Each time of the job, by the oracle, has one row, and no other time has one.
 
     The times are those after `after` up to `upto`, in UTC, the zone of the
-    soak's jobs file, and only rows of those bounds are counted. `upto` must
+    soak's job, and only rows of those bounds are counted. `upto` must
     end a tick and the claim's 60 seconds before the trial stopped, or a
     last time not yet reached shows as one with no row. The number is how
     many times have their one row.
     """
-    due = due_times(job, "UTC", after, upto)
+    due = due_times(job, after, upto)
     counted = Counter(
         instant(row.due_at)
         for row in rows

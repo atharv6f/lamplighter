@@ -6,7 +6,8 @@ each change your draft and put the whole draft in use, as every act on a
 part of the version in use does (`draft_act.py`). A skill's earlier texts
 are those the configs once in use held (`skill_history.py`), so removing a
 skill or going back loses no text. A skill you turn off keeps its text with
-a mark in its header, so the switch goes with the version in use too.
+a mark in its header, so the switch goes with the version in use too. One you
+remove is kept for 30 days, and only bringing it back puts it in use again.
 
 Expected failures, and what each becomes:
 - a name, a one line or a text that breaks a rule for skills, or a text
@@ -26,9 +27,14 @@ from dataclasses import replace
 from lamplighter.app.config_record import Draft, DraftReader, refused_config
 from lamplighter.app.draft_in_use import VersionNow, VersionStores, version_now
 from lamplighter.app.folder_writes import write_own_file
-from lamplighter.app.link.act_runner import ActRow, Plan, Unchanged
+from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Unchanged
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
+from lamplighter.app.link.deleted_skill import (
+    refused_as_deleted,
+    skill_not_kept,
+    skill_set_aside,
+)
 from lamplighter.app.link.draft_act import DraftChange, draft_plan
 from lamplighter.app.outside_skill import websites_in
 from lamplighter.app.own_files import (
@@ -190,6 +196,9 @@ async def skill_save(
     if "\n" in params.description or "\r" in params.description:
         return refusal("bad_skill", "The one line of a skill holds a line break.")
     in_use = _in_use_text(now, params.name)
+    deleted = await refused_as_deleted(context, now, params.name)
+    if deleted is not None:
+        return deleted
     # An edit keeps the header's other keys, such as a license, which the
     # app does not show.
     other = (
@@ -244,6 +253,9 @@ async def skill_go_back(
         return Unchanged(
             SkillGoBackReturns(skill=skill_in_use(params.name, current), at_pos=0)
         )
+    deleted = await refused_as_deleted(context, now, params.name)
+    if deleted is not None:
+        return deleted
     target = next((each for each in _earlier(held) if each.rev == params.to), None)
     if target is None:
         return refusal(
@@ -307,16 +319,27 @@ async def skill_remove(
 ) -> Plan | Unchanged | Refusal | Failure:
     """Plan removing the skill's files from your folder, then the draft in use.
 
-    A skill out of use already changes nothing. Its texts stay with the
-    configs that held them.
+    A skill out of use already changes nothing. Its files stay with the
+    configs that held them, and what is kept names the last one.
     """
     del client
     stores = version_stores(context)
     now = await version_now(stores)
     if isinstance(now, Failure):
         return now
-    if now.active is None or params.name not in skill_texts(now.active):
-        return Unchanged(SkillRemoveReturns(at_pos=0))
+    result = SkillRemoveReturns(at_pos=0)
+    active = now.state.active
+    if (
+        active is None
+        or now.active is None
+        or params.name not in skill_texts(now.active)
+    ):
+        keep = await skill_not_kept(context, stores, now, params.name)
+        if isinstance(keep, Failure):
+            return keep
+        return (
+            Unchanged(result) if keep is None else Plan(Saved(keep, result), state="")
+        )
     draft = loaded_draft(now)
     if isinstance(draft, Refusal):
         return draft
@@ -334,7 +357,7 @@ async def skill_remove(
     change = DraftChange(
         after=after,
         write=_remove_skill(stores, params.name, files),
-        result=SkillRemoveReturns(at_pos=0),
+        result=Saved(skill_set_aside(context, params.name, active), result),
         lines=(_line(f"Your skill {params.name} is removed from use."),),
     )
     return draft_plan(context, now, draft, None, change)
@@ -666,8 +689,9 @@ def _author(held: SkillText) -> SkillAuthor:
 
 def _earlier(held: SkillHistory) -> tuple[SkillText, ...]:
     # A name can pass from a skill of yours, once deleted, to one that someone
-    # else wrote. Your old text would take away the mark of who wrote it while
-    # their other files stay, so it is no version of theirs.
+    # else wrote, when you put its files in your folder by hand. Your old
+    # text would take away the mark of who wrote it while their other files
+    # stay, so it is no version of theirs.
     current = held.current
     if current is None or _author(current) != "someone_else":
         return held.earlier

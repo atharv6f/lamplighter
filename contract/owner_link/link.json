@@ -44,7 +44,8 @@
     "secrets": "Which secrets are set. Never their values.",
     "phone": "The phone's pairing.",
     "folders": "Folders of chats.",
-    "operations": "Long pieces of work the service does for a client."
+    "operations": "Long pieces of work the service does for a client.",
+    "deleted": "What the owner deleted and can bring back."
    }
   },
   "OperationState": {
@@ -165,11 +166,6 @@
      "next_jobs",
      "[NextJob]",
      "The next few occurrences of jobs."
-    ],
-    [
-     "jobs_problem",
-     "MarkedText?",
-     "What is wrong with the jobs file, when it did not load. The jobs of the last good read stay in force."
     ],
     [
      "unused_copies",

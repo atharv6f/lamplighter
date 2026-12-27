@@ -1,12 +1,15 @@
-"""Reads what a job is, from the jobs in force and the ledger of their runs."""
+"""Reads what a job is, from the saved jobs, their changes and their runs."""
 
-from collections.abc import Callable
 from dataclasses import dataclass
 
-from lamplighter.core import Deleted, JobsReading, Thing
+from lamplighter.app.readers.gone import gone
+from lamplighter.core import Deleted, Thing
 from lamplighter.ports import (
+    ChangeStore,
+    DeletedStore,
     Failure,
     JobLedger,
+    JobStore,
     RowsQuery,
     ThingName,
     job_from_json,
@@ -14,41 +17,48 @@ from lamplighter.ports import (
     job_json,
 )
 
-# How many of a deleted job's rows are read for whether it was private.
+# How many rows of a job deleted long ago are read for whether it was private.
 _ROWS_READ = 200
 
 
 @dataclass(frozen=True)
 class JobReader:
-    """Reads the jobs in force, and tells a deleted one from its runs."""
+    """Reads the saved jobs and the deleted ones.
 
-    reading: Callable[[], JobsReading]
+    A job deleted before the store kept deleted things is known only from its
+    runs and its changes.
+    """
+
+    saved: JobStore
+    deleted: DeletedStore
     ledger: JobLedger
+    changes: ChangeStore
 
     async def __call__(self, name: ThingName) -> Thing | Deleted | None | Failure:
-        """Give the job, titled by its id, which is its only name.
+        """Give the job, titled by its name."""
+        saved = await self.saved.all()
+        if isinstance(saved, Failure):
+            return saved
+        for each in saved:
+            job = each.job
+            if job.id == name.id:
+                version = job_hash(job_json(job))
+                return Thing(name, job.name, job.private, job.outside, version)
+        kept = await gone(self.deleted, name)
+        return await self._deleted_long_ago(name) if kept is None else kept
 
-        A job deleted before it was ever due left no trace, so it gives None.
-        """
-        reading = self.reading()
-        in_force = reading.in_force
-        for job in () if in_force is None else in_force.jobs:
-            if in_force is not None and job.id == name.id:
-                version = job_hash(job_json(job, in_force.zone))
-                return Thing(name, job.id, job.private, job.outside, version)
-        if in_force is None and reading.problem is not None:
-            # Without the file, a job that is still there would read as deleted.
-            return Failure("unavailable", "none", reading.problem, "jobs.toml")
-        return await self._deleted(name)
-
-    async def _deleted(self, name: ThingName) -> Deleted | None | Failure:
+    async def _deleted_long_ago(self, name: ThingName) -> Deleted | None | Failure:
         rows = await self.ledger.page(RowsQuery(job_id=name.id, limit=_ROWS_READ))
         if isinstance(rows, Failure):
             return rows
         if not rows:
-            return None
+            # Its changes don't say what it was, so it counts as private.
+            changes = await self.changes.of(name)
+            if isinstance(changes, Failure):
+                return changes
+            return Deleted(name, private=True) if changes else None
         # One it was private in is enough, and rows not read may be such ones.
         private = len(rows) == _ROWS_READ or any(
-            job_from_json(row.job_json)[0].private for row in rows
+            job_from_json(row.job_json).private for row in rows
         )
         return Deleted(name, private)

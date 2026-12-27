@@ -150,17 +150,6 @@ def service_session_id() -> str:
     return _hash(["service_session"])
 
 
-def deleted_notice_id(session_id: str, exported_to: str) -> str:
-    """Give the id of the notice that a session was deleted into an export.
-
-    It is worked out from the session and its export's folder. A delete
-    tried again exports into the same folder, so it names the same notice,
-    and a later session under the same id, deleted into another folder, has
-    a notice of its own.
-    """
-    return _hash(["deleted", session_id, exported_to])
-
-
 def notice_out_id(notice_id: str) -> str:
     """Give the id of a notice's row for the Mac.
 
@@ -204,7 +193,7 @@ def job_workspace_id(
     """Give the id of the copy a coding job's occurrences work in.
 
     It is in the form `session_workspace_id` gives. It is worked out from
-    the job, its repository, its base as the jobs file writes it, its
+    the job, its repository, its base as the job holds it, its
     privacy and its generation, the number of the job's copies discarded
     so far. So every occurrence of one job shares a copy, a private job
     and a cloud one never do, and a discard or a change of repository,

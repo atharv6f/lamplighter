@@ -16,21 +16,25 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
+from lamplighter.adapters.sqlite import SqliteJobLedger
 from lamplighter.app.launchd import plist_path, unit
 from lamplighter.app.link_status import NO_STATUS
 from lamplighter.core.status_text import StatusFacts
 from lamplighter.ports import (
     Event,
+    Every,
     event_id_for,
     inbound_event_id,
+    job_from_json,
+    job_json,
     out_id_for,
     session_id_for,
+    told_text,
 )
-from lamplighter.ports.jobs_file import JobsFile, read_jobs_file
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from scripts.trial.kills_plan import (
-    JOBS_FILE,
+    JOB,
     KICKSTARTS_AT_S,
     KILL_WINDOW_S,
     KILLS_AT_S,
@@ -57,9 +61,11 @@ from scripts.trial.sessions.kills_on_mac import (
 from tests.invariants import OutboxRow, Saved
 from tests.made_up_link import MadeUpConnection, MadeUpLink
 from tests.played_service import with_server
+from tests.saved_jobs_kit import jobs_saved
 from tests.scaled_clock import WALL, ScaledClock
+from tests.sqlite.helpers import opened
 from tests.test_invariants import clean
-from tests.test_job_runs import REPOS
+from tests.test_job_runs import row_of
 from tests.test_link_status import HELLOED, made_up, status_answers
 from tests.test_status_of_record import BUSY
 from tests.test_status_text import FACTS
@@ -239,18 +245,15 @@ def test_a_line_every_three_minutes_each_with_its_own_id() -> None:
     assert all(STAMP in native_id for native_id in ids)
 
 
-def test_the_jobs_file_is_one_the_service_reads() -> None:
-    read = read_jobs_file(JOBS_FILE.encode(), REPOS)
-    assert isinstance(read, JobsFile)
-    assert [(job.id, job.every_minutes, job.channel) for job in read.jobs] == [
-        ("kills-line", 5, "telegram")
-    ]
+def test_the_session_s_job_is_one_the_service_reads() -> None:
+    assert job_from_json(job_json(JOB)) == JOB
+    assert (JOB.starts, JOB.channel) == ((Every(5),), "telegram")
     # A shell command in a job waits for your yes, so the trial is never quiet.
-    [job] = read.jobs
     # The time comes from the job's message, not from running `date`.
-    assert "the due time as the line above gives it" in job.brief
-    assert "only the file tools read_file, write_file and edit_file" in job.brief
-    assert "never a shell command" in job.brief
+    brief = told_text(JOB)
+    assert "the due time as the line above gives it" in brief
+    assert "only the file tools read_file, write_file and edit_file" in brief
+    assert "never a shell command" in brief
 
 
 def test_a_whole_session_on_a_trial_that_restarts_breaks_no_rule(
@@ -513,12 +516,22 @@ def test_no_settings_of_yours_is_no_run_open(short_tmp: Path) -> None:
     assert asyncio.run(your_instance_in_the_way(short_tmp, short_tmp)) is None
 
 
-def test_the_jobs_file_is_written_for_you_alone(short_tmp: Path) -> None:
-    put_jobs(short_tmp / "store", JOBS_FILE)
-    path = short_tmp / "store" / "jobs.toml"
-    assert path.read_text() == JOBS_FILE
-    assert path.stat().st_mode & 0o777 == 0o600
-    assert (short_tmp / "store").stat().st_mode & 0o777 == 0o700
+def test_a_session_run_again_puts_its_job_back(short_tmp: Path) -> None:
+    store = short_tmp / "store"
+    put_jobs(store, JOB)
+    assert jobs_saved(store) == (JOB,)
+    assert store.stat().st_mode & 0o777 == 0o700
+    connection = opened(store / "state.db")
+    ran_row = dataclasses.replace(
+        row_of(), key=f"{JOB.id}@2026-11-26T07:30:00Z", job_id=JOB.id
+    )
+    ran = SqliteJobLedger(connection).record_tick((ran_row,), {}, ())
+    assert asyncio.run(ran) is None
+    connection.close()
+    put_jobs(store)
+    assert jobs_saved(store) == ()
+    put_jobs(store, JOB)
+    assert jobs_saved(store) == (JOB,)
 
 
 def test_launchd_s_runs_are_read_from_its_own_line() -> None:

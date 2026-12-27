@@ -7,11 +7,14 @@ from typing import Any, cast
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
-from lamplighter.adapters.sqlite import SqliteJobLedger
+from lamplighter.adapters.sqlite import (
+    SqliteChangeStore,
+    SqliteDeletedStore,
+    SqliteJobLedger,
+)
 from lamplighter.app.link import ACTS, JobsParts, OwnParts
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.app.readers import FactReader, JobReader
-from lamplighter.core import NO_JOBS, JobsReading
 from lamplighter.ports import (
     AboutThing,
     Failure,
@@ -26,7 +29,8 @@ from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.memory_link import memory_bench
 from tests.memory_kit import by_command
-from tests.schedule_kit import NO_REPOS, job, jobs_file
+from tests.saved_jobs_kit import store_of
+from tests.schedule_kit import NO_REPOS, job
 from tests.things_kit import things_with
 
 NOTES = job("notes", every_minutes=60)
@@ -39,15 +43,17 @@ def _with(bench: ChatBench, *parts: object) -> None:
     bench.context = replace(bench.context, own=own)
 
 
-def _jobs(
-    bench: ChatBench, *in_force: ScheduledJob, reading: JobsReading = NO_JOBS
-) -> None:
-    if in_force:
-        reading = JobsReading(jobs_file(*in_force), None, None)
+def _jobs(bench: ChatBench, *jobs: ScheduledJob) -> None:
     ledger = SqliteJobLedger(bench.connection)
-    rollout = InMemoryRolloutLedger()
-    jobs = JobsParts(ledger, lambda: reading, Path(), NO_REPOS, rollout)
-    _with(bench, jobs, things_with({"job": JobReader(jobs.reading, ledger)}))
+    saved = store_of(*jobs)
+    reader = JobReader(
+        saved,
+        SqliteDeletedStore(bench.connection),
+        ledger,
+        SqliteChangeStore(bench.connection),
+    )
+    parts = JobsParts(ledger, saved, Path(), NO_REPOS, InMemoryRolloutLedger())
+    _with(bench, parts, things_with({"job": reader}))
 
 
 def _facts(bench: ChatBench, *items: MemoryItem) -> None:
@@ -84,7 +90,7 @@ def test_a_chat_on_a_job_names_the_job(bench: ChatBench) -> None:
 
 
 def test_a_chat_on_a_private_job_is_private(bench: ChatBench) -> None:
-    _jobs(bench, replace(NOTES, private=True))
+    _jobs(bench, replace(NOTES, private=True, channel="terminal"))
     answer = _start(bench, "job", "notes")
     assert isinstance(answer, dict), answer
     session = cast(JsonObject, cast(JsonObject, answer)["session"])
@@ -121,14 +127,6 @@ def test_a_job_that_is_gone_starts_no_chat(
 ) -> None:
     _jobs(bench, *in_force)
     _refused(_start(bench, "job", "gone"), "This job is not there any more")
-    assert _saved(bench) == []
-
-
-def test_a_jobs_file_that_cannot_be_read_starts_no_chat_and_is_no_fault(
-    bench: ChatBench,
-) -> None:
-    _jobs(bench, reading=JobsReading(None, "jobs.toml: made up.", "made-up-hash"))
-    _refused(_start(bench, "job", "notes"), "The jobs file can't be read now")
     assert _saved(bench) == []
 
 

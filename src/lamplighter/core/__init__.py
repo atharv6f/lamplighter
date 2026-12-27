@@ -68,9 +68,10 @@ from lamplighter.core.day_tally import (
     DayCount,
 )
 from lamplighter.core.deleted_session import (
-    deleted_event,
-    deleted_notice,
     service_session_started,
+    session_brought_back,
+    session_deleted,
+    sessions_emptied,
 )
 from lamplighter.core.delivery import deliver_due
 from lamplighter.core.event_types import (
@@ -126,15 +127,8 @@ from lamplighter.core.job_runs import (
     settle,
 )
 from lamplighter.core.job_sessions import JobSessions
-from lamplighter.core.job_table import changed_keys, dollars_of, job_keys, table_text
-from lamplighter.core.jobs_file_edit import with_job_added, with_job_keys, without_job
-from lamplighter.core.jobs_reading import (
-    NO_JOBS,
-    JobsReading,
-    ReadOutcome,
-    first_reading,
-    next_reading,
-)
+from lamplighter.core.job_settings import CodeRepos, model_problem, repo_problem
+from lamplighter.core.job_state import job_state
 from lamplighter.core.jobs_report import jobs_lines
 from lamplighter.core.loop_limits import (
     LOOP_EXPERIMENT,
@@ -161,9 +155,12 @@ from lamplighter.core.memory_moves import (
     HELD_DAYS,
     LOOK_AGAIN_DAYS,
     approved,
+    brought_back,
     confirmed,
+    emptied,
     expired,
     forgotten,
+    held_since,
     refused,
     retired,
     unfinished_moves,
@@ -492,9 +489,6 @@ __all__ = [
     "Replies",
     "account_tools",
     "allowed",
-    "with_job_added",
-    "with_job_keys",
-    "without_job",
     "DIFF_TYPE",
     "BY_HAND_KEY_END",
     "by_hand_row",
@@ -502,8 +496,9 @@ __all__ = [
     "MAC_CHANNEL",
     "PHONE_CHANNEL",
     "catch_up_ends",
-    "deleted_event",
-    "deleted_notice",
+    "session_brought_back",
+    "session_deleted",
+    "sessions_emptied",
     "service_session_started",
     "DEFAULT_SCREEN",
     "MOST_CONCURRENCY",
@@ -672,6 +667,9 @@ __all__ = [
     "confirmed",
     "expired",
     "forgotten",
+    "brought_back",
+    "held_since",
+    "emptied",
     "refused",
     "retired",
     "unfinished_moves",
@@ -720,24 +718,22 @@ __all__ = [
     "refusal_notice",
     "repair_inbound",
     "settle",
-    "NO_JOBS",
-    "JobsReading",
     "Deleted",
     "Reader",
     "Thing",
     "Things",
-    "ReadOutcome",
-    "first_reading",
     "jobs_lines",
+    "CodeRepos",
+    "job_state",
+    "model_problem",
+    "repo_problem",
     "loop_lines",
     "LoopFacts",
     "LoopLimits",
-    "next_reading",
     "next_after",
     "next_jobs",
     "JobSessions",
     "job_of",
-    "job_keys",
     "form_job",
     "new_job_id",
     "DraftedCase",
@@ -746,9 +742,6 @@ __all__ = [
     "check_redraft_request",
     "got_wrong_problem",
     "read_check_draft",
-    "table_text",
-    "changed_keys",
-    "dollars_of",
     "CANCELLED",
     "LIMIT_HIT",
     "MODEL_REQUEST",

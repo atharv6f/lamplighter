@@ -7,13 +7,13 @@ from typing import Literal, Protocol
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.read_gate import may_know, run_asker
-from lamplighter.ports.thing_change import ChangedBy, ThingChange
+from lamplighter.ports.thing_change import ChangedBy, ChangeWord, ThingChange
 from lamplighter.ports.thing_name import ThingName
 from lamplighter.ports.value_rules import is_id, is_item_id, is_time_text
 
 type MemoryType = Literal["feedback", "user", "project", "reference"]
 type MemoryStatus = Literal[
-    "active", "quarantined", "forgotten", "rejected", "replaced"
+    "active", "quarantined", "forgotten", "rejected", "replaced", "emptied"
 ]
 type MemorySource = Literal["you", "agent"]
 type MemoryVia = Literal["remember", "command"]
@@ -25,6 +25,7 @@ MEMORY_STATUSES: tuple[MemoryStatus, ...] = (
     "forgotten",
     "rejected",
     "replaced",
+    "emptied",
 )
 # A held fact waits for your yes, and it is there until you say no. One you
 # forgot or refused, or a newer one replaced, is gone, though its row stays.
@@ -50,6 +51,9 @@ class MemoryItem:
     source fields, `session_id`, `reply_seq` and `call_index`, are set
     exactly when `via` is `remember`. `replaced_by` is set exactly when
     `status` is `replaced`. Times are in the log's time form.
+
+    An `emptied` item is one you forgot 30 days ago or more. Its row stays, so
+    its id is never used again, but its `text` is empty and its `quote` is None.
     """
 
     v: int
@@ -208,13 +212,21 @@ def fact_change(
     ]
     return ThingChange(
         thing=thing,
-        what="changed" if after.status in KEPT_STATUSES else "deleted",
+        what=_what_changed(before.status, after.status),
         # A confirm moves no status, so it leaves `changed_at` as it was.
         at=after.confirmed_at if "status" not in changed else after.changed_at,
         by=by,
         before={name: getattr(before, name) for name in changed},
         after={name: getattr(after, name) for name in changed},
     )
+
+
+def _what_changed(before: MemoryStatus, after: MemoryStatus) -> ChangeWord:
+    if after == "emptied":
+        return "emptied"
+    if after not in KEPT_STATUSES:
+        return "deleted"
+    return "changed" if before in KEPT_STATUSES else "brought_back"
 
 
 def with_change(
@@ -248,8 +260,9 @@ def change_problem(before: MemoryItem, after: MemoryItem) -> str | None:
 def item_problem(item: MemoryItem) -> str | None:
     """Name the first field of an item that breaks its rule, as `bad <field>`, or None.
 
-    The fact is one line of 1 to 300 characters. No text of the header
-    holds a line break, so the item can be written as a file and read back.
+    The fact is one line of 1 to 300 characters, or nothing once it is
+    emptied. No text of the header holds a line break, so the item can be
+    written as a file and read back.
     """
     for field, broken in _rules(item):
         if broken:
@@ -276,7 +289,7 @@ def _rules(item: MemoryItem) -> tuple[tuple[str, bool], ...]:
         ("confirmed_at", not is_time_text(item.confirmed_at)),
         ("changed_at", not is_time_text(item.changed_at)),
         ("reason", _line_bad(item.reason, MOST_REASON_CHARS)),
-        ("text", _line_bad(item.text, MOST_TEXT_CHARS)),
+        ("text", _text_bad(item)),
     )
 
 
@@ -305,6 +318,12 @@ def _index_bad(value: object) -> bool:
         or not isinstance(value, int)
         or not 0 <= value <= MOST_NUMBER
     )
+
+
+def _text_bad(item: MemoryItem) -> bool:
+    if item.status == "emptied":
+        return item.text != ""
+    return _line_bad(item.text, MOST_TEXT_CHARS)
 
 
 def _replaced_by_bad(item: MemoryItem) -> bool:

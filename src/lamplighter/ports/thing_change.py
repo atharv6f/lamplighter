@@ -8,7 +8,8 @@ from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.thing_name import ThingName
 from lamplighter.ports.value_rules import is_id, is_native_text, is_one_line
 
-# `brought_back` undoes `deleted`. After `emptied` nothing is left to bring back.
+# `deleted` is put away for 30 days, and `brought_back` undoes it. After
+# `emptied` nothing is left to bring back.
 type ChangeWord = Literal["made", "changed", "deleted", "brought_back", "emptied"]
 
 
@@ -31,7 +32,12 @@ class ByRun:
     run_id: str
 
 
-type ChangedBy = ByYou | ByRun
+@dataclass(frozen=True, slots=True)
+class ByLamplighter:
+    """Lamplighter made the change by its own rule, such as after 30 days."""
+
+
+type ChangedBy = ByYou | ByRun | ByLamplighter
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,9 +45,9 @@ class ThingChange:
     """One change of a thing, saved together with the change itself.
 
     `before` and `after` hold the fields that changed. `before` is None for a
-    thing just made, and `after` for one that is gone whole. They may hold a
-    name. They never hold a fact's words or any long text, since the list
-    outlives both.
+    thing just made, and `after` for one that was deleted. They may hold a
+    name, and what a job was told. Both go from the list when the thing is
+    emptied. They never hold a fact's words, since the list outlives them.
     """
 
     thing: ThingName
@@ -53,20 +59,22 @@ class ThingChange:
 
 
 class ChangeStore(Protocol):
-    """Reads what changed of folders and of artifacts.
+    """Reads what changed of folders, jobs and artifacts.
 
-    The act store saves a folder's with its act, and the artifact store an
-    artifact's with its save. The other kinds are not here: a fact's changes
-    are in the memory store, a chat's are its own events, and no other kind
-    keeps a list yet. For a thing of those kinds `of` gives none.
+    The act store saves a folder's with its act, the job store a job's with
+    its setup, and the artifact store an artifact's with its save. The other
+    kinds are not here: a fact's changes are in the memory store, a chat's are
+    its own events, and no other kind keeps a list yet. For a thing of those
+    kinds `of` gives none.
 
     Callers can rely on this:
     - `of` gives every change of the thing, oldest first, a deleted one's
       too. One never changed since the list began has none.
     - The thing's name in each change of an artifact says in `at` which
       version it was from then on. A delete has none.
-    - The changes from before a delete keep what was done, when and by whom.
-      Their `before` and `after` are None, so its names are gone with it.
+    - The changes of an emptied one keep what was done, when and by whom.
+      Their `before` and `after` are None, so all it said is gone with it.
+      Until then a deleted one's changes keep both.
     - A change is there exactly when what it says was done.
     - No change says who may know of it. A run is told of one only when it
       may know of the thing, and of the session in `by` only when it may
@@ -79,12 +87,19 @@ class ChangeStore(Protocol):
         ...
 
 
+def run_that_calls(arguments: JsonObject) -> ByRun:
+    """Give the run a job tool's call is made in, as the harness put it in the call."""
+    return ByRun(str(arguments["from_chat"]), str(arguments["from_run"]))
+
+
 def by_problem(by: ChangedBy) -> str | None:
     """Give the line that refuses who made a change, or None when it can be saved."""
     if isinstance(by, ByYou):
         if is_native_text(by.client) and is_one_line(by.client):
             return None
         return "The name of what you used must be 1 to 256 long, on one line."
+    if isinstance(by, ByLamplighter):
+        return None
     if is_id(by.session_id) and is_id(by.run_id):
         return None
     return "A run that made a change must be named by the id rule."
@@ -94,6 +109,8 @@ def by_json(by: ChangedBy) -> JsonObject:
     """Give who made a change as it is saved."""
     if isinstance(by, ByYou):
         return {"who": "you", "client": by.client}
+    if isinstance(by, ByLamplighter):
+        return {"who": "lamplighter"}
     return {"who": "run", "session": by.session_id, "run": by.run_id}
 
 
@@ -104,5 +121,7 @@ def by_from_json(value: JsonValue) -> ChangedBy:
             return ByYou(client)
         case {"who": "run", "session": str(session_id), "run": str(run_id)}:
             return ByRun(session_id, run_id)
+        case {"who": "lamplighter"}:
+            return ByLamplighter()
         case _:
             raise ValueError("no one who changes things is saved so")

@@ -739,8 +739,8 @@ ABOUT_LAMPLIGHTER = "\n".join(
         "- Skills: the user's standing instructions and skills, if any, are"
         " above. propose_skill suggests a new skill, which changes nothing"
         " until the user approves it.",
-        "- Jobs: the service runs jobs from jobs.toml on a schedule, with"
-        " nobody watching. look_at_jobs tells what they are and what they found."
+        "- Jobs: the service runs the user's jobs on a schedule, with nobody"
+        " watching. look_at_jobs tells what they are and what they found."
         " propose_job adds one, change_job changes or pauses one, and run_job"
         " runs one now, each after the user's yes.",
         "- Connectors: Gmail, Calendar, Notion, Slack, GitHub and other MCP"
@@ -1211,14 +1211,6 @@ the pages the brief needs.
 When you have what the brief asks for, or cannot get it, end with a short
 report: what you found, the addresses you read it on, and what you could
 not do. The report is all the other run receives."""
-
-
-def session_deleted(exported_to: str) -> str:
-    """Tell you that a session was deleted, naming only where its export went.
-
-    It holds no name and no word of the session, which is gone.
-    """
-    return f"A session was deleted. Its export is in {exported_to}."
 
 
 def moved_to(place: str) -> str:

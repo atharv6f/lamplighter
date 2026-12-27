@@ -58,7 +58,7 @@ RULES = (
         "job_id",
         r"[a-z][a-z0-9-]{0,39}",
         "A job's id: 1 to 40 of small letters, digits and -, a letter first. "
-        "The jobs file refuses a job whose id does not fit.",
+        "No job is saved with an id that does not fit.",
         ("JobId",),
         is_job_id,
     ),

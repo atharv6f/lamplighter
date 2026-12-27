@@ -27,9 +27,7 @@ def marked_texts(value: JsonValue) -> list[dict[str, JsonValue]]:
 def test_text_the_service_wrote_is_marked_as_the_harness(
     link_under_test: LinkUnderTest,
 ) -> None:
-    link_under_test.world.jobs_file_broke(
-        "The jobs file has a made-up error on line 3."
-    )
+    link_under_test.world.phone_stopped("The made-up channel refused the token.")
 
     async def scenario() -> JsonValue:
         connection, _ = await greeted(link_under_test)
@@ -40,9 +38,7 @@ def test_text_the_service_wrote_is_marked_as_the_harness(
     status = asyncio.run(scenario())
 
     texts = marked_texts(status)
-    assert [t["text"] for t in texts] == [
-        "The jobs file has a made-up error on line 3."
-    ]
+    assert [t["text"] for t in texts] == ["The made-up channel refused the token."]
     assert [t["source"] for t in texts] == ["harness"]
 
 

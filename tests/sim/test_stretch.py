@@ -5,9 +5,16 @@ from collections import Counter
 from dataclasses import asdict
 
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
-from lamplighter.ports import CLAIMS, Failure, read_jobs_file
+from lamplighter.ports import (
+    CLAIMS,
+    AtTimes,
+    Every,
+    job_from_json,
+    job_json,
+    told_text,
+)
 from tests.fake_clock import FakeClock
-from tests.sim.stretch import DAY_S, DAYS, Message, draw_stretch, jobs_file
+from tests.sim.stretch import DAY_S, DAYS, Message, draw_stretch, scheduled
 
 SEEDS = range(400)
 REPOS = None
@@ -114,16 +121,15 @@ def test_the_jobs_fill_their_range() -> None:
     assert sum(key.startswith("daily at") for key in seen) > 50
 
 
-def test_the_service_reads_the_jobs_file_as_drawn() -> None:
+def test_the_jobs_are_saved_as_drawn_and_read_as_jobs() -> None:
     for stretch in STRETCHES:
-        read = read_jobs_file(jobs_file(stretch).encode(), REPOS)
-        assert not isinstance(read, Failure), (stretch.seed, read)
-        assert read.zone == stretch.zone
-        for drawn, job in zip(stretch.jobs, read.jobs, strict=True):
+        for drawn, job in zip(stretch.jobs, scheduled(stretch), strict=True):
+            assert job_from_json(job_json(job)) == job, stretch.seed
+            assert job.zone == stretch.zone
             assert job.id == drawn.job_id
-            assert job.brief == drawn.brief
-            assert job.every_minutes == drawn.every_minutes
-            assert job.times == (None if drawn.daily_at is None else (drawn.daily_at,))
+            assert told_text(job) == drawn.brief
+            every, at = drawn.every_minutes, drawn.daily_at
+            assert job.starts == ((AtTimes((at,)) if at else Every(every or 0)),)
             assert job.catch_up_hours == drawn.catch_up_hours
             assert job.private == drawn.private
             assert job.channel == ("terminal" if drawn.private else "telegram")

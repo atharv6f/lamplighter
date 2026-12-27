@@ -68,6 +68,11 @@ WRITES: tuple[Write, ...] = (
     Write("TraceCursor", "reset", "cursor", on_service_path=False),
     Write("JobLedger", "record_tick", "jobs"),
     Write("JobLedger", "move", "jobs"),
+    # A chat's tool sets up or changes a job. The app's acts save theirs
+    # through the act store, and no run says yet where its
+    # job stands.
+    Write("JobStore", "put", "saved_jobs"),
+    Write("JobStore", "stand", "saved_jobs", on_service_path=False),
     Write("Undoer", "put_back", "undo"),
     Write("ExperimentLedger", "append", "experiments", on_service_path=False),
     Write("BenchJobs", "run", "bench", on_service_path=False),
@@ -131,7 +136,7 @@ WRITES: tuple[Write, ...] = (
     Write("ActStore", "note", "acts"),
     Write("ActStore", "drop_before", "acts"),
     # An artifact's edits, and a comment on one, each in one transaction.
-    # No run makes one yet, so the service does not reach these.
+    # No run makes one yet, so the service has none to bring back or empty.
     Write("ArtifactStore", "make", "artifacts", on_service_path=False),
     Write("ArtifactStore", "save", "artifacts", on_service_path=False),
     Write("ArtifactStore", "delete", "artifacts", on_service_path=False),
@@ -156,6 +161,7 @@ READS: Mapping[str, frozenset[str]] = {
     "Inbox": frozenset({"pending", "session_of"}),
     "EffectLedger": frozenset({"unresolved", "effects_of", "effect"}),
     "BlobStore": frozenset({"get", "exists", "held_as"}),
+    "JobStore": frozenset({"all", "used_ids"}),
     "Outbox": frozenset(
         {"due", "session_of", "session_of_approval", "rows_of", "row", "sent_between"}
     ),
@@ -190,10 +196,11 @@ READS: Mapping[str, frozenset[str]] = {
         }
     ),
     "ArtifactLibrary": frozenset(
-        {"head", "get", "get_at", "part_at", "versions", "all", "find"}
+        {"head", "get", "get_at", "part_at", "versions", "all", "deleted", "find"}
     ),
     "ArtifactComments": frozenset({"on"}),
     "FolderStore": frozenset({"all", "filed"}),
+    "DeletedStore": frozenset({"get", "kept", "blobs_of"}),
     "LinkStore": frozenset({"linked_to"}),
     "ChangeStore": frozenset({"of"}),
     "PutOffStore": frozenset({"after"}),
@@ -302,15 +309,17 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "answer_saved",
         "notice_saved",
         "session_deleted",
+        "session_brought_back",
+        "session_emptied",
         "spend_noted",
         "sign_in_awaited",
         "signed_in_again",
     }
 )
 
-# The types only the act store saves, in one transaction with your act, or
-# a delete saves with its rows' removal: never by `EventLog.append`. A kill
-# there lands at that save's own point, so the log has no point for them.
+# The types only the act store saves, in one transaction with your act, or for a
+# deleted session with what happens to its rows: never by `EventLog.append`. A
+# kill there lands at that save's own point, so the log has no point for them.
 SAVED_BY_ACTS: frozenset[str] = frozenset(
     {
         "session_named",
@@ -323,6 +332,8 @@ SAVED_BY_ACTS: frozenset[str] = frozenset(
         "answer_saved",
         "notice_saved",
         "session_deleted",
+        "session_brought_back",
+        "session_emptied",
     }
 )
 
@@ -361,6 +372,7 @@ _POINTS = {f"{write.short}.{write.method}" for write in WRITES}
 _SHORTS = {write.port: write.short for write in WRITES} | {
     "Check": "check",
     "FolderStore": "folders",
+    "DeletedStore": "deleted",
     "LinkStore": "links",
     "ChangeStore": "changes",
     "PutOffStore": "put_off",

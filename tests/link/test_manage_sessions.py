@@ -6,9 +6,7 @@ What a client then sees of the session is read back through the fold.
 
 import asyncio
 import dataclasses
-import json
 import os
-import shutil
 import sqlite3
 from collections.abc import Callable, Coroutine, Set
 from dataclasses import dataclass
@@ -21,8 +19,10 @@ import pytest
 from lamplighter.adapters import FileBlobStore
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryJobLedger
+from lamplighter.adapters.in_memory.memory_store import InMemoryMemoryStore
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
+    SqliteDeletedStore,
     SqliteEventLog,
     SqliteFolderStore,
     SqliteInbox,
@@ -31,22 +31,25 @@ from lamplighter.adapters.sqlite import (
     export_folder_name,
 )
 from lamplighter.app.file_sweep import FileSweep
+from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, SignalHub
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.manage_sessions import (
     ANSWER_FIRST,
     SIGN_IN_FIRST,
-    Exported,
     ManageSessionsParts,
 )
 from lamplighter.app.link.own_parts import OwnParts, WireSources
 from lamplighter.app.link.quiet_lanes import GOING_ON, THIS_CHAT, QuietLanes
 from lamplighter.app.link.session_now import session_now
+from lamplighter.app.link.wire_deleted import kept_things
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
+from lamplighter.app.link.wire_memory import MemoryParts
+from lamplighter.app.main import bare_artifact_stores
 from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core import JobSessions, ReplyPlaces, Worker
-from lamplighter.core.deleted_session import deleted_notice
 from lamplighter.core.event_types import (
+    PRIVACY_CHANGED,
     READ_VERSION,
     REPLY_READY,
     SESSION_DELETED,
@@ -54,20 +57,21 @@ from lamplighter.core.event_types import (
     SESSION_STARTED,
     SIGN_IN_AWAITED,
 )
-from lamplighter.core.link import LEVELS, Challenges
+from lamplighter.core.link import LEVELS, Challenges, FactUses
 from lamplighter.ports import (
-    AUDIT_FOLDER,
+    RUN_END,
     RUN_STARTED,
+    DeletedThing,
     Event,
     Failure,
     Inbound,
     NewEvent,
     Outbound,
     Sender,
+    ThingName,
     ToolCallPart,
     service_session_id,
     side_log_id,
-    to_plain,
     utc_text,
 )
 from lamplighter.ports import owner_records as records
@@ -88,7 +92,7 @@ from tests.link.made_events import Log
 from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
 from tests.link.test_quiet_lanes import Lane
-from tests.sqlite.helpers import opened
+from tests.sqlite.helpers import finished_at_once, opened
 
 LIMIT = 200_000
 CHAT = "sess-chat"
@@ -129,7 +133,8 @@ class Bench:
 
     def _with_own(self, parts: ManageSessionsParts, lanes: QuietLanes) -> None:
         folders = self.context.own.get(FolderParts)
-        own = OwnParts([folders, parts, lanes])
+        deleted = [self.context.own.get(kind) for kind in (KeptThings, MemoryParts)]
+        own = OwnParts([folders, parts, lanes, *deleted])
         self.context = dataclasses.replace(self.context, own=own)
         self.runner = ActRunner(self.context, self.runner_parts, ACTS, LEVELS)
 
@@ -215,7 +220,6 @@ class Bench:
     def delete(
         self,
         session_id: str,
-        to: Path,
         expect: int | None = None,
         request_id: str = "",
     ) -> object:
@@ -224,7 +228,6 @@ class Bench:
             expect = self.shown(session_id).newest_pos or 0
         params = SessionDeleteParams(
             session=session_id,
-            export_to=str(to),
             expect=expect,
             request_id=request_id or self.request(),
         )
@@ -252,6 +255,11 @@ class Bench:
 
 @pytest.fixture
 def bench(tmp_path: Path) -> Bench:
+    return chats_bench(tmp_path)
+
+
+def chats_bench(tmp_path: Path) -> Bench:
+    """Give a bench whose stores are in `tmp_path`, and whose facts are in memory."""
     connection: sqlite3.Connection = opened(tmp_path / "state.db")
     clock = FakeClock()
     log = SqliteEventLog(connection, {}, LIMIT)
@@ -281,6 +289,8 @@ def bench(tmp_path: Path) -> Bench:
         built=OwnParts([sweeping]),
     )
     exports = wire_manage_sessions(cast(WireSources, sources))
+    memory = InMemoryMemoryStore()
+    artifacts = bare_artifact_stores(connection, clock, LIMIT)
     context = LinkContext(
         log=log,
         status=_no_status,
@@ -294,7 +304,15 @@ def bench(tmp_path: Path) -> Bench:
         settings=settings_parts(),
         operations=no_long_work(hub),
         # With no lanes, as in a test with no worker, a delete runs at once.
-        own=OwnParts([folders, exports, QuietLanes(lambda: None, tuple, clock)]),
+        own=OwnParts(
+            [
+                folders,
+                exports,
+                QuietLanes(lambda: None, tuple, clock),
+                kept_things(connection, memory, artifacts, sweeping, tmp_path),
+                MemoryParts(memory, lambda _text: None, FactUses(log)),
+            ]
+        ),
     )
     parts = RunnerParts(
         acts=SqliteActStore(connection, clock, LIMIT),
@@ -512,15 +530,6 @@ def test_an_export_makes_its_folder_where_the_folder_above_is_there(
     assert to.is_dir()
 
 
-def test_a_delete_makes_its_export_folder_where_the_folder_above_is_there(
-    bench: Bench, tmp_path: Path
-) -> None:
-    bench.started(CHAT)
-    to = tmp_path / "Made-up exports"
-    answer = _exported(bench.delete(CHAT, to, request_id="req-new-2"))
-    assert answer["path"] == str(to / export_folder_name(CHAT, "req-new-2"))
-
-
 # Root may write in any folder, so a folder it may not write in cannot be
 # made for it; the build machines and the Mac run the tests as a user.
 _READ_ONLY = pytest.param(
@@ -571,14 +580,18 @@ def test_a_session_that_is_not_there_is_not_exported(
 # Deleting.
 
 
-def _run_started(bench: Bench, session_id: str) -> None:
+def _deleted(found: object) -> None:
+    assert isinstance(found, dict), found
+
+
+def _run_started(bench: Bench, session_id: str, private: bool = False) -> None:
     payload: JsonObject = {
         "config_id": "config-1",
         "code_revision": "0a1b2c3",
         "trigger": "message",
         "attempt": 1,
         "check": {"name": "none"},
-        "private": False,
+        "private": private,
     }
     bench.save(session_id, RUN_STARTED, payload, run_id="run-1")
 
@@ -589,110 +602,55 @@ def _service_events(bench: Bench) -> list[tuple[str, JsonObject]]:
     return [(event.type, event.payload) for event in found]
 
 
-def test_a_chat_that_holds_the_hash_of_a_saved_file_is_deleted_with_its_copy(
-    bench: Bench, tmp_path: Path
-) -> None:
-    # A chat begun with no memory holds the hash of no bytes, and another
-    # chat's command may have saved an empty file.
-    empty = run(bench.blobs.put(b"", "application/octet-stream"))
-    assert not isinstance(empty, Failure), empty
-    bench.started(CHAT)
-    bench.save(CHAT, "memory_snapshot", {"text": "", "hash": empty.sha256})
-    answer = _exported(bench.delete(CHAT, tmp_path, request_id="req-delete-1"))
-    copied = Path(str(answer["path"])) / "blobs" / empty.sha256
-    assert copied.read_bytes() == b""
-    events = run(bench.log.read(CHAT, 0))
-    assert events == ()
-
-
-def test_a_delete_exports_then_removes_every_row_and_says_so(
-    bench: Bench, tmp_path: Path
-) -> None:
+def test_a_delete_keeps_every_row_aside_and_says_so(bench: Bench) -> None:
     bench.started(CHAT)
     bench.save(CHAT, "note", {"text": "made up"})
-    assert bench.rename(CHAT, "Porto trip") is not None
-    answer = _exported(bench.delete(CHAT, tmp_path, request_id="req-delete-1"))
-    folder = tmp_path / export_folder_name(CHAT, "req-delete-1")
-    assert answer["path"] == str(folder)
-    assert answer["events"] == 2
-    assert answer["at_pos"] == run(bench.log.head())
-    files = _files_in(folder)
-    rows = {name: size for name, size in files.items() if "/" not in name}
-    rows.pop("manifest.json")
-    assert answer["bytes"] == sum(rows.values())
+    trips = bench.folder("Trips")
+    bench.rename(CHAT, "Porto trip")
+    bench.file(CHAT, trips)
+    answer = bench.delete(CHAT)
+    assert answer == {"events": 2, "at_pos": run(bench.log.head())}
     assert bench.rows_of(CHAT) == {}
-    [(kind, payload)] = _service_events(bench)[1:]
-    assert kind == SESSION_DELETED
-    assert payload == {
-        "session": CHAT,
-        "events": 2,
-        "exported_to": str(folder),
-        "out_id": deleted_notice(CHAT, str(folder)).out_id,
-    }
-    notice = run(bench.context.outbox.row(str(payload["out_id"])))
-    assert not isinstance(notice, Failure) and notice is not None
-    assert (notice.place, notice.session_id) == ("mac", service_session_id())
+    assert _service_events(bench)[1:] == [
+        (SESSION_DELETED, {"session": CHAT, "events": 2})
+    ]
+    (kept,) = _kept(bench)
+    at = utc_text(bench.clock.now())
+    assert kept == DeletedThing(
+        ThingName("chat", CHAT), "Porto trip", False, at, kept={"folder": trips}
+    )
 
 
-def test_the_request_of_a_delete_names_no_session(bench: Bench, tmp_path: Path) -> None:
+def _kept(bench: Bench) -> tuple[DeletedThing, ...]:
+    found = run(SqliteDeletedStore(bench.connection).kept())
+    assert not isinstance(found, Failure), found
+    return found
+
+
+def test_a_chat_that_was_ever_private_is_kept_as_private(bench: Bench) -> None:
+    bench.started(CHAT)
+    _run_started(bench, CHAT, private=True)
+    bench.save(CHAT, RUN_END, {"outcome": "finished"}, run_id="run-1")
+    # Private is off now, and what was said until then stays private.
+    off: JsonObject = {"session": CHAT, "to": False}
+    bench.save(side_log_id(CHAT), PRIVACY_CHANGED, off)
+    assert not bench.shown(CHAT).private
+    _deleted(bench.delete(CHAT))
+    assert [each.private for each in _kept(bench)] == [True]
+
+
+def test_the_request_of_a_delete_names_no_session(bench: Bench) -> None:
     # So no row of the deleted session is left, the act's own included,
     # and a repeat still finds its first answer.
     bench.started(CHAT)
-    first = _exported(bench.delete(CHAT, tmp_path, request_id="req-once"))
-    again = _exported(bench.delete(CHAT, tmp_path, expect=1, request_id="req-once"))
+    first = _exported(bench.delete(CHAT, request_id="req-once"))
+    again = _exported(bench.delete(CHAT, expect=1, request_id="req-once"))
     assert {**again, "at_pos": 0} == {**first, "at_pos": 0}
     assert again["at_pos"] == run(bench.log.head())
     assert bench.rows_of(CHAT) == {}
 
 
-def test_a_delete_removes_the_session_s_audit_packets(
-    bench: Bench, tmp_path: Path
-) -> None:
-    packets = tmp_path / AUDIT_FOLDER / CHAT
-    packets.mkdir(parents=True)
-    (packets / "run-1.txt").write_text("made-up packet")
-    bench.started(CHAT)
-    to = tmp_path / "exports"
-    to.mkdir()
-    _exported(bench.delete(CHAT, to))
-    assert not packets.exists()
-
-
-def test_a_repeat_clears_what_a_kill_after_the_save_left(
-    bench: Bench, tmp_path: Path
-) -> None:
-    bench.started(CHAT)
-    _exported(bench.delete(CHAT, tmp_path, request_id="req-kill"))
-    # A packet the first call's clearing never reached.
-    packets = tmp_path / AUDIT_FOLDER / CHAT
-    packets.mkdir(parents=True)
-    _exported(bench.delete(CHAT, tmp_path, expect=1, request_id="req-kill"))
-    assert not packets.exists()
-
-
-def test_a_delete_has_its_files_swept_and_a_repeat_does_again(
-    bench: Bench, tmp_path: Path
-) -> None:
-    put = run(bench.blobs.put(b"a made-up image", "image/png"))
-    assert not isinstance(put, Failure), put
-    bench.started(CHAT)
-    bench.save(CHAT, "note", {"file": to_plain(put)})
-    _exported(bench.delete(CHAT, tmp_path, request_id="req-files"))
-    run(bench.sweeping(0.0))
-    # A kill before the sweep loses what it was told, so the repeat tells it.
-    _exported(bench.delete(CHAT, tmp_path, expect=1, request_id="req-files"))
-    run(bench.sweeping(0.0))
-    assert bench.swept == [{put.sha256}, {put.sha256}]
-    # A repeat after you moved the export has nothing to tell.
-    shutil.rmtree(tmp_path / export_folder_name(CHAT, "req-files"))
-    _exported(bench.delete(CHAT, tmp_path, expect=1, request_id="req-files"))
-    run(bench.sweeping(0.0))
-    assert len(bench.swept) == 2
-
-
-def test_a_session_that_moved_on_since_you_saw_it_is_not_deleted(
-    bench: Bench, tmp_path: Path
-) -> None:
+def test_a_session_that_moved_on_since_you_saw_it_is_not_deleted(bench: Bench) -> None:
     bench.started(CHAT)
     seen = bench.shown(CHAT).newest_pos
     reply: JsonObject = {
@@ -703,19 +661,16 @@ def test_a_session_that_moved_on_since_you_saw_it_is_not_deleted(
         "differs": False,
     }
     bench.save(CHAT, REPLY_READY, reply)
-    _refused(bench.delete(CHAT, tmp_path, expect=seen), "changed_since_shown")
-    assert list(tmp_path.glob("sess-cha-*")) == []
+    _refused(bench.delete(CHAT, expect=seen), "changed_since_shown")
     assert "events" in bench.rows_of(CHAT)
 
 
-def test_a_name_given_since_you_saw_it_does_not_count_as_a_change(
-    bench: Bench, tmp_path: Path
-) -> None:
+def test_a_name_given_since_you_saw_it_does_not_count_as_a_change(bench: Bench) -> None:
     # The side log holds your own acts on the session, which are no news.
     bench.started(CHAT)
     seen = bench.shown(CHAT).newest_pos
     assert bench.rename(CHAT, "Porto trip") is not None
-    _exported(bench.delete(CHAT, tmp_path, expect=seen))
+    _deleted(bench.delete(CHAT, expect=seen))
 
 
 def _waits_for_a_sign_in(log: Log) -> list[Event]:
@@ -741,28 +696,25 @@ def _works(log: Log) -> list[Event]:
     ],
 )
 def test_a_session_with_an_open_run_is_not_deleted_and_says_why(
-    bench: Bench, tmp_path: Path, waits: Callable[[Log], list[Event]], words: str
+    bench: Bench, waits: Callable[[Log], list[Event]], words: str
 ) -> None:
     bench.started(CHAT)
     _run_started(bench, CHAT)
     for event in waits(Log()):
         bench.save(CHAT, event.type, event.payload, run_id="run-1")
-    refused = bench.delete(CHAT, tmp_path)
+    refused = bench.delete(CHAT)
     _refused(refused, "run_open")
     assert isinstance(refused, Refusal)
     assert refused.message.text == words
-    assert list(tmp_path.glob("sess-cha-*")) == []
 
 
-def test_a_turn_going_on_too_long_deletes_nothing(bench: Bench, tmp_path: Path) -> None:
+def test_a_turn_going_on_too_long_deletes_nothing(bench: Bench) -> None:
     bench.started(CHAT)
     chat, code = Lane(), Lane()
     lanes = WorkerLanes({"chat": cast(Worker, chat), "code": cast(Worker, code)})
     bench.with_lanes(QuietLanes(lambda: lanes, lambda: (CHAT,), bench.clock))
     seen = bench.shown(CHAT).newest_pos or 0
-    params = SessionDeleteParams(
-        session=CHAT, export_to=str(tmp_path), expect=seen, request_id="del-1"
-    )
+    params = SessionDeleteParams(session=CHAT, expect=seen, request_id="del-1")
 
     async def scene() -> object:
         async with chat.turn:
@@ -772,61 +724,50 @@ def test_a_turn_going_on_too_long_deletes_nothing(bench: Bench, tmp_path: Path) 
     _refused(refused, "work_going_on")
     assert isinstance(refused, Refusal)
     assert "this chat" in refused.message.text
-    assert list(tmp_path.glob("sess-cha-*")) == []
     assert bench.rows_of(CHAT)["events"] > 0
     # With the lanes quiet, the same request deletes the session.
-    _exported(bench.act("session.delete", params))
+    _deleted(bench.act("session.delete", params))
     assert bench.rows_of(CHAT) == {}
 
 
-def test_a_session_whose_message_still_waits_is_not_deleted(
-    bench: Bench, tmp_path: Path
-) -> None:
+def test_a_session_whose_message_still_waits_is_not_deleted(bench: Bench) -> None:
     bench.started(CHAT)
     bench.waiting(CHAT)
-    _refused(bench.delete(CHAT, tmp_path), "not_settled")
-    assert list(tmp_path.glob("sess-cha-*")) == []
+    _refused(bench.delete(CHAT), "not_settled")
 
 
-def test_a_message_that_comes_in_after_the_export_stops_the_delete(
-    bench: Bench, tmp_path: Path
-) -> None:
-    # The phone's intake does not wait for the act's lock.
-    bench.started(CHAT)
+def _while_deleting(bench: Bench, change: Coroutine[Any, Any, object]) -> None:
+    # Saves the change after the delete was checked and before it is saved.
+    # Neither the phone's intake nor a lane waits for the act's lock.
     parts = bench.context.own.get(ManageSessionsParts)
 
-    async def then_a_message(
-        session_id: str, folder: Path
-    ) -> Exported | Refusal | Failure:
-        exported = await parts.export(session_id, folder)
-        assert not isinstance(await bench.inbox.accept(bench.message(CHAT)), Failure)
-        return exported
+    def then_changed(session_id: str, unshown: Set[str]) -> Failure | None:
+        refused = parts.delete_refused(session_id, unshown)
+        assert not isinstance(finished_at_once(change), Failure)
+        return refused
 
-    bench.with_parts(dataclasses.replace(parts, export=then_a_message))
-    _refused(bench.delete(CHAT, tmp_path), "changed_since_shown")
+    bench.with_parts(dataclasses.replace(parts, delete_refused=then_changed))
+
+
+def test_a_message_that_comes_in_after_the_check_stops_the_delete(
+    bench: Bench,
+) -> None:
+    bench.started(CHAT)
+    _while_deleting(bench, bench.inbox.accept(bench.message(CHAT)))
+    _refused(bench.delete(CHAT), "changed_since_shown")
     assert "events" in bench.rows_of(CHAT)
     assert _service_events(bench) == []
 
 
-def test_a_session_that_is_not_there_is_not_deleted(
-    bench: Bench, tmp_path: Path
-) -> None:
-    _refused(bench.delete("sess-gone", tmp_path, expect=1), "no_such")
+def test_a_session_that_is_not_there_is_not_deleted(bench: Bench) -> None:
+    _refused(bench.delete("sess-gone", expect=1), "no_such")
 
 
-def test_a_delete_into_a_folder_the_service_cannot_write_in_is_refused(
-    bench: Bench, tmp_path: Path
-) -> None:
-    bench.started(CHAT)
-    _refused(bench.delete(CHAT, tmp_path / "missing" / "deeper"), "bad_request")
-    assert "events" in bench.rows_of(CHAT)
-
-
-def test_the_service_s_own_session_is_not_deleted(bench: Bench, tmp_path: Path) -> None:
+def test_the_service_s_own_session_is_not_deleted(bench: Bench) -> None:
     # It holds the notices, the one that a session was deleted among them.
     bench.started(CHAT)
-    _exported(bench.delete(CHAT, tmp_path))
-    _refused(bench.delete(service_session_id(), tmp_path), "bad_request")
+    _deleted(bench.delete(CHAT))
+    _refused(bench.delete(service_session_id()), "bad_request")
     assert len(_service_events(bench)) == 2
 
 
@@ -842,66 +783,48 @@ def _message_waits(
 
 
 def test_a_session_with_a_message_not_yet_sent_to_the_phone_is_not_deleted(
-    bench: Bench, tmp_path: Path
+    bench: Bench,
 ) -> None:
     bench.started(CHAT)
     _message_waits(bench, "phone")
-    _refused(bench.delete(CHAT, tmp_path), "not_settled")
-    assert list(tmp_path.glob("sess-cha-*")) == []
+    _refused(bench.delete(CHAT), "not_settled")
 
 
-def test_a_session_is_deleted_with_a_reply_the_mac_has_not_shown(
-    bench: Bench, tmp_path: Path
-) -> None:
-    # You need not open a chat to delete it. The export keeps the reply.
+def test_a_session_is_deleted_with_a_reply_the_mac_has_not_shown(bench: Bench) -> None:
+    # You need not open a chat to delete it. The reply comes back with it.
     bench.started(CHAT)
     _message_waits(bench)
-    answer = _exported(bench.delete(CHAT, tmp_path))
+    _deleted(bench.delete(CHAT))
     assert bench.rows_of(CHAT) == {}
-    kept = (Path(str(answer["path"])) / "outbox.jsonl").read_text()
-    assert json.loads(kept)["outbound"]["text"] == "Soon."
 
 
 def test_a_notice_the_sender_is_about_to_mark_sent_holds_its_session(
-    bench: Bench, tmp_path: Path
+    bench: Bench,
 ) -> None:
     # The sender may hold the row already, and a row gone when it marks it
     # ends the service.
     bench.started(CHAT)
     _message_waits(bench, kind="notice")
-    _refused(bench.delete(CHAT, tmp_path), "not_settled")
+    _refused(bench.delete(CHAT), "not_settled")
     assert bench.rows_of(CHAT)["outbox"] == 1
 
 
 def test_a_reply_that_may_be_on_its_way_to_the_phone_holds_a_session_now_on_the_mac(
-    bench: Bench, tmp_path: Path
+    bench: Bench,
 ) -> None:
     bench.started(CHAT)
     out_id = _message_waits(bench)
     assert run(bench.context.outbox.start_send(out_id)) is None
-    _refused(bench.delete(CHAT, tmp_path), "not_settled")
+    _refused(bench.delete(CHAT), "not_settled")
     assert bench.rows_of(CHAT)["outbox"] == 1
 
 
-def test_a_reply_saved_after_the_export_stops_the_delete(
-    bench: Bench, tmp_path: Path
-) -> None:
-    # The lane writes the session's own stream without the act's lock.
+def test_a_reply_saved_after_the_check_stops_the_delete(bench: Bench) -> None:
     bench.started(CHAT)
-    parts = bench.context.own.get(ManageSessionsParts)
-
-    async def then_a_reply(
-        session_id: str, folder: Path
-    ) -> Exported | Refusal | Failure:
-        exported = await parts.export(session_id, folder)
-        payload: JsonObject = {"text": "Late.", "kind": "reply", "held": False}
-        event = NewEvent(
-            REPLY_READY, READ_VERSION[REPLY_READY], payload, "2026-11-26T07:40:00.000Z"
-        )
-        assert not isinstance(await bench.log.append(CHAT, [event], 1), Failure)
-        return exported
-
-    bench.with_parts(dataclasses.replace(parts, export=then_a_reply))
-    _refused(bench.delete(CHAT, tmp_path), "changed_since_shown")
+    payload: JsonObject = {"text": "Late.", "kind": "reply", "held": False}
+    at = "2026-11-26T07:40:00.000Z"
+    event = NewEvent(REPLY_READY, READ_VERSION[REPLY_READY], payload, at)
+    _while_deleting(bench, bench.log.append(CHAT, [event], 1))
+    _refused(bench.delete(CHAT), "changed_since_shown")
     assert bench.rows_of(CHAT) == {"events": 2}
     assert _service_events(bench) == []

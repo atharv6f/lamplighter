@@ -14,10 +14,12 @@ _KEEPS_A_CHAT = {"occurrences", "artifact_comments"}
 
 # The tables with JSON whose key is a text, which SQLite makes no value for.
 _TEXT_KEYS = {
-    "act_requests": "request_id",
-    "operations": "operation_id",
-    "occurrences": "key",
-    "artifact_comments": "comment_id",
+    "act_requests": ("request_id",),
+    "operations": ("operation_id",),
+    "occurrences": ("key",),
+    "deleted_things": ("kind", "thing_id"),
+    "jobs": ("job_id",),
+    "artifact_comments": ("comment_id",),
 }
 
 
@@ -53,7 +55,7 @@ def test_every_table_that_names_a_chat_says_which_rows_its_delete_takes() -> Non
     left = {
         table.name
         for table in TABLES
-        if table.of_chat is None
+        if "chat" not in table.rows_of
         and any(column.endswith("session_id") for column in table.plain)
     }
     assert left == _KEEPS_A_CHAT
@@ -81,8 +83,8 @@ def _save_only(
     ):
         # The text is one no other row has, for the columns that must differ.
         row.setdefault(name, 1 if kind == "INTEGER" else f"{table}.{column}")
-    if table in _TEXT_KEYS:
-        row[_TEXT_KEYS[table]] = f"{table}.{column}"
+    for key in _TEXT_KEYS.get(table, ()):
+        row[key] = f"{table}.{column}"
     names = ", ".join(f'"{name}"' for name in row)
     marks = ", ".join("?" * len(row))
     connection.execute(

@@ -189,21 +189,21 @@ from lamplighter.adapters.seatbelt import (
 )
 from lamplighter.adapters.sheet_form import SheetForm
 from lamplighter.adapters.sqlite import (
-    DeletedNotice,
-    ExportReport,
     SqliteActStore,
     SqliteArtifactComments,
     SqliteArtifactLibrary,
     SqliteArtifactStore,
     SqliteConversations,
+    SqliteDeletedStore,
     SqliteEffectLedger,
     SqliteEventLog,
+    SqliteFolderStore,
     SqliteInbox,
     SqliteJobLedger,
+    SqliteJobStore,
     SqliteOperationStore,
     SqliteOutbox,
     SqliteSessionSearch,
-    delete_session,
     export_session,
     hashes_in_copies,
     hashes_in_use,
@@ -264,6 +264,7 @@ from lamplighter.app.chat import (
     chat,
     run_spec,
 )
+from lamplighter.app.chat_delete import ChatToDelete, delete_change
 from lamplighter.app.chatgpt_command import (
     PlanCommandParts,
     plan_sign_in,
@@ -331,8 +332,7 @@ from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.held_secrets import HeldSecrets
-from lamplighter.app.job_ticker import code_repos
-from lamplighter.app.jobs_commands import jobs_check, jobs_list
+from lamplighter.app.jobs_commands import jobs_list
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.json_line import failed, step_line, worked
 from lamplighter.app.keep_awake import keep_awake, keep_awake_on_power
@@ -431,6 +431,7 @@ from lamplighter.app.reader import (
     serve_reader,
     service_holds,
 )
+from lamplighter.app.readers import ChatReader
 from lamplighter.app.repo_map import RepoMap
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
 from lamplighter.app.run_offers import any_sees, offers_of
@@ -522,22 +523,19 @@ from lamplighter.core import (
     NoCoding,
     ReviewStartParts,
     ScreenSettings,
+    Thing,
     Wake,
-    deleted_event,
-    deleted_notice,
     described,
     front_texts,
     granted_sets,
     review_tools,
     run_tools,
     secret_shape,
-    service_session_started,
     texts_for_any_model,
 )
 from lamplighter.core.kept_file import FileReaders, keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.ports import (
-    AUDIT_FOLDER,
     ActStore,
     Anchor,
     BlobStore,
@@ -579,6 +577,7 @@ from lamplighter.ports import (
     config_record_id,
     is_account_id,
     repos_in,
+    thing_name,
     utc_text,
 )
 from lamplighter.ports.owner_link import NewConnection
@@ -1008,10 +1007,6 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
 
 def _without_store(args: argparse.Namespace, config: Config) -> int | None:
     # The exit code of a command that opens no store, or None for one that does.
-    if args.command == "jobs" and args.action == "check":
-        # The file is read as the service reads it, with no store opened.
-        folder, repos = Path(config.store.dir), code_repos(config)
-        return jobs_check(folder, repos, connector_rows(config), sys.stdout, sys.stderr)
     if args.command != "traces":
         return None
     if args.action == "viewer":
@@ -1096,9 +1091,10 @@ def _parser() -> argparse.ArgumentParser:
     export = actions.add_parser("export", help="copy one session into a new folder")
     export.add_argument("session")
     export.add_argument("folder", type=Path)
-    delete = actions.add_parser("delete", help="export one session, then delete it")
+    delete = actions.add_parser(
+        "delete", help="delete one session, kept for 30 days to bring back in the app"
+    )
     delete.add_argument("session")
-    delete.add_argument("--export-to", type=Path, required=True)
     traces = commands.add_parser("traces", help="send spans to the trace store")
     steps = traces.add_subparsers(dest="action", required=True)
     steps.add_parser("export", help="send every span not yet sent")
@@ -1143,8 +1139,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     jobs = commands.add_parser("jobs", help="the jobs that run on their own")
     job_steps = jobs.add_subparsers(dest="action", required=True)
-    job_steps.add_parser("list", help="list the jobs in force and the last runs")
-    job_steps.add_parser("check", help="read jobs.toml as the service would")
+    job_steps.add_parser("list", help="list your jobs and the last runs")
     reader = commands.add_parser(
         "reader", help="answer the app from the store while the service is down"
     )
@@ -1446,14 +1441,6 @@ def connector_limits(config: Config) -> FileLimits:
         sys.executable,
         str(BENCH / "connectors" / "fake_server.py"),
     )
-
-
-def connector_rows(config: Config) -> frozenset[str]:
-    """Give the model name of every row of each server that passed its checks."""
-    ready = ready_servers(
-        config.context.own_dir, config.store.dir, connector_limits(config)
-    )
-    return frozenset(row.model_name for server in ready.servers for row in server.rows)
 
 
 def connector_link_for(
@@ -2278,8 +2265,10 @@ def service_parts(
             dataclasses.replace(stores, log=log, inbox=inbox),
             SqliteConversations(connection),
             SqliteJobLedger(connection),
+            SqliteJobStore(connection),
             act_store_on(connection, config, clock, redaction),
             operation_store_on(connection, config, redaction),
+            artifact_stores_on(connection, config, clock, redaction),
             feed_flag,
             signals,
             connection,
@@ -2320,14 +2309,8 @@ def service_parts(
         tooling=lambda each, blobs: connectors.joined(
             each, blobs, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
-        job_tools=lambda ledger, zone, phone, accounts, skill_problem: JobProposals(
-            Path(config.store.dir),
-            zone,
-            phone,
-            accounts,
-            skill_problem,
-            code_repos(config),
-            ledger,
+        job_tools=lambda saved, zone, phone, accounts, skill_problem: JobProposals(
+            Path(config.store.dir), saved, zone, phone, accounts, skill_problem, clock
         ),
         skill_tools=skills,
         clock=clock,
@@ -3583,6 +3566,7 @@ def stores_on(
         ),
         blobs=RedactingBlobStore(blobs, redaction),
         memory=RedactingMemoryStore(FileMemoryStore(folder / "memory"), redaction),
+        deleted=SqliteDeletedStore(connection),
         looks_secret=secret_rule(redaction),
         close=connection.close,
     )
@@ -3608,15 +3592,22 @@ def artifact_stores_on(
     connection: sqlite3.Connection, config: Config, clock: Clock, redaction: Redaction
 ) -> ArtifactStores:
     """Build the stores of the artifacts, which scrub out `redaction`."""
-    largest = config.store.max_record_bytes
+    bare = bare_artifact_stores(connection, clock, config.store.max_record_bytes)
     return ArtifactStores(
-        store=RedactingArtifactStore(
-            SqliteArtifactStore(connection, clock, largest), redaction
-        ),
+        store=RedactingArtifactStore(bare.store, redaction),
+        library=bare.library,
+        comments=RedactingArtifactComments(bare.comments, redaction),
+    )
+
+
+def bare_artifact_stores(
+    connection: sqlite3.Connection, clock: Clock, max_record_bytes: int
+) -> ArtifactStores:
+    """Build the stores of the artifacts with no scrub, for one who only reads."""
+    return ArtifactStores(
+        store=SqliteArtifactStore(connection, clock, max_record_bytes),
         library=SqliteArtifactLibrary(connection),
-        comments=RedactingArtifactComments(
-            SqliteArtifactComments(connection, clock, largest), redaction
-        ),
+        comments=SqliteArtifactComments(connection, clock, max_record_bytes),
     )
 
 
@@ -4441,7 +4432,7 @@ def _offers(config: Config) -> int:
 async def _offers_marked(
     config: Config, store: Path, connection: sqlite3.Connection
 ) -> int:
-    around = await _around_chats(config, store)
+    around = await _around_chats(config, store, connection)
     if isinstance(around, Failure):
         return _failed(around)
     owner = read_owner(store)
@@ -4470,8 +4461,10 @@ async def _offers_marked(
         await models.close()
 
 
-async def _around_chats(config: Config, store: Path) -> Around | Failure:
-    jobs = known_jobs(store, code_repos(config))
+async def _around_chats(
+    config: Config, store: Path, connection: sqlite3.Connection
+) -> Around | Failure:
+    jobs = await known_jobs(SqliteJobStore(connection))
     if isinstance(jobs, Failure):
         return jobs
     facts = await FileMemoryStore(store / "memory").items()
@@ -4519,6 +4512,7 @@ async def _read_until_closed(
         outbox=SqliteOutbox(connection, clock, limit),
         jobs=SqliteJobLedger(connection),
         operations=SqliteOperationStore(connection, limit),
+        artifacts=bare_artifact_stores(connection, clock, limit),
         connection=connection,
     )
     folder = Path(config.store.dir)
@@ -4769,9 +4763,8 @@ async def _store_command(
         return await _report(log, config, ledger, day, states, args.config)
     if args.command == "jobs":
         ledger = SqliteJobLedger(connection)
-        folder, repos = Path(config.store.dir), code_repos(config)
-        now = clock.now()
-        return await jobs_list(folder, repos, ledger, now, sys.stdout, sys.stderr)
+        saved = SqliteJobStore(connection)
+        return await jobs_list(saved, ledger, clock.now(), sys.stdout, sys.stderr)
     match args.action:
         case "sessions":
             return await _sessions(config, connection)
@@ -4792,14 +4785,7 @@ async def _store_command(
             _say_gone(report.blobs_gone)
             return 0
         case _:
-            deleted = await _delete(
-                connection,
-                Path(config.store.dir),
-                blobs,
-                args.session,
-                args.export_to,
-                config.store.max_record_bytes,
-            )
+            deleted = await _delete(config, connection, log, args.session)
             # Swept whatever the delete gave: a step after its commit can
             # fail with the session gone already.
             swept = await _screen_swept(
@@ -4849,65 +4835,42 @@ def _sizes(connection: sqlite3.Connection, folder: Path, blobs: FileBlobStore) -
 
 
 async def _delete(
-    connection: sqlite3.Connection,
-    folder: Path,
-    blobs: FileBlobStore,
-    session_id: str,
-    export_to: Path,
-    max_record_bytes: int,
+    config: Config, connection: sqlite3.Connection, log: EventLog, session_id: str
 ) -> int:
+    name = thing_name("chat", session_id)
+    if name is None:
+        return _failed(_no_session(session_id))
+    found = await ChatReader(log, SqliteDeletedStore(connection))(name)
+    if isinstance(found, Failure):
+        return _failed(found)
+    if not isinstance(found, Thing) or found.version is None:
+        return _failed(_no_session(session_id))
+    filed = await SqliteFolderStore(connection).filed()
+    if isinstance(filed, Failure):
+        return _failed(filed)
+    chat = ChatToDelete(
+        name=name,
+        title=found.title,
+        private=found.private,
+        folder=filed.get(session_id),
+        events=int(found.version),
+    )
     clock = SystemClock()
-    report = await delete_session(
-        connection,
-        blobs,
-        session_id,
-        export_to,
-        clock,
-        folder / AUDIT_FOLDER,
-        lambda exported: told_deleted(session_id, exported, utc_text(clock.now())),
-        max_record_bytes,
-    )
-    if isinstance(report, Failure):
-        return _failed(report)
-    exported = (
-        f"Deleted session {session_id} after exporting it to {report.export.folder}."
-    )
-    running = sessions_running(connection)
-    if isinstance(running, Failure):
-        return _failed(running)
-    _say_gone(report.export.blobs_gone)
-    if running:
-        print(exported)
-        held = (
-            f"session {running[0]} has"
-            if len(running) == 1
-            else f"sessions {', '.join(running)} have"
-        )
-        print(
-            f"No blob was removed, since {held} an effect begun and not finished,"
-            " which may have copied files no row names yet. The next delete"
-            " after it ends removes them. A session cut off part way ends it at"
-            " its next chat."
-        )
-    else:
-        removed = await _sweep(connection, blobs, frozenset())
-        if isinstance(removed, Failure):
-            return _failed(removed)
-        print(f"{exported} Removed {removed} blobs that nothing else uses.")
-    if not report.log_cleared:
-        print("Another process was busy, so the next start clears the log file.")
-    if not report.packets_removed:
-        print(f"The session's audit packets in {report.packets} could not be removed.")
-        print("Remove that folder yourself.")
+    acts = SqliteActStore(connection, clock, config.store.max_record_bytes)
+    change = delete_change(chat, frozenset(), utc_text(clock.now()))
+    saved = await acts.save(None, change)
+    if isinstance(saved, Failure):
+        return _failed(saved)
+    print(f"Deleted session {session_id}. You can bring it back for 30 days.")
     return 0
 
 
-def told_deleted(session_id: str, exported: ExportReport, at: str) -> DeletedNotice:
-    """Give what the service's own session saves when a session is deleted."""
-    return DeletedNotice(
-        started=service_session_started(at),
-        deleted=deleted_event(session_id, exported.events, exported.folder, at),
-        notice=deleted_notice(session_id, exported.folder),
+def _no_session(session_id: str) -> Failure:
+    return Failure(
+        kind="invalid_input",
+        effect="none",
+        message=f"There is no session {session_id}.",
+        source="store delete",
     )
 
 

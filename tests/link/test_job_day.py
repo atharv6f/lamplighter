@@ -1,16 +1,14 @@
 """A day of your jobs over the link: its rows, its times still due, Activity's board."""
 
 import asyncio
-import dataclasses
 from datetime import UTC
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from lamplighter.app.link.job_day import activity_board, job_day
 from lamplighter.app.owner import Owner
-from lamplighter.core import JobsReading
 from lamplighter.core.link import day_span, due_times, job_record
-from lamplighter.ports import JobSkip
+from lamplighter.ports import JobSkip, SavedJob
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
@@ -22,7 +20,8 @@ from lamplighter.ports.owner_records import (
 )
 from tests.link.jobs_bench import NOTES, PAGE_WATCH, JobsBench, claimed, skipped
 from tests.owner_link.samples import sample_record
-from tests.schedule_kit import job, jobs_file, utc
+from tests.saved_jobs_kit import store_of
+from tests.schedule_kit import job, jobs_of, paused, utc
 
 # The bench's clock reads 2026-11-26 07:35:12 UTC. Lisbon is on UTC in
 # winter, so that is your day too.
@@ -34,12 +33,12 @@ SORT = job("sort-mail", times=("09:00",))
 MONDAYS = job("week-plan", times=("10:00",), days=("mon",))
 
 
+# When each job was saved.
+MADE_AT = "2026-11-01T00:00:00.000Z"
+
+
 def at(hour: int) -> str:
     return f"{DAY}T{hour:02d}:00:00.000Z"
-
-
-def in_force(*jobs: Any) -> JobsReading:
-    return JobsReading(jobs_file(*jobs), problem=None, failing_hash=None)
 
 
 class Bench(JobsBench):
@@ -59,7 +58,7 @@ class Bench(JobsBench):
 
 
 def lisbon() -> Bench:
-    return Bench(reading=in_force(NOTES, PAGE_WATCH), owner=Owner(zone="Europe/Lisbon"))
+    return Bench(saved=store_of(NOTES, PAGE_WATCH), owner=Owner(zone="Europe/Lisbon"))
 
 
 def test_a_day_is_from_your_midnight_to_the_next() -> None:
@@ -84,7 +83,7 @@ def test_text_that_is_not_a_day_in_its_one_form_is_no_day() -> None:
 
 def test_due_times_start_at_the_start_and_stop_before_the_end() -> None:
     found = due_times(
-        jobs_file(NOTES), utc("2026-11-26 08:00"), utc("2026-11-26 10:00"), set()
+        jobs_of(NOTES), utc("2026-11-26 08:00"), utc("2026-11-26 10:00"), set()
     )
     assert [due.at for due in found] == [
         "2026-11-26T08:00:00.000Z",
@@ -116,7 +115,7 @@ def test_the_day_gives_its_rows_and_the_times_still_due_soonest_first() -> None:
 
 
 def test_a_day_in_your_zone_takes_the_rows_of_your_midnights() -> None:
-    bench = Bench(reading=in_force(NOTES), owner=Owner(zone="Asia/Kolkata"))
+    bench = Bench(saved=store_of(NOTES), owner=Owner(zone="Asia/Kolkata"))
     before, inside, after = (
         claimed(NOTES, "2026-11-25 18:00"),
         claimed(NOTES, "2026-11-25 19:00"),
@@ -130,13 +129,12 @@ def test_a_day_in_your_zone_takes_the_rows_of_your_midnights() -> None:
 
 
 def test_a_past_day_has_nothing_still_due_and_a_paused_job_never_has() -> None:
-    paused = dataclasses.replace(NOTES, enabled=False)
-    bench = Bench(reading=in_force(paused, PAGE_WATCH), owner=Owner(zone="UTC"))
+    bench = Bench(saved=store_of(paused(NOTES), PAGE_WATCH), owner=Owner(zone="UTC"))
     assert bench.day("2026-11-25").upcoming == ()
     assert {due.job.job for due in bench.day("2026-11-27").upcoming} == {"page-watch"}
 
 
-def test_with_no_jobs_ever_in_force_nothing_is_due() -> None:
+def test_with_no_job_set_up_nothing_is_due() -> None:
     assert Bench().day().upcoming == ()
 
 
@@ -204,7 +202,7 @@ def test_the_board_s_other_columns_come_from_one_read() -> None:
 
 def late_evening(*jobs: Any) -> Bench:
     # 22:53 on the Thursday, after the last morning job of the day ran.
-    bench = Bench(reading=in_force(*jobs), owner=Owner(zone="UTC"))
+    bench = Bench(saved=store_of(*jobs), owner=Owner(zone="UTC"))
     bench.clock.wall = utc("2026-11-26 22:53")
     bench.status = sample_record(records.Status, working=())
     return bench
@@ -224,13 +222,13 @@ def test_up_next_gives_each_job_once_at_the_time_its_own_record_calls_next() -> 
     now = bench.clock.now()
     found = {due.job.job: due.at for due in bench.board().up_next}
     for each in (NOTES, BREW, MONDAYS):
-        assert found[each.id] == job_record(each, "UTC", None, now).next_due
+        assert found[each.id] == job_record(SavedJob(each, MADE_AT), None, now).next_due
     # The weekly job is next due on Monday, four days on.
     assert found["week-plan"] == "2026-11-30T10:00:00.000Z"
 
 
 def test_a_paused_job_is_never_up_next() -> None:
-    bench = late_evening(dataclasses.replace(BREW, enabled=False), SORT)
+    bench = late_evening(paused(BREW), SORT)
     assert [due.job.job for due in bench.board().up_next] == ["sort-mail"]
 
 

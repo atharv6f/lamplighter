@@ -76,9 +76,9 @@ from lamplighter.ports.owner_records import (
 )
 
 # The checks of `ActStore.save` for things that must hold, its check
-# that a row taken back still waits, and a delete's checks that the
-# session may go and still matches its export. A plan that names a clash
-# refuses with it when one of these fails.
+# that a row taken back still waits, a delete's checks that the session
+# may go, and the check that a deleted thing can still come back. A plan
+# that names a clash refuses with it when one of these fails.
 _HOLD_CHECKS = frozenset(
     {
         "no_event_with_id",
@@ -93,7 +93,10 @@ _HOLD_CHECKS = frozenset(
         "unsent",
         "occurrences",
         "waiting_message",
-        "changed_since_export",
+        "kept_aside",
+        "job_unchanged",
+        "job_id_unused",
+        "job_run_ended",
     }
 )
 

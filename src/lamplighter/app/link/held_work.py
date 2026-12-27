@@ -58,7 +58,7 @@ async def _held_of(
         return row
     if row is None:
         return HeldWork(session=session, wants=wants, since=call.held_at)
-    job = job_of(row)[0]
+    job = job_of(row)
     lapses_at = catch_up_ends(row.due_at, job.catch_up_hours)
     return HeldWork(
         session=session,
