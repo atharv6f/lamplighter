@@ -1,4 +1,4 @@
-"""Which saved events hold text you did not type."""
+"""Which saved events hold text you did not type, or a skill you did not write."""
 
 from lamplighter.core.event_types import TOOL_RESULT
 from lamplighter.core.user_message import has_outside_words
@@ -29,3 +29,8 @@ def holds_outside_text(event: Event) -> bool:
         copy_tainted = isinstance(copy, dict) and copy.get("tainted") is True
         return bool(event.payload.get("preloaded_sets")) or copy_tainted
     return event.type == TOOL_RESULT and event.payload.get("tainted") is True
+
+
+def holds_others_skill(event: Event) -> bool:
+    """Say whether an event gave the model a skill someone else wrote."""
+    return event.type == TOOL_RESULT and event.payload.get("others_skill") is True

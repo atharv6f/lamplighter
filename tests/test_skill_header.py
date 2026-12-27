@@ -5,8 +5,11 @@ import pytest
 from lamplighter.app.skill_header import (
     SkillFile,
     other_header_lines,
+    others_header_lines,
     read_skill_file,
     skill_file_text,
+    turned_off,
+    turned_on,
     with_outside_mark,
 )
 
@@ -226,3 +229,39 @@ def test_the_outside_mark_stays_when_the_name_line_and_words_are_edited() -> Non
     marked = with_outside_mark(skill("name: a\ndescription: b\n"))
     edited = skill_file_text("a", "new", "New.\n", other_header_lines(marked))
     assert read_skill_file(edited) == SkillFile("a", "new", "New.\n", outside=True)
+
+
+# The switch, and a skill someone else wrote.
+
+
+def test_turning_a_skill_off_and_on_gives_back_the_same_text() -> None:
+    plain = skill_file_text("tidy", "Keep it tidy.", "Words.\n")
+    marked = with_outside_mark(plain)
+    for text in (plain, marked, plain.replace("\n", "\r\n")):
+        off = turned_off(text)
+        read = read_skill_file(off)
+        assert isinstance(read, SkillFile) and not read.on, read
+        assert turned_off(off) == off
+        assert turned_on(off) == text
+        assert turned_on(text) == text
+
+
+def test_words_in_the_body_are_no_switch() -> None:
+    body = 'metadata:\n  turned-off: "yes"\n'
+    text = skill_file_text("tidy", "Keep it tidy.", body)
+    read = read_skill_file(text)
+    assert isinstance(read, SkillFile) and read.on
+    assert turned_on(text) == text
+
+
+def test_the_marks_of_someone_elses_skill_read_back() -> None:
+    lines = others_header_lines('made-up.example/a "b": #c', "Lena \\ Park")
+    text = skill_file_text("tidy", "Keep it tidy.", "Words.\n", lines)
+    read = read_skill_file(text)
+    assert isinstance(read, SkillFile), read
+    assert (read.came_from, read.written_by) == (
+        'made-up.example/a "b": #c',
+        "Lena \\ Park",
+    )
+    assert read.outside and read.on
+    assert other_header_lines(text) == lines

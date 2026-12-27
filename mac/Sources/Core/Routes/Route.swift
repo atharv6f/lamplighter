@@ -53,6 +53,8 @@ public enum Route: Sendable, Hashable {
     // Skills and improvement.
     case skills
     case skill(SkillName)
+    /// The ways to add a skill, and one from a link or a file as it is read.
+    case addSkill
     case newSkill
     case candidate(ConfigId)
     case improvement
@@ -120,7 +122,7 @@ public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case activity, questionHistory, audit, dashboard
     case jobs, job, jobEdit, jobCheck, jobRehearse, jobForm
     case memory, memoryFact, memoryTest, connections, connector, copyChanges
-    case skills, skill, newSkill, candidate, improvement, configs, experiments
+    case skills, skill, addSkill, newSkill, candidate, improvement, configs, experiments
     case status, notices, keepHere
     // Each settings page has a name of its own, so one page can have its own
     // line, with its own needs, in the area that draws it.
@@ -191,6 +193,7 @@ extension Route {
         case .copyChanges: .copyChanges
         case .skills: .skills
         case .skill: .skill
+        case .addSkill: .addSkill
         case .newSkill: .newSkill
         case .candidate: .candidate
         case .improvement: .improvement
