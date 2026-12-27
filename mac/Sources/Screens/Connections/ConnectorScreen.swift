@@ -28,8 +28,8 @@ struct ConnectorScreen: View {
         page(connectorPageState(acts.server, listed: listed, got: acts.read, zone: context.zone))
             .holdingRead(Calls.connectorList, ConnectorListParams(), in: loader)
             .background {
-                // An account that is only on offer has no connector to read.
-                if isConnector(listed) {
+                // One that is gone has nothing to read.
+                if isThere(listed) {
                     Color.clear.holdingRead(Calls.connectorGet, acts.params, in: loader)
                 }
             }
@@ -39,13 +39,25 @@ struct ConnectorScreen: View {
     @ViewBuilder private func page(_ state: ConnectorPageState) -> some View {
         switch state {
         case .loading:
-            AccountFrame(context: context) { Phrase(MemoryWords.loading, .note) }
+            AccountFrame(context: context) {
+                EmptyView()
+            } content: {
+                Phrase(MemoryWords.loading, .note)
+            }
         case .failed:
-            AccountFrame(context: context) { MemoryReadFailed(tryAgain: readAgain) }
+            AccountFrame(context: context) {
+                EmptyView()
+            } content: {
+                MemoryReadFailed(tryAgain: readAgain)
+            }
         case .notHere:
-            AccountFrame(context: context) { Phrase(AccountWords.notHere, .note) }
-        case .signIn(let page):
-            AccountSignInPage(page: page, acts: acts, context: context)
+            AccountFrame(context: context) {
+                EmptyView()
+            } content: {
+                Phrase(AccountWords.notHere, .note)
+            }
+        case .signIn(let head, let page):
+            AccountSignInPage(head: head, page: page, acts: acts, context: context)
         case .choose(let page):
             AccountChoosePage(page: page, acts: acts, context: context)
         case .connected(let page):
@@ -55,7 +67,7 @@ struct ConnectorScreen: View {
         }
     }
 
-    private func isConnector(_ listed: ReadState<ConnectorListReturns>) -> Bool {
+    private func isThere(_ listed: ReadState<ConnectorListReturns>) -> Bool {
         guard case .loaded(let list) = listed else { return false }
         return list.connectors.contains { $0.server == acts.server }
     }
@@ -67,44 +79,50 @@ struct ConnectorScreen: View {
     }
 }
 
-/// The frame of every page about an account: the way back, the account's
-/// tile and name, and perhaps a line under it.
-struct AccountFrame<Content: View>: View {
-    let head: AccountHead?
-    let before: AppWords
-    let line: AppWords?
+/// The frame of every page about an account: the way back, the title, and
+/// perhaps what is done with the account as a whole at its right.
+struct AccountFrame<Title: View, Action: View, Content: View>: View {
     let context: ScreenContext
+    let title: Title
+    let action: Action
     let content: Content
 
-    /// The frame. `before` leads the name, as "Connect " does.
     init(
-        _ head: AccountHead? = nil, before: AppWords = "", line: AppWords? = nil,
-        context: ScreenContext, @ViewBuilder content: () -> Content
+        context: ScreenContext, @ViewBuilder title: () -> Title,
+        @ViewBuilder action: () -> Action = { EmptyView() },
+        @ViewBuilder content: () -> Content
     ) {
-        self.head = head
-        self.before = before
-        self.line = line
         self.context = context
+        self.title = title()
+        self.action = action()
         self.content = content()
     }
 
     var body: some View {
         PlacePage {
-            if let head { title(head) }
+            title
         } back: {
             // To the page it names, also when a new chat opened this one.
             BackLink(ConnectionsWords.title) { context.navigation.openTop(.connections) }
+        } action: {
+            action
         } content: {
             VStack(alignment: .leading, spacing: Space.cards) { content }
         }
     }
+}
 
-    private func title(_ head: AccountHead) -> some View {
+/// An account as the title of its page: its stamp and name, then its app and
+/// whose it is.
+struct AccountHeading: View {
+    let head: AccountHead
+
+    var body: some View {
         HStack(spacing: Space.inCard) {
-            AccountTile(head.icon, size: .title)
+            AccountStampView(head.stamp, size: .title)
             VStack(alignment: .leading, spacing: Space.inControl) {
-                MemoryLineText([.words(before), .record(head.title)], role: .pageTitle)
-                if let line { Phrase(line, .askWhy) }
+                RecordTextView(head.name, role: .pageTitle)
+                RecordTextView(head.line, role: .askWhy)
             }
         }
     }

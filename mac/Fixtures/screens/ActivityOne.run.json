@@ -560,6 +560,7 @@
           "unseen": []
         },
         "connector": "google-calendar",
+        "account": "Google Calendar",
         "due": "2026-12-14T10:00:00Z"
       },
       {
@@ -826,6 +827,7 @@
                 "unseen": []
               },
               "connector": "google-calendar",
+              "account": "Google Calendar",
               "due": "2026-12-14T10:00:00Z"
             },
             {
@@ -1201,6 +1203,7 @@
                 "unseen": []
               },
               "connector": "google-calendar",
+              "account": "Google Calendar",
               "due": "2026-12-14T10:00:00Z"
             },
             {

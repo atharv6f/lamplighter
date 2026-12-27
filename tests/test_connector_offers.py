@@ -20,7 +20,7 @@ from tests.test_connector_file import limits
 
 
 def test_each_shipped_file_is_offered_once() -> None:
-    named = [offer.server for offer in OFFERS]
+    named = [offer.service for offer in OFFERS]
     assert sorted(named) == sorted(path.stem for path in FILES.glob("*.toml"))
     gmail = offer_named("gmail")
     assert gmail is not None and gmail.title == "Gmail"
@@ -84,7 +84,7 @@ def test_notion_opens_no_page(tmp_path: Path) -> None:
     assert pages("notion", tmp_path) == []
 
 
-@pytest.mark.parametrize("server", [offer.server for offer in OFFERS])
+@pytest.mark.parametrize("server", [offer.service for offer in OFFERS])
 @pytest.mark.parametrize("client_known", [False, True])
 def test_the_steps_end_with_the_sign_in_after_what_it_needs(
     server: str, client_known: bool, tmp_path: Path

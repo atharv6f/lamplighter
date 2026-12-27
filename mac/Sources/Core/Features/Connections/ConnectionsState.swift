@@ -1,7 +1,6 @@
-// The connections page: the owner's accounts, the ones waiting for the owner
-// first and each with a line only when it can't be used, then the accounts
-// that can be added, then the web sites the browser can be signed in to.
-// Built from `connector.list` and `site.list`.
+// The connections page: a row for each app the owner has an account of, with
+// the accounts in it, then the apps they have none of, then the web sites the
+// browser can be signed in to. Built from `connector.list` and `site.list`.
 
 import Foundation
 import LinkRecords
@@ -9,66 +8,48 @@ import Words
 
 /// What the connections page shows.
 public struct ConnectionsState: Sendable, Equatable {
-    /// The accounts, or why they are not shown.
+    /// The apps and their accounts, or why they are not shown.
     public let accounts: AccountsList
     /// The web sites, when it offers them.
     public let sites: SitesState?
 }
 
-/// The accounts, as the page shows them.
+/// The apps and their accounts, as the page shows them.
 public enum AccountsList: Sendable, Equatable {
     /// The list has not come.
     case loading
     /// It could not be read.
     case failed(ReadFailure)
-    /// The owner's accounts, the ones waiting for them first, and the ones
-    /// they can add.
-    case accounts(yours: [AccountRow], add: [AccountRow])
+    /// The apps with an account, and the ones with none.
+    case apps([AppRow], notConnected: [AppHead])
 }
 
-/// One account's row. Pressing it opens the account's page.
-public struct AccountRow: Sendable, Equatable, Identifiable {
+/// One app's row, with the owner's accounts of it.
+public struct AppRow: Sendable, Equatable, Identifiable {
+    /// The app.
+    public let app: AppHead
+    /// Its accounts, in the service's order.
+    public let accounts: [ListedAccount]
+    /// Whether one more can be added. A server of the owner's own has only
+    /// the one its file is of.
+    public let canAdd: Bool
+
+    /// The app names the row.
+    public var id: String { app.service }
+}
+
+/// One of the owner's accounts in a list. Pressing it opens its page.
+public struct ListedAccount: Sendable, Equatable, Identifiable {
     /// The account.
     public let head: AccountHead
-    /// Why it can't be used, when its button does not say it.
-    public let line: AppWords?
-    /// What is at its right.
-    public let control: AccountControl
+    /// Why it can't be used now, or nil for one that works.
+    public let trouble: AppWords?
+    /// Whether it was ever in use. One whose set-up was never finished was
+    /// not.
+    public let wasInUse: Bool
 
-    /// The server names the row.
+    /// The account names the row.
     public var id: String { head.server }
-    /// Whether the row waits for the owner, which draws a dot beside it.
-    public var waits: Bool {
-        switch control {
-        case .review, .finish, .signIn: true
-        case .connect, .open: false
-        }
-    }
-}
-
-/// What is at the right of an account's row.
-public enum AccountControl: Sendable, Equatable {
-    /// "Review": its tools changed.
-    case review
-    /// "Finish setup": it is signed in, and nothing is allowed yet.
-    case finish
-    /// "Sign in": it was connected, and its sign-in ended.
-    case signIn
-    /// "Connect": it is not connected.
-    case connect
-    /// Nothing but the way in.
-    case open
-
-    /// The words of its button, for one that has a button.
-    public var button: AppWords? {
-        switch self {
-        case .review: "Review"
-        case .finish: "Finish setup"
-        case .signIn: "Sign in"
-        case .connect: "Connect"
-        case .open: nil
-        }
-    }
 }
 
 /// The reads the connections page draws from. A read the service does not
@@ -95,32 +76,41 @@ public func connectionsState(_ reads: ConnectionsReads, zone: DrawingZone) -> Co
         sites: reads.sites.map(sitesState))
 }
 
-/// The accounts of `connector.list`, as the connections page and a job's form
-/// tell them apart.
-func accountsList(_ read: ReadState<ConnectorListReturns>, zone: DrawingZone) -> AccountsList {
+private func accountsList(_ read: ReadState<ConnectorListReturns>, zone: DrawingZone)
+    -> AccountsList
+{
     switch read {
     case .notAsked, .loading: return .loading
     case .failed(let failure): return .failed(failure)
     case .loaded(let answer):
         let offered = answer.offered ?? []
-        // One that was added and never signed in to is still one to add, so
-        // stopping halfway leaves no row to clean up.
-        let begun = answer.connectors.filter { connector in
-            isUnused(connector) && offered.contains { $0.server == connector.server }
+        let yours = listedAccounts(answer, zone: zone)
+        var apps = offered.map(AppHead.init)
+        // A server of the owner's own is on offer to nobody, and comes last.
+        for account in yours where !apps.contains(where: { $0.service == account.head.app.service })
+        {
+            apps.append(account.head.app)
         }
-        let notYours = Set(begun.map(\.server))
-        let yours = answer.connectors.filter { !notYours.contains($0.server) }.map { connector in
-            accountRow(
-                connector, offered.first { $0.server == connector.server }, zone: zone)
+        let rows = apps.map { app in
+            AppRow(
+                app: app, accounts: yours.filter { $0.head.app.service == app.service },
+                canAdd: offered.contains { $0.service == app.service })
         }
-        let connected = Set(yours.map(\.id))
-        let add = offered.filter { !connected.contains($0.server) }.map { offer in
-            AccountRow(
-                head: AccountHead(offer.server, offer), line: nil,
-                control: .connect)
-        }
-        // The service's order is kept within each.
-        return .accounts(yours: yours.filter(\.waits) + yours.filter { !$0.waits }, add: add)
+        return .apps(
+            rows.filter { !$0.accounts.isEmpty },
+            notConnected: rows.filter(\.accounts.isEmpty).map(\.app))
+    }
+}
+
+/// The owner's accounts in `connector.list`, as every list of them tells them
+/// apart. One that was added and never signed in to is none yet: "Add" takes
+/// it up again, so stopping halfway leaves nothing to clean up.
+func listedAccounts(_ list: ConnectorListReturns, zone: DrawingZone) -> [ListedAccount] {
+    let offered = Set((list.offered ?? []).map(\.service))
+    return list.connectors.filter { !(isUnused($0) && offered.contains($0.service)) }.map {
+        ListedAccount(
+            head: AccountHead($0), trouble: trouble($0, zone: zone),
+            wasInUse: $0.approvedAt != nil)
     }
 }
 
@@ -128,37 +118,31 @@ private func isUnused(_ connector: Connector) -> Bool {
     connector.state == .signInNeeded && connector.approvedAt == nil
 }
 
-/// One connected account's row, from its state.
-private func accountRow(_ connector: Connector, _ offered: OfferedConnector?, zone: DrawingZone)
-    -> AccountRow
-{
-    let line: AppWords?
-    let control: AccountControl
+/// Why the account can't be used, from its state.
+private func trouble(_ connector: Connector, zone: DrawingZone) -> AppWords? {
     switch connector.state {
-    case .heldBack: (line, control) = ("Its tools have changed", .review)
-    case .notApproved: (line, control) = (nil, .finish)
-    case .signInNeeded: (line, control) = (signInEnded(connector, zone: zone), .signIn)
-    case .down: (line, control) = (AccountWords.notAnswering, .open)
-    case .ready: (line, control) = (nil, .open)
+    case .ready: nil
+    case .heldBack: "Its tools have changed"
+    case .notApproved: "Setup isn't finished"
+    case .signInNeeded: signInEnded(connector, zone: zone)
+    case .down: AccountWords.notAnswering
     // A state this app does not know is not taken for ready.
-    default: (line, control) = (AccountWords.unknownState, .open)
+    default: AccountWords.unknownState
     }
-    return AccountRow(
-        head: AccountHead(connector.server, offered), line: line, control: control)
 }
 
-/// Why an account's row is back at "Sign in": the day it expired, or only
-/// that it needs a new one when the service knows no day.
-private func signInEnded(_ connector: Connector, zone: DrawingZone) -> AppWords? {
+/// Why an account needs a sign-in: the day its last one expired, or only that
+/// it needs a new one when the service knows no day.
+private func signInEnded(_ connector: Connector, zone: DrawingZone) -> AppWords {
     if let ends = connector.signInEnds {
         return "Sign-in expired on \(dayAndWholeMonth(ends.date, in: zone))"
     }
-    return connector.approvedAt == nil ? nil : AccountWords.signedOutRow
+    return connector.approvedAt == nil ? AccountWords.neverSignedIn : AccountWords.signedOutRow
 }
 
-/// The names a sign-in may pass to its command: the ones `connector.list`
-/// gave, connected or on offer.
+/// The accounts a sign-in may pass to its command: the ones `connector.list`
+/// gave.
 public func listedServers(_ read: ReadState<ConnectorListReturns>) -> [String] {
     guard case .loaded(let answer) = read else { return [] }
-    return answer.connectors.map(\.server) + (answer.offered ?? []).map(\.server)
+    return answer.connectors.map(\.server)
 }

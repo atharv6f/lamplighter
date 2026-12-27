@@ -182,7 +182,7 @@ def test_the_current_compensator_asks_the_one_of_now_or_sends_nothing() -> None:
 GITHUB_FILE = re.sub(
     r'\[server\.sign_in\].*?\n\n', '[server.sign_in]\nkind = "static"\n\n', HTTP_FILE,
     count=1, flags=re.DOTALL,
-).replace('name = "notes"', 'name = "github"')  # fmt: skip
+).replace('name = "notes"', 'name = "github"').replace(URL, GITHUB_SERVER)  # fmt: skip
 
 
 def with_github(tmp_path: Path) -> Config:
@@ -202,7 +202,7 @@ def test_the_github_token_is_the_one_its_connection_signs_in_with(
     tmp_path: Path,
 ) -> None:
     token = Secret("github", "made-up-token")
-    typed = StaticItem({"url": URL}, token, None, "2026-12-01T09:00:00Z")
+    typed = StaticItem({"url": GITHUB_SERVER}, token, None, "2026-12-01T09:00:00Z")
     item = encoded("github", typed)
     assert isinstance(item, Secret)
     heard: list[str] = []
@@ -211,7 +211,7 @@ def test_the_github_token_is_the_one_its_connection_signs_in_with(
         lambda secret: heard.append(secret.reveal()),
     )
     # Asked before any tools were built, as when a list is the first thing.
-    given = asyncio.run(connectors.github_token(with_github(tmp_path)))
+    given = asyncio.run(connectors.github(with_github(tmp_path)).token_for("github"))
     assert isinstance(given, Secret) and given.reveal() == "made-up-token"
     # The scrub knew it before anyone could send it.
     assert "made-up-token" in heard
@@ -221,7 +221,7 @@ def test_with_no_github_connection_there_is_no_token(tmp_path: Path) -> None:
     connectors = ProcessConnectors(FakeSecrets({}), lambda secret: None)
     # Another connector is there, which gives nothing of GitHub's.
     config = with_folders(tmp_path, copy_text())
-    token = asyncio.run(connectors.github_token(config))
+    token = asyncio.run(connectors.github(config).token_for(None))
     assert isinstance(token, Failure) and token.kind == "needs_user"
     assert token.message == "Connect GitHub on the Connections page first."
 
@@ -246,4 +246,4 @@ def test_only_github_s_own_server_has_its_repositories_listed(
     config = with_folders(tmp_path, None)
     connectors = ProcessConnectors(FakeSecrets({}), lambda secret: None)
     names = [entry.spec.name for entry in joined(connectors, config).tools.list_tools()]
-    assert (LIST_REPOSITORIES in names) is listed
+    assert (f"github__{LIST_REPOSITORIES}" in names) is listed

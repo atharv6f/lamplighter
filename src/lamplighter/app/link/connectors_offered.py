@@ -1,8 +1,8 @@
-"""The accounts a list offers to connect, as your folder and your sign-ins stand.
+"""The apps a list offers to connect, as your accounts and your sign-ins stand.
 
 What an account needs of you moves with what you did before: once you gave
-a client for Gmail, Calendar needs none. It is worked out from the
-sign-ins already held, so a list reads the Keychain no more for it.
+a key for Gmail, Calendar can use it, for the same person. It is worked out
+from the sign-ins already held, so a list reads the Keychain no more for it.
 """
 
 from collections.abc import Mapping, Sequence
@@ -16,9 +16,9 @@ from lamplighter.app.connector_offers import (
     set_up_steps,
     sign_in_needs,
 )
-from lamplighter.app.link.connector_shown import ServerFiles
+from lamplighter.app.link.account_files import ServerFiles
 from lamplighter.app.link.wire_connectors import SignInFound
-from lamplighter.ports import SignIn
+from lamplighter.ports import SignedInAs, SignIn
 from lamplighter.ports.owner_records import OfferedConnector
 
 
@@ -27,34 +27,58 @@ def offered_accounts(
     sign_ins: Mapping[str, SignInFound],
     limits: FileLimits,
 ) -> tuple[OfferedConnector, ...]:
-    """Give each account on offer, with what it needs of you now."""
-    added = {files.server: files.mapping for files in servers}
-    signed_in = [
-        mapping.sign_in
-        for server, mapping in added.items()
-        if isinstance(mapping, MappingFile)
-        and isinstance(sign_ins.get(server), SavedSignIn)
-    ]
-    return tuple(_offered(offer, added, signed_in, limits) for offer in OFFERS)
+    """Give each app on offer, with what one more account of it needs of you now."""
+    return tuple(_offered(offer, servers, sign_ins, limits) for offer in OFFERS)
 
 
 def _offered(
     offer: Offer,
-    added: Mapping[str, MappingFile | str],
-    signed_in: Sequence[SignIn],
+    servers: Sequence[ServerFiles],
+    sign_ins: Mapping[str, SignInFound],
     limits: FileLimits,
 ) -> OfferedConnector:
-    # Your own file decides once it is there, as you may have changed it.
-    mapping = added.get(offer.server)
-    if not isinstance(mapping, MappingFile):
-        mapping = offered_file(offer, limits)
-    sign_in = mapping.sign_in
-    known = any(same_typed_client(sign_in, other) for other in signed_in)
-    needs = sign_in_needs(sign_in, known)
+    sign_in = offered_file(offer, limits).sign_in
+    needs = sign_in_needs(sign_in, client_known=False)
     return OfferedConnector(
-        server=offer.server,
+        service=offer.service,
         title=offer.title,
-        added=offer.server in added,
+        keys_of=_keys_of(offer.service, sign_in, servers, sign_ins),
         needs=needs,
-        steps=set_up_steps(offer.server, sign_in, needs),
+        steps=set_up_steps(offer.service, sign_in, needs),
+        again=set_up_steps(
+            offer.service, sign_in, sign_in_needs(sign_in, client_known=True)
+        ),
     )
+
+
+def _keys_of(
+    service: str,
+    sign_in: SignIn,
+    servers: Sequence[ServerFiles],
+    sign_ins: Mapping[str, SignInFound],
+) -> tuple[str, ...]:
+    # A key works only for the person who made it. So one of somebody who has
+    # an account of this app already is of no use to a new one.
+    connected = {
+        who.key
+        for files in servers
+        if files.account.service == service
+        and (who := _who(sign_ins, files.server)) is not None
+    }
+    found: dict[str, str] = {}
+    for files in servers:
+        who = _who(sign_ins, files.server)
+        if (
+            who is not None
+            and who.key not in connected
+            and isinstance(files.mapping, MappingFile)
+            and same_typed_client(sign_in, files.mapping.sign_in)
+        ):
+            # One key of each person is enough to choose from.
+            found.setdefault(who.key, files.server)
+    return tuple(found.values())
+
+
+def _who(sign_ins: Mapping[str, SignInFound], server: str) -> SignedInAs | None:
+    held = sign_ins.get(server)
+    return held.who if isinstance(held, SavedSignIn) else None
