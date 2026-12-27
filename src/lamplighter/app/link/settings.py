@@ -44,6 +44,7 @@ def settings_mark(owner: Owner, versions: JsonValue) -> str:
         owner.notices_to_phone,
         owner.trace_port,
         owner.day_follows_zone,
+        owner.stay_awake,
         versions,
     ]
     return hashlib.sha256(canonical_json(kept).encode("utf-8")).hexdigest()
@@ -99,6 +100,7 @@ async def settings_set(
         if failed is not None:
             return failed
         parts.held.put(now)
+        parts.changed()
         # Whether the viewer is up is asked once the act's lock is let go,
         # with the viewer started again: see `_answered`.
         return SettingsSetReturns(settings=_record(parts, now, False), at_pos=0)
@@ -147,6 +149,7 @@ def _changed(trace_setting: str, owner: Owner, params: SettingsSetParams) -> Own
         "notices_to_phone": params.notices_to_phone,
         "trace_port": port,
         "day_follows_zone": params.day_follows_zone,
+        "stay_awake": params.stay_awake,
     }
     return dataclasses.replace(
         owner, **{name: value for name, value in given.items() if value is not None}
@@ -166,6 +169,7 @@ def _differences(trace_setting: str, was: Owner, now: Owner) -> tuple[Difference
             viewer_port(trace_setting, now.trace_port),
         ),
         ("day_follows_zone", was.day_follows_zone, now.day_follows_zone),
+        ("stay_awake", was.stay_awake, now.stay_awake),
     )
     return tuple(
         Difference(name, before, after)
@@ -196,6 +200,8 @@ def _line(difference: Difference) -> str:
             return harness_texts.trace_port_change_asked(was, after)
         case "day_follows_zone":
             return harness_texts.day_turn_asked(after is True)
+        case "stay_awake":
+            return harness_texts.stay_awake_asked(after is True)
         case _:
             raise AssertionError(f"no line for the setting {difference.field}")
 
@@ -215,6 +221,7 @@ def _record(parts: SettingsParts, owner: Owner, viewer_up: bool) -> OwnerSetting
         trace_port=viewer_port(parts.trace_setting, owner.trace_port),
         trace_viewer_up=viewer_up,
         day_follows_zone=owner.day_follows_zone,
+        stay_awake=owner.stay_awake,
     )
 
 

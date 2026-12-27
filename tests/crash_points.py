@@ -243,6 +243,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "user_message",
         "model_request",
         "model_response",
+        "model_gave_way",
         "tool_intent",
         "tool_result",
         "limit_hit",

@@ -2,21 +2,33 @@
 
 import asyncio
 import dataclasses
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 
 from lamplighter.adapters import MadeUpWorld, ScriptedReply, WorldTools
 from lamplighter.adapters.builtin_tools import builtin_entries
 from lamplighter.core import Turned, TurnEnd, run_turn
+from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION
 from lamplighter.core.folder_turns import FolderTurns
+from lamplighter.core.right_of_way import GivesWay, GoesFirst, RightOfWay
 from lamplighter.core.run_deps import Deps
-from lamplighter.ports import ModelRequest
+from lamplighter.ports import (
+    Failure,
+    JsonObject,
+    ModelEvent,
+    ModelRequest,
+    NewEvent,
+    side_log_id,
+    utc_text,
+)
 from tests.builtin_kit import settings_for
 from tests.loop_kit import Loop, in_memory, stop_now
 from tests.model_by_request import ModelByRequest, assistant_turns
 from tests.run_history import SPEC, inbound
 from tests.test_effect_step import DONE, Hooked, asks, put
-from tests.waiting_clock import JumpingClock
+from tests.waiting_clock import JumpingClock, settle
 
 CHAT, JOB = "sess-chat", "sess-job"
 # How long each change takes on the clock.
@@ -30,6 +42,11 @@ class Folder:
     loop: Loop
     tools: Hooked
     noted: list[tuple[str, float]] = field(default_factory=lambda: [])
+    # Whether you have all work but the chats paused.
+    paused: bool = False
+
+    def __post_init__(self) -> None:
+        self.way = RightOfWay(lambda: None, lambda: self.paused)
 
     def deps(self, turns: FolderTurns | None) -> Deps:
         return replace(self.loop.deps, folder_turns=turns)
@@ -135,8 +152,8 @@ def test_a_change_that_fails_gives_its_turn_back() -> None:
             await run_turn(CHAT, SPEC, made.deps(turns))
         except ValueError:
             signal = made.loop.running.signal_for(CHAT)
-            taking = turns.take(signal, made.loop.clock)
-            return await asyncio.wait_for(taking, timeout=5)
+            taking = turns.take(CHAT, signal, made.loop.clock)
+            return await asyncio.wait_for(taking, timeout=5) == "at_once"
         raise AssertionError("the bug was hidden")
 
     assert asyncio.run(scenario())
@@ -146,3 +163,116 @@ def test_the_built_in_tools_that_write_in_the_folder_say_so() -> None:
     entries = builtin_entries(settings_for(Path("/made-up")), (), True)
     named = {entry.spec.name for entry in entries if entry.in_work_folder}
     assert named == {"edit_file", "shell", "write_file"}
+
+
+def waits(made: Folder, meanwhile: Callable[[], Awaitable[None]], job: Deps) -> None:
+    """Run the job's change while the chat's has the folder, and `meanwhile`."""
+    clock = made.loop.clock
+
+    async def half_way() -> None:
+        await clock.sleep(SLOW_S / 2)
+        await meanwhile()
+
+    async def scenario() -> None:
+        for session_id in (CHAT, JOB):
+            text = f"Change {session_id}."
+            await made.loop.inbox.accept(
+                inbound(f"m-{session_id}", text, session=session_id)
+            )
+        chats = replace(job, way=GoesFirst(made.way))
+        doing = asyncio.ensure_future(half_way())
+        await asyncio.gather(run_turn(CHAT, SPEC, chats), run_turn(JOB, SPEC, job))
+        await doing
+
+    asyncio.run(scenario())
+
+
+async def now_read_only(made: Folder) -> None:
+    """Set the job's session to read only, as you would in the app."""
+    at = utc_text(made.loop.clock.now())
+    payload: JsonObject = {
+        "session": JOB,
+        "to": "read_only",
+        "was": "auto",
+        "by": "you",
+        "client": "made-up client",
+    }
+    changed = NewEvent(MODE_CHANGED, READ_VERSION[MODE_CHANGED], payload, at)
+    saved = await made.loop.log.append(side_log_id(JOB), (changed,), 0)
+    assert not isinstance(saved, Failure), saved
+
+
+def test_a_change_that_waited_is_held_by_a_mode_you_changed_meanwhile() -> None:
+    made = folder()
+
+    waits(made, partial(now_read_only, made), made.deps(FolderTurns()))
+    assert [kind for kind, _ in made.noted] == ["plan", "done"]
+    assert asyncio.run(made.loop.ledger.effects_of(JOB)) == ()
+
+
+class NeedsTheFolder(ModelByRequest):
+    """A model that finds the folder's turn free at the job's later calls, or fails."""
+
+    def __init__(self, made: Folder, turns: FolderTurns) -> None:
+        super().__init__(changes_its_own)
+        self.made, self.turns = made, turns
+
+    async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
+        if assistant_turns(request) and JOB in str(request.messages):
+            signal = self.made.loop.running.signal_for("sess-other")
+            took = await self.turns.take("sess-other", signal, self.made.loop.clock)
+            assert took == "at_once"
+            self.turns.give_back()
+        async for event in super().stream(request):
+            yield event
+
+
+def test_a_change_refused_after_its_wait_keeps_no_turn_while_its_model_works() -> None:
+    made = folder()
+    turns = FolderTurns()
+    made.loop.model = NeedsTheFolder(made, turns)
+    waits(made, partial(now_read_only, made), made.deps(turns))
+    assert [kind for kind, _ in made.noted] == ["plan", "done"]
+    assert made.loop.model.closed == 4
+
+
+def test_a_change_that_waited_is_held_by_a_pause_and_lets_the_folder_go() -> None:
+    made = folder()
+    turns = FolderTurns()
+
+    async def pause() -> None:
+        made.paused = True
+
+    waits(made, pause, replace(made.deps(turns), way=GivesWay(made.way)))
+    assert [kind for kind, _ in made.noted] == ["plan", "done"]
+    assert asyncio.run(made.loop.ledger.effects_of(JOB)) == ()
+    signal = made.loop.running.signal_for(CHAT)
+    assert asyncio.run(turns.take(CHAT, signal, made.loop.clock)) == "at_once"
+
+
+def test_no_other_change_goes_in_between_a_wait_and_the_change_it_was_for() -> None:
+    clock = JumpingClock()
+    turns = FolderTurns()
+    signal = folder().loop.running.signal_for(CHAT)
+
+    async def scenario() -> list[str]:
+        assert await turns.take(CHAT, signal, clock) == "at_once"
+        waiting = asyncio.ensure_future(turns.take(JOB, signal, clock))
+        await settle()
+        turns.give_back()
+        assert await waiting == "after_a_wait"
+        taken: list[str] = []
+
+        async def another() -> None:
+            await turns.take(CHAT, signal, clock)
+            taken.append(CHAT)
+
+        other = asyncio.ensure_future(another())
+        await settle()
+        assert await turns.take(JOB, signal, clock) == "at_once"
+        taken.append(JOB)
+        turns.give_back()
+        await other
+        return taken
+
+    assert asyncio.run(scenario()) == [JOB, CHAT]

@@ -5732,6 +5732,60 @@ public struct ModelStopTestReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Pause all work but the chats: jobs, checks and coding work stop before their next step and start
+/// nothing new. A request to a hosted model, a command or a message already sent is let finish.
+/// Chats, a stop, an undo and an answer still work. It is saved, so it survives a restart, and
+/// lasts until `work.resume`.
+public struct WorkPauseParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// Pause all work but the chats: jobs, checks and coding work stop before their next step and start
+/// nothing new. A request to a hosted model, a command or a message already sent is let finish.
+/// Chats, a stop, an undo and an answer still work. It is saved, so it survives a restart, and
+/// lasts until `work.resume`.
+public struct WorkPauseReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Let the paused work go on, each run from where it stopped. It allows nothing the owner had not
+/// allowed before.
+public struct WorkResumeParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// Let the paused work go on, each run from where it stopped. It allows nothing the owner had not
+/// allowed before.
+public struct WorkResumeReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// The phone's pairing.
 public struct PhoneGetParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.
@@ -6682,16 +6736,20 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
     /// Whether the spending day starts at the owner's midnight.
     public let dayFollowsZone: Bool?
 
+    /// Keep the Mac from sleeping on power.
+    public let stayAwake: Bool?
+
     /// The settings as the owner saw them.
     public let rev: Rev
 
     /// Makes the record from its fields.
-    public init(zone: String? = nil, defaultMode: PermissionMode? = nil, noticesToPhone: Bool? = nil, tracePort: Int? = nil, dayFollowsZone: Bool? = nil, rev: Rev) {
+    public init(zone: String? = nil, defaultMode: PermissionMode? = nil, noticesToPhone: Bool? = nil, tracePort: Int? = nil, dayFollowsZone: Bool? = nil, stayAwake: Bool? = nil, rev: Rev) {
         self.zone = zone
         self.defaultMode = defaultMode
         self.noticesToPhone = noticesToPhone
         self.tracePort = tracePort
         self.dayFollowsZone = dayFollowsZone
+        self.stayAwake = stayAwake
         self.rev = rev
     }
 
@@ -6701,6 +6759,7 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
         case noticesToPhone = "notices_to_phone"
         case tracePort = "trace_port"
         case dayFollowsZone = "day_follows_zone"
+        case stayAwake = "stay_awake"
         case rev
     }
 }

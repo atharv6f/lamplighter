@@ -3091,12 +3091,15 @@ public struct Status: Codable, Sendable, Equatable {
     /// Whether "Keep all work on this Mac" is on. New to build.
     public let keepHere: Bool
 
+    /// Since when the owner has all work but the chats paused. Null while it is not.
+    public let pausedSince: Time?
+
     /// Where the service writes its log, with `~` for your home folder. Null from a service older
     /// than this field.
     public let log: String?
 
     /// Makes the record from its fields.
-    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], jobsProblem: MarkedText? = nil, unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool, log: String? = nil) {
+    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], jobsProblem: MarkedText? = nil, unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool, pausedSince: Time? = nil, log: String? = nil) {
         self.state = state
         self.now = now
         self.upSince = upSince
@@ -3112,6 +3115,7 @@ public struct Status: Codable, Sendable, Equatable {
         self.unusedCopies = unusedCopies
         self.resultsWaiting = resultsWaiting
         self.keepHere = keepHere
+        self.pausedSince = pausedSince
         self.log = log
     }
 
@@ -3131,6 +3135,7 @@ public struct Status: Codable, Sendable, Equatable {
         case unusedCopies = "unused_copies"
         case resultsWaiting = "results_waiting"
         case keepHere = "keep_here"
+        case pausedSince = "paused_since"
         case log
     }
 }
@@ -5863,14 +5868,19 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
     /// UTC day.
     public let dayFollowsZone: Bool
 
+    /// Whether the Mac is kept from sleeping on power, so jobs run on time. Its display may still
+    /// sleep. Null from a service older than this field.
+    public let stayAwake: Bool?
+
     /// Makes the record from its fields.
-    public init(zone: String? = nil, defaultMode: PermissionMode, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool) {
+    public init(zone: String? = nil, defaultMode: PermissionMode, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool, stayAwake: Bool? = nil) {
         self.zone = zone
         self.defaultMode = defaultMode
         self.noticesToPhone = noticesToPhone
         self.tracePort = tracePort
         self.traceViewerUp = traceViewerUp
         self.dayFollowsZone = dayFollowsZone
+        self.stayAwake = stayAwake
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -5880,6 +5890,7 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
         case tracePort = "trace_port"
         case traceViewerUp = "trace_viewer_up"
         case dayFollowsZone = "day_follows_zone"
+        case stayAwake = "stay_awake"
     }
 }
 

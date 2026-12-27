@@ -397,7 +397,7 @@ def report_of(events: Sequence[Event]) -> _Report | None:
         "reason": view.ending.run_reason,
         "detail": view.ending.run_detail,
         "check": view.verdict.outcome if view.verdict is not None else None,
-        "steps": view.step,
+        "steps": view.counted_steps,
         "tokens": view.used_tokens,
         "micro_dollars": view.used_micro_dollars,
         "ms": view.used_ms,

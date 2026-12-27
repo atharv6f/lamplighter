@@ -1,0 +1,26 @@
+{
+ "capability": {
+  "pause_work": {
+   "doc": "Pause all work but the chats, and resume it.",
+   "after": [
+    "link"
+   ]
+  }
+ },
+ "method": {
+  "work.pause": {
+   "kind": "act",
+   "needs": "pause_work",
+   "doc": "Pause all work but the chats: jobs, checks and coding work stop before their next step and start nothing new. A request to a hosted model, a command or a message already sent is let finish. Chats, a stop, an undo and an answer still work. It is saved, so it survives a restart, and lasts until `work.resume`.",
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "work.resume": {
+   "kind": "act",
+   "needs": "pause_work",
+   "doc": "Let the paused work go on, each run from where it stopped. It allows nothing the owner had not allowed before.",
+   "confirm": "none",
+   "safe_mode": "works"
+  }
+ }
+}

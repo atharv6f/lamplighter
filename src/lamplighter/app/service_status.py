@@ -42,7 +42,8 @@ class StatusParts:
     none. `jobs` is the jobs file as it is read now. `readies` are the
     lanes' queues, the chat lane's first. `unused_copies` counts the ready
     copies no open run held at the start, or None until they are
-    counted.
+    counted. `paused_since` is when you paused all work but the chats, if
+    you did.
     """
 
     log: EventLog
@@ -61,6 +62,7 @@ class StatusParts:
     health: HealthWatch | None
     jobs: JobsReading
     unused_copies: int | None
+    paused_since: str | None
 
 
 async def status_of(parts: StatusParts, safe_mode: bool, leaves_mac: bool) -> str:
@@ -139,6 +141,7 @@ async def facts_of(
         jobs_problem=parts.jobs.problem,
         leaves_mac=leaves_mac,
         unused_copies=parts.unused_copies,
+        paused_since=parts.paused_since,
         # A message you took back is no longer kept: the lanes use it up.
         kept_messages=sum(not row.taken_back for row in kept),
     )
