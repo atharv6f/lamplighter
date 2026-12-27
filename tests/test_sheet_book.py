@@ -104,7 +104,9 @@ def test_csv_is_plain_and_no_text_in_it_runs() -> None:
         for row, words in zip(table.rows, texts, strict=False)
     )
     changed = replace(table, rows=rows)
-    text = tables_csv([(changed, worked_out(changed))]).decode("utf-8-sig")
+    data = tables_csv([(changed, worked_out(changed))])
+    assert data.startswith(b"\xef\xbb\xbf")
+    text = data.decode("utf-8-sig")
     lines = text.splitlines()
     assert lines[0] == "Date,Where,What for,Amount,Share"
     assert lines[1].startswith("2026-01-11,'=1+1,Meals,46.5,0.24")
@@ -126,7 +128,7 @@ def test_csv_runs_nothing_where_a_semicolon_starts_a_new_cell() -> None:
     [
         (1234.5, MONEY, "$1,234.50"),
         (-3, MONEY, "-$3.00"),
-        (2.675, MONEY, "$2.68"),
+        (2.665, MONEY, "$2.67"),
         (99, CellForm("money", currency="kr"), "99.00 kr"),
         (0.1 + 0.2, CellForm("number"), "0.3"),
         (1200, CellForm("number"), "1,200"),

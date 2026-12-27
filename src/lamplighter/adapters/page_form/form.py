@@ -138,6 +138,10 @@ class PageForm:
                 return read_page(_html(part)).title[:_MOST_LABEL_CHARS] or "The page"
         return ""
 
+    async def results(self, at: ArtifactAt) -> tuple[str, ...]:
+        """Give nothing: a page's own script works its numbers out as it is shown."""
+        return ()
+
     async def faults(self, at: ArtifactAt) -> tuple[str, ...] | Failure:
         """Give what the text alone tells, then what goes wrong as the page opens."""
         found: list[str] = []

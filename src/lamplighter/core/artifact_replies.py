@@ -39,7 +39,8 @@ _MOST_ROUNDS = 2
 _MEND = "Put these right with change_artifact."
 _LEAVE = "Don't change it again for these. Tell the user which of them are left."
 _NOT_CHECKED = "It could not be checked for mistakes ({kind}). Don't say it was."
-# Parts named after a save. More would fill the answer to a whole document.
+_RESULTS = "It comes to this now. Work out no other totals yourself:"
+# Parts and results named after a save. More would fill the answer to a whole document.
 _MOST_NAMED = 40
 
 
@@ -81,6 +82,16 @@ def _named(
     if len(there) > _MOST_NAMED:
         lines.append(f"- and {len(there) - _MOST_NAMED} more. Read it for their ids.")
     return [title, *lines]
+
+
+def results_text(results: Sequence[str]) -> str:
+    """Say what the artifact works out, so that a model doesn't do it itself."""
+    if not results:
+        return ""
+    lines = [f"- {result}" for result in results[:_MOST_NAMED]]
+    if len(results) > _MOST_NAMED:
+        lines.append(f"- and {len(results) - _MOST_NAMED} more. Read it for them.")
+    return "\n".join([_RESULTS, *lines])
 
 
 def faults_text(faults: Sequence[str], rounds: int) -> str:

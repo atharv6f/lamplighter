@@ -1,6 +1,6 @@
 // The page "Skills": a card for each skill that waits for the owner, then a
 // tile for each one that works. A card's button and a tile open the skill, or
-// the suggestion it is part of. "Add a skill" opens the form.
+// the suggestion it is part of. "Add a skill" opens the three ways to add one.
 // In the box at the foot the owner says a skill in their own words, and
 // Lamplighter writes it in that chat.
 //
@@ -31,15 +31,12 @@ struct SkillsPage: View {
         PlacePage(
             SkillsWords.skills,
             action: {
-                HStack(spacing: Space.blocks) {
-                    DashboardLink(view: .skills, context: context)
-                    if context.opens(.newSkill) {
-                        Button(action: { context.navigation.open(.newSkill) }) {
-                            Text(verbatim: SkillsWords.newSkill.text)
-                        }
-                        .buttonStyle(.canvas(.line))
-                        .off(context.acts == nil ? ActWords.notRunning : nil)
+                if context.opens(.addSkill) {
+                    Button(action: { context.navigation.open(.addSkill) }) {
+                        Text(verbatim: SkillsWords.newSkill.text)
                     }
+                    .buttonStyle(.canvas(.ink))
+                    .off(context.acts == nil ? ActWords.notRunning : nil)
                 }
             },
             foot: {
@@ -114,7 +111,8 @@ private struct SkillsTileView: View {
             RecordTextView(tile.name, role: .skillTitle).padding(.trailing, Space.inCard)
             // Text that can be selected would take the press from the tile.
             MarkedTextView(
-                inRow: tile.description, role: .itemDetail, outsideLabel: ShellWords.fromOutside)
+                inRow: tile.description, role: .itemDetail,
+                outsideLabel: SkillsWords.fromSomeoneElse)
             Spacer(minLength: 0)
             if let standing = tile.standing { ShownValueView(standing, role: .note) }
         }

@@ -418,6 +418,10 @@ async def _saved(
         text = f"Saved {artifact_id} as version {saved.version}. Read it for the ids."
         return _Did(_told(text), fact)
     lines = [replies.saved_text(at, form, saved.parts, theirs)]
+    results = await form.results(at)
+    if not isinstance(results, Failure):
+        # A sheet that can't be worked out is told of as one not checked.
+        lines.append(replies.results_text(results))
     lines.append(await _faults(work, form, at))
     text = "\n".join(filter(None, lines))
     return _Did(_told(text, at.head.outside), fact)

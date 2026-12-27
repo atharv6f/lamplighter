@@ -6,7 +6,7 @@ from dataclasses import replace
 import pytest
 
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
-from lamplighter.core.sheet import CellForm, SheetColumn, SheetTable
+from lamplighter.core.sheet import CellForm, RowSource, SheetColumn, SheetTable
 from lamplighter.core.sheet_behind import Behind, CameFrom, PartOfNumber, behind
 from tests.artifact_kit import part_id
 from tests.sheet_kit import AMOUNT, MEALS, TODAY, WHERE, receipts, row_id, saved
@@ -63,6 +63,24 @@ def test_the_rows_are_the_ones_the_formula_counts(
 ) -> None:
     (part,) = of(formula).parts
     assert (rows_of(part), part.count) == (rows, len(rows))
+
+
+def test_a_total_passes_over_texts_and_the_commonest_source_is_first() -> None:
+    table = receipts(("All", "=SUM([Amount])"))
+    first, second, third, *_ = table.rows
+    rows = (
+        replace(first, source=RowSource("file", "Bank.pdf")),
+        second,
+        replace(third, cells={**third.cells, AMOUNT: "soon"}),
+        table.rows[3],
+    )
+    found = ask(replace(table, rows=rows), MEALS)
+    assert found is not None
+    assert rows_of(found.parts[0]) == [0, 1, 3]
+    assert [(each.kind, each.count) for each in found.came_from] == [
+        ("email", 2),
+        ("file", 1),
+    ]
 
 
 def test_a_number_from_two_others_shows_both() -> None:

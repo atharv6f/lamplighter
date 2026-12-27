@@ -183,6 +183,10 @@ class SlidesForm:
             )
         return ""
 
+    async def results(self, at: ArtifactAt) -> tuple[str, ...]:
+        """Give nothing: no slide works anything out."""
+        return ()
+
     async def faults(self, at: ArtifactAt) -> tuple[str, ...] | Failure:
         """Give what code can tell from the parts, then from the slides as shown."""
         found: list[str] = []

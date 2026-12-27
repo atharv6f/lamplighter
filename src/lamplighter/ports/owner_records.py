@@ -928,10 +928,11 @@ ROW_SOURCE_KIND_VALUES: tuple[RowSourceKind, ...] = (
 )
 
 # Who wrote a skill. It decides what putting it in use takes.
-type SkillAuthor = Literal["you", "lamplighter"]
+type SkillAuthor = Literal["you", "lamplighter", "someone_else"]
 SKILL_AUTHOR_VALUES: tuple[SkillAuthor, ...] = (
     "you",
     "lamplighter",
+    "someone_else",
 )
 
 # Where a skill stands.
@@ -942,6 +943,14 @@ SKILL_STATE_VALUES: tuple[SkillState, ...] = (
     "on_trial",
     "waiting",
     "left_out",
+)
+
+# Why a skill someone else wrote is refused whole.
+type UnsafeSkill = Literal["installs", "loads_later", "hides_text"]
+UNSAFE_SKILL_VALUES: tuple[UnsafeSkill, ...] = (
+    "installs",
+    "loads_later",
+    "hides_text",
 )
 
 
@@ -4638,11 +4647,24 @@ class Skill:
     # Its candidate, when it is a suggestion or on trial.
     candidate: ConfigId | None = None
 
+    # False when the owner turned it off. It is kept, and nothing uses it.
+    on: bool
+
+    # For a skill someone else wrote, the link or the file it was added from.
+    came_from: MarkedText | None = None
+
+    # For a skill someone else wrote, the author its own text names. Nothing has checked
+    # it.
+    written_by: MarkedText | None = None
+
     # Since when it is in use.
     in_use_since: Time | None = None
 
     # How many runs loaded it. Null when the answer does not count it.
     loaded: int | None = None
+
+    # How many chats used it. A job's runs are not counted. Null when `loaded` is.
+    chats: int | None = None
 
     # In how many of those the owner's message, or the owner's job, named it. Null when
     # `loaded` is.
@@ -4689,6 +4711,65 @@ class SkillVersion:
 
     # The text.
     text: MarkedText
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillFile:
+    """One more text of a skill, which its instructions can name."""
+
+    # Its name.
+    name: str
+
+    # Its text, whole.
+    text: MarkedText
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FoundSkill:
+    """A skill someone else wrote, read and kept but not added yet."""
+
+    # The mark of exactly what was read. `skill.add` takes it, so what is added is what
+    # was shown.
+    found: Rev
+
+    # The name it will have.
+    name: SkillName
+
+    # Its one line, which every chat is given once it is added.
+    description: MarkedText
+
+    # The link or the file it was read from.
+    came_from: MarkedText
+
+    # The author its own text names. Nothing has checked it.
+    written_by: MarkedText | None = None
+
+    # Its instructions, whole.
+    text: MarkedText
+
+    # Its other texts.
+    files: tuple[SkillFile, ...]
+
+    # The sites its texts name, by their host.
+    websites: tuple[MarkedText, ...]
+
+    # The files that are not added, by name: programs, pictures and any other file that
+    # is no text.
+    left_out: tuple[MarkedText, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RefusedSkill:
+    """A skill someone else wrote that is refused whole. Nothing of it was kept."""
+
+    # What it asks for.
+    why: UnsafeSkill
+
+    # The file the line stands in.
+    file: MarkedText
+
+    # The line.
+    line: MarkedText
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -10117,6 +10198,12 @@ class SkillGetReturns:
     # Its text, whole.
     text: MarkedText
 
+    # Its other texts, which its instructions can name.
+    files: tuple[SkillFile, ...]
+
+    # For a skill someone else wrote, the sites its texts name. Empty for any other.
+    websites: tuple[MarkedText, ...]
+
     # Its earlier texts, newest first.
     versions: tuple[SkillVersion, ...]
 
@@ -10127,8 +10214,9 @@ class SkillGetReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SkillSaveParams:
     """Save a skill the owner wrote or edited by hand. It is in use at once, and its
-    earlier text is kept. The text is the owner's own words; a skill pasted in from
-    someone else is not supported, and the app says so."""
+    earlier text is kept. The text is the owner's own words; one from someone else
+    comes in by `skill.add`. An edit keeps the marks of who wrote the skill, and
+    keeps one turned off as it is."""
 
     # The skill. A new name makes a new skill.
     name: SkillName
@@ -10153,8 +10241,9 @@ class SkillSaveParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SkillSaveReturns:
     """Save a skill the owner wrote or edited by hand. It is in use at once, and its
-    earlier text is kept. The text is the owner's own words; a skill pasted in from
-    someone else is not supported, and the app says so."""
+    earlier text is kept. The text is the owner's own words; one from someone else
+    comes in by `skill.add`. An edit keeps the marks of who wrote the skill, and
+    keeps one turned off as it is."""
 
     # The skill as it now is.
     skill: Skill
@@ -10195,6 +10284,36 @@ class SkillGoBackReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SkillSwitchParams:
+    """Turn a skill on or off. One turned off is kept, and no chat or job uses it."""
+
+    # Which.
+    name: SkillName
+
+    # Whether it is to be used.
+    on: bool
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillSwitchReturns:
+    """Turn a skill on or off. One turned off is kept, and no chat or job uses it."""
+
+    # The skill as it now is.
+    skill: Skill
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SkillRemoveParams:
     """Remove a skill from use. It takes power away, so it is a press. Its texts are
     kept."""
@@ -10214,6 +10333,103 @@ class SkillRemoveParams:
 class SkillRemoveReturns:
     """Remove a skill from use. It takes power away, so it is a press. Its texts are
     kept."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillLookLinkParams:
+    """Read the skill a link leads to, from GitHub or any public site, and say what
+    it is. Nothing in it is run, and nothing is added. The service holds what it read
+    for a while, so that `skill.add` adds the same."""
+
+    # The link, as pasted.
+    link: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillLookLinkReturns:
+    """Read the skill a link leads to, from GitHub or any public site, and say what
+    it is. Nothing in it is run, and nothing is added. The service holds what it read
+    for a while, so that `skill.add` adds the same."""
+
+    # The skill, when it can be added.
+    skill: FoundSkill | None = None
+
+    # Why it can't be, when it asks for something no skill may.
+    refused: RefusedSkill | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillLookFileParams:
+    """Read the skill in a file, given in pieces small enough for one line each: a
+    SKILL.md, or a zip or .skill file that holds one. The last piece reads it, as
+    `skill.look_link` reads a link."""
+
+    # An id the client makes for this file, the same for each of its pieces.
+    upload: str
+
+    # The file's name.
+    name: str
+
+    # The size of the whole file, in bytes.
+    size: int
+
+    # Where this piece starts, in bytes. The pieces are sent in order, and one at 0
+    # starts the file over.
+    offset: int
+
+    # The piece.
+    base64: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillLookFileReturns:
+    """Read the skill in a file, given in pieces small enough for one line each: a
+    SKILL.md, or a zip or .skill file that holds one. The last piece reads it, as
+    `skill.look_link` reads a link."""
+
+    # How many bytes of it are here now.
+    received: int
+
+    # The skill, when it can be added.
+    skill: FoundSkill | None = None
+
+    # Why it can't be, when it asks for something no skill may.
+    refused: RefusedSkill | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillAddParams:
+    """Add a skill that was looked at, and put it in use at once. Refused with
+    `no_such` when the service no longer holds it: look again."""
+
+    # The mark the look gave.
+    found: Rev
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillAddReturns:
+    """Add a skill that was looked at, and put it in use at once. Refused with
+    `no_such` when the service no longer holds it: look again."""
+
+    # The skill as it now is.
+    skill: Skill
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -12212,6 +12428,20 @@ CALLS = {
         safe_mode="works",
         reasons=("confirmation_needed",),
     ),
+    "skill.switch": CallRow(
+        name="skill.switch",
+        kind="act",
+        capability="skills",
+        params=SkillSwitchParams,
+        returns=SkillSwitchReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+            "bad_skill",
+        ),
+    ),
     "skill.remove": CallRow(
         name="skill.remove",
         kind="act",
@@ -12221,6 +12451,41 @@ CALLS = {
         confirm="service",
         safe_mode="works",
         reasons=("confirmation_needed",),
+    ),
+    "skill.look_link": CallRow(
+        name="skill.look_link",
+        kind="read",
+        capability="skill_adding",
+        params=SkillLookLinkParams,
+        returns=SkillLookLinkReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=("no_skill_there",),
+    ),
+    "skill.look_file": CallRow(
+        name="skill.look_file",
+        kind="read",
+        capability="skill_adding",
+        params=SkillLookFileParams,
+        returns=SkillLookFileReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=("no_skill_there",),
+    ),
+    "skill.add": CallRow(
+        name="skill.add",
+        kind="act",
+        capability="skill_adding",
+        params=SkillAddParams,
+        returns=SkillAddReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+            "bad_skill",
+            "no_such",
+        ),
     ),
     "usage.get": CallRow(
         name="usage.get",
@@ -12695,9 +12960,19 @@ CAPABILITIES = {
             "skill.get",
             "skill.save",
             "skill.go_back",
+            "skill.switch",
             "skill.remove",
         ),
         ("sessions",),
+    ),
+    "skill_adding": CapabilityRow(
+        "skill_adding",
+        (
+            "skill.look_link",
+            "skill.look_file",
+            "skill.add",
+        ),
+        ("skills",),
     ),
     "usage": CapabilityRow(
         "usage",
@@ -12765,4 +13040,5 @@ REASONS = {
     "bad_setting": ReasonRow("bad_setting", "invalid_input", False),
     "no_key": ReasonRow("no_key", "invalid_input", False),
     "bad_skill": ReasonRow("bad_skill", "invalid_input", False),
+    "no_skill_there": ReasonRow("no_skill_there", "invalid_input", False),
 }

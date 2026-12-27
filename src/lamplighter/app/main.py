@@ -55,6 +55,7 @@ from lamplighter.adapters import (
     ScriptedModel,
     ScriptedReply,
     SearchInTurn,
+    SkillLinks,
     StoreKeyFolder,
     SystemClock,
     SystemIds,
@@ -354,6 +355,7 @@ from lamplighter.app.link import (
 )
 from lamplighter.app.link.bench_book import BenchBook
 from lamplighter.app.link.checks_parts import CheckRunning
+from lamplighter.app.link.skill_adding import LinkReader
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_developer import TraceParts
@@ -1994,6 +1996,7 @@ def link_wired(
             ImageSource(image_preparer(config)),
             FileSource(pdf_reader(config)),
             sheet_source(config),
+            _link_reader(),
             _app_models(hub),
             *(() if hub is None else (hub,)),
             FreeMemory(free_memory_percent),
@@ -2711,6 +2714,11 @@ def open_web() -> WebAccess:
     # A free service refuses past a limit it does not say, so a second one
     # stands behind the first.
     return system_web(SearchInTurn(ParallelSearch(version), KeenableSearch(version)))
+
+
+def _link_reader() -> LinkReader:
+    web = open_web()
+    return LinkReader(SkillLinks(web.resolve, web.transport))
 
 
 def builtin_tooling(

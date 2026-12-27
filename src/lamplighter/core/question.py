@@ -9,6 +9,7 @@ it, or pass one letter for another.
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
 from lamplighter.core.policy import (
     NO_RULE,
+    OTHERS_SKILL,
     PRIVATE_DETAIL,
     READER_CHANGE,
     REPEATED_CHANGE,
@@ -44,6 +45,19 @@ CLASS_WORDS: dict[ActionClass, str] = {
 }
 _OUTWARD_READ = "a read that sends something off this Mac"
 _NAMED = {"\\": "\\\\", "\n": "\\n", "\t": "\\t", "\r": "\\r"}
+# Why a rule of the policy's own asks, where the rule alone says it.
+_FIXED_WHYS = {
+    TAINTED_OUTWARD: "This session has read text from outside.",
+    OTHERS_SKILL: "This session uses a skill someone else wrote.",
+    TAINTED_STANDING: (
+        "This session has read text from outside, and this sets up or changes"
+        " a job or a skill."
+    ),
+    STANDING_CHANGE: "A job or a skill outlasts this session, so it always asks.",
+    READER_CHANGE: "A reader asks before each step that can act as you.",
+    REPEATED_CHANGE: "An earlier try of this job already did this.",
+    NO_RULE: "No rule allows it.",
+}
 
 
 def escaped(text: str) -> str:
@@ -158,23 +172,11 @@ def stays_open_text(expires_at: str) -> str:
 
 
 def _why(decision: Decision) -> str:
-    if decision.rule_id == TAINTED_OUTWARD:
-        return "This session has read text from outside."
-    if decision.rule_id == TAINTED_STANDING:
-        return (
-            "This session has read text from outside, and this sets up or changes"
-            " a job or a skill."
-        )
-    if decision.rule_id == STANDING_CHANGE:
-        return "A job or a skill outlasts this session, so it always asks."
-    if decision.rule_id == READER_CHANGE:
-        return "A reader asks before each step that can act as you."
-    if decision.rule_id == REPEATED_CHANGE:
-        return "An earlier try of this job already did this."
+    said = _FIXED_WHYS.get(decision.rule_id)
+    if said is not None:
+        return said
     if decision.rule_id == PRIVATE_DETAIL:
         return escaped(f"I{decision.reason[1:]}.")
-    if decision.rule_id == NO_RULE:
-        return "No rule allows it."
     if decision.rule_id == SERVER_ASKS:
         return decision.reason
     if decision.reason == not_plain_reason(decision.rule_id):

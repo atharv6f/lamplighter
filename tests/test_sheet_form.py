@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -260,6 +261,33 @@ def test_a_column_of_a_new_type_takes_the_cells_that_fit() -> None:
     assert found == (
         f"{row(at, 1)}: its cell in Cost is no number. Write it as 1234.5.",
     )
+
+
+def test_a_whole_table_written_anew_makes_its_cells_fit_too() -> None:
+    text = {"name": "T", "columns": ["Cost"], "rows": [{"Cost": "$12"}]}
+    at = made(json.dumps(text))
+    again = {"name": "T", "columns": [{"name": "Cost", "type": "number"}]}
+    assert cells(after(at, rewritten(at, None, again))) == [[12]]
+
+
+def test_a_currency_that_was_saved_damaged_stays_out_of_every_format() -> None:
+    at = made(RECEIPTS)
+    parts = tuple(
+        replace(part, settings={**part.settings, "currency": '"x'}) for part in at.parts
+    )
+    (table,) = read_sheet(parts)
+    assert {column.form.currency for column in table.columns} == {""}
+
+
+def test_the_results_are_the_numbers_and_the_totals_as_you_read_them() -> None:
+    at = made(RECEIPTS)
+    assert run(FORM.results(at)) == (
+        "Most: $1,022.50",
+        "the total of Amount: $1,116.50",
+    )
+    two = {"tables": [json.loads(RECEIPTS), {**json.loads(RECEIPTS), "name": "B"}]}
+    found = run(FORM.results(made(json.dumps(two))))
+    assert isinstance(found, tuple) and found[2] == "B, Most: $1,022.50"
 
 
 def test_one_rule_changes_every_row_it_is_for() -> None:

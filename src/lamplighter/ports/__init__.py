@@ -575,6 +575,7 @@ from lamplighter.ports.sheet_calculator import (
     SheetCalculator,
     WorkedOut,
 )
+from lamplighter.ports.skill_source import SkillFolder, SkillSource, SourceFile
 from lamplighter.ports.slides_file import SlidesFile
 from lamplighter.ports.slides_layout import (
     Align,
@@ -1202,6 +1203,9 @@ __all__ = [
     "is_missing",
     "Secret",
     "SecretStore",
+    "SkillFolder",
+    "SkillSource",
+    "SourceFile",
     "CacheHint",
     "KeptFor",
     "ChildStart",

@@ -85,8 +85,12 @@ class ArtifactForm(Protocol):
     - `faults` says what is wrong with the artifact as it is, in sentences for
       the model, each with the id of its part. It looks only for what code can
       tell for sure.
-    - `shown`, `rewrite` and `faults` may ask another program, such as one that
-      works out a sheet's formulas. When it can't answer they give its
+    - `results` gives what the artifact works out from itself, such as the total
+      of a sheet, each on one line with its name. A model is told them after
+      it saved something, so that it never works them out in its head. Most
+      types have none.
+    - `shown`, `rewrite`, `faults` and `results` may ask another program, such
+      as one that works out a sheet's formulas. When it can't answer they give its
       `Failure`. For `faults` that means "not checked", and never "nothing
       wrong". The run waits for them, a stop of yours too, so each ends within
       seconds whatever the other program does.
@@ -141,6 +145,10 @@ class ArtifactForm(Protocol):
 
     async def faults(self, at: ArtifactAt) -> tuple[str, ...] | Failure:
         """Give what is wrong with the artifact as it is."""
+        ...
+
+    async def results(self, at: ArtifactAt) -> tuple[str, ...] | Failure:
+        """Give what the artifact works out from itself, by name."""
         ...
 
 

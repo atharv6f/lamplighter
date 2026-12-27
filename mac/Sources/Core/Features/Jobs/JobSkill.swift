@@ -45,15 +45,15 @@ public struct JobsSkillChoice: Sendable, Equatable, Identifiable {
     public let words: JobsLine
 }
 
-/// The skills a job's form offers: none, then each one in use, in the service's
-/// order. The one the job holds is among them also when it is not in use any
-/// more, and says so, so that it can be seen and changed. Empty when there is
-/// nothing to pick.
+/// The skills a job's form offers: none, then each one in use and not turned
+/// off, in the service's order. The one the job holds is among them also when
+/// it is not in use any more, and says so, so that it can be seen and changed.
+/// Empty when there is nothing to pick.
 public func jobsSkillChoices(
     _ skills: ReadState<SkillListReturns>, holding held: String
 ) -> [JobsSkillChoice] {
     guard case .loaded(let list) = skills else { return [] }
-    var choices = list.skills.filter { $0.state == .inUse }.map {
+    var choices = list.skills.filter { $0.state == .inUse && $0.on }.map {
         JobsSkillChoice(id: $0.name.rawValue, words: JobsLine([.record(skillName($0.name))]))
     }
     if !held.isEmpty, !choices.contains(where: { $0.id == held }) {
