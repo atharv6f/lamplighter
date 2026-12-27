@@ -51,14 +51,40 @@ private func shown(_ html: String, version: Int = 1) -> ShownArtifact {
         ])
 }
 
+private let socket = "/made-up/service.sock"
+
+private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
+    let result = String(decoding: try JSONEncoder().encode(result), as: UTF8.self)
+    let id = String(decoding: try JSONEncoder().encode(id), as: UTF8.self)
+    return Array(#"{"jsonrpc":"2.0","id":\#(id),"result":\#(result)}"#.utf8) + [10]
+}
+
 /// A service that has the page's rows ready, and takes what is saved.
 @MainActor private final class Rig {
-    let acts = ActRig(capabilities: ["link", "watch", "sessions", "artifacts"])
-    let farEnd: PipeFarEnd
-    var loader: ReadLoader { acts.link.loader }
+    let loader: ReadLoader
+    let acts: ActRunner
+    private let farEnd: PipeFarEnd
 
-    init() async {
-        farEnd = await acts.link.connect()
+    init() async throws {
+        let transport = PipeTransport(listeningOn: [socket])
+        let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
+        let source = Source(
+            role: .service, transport: transport, clock: clock, log: LogList(),
+            appVersion: "made-up")
+        loader = source.loader
+        acts = ActRunner(
+            client: source.client, ids: CountingIds(), clock: clock, log: LogList(),
+            presence: ScriptedPresence(), signer: KeysInMemory(), maySend: { _ in true })
+        async let connecting = source.client.connect(path: socket)
+        farEnd = await transport.nextFarEnd()
+        try await answer(
+            "link.hello",
+            LinkHelloReturns(
+                protocol: 1, minor: 0, role: .service,
+                capabilities: ["link", "sessions", "artifacts"],
+                limits: LinkLimits(frameBytes: 1_048_576, page: 200, textChars: 16_000),
+                owner: OwnerFacts(phonePaired: false), proofs: [], codeRevision: "made-up"))
+        _ = await connecting
         loader.holdAnswers([
             HeldAnswer(
                 method: "page.rows", params: [:],
@@ -71,8 +97,20 @@ private func shown(_ html: String, version: Int = 1) -> ShownArtifact {
         ])
     }
 
+    /// Answers the next call, which must be of this method, and gives its
+    /// params.
+    @discardableResult
+    func answer(_ method: String, _ result: some Encodable) async throws -> [String: Json] {
+        let sent = try #require(await farEnd.readLine())
+        let call = try JSONDecoder().decode([String: Json].self, from: Data(sent))
+        #expect(call["method"] == .string(method))
+        await farEnd.write(try line(call["id"], result))
+        guard case .object(let params)? = call["params"] else { return [:] }
+        return params
+    }
+
     func load(_ html: String) -> LoadedPage {
-        LoadedPage(html, of: page, version: 1, loader: loader, acts: acts.runner)
+        LoadedPage(html, of: page, version: 1, loader: loader, acts: acts)
     }
 
     func tried(_ html: String) async throws -> [PageBreak] {
@@ -89,7 +127,7 @@ private func shown(_ html: String, version: Int = 1) -> ShownArtifact {
     @Test(.timeLimit(.minutes(1))) func aPageShowsItsRowsAndSavesOnlyWhatWasJustPressed()
         async throws
     {
-        let rig = await Rig()
+        let rig = try await Rig()
         let loaded = rig.load(log)
         await loaded.walled.open(log)
         let view = try #require(loaded.walled.view)
@@ -109,16 +147,11 @@ private func shown(_ html: String, version: Int = 1) -> ShownArtifact {
             """)
         #expect(try await comesTrue { await ask(view, "return document.title") == refusal })
 
-        try press(view)
-        let call = await sentCall(rig.farEnd)
-        #expect(call["method"] == .string("page.save"))
-        guard case .object(let params)? = call["params"] else {
-            throw CocoaError(.coderInvalidValue)
-        }
-        #expect(params["cells"] == .string(#"{"Weight":1}"#) && params["version"] == .int(3))
         _ = await ask(view, "said.textContent = ''")
-        await rig.farEnd.write(
-            resultLine(callNumber(call), PageSaveReturns(version: 4, row: "p-2", atPos: 1)))
+        try press(view)
+        let sent = try await rig.answer(
+            "page.save", PageSaveReturns(version: 4, row: "p-2", atPos: 1))
+        #expect(sent["cells"] == .string(#"{"Weight":1}"#) && sent["version"] == .int(3))
         #expect(try await comesTrue { await ask(view, "return document.title") == "p-2" })
         // The page hears that its rows changed, and draws them again.
         #expect(try await comesTrue { await ask(view, "return said.textContent") == "Squat" })
@@ -126,7 +159,7 @@ private func shown(_ html: String, version: Int = 1) -> ShownArtifact {
     }
 
     @Test(.timeLimit(.minutes(1))) func aFrameInThePageHasNoWayToTheRows() async throws {
-        let rig = await Rig()
+        let rig = try await Rig()
         let html =
             "<iframe srcdoc=\"<script>parent.document.title = typeof lamplighter + ' '"
             + " + typeof webkit.messageHandlers.lamplighterPage</script>\"></iframe>"
@@ -146,7 +179,7 @@ private func shown(_ html: String, version: Int = 1) -> ShownArtifact {
     }
 
     @Test(.timeLimit(.minutes(2))) func whatGoesWrongAsAPageOpensIsFound() async throws {
-        let rig = await Rig()
+        let rig = try await Rig()
         #expect(try await rig.tried(log) == [])
         #expect(
             try await rig.tried("<p>One</p>\n<script>\nnope()\n</script>")
@@ -169,7 +202,7 @@ private func shown(_ html: String, version: Int = 1) -> ShownArtifact {
     }
 
     @Test(.timeLimit(.minutes(1))) func aPageThatNeverEndsIsFoundToBeStuck() async throws {
-        let rig = await Rig()
+        let rig = try await Rig()
         #expect(
             try await rig.tried("<p>One</p><script>for (;;) {}</script>")
                 == [PageBreak(kind: "stuck")])
@@ -178,8 +211,8 @@ private func shown(_ html: String, version: Int = 1) -> ShownArtifact {
     @Test(.timeLimit(.minutes(1))) func aNewVersionThatFailsLeavesTheOneBeforeOnTheScreen()
         async throws
     {
-        let rig = await Rig()
-        let kept = ShownPage(loader: rig.loader, acts: rig.acts.runner)
+        let rig = try await Rig()
+        let kept = ShownPage(loader: rig.loader, acts: rig.acts)
         await kept.show(shown("<p>One</p>"))
         let first = try #require(kept.page)
         #expect(await first.walled.opened())
@@ -198,24 +231,22 @@ private func shown(_ html: String, version: Int = 1) -> ShownArtifact {
     }
 
     @Test(.timeLimit(.minutes(1))) func fixItTellsTheServiceAndAsksTheChatOnce() async throws {
-        let rig = await Rig()
-        let kept = ShownPage(loader: rig.loader, acts: rig.acts.runner)
+        let rig = try await Rig()
+        let kept = ShownPage(loader: rig.loader, acts: rig.acts)
         let html = "<p>One</p><script>nope()</script>"
         await kept.show(shown(html))
         await kept.page?.walled.open(html)
         #expect(try await comesTrue { kept.broke })
         var asked: [String] = []
         async let mended: Void = kept.mend(page) { asked.append($0.text) }
-        let call = await sentCall(rig.farEnd)
-        #expect(call["method"] == .string("page.broke"))
-        await rig.farEnd.write(resultLine(callNumber(call), PageBrokeReturns(atPos: 1)))
+        try await rig.answer("page.broke", PageBrokeReturns(atPos: 1))
         await mended
         #expect(asked == ["The page beside this chat stopped working. Read it again and fix it."])
         #expect(!kept.broke)
     }
 
     @Test(.timeLimit(.minutes(1))) func aPdfHoldsTheWholePageAndNoLink() async throws {
-        let rig = await Rig()
+        let rig = try await Rig()
         let html =
             "<a href='https://shop.example/?secret'>Shop</a>"
             + "<div style='height: 3000px'></div><p>The end</p>"
