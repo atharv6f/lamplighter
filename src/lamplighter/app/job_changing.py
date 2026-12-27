@@ -17,7 +17,8 @@ from lamplighter.app.job_tools_parts import (
     refused,
 )
 from lamplighter.app.saved_jobs import set_up_jobs
-from lamplighter.core.job_change import changed_job, only_pauses
+from lamplighter.core.job_change import changed_job, only_pauses, turned_on
+from lamplighter.core.job_state import job_state
 from lamplighter.core.job_words import off_words, schedule_words, time_words
 from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
@@ -47,6 +48,10 @@ TIME_PASSED = "That time has passed, so the job would never run."
 REST_KEPT = "Everything else about it, and every other job, is as it was."
 CHECK_TAKEN_OFF = "Its check was made for the old brief, so it was taken off."
 MOVED = "The job was changed by someone else just now. Look at it again."
+LAST_DAY_PASSED = (
+    "Its last day, {day}, has passed. Turning it back on takes that day away, so the"
+    " person does it on the Jobs page, which says so."
+)
 WORDS_STAY_PRIVATE = (
     "This chat is private and that job is not, so its {field} can't be written from"
     " here: another model than this Mac's would read it."
@@ -175,7 +180,8 @@ class JobChanges:
             return change
         before, after = job_json(change.before), job_json(change.after)
         shown = change.after
-        pauses = shown.paused_at is not None and change.before.paused_at is None
+        states = [job_state(job, now) for job in (change.before, change.after)]
+        pauses = states == ["on", "paused"]
         if pauses:
             # The time of a pause is the yes's, which the question can't know.
             shown = dataclasses.replace(shown, paused_at=None)
@@ -273,6 +279,9 @@ class JobChanges:
             return refused(after)
         if after == before:
             return refused(NOTHING_NEW)
+        if before.until is not None and after.until != before.until:
+            # The question would show only that the job is turned on.
+            return refused(LAST_DAY_PASSED.format(day=before.until.date))
         if any(key in given for key in START_FIELDS) and _never_runs(after, now):
             return refused(TIME_PASSED)
         return _Change(before, after)
@@ -324,4 +333,6 @@ def _with_words(
 
 
 def _never_runs(job: ScheduledJob, now: datetime) -> bool:
-    return next_after(job, now) is None
+    # One that is paused or over is asked about as if it were on: its new
+    # times are for when it is.
+    return next_after(turned_on(job, now), now) is None

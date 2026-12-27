@@ -175,6 +175,9 @@ def test_an_ended_job_turned_back_on_has_no_last_day_that_passed(bench: Bench) -
     bench.save(NOTES, over)
     shown = bench.hash_of("water")
     challenge = bench.challenged("water")
+    # Your yes is told that nothing ends the job after it.
+    gone = "Its last day, 2026-11-20, has passed and goes. It has none then."
+    assert gone in lines_of(challenge)
     assert isinstance(bench.resume("water", shown, shown_by(challenge)), dict)
     assert bench.job("water").until == Until(None, "when I drink enough")
 

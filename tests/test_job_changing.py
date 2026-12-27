@@ -13,6 +13,7 @@ from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.job_changing import (
     CHANGE_JOB,
     CHECK_TAKEN_OFF,
+    LAST_DAY_PASSED,
     MOVED,
     NO_SUCH_ACCOUNT,
     NOTHING_NEW,
@@ -41,6 +42,7 @@ from lamplighter.ports import (
     ToldLine,
     ToolCallPart,
     ToolResult,
+    Until,
     job_from_json,
     told_text,
     utc_text,
@@ -192,6 +194,56 @@ def test_a_pause_is_dated_and_turning_it_back_on_leaves_it_as_it_was(
     assert asyncio.run(tool.check(plan.probe)) is True
     changed(tool, "tide-watch", paused=False)
     assert bench.jobs() == before
+
+
+def test_a_job_whose_pause_ran_out_can_be_paused_again(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    lapsed = dataclasses.replace(
+        bench.job("tide-watch"),
+        paused_at="2026-11-01T09:00:00.000Z",
+        paused_until="2026-11-05",
+    )
+    bench.save(lapsed)
+    tool = JobChanges(bench.parts())
+    first = planned(tool, "tide-watch", paused=True)
+    # Your yes comes later, and the plan made again then shows the same.
+    bench.clock.wall += timedelta(minutes=5)
+    again = planned(tool, "tide-watch", paused=True)
+    assert isinstance(first, Plan) and isinstance(again, Plan)
+    assert first.whole == again.whole
+    assert first.press_is_enough
+
+
+def test_a_job_that_is_paused_or_over_can_be_given_new_times(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    mail = bench.job("morning-mail")
+    at = "2026-11-20T09:00:00.000Z"
+    for off in (
+        dataclasses.replace(mail, paused_at=at),
+        dataclasses.replace(mail, ended_at=at),
+    ):
+        bench.save(off)
+        changed(JobChanges(bench.parts()), "morning-mail", times=["07:15"])
+        now = bench.job("morning-mail")
+        assert now == dataclasses.replace(
+            off, starts=(AtTimes(("07:15",), ("mon", "fri")),)
+        )
+
+
+def test_a_chat_does_not_take_a_last_day_away_unsaid(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    over = dataclasses.replace(bench.job("tide-watch"), until=Until("2026-11-20", None))
+    bench.save(over)
+    found = planned(JobChanges(bench.parts()), "tide-watch", paused=False)
+    assert found == LAST_DAY_PASSED.format(day="2026-11-20")
+    # A last day still to come stays as it is.
+    bench.save(
+        dataclasses.replace(
+            over, until=Until("2026-12-20", None), ended_at="2026-11-20T09:00:00.000Z"
+        )
+    )
+    changed(JobChanges(bench.parts()), "tide-watch", paused=False)
+    assert bench.job("tide-watch").until == Until("2026-12-20", None)
 
 
 def test_only_a_pause_alone_is_left_to_a_press(tmp_path: Path) -> None:

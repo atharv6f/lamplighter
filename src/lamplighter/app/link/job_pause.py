@@ -104,11 +104,12 @@ async def job_resume(
     facts = await if_resumed(context, parts, job)
     if isinstance(facts, Failure):
         return facts
+    on = turned_on(job, now)
     return Plan(
-        _put(job, turned_on(job, now), JobResumeReturns(at_pos=0), client),
+        _put(job, on, JobResumeReturns(at_pos=0), client),
         state=job_hash(job_json(job)),
         shown=params.job_hash,
-        statement=resume_lines(job, facts),
+        statement=resume_lines(job, on, facts),
         why="adds_power",
     )
 

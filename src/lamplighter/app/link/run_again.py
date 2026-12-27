@@ -157,8 +157,10 @@ async def _job_again(
         return row
     # The job as it is now says whether its run is private.
     on_this_mac = params.on_this_mac is True
-    private = job_of(row).private
-    why = await why_it_ends(context, private or on_this_mac, None, _starts)
+    now_is = job_of(row)
+    why = await why_it_ends(
+        context, now_is.private or on_this_mac, now_is.model, _starts
+    )
     if isinstance(why, Failure):
         return why
     if why is not None:

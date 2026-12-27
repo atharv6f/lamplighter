@@ -24,13 +24,16 @@ from lamplighter.app.link.rehearsal_wait import rehearsal_shown
 from lamplighter.app.link.saved_job import saved_job
 from lamplighter.core import (
     facts_of,
+    model_problem,
     owner_rehearsal_inbound,
+    repo_problem,
 )
 from lamplighter.ports import (
     ActChange,
     Failure,
     OccurrenceRow,
     SavedJob,
+    ScheduledJob,
 )
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -43,6 +46,7 @@ LOCAL_MODEL_DOWN = (
 SKILL_GONE = (
     "The skill {} this job works by is not in use. Put it back, or change the job."
 )
+CANNOT_RUN = "This job can't run: {}. Put it back, or change the job."
 JOB_GONE = "The job was removed before its rehearsal started."
 
 
@@ -53,8 +57,8 @@ async def job_rehearse(
 
     It is refused with `cap_reached` once half the day's dollars are spent and
     it would begin on a paid model, since it ends there, with `no_such` when
-    the job's skill is not in use, and with `local_model_down` for a private
-    job when no model of this Mac is up.
+    the job's skill, repository or own model is not in use, and with
+    `local_model_down` for a private job when no model of this Mac is up.
     """
     parts = context.own.get(JobsParts)
     rehearsing = context.own.get(JobRehearsing)
@@ -62,9 +66,11 @@ async def job_rehearse(
     if not isinstance(found, SavedJob):
         return found
     job = found.job
-    cannot = await cap_reached(context, rehearsing, job.private)
+    cannot = await cap_reached(context, rehearsing, job.private, job.model)
     if cannot is None and job.skill is not None:
         cannot = await _skill_gone(rehearsing, job.skill)
+    if cannot is None:
+        cannot = await _repo_or_model_gone(parts, rehearsing, job)
     if cannot is None and job.private:
         cannot = await no_local_model(rehearsing, LOCAL_MODEL_DOWN)
     if cannot is not None:
@@ -91,6 +97,20 @@ async def _skill_gone(
     if names is not None and skill in names:
         return None
     return refusal("no_such", SKILL_GONE.format(skill))
+
+
+async def _repo_or_model_gone(
+    parts: JobsParts, rehearsing: JobRehearsing, job: ScheduledJob
+) -> Refusal | Failure | None:
+    # A model that is gone would leave the rehearsal on the main one, which the
+    # job itself never takes.
+    problem = repo_problem(job, parts.repos)
+    if problem is None and job.model is not None:
+        profiles = await rehearsing.profiles()
+        if isinstance(profiles, Failure):
+            return profiles
+        problem = model_problem(job, profiles or {})
+    return None if problem is None else refusal("no_such", CANNOT_RUN.format(problem))
 
 
 async def _rehearsed(

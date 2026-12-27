@@ -33,8 +33,10 @@ from lamplighter.ports import (
     Failure,
     HealthCheck,
     Inbound,
+    ModelProfile,
     NewEvent,
     OperationRow,
+    ScheduledJob,
     rehearsal_session_id,
 )
 from lamplighter.ports.owner_records import JobRehearseParams, OperationCancelParams
@@ -42,10 +44,11 @@ from scripts.made_up_jobs import jobs_in
 from tests.fake_clock import FakeClock
 from tests.link.act_kit import Linked, linked
 from tests.link.version_kit import put_in_use, version_stores
+from tests.model_samples import PROFILE
 from tests.run_history import History, call
 from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import NO_REPOS
-from tests.settings_text import GOOD, with_local_first
+from tests.settings_text import GOOD, with_local_first, with_paid_first
 
 JOBS = jobs_in("""
 zone = "UTC"
@@ -155,7 +158,7 @@ def _as_new(event: Event) -> NewEvent:
     )
 
 
-def rehearsing(tmp_path: Path, settings: str = GOOD) -> Rehearsing:
+def rehearsing(tmp_path: Path, settings: str = GOOD, *more: ScheduledJob) -> Rehearsing:
     """Give a link that rehearses `JOBS` on the config of `settings`."""
     store = tmp_path / "store"
     store.mkdir()
@@ -174,15 +177,23 @@ def rehearsing(tmp_path: Path, settings: str = GOOD) -> Rehearsing:
     async def in_use() -> frozenset[str] | None | Failure:
         return skills[0]
 
+    async def profiles() -> Mapping[str, ModelProfile] | None | Failure:
+        return {"local": dataclasses.replace(PROFILE, stays_on_mac=True)}
+
     parts = JobRehearsing(
         caps=caps,
         local_models=local_models,
         skills=in_use,
+        profiles=profiles,
         wake=lambda: woken.append(None),
         stop=stopped.append,
     )
     jobs = JobsParts(
-        InMemoryJobLedger(), store_of(*JOBS), store, NO_REPOS, InMemoryRolloutLedger()
+        InMemoryJobLedger(),
+        store_of(*JOBS, *more),
+        store,
+        NO_REPOS,
+        InMemoryRolloutLedger(),
     )
     log = InMemoryEventLog({}, 1_000_000)
     version = version_stores(tmp_path / "version", settings)
@@ -466,6 +477,47 @@ def test_a_job_whose_skill_is_not_in_use_is_not_rehearsed(tmp_path: Path) -> Non
         assert isinstance(await made.start("report", "r-2"), dict)
         (brief,) = await made.pending()
         assert brief.skill == "weekly-report"
+
+    scene(test)
+
+
+NOTES = next(job for job in JOBS if job.id == "notes")
+
+
+def test_a_job_whose_model_or_repository_has_left_the_settings_is_not_rehearsed(
+    tmp_path: Path,
+) -> None:
+    gone = dataclasses.replace(NOTES, id="gone", model="made-up-model")
+    coding = dataclasses.replace(NOTES, id="coding", code="shop")
+    here = dataclasses.replace(NOTES, id="here", model="local")
+    made = rehearsing(tmp_path, GOOD, gone, coding, here)
+
+    async def test() -> None:
+        for job, why in (
+            ("gone", "its model made-up-model is not in your settings"),
+            ("coding", "it codes in shop, and your settings have no [code] table"),
+        ):
+            found = await made.start(job, job)
+            assert found.reason == "no_such"
+            assert found.message.text == (
+                f"This job can't run: {why}. Put it back, or change the job."
+            )
+        assert await made.pending() == []
+        assert isinstance(await made.start("here", "r-here"), dict)
+
+    scene(test)
+
+
+def test_half_the_cap_spent_refuses_no_rehearsal_on_the_job_s_own_free_model(
+    tmp_path: Path,
+) -> None:
+    here = dataclasses.replace(NOTES, id="here", model="local")
+    made = rehearsing(tmp_path, with_paid_first(), here)
+    made.reached[0] = dataclasses.replace(NONE_REACHED, half_spent=True)
+
+    async def test() -> None:
+        assert (await made.start("notes")).reason == "cap_reached"
+        assert isinstance(await made.start("here", "r-2"), dict)
 
     scene(test)
 

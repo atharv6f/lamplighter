@@ -222,7 +222,8 @@ def repair_inbound(row: OccurrenceRow, repair: Repair) -> Inbound:
 def first_line(row: OccurrenceRow, job: ScheduledJob, ask: WorkspaceAsk | None) -> str:
     """Give the line before a job's brief: what runs, when, and that nobody watches.
 
-    A coding job's line also names its repository and copy, from `ask`.
+    A coding job's line also names its repository and copy, from `ask`. One that
+    is over when something holds says what.
     """
     due = _local(row.due_at, job)
     run_at = _local(row.claimed_at, job)
@@ -230,10 +231,17 @@ def first_line(row: OccurrenceRow, job: ScheduledJob, ask: WorkspaceAsk | None) 
     coding = ""
     if ask is not None and ask.request is not None:
         coding = f" Coding in {ask.request.repo}, workspace {ask.workspace_id}."
+    over = ""
+    if job.until is not None and job.until.words is not None:
+        # Only the person ends the job, so its run tells them that it is time.
+        over = (
+            f" The job is over when this holds: {job.until.words}. If it holds now,"
+            " say so in your reply."
+        )
     return (
         f"{_FIRST_WORDS}{job.id}, due {due:%Y-%m-%d %H:%M} {job.zone}, run at"
         f" {run_at:%H:%M} {mode}. Nobody is watching.{coding} A question for a"
-        f" yes waits up to {counted(job.wait_hours, 'hour')}.]"
+        f" yes waits up to {counted(job.wait_hours, 'hour')}.{over}]"
     )
 
 

@@ -43,7 +43,9 @@ from lamplighter.ports import (
     job_json,
     sign_in_wait_reason,
 )
+from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
+    Challenge,
     JobDiscardDraftParams,
     JobDraft,
     JobListParams,
@@ -352,6 +354,25 @@ def test_a_job_no_fair_check_was_drafted_for_is_saved_with_the_claims_check(
     edit.save(draft_hash=shown.draft_hash, confirm=present(confirm))
     saved = next(job for job in edit.jobs() if job.id == NEW.id)
     assert saved.check == "claims"
+
+
+def test_a_job_whose_repository_has_gone_can_still_be_given_a_new_time(
+    edit: Edit,
+) -> None:
+    coding = dataclasses.replace(NOTES, code="shop")
+    edit.set(coding, WATER)
+    later = dataclasses.replace(coding, starts=WATER.starts)
+    draft = edit.draft(later, edit.hash_of("notes"))
+    write_draft(edit.store, dataclasses.replace(draft, job=later, check=None))
+    found = edit.save()
+    assert isinstance(found, Challenge | dict), found
+    # Another job is not given a repository that is not there.
+    other = dataclasses.replace(WATER, code="shop")
+    draft = edit.draft(other, edit.hash_of("water"), "draft-2")
+    write_draft(edit.store, dataclasses.replace(draft, job=other, check=None))
+    shown = next(each for each in edit.listed() if each.draft == "draft-2")
+    refused = edit.save("draft-2", draft_hash=shown.draft_hash, request="r-2")
+    assert isinstance(refused, Refusal) and refused.reason == "bad_job"
 
 
 def test_a_draft_shown_otherwise_is_refused(edit: Edit) -> None:

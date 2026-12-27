@@ -22,6 +22,7 @@ from lamplighter.ports import (
     OccurrenceRow,
     OutboxRow,
     OutboxState,
+    Until,
     WorkspaceInfo,
     WorkspaceRequest,
     closed_out_id,
@@ -76,6 +77,21 @@ def test_the_brief_is_shown_to_you_without_the_line_before_it() -> None:
     given = job_inbound(row_of(), None).text.replace("Read my made-up notes.", more)
     assert brief_alone(given) == more
     assert brief_alone("Read my notes.\nThen stop.") == "Read my notes.\nThen stop."
+
+
+def test_a_job_that_is_over_when_something_holds_has_its_runs_look_for_it() -> None:
+    row = row_of()
+    found = dataclasses.replace(job_of(row), until=Until(None, "the parcel is here"))
+    text = job_inbound(dataclasses.replace(row, job_json=job_json(found)), None).text
+    assert text.splitlines() == [
+        "[Scheduled job morning-notes, due 2026-11-26 21:15 Pacific/Chatham, run at"
+        " 22:50 as a catch-up. Nobody is watching. A question for a yes waits up to"
+        " 72 hours. The job is over when this holds: the parcel is here. If it holds"
+        " now, say so in your reply.]",
+        "Read my made-up notes.",
+    ]
+    # You are still shown the brief alone.
+    assert brief_alone(text) == "Read my made-up notes."
 
 
 def test_the_brief_goes_in_with_a_first_line_saying_nobody_is_watching() -> None:

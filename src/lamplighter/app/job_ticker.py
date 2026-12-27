@@ -70,6 +70,7 @@ from lamplighter.ports import (
     job_notice_out_id,
     job_with_id,
     sign_in_wait_reason,
+    told_text,
     utc_text,
     where_to_sign_in,
 )
@@ -674,7 +675,7 @@ def _wake_of(row: OccurrenceRow, job: ScheduledJob) -> CheckRef | WakePages | No
     # missing is refused before its run starts, as one whose check was
     # missing is.
     if job.wake_on_change is not None:
-        return WakePages(job.wake_on_change)
+        return WakePages(job.wake_on_change, told_text(job), job.skill)
     if job.wake_test is None or row.wake_hash in (None, MISSING_CHECK):
         return None
     return CheckRef(job.wake_test, row.wake_hash)

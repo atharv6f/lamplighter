@@ -316,7 +316,7 @@ class ServiceParts:
     each config a run takes. `configs` holds the stored configs, each
     built to run where `place` says.
     `job_tools(saved, zone, phone_paired)` gives the tool that proposes a
-    job, on the store's ledger, a reader of your zone, which gives None when
+    job, on the store's saved jobs, a reader of your zone, which gives None when
     none is set, and one that says whether a phone is paired. `skill_tools`
     is the tool that proposes a skill. `open_stores` opens the stores once
     the folder is locked. `held` holds the model

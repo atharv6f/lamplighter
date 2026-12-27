@@ -56,7 +56,6 @@ MODE_ASK = "mode_ask"
 # yes to before the mode changed.
 READ_ONLY_REASON = "this session's mode is read only, so it changes nothing"
 _ASK_REASON = "this session's mode asks before each change"
-# The tool that sets up a new job, the only call that keeps its chat.
 # The tools that write what a job is told.
 _JOB_WORDS = frozenset({"propose_job", "change_job"})
 RESERVED_IDS = (

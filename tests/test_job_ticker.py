@@ -65,6 +65,7 @@ from lamplighter.ports import (
     job_workspace_id,
     out_id_for,
     rehearsal_session_id,
+    told_text,
 )
 from scripts.made_up_jobs import jobs_in, write_jobs
 from tests.config_kit import loaded
@@ -1444,8 +1445,7 @@ def test_a_job_that_wakes_on_page_changes_names_its_pages_in_order(
     spec = job_spec(config, row, tooling, tooling, "rev", False, NO_LIMITS)
     plain = job_spec(config, job_row(), tooling, tooling, "rev", False, NO_LIMITS)
     urls = ("https://example.com/b", "https://example.com/a")
-    # With the job's hash at the claim, so an edit is compared with no older run.
-    assert spec.wake == WakePages(urls)
+    assert spec.wake == WakePages(urls, told_text(job_of(row)), None)
     assert spec.config_id == plain.config_id
 
 

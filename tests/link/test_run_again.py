@@ -41,9 +41,10 @@ from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
-from tests.link.version_kit import version_stores
+from tests.link.version_kit import put_in_use, version_stores
 from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import NO_REPOS, job
+from tests.settings_text import GOOD, with_paid_first
 from tests.store_samples import PHOTO, REPORT
 
 ABOUT = AboutThing("job", "notes")
@@ -250,7 +251,10 @@ PRIVATE_NOTES = dataclasses.replace(NOTES, private=True, channel="terminal")
 
 
 def _job_bench(
-    tmp_path: Path, *jobs: ScheduledJob, rehearsal: bool = False
+    tmp_path: Path,
+    *jobs: ScheduledJob,
+    rehearsal: bool = False,
+    settings: str | None = None,
 ) -> ChatBench:
     # A job's session with the job's run and your reply's, both ended, its
     # job found by the ledger's lookup, and the jobs saved in a store of its own.
@@ -279,10 +283,13 @@ def _job_bench(
         InMemoryRolloutLedger(),
     )
     parts = dataclasses.replace(made.context.feed.parts, outside=outside)
+    version = version_stores(tmp_path / "version", settings or GOOD)
+    if settings is not None:
+        put_in_use(version)
     context = dataclasses.replace(
         made.context,
         feed=Feed(parts, 0),
-        own=OwnParts([made.parts, parts_of_jobs, version_stores(tmp_path / "version")]),
+        own=OwnParts([made.parts, parts_of_jobs, version]),
     )
     return dataclasses.replace(made, context=context)
 
@@ -328,6 +335,16 @@ def test_a_job_s_run_kept_on_this_mac_says_so_in_its_row(tmp_path: Path) -> None
     assert _rows(bench) == ()
     assert isinstance(_again(bench, on_this_mac=True, request_id="req-2"), dict)
     assert [row.on_this_mac for row in _rows(bench)] == [True]
+
+
+def test_a_job_s_own_model_says_whether_its_run_by_hand_costs_money(
+    tmp_path: Path,
+) -> None:
+    here = dataclasses.replace(NOTES, model="local")
+    bench = _job_bench(tmp_path, here, settings=with_paid_first())
+    bench.day.micro_dollars = 5_000_000
+    assert isinstance(_again(bench), dict)
+    assert len(_rows(bench)) == 1
 
 
 def test_a_job_that_was_removed_is_no_such(tmp_path: Path) -> None:

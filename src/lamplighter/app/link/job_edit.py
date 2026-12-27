@@ -124,7 +124,10 @@ async def _unfit(
     parts: JobsParts, draft: StoredDraft, current: SavedJob | None
 ) -> Refusal | Failure | None:
     # Why the draft can't be saved over the jobs as they are now, or None.
-    problem = repo_problem(draft.job, parts.repos)
+    # A repository the job codes in already is not asked about, as the draft
+    # was not: the job can still be given a new time once it has gone.
+    kept = current is not None and current.job.code == draft.job.code
+    problem = None if kept else repo_problem(draft.job, parts.repos)
     if problem is not None:
         return refusal("bad_job", NO_REPO.format(problem))
     if draft.replaces is not None:

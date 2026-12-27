@@ -25,9 +25,15 @@ type RunKind = Literal["chat", "trial", "shadow"]
 
 @dataclass(frozen=True, slots=True)
 class WakePages:
-    """The pages whose change wakes a job, in the order you gave."""
+    """The pages whose change wakes a job, in the order you gave.
+
+    `brief` and `skill` are what the job does with them. A job that is asked
+    for something else since its last good run wakes with no page changed.
+    """
 
     urls: tuple[str, ...]
+    brief: str
+    skill: str | None
 
 
 # The claim check, named as a check that is a file would be: it has no
