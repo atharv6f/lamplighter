@@ -338,7 +338,6 @@ class TableReader:
         One whose key is there already is written over that row instead.
         """
         there = {key_of(row.cells, table.columns): row.part_id for row in table.rows}
-        there.pop((), None)
         rows = {row.part_id: row for row in table.rows}
         more: dict[str, SheetRow] = {}
         for said in self.rows(table, values):

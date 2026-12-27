@@ -20,7 +20,13 @@ import dataclasses
 import sys
 from pathlib import Path
 
-from lamplighter.adapters import CountingIds, FakePdfReader, FakeSecrets, XlsxWorkbooks
+from lamplighter.adapters import (
+    CountingIds,
+    FakePdfReader,
+    FakeSecrets,
+    FakeSkillSource,
+    XlsxWorkbooks,
+)
 from lamplighter.adapters.in_memory import InMemoryLedger
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
@@ -31,6 +37,7 @@ from lamplighter.app.config import Instance
 from lamplighter.app.config_record import config_record
 from lamplighter.app.link import LinkWiring, OwnParts
 from lamplighter.app.link.bench_book import BenchBook
+from lamplighter.app.link.skill_adding import LinkReader
 from lamplighter.app.link.wire_files import FileSource
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
 from lamplighter.app.link.wire_sheets import SheetSource
@@ -40,6 +47,7 @@ from lamplighter.app.service import run_service
 from tests.account_kit import no_checks, no_client
 from tests.owner_link.own_parts import no_connector_sources, no_try
 from tests.service_kit import Served, served
+from tests.skill_sources import MADE_UP_SKILL
 from tests.waiting_clock import WaitingClock
 
 # The service says which it is in its hello: yours, or the trial copy.
@@ -97,6 +105,7 @@ def _wired_as_main(made: Served) -> Served:
             BenchBook(bench),
             FileSource(FakePdfReader()),
             SheetSource(IronCalcCalculator(()), XlsxWorkbooks()),
+            LinkReader(FakeSkillSource({}, otherwise=MADE_UP_SKILL)),
         ]
     )
     settings = made.folder / "made-up-settings.toml"

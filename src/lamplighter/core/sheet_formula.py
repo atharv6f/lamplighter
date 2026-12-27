@@ -379,6 +379,6 @@ def _whole(function: str, node: Node) -> Named:
     if isinstance(node, Named) and not node.at:
         return replace(node, whole=True)
     raise _Wrong(
-        f"{function} works on a column by itself, such as {function}([Price])."
+        f"{function} takes a whole column there, written alone, such as [Price]."
         " Make a column for what has to be worked out in each row first."
     )

@@ -100,11 +100,14 @@ def test_a_typed_cell_is_saved_as_yours_and_leaves_the_rest(world: World) -> Non
     assert isinstance(versions, tuple)
     newest = max(versions, key=lambda each: each.version)
     assert isinstance(newest, ArtifactVersion) and newest.by == ByYou("Lamplighter")
+    more = pressed(world, cell(row(world, 0), "Paid", "x"), version=2, request="next")
+    assert isinstance(more, ArtifactChangeReturns) and more.version == 3
+    assert rows(world)[0] == ["Alma", 46.5, True]
     # What it says already makes no version.
     again = pressed(
-        world, cell(row(world, 0), "Amount", "46.5"), version=2, request="request-2"
+        world, cell(row(world, 0), "Amount", "46.5"), version=3, request="request-2"
     )
-    assert isinstance(again, ArtifactChangeReturns) and again.version == 2
+    assert isinstance(again, ArtifactChangeReturns) and again.version == 3
 
 
 def test_a_press_sent_twice_saves_once(world: World) -> None:

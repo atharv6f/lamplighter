@@ -132,9 +132,7 @@ def _changed(was: _Thing, now: _Thing, read_at: int) -> Iterator[ArtifactEdit]:
     if (was.name, was.settings) != (now.name, now.settings):
         yield ShapePart(now.part_id, read_at, now.name, now.settings)
     other = {
-        key: value
-        for key, value in now.cells.items()
-        if not _same(was.cells.get(key), value)
+        key: value for key, value in now.cells.items() if was.cells.get(key) != value
     }
     if other:
         yield WriteCells(now.part_id, read_at, other)
@@ -158,8 +156,3 @@ def _in_order(places: Sequence[int | None]) -> frozenset[int]:
         stay.append(at)
         at = before[at]
     return frozenset(stay)
-
-
-def _same(one: JsonValue, other: JsonValue) -> bool:
-    # In Python True is 1, and a tick is no number.
-    return one == other and isinstance(one, bool) == isinstance(other, bool)

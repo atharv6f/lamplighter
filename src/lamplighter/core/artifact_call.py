@@ -422,6 +422,10 @@ async def _saved(
         return _Did(_told(text), fact)
     fact["type"] = at.head.type
     lines = [replies.saved_text(at, form, saved.parts, theirs)]
+    results = await form.results(at)
+    if not isinstance(results, Failure):
+        # A sheet that can't be worked out is told of as one not checked.
+        lines.append(replies.results_text(results))
     lines.append(await _faults(work, form, at))
     lines.append(_read_again(work, form, at, saved.parts))
     text = "\n".join(filter(None, lines))

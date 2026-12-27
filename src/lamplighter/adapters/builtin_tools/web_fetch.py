@@ -18,9 +18,9 @@ import httpx
 
 from lamplighter.adapters.builtin_tools.page_markdown import PageWords, page_words
 from lamplighter.adapters.builtin_tools.pdf_text import pdf_text
-from lamplighter.adapters.builtin_tools.public_address import is_public
 from lamplighter.adapters.builtin_tools.settings import ToolSettings
 from lamplighter.adapters.builtin_tools.web_search import NoSearch
+from lamplighter.adapters.public_address import is_public
 from lamplighter.ports import (
     Clock,
     Failure,

@@ -1,10 +1,12 @@
 """The promises of the port that works out a sheet's formulas."""
 
 import asyncio
+from pathlib import Path
 
 import pytest
 
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
+from lamplighter.adapters.ironcalc_calculator import calculator as calculator_file
 from lamplighter.ports import (
     MOST_CELL_CHARS,
     CellError,
@@ -81,6 +83,17 @@ def test_a_formula_that_ends_the_calculator_is_refused(
     assert (found.kind, found.effect) == ("invalid_input", "none")
     # The next grid is not touched by it.
     assert asyncio.run(calculator.work_out(((Formula("=1+1"),),))) == ((2,),)
+
+
+def test_a_program_that_ran_out_of_time_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    slow = tmp_path / "slow.py"
+    slow.write_text("import os, signal\nos.kill(os.getpid(), signal.SIGALRM)\n")
+    monkeypatch.setattr(calculator_file, "CHILD", slow)
+    found = asyncio.run(IronCalcCalculator(()).work_out(((Formula("=1+1"),),)))
+    assert isinstance(found, Failure)
+    assert (found.kind, "too long" in found.message) == ("too_large", True)
 
 
 def test_a_grid_larger_than_excels_is_too_large(calculator: SheetCalculator) -> None:

@@ -56,7 +56,8 @@ stay. Put right what is wrong with change_artifact, and take out what no fact ca
 put right. Then answer."""
 _NUMBERS = "Code found these numbers in nothing you were given: {numbers}."
 _MOST_NUMBERS = 20
-# Parts named after a save. More would fill the answer to a whole document.
+_RESULTS = "It comes to this now. Work out no other totals yourself:"
+# Parts and results named after a save. More would fill the answer to a whole document.
 _MOST_NAMED = 40
 
 
@@ -114,6 +115,16 @@ def _places(
         for before, part in pairwise(at.parts)
         if part.layout_since == at.version and before.part_id not in wanted
     }
+
+
+def results_text(results: Sequence[str]) -> str:
+    """Say what the artifact works out, so that a model doesn't do it itself."""
+    if not results:
+        return ""
+    lines = [f"- {result}" for result in results[:_MOST_NAMED]]
+    if len(results) > _MOST_NAMED:
+        lines.append(f"- and {len(results) - _MOST_NAMED} more. Read it for them.")
+    return "\n".join([_RESULTS, *lines])
 
 
 def faults_text(faults: Sequence[str], rounds: int) -> str:

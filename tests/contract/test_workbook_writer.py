@@ -78,6 +78,16 @@ def test_a_choice_never_becomes_a_formula(writer: WorkbookWriter, choice: str) -
     assert not read.data_validations.dataValidation
 
 
+def test_a_sign_a_file_cannot_hold_does_not_break_it(writer: WorkbookWriter) -> None:
+    odd = "tea\x0b\uffff"
+    row = (BookCell(odd, STYLE), BookCell(odd, STYLE, f'=A2&"{odd}"'))
+    tab = replace(TAB, columns=(BookColumn(20, (odd,)), BookColumn(12)))
+    tab = replace(tab, rows=(ROWS[0], row, ROWS[2]))
+    data = made(writer, replace(BOOK, title=odd, tabs=(tab,)))
+    read = openpyxl.load_workbook(io.BytesIO(data), data_only=True)["Costs"]
+    assert read["B2"].value == "tea"
+
+
 def test_each_tab_gets_a_name_excel_takes(writer: WorkbookWriter) -> None:
     names = ["Costs", "costs", "a/b:c", "", "History", "n" * 40, "n" * 40, "'x'"]
     book = replace(BOOK, tabs=tuple(replace(TAB, name=name) for name in names))

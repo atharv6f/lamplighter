@@ -154,3 +154,15 @@ def test_loading_words_written_after_outside_text_marks_the_chat(
     view = asyncio.run(scenario())
     assert isinstance(view, RunView)
     assert view.tainted is marked
+
+
+def test_a_skill_someone_else_wrote_marks_the_result_that_holds_it() -> None:
+    theirs = LoadableSkill(
+        "theirs", "Made up.", (("a.md", "A."),), outside=True, by_others=True
+    )
+    skills = (BARE, theirs)
+    assert load_skill(skills, {"name": "theirs"}).others_skill
+    assert load_skill(skills, {"name": "theirs", "file": "a.md"}).others_skill
+    assert not load_skill(skills, {"name": "bare"}).others_skill
+    # An answer that holds none of it marks nothing.
+    assert not load_skill(skills, {"name": "theirs", "file": "none.md"}).others_skill
