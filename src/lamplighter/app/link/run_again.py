@@ -59,7 +59,7 @@ async def run_again(
     """Plan the save of a run's newest message again, in the run's session.
 
     Expected refusals: `no_such` for a run that is not saved or has no
-    message, or a job's run whose job is not in force, `bad_request` for
+    message, or a job's run whose job is gone, `bad_request` for
     a run of a session you do not talk to or of a rehearsal, and, for a
     chat, `work_going_on` while the session has a run open, which the
     message would join instead of starting its own. At the cap, or with
@@ -144,7 +144,7 @@ async def _your_run_again(
 async def _job_again(
     context: LinkContext, params: records.RunAgainParams, job: records.JobName | None
 ) -> Plan | Refusal | Failure:
-    # A run by hand of the job in force now, due at this second or the
+    # A run by hand of the job as it is now, due at this second or the
     # next free one, with no hold: a run of the job that goes on does not
     # stop another, which waits for a lane in its own session.
     if job is None:
@@ -157,7 +157,7 @@ async def _job_again(
         return row
     # The job as it is now says whether its run is private.
     on_this_mac = params.on_this_mac is True
-    private = job_of(row)[0].private
+    private = job_of(row).private
     why = await why_it_ends(context, private or on_this_mac, None, _starts)
     if isinstance(why, Failure):
         return why

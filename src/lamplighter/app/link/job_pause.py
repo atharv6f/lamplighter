@@ -1,118 +1,88 @@
-"""Pausing a job and turning it back on over the owner link, in the jobs file.
+"""Pausing a job, ending it, and turning it back on, over the owner link.
 
-The file is the one place a job's state is kept, so a pause is written
-there: `enabled = false`, and when it was paused. Turning it back on
-takes both away. The ticker reads the file again at its next tick. Each
-act is noted only after the write, so a repeat after a kill finds the
-job as the act left it and gives the same end.
+Each changes the job's setup, saved in one transaction with the act. It
+holds only for the job as it was read: one that a chat changed meanwhile
+is refused, and nothing is written.
 """
 
-import asyncio
-import dataclasses
 from collections.abc import Mapping
 
-from lamplighter.app.check_hashes import file_bytes
-from lamplighter.app.jobs_file_lock import JOBS_FILE, jobs_file_held, write_jobs_file
-from lamplighter.app.link.act_runner import ActRow, Plan, Written
+from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Unchanged
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.if_resumed import if_resumed
 from lamplighter.app.link.jobs_parts import JobsParts
-from lamplighter.core import with_job_keys
-from lamplighter.core.link import marked, resume_lines
+from lamplighter.app.link.saved_job import saved_job
+from lamplighter.core.job_change import ended, paused_from, turned_on
+from lamplighter.core.job_state import job_state
+from lamplighter.core.link import resume_lines
 from lamplighter.ports import (
+    ActChange,
     Failure,
-    JobsFile,
+    JobPut,
+    SavedJob,
     ScheduledJob,
+    is_date,
     job_hash,
     job_json,
-    read_jobs_file,
-    utc_text,
 )
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
+    JobEndParams,
+    JobEndReturns,
     JobPauseParams,
     JobPauseReturns,
     JobResumeParams,
     JobResumeReturns,
 )
 
-NO_SUCH_JOB = "No job in the jobs file has that id."
-FILE_PROBLEM = (
-    "jobs.toml has a problem, so no job can be changed until it is fixed."
-    " The jobs page shows it."
-)
-NOT_CLEAN = (
-    "jobs.toml could not be changed without touching other lines. Pause the job"
-    " by hand: write enabled = false in its table."
-)
-NOT_CLEAN_ON = (
-    "jobs.toml could not be changed without touching other lines. Turn the"
-    " job back on by hand: take enabled = false out of its table."
-)
 CHANGED = "The job changed since you saw it. Look again."
-_SOURCE = "jobs.toml"
+NOT_A_DAY = "The day it goes on again must be written YYYY-MM-DD, such as 2027-01-04."
+DAY_PASSED = "The day it goes on again must be after today."
 
 
 async def job_pause(
     context: LinkContext, params: JobPauseParams, client: str
-) -> Plan | Refusal | Failure:
-    """Plan the pause of a job: its table in the jobs file says it is off.
+) -> Plan | Unchanged | Refusal | Failure:
+    """Plan the pause of a job, up to the day it goes on again if one is given.
 
-    A job already paused is left as it is, and the act still ends well, so
-    a repeat after a kill ends the same way.
+    A job that is paused already, or has ended, is left as it is. Its pause
+    keeps its own day: a nearer one would turn the job on sooner, which
+    takes more than a press.
     """
-    parts = context.own.get(JobsParts)
-    at = utc_text(context.clock.now())
-
-    async def write() -> JobPauseReturns | Refusal | Failure:
-        # The lock's wait and the write are a few small file calls, made
-        # off the loop so the link keeps answering.
-        return await asyncio.to_thread(_paused, parts, params.job, at)
-
-    return Plan(Written(write), state=params.job)
-
-
-def _paused(
-    parts: JobsParts, job_id: str, at: str
-) -> JobPauseReturns | Refusal | Failure:
-    try:
-        with jobs_file_held(parts.folder):
-            return _paused_held(parts, job_id, at)
-    except OSError as error:
-        return _unavailable(error)
-
-
-def _unavailable(error: OSError) -> Failure:
-    return Failure(
-        kind="unavailable",
-        effect="none",
-        message=f"jobs.toml could not be changed: {error.strerror}.",
-        source=_SOURCE,
-    )
-
-
-def _paused_held(
-    parts: JobsParts, job_id: str, at: str
-) -> JobPauseReturns | Refusal | Failure:
-    found = _file_job(parts, job_id)
-    if not isinstance(found, tuple):
+    if params.until is not None and not is_date(params.until):
+        return refusal("bad_job", NOT_A_DAY)
+    found = await saved_job(context.own.get(JobsParts), params.job)
+    if not isinstance(found, SavedJob):
         return found
-    text, in_force, job = found
-    if not job.enabled:
-        return JobPauseReturns(at_pos=0)
-    paused = dataclasses.replace(job, enabled=False, paused_at=at)
-    keys = {"enabled": "false", "paused_at": f'"{at}"'}
-    new = with_job_keys(text, in_force, paused, keys, parts.repos)
-    if new is None:
-        return refusal("bad_job", NOT_CLEAN)
-    write_jobs_file(parts.folder, new)
-    return JobPauseReturns(at_pos=0)
+    now = context.clock.now()
+    paused = paused_from(found.job, now, params.until)
+    if paused == found.job:
+        return Unchanged(JobPauseReturns(at_pos=0))
+    if job_state(paused, now) != "paused":
+        return refusal("bad_job", DAY_PASSED)
+    return Plan(_put(found.job, paused, JobPauseReturns(at_pos=0)), state=params.job)
+
+
+async def job_end(
+    context: LinkContext, params: JobEndParams, client: str
+) -> Plan | Unchanged | Refusal | Failure:
+    """Plan the end of a job, which keeps its runs and all it made.
+
+    One that has ended is left as it is.
+    """
+    found = await saved_job(context.own.get(JobsParts), params.job)
+    if not isinstance(found, SavedJob):
+        return found
+    over = ended(found.job, context.clock.now())
+    if over == found.job:
+        return Unchanged(JobEndReturns(at_pos=0))
+    return Plan(_put(found.job, over, JobEndReturns(at_pos=0)), state=params.job)
 
 
 async def job_resume(
     context: LinkContext, params: JobResumeParams, client: str
-) -> Plan | Refusal | Failure:
-    """Plan turning a paused job back on, which always takes the stronger yes.
+) -> Plan | Unchanged | Refusal | Failure:
+    """Plan turning a job back on, which always takes the stronger yes.
 
     The challenge says what the job does, what changed around it since it
     last ran, and whether a missed time runs at once. It is made for the
@@ -120,85 +90,35 @@ async def job_resume(
     left as it is.
     """
     parts = context.own.get(JobsParts)
-    found = _file_job(parts, params.job)
-    if not isinstance(found, tuple):
+    found = await saved_job(parts, params.job)
+    if not isinstance(found, SavedJob):
         return found
-    _, in_force, job = found
-    state = job_hash(job_json(job, in_force.zone))
-    statement = (marked(f"{job.id} is on already. Nothing changes.", "harness"),)
-    if job.enabled:
-        # Nothing to say yes to, so no state can have moved under you.
-        state = params.job_hash
-    else:
-        facts = await if_resumed(context, parts, in_force, job)
-        if isinstance(facts, Failure):
-            return facts
-        statement = resume_lines(job, facts)
-
-    async def write() -> JobResumeReturns | Refusal | Failure:
-        return await asyncio.to_thread(_resumed, parts, params.job, params.job_hash)
-
+    job, now = found.job, context.clock.now()
+    if job_state(job, now) == "on":
+        return Unchanged(JobResumeReturns(at_pos=0))
+    facts = await if_resumed(context, parts, job)
+    if isinstance(facts, Failure):
+        return facts
     return Plan(
-        Written(write),
-        state=state,
+        _put(job, turned_on(job, now), JobResumeReturns(at_pos=0)),
+        state=job_hash(job_json(job)),
         shown=params.job_hash,
-        statement=statement,
+        statement=resume_lines(job, facts),
         why="adds_power",
     )
 
 
-def _file_job(
-    parts: JobsParts, job_id: str
-) -> tuple[str, JobsFile, ScheduledJob] | Refusal | Failure:
-    # The file's text and jobs, and the job as the file holds it now,
-    # which is what the act changes.
-    data = file_bytes(parts.folder / JOBS_FILE)
-    if isinstance(data, OSError):
-        return _unavailable(data)
-    if data is None:
-        return refusal("no_such", NO_SUCH_JOB)
-    in_force = read_jobs_file(data, parts.repos)
-    if isinstance(in_force, Failure):
-        # Its problem may name a private job, so it is not repeated here.
-        return refusal("bad_job", FILE_PROBLEM)
-    job = next((one for one in in_force.jobs if one.id == job_id), None)
-    if job is None:
-        return refusal("no_such", NO_SUCH_JOB)
-    return data.decode("utf-8"), in_force, job
-
-
-def _resumed(
-    parts: JobsParts, job_id: str, shown: str
-) -> JobResumeReturns | Refusal | Failure:
-    try:
-        with jobs_file_held(parts.folder):
-            return _resumed_held(parts, job_id, shown)
-    except OSError as error:
-        return _unavailable(error)
-
-
-def _resumed_held(
-    parts: JobsParts, job_id: str, shown: str
-) -> JobResumeReturns | Refusal | Failure:
-    found = _file_job(parts, job_id)
-    if not isinstance(found, tuple):
-        return found
-    text, in_force, job = found
-    if job.enabled:
-        return JobResumeReturns(at_pos=0)
-    if job_hash(job_json(job, in_force.zone)) != shown:
-        # The file changed between the challenge and the lock.
-        return refusal("changed_since_shown", CHANGED)
-    on = dataclasses.replace(job, enabled=True, paused_at=None)
-    keys: dict[str, str | None] = {"enabled": None, "paused_at": None}
-    new = with_job_keys(text, in_force, on, keys, parts.repos)
-    if new is None:
-        return refusal("bad_job", NOT_CLEAN_ON)
-    write_jobs_file(parts.folder, new)
-    return JobResumeReturns(at_pos=0)
+def _put(before: ScheduledJob, after: ScheduledJob, result: object) -> Saved:
+    # The save of the job as it would be, if it is still as it was read.
+    return Saved(
+        ActChange(put_job=JobPut(after, job_hash(job_json(before)))),
+        result,
+        clash=refusal("changed_since_shown", CHANGED),
+    )
 
 
 ACTS: Mapping[str, ActRow] = {
     "job.pause": ActRow(handler=job_pause),
+    "job.end": ActRow(handler=job_end),
     "job.resume": ActRow(handler=job_resume),
 }

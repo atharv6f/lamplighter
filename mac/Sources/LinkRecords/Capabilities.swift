@@ -32,7 +32,7 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "chat_model", calls: ["session.set_model"], after: ["sessions", "models"]),
     CapabilityRow(name: "safe_mode_messages", calls: ["session.take_back", "service.resume"], after: ["sessions"]),
     CapabilityRow(name: "folders", calls: ["folder.list", "folder.create", "folder.rename", "folder.remove"], after: ["sessions"]),
-    CapabilityRow(name: "jobs", calls: ["activity.board", "job.list", "job.get", "job.runs", "job.day", "job.use", "job.run_now", "job.skip", "job.pause", "job.resume"], after: ["sessions"]),
+    CapabilityRow(name: "jobs", calls: ["activity.board", "job.list", "job.get", "job.runs", "job.day", "job.use", "job.run_now", "job.skip", "job.pause", "job.end", "job.resume"], after: ["sessions"]),
     CapabilityRow(name: "job_edit", calls: ["job.remove", "job.draft", "job.save", "job.discard_draft"], after: ["jobs", "operations"]),
     CapabilityRow(name: "checks", calls: ["check.get", "check.try"], after: ["jobs", "operations"]),
     CapabilityRow(name: "audit", calls: ["audit.sample", "audit.label"], after: ["sessions"]),

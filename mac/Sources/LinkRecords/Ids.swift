@@ -226,7 +226,7 @@ public struct EffectId: RawRepresentable, Codable, Sendable, Hashable {
     }
 }
 
-/// A job's id, as the jobs file names it.
+/// A job's id, which it keeps for good.
 public struct JobId: RawRepresentable, Codable, Sendable, Hashable {
     /// The value, as the service wrote it.
     public let rawValue: String

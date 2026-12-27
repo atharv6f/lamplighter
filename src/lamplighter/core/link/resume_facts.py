@@ -2,15 +2,14 @@
 
 Your yes to a resume is a yes to all of it, so the challenge says each
 thing that changed around the job since its last run. The last run is the
-measure, and not the pause: each run saved what it ran under, and a
-pause made by hand saved no time.
+measure, and not the pause: each run saved what it ran under.
 """
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 
 from lamplighter.core.link.marked_text import marked
-from lamplighter.ports import CLAIMS, ScheduledJob
+from lamplighter.ports import CLAIMS, ScheduledJob, told_text
 from lamplighter.ports import owner_records as records
 
 
@@ -87,7 +86,7 @@ def resume_lines(
 
     The brief is the job's own words, marked as the job list marks them.
     """
-    brief = marked(job.brief, "outside" if job.outside else "you")
+    brief = marked(told_text(job), "outside" if job.outside else "you")
     lines = [
         marked(f"Turn {job.id} back on. Each run of it does this:", "harness"),
         brief,

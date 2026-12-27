@@ -49,7 +49,6 @@ def status_record(
         ),
         programs=tuple(_program(health) for health in facts.health),
         next_jobs=tuple(_next_job(next_job) for next_job in facts.next_jobs),
-        jobs_problem=_harness(facts.jobs_problem),
         unused_copies=facts.unused_copies,
         results_waiting=results_waiting,
         keep_here=keep_here,

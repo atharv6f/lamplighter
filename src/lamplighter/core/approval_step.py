@@ -289,10 +289,21 @@ def _with_session_marks(
     if part.arguments is None:
         raise ValueError("a call whose arguments did not parse is never decided")
     marked = with_marks(
-        part.name, part.arguments, session_id, _is_private(view, spec), view.tainted
+        part.name,
+        part.arguments,
+        session_id,
+        _message_before(view, move.call.reply_seq),
+        _is_private(view, spec),
+        view.tainted,
     )
     call = replace(move.call, call=replace(part, arguments=marked))
     return replace(move, call=call)
+
+
+def _message_before(view: RunView, reply_seq: int) -> int | None:
+    # Your newest message the reply could answer. One sent since the call was
+    # made is not it, or a yes would be to another action than the one asked.
+    return max((seq for seq, _ in view.your_words if seq < reply_seq), default=None)
 
 
 def _is_private(view: RunView, spec: RunSpec) -> bool:

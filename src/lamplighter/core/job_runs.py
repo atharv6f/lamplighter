@@ -48,6 +48,7 @@ from lamplighter.ports import (
     job_workspace_id,
     out_id_for,
     sign_in_wait_reason,
+    told_text,
     workspace_notice_out_id,
 )
 
@@ -85,10 +86,9 @@ class Repair:
     verdict_seq: int
 
 
-def job_of(row: OccurrenceRow) -> tuple[ScheduledJob, ZoneInfo]:
-    """Give the job a row was written for, and the zone of its times."""
-    job, zone = job_from_json(row.job_json)
-    return job, ZoneInfo(zone)
+def job_of(row: OccurrenceRow) -> ScheduledJob:
+    """Give the job a row was written for, as it was then."""
+    return job_from_json(row.job_json)
 
 
 def refusal_notice(row: OccurrenceRow, reason: str, why: str) -> Outbound:
@@ -115,8 +115,8 @@ def repair_refusal_notice(
 
 
 def _notice(row: OccurrenceRow, key: str, what: str, reason: str, why: str) -> Outbound:
-    job, zone = job_of(row)
-    due = clock_time(datetime.fromisoformat(row.due_at), zone)
+    job = job_of(row)
+    due = clock_time(datetime.fromisoformat(row.due_at), ZoneInfo(job.zone))
     session_id = row.session_id or ""
     return Outbound(
         out_id=job_notice_out_id(session_id, key, reason),
@@ -167,14 +167,14 @@ def job_inbound(row: OccurrenceRow, ask: WorkspaceAsk | None) -> Inbound:
     """
     if row.session_id is None or row.mode is None:
         raise ValueError("only a claimed occurrence starts a run")
-    job, zone = job_of(row)
+    job = job_of(row)
     return Inbound(
         channel=JOBS_CHANNEL,
         native_id=row.key,
         conversation=row.session_id,
         sender=JOB_SENDER,
         kind="message",
-        text=f"{first_line(row, job, zone, ask)}\n{job.brief}",
+        text=f"{first_line(row, job, ask)}\n{told_text(job)}",
         sent_at=row.due_at,
         received_at=row.claimed_at,
         outside=job.outside,
@@ -198,14 +198,14 @@ def repair_inbound(row: OccurrenceRow, repair: Repair) -> Inbound:
     # A repair is a run in the job's session, which keeps the copy its
     # first run asked for, so its row asks for none.
     first = job_inbound(row, None)
-    job, zone = job_of(row)
-    due = _local(row.due_at, zone)
+    job = job_of(row)
+    due = _local(row.due_at, job)
     # A coding job is judged by its repository's tests, never by a check
     # of its own.
     check = job.check if job.code is None else check_id_of_tests(job.code)
     line = (
         f"[Repair {repair.attempt} of {MAX_REPAIRS} for scheduled job {job.id},"
-        f" due {due:%Y-%m-%d %H:%M} {zone.key}. The check {check} failed on"
+        f" due {due:%Y-%m-%d %H:%M} {job.zone}. The check {check} failed on"
         " the last attempt. Its evidence, the last reply and what is already done"
         " follow this message. Do what the brief asks that is still missing or"
         " wrong. What is already done still stands, so don't do it a second time."
@@ -214,26 +214,24 @@ def repair_inbound(row: OccurrenceRow, repair: Repair) -> Inbound:
     return dataclasses.replace(
         first,
         native_id=repair_key(row, repair.attempt),
-        text=f"{line}\n{job.brief}",
+        text=f"{line}\n{told_text(job)}",
         repair=RepairOf(repair.attempt, repair.verdict_seq),
     )
 
 
-def first_line(
-    row: OccurrenceRow, job: ScheduledJob, zone: ZoneInfo, ask: WorkspaceAsk | None
-) -> str:
+def first_line(row: OccurrenceRow, job: ScheduledJob, ask: WorkspaceAsk | None) -> str:
     """Give the line before a job's brief: what runs, when, and that nobody watches.
 
     A coding job's line also names its repository and copy, from `ask`.
     """
-    due = _local(row.due_at, zone)
-    run_at = _local(row.claimed_at, zone)
+    due = _local(row.due_at, job)
+    run_at = _local(row.claimed_at, job)
     mode = _mode_words(row.mode or "on_time")
     coding = ""
     if ask is not None and ask.request is not None:
         coding = f" Coding in {ask.request.repo}, workspace {ask.workspace_id}."
     return (
-        f"{_FIRST_WORDS}{job.id}, due {due:%Y-%m-%d %H:%M} {zone.key}, run at"
+        f"{_FIRST_WORDS}{job.id}, due {due:%Y-%m-%d %H:%M} {job.zone}, run at"
         f" {run_at:%H:%M} {mode}. Nobody is watching.{coding} A question for a"
         f" yes waits up to {counted(job.wait_hours, 'hour')}.]"
     )
@@ -371,7 +369,7 @@ def _after_end(
     detail = _text(ended, "detail")
     if (reason, detail) == ("limit", "daily_cap"):
         return Settled("refused", "daily_cap")
-    job, _ = job_of(row)
+    job = job_of(row)
     # A repair was started because the local model did answer the first.
     first = attempt_of(run[0]) == 0
     if job.private and first and (reason, detail) == ("failed", "no_model"):
@@ -456,8 +454,8 @@ def _of_run(
     return [out for out in outbox_rows if out.out_id in ids]
 
 
-def _local(at: str, zone: ZoneInfo) -> datetime:
-    return datetime.fromisoformat(at).astimezone(zone)
+def _local(at: str, job: ScheduledJob) -> datetime:
+    return datetime.fromisoformat(at).astimezone(ZoneInfo(job.zone))
 
 
 def _text(event: Event, name: str) -> str:

@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.wire_memory import MemoryParts
-from lamplighter.ports import AboutThing, Failure, MemoryStatus
+from lamplighter.app.saved_jobs import set_up_jobs
+from lamplighter.ports import AboutThing, Failure, MemoryStatus, job_with_id
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import OpenThing
 
@@ -42,7 +43,7 @@ async def opened(
         return Opened()
     match about.about_kind:
         case "job":
-            found = _job(context, about.id)
+            found = await _job(context, about.id)
         case "fact":
             found = await _fact(context, about.id)
     if found is None:
@@ -50,12 +51,12 @@ async def opened(
     return found
 
 
-def _job(context: LinkContext, job_id: str) -> Opened | None:
-    in_force = context.own.get(JobsParts).reading().in_force
-    for job in () if in_force is None else in_force.jobs:
-        if job.id == job_id:
-            return Opened(AboutThing("job", job_id), job.private)
-    return None
+async def _job(context: LinkContext, job_id: str) -> Opened | Failure | None:
+    jobs = await set_up_jobs(context.own.get(JobsParts).saved)
+    if isinstance(jobs, Failure):
+        return jobs
+    job = job_with_id(jobs, job_id)
+    return None if job is None else Opened(AboutThing("job", job_id), job.private)
 
 
 async def _fact(context: LinkContext, fact_id: str) -> Opened | Failure | None:

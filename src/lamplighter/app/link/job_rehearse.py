@@ -21,6 +21,7 @@ from lamplighter.app.link.job_rehearsing import (
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.long_work import Progress
 from lamplighter.app.link.rehearsal_wait import rehearsal_shown
+from lamplighter.app.link.saved_job import saved_job
 from lamplighter.core import (
     facts_of,
     owner_rehearsal_inbound,
@@ -29,12 +30,12 @@ from lamplighter.ports import (
     ActChange,
     Failure,
     OccurrenceRow,
+    SavedJob,
 )
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import JobRehearseParams
 
-NO_SUCH_JOB = "No job in force has that id."
 LOCAL_MODEL_DOWN = (
     "This job is private, so its rehearsal runs only on a model of this Mac,"
     " and none is up."
@@ -42,13 +43,13 @@ LOCAL_MODEL_DOWN = (
 SKILL_GONE = (
     "The skill {} this job works by is not in use. Put it back, or change the job."
 )
-JOB_GONE = "The job left the jobs in force before its rehearsal started."
+JOB_GONE = "The job was removed before its rehearsal started."
 
 
 async def job_rehearse(
     context: LinkContext, params: JobRehearseParams, client: str
 ) -> Plan | Refusal | Failure:
-    """Plan a rehearsal of the job in force, on the config in use.
+    """Plan a rehearsal of the job as it is now, on the config in use.
 
     It is refused with `cap_reached` once half the day's dollars are spent and
     it would begin on a paid model, since it ends there, with `no_such` when
@@ -57,11 +58,10 @@ async def job_rehearse(
     """
     parts = context.own.get(JobsParts)
     rehearsing = context.own.get(JobRehearsing)
-    in_force = parts.reading().in_force
-    jobs = in_force.jobs if in_force is not None else ()
-    job = next((one for one in jobs if one.id == params.job), None)
-    if in_force is None or job is None:
-        return refusal("no_such", NO_SUCH_JOB)
+    found = await saved_job(parts, params.job)
+    if not isinstance(found, SavedJob):
+        return found
+    job = found.job
     cannot = await cap_reached(context, rehearsing, job.private)
     if cannot is None and job.skill is not None:
         cannot = await _skill_gone(rehearsing, job.skill)
@@ -70,8 +70,8 @@ async def job_rehearse(
     if cannot is not None:
         return cannot
     second = context.clock.now().replace(microsecond=0)
-    hashes = check_hashes(parts.folder, in_force, file_bytes)
-    row = facts_of(job, in_force, hashes, second).rehearsed(second)
+    hashes = check_hashes(parts.folder, (job,), file_bytes)
+    row = facts_of(job, hashes, second).rehearsed(second)
     brief = owner_rehearsal_inbound(row)
 
     async def work(progress: Progress) -> JsonValue | Refusal | Failure:

@@ -49,7 +49,7 @@
    "base": "int"
   },
   "JobId": {
-   "doc": "A job's id, as the jobs file names it.",
+   "doc": "A job's id, which it keeps for good.",
    "base": "string"
   },
   "OccurrenceKey": {
@@ -273,7 +273,6 @@
    "values": {
     "safe_mode": "The service went into safe mode, or left it.",
     "program_down": "A watched program stopped answering, or answers again.",
-    "jobs_file": "The jobs file did not load, or loads again.",
     "connector": "A connector was held back, or a sign-in is ending.",
     "improvement": "A step of the improvement loop: a trial began, ended, or a wait started.",
     "was_off": "The service was off for more than a day.",
@@ -1045,11 +1044,6 @@
      "next_jobs",
      "[NextJob]",
      "The next few occurrences of jobs."
-    ],
-    [
-     "jobs_problem",
-     "MarkedText?",
-     "What is wrong with the jobs file, when it did not load. The jobs of the last good read stay in force."
     ],
     [
      "unused_copies",
@@ -3173,6 +3167,126 @@
     ]
    ]
   },
+  "ToldLine": {
+   "doc": "One thing a job was told.",
+   "fields": [
+    [
+     "text",
+     "MarkedText",
+     "The words."
+    ],
+    [
+     "chat",
+     "SessionId?",
+     "The chat they came from. Null for words typed in the form."
+    ],
+    [
+     "message",
+     "int?",
+     "The place of the message in that chat's log."
+    ]
+   ]
+  },
+  "AtTimesStart": {
+   "doc": "A job starts at times of the day.",
+   "fields": [
+    [
+     "times",
+     "[string]",
+     "Local times, as 07:30."
+    ],
+    [
+     "days",
+     "[Weekday]",
+     "The days, all seven for every day."
+    ]
+   ]
+  },
+  "EveryStart": {
+   "doc": "A job starts every so many minutes.",
+   "fields": [
+    [
+     "minutes",
+     "int",
+     "How many."
+    ]
+   ]
+  },
+  "OnceStart": {
+   "doc": "A job starts once.",
+   "fields": [
+    [
+     "at",
+     "string",
+     "The local time, as 2027-01-04 09:00."
+    ]
+   ]
+  },
+  "JobUntil": {
+   "doc": "When a job is over. It has a day, words, or both.",
+   "fields": [
+    [
+     "date",
+     "string?",
+     "The last local day, as 2027-01-04."
+    ],
+    [
+     "words",
+     "string?",
+     "Words that say when, which a run of the job reads."
+    ]
+   ]
+  },
+  "JobNextStep": {
+   "doc": "One thing that comes next in a job.",
+   "fields": [
+    [
+     "text",
+     "MarkedText",
+     "What."
+    ],
+    [
+     "date",
+     "string?",
+     "Its local day, when it has one."
+    ]
+   ]
+  },
+  "JobStanding": {
+   "doc": "Where a job stands, as one of its runs wrote it.",
+   "fields": [
+    [
+     "headline",
+     "MarkedText",
+     "It in a few words."
+    ],
+    [
+     "line",
+     "MarkedText?",
+     "A line under it."
+    ],
+    [
+     "next",
+     "[JobNextStep]",
+     "What comes next, soonest first."
+    ],
+    [
+     "due_at",
+     "Time",
+     "When the run that wrote it was due."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The session of that run."
+    ],
+    [
+     "private",
+     "bool",
+     "Whether that run was private."
+    ]
+   ]
+  },
   "Job": {
    "doc": "One job in force, with every default filled in. It follows the code's `ScheduledJob`.",
    "fields": [
@@ -3187,34 +3301,49 @@
      "The hash of this exact job. A change passes it back."
     ],
     [
+     "name",
+     "string?",
+     "What the owner calls it."
+    ],
+    [
      "brief",
      "MarkedText",
      "Its instructions, as the owner confirmed them."
     ],
     [
+     "told",
+     "[ToldLine]?",
+     "What it was told, a line for each time. `brief` is all of them, one under the other."
+    ],
+    [
+     "starts",
+     "[JobStart]?",
+     "What starts it. Any of them does."
+    ],
+    [
      "times",
      "[string]?",
-     "Times of day, as 07:30, in the jobs file's zone."
+     "Times of day, as 07:30, for a job whose one start is at times of the day."
     ],
     [
      "days",
      "[Weekday]?",
-     "The days it runs. Null means every day."
+     "The days of `times`. Null means every day."
     ],
     [
      "every_minutes",
      "int?",
-     "Or: every this many minutes."
+     "For a job whose one start is every so many minutes: how many."
     ],
     [
      "once",
      "string?",
-     "Or: once, at this local time."
+     "For a job whose one start is once: the local time."
     ],
     [
      "zone",
      "string",
-     "The zone its times are in."
+     "The zone its times and dates are in."
     ],
     [
      "reply_place",
@@ -3249,7 +3378,32 @@
     [
      "enabled",
      "bool",
-     "False while it is paused."
+     "False while it is paused, and once it has ended."
+    ],
+    [
+     "paused_until",
+     "string?",
+     "The local day it goes on again, as 2027-01-04, for a pause with a date."
+    ],
+    [
+     "until",
+     "JobUntil?",
+     "When it is over, when the owner said so."
+    ],
+    [
+     "ended_at",
+     "Time?",
+     "When the owner ended it. A job also ends once the day of `until` is over."
+    ],
+    [
+     "model",
+     "string?",
+     "The model of the settings it runs on. Null for the main one."
+    ],
+    [
+     "standing",
+     "JobStanding?",
+     "Where it stands, as its newest run wrote it."
     ],
     [
      "check",
@@ -3294,7 +3448,7 @@
     [
      "from_chat",
      "SessionId?",
-     "The chat that set it up. It may be deleted since. Absent for a job the owner wrote."
+     "The chat that set it up. It may be deleted since. Absent for a job set up on the form."
     ],
     [
      "next_due",
@@ -3369,7 +3523,7 @@
     [
      "paused_since",
      "Time?",
-     "When it was paused. Null when the jobs file was changed by hand and no time was saved."
+     "When it was paused or ended. Null for a job that ended on its last day."
     ],
     [
      "runs_at_once",
@@ -3379,7 +3533,7 @@
     [
      "changed",
      "[MarkedText]",
-     "What changed around the job since it last ran, each in the harness's words: its check, a connector's tools, the version in use, the rules. Empty when nothing did. The last run is the measure, not the pause, because each run already saves the hashes it ran under and a pause made by hand saves no time."
+     "What changed around the job since it last ran, each in the harness's words: its check, a connector's tools, the version in use, the rules. Empty when nothing did. The last run is the measure, not the pause, because each run saves the hashes it ran under."
     ],
     [
      "never_ran",
@@ -3399,7 +3553,7 @@
     [
      "name",
      "string?",
-     "A name for a new job, from which its id is made."
+     "What the owner calls it. A new job needs one, and its id is made from it. Left out, a change keeps the job's."
     ],
     [
      "brief",
@@ -3465,6 +3619,16 @@
      "skill",
      "string?",
      "The skill its runs work by. An empty text for none. Left out, a change keeps the job's."
+    ],
+    [
+     "until",
+     "JobUntil?",
+     "When it is over. One with no day and no words for never. Left out, a change keeps the job's."
+    ],
+    [
+     "model",
+     "string?",
+     "The model of the settings it runs on. An empty text for the main one. Left out, a change keeps the job's."
     ],
     [
      "connector_tools",
@@ -6021,6 +6185,15 @@
     "fact": "FactItem",
     "marker": "MarkerItem"
    }
+  },
+  "JobStart": {
+   "doc": "One thing that starts a job. A client that does not know a value of `kind` says that the job starts in a way it cannot show.",
+   "tag": "kind",
+   "cases": {
+    "times": "AtTimesStart",
+    "every": "EveryStart",
+    "once": "OnceStart"
+   }
   }
  },
  "capability": {
@@ -6425,7 +6598,7 @@
   },
   "bad_job": {
    "kind": "invalid_input",
-   "doc": "The form does not make a job the jobs file would take. `message` names the field, as the jobs file's own check does."
+   "doc": "The form does not make a job that can be saved. `message` names the field."
   },
   "check_not_ready": {
    "kind": "conflict",
@@ -7890,17 +8063,12 @@
     [
      "jobs",
      "[Job]",
-     "In the jobs file's order."
+     "The job set up first comes first."
     ],
     [
      "drafts",
      "[JobDraft]",
      "Drafts the owner has not confirmed yet."
-    ],
-    [
-     "problem",
-     "MarkedText?",
-     "What is wrong with the jobs file, when it did not load."
     ],
     [
      "rev",
@@ -8127,15 +8295,41 @@
      "job",
      "JobId",
      "Which."
+    ],
+    [
+     "until",
+     "string?",
+     "The local day it goes on again by itself, as 2027-01-04. Left out, it stays paused."
     ]
    ],
    "confirm": "press",
-   "safe_mode": "works"
+   "safe_mode": "works",
+   "reasons": [
+    "bad_job",
+    "changed_since_shown"
+   ]
+  },
+  "job.end": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "End a job. It starts no more, and its runs and all it made stay. It takes power away, so it is a press.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
   },
   "job.resume": {
    "kind": "act",
    "needs": "jobs",
-   "doc": "Turn a paused job back on. It always takes the stronger confirmation.",
+   "doc": "Turn a job that is paused or has ended back on. It always takes the stronger confirmation.",
    "params": [
     [
      "job",
@@ -8204,7 +8398,7 @@
   "job.save": {
    "kind": "act",
    "needs": "job_edit",
-   "doc": "Put a draft in force, exactly as it was shown. The service writes the jobs file. A job cannot be saved without a check.",
+   "doc": "Put a draft in force, exactly as it was shown. A job cannot be saved without a check.",
    "params": [
     [
      "draft",

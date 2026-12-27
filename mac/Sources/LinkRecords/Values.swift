@@ -459,9 +459,6 @@ public struct NoticeKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A watched program stopped answering, or answers again.
     public static let programDown = NoticeKind(rawValue: "program_down")
 
-    /// The jobs file did not load, or loads again.
-    public static let jobsFile = NoticeKind(rawValue: "jobs_file")
-
     /// A connector was held back, or a sign-in is ending.
     public static let connector = NoticeKind(rawValue: "connector")
 
@@ -484,7 +481,7 @@ public struct NoticeKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let keyRemoved = NoticeKind(rawValue: "key_removed")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [NoticeKind] = [NoticeKind.safeMode, NoticeKind.programDown, NoticeKind.jobsFile, NoticeKind.connector, NoticeKind.improvement, NoticeKind.wasOff, NoticeKind.phone, NoticeKind.sessionDeleted, NoticeKind.keyEnrolled, NoticeKind.keyRemoved]
+    public static let known: [NoticeKind] = [NoticeKind.safeMode, NoticeKind.programDown, NoticeKind.connector, NoticeKind.improvement, NoticeKind.wasOff, NoticeKind.phone, NoticeKind.sessionDeleted, NoticeKind.keyEnrolled, NoticeKind.keyRemoved]
 }
 
 /// Where a piece of work stands.

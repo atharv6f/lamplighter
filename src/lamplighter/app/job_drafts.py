@@ -1,11 +1,11 @@
-"""Drafts of jobs, kept beside the jobs file until you save or discard them.
+"""Drafts of jobs, kept as files until you save or discard them.
 
 Each draft is a folder of its own under `job_drafts`, named by its id. It
 holds `draft.json`, the job as it would be, and a checks folder of its
 own, where its check, the check's planted cases and what a try of them
-measured wait. Nothing in a draft is in force: the ticker never reads
+measured wait. No job is started from a draft: the ticker never reads
 this folder, and a save moves the check into the checks folder before
-the jobs file names it.
+the job that names it is saved.
 
 A draft is made in a folder whose name starts with a dot, which no read
 takes, and renamed into place once whole. It is taken away the same way:
@@ -53,17 +53,15 @@ _log = logging.getLogger(__name__)
 class StoredDraft:
     """One draft as its file holds it.
 
-    `zone` is the zone the job's times were read in. `replaces` is the hash
-    of the job in force it changes, None for a new job. `check` names the
-    drafted check in the draft's own checks folder. It is None for a change
-    that keeps the check in force, and for a coding job, which its
+    `replaces` is the hash of the saved job it changes, None for a new job.
+    `check` names the drafted check in the draft's own checks folder. It is None for a change
+    that keeps the job's check, and for a coding job, which its
     repository's tests judge.
     """
 
     draft_id: str
     made_at: str
     job: ScheduledJob
-    zone: str
     replaces: str | None
     check: str | None
 
@@ -133,7 +131,7 @@ def read_draft(store: Path, draft_id: str) -> StoredDraft | None:
     """Give the draft `draft_id`, or None when there is none.
 
     A file that cannot be read as a draft counts as none, and is logged:
-    only the service writes one, and it is not in force.
+    only the service writes one, and no job runs from it.
     """
     if not is_draft_id(draft_id):
         return None
@@ -207,7 +205,7 @@ def _record(draft: StoredDraft) -> dict[str, JsonValue]:
         "v": 1,
         "draft": draft.draft_id,
         "made_at": draft.made_at,
-        "job": job_json(draft.job, draft.zone),
+        "job": job_json(draft.job),
         "replaces": draft.replaces,
         "check": draft.check,
     }
@@ -224,7 +222,7 @@ def _draft_of(data: bytes, draft_id: str) -> StoredDraft | None:
         record = read_saved_json(data.decode("utf-8"))
         if not isinstance(record, dict) or set(record) != _KEYS:
             return None
-        job, zone = job_from_json(str(record["job"]))
+        job = job_from_json(str(record["job"]))
     except ValueError:
         # Bytes that are not UTF-8 are a ValueError too.
         return None
@@ -233,7 +231,7 @@ def _draft_of(data: bytes, draft_id: str) -> StoredDraft | None:
         return None
     if not _text_or_none(replaces) or not _text_or_none(check):
         return None
-    return StoredDraft(draft_id, made_at, job, zone, replaces, check)
+    return StoredDraft(draft_id, made_at, job, replaces, check)
 
 
 def _text_or_none(value: JsonValue) -> TypeIs[str | None]:

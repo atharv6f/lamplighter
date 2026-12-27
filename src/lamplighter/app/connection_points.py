@@ -27,6 +27,7 @@ from lamplighter.ports import (
     ImagePreparer,
     Inbox,
     JobLedger,
+    JobStore,
     KeyCheck,
     KeyFile,
     MemoryStore,
@@ -105,6 +106,7 @@ POINTS: tuple[Point, ...] = (
     Point(ImagePreparer, ("PillowImagePreparer",), ("test_image_preparer.py",)),
     Point(Inbox, ("SqliteInbox",), ("test_inbox.py",)),
     Point(JobLedger, ("SqliteJobLedger",), ("test_job_ledger.py",)),
+    Point(JobStore, ("SqliteJobStore",), ("test_job_store.py",)),
     Point(
         KeyCheck,
         ("AnthropicKeyCheck", "ChatAccount", "ResponsesKeyCheck"),

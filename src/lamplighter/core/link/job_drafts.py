@@ -14,14 +14,25 @@ from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_wire import to_wire
 
-# A job's fields that say nothing it does: which it is, where it was set up
-# and when it is due.
-_NOT_COMPARED = frozenset({"id", "job_hash", "from_chat", "next_due"})
+# A job's fields that say nothing it does: which it is, where it was set up,
+# where it stands and when it is due. What it was told is compared as its
+# brief, which is all of it.
+_NOT_COMPARED = frozenset(
+    {"id", "job_hash", "from_chat", "next_due", "told", "standing"}
+)
+# The fields whose value is words of the job's own. A line in the harness's
+# words can't hold them, so they get a line of their own.
+_OWN_WORDS = {
+    "name": "Its name changes to:",
+    "brief": "What each run of it does changes to:",
+    "until.words": "It is over when this holds:",
+}
 _LABELS = {
     "times": "Its times",
     "days": "Its days",
     "every_minutes": "Every so many minutes",
     "once": "Once, at",
+    "starts": "What starts it",
     "zone": "The zone of its times",
     "reply_place": "Where its result goes",
     "private": "Private",
@@ -29,6 +40,10 @@ _LABELS = {
     "catch_up_hours": "Hours an occurrence may still run late",
     "wait_hours": "Hours a run waits on a question",
     "enabled": "On",
+    "paused_until": "Paused until",
+    "until.date": "Its last day",
+    "ended_at": "Ended",
+    "model": "The model it runs on",
     "check": "Its check",
     "first_look": "Its first look",
     "connector_tools": "Connector tools it may use",
@@ -76,6 +91,7 @@ def save_lines(
                 f"Set up the new job {after.id}. Each run of it does this:", "harness"
             ),
             after.brief,
+            *_own_words("until.words", after),
         ]
         shown = _fields(after)
         lines.extend(
@@ -87,8 +103,7 @@ def save_lines(
     lines = [marked(f"Change the job {after.id}:", "harness")]
     for difference in differences:
         lines.append(_difference_line(difference))
-        if difference.field == "brief":
-            lines.append(after.brief)
+        lines.extend(_own_words(difference.field, after)[1:])
     return tuple(lines)
 
 
@@ -130,8 +145,8 @@ def job_draft_record(
 
 
 def _fields(job: records.Job) -> dict[str, JsonValue]:
-    # The job's fields in the record's order, the brief by its words and
-    # each limit on its own.
+    # The job's fields in the record's order, the brief by its words, and
+    # each limit and each half of its end on its own.
     wire = to_wire(job)
     assert isinstance(wire, dict)
     fields: dict[str, JsonValue] = {}
@@ -140,22 +155,45 @@ def _fields(job: records.Job) -> dict[str, JsonValue]:
             fields[name] = job.brief.text
         elif name == "limits" and isinstance(value, dict):
             fields.update({f"limits.{k}": v for k, v in value.items()})
+        elif name == "until":
+            until = value if isinstance(value, dict) else {}
+            fields["until.date"] = until.get("date")
+            fields["until.words"] = until.get("words")
+        elif name == "starts" and isinstance(value, list) and len(value) == 1:
+            # One start is said by the older fields.
+            continue
         elif name not in _NOT_COMPARED:
             fields[name] = value
     return fields
 
 
+def _own_words(name: str, job: records.Job) -> tuple[records.MarkedText, ...]:
+    # The line that says what follows, then the words as the job's own are
+    # marked. Nothing for a field that is not words, or that the job has none in.
+    words = {
+        "name": job.name,
+        "brief": job.brief.text,
+        "until.words": None if job.until is None else job.until.words,
+    }.get(name)
+    if words is None:
+        return ()
+    return marked(_OWN_WORDS[name], "harness"), marked(words, job.brief.source)
+
+
 def _difference_line(difference: Difference) -> records.MarkedText:
     name = difference.field
-    if name == "brief":
-        return marked("What each run of it does changes to:", "harness")
+    if name in _OWN_WORDS and difference.after is not None:
+        return marked(_OWN_WORDS[name], "harness")
+    if name in _OWN_WORDS:
+        return marked("No words say when it is over any more.", "harness")
     before, after = _text(name, difference.before), _text(name, difference.after)
     return marked(f"{_LABELS[name]}: {before} now, {after} after.", "harness")
 
 
 def _text(name: str, value: JsonValue) -> str:
-    # A value in a harness line. Each is a short form the jobs file
-    # checked: a time, a day, a mode, an address, a tool's or branch's name.
+    # A value in a harness line. Each is a short form that was checked when
+    # the job was saved: a time, a day, a mode, an address, a tool's or
+    # a branch's name.
     if name == "limits.cost":
         return "no limit" if value is None else f"${_dollars(value)}"
     if name == "days" and value is None:
@@ -166,9 +204,23 @@ def _text(name: str, value: JsonValue) -> str:
         return "none"
     if isinstance(value, bool):
         return "yes" if value else "no"
+    if name == "starts" and isinstance(value, list):
+        return "; ".join(map(_start_text, value))
     if isinstance(value, list):
         return ", ".join(str(item) for item in value)
     return str(value)
+
+
+def _start_text(start: JsonValue) -> str:
+    match start:
+        case {"kind": "times", "times": [*times], "days": [*days]}:
+            return f"at {', '.join(map(str, times))} on {', '.join(map(str, days))}"
+        case {"kind": "every", "minutes": minutes}:
+            return f"every {minutes} minutes"
+        case {"kind": "once", "at": at}:
+            return f"once, at {at}"
+        case _:
+            return "in another way"
 
 
 def _first_look_text(look: JsonObject) -> str:

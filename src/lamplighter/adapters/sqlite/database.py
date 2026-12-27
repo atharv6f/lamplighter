@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 10
+LAYOUT_VERSION = 11
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -247,6 +247,20 @@ PUT_OFF_LAYOUT = (
   until     TEXT    NOT NULL,
   v         INTEGER NOT NULL CHECK (v >= 1)
 ) STRICT""",
+)
+
+# What layout version 11 added to version 10: your jobs, each with its setup
+# and where it stands. A row of the run ledger no longer holds the hash of
+# the file jobs were once kept in.
+SAVED_JOBS_LAYOUT = (
+    """CREATE TABLE jobs (
+  job_id    TEXT    PRIMARY KEY,
+  made_at   TEXT    NOT NULL,
+  setup     TEXT    NOT NULL,
+  standing  TEXT,
+  v         INTEGER NOT NULL CHECK (v >= 1)
+) STRICT""",
+    "ALTER TABLE occurrences DROP COLUMN jobs_hash",
 )
 
 # Each setting, the value it is set to, and what reading it back must give.
@@ -495,6 +509,7 @@ _STEPS = (
     RUN_LOOKUP_LAYOUT,
     BY_HAND_PLACE_LAYOUT,
     PUT_OFF_LAYOUT,
+    SAVED_JOBS_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 

@@ -1,6 +1,6 @@
 """The `look_at_jobs` tool: your jobs, how each is set up, and what its runs said.
 
-A chat reads the same three places the Jobs page does: the jobs file, the
+A chat reads the same three places the Jobs page does: the saved jobs, the
 run ledger and the log of each run's own session.
 """
 
@@ -12,16 +12,17 @@ from zoneinfo import ZoneInfo
 from lamplighter.app.job_tools_parts import (
     JobToolsParts,
     job_named,
-    jobs_now,
     left_out_words,
     no_such_job,
     refused,
 )
+from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core.event_types import APPROVAL_ASKED, REPLY_READY
 from lamplighter.core.job_ending import JobEnding, JobEndingKind
 from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.job_words import (
     accounts_words,
+    off_words,
     outcome_words,
     schedule_words,
     time_words,
@@ -36,7 +37,6 @@ from lamplighter.ports import (
     ActionClass,
     Event,
     Failure,
-    JobsFile,
     JsonObject,
     OccurrenceRow,
     Plan,
@@ -47,10 +47,12 @@ from lamplighter.ports import (
     ToolSpec,
     awaited_account,
     from_stored,
+    told_text,
     utc_text,
 )
 
 LOOK_AT_JOBS = "look_at_jobs"
+NO_JOBS = "No job is set up."
 SAY_WHICH = "Say which job: give job, its id as show all gives it."
 WAITS = "It waits for the person's answer on its card. You can't give it."
 NOT_A_DAY = "day must be a day written YYYY-MM-DD, such as 2026-11-27."
@@ -125,8 +127,8 @@ class JobLookup:
     ) -> ToolResult | Failure:
         """Give every job in short, or one job's setup, or what its runs said."""
         del name, confirmed
-        jobs = jobs_now(self._parts)
-        if not isinstance(jobs, JobsFile):
+        jobs = await set_up_jobs(self._parts.saved)
+        if isinstance(jobs, Failure):
             return jobs
         show, job_id = arguments.get("show"), arguments.get("job")
         if show == "all":
@@ -137,38 +139,43 @@ class JobLookup:
         if job is None:
             return no_such_job(self._parts, jobs, job_id)
         if show == "setup":
-            return self._setup(jobs, job)
-        return await self._results(jobs, job, arguments.get("day"))
+            return self._setup(job)
+        return await self._results(job, arguments.get("day"))
 
-    async def _every_job(self, jobs: JobsFile) -> ToolResult | Failure:
-        seen = [job for job in jobs.jobs if self._parts.may_see(job)]
-        lines = [f"{self._now_line(jobs)}{left_out_words(self._parts, jobs)}"]
+    async def _every_job(self, jobs: Sequence[ScheduledJob]) -> ToolResult | Failure:
+        seen = [job for job in jobs if self._parts.may_see(job)]
+        left_out = left_out_words(self._parts, jobs)
         if not seen:
-            lines.append("There is no job to show.")
+            return _clean(f"{NO_JOBS}{left_out}")
+        zone = seen[0].zone
+        lines = [f"{self._now_line(zone)}{left_out}"]
         for job in seen:
             newest = await self._parts.ledger.page(RowsQuery(job_id=job.id, limit=1))
             if isinstance(newest, Failure):
                 return newest
-            told = await self._in_short(jobs, job, newest)
+            told = await self._in_short(job, newest, zone)
             if isinstance(told, Failure):
                 return told
             lines.extend(told)
         # The words of a job that came from outside are left out of this list,
         # so it never makes a chat count as one that read outside text.
-        return ToolResult("\n".join(lines), is_error=False, effect="none", clean=True)
+        return _clean("\n".join(lines))
 
     async def _in_short(
-        self, jobs: JobsFile, job: ScheduledJob, newest: Sequence[OccurrenceRow]
+        self, job: ScheduledJob, newest: Sequence[OccurrenceRow], listed_in: str
     ) -> list[str] | Failure:
-        zone = ZoneInfo(jobs.zone)
+        zone = ZoneInfo(job.zone)
         accounts = accounts_words(job, self._parts.account_tools())
         uses = "" if accounts is None else f" Uses {accounts}."
-        when = f"{schedule_words(job)}. {self._next_words(jobs, job)}"
-        lines = [f"- {job.id}: {when}{uses}"]
+        when = f"{schedule_words(job)}. {self._next_words(job)}"
+        named = job.id if job.outside else f'{job.id} ("{job.name}")'
+        lines = [f"- {named}: {when}{uses}"]
+        if job.zone != listed_in:
+            lines.append(f"{_INDENT}Its times are in {job.zone}.")
         if job.outside:
-            lines.append(f"{_INDENT}Its brief holds text from outside: see its setup.")
+            lines.append(f"{_INDENT}Its words hold text from outside: see its setup.")
         else:
-            lines.append(f"{_INDENT}Brief: {_cut(_on_one_line(job.brief))}")
+            lines.append(f"{_INDENT}Brief: {_cut(_on_one_line(told_text(job)))}")
         for row in newest:
             events = await self._events_of(row)
             if isinstance(events, Failure):
@@ -183,29 +190,31 @@ class JobLookup:
                 lines.append(f"{_INDENT}{asks}{WAITS}")
         return lines if newest else [*lines, f"{_INDENT}It has not run yet."]
 
-    def _setup(self, jobs: JobsFile, job: ScheduledJob) -> ToolResult:
+    def _setup(self, job: ScheduledJob) -> ToolResult:
         accounts = accounts_words(job, self._parts.account_tools())
         lines = [
-            self._now_line(jobs),
-            f"Job {job.id} runs {schedule_words(job)}. {self._next_words(jobs, job)}",
+            self._now_line(job.zone),
+            f'Job {job.id}, named "{job.name}", runs {schedule_words(job)}.'
+            f" {self._next_words(job)}",
+            *_until_lines(job),
             f"Accounts it may use: {accounts or 'none'}.",
             f"Its replies go to {_PLACES[job.channel]}.",
         ]
         if job.skill is not None:
             lines.append(f"Each run works by the skill {job.skill}.")
+        if job.model is not None:
+            lines.append(f"It runs on the model {job.model}.")
         if job.private:
             lines.append("It is private: only the model on this Mac runs it.")
         if job.code is not None:
             lines.append(f"It works on code in {job.code}.")
-        lines.extend(("Its brief, whole:", *_indented(job.brief)))
+        lines.extend(("Its brief, whole:", *_indented(told_text(job))))
         return ToolResult(
             "\n".join(lines), is_error=False, effect="none", clean=not job.outside
         )
 
-    async def _results(
-        self, jobs: JobsFile, job: ScheduledJob, day: object
-    ) -> ToolResult | Failure:
-        zone = ZoneInfo(jobs.zone)
+    async def _results(self, job: ScheduledJob, day: object) -> ToolResult | Failure:
+        zone = ZoneInfo(job.zone)
         query = RowsQuery(job_id=job.id, limit=MOST_RUNS)
         if day is not None:
             span = day_span(str(day), zone)
@@ -216,11 +225,10 @@ class JobLookup:
         rows = await self._parts.ledger.page(query)
         if isinstance(rows, Failure):
             return rows
-        head = self._now_line(jobs)
+        head = self._now_line(job.zone)
         if not rows:
             when = "yet" if day is None else f"on {day}"
-            text = f"{head}\nJob {job.id} has no run {when}."
-            return ToolResult(text, is_error=False, effect="none", clean=True)
+            return _clean(f"{head}\nJob {job.id} has no run {when}.")
         lines = [head, f"The runs of {job.id}, newest first:"]
         clean = True
         room = MOST_REPLY_CHARS
@@ -255,17 +263,19 @@ class JobLookup:
             return ()
         return await self._parts.log.read(row.session_id, 0)
 
-    def _now_line(self, jobs: JobsFile) -> str:
-        now = time_words(utc_text(self._parts.clock.now()), ZoneInfo(jobs.zone))
-        return f"It is {now} in {jobs.zone}, the zone of every time here."
+    def _now_line(self, zone: str) -> str:
+        now = time_words(utc_text(self._parts.clock.now()), ZoneInfo(zone))
+        return f"It is {now} in {zone}, the zone of every time here."
 
-    def _next_words(self, jobs: JobsFile, job: ScheduledJob) -> str:
-        if not job.enabled:
-            return "PAUSED: it doesn't run until it is turned back on."
-        at = next_after(job, jobs.zone, self._parts.clock.now())
+    def _next_words(self, job: ScheduledJob) -> str:
+        now = self._parts.clock.now()
+        off = off_words(job, now)
+        if off is not None:
+            return off
+        at = next_after(job, now)
         if at is None:
             return "It has no time left to run."
-        return f"Next: {time_words(utc_text(at), ZoneInfo(jobs.zone))}."
+        return f"Next: {time_words(utc_text(at), ZoneInfo(job.zone))}."
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -288,6 +298,20 @@ class JobLookup:
 
 
 _PLACES = {"telegram": "the person's phone", "terminal": "this Mac"}
+
+
+def _clean(text: str) -> ToolResult:
+    # An answer with no text from outside in it.
+    return ToolResult(text, is_error=False, effect="none", clean=True)
+
+
+def _until_lines(job: ScheduledJob) -> list[str]:
+    # When the job is over, a line for its last day and one for its words.
+    if job.until is None:
+        return []
+    day = [] if job.until.date is None else [f"Its last day is {job.until.date}."]
+    words = job.until.words
+    return day if words is None else [*day, f"It is over when: {words}"]
 
 
 def _runs_of_the_job(events: Sequence[Event]) -> set[str | None]:

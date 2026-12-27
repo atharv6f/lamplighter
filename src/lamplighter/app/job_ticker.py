@@ -1,4 +1,4 @@
-"""The jobs at each tick: read the file, claim what is due, start and settle runs.
+"""The jobs at each tick: claim what is due, start and settle runs.
 
 The order is the one that makes a kill at any point safe: the tick's rows
 are written before any run starts, a run starts from an inbox row the inbox
@@ -12,35 +12,28 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from lamplighter.adapters.drive import replace_flushed
 from lamplighter.app.chat import Connectors, Tooling, run_spec
 from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
-from lamplighter.app.jobs_file_lock import JOBS_FILE, LAST_GOOD_FILE
-from lamplighter.app.link.tell import BEGAN, Telling, Told
+from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.app.sign_in_state import signed_in_at
 from lamplighter.core import (
     CLAIMS_REF,
     MAX_REPAIRS,
     NO_CONFIG_REASON,
     NO_CONFIG_WHY,
-    NO_JOBS,
-    JobsReading,
-    ReadOutcome,
     Repair,
     RunLimits,
     RunSpec,
     WakePages,
     catch_up_ends,
-    first_reading,
     held_to,
     job_ask,
     job_inbound,
     job_of,
     job_run_spec,
     narrowed_sets,
-    next_reading,
     refusal_notice,
     rehearsal_row,
     repair_inbound,
@@ -49,6 +42,9 @@ from lamplighter.core import (
     settle,
     tick,
 )
+from lamplighter.core.job_settings import CodeRepos, model_problem, repo_problem
+from lamplighter.core.job_state import job_state
+from lamplighter.core.session_model import with_chat_model
 from lamplighter.ports import (
     CLAIMS,
     JOBS_CHANNEL,
@@ -56,7 +52,6 @@ from lamplighter.ports import (
     SIGN_IN_NEEDED,
     CheckRef,
     Clock,
-    CodeRepos,
     CredentialBroker,
     EventLog,
     Failure,
@@ -64,7 +59,8 @@ from lamplighter.ports import (
     Inbound,
     Inbox,
     JobLedger,
-    JobsFile,
+    JobStore,
+    ModelProfile,
     OccurrenceRow,
     Outbox,
     ScheduledJob,
@@ -72,16 +68,12 @@ from lamplighter.ports import (
     awaited_account,
     config_record_id,
     job_notice_out_id,
+    job_with_id,
     sign_in_wait_reason,
     utc_text,
     where_to_sign_in,
 )
 
-PROBLEM_NOTICE = (
-    "jobs.toml has a problem, so the last good version stays in force."
-    " lamplighter jobs check on the Mac shows it."
-)
-LOADS_NOTICE = "jobs.toml loads again, and its jobs are in force."
 # The words of each refusal's notice, after "not run, because".
 LOCAL_MODEL_DOWN = "the local model is not answering"
 NOT_OFFERED = "which no reviewed server offers now: lamplighter connectors list"
@@ -94,12 +86,15 @@ NEEDS_SIGN_IN = "needs you to sign in again"
 HELD_BACK = "is held back until you review it"
 CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be read"
 SKILL_MISSING = "its skill {skill} is not in use. Put it back, or change the job"
-# The reason of a job you paused or removed while it waited to start.
+CHANGE_THE_JOB = "{problem}. Put it back, or change the job"
+# The reason of a job you paused, ended or removed while it waited to start.
 CALLED_OFF = "called_off"
 # Every reason a job is refused before it starts, each told by its own notice.
 REFUSAL_REASONS = (
     "check_missing",
     "skill_missing",
+    "repo_missing",
+    "model_missing",
     NO_CONFIG_REASON,
     "local_model_down",
     "connector_missing",
@@ -118,12 +113,13 @@ async def _no_workspaces() -> tuple[WorkspaceInfo, ...]:
 class JobParts:
     """What the jobs are read from, written to and started through.
 
-    `folder` is the store's, which holds the jobs file. `local_models()`
+    `folder` is the store's, which holds the checks folder. `saved` keeps the
+    jobs, and `repos` are the repositories a job may code in. `local_models()`
     gives the health checks of the models on this Mac that runs may call on
     the config a private job would run on now, one of which it needs, or None
     when no config is in use. `skills()` gives the names of the skills of the
-    config in use, or None when there is none. `tell`
-    sends a service notice to Telegram, and `wake` wakes the workers and
+    config in use, and `profiles()` its models, each None when there is none.
+    `wake` wakes the workers and
     the sender once a tick has put work in. `rehearse(row)` puts the rehearsal
     of an occurrence whose run starts, when one is wanted. `connectors`
     gives the connectors the service's chats hold now, none until its
@@ -132,6 +128,7 @@ class JobParts:
     """
 
     folder: Path
+    saved: JobStore
     ledger: JobLedger
     inbox: Inbox
     outbox: Outbox
@@ -140,7 +137,7 @@ class JobParts:
     repos: CodeRepos
     local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | None | Failure]]
     skills: Callable[[], Awaitable[frozenset[str] | None | Failure]]
-    tell: Telling
+    profiles: Callable[[], Awaitable[Mapping[str, ModelProfile] | None | Failure]]
     wake: Callable[[], None]
     rehearse: Callable[[OccurrenceRow], Awaitable[Failure | None]]
     connectors: Callable[[], Connectors] = Connectors
@@ -150,27 +147,16 @@ class JobParts:
 
 
 class JobTicker:
-    """Runs the jobs part of each tick, and keeps which version of the file is in force.
+    """Runs the jobs part of each tick.
 
-    Callers can rely on this:
-
-    - `begin` reads the file once at start, falling back to its last good
-      copy when it fails, before the first `tick`.
-    - Each failing version of the file is told once, in the log and as a
-      notice, and leaves the jobs in force as they were. Once a version
-      loads again, that is told once too.
-    - A `Failure` from a store is returned, and nothing after it in the
-      tick is done.
+    A `Failure` from a store is returned, and nothing after it in the tick
+    is done.
     """
 
     def __init__(self, parts: JobParts) -> None:
-        """Start with no jobs in force, until `begin`."""
+        """Start with nothing read: each tick reads the jobs as they are saved."""
         self._parts = parts
-        self.reading: JobsReading = NO_JOBS
-        # Whether the file's own bytes were in force after the last read. The
-        # end of a failing stretch is told when they come back into force.
-        self._file_in_force = False
-        # Why each file that cannot be read could not be, until it can.
+        # Why each check that cannot be read could not be, until it can.
         self._unreadable: dict[Path, str | None] = {}
         # The accounts whose sign-in the last tick found ended, for a job
         # that is due and waits to start.
@@ -179,28 +165,12 @@ class JobTicker:
         # server, so its provider is not asked again at each tick.
         self._did_not_hold: dict[tuple[str, timedelta], datetime] = {}
 
-    async def begin(self) -> Failure | None:
-        """Read the jobs in force at start: the file, or else its last good copy."""
-        folder = self._parts.folder
-        repos = self._parts.repos
-        data = self._read(folder / JOBS_FILE)
-        last_good = self._read(folder / LAST_GOOD_FILE)
-        outcome = start_outcome(data, last_good, repos)
-        return await self._took(outcome, from_file=not isinstance(data, OSError))
-
     async def tick(self) -> Failure | None:
-        """Read the file, write the tick's rows, then start and settle each open row."""
-        parts = self._parts
-        data = self._read(parts.folder / JOBS_FILE)
-        if not isinstance(data, OSError):
-            outcome = next_reading(self.reading, data, parts.repos)
-            failed = await self._took(outcome, from_file=True)
-            if failed is not None:
-                return failed
+        """Write the tick's rows, then start and settle each open row."""
         failed = await self._record()
         if failed is None:
             failed = await self._start_and_settle()
-        parts.wake()
+        self._parts.wake()
         return failed
 
     async def settled(self, row: OccurrenceRow) -> Failure | None:
@@ -214,43 +184,10 @@ class JobTicker:
             return None
         return await self._settle(found)
 
-    async def _took(self, outcome: ReadOutcome, from_file: bool) -> Failure | None:
-        # `from_file` says the reading came from the file's bytes, and not
-        # from its last good copy because the file could not be read.
-        reading = outcome.reading
-        self.reading = reading
-        last_good = outcome.last_good
-        if last_good is not None:
-            try:
-                replace_flushed(self._parts.folder / LAST_GOOD_FILE, last_good)
-            except OSError as error:
-                # The file in force is held in memory: only a start after a
-                # bad edit would miss this copy.
-                _log.warning(
-                    "The last good jobs file could not be saved: %s.", error.strerror
-                )
-        in_force = from_file and _loaded(reading)
-        was_in_force = self._file_in_force
-        self._file_in_force = in_force
-        if outcome.tell and reading.problem is not None:
-            return await self._problem_told(reading)
-        if in_force and not was_in_force:
-            # The end is looked for at the start too, which cannot know how
-            # the last process left the stretch. A missing file, or the last
-            # good copy, is no version of the file in force, so not its end.
-            told = Told("jobs_file", LOADS_NOTICE, needs_you=False)
-            return await self._parts.tell.ended(told)
-        return None
-
-    async def _problem_told(self, reading: JobsReading) -> Failure | None:
-        # A failing version is a stretch of its own, named by its hash, so a
-        # restart that reads it again tells nothing new.
-        _log.warning("%s", reading.problem)
-        episode = f"{reading.failing_hash}{BEGAN}"
-        told = Told("jobs_file", PROBLEM_NOTICE, needs_you=True, episode=episode)
-        return await self._parts.tell.tell(told)
-
     async def _record(self) -> Failure | None:
+        jobs = await set_up_jobs(self._parts.saved)
+        if isinstance(jobs, Failure):
+            return jobs
         ledger = self._parts.ledger
         horizons = await ledger.horizons()
         if isinstance(horizons, Failure):
@@ -265,36 +202,27 @@ class JobTicker:
         if isinstance(skips, Failure):
             return skips
         plan = tick(
-            self.reading.in_force,
+            jobs,
             horizons,
             newest,
             self._parts.clock.now(),
             open_jobs,
-            self._check_hashes(),
+            # A check that cannot be read is logged once while it lasts.
+            check_hashes(self._parts.folder, jobs, self._read),
             {(skip.job_id, skip.due_at) for skip in skips},
         )
         return await ledger.record_tick(plan.rows, plan.horizons, plan.removed)
 
-    def rehearsal_row(self, key: str) -> OccurrenceRow | None:
-        """Give the row of a rehearsal you asked for, from the jobs in force now.
+    async def rehearsal_row(self, key: str) -> OccurrenceRow | None | Failure:
+        """Give the row of a rehearsal you asked for, of the job as it is now.
 
-        None once its job is gone. The jobs are those the next tick would
-        put in force, as the link shows them, so a job saved since the last
-        tick can be rehearsed at once. Nothing is told or saved here.
+        None once its job is gone.
         """
-        in_force = self._in_force_now()
-        hashes = check_hashes(self._parts.folder, in_force, file_bytes)
-        return rehearsal_row(key, in_force, hashes)
-
-    def _in_force_now(self) -> JobsFile | None:
-        data = file_bytes(self._parts.folder / JOBS_FILE)
-        if isinstance(data, OSError):
-            return self.reading.in_force
-        return next_reading(self.reading, data, self._parts.repos).reading.in_force
-
-    def _check_hashes(self) -> dict[str, str | None]:
-        # A file that cannot be read is logged once while it lasts.
-        return check_hashes(self._parts.folder, self.reading.in_force, self._read)
+        jobs = await set_up_jobs(self._parts.saved)
+        if isinstance(jobs, Failure):
+            return jobs
+        hashes = check_hashes(self._parts.folder, jobs, file_bytes)
+        return rehearsal_row(key, jobs, hashes)
 
     async def _open_jobs(self) -> set[str] | Failure:
         unsettled = await self._parts.ledger.unsettled()
@@ -333,7 +261,7 @@ class JobTicker:
         put = await parts.inbox.session_of(JOBS_CHANNEL, row.key)
         if isinstance(put, Failure) or put is not None:
             return put if isinstance(put, Failure) else None
-        job, _ = job_of(row)
+        job = job_of(row)
         told = await self._refusal_told(row)
         if isinstance(told, Failure):
             return told
@@ -345,24 +273,33 @@ class JobTicker:
         refusal = await self._refusal(row, job)
         if isinstance(refusal, Failure):
             return refusal
-        if awaited_account(row) is not None and not self._is_on(row):
-            # You paused or removed the job while it waited, so it never
-            # starts, and you need no notice of what you did yourself.
-            return await self._move_refused(row, CALLED_OFF)
+        if awaited_account(row) is not None:
+            called_off = await self._called_off(row)
+            if isinstance(called_off, Failure):
+                return called_off
+            if called_off:
+                # You need no notice of what you did yourself.
+                return await self._move_refused(row, CALLED_OFF)
         if refusal is not None:
             return await self._wait_or_refuse(row, job, *refusal)
         return await self._put_in(row, job)
 
-    def _is_on(self, row: OccurrenceRow) -> bool:
-        # A run you started by hand runs a paused job too. The file is read
-        # again, as you may have changed it while an account's provider was
-        # asked about the sign-in.
-        in_force = self._in_force_now()
-        jobs = () if in_force is None else in_force.jobs
-        return any(
-            job.id == row.job_id and (job.enabled or row.mode == "by_hand")
-            for job in jobs
-        )
+    async def _called_off(self, row: OccurrenceRow) -> bool | Failure:
+        # Whether you paused, ended or removed the job while it waited, so it
+        # never starts. A run you started by hand runs a paused job too. A job
+        # whose last day has passed meanwhile was not called off: this time
+        # was due before. The jobs are read again, as you may have changed
+        # this one while an account's provider was asked about the sign-in.
+        jobs = await set_up_jobs(self._parts.saved)
+        if isinstance(jobs, Failure):
+            return jobs
+        job = job_with_id(jobs, row.job_id)
+        if job is None:
+            return True
+        if row.mode == "by_hand":
+            return False
+        paused = job_state(job, self._parts.clock.now()) == "paused"
+        return paused or job.ended_at is not None
 
     async def _put_in(self, row: OccurrenceRow, job: ScheduledJob) -> Failure | None:
         parts = self._parts
@@ -422,13 +359,15 @@ class JobTicker:
         self, row: OccurrenceRow, job: ScheduledJob
     ) -> tuple[str, str] | Failure | None:
         # The reason a job may not start now, and the words that say why. A
-        # missing check or skill is said first: it stays missing however long
-        # you wait, while the local model or a connector may come back.
+        # missing check, skill, repository or model is said first: it stays
+        # missing however long you wait, while the local model or a connector
+        # may come back.
         missing = _missing_check(row, job)
         if missing is not None:
             return "check_missing", CHECK_MISSING.format(check=missing)
         return (
             await self._skill_refusal(job)
+            or await self._settings_refusal(job)
             or await self._model_refusal(job)
             or await self._connector_refusal(job, awaited_account(row))
         )
@@ -448,6 +387,26 @@ class JobTicker:
         if job.skill in names:
             return None
         return "skill_missing", SKILL_MISSING.format(skill=job.skill)
+
+    async def _settings_refusal(
+        self, job: ScheduledJob
+    ) -> tuple[str, str] | Failure | None:
+        # A repository or a model the job names may have left your settings
+        # since. It is never run on another in its place without a word.
+        problem = repo_problem(job, self._parts.repos)
+        if problem is not None:
+            return "repo_missing", CHANGE_THE_JOB.format(problem=problem)
+        if job.model is None:
+            return None
+        profiles = await self._parts.profiles()
+        if isinstance(profiles, Failure):
+            return profiles
+        if profiles is None:
+            return NO_CONFIG_REASON, NO_CONFIG_WHY
+        problem = model_problem(job, profiles)
+        if problem is None:
+            return None
+        return "model_missing", CHANGE_THE_JOB.format(problem=problem)
 
     async def _model_refusal(
         self, job: ScheduledJob
@@ -618,26 +577,6 @@ class JobTicker:
         return data
 
 
-def start_outcome(
-    data: bytes | None | OSError, last_good: bytes | None | OSError, repos: CodeRepos
-) -> ReadOutcome:
-    """Give the jobs a start puts in force: the file's, or else its last good copy's.
-
-    Each is None when missing, or why it could not be read. A file that
-    cannot be read is not a file with no jobs: the last good copy is in
-    force until it can be, and is not saved again from itself.
-    """
-    kept = None if isinstance(last_good, OSError) else last_good
-    if isinstance(data, OSError):
-        return first_reading(kept, None, repos)
-    return first_reading(data, kept, repos)
-
-
-def _loaded(reading: JobsReading) -> bool:
-    # A version of the file is in force, and no newer version fails.
-    return reading.in_force is not None and reading.problem is None
-
-
 def _missing_check(row: OccurrenceRow, job: ScheduledJob) -> str | None:
     # The name of the job's check or wake test whose file was not there at
     # the claim, or None.
@@ -658,13 +597,13 @@ def job_settings(config: Config, row: OccurrenceRow) -> Config:
     """Give the settings a job's runs keep: the file's, with the job's own wait.
 
     The job is the one its row holds, as it was when the row was written,
-    so a change to the jobs file never changes a run already claimed. The
+    so a change to the job never changes a run already claimed. The
     wait is in the config id, as every run setting is. The portable id
     stays the given config's. A job's run starts no sub-run: its check
     and its repairs see only the changes of the job's own session, so a
     child's change, such as a reader's press, would go unjudged.
     """
-    job, _ = job_of(row)
+    job = job_of(row)
     policy = dataclasses.replace(config.policy, approval_minutes=job.wait_hours * 60)
     sub_runs = dataclasses.replace(config.sub_runs, offered=False)
     # The job runs on the config it was given, so its runs save that
@@ -710,7 +649,7 @@ def job_spec(
     the occurrence's time to catch up ends. Its runs have the tool that
     says how the job went.
     """
-    job = job_of(row)[0]
+    job = job_of(row)
     private = job.private or session_private
     each = private_tooling if private else tooling
     # A job runs with no one watching, so it is granted only the connector
@@ -719,11 +658,12 @@ def job_spec(
     sets = narrowed_sets(each.connectors.sets, job.connector_tools)
     granted = Connectors(sets=sets, preloaded=tuple(one.name for one in sets))
     each = dataclasses.replace(each, connectors=granted)
-    settings = job_settings(config, row)
     check = _check_of(row, job)
+    settings = job_settings(config, row)
     spec = job_run_spec(
         run_spec(settings, each, code_revision, private, check, MAX_REPAIRS)
     )
+    spec = with_chat_model(spec, job.model)
     lapses_at = catch_up_ends(row.due_at, job.catch_up_hours)
     spec = held_to(spec, job_limits(job, yours))
     return dataclasses.replace(spec, wake=_wake_of(row, job), hold_lapses_at=lapses_at)
@@ -734,7 +674,7 @@ def _wake_of(row: OccurrenceRow, job: ScheduledJob) -> CheckRef | WakePages | No
     # missing is refused before its run starts, as one whose check was
     # missing is.
     if job.wake_on_change is not None:
-        return WakePages(job.wake_on_change, row.job_hash)
+        return WakePages(job.wake_on_change)
     if job.wake_test is None or row.wake_hash in (None, MISSING_CHECK):
         return None
     return CheckRef(job.wake_test, row.wake_hash)

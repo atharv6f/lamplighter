@@ -9,6 +9,7 @@ from lamplighter.ports.failure import Failure
 from lamplighter.ports.folder_store import FolderRow
 from lamplighter.ports.inbound import Inbound, SavedProof
 from lamplighter.ports.job_ledger import JobSkip, OccurrenceRow
+from lamplighter.ports.job_store import JobPut
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.operation_store import OperationStart
 from lamplighter.ports.outbound import DeliveryReceipt, Outbound
@@ -169,8 +170,8 @@ class ActChange:
     outbox rows to enqueue, the row to mark sent, the conversation's
     current session, the folders to save and to remove, what is put off and
     what is brought back by its entry id, the due times to skip, the job
-    ledger's row, the long work to start, then the long work to cancel.
-    `holds` are checked before any of it.
+    to save, the job to remove by its id, the job ledger's row, the long work
+    to start, then the long work to cancel. `holds` are checked before any of it.
 
     A folder saved under an id it already has is renamed and keeps its
     time. `ledger_row` is a job's run you started by hand: `running`, with
@@ -190,6 +191,8 @@ class ActChange:
     put_off: tuple[PutOffRow, ...] = ()
     bring_back: tuple[str, ...] = ()
     skips: tuple[JobSkip, ...] = ()
+    put_job: JobPut | None = None
+    remove_job: str | None = None
     ledger_row: OccurrenceRow | None = None
     operations: tuple[OperationStart, ...] = ()
     cancel_asked: tuple[str, ...] = ()
@@ -237,6 +240,9 @@ class ActStore(Protocol):
       A due time already skipped stays skipped.
     - A row to mark sent that has ended, sent or given up, is left as it
       is, and the rest of the change and the act are saved.
+    - A job to save or to remove is refused as the job store refuses it, with
+      the same `detail["check"]`: `job_unchanged`, `job_id_unused` or
+      `job_run_ended`.
     - A part that its own table refuses fails the whole save as that table
       would: an out id already saved with another message, a ledger row or
       an operation under a key already saved, is `conflict`; a row to mark
