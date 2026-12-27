@@ -28,6 +28,7 @@ from lamplighter.adapters.sqlite import (
     SqliteInbox,
     SqliteOutbox,
 )
+from lamplighter.app.comment_delete import NO_HELPERS, CommentDelete
 from lamplighter.app.link import (
     ActRow,
     ActRunner,
@@ -341,7 +342,14 @@ def chat_bench(tmp_path: Path) -> ChatBench:
                 FileParts(FakePdfReader(), InMemoryBlobStore(MOST_FILE_BYTES)),
                 version_stores(tmp_path / "version"),
                 kept_things(
-                    connection, InMemoryMemoryStore(), artifacts, None, tmp_path
+                    connection,
+                    InMemoryMemoryStore(),
+                    artifacts,
+                    CommentDelete(
+                        NO_HELPERS, log, SqliteActStore(connection, clock, LIMIT)
+                    ),
+                    None,
+                    tmp_path,
                 ),
             ]
         ),

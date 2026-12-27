@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from lamplighter.core.counted_runs import counts_as_a_run
 from lamplighter.core.event_types import COMPACTION, MODEL_RESPONSE, SPEND_NOTED
 from lamplighter.core.held import Held
 from lamplighter.core.schedule import local_instant
@@ -110,7 +111,7 @@ class DayTally:
                     self._micro_dollars += cost
                 else:
                     self._unpriced += 1
-            elif event.type == RUN_STARTED and event.payload.get("trigger") != "shadow":
+            elif event.type == RUN_STARTED and counts_as_a_run(event.payload):
                 self._runs += 1
             elif event.type == SPEND_NOTED:
                 self._spent_outside(event)

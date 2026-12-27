@@ -7,8 +7,16 @@ import pytest
 
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.core.job_sessions import JobSessions
-from lamplighter.core.session_lanes import CHAT_LANE, CODE_LANE, SessionLanes, lane_of
+from lamplighter.core.session_lanes import (
+    CHAT_LANE,
+    CODE_LANE,
+    COMMENT_LANE,
+    LANES,
+    SessionLanes,
+    lane_of,
+)
 from lamplighter.ports import (
+    COMMENT_CHANNEL,
     Event,
     EventLog,
     Failure,
@@ -67,6 +75,16 @@ def test_a_session_s_first_run_tells_its_lane_whatever_waits() -> None:
     assert lane_of(coding_run(), (row(1, inbound("m2")),)) == CODE_LANE
     chat = History().start().events
     assert lane_of(chat, (coding_row(1, "m2"),)) == CHAT_LANE
+
+
+def test_a_comment_s_helper_has_a_lane_of_its_own_before_and_after_it_runs() -> None:
+    waiting = dataclasses.replace(inbound("c1:1:1"), channel=COMMENT_CHANNEL)
+    assert lane_of((), (row(1, waiting),)) == COMMENT_LANE
+    started = History()
+    started.add("session_started", {"channel": COMMENT_CHANNEL, "conversation": "s"})
+    assert lane_of(started.events, ()) == COMMENT_LANE
+    # No worker takes it up: the comments' own loop does.
+    assert COMMENT_LANE not in LANES
 
 
 def test_a_lane_told_is_kept_and_one_not_told_is_read_again() -> None:
