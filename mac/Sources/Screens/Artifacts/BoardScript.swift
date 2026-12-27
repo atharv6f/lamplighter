@@ -6,12 +6,8 @@ enum BoardScript {
     static let name = "whiteboard"
 
     /// While a box moves, its arrows are plain lines to it. The app draws
-    /// them properly once the box is let go.
-    @MainActor static func script(heard: @escaping @MainActor (String) -> Void) -> PageScript {
-        PageScript(name: name, source: source, heard: heard)
-    }
-
-    /// Every element it takes from the page is one the app drew.
+    /// them properly once the box is let go. The page is the app's own
+    /// drawing with every word escaped, so each element found is the app's.
     static let source = """
         // The box that is held: its elements, where its middle was, and where
         // the mouse took it.
@@ -78,7 +74,7 @@ enum BoardScript {
 
         addEventListener('mousedown', event => {
             if (!event.isTrusted || event.button !== 0 || held) return
-            const box = event.target.closest('#board .box')
+            const box = event.target.closest('.movable .box')
             if (!box) return
             // Or the words the mouse passes would be selected.
             event.preventDefault()
@@ -97,7 +93,6 @@ enum BoardScript {
             held = null
             say('{}')
         }, true)
-        addEventListener('DOMContentLoaded', () => say('{}'))
 
         return {
             // Puts another drawing in place, and keeps where the page is

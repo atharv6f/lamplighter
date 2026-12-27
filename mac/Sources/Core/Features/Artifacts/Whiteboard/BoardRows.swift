@@ -33,7 +33,8 @@ struct BoardRows {
         var links: [(Int, Int)] = []
         var known: Set<[Int]> = []
         for chain in chains {
-            for link in zip(chain, chain.dropFirst()) where known.insert([link.0, link.1]).inserted {
+            for link in zip(chain, chain.dropFirst()) where known.insert([link.0, link.1]).inserted
+            {
                 links.append(link)
             }
         }
@@ -65,7 +66,9 @@ struct BoardRows {
     }
 
     /// The arrows, with each one turned round that closes a circle.
-    private static func withoutCircles(_ count: Int, _ arrows: [(from: Int, to: Int)]) -> [(Int, Int)] {
+    private static func withoutCircles(_ count: Int, _ arrows: [(from: Int, to: Int)]) -> [(
+        Int, Int
+    )] {
         var after = Array(repeating: [Int](), count: count)
         var isReached = Array(repeating: false, count: count)
         for (from, to) in arrows {
@@ -183,7 +186,9 @@ struct BoardRows {
                 // Once pushed only to the right and once only to the left:
                 // the middle of the two keeps every gap.
                 var low = aim
-                for at in each.indices.dropFirst() { low[at] = max(aim[at], low[at - 1] + apart(at)) }
+                for at in each.indices.dropFirst() {
+                    low[at] = max(aim[at], low[at - 1] + apart(at))
+                }
                 var high = aim
                 for at in each.indices.dropFirst().reversed() {
                     high[at - 1] = min(aim[at - 1], high[at] - apart(at))

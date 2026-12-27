@@ -6,22 +6,26 @@
 public struct BoardDrawing: Sendable {
     public let layout: BoardLayout
     let style: BoardStyle
+    let canMove: Bool
 
     /// The width a board is laid out for. It is one width everywhere, so a
     /// board keeps its form when its window gets another size, and its
     /// picture is what the app shows. A narrow place shows it smaller.
     public static let width = 860.0
 
-    /// Draws the board.
-    public init(_ board: Board, style: BoardStyle) {
+    /// Draws the board, with boxes that can be dragged or not.
+    public init(_ board: Board, style: BoardStyle, canMove: Bool = false) {
         layout = BoardLayout(board, width: Self.width, textSize: style.textSize)
         self.style = style
+        self.canMove = canMove
     }
 
     /// Draws the board away from the screen's own work, which a very full one
     /// would hold up.
-    @concurrent public static func drawn(_ board: Board, style: BoardStyle) async -> BoardDrawing {
-        BoardDrawing(board, style: style)
+    @concurrent static func drawn(_ board: Board, style: BoardStyle, canMove: Bool) async
+        -> BoardDrawing
+    {
+        BoardDrawing(board, style: style, canMove: canMove)
     }
 
     /// The whole page: the title and the drawing. Every text of the board is
@@ -39,11 +43,9 @@ public struct BoardDrawing: Sendable {
         let frame = layout.frame
         let size = "\(Self.short(frame.width)) \(Self.short(frame.height))"
         return """
-            <svg id="board" viewBox="\(Self.short(frame.left)) \(Self.short(frame.top)) \(size)" \
+            <svg id="board" class="\(canMove ? "movable" : "")" viewBox="\(Self.short(frame.left)) \(Self.short(frame.top)) \(size)" \
             style="width:\(Self.short(frame.width))px" role="group" \
-            aria-label="\(Self.escaped(layout.board.title))" \
-            data-way="\(layout.arrangement.way.rawValue)" \
-            data-side="\(layout.arrangement.sideBySide)">\
+            aria-label="\(Self.escaped(layout.board.title))">\
             <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" \
             markerHeight="8" orient="auto"><path d="M1 1l6 3-6 3"/></marker></defs>\
             \(layout.groups.map(group).joined())\
@@ -77,7 +79,7 @@ public struct BoardDrawing: Sendable {
             .arrow.inside rect { fill: \(panel) }
             .box rect { fill: \(Self.boxFill(on: style.page, text: style.text)); \
             stroke: \(line); stroke-width: 1.2 }
-            .box { cursor: grab }
+            .movable .box { cursor: grab }
             .box.question rect { fill: \(style.page.mixed(with: style.accent, 0.14).css); \
             stroke: \(style.page.mixed(with: style.accent, 0.5).css) }
             .box.note rect { fill: \(style.page.mixed(with: style.accent, 0.1).css); stroke: none }

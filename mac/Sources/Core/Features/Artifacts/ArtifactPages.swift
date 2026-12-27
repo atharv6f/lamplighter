@@ -10,7 +10,6 @@ public enum ArtifactPages {
     public static func text(of shown: ShownArtifact) -> String? {
         switch shown.artifact.type {
         case .page: page(shown.parts)
-        case .whiteboard: BoardDrawing(Board(shown), style: BoardStyle(shown.look)).page
         default: nil
         }
     }

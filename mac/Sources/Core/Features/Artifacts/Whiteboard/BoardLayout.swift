@@ -70,7 +70,9 @@ public struct BoardLayout: Sendable {
             }
             best = layout
         }
-        self = best ?? BoardLayout(board, Board.Arrangement(way: board.way, sideBySide: false), textSize)
+        self =
+            best
+            ?? BoardLayout(board, Board.Arrangement(way: board.way, sideBySide: false), textSize)
     }
 
     private static func arrangements(of board: Board) -> [Board.Arrangement] {
@@ -132,7 +134,8 @@ public struct BoardLayout: Sendable {
         for (at, box) in board.boxes.enumerated() {
             let isLoose = box.shape == .note && box.group == nil && !joined.contains(box.key)
             // No part has a name such as these two.
-            let field = isLoose ? " notes" : box.group.flatMap { known.contains($0) ? $0 : nil } ?? ""
+            let field =
+                isLoose ? " notes" : box.group.flatMap { known.contains($0) ? $0 : nil } ?? ""
             if fields[field] == nil { order.append(field) }
             fields[field, default: []].append(at)
         }
@@ -162,7 +165,9 @@ public struct BoardLayout: Sendable {
                 pairs.append(isNote[0] && !isNote[1] ? (to, from) : (from, to))
             }
             let rows = BoardRows(
-                sizes: field.map { BoardSize(width: boxes[$0].rect.width, height: boxes[$0].rect.height) },
+                sizes: field.map {
+                    BoardSize(width: boxes[$0].rect.width, height: boxes[$0].rect.height)
+                },
                 arrows: pairs, way: arrangement.way, between: between(arrows) * room,
                 beside: Self.gap * room)
             let rects = field.enumerated().map { at, box in
@@ -282,7 +287,8 @@ public struct BoardLayout: Sendable {
             guard let from = places[arrow.from], let to = places[arrow.to] else { continue }
             let others = rects.indices.filter { $0 != from && $0 != to }.map { rects[$0] }
             let isInOneGroup = boxes[from].box.group == boxes[to].box.group
-            var middles = chains[at] ?? (isInOneGroup ? [rects[from].middle, rects[to].middle] : [])
+            var middles =
+                chains[at] ?? (isInOneGroup ? [rects[from].middle, rects[to].middle] : [])
             if pairs.contains([arrow.to, arrow.from]) { middles = Self.beside(middles) }
             var points = clipped(middles, from, to)
             if points.isEmpty || Self.isBlocked(points, by: others + names) {
@@ -302,7 +308,8 @@ public struct BoardLayout: Sendable {
             let lines = lines(of: arrow)
             var place: BoardRect?
             if !lines.isEmpty {
-                let (found, isFree) = self.place(for: lines, along: points, past: rects + names + words)
+                let (found, isFree) = self.place(
+                    for: lines, along: points, past: rects + names + words)
                 place = found
                 words.append(found)
                 if !isFree { faults += 1 }

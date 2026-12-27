@@ -251,6 +251,10 @@ def _tables(
     """
     given = as_object(value, "A sheet")
     listed = as_list(given["tables"], "`tables`") if "tables" in given else [given]
+    for name in given.keys() - {"tables"} if "tables" in given else ():
+        problems.add(
+            f"`{name[:40]}` can't stand beside `tables`. Put it in the table it is of."
+        )
     left = {table.name: table for table in reversed(known)}
     tables: list[SheetTable] = []
     for each in listed:

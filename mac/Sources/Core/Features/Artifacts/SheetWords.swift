@@ -30,6 +30,17 @@ public enum SheetWords {
         return "From \(countWords(came.count)) " + things
     }
 
+    /// Why a typed cell isn't saved. The service's own words say what was
+    /// wrong with it.
+    static func notSaved(_ state: ActState) -> String {
+        switch state {
+        case .refused(let refused):
+            refused.refusal?.message.text ?? ActWords.didNotWork.text + "."
+        case .ended(.notSent): ActWords.notRunning.text
+        default: ActWords.notConfirmed.text + "."
+        }
+    }
+
     /// What is behind a number couldn't be worked out.
     public static let couldNotWorkOut: AppWords = "Couldn't work this out just now."
 }

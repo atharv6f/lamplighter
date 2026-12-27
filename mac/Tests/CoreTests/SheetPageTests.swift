@@ -35,7 +35,7 @@ let sheetLook = ArtifactLook(
     textSize: 12, spacing: .normal, corners: 6)
 
 @Test func aSheetsPageHasItsNumbersRowsAndTotals() {
-    let page = SheetPage.text(of: shownTrip, look: sheetLook)
+    let page = SheetPage.text(of: shownTrip, look: sheetLook, canWrite: true)
     for words in [
         "Flights &amp; meals</p>", "<small>Meals</small><b>$54.80</b>", ">Pastries</td>",
         "<option></option><option>Meals</option><option>Travel</option>",
@@ -48,7 +48,7 @@ let sheetLook = ArtifactLook(
 }
 
 @Test func noTextOfASheetOrItsLookIsReadAsThePagesOwnCode() {
-    let page = SheetPage.text(of: shownTrip, look: sheetLook)
+    let page = SheetPage.text(of: shownTrip, look: sheetLook, canWrite: true)
     #expect(page.contains("Lisbon &lt;b&gt;trip&lt;/b&gt;"))
     #expect(!page.contains("<script"))
     #expect(SheetPage.escaped(#""><&"#) == "&quot;&gt;&lt;&amp;")
@@ -64,6 +64,17 @@ let sheetLook = ArtifactLook(
     #expect(
         said(#"{"part":"\#(row).p-00000000000e","typed":"$60"}"#)
             == .wrote(row: row, column: "Amount", text: "$60"))
+    let share = ShownTable.Column(
+        id: "p-0000000000aa", name: "Share", type: "percent", choices: [], right: true,
+        worked: false, total: nil)
+    let shares = ShownTable(
+        id: "p-000000000002", name: "", note: "", columns: [share], numbers: [],
+        rows: [.init(id: row, cells: [])], rowsLeft: 0)
+    for (typed, kept) in [("20", "20%"), ("20%", "20%"), ("", "")] {
+        #expect(
+            SheetSaid(#"{"part":"\#(row).p-0000000000aa","typed":"\#(typed)"}"#, in: [shares])
+                == .wrote(row: row, column: "Share", text: kept))
+    }
     // A column with no total, a cell that is typed, one that is worked out,
     // a row and a part that aren't there, and what isn't the script's.
     for text in [
@@ -108,17 +119,19 @@ let sheetLook = ArtifactLook(
             ]))
 }
 
+private func shownSheet(version: Int) -> ShownArtifact {
+    let artifact = Artifact(
+        id: ArtifactId(rawValue: "a-00000000000a"), type: .sheet, title: "Trip", private: false,
+        outside: false, version: version)
+    return ShownArtifact(
+        artifact: artifact, version: version, look: sheetLook, parts: [], tables: shownTrip)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aPressedNumberIsAskedForAtTheVersionOnThePage() async
 {
     let rig = LoaderRig(capabilities: ["link", "sessions", "artifacts"])
     let farEnd = await rig.connect()
-    let artifact = Artifact(
-        id: ArtifactId(rawValue: "a-00000000000a"), type: .sheet, title: "Trip", private: false,
-        outside: false, version: 7)
-    let sheet = SheetOnPage(
-        ShownArtifact(
-            artifact: artifact, version: 6, look: sheetLook, parts: [], tables: shownTrip),
-        loader: rig.loader)
+    let sheet = SheetOnPage(shownSheet(version: 6), loader: rig.loader, acts: nil) {}
     let pressed = #"{"part":"p-000000000010"}"#
 
     async let told = sheet.hear(pressed)
@@ -145,4 +158,86 @@ let sheetLook = ArtifactLook(
                 text: SheetScript.why("p-000000000010", "Couldn't work this out just now.")))
     #expect(await sheet.hear("nonsense") == nil)
     #expect(await rig.nextIsOnlyARead(farEnd))
+}
+
+/// A sheet a test types in, with a service the test plays.
+@MainActor private final class Typing {
+    let rig = ActRig(capabilities: ["link", "sessions", "artifacts"])
+    let farEnd: PipeFarEnd
+    private(set) var reads = 0
+    private(set) lazy var sheet = SheetOnPage(
+        shownSheet(version: 6), loader: rig.link.loader, acts: rig.runner
+    ) { [unowned self] in reads += 1 }
+
+    init() async { farEnd = await rig.link.connect() }
+
+    func type(_ text: String) async -> SheetOnPage.Told? {
+        await sheet.hear(
+            #"{"part":"p-000000000021.p-00000000000e","typed":"\#(text)"}"#)
+    }
+
+    /// Answers the next act as saved in a version, and gives its params.
+    func save(as version: Int) async -> [String: Json] {
+        let call = await sentCall(farEnd)
+        await farEnd.write(
+            resultLine(callNumber(call), ArtifactChangeReturns(version: version, atPos: 1)))
+        guard case .object(let params) = call["params"] else { return [:] }
+        return params
+    }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aTypedCellIsSavedAndTheSheetReadAgain() async {
+    let typing = await Typing()
+    #expect(typing.sheet.canWrite)
+    async let told = typing.type("$60")
+    let sent = await typing.save(as: 7)
+    #expect(sent["version"] == .int(6))
+    #expect(
+        sent["changes"]
+            == .array([
+                .object([
+                    "kind": .string("write"), "part": .string("p-000000000021"),
+                    "text": .string(#"{"Amount":"$60"}"#),
+                ])
+            ]))
+    #expect(await told == nil)
+    #expect(typing.reads == 1)
+
+    // The next is made on what was typed before it, though the page doesn't
+    // show that version yet.
+    async let more = typing.type("$61")
+    #expect(await typing.save(as: 9)["version"] == .int(7))
+    #expect(await more == nil)
+    // Version 8 was somebody else's, so 9 isn't taken for a version seen.
+    async let last = typing.type("$62")
+    #expect(await typing.save(as: 10)["version"] == .int(7))
+    #expect(await last == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aCellThatIsNotSavedSaysWhyUnderIt() async {
+    let typing = await Typing()
+    let spot = "p-000000000021.p-00000000000e"
+    async let told = typing.type("lots")
+    let call = await sentCall(typing.farEnd)
+    await typing.farEnd.write(
+        refusalLine(callNumber(call), madeUpRefusal("bad_change", kind: .invalidInput)))
+    #expect(
+        await told == .init(function: "refused", text: SheetScript.why(spot, "made-up words")))
+    #expect(typing.reads == 0)
+
+    // The same as it says already, in other words: the page gets it back.
+    async let same = typing.type("54.8")
+    _ = await typing.save(as: 6)
+    #expect(await same == typing.sheet.filled)
+
+    typing.rig.sendSwitch.mayBeSent = false
+    #expect(
+        await typing.type("5")
+            == .init(function: "refused", text: SheetScript.why(spot, ActWords.notRunning.text)))
+}
+
+@Test func aSheetThatIsOnlyReadHasNoCellToTypeIn() {
+    let page = SheetPage.content(of: shownTrip, canWrite: false)
+    #expect(!page.contains("data-edit"))
+    #expect(page.contains(#"aria-label="Paid" disabled"#))
 }

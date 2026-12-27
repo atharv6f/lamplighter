@@ -15,16 +15,19 @@ struct ArtifactPanel: View {
     let close: () -> Void
     @State private var open: OpenArtifact
     private let loader: ReadLoader
+    private let acts: ActRunner?
 
     init(artifact: ArtifactId, context: ScreenContext, close: @escaping () -> Void) {
         self.close = close
         loader = context.source.loader
+        acts = context.acts
         _open = State(initialValue: OpenArtifact(artifact, loader: context.source.loader))
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            head
+            // Its menu opens over the page.
+            head.zIndex(1)
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Palette.bg)
@@ -40,6 +43,9 @@ struct ArtifactPanel: View {
                 RecordTextView(RecordText(shown.artifact.title), role: .artifactTitle)
             }
             Spacer(minLength: 0)
+            if case .shown(let shown) = open.state {
+                SaveAsMenu(files: ArtifactFileKind.fromService(shown, loader: loader))
+            }
             IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
         }
         .frame(height: 56)
@@ -59,7 +65,15 @@ struct ArtifactPanel: View {
             }
         case .shown(let shown):
             if shown.artifact.type == .sheet {
-                SheetView(shown: shown, loader: loader)
+                SheetView(
+                    shown: shown,
+                    sheet: SheetOnPage(shown, loader: loader, acts: acts) { [open] in
+                        await open.tryAgain()
+                    })
+            } else if shown.artifact.type == .whiteboard {
+                BoardView(
+                    shown: shown,
+                    board: BoardOnPage(shown, acts: acts) { [open] in await open.tryAgain() })
             } else if let html = ArtifactPages.text(of: shown) {
                 WalledPageView(html: html)
             } else {
