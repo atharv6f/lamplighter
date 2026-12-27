@@ -48,6 +48,35 @@ private func plan(_ lines: [String]) throws -> UndoPlanReturns {
     #expect(undo.lines.map(\.target.text) == ["f1.txt", "sips a.png"])
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aReminderSaysWhatItRemindsOf() async throws {
+    let reminder = #"""
+        {"effect": 1, "tool": "set_reminder", "target": \#(madeUpWords("k1")), "command": null,
+         "heading": "will_undo", "reason": null, "paths": [], "makes_up": false,
+         "unsure": false, "reminder": {"title": \#(madeUpWords("Call the dentist")),
+         "day": "2026-12-28", "time": "12:30", "repeats": null}}
+        """#
+    let (undo, _) = try await opened([reminder])
+    #expect(undo.lines.map(\.did) == ["Set a reminder"])
+    #expect(undo.lines.map(\.target.text) == ["Call the dentist"])
+    #expect(undo.lines.first?.reminder?.time == "12:30")
+}
+
+@Test(
+    arguments: [
+        ("2026-12-28", "12:30", nil, "Tomorrow at 12:30 PM, in Reminders"),
+        ("2026-12-27", "09:05", nil, "Today at 9:05 AM, in Reminders"),
+        ("2027-01-04", nil, nil, "Jan 4, in Reminders"),
+        ("2027-01-04", "08:00", ReminderRepeat.week, "Jan 4 at 8:00 AM, every week, in Reminders"),
+        (nil, nil, nil, "In Reminders"),
+    ] as [(String?, String?, ReminderRepeat?, String)])
+func aReminderSaysWhenItComes(
+    _ day: String?, _ time: String?, _ repeats: ReminderRepeat?, _ words: String
+) {
+    let title = MarkedText(text: "Water the plants", source: .model, unseen: [], cut: false)
+    let set = ReminderSet(title: title, day: day, time: time, repeats: repeats)
+    #expect(reminderWhen(set, today: Day(rawValue: "2026-12-27")).text == words)
+}
+
 @MainActor
 @Test(
     .timeLimit(.minutes(1)),

@@ -14,6 +14,7 @@ from lamplighter.core.approval_step import (
     save_answer,
 )
 from lamplighter.core.asking import ASKING_TOOLS, HAND_OVER, with_asking
+from lamplighter.core.asking_checks import Heard
 from lamplighter.core.asking_tools import AskingRead, WithAsking
 from lamplighter.core.check_step import run_check
 from lamplighter.core.connector_grant import (
@@ -32,7 +33,7 @@ from lamplighter.core.harness_texts import (
     no_model_notice,
     private_no_model_notice,
 )
-from lamplighter.core.heard import heard_in, wrong_day_refusal
+from lamplighter.core.heard import heard_in, wrong_day_refusal, wrong_moment_refusal
 from lamplighter.core.hold_step import Holding, hold
 from lamplighter.core.job_ending import END_JOB, WithJobEnd, with_end_job
 from lamplighter.core.live_path import live_path
@@ -671,11 +672,13 @@ async def _tool_move(
         deps = replace(deps, tools=WithAsking(deps.tools, read))
 
     def wrong_day(call: OpenCall) -> Decision | None:
-        return wrong_day_refusal(
-            call.call.arguments or {},
-            shown[call.call.name],
-            view,
-            lambda: heard_in(events, view, spec, deps.clock.now(), deps.zone()),
+        arguments, entry = call.call.arguments or {}, shown[call.call.name]
+
+        def heard() -> Heard:
+            return heard_in(events, view, spec, deps.clock.now(), deps.zone())
+
+        return wrong_moment_refusal(arguments, entry, view, heard) or wrong_day_refusal(
+            arguments, entry, view, heard
         )
 
     following = () if move.approved is not None else calls_after(view, shown)

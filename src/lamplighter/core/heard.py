@@ -1,11 +1,13 @@
 """What was said and read in a session, for the checks on days and questions. Pure."""
 
+import json
 from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime, tzinfo
 
 from lamplighter.core.asking_checks import Heard, wrong_days
-from lamplighter.core.harness_texts import WRONG_DAY_AGAIN
-from lamplighter.core.policy import WRONG_DAY, Decision
+from lamplighter.core.harness_texts import WRONG_DAY_AGAIN, WRONG_MOMENT_AGAIN
+from lamplighter.core.policy import WRONG_DAY, WRONG_MOMENT, Decision
+from lamplighter.core.reminder_checks import SET_REMINDER, wrong_moment
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import CallRecord, RunView
 from lamplighter.core.shared_words import words_of
@@ -48,6 +50,34 @@ def wrong_day_refusal(
     if wrong is None or any(_says(call, wrong) for call in view.calls):
         return None
     return Decision("deny", WRONG_DAY, wrong)
+
+
+def wrong_moment_refusal(
+    arguments: JsonObject,
+    entry: ToolEntry,
+    view: RunView,
+    heard: Callable[[], Heard],
+) -> Decision | None:
+    """Refuse a reminder whose day does not fit the words that say when.
+
+    Once in a run for the same reminder, since the check may be wrong: people
+    write a day in more ways than it knows.
+    """
+    if entry.spec.name != SET_REMINDER:
+        return None
+    wrong = wrong_moment(arguments, heard())
+    title = arguments.get("title")
+    if wrong is None or any(_was_told(call, title) for call in view.calls):
+        return None
+    return Decision("deny", WRONG_MOMENT, wrong)
+
+
+def _was_told(call: CallRecord, title: JsonValue) -> bool:
+    name, form, arguments = call.key
+    if name != SET_REMINDER or form != "json":
+        return False
+    same = json.loads(arguments).get("title") == title
+    return same and (call.result or "").endswith(WRONG_MOMENT_AGAIN)
 
 
 def _says(call: CallRecord, wrong: str) -> bool:

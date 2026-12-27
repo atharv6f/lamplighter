@@ -25,6 +25,7 @@ var targets: [Target] = [
         dependencies: ["LinkRecords", "Ports", "Words"],
         swiftSettings: strict
     ),
+    .target(name: "ReminderDesk", swiftSettings: strict),
     .target(
         name: "TestKit",
         dependencies: ["Core", "Ports", "LinkRecords", "Words"],
@@ -42,6 +43,8 @@ var targets: [Target] = [
         dependencies: ["Core", "TestKit"],
         swiftSettings: strict
     ),
+    .testTarget(
+        name: "ReminderDeskTests", dependencies: ["ReminderDesk"], swiftSettings: strict),
     .testTarget(
         name: "CoreTests",
         dependencies: ["Core", "TestKit", "Words", "PortChecks", "Ports"],
@@ -97,12 +100,14 @@ var targets: [Target] = [
     // The gallery's package, in `Gallery/`, draws the design's parts. The
     // two apps in `project.yml` link the core, the screens and the adapters,
     // and only the trial app links the test kit.
+    // The small app for Reminders links the desk alone.
     products += [
         .library(name: "Design", targets: ["Design"]),
         .library(name: "Core", targets: ["Core"]),
         .library(name: "Screens", targets: ["Screens"]),
         .library(name: "MacAdapters", targets: ["MacAdapters"]),
         .library(name: "TestKit", targets: ["TestKit"]),
+        .library(name: "ReminderDesk", targets: ["ReminderDesk"]),
     ]
 #endif
 

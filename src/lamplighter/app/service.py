@@ -318,6 +318,15 @@ type JobTools = Callable[
 ]
 
 
+# Tools an ordinary session gets, and those a private one gets in their place.
+type ToolsForBoth = tuple[tuple[ToolProvider, ...], tuple[ToolProvider, ...]]
+
+
+def _no_reminders(zone: Callable[[], str | None]) -> ToolsForBoth:
+    del zone
+    return (), ()
+
+
 @dataclass(frozen=True)
 class ServiceParts:
     """What the service is built from beside the settings. A test gives its own.
@@ -380,6 +389,8 @@ class ServiceParts:
     go nowhere, and in a service a test builds, whose link then gives no
     trace. `keep_awake` keeps the Mac from sleeping on power until what it
     gives is called, and does nothing in a service a test builds.
+    `reminder_tools(zone)` gives the tool that sets a reminder, for ordinary
+    sessions and for private ones, or no tool where there is no Reminders.
     """
 
     models: Callable[[Config], ModelSet]
@@ -423,6 +434,7 @@ class ServiceParts:
     coming: Callable[[], frozenset[str]] = none_coming
     not_fetched: Callable[[], frozenset[str]] = none_coming
     trace_viewer: Callable[[str], TraceViewer] | None = None
+    reminder_tools: Callable[[Callable[[], str | None]], ToolsForBoth] = _no_reminders
     keep_awake: Callable[[], Callable[[], None]] = lambda: lambda: None
 
 
@@ -677,9 +689,10 @@ def store_tools(
     log, gone = opened.stores.log, opened.stores.deleted
     chats = (opened.chat_search, ReadChat(log, gone, "run"))
     private_chats = (opened.private_chat_search, ReadChat(log, gone, "private_run"))
+    reminding, private_reminding = parts.reminder_tools(zone)
     return StoreTools(
-        (jobs, *ordinary, *chats, parts.skill_tools, *skill_changes),
-        (jobs, *tools_on_jobs(on_jobs), *private_chats),
+        (jobs, *ordinary, *chats, *reminding, parts.skill_tools, *skill_changes),
+        (jobs, *tools_on_jobs(on_jobs), *private_chats, *private_reminding),
     )
 
 
@@ -698,8 +711,9 @@ def session_toolings(
 
 
 def _with_store_tools(tooling: Tooling, tools: Sequence[ToolProvider]) -> Tooling:
-    # These tools write only the store, so they need no wall, and undo
-    # never puts back what they wrote. The undoer stays the tools' own.
+    # These tools write no file of the work folder, so they need no wall, and the
+    # undoer stays the tools' own. Undo takes back only a reminder, by its
+    # own call.
     for each in tools:
         tooling = replace(tooling, tools=JoinedTools(tooling.tools, each))
     return tooling

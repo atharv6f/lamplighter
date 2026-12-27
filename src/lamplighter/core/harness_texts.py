@@ -225,6 +225,17 @@ WRONG_DAY_AGAIN = (
 )
 
 
+def wrong_moment(name: str, reason: str) -> str:
+    """Tell the model a reminder's day does not fit the words that say when."""
+    return f"{name} was not run: {reason} {WRONG_MOMENT_AGAIN}"
+
+
+WRONG_MOMENT_AGAIN = (
+    "Make the call again with that put right. If it is right as it is, send the same"
+    " call again."
+)
+
+
 def private_detail(name: str, reason: str) -> str:
     """Tell the model a call would send a private detail, and how to go on."""
     return (
@@ -841,6 +852,8 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " watching. look_at_jobs tells what they are and what they found."
         " propose_job adds one, change_job changes or pauses one, and run_job"
         " runs one now, each after the user's yes.",
+        "- Reminders: set_reminder puts one in the user's own Reminders app. A"
+        " reminder is for what they do themselves; a job is work you do.",
         "- Connectors: Gmail, Calendar, Notion, Slack, GitHub and other MCP"
         " servers, once the user reviews and signs in to each. Each does only"
         " what its tools say: Gmail writes drafts and does not send.",
