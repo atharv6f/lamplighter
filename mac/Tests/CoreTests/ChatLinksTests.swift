@@ -70,7 +70,7 @@ private let here = SessionId(rawValue: "here")
             .job(JobId(rawValue: "prices")),
         ])
     #expect(menu?.usedIn.map(\.title) == [RecordText("Plan")])
-    #expect(menu?.count == 4)
+    #expect(menu?.count == 5)
     #expect(LinksWords.count(1).text == "1 link")
     #expect(LinksWords.count(3).text == "3 links")
 }
