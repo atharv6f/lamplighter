@@ -4,8 +4,10 @@ What kept a save from happening always starts with the words that nothing was
 saved, so a model never tells you of a change that isn't there.
 """
 
+import json
 from collections.abc import Collection, Sequence
 from itertools import pairwise
+from typing import cast
 
 from lamplighter.core.run_view import CallRecord
 from lamplighter.ports import (
@@ -14,6 +16,7 @@ from lamplighter.ports import (
     ArtifactHead,
     ArtifactType,
     FoundArtifact,
+    JsonValue,
 )
 
 NOTHING_MADE = "Nothing was made."
@@ -34,6 +37,11 @@ LOOK_CHANGED = (
 READ_HOW_FIRST = (
     "You were not told yet how to write one. Read this, then make it again, written"
     " this way."
+)
+CHECK_AGAINST_HOW = (
+    "You wrote this before you were told how. The rules follow. Put right with"
+    " change_artifact only what breaks one of them, such as a chart drawn with signs,"
+    " and leave the rest as it is."
 )
 SAYS_THAT_ALREADY = "It already says that."
 NONE_FOUND = "None found. Every word has to be there, so try fewer words."
@@ -174,13 +182,31 @@ def read_again_text(strange: Sequence[str]) -> str:
     return f"{_READ_AGAIN}\n{_NUMBERS.format(numbers=named)}"
 
 
+def was_told(calls: Sequence[CallRecord], text: str) -> bool:
+    """Say whether a result of this run held the text."""
+    return any(text in result_text(call) for call in calls)
+
+
+def result_text(call: CallRecord) -> str:
+    """Give what the result of a call says, or nothing while it has none.
+
+    A result with text from outside is saved as JSON, in which a line break and
+    a quotation mark look otherwise than in the text itself.
+    """
+    said = call.result or ""
+    try:
+        wrapped = cast(JsonValue, json.JSONDecoder().raw_decode(said)[0])
+    except (ValueError, RecursionError):
+        return said
+    inner = wrapped.get("outside_text") if isinstance(wrapped, dict) else None
+    return inner if isinstance(inner, str) else said
+
+
 def was_read_again(calls: Sequence[CallRecord], artifact_id: str) -> bool:
     """Say whether this run was already asked for a second reading of the artifact."""
     return any(
-        call.result is not None
-        and _READ_AGAIN in call.result
-        and artifact_id in call.result
-        for call in calls
+        _READ_AGAIN in said and artifact_id in said
+        for said in (result_text(call) for call in calls)
     )
 
 
@@ -192,10 +218,8 @@ def not_checked_text(kind: str) -> str:
 def rounds_told(calls: Sequence[CallRecord], artifact_id: str) -> int:
     """Count the saves of an artifact in this run that were told of faults."""
     return sum(
-        call.result is not None
-        and _FAULTS in call.result
-        and artifact_id in call.result
-        for call in calls
+        _FAULTS in said and artifact_id in said
+        for said in (result_text(call) for call in calls)
     )
 
 

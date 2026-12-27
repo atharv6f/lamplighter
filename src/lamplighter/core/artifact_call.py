@@ -246,11 +246,25 @@ async def _make(work: _Call) -> _Did:
         return _Did(_told(form.how_to))
     if title is None:
         return _not_made("Give it a title.")
-    # Without its rules a model draws a chart with signs in place of a chart.
-    # A file is copied by code, which needs no rules.
-    if not any(form.how_to in (call.result or "") for call in work.view.calls):
-        return _not_made(f"{replies.READ_HOW_FIRST}\n\n{form.how_to}")
-    return await _make_of(work, form, title, text)
+    did = await _make_of(work, form, title, text)
+    if replies.was_told(work.view.calls, form.how_to):
+        return did
+    return _with_rules(did, form)
+
+
+def _with_rules(did: _Did, form: ArtifactForm) -> _Did:
+    """Add how to write one to the answer for a model that wrote before it asked.
+
+    What it wrote is kept if it can be read: writing it all again takes a model
+    on this Mac more than a minute. Without its rules it may still have drawn a
+    chart with signs, so it is told to put that right.
+    """
+    result = did.result
+    if isinstance(result, Failure) or form.how_to in result.text:
+        return did
+    first = replies.READ_HOW_FIRST if result.is_error else replies.CHECK_AGAINST_HOW
+    text = f"{result.text}\n\n{first}\n\n{form.how_to}"
+    return replace(did, result=replace(result, text=text))
 
 
 async def _make_from_file(work: _Call, form: ArtifactForm) -> _Did:
@@ -505,9 +519,7 @@ def _read_again(
     # How to write one is told by the first call, with made-up numbers in it,
     # and what a change answers repeats what the model wrote.
     given += [
-        call.result
-        for call in view.calls
-        if call.result is not None and call.key[0] not in _WRITES
+        replies.result_text(call) for call in view.calls if call.key[0] not in _WRITES
     ]
     return replies.read_again_text(not_given(text, given))
 

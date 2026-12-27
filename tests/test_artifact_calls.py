@@ -274,21 +274,36 @@ def test_a_long_text_is_read_again_once_in_a_run(chat: ArtifactChat) -> None:
     assert plain_text(first).endswith("in nothing you were given: 14, 52.")
     assert "by the lake" in plain_text(second)
     assert asked not in plain_text(second)
-    # A new run is asked again, and what a tool read is given.
-    _, third = chat.run(call(PAGE.name), make(long), session="other")
+    # A new run is asked again, and what a tool read is given. It is asked once
+    # there too, where the results stand in the wrapper for text from outside.
+    _, third, fourth = chat.run(call(PAGE.name), make(long), rewritten, session="other")
     assert plain_text(third).endswith("in nothing you were given: 52.")
+    assert asked not in plain_text(fourth)
 
 
-def test_nothing_is_made_before_the_model_was_told_how(chat: ArtifactChat) -> None:
-    _, early, now_made = chat.run(
+def test_what_a_model_wrote_before_it_was_told_how_is_kept(chat: ArtifactChat) -> None:
+    _, early, later = chat.run(
         call(PAGE.name), lambda _: make(PLAN), lambda _: make(PLAN)
     )
+    assert early["is_error"] is False
+    assert plain_text(early).startswith("Saved. ")
+    assert "You wrote this before you were told how." in plain_text(early)
+    assert plain_text(early).endswith(DOCUMENTS.how_to)
+    made = early["artifact"]
+    assert isinstance(made, dict)
+    assert whole(now(chat, str(made["id"]))) == PLAN
+    # The rules are told once.
+    assert DOCUMENTS.how_to not in plain_text(later)
+
+
+def test_a_text_that_can_not_be_read_gets_the_rules_with_what_is_wrong(
+    chat: ArtifactChat,
+) -> None:
+    _, early = chat.run(call(PAGE.name), lambda _: make(" "))
     assert early["is_error"] is True and "artifact" not in early
     assert plain_text(early).startswith("Nothing was made.")
+    assert "You were not told yet how to write one." in plain_text(early)
     assert plain_text(early).endswith(DOCUMENTS.how_to)
-    assert now_made["is_error"] is False
-    heads = asyncio.run(chat.world.library.all(True))
-    assert not isinstance(heads, Failure) and len(heads) == 1
 
 
 def test_a_short_text_is_not_read_again(chat: ArtifactChat) -> None:
@@ -395,6 +410,15 @@ def test_a_change_that_can_not_be_made_changes_nothing(
     assert text.startswith("Nothing was changed. Change 2: ") and says in text
     assert result["is_error"] is True and "artifact" not in result
     assert whole(now(chat, artifact_id)) == PLAN
+
+
+def test_the_new_words_of_a_replace_may_be_given_as_text(chat: ArtifactChat) -> None:
+    artifact_id = made_by(chat)
+    chat.run(change(artifact_id, 1, {"do": "replace", "old": "noon", "text": "one"}))
+    assert whole(now(chat, artifact_id)) == PLAN.replace("noon", "one")
+    both: JsonObject = {"do": "replace", "old": "one", "new": "two", "text": "ten"}
+    chat.run(change(artifact_id, 2, both))
+    assert whole(now(chat, artifact_id)) == PLAN.replace("noon", "two")
 
 
 def test_a_change_never_leaves_an_artifact_with_no_part(chat: ArtifactChat) -> None:
