@@ -171,6 +171,8 @@ extension Item {
         case .copySaved(let item): item.id.rawValue
         case .fact(let item): item.id.rawValue
         case .marker(let item): item.id.rawValue
+        case .choice(let item): item.id.rawValue
+        case .handed(let item): item.id.rawValue
         case .unknown: nil
         }
     }
@@ -186,6 +188,8 @@ extension Item {
         case .copySaved(let item): item.at
         case .fact(let item): item.at
         case .marker(let item): item.at
+        case .choice(let item): item.at
+        case .handed(let item): item.at
         case .unknown: nil
         }
     }

@@ -50,6 +50,7 @@ import pytest
 
 from lamplighter.core import MODEL_RESPONSE, Reply, TurnEnd, harness_texts
 from lamplighter.core import send_back_step as step
+from lamplighter.core.asking_checks import Heard
 from lamplighter.core.connector_grant import server_of
 from lamplighter.core.event_types import REPLY_READY, REPLY_SENT_BACK
 from lamplighter.core.job_ending import job_run_spec
@@ -144,9 +145,13 @@ def ask_again(monkeypatch: pytest.MonkeyPatch) -> None:
     before = step.why_sent_back
 
     def why(
-        text: str, view: RunView, spec: RunSpec, effects: Sequence[Effect]
+        text: str,
+        view: RunView,
+        spec: RunSpec,
+        effects: Sequence[Effect],
+        heard: Heard,
     ) -> str | None:
-        note = before(text, view, spec, effects)
+        note = before(text, view, spec, effects, heard)
         if said_in_line(text) is None:
             return own([LINE_AGAIN]) if note is None else f"{note} {LINE_AGAIN}"
         return note

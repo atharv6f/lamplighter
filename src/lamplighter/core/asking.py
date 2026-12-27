@@ -1,0 +1,205 @@
+"""How a run asks you something it can't look up, and hands you what only you may do.
+
+A question that only you can answer isn't worth keeping a run open for: you
+may answer tomorrow. So the run ends with it, and your answer starts the next
+one. What only you may finish, such as a payment, is handed to you with the
+page to open, and the run goes on. Both tools change nothing.
+"""
+
+import hashlib
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from typing import Literal
+
+from lamplighter.core.harness_texts import ASKING_RULE
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_view import CallRecord
+from lamplighter.ports import (
+    JsonObject,
+    ToolEntry,
+    ToolSpec,
+    from_plain,
+    saved_json,
+)
+
+ASK_YOU = "ask_you"
+HAND_OVER = "hand_over"
+ASKING_TOOLS = (ASK_YOU, HAND_OVER)
+# The detail of a run that ended with a question to you.
+ASKED = "asked"
+# What your press of Skip sends. The app sends it word for word.
+SKIPPED = "Skip this one."
+
+ASK_YOU_SPEC = ToolSpec(
+    name=ASK_YOU,
+    description=(
+        "Ask the user one question, with two or three ready answers they can press."
+        " They can also type. Use it only for a thing that only they know, that you"
+        " can't look up, and where a wrong guess would matter. Your turn ends with"
+        " it, so first do the part that's certain. after_the_answer says what comes"
+        " next: you_do_it when you go on with your tools, or"
+        " user_pays_signs_or_signs_in when the rest is a payment, an order, a"
+        " signature or a sign-in, which only they can do."
+    ),
+    arguments_schema={
+        "type": "object",
+        "properties": {
+            "question": {"type": "string", "minLength": 1, "maxLength": 300},
+            "answers": {
+                "type": "array",
+                "items": {"type": "string", "minLength": 1, "maxLength": 80},
+                "minItems": 2,
+                "maxItems": 3,
+            },
+            # The values say what happens. With "finished_by" and "user", a model
+            # took it for who answers the question.
+            "after_the_answer": {
+                "type": "string",
+                "enum": ["you_do_it", "user_pays_signs_or_signs_in"],
+            },
+        },
+        "required": ["question", "answers", "after_the_answer"],
+        "additionalProperties": False,
+    },
+)
+HAND_OVER_SPEC = ToolSpec(
+    name=HAND_OVER,
+    description=(
+        "Give the user something that only they can finish, such as a payment, an"
+        " order or a form to sign. They get it with a button that opens the right"
+        " page. address is the whole https address, and only one the user typed or"
+        " a page or a search gave you. With no such address, leave it out and put"
+        " words for a web search in search. Never make an address up."
+    ),
+    arguments_schema={
+        "type": "object",
+        "properties": {
+            "what": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "What they finish, in a few words.",
+            },
+            "address": {"type": "string", "minLength": 1, "maxLength": 2000},
+            "search": {"type": "string", "minLength": 1, "maxLength": 200},
+        },
+        "required": ["what"],
+        "additionalProperties": False,
+    },
+)
+_ENTRIES = tuple(
+    ToolEntry(
+        spec=spec,
+        action_class="read",
+        output_cap=1_000,
+        taints=False,
+        outward=False,
+        outside=False,
+        seen_by_others=False,
+    )
+    for spec in (ASK_YOU_SPEC, HAND_OVER_SPEC)
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Asked:
+    """A question to you, with its ready answers, in the model's own words."""
+
+    question: str
+    answers: tuple[str, ...]
+    after_the_answer: Literal["you_do_it", "user_pays_signs_or_signs_in"]
+
+
+@dataclass(frozen=True, slots=True)
+class HandedOver:
+    """What only you can finish: what it is, and the page or the search to open."""
+
+    what: str
+    address: str | None = None
+    search: str | None = None
+
+
+def asking_run_spec(spec: RunSpec) -> RunSpec:
+    """Give the spec of a run that may ask you and hand things to you. Pure.
+
+    It is for a run you talk with: a job's has no one watching, and a trial of
+    the bench no one at all. The config id is worked out from `spec`'s, the
+    tools and the rule, as a job's is from its own tool.
+    """
+    hashed = saved_json(
+        {
+            "asks": spec.config_id,
+            "tools": [ASK_YOU_SPEC, HAND_OVER_SPEC],
+            "rule": ASKING_RULE,
+        }
+    )
+    return replace(
+        spec,
+        config_id=hashlib.sha256(hashed.encode("utf-8")).hexdigest(),
+        system_texts=with_asking_rule(spec.system_texts),
+        asks_you=True,
+    )
+
+
+def with_asking_rule(texts: Sequence[str]) -> tuple[str, ...]:
+    """Give the texts of a front with the rule for asking before the last.
+
+    The last stays the facts about Lamplighter.
+    """
+    return (*texts[:-1], ASKING_RULE, *texts[-1:])
+
+
+def with_asking(entries: Sequence[ToolEntry]) -> tuple[ToolEntry, ...]:
+    """Give the entries with the two tools, by name.
+
+    Raises ValueError when another tool has the name of one of them.
+    """
+    taken = [entry.spec.name for entry in entries if entry.spec.name in ASKING_TOOLS]
+    if taken:
+        raise ValueError(f"a tool is named {taken[0]}, which a chat uses: rename it")
+    return tuple(sorted((*entries, *_ENTRIES), key=lambda entry: entry.spec.name))
+
+
+def asked_of(arguments: JsonObject) -> Asked:
+    """Give the question a call of `ask_you` holds, each text as one line."""
+    said = from_plain(Asked, arguments)
+    return replace(
+        said,
+        question=_one_line(said.question),
+        answers=tuple(_one_line(answer) for answer in said.answers),
+    )
+
+
+def handed_of(arguments: JsonObject) -> HandedOver:
+    """Give what a call of `hand_over` holds, with what it is as one line."""
+    # The model leaves out what it has not got. An address opens the page itself,
+    # so words for a search beside it are not needed.
+    whole = {"address": None, "search": None, **arguments}
+    said = from_plain(HandedOver, whole)
+    search = said.search if said.address is None else None
+    return replace(said, what=_one_line(said.what), search=search)
+
+
+def asked_in(calls: Sequence[CallRecord], reply_seq: int) -> Asked | None:
+    """Give the question that reply put to you, or None when it put none.
+
+    A question that was turned back is an error, and was not put.
+    """
+    for call in calls:
+        name, _, arguments = call.key
+        if call.reply_seq != reply_seq or name != ASK_YOU:
+            continue
+        if call.result is not None and not call.is_error:
+            return asked_of(json.loads(arguments))
+    return None
+
+
+def asked_text(asked: Asked) -> str:
+    """Give the question as text, for a place that shows no buttons."""
+    lines = [f"{n}. {answer}" for n, answer in enumerate(asked.answers, start=1)]
+    return "\n".join((asked.question, *lines))
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())

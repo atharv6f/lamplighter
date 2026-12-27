@@ -190,8 +190,10 @@ def _row(
     on_this_mac: bool,
     now: str,
 ) -> Inbound:
-    # Outside text sent again is still not your own words.
+    # Outside text sent again is still not your own words, nor is an answer
+    # you only pressed.
     payload = message.payload
+    answers = payload.get("answers")
     text, skill = payload.get("text"), payload.get("skill")
     row = mac_message(
         request_id,
@@ -209,6 +211,7 @@ def _row(
         outside=payload.get("outside") is True,
         on_this_mac=on_this_mac,
         about=about_of(payload),
+        answers=answers if isinstance(answers, str) else None,
     )
 
 

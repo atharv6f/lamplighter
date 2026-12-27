@@ -379,6 +379,8 @@ def test_a_child_spec_is_the_same_for_the_same_parent_and_brief() -> None:
     assert child_spec(private, brief).private is True
     # Only the job's own run says how the job went.
     assert not child_spec(dataclasses.replace(PARENT_SPEC, for_job=True), brief).for_job
+    asks = dataclasses.replace(PARENT_SPEC, asks_you=True)
+    assert not child_spec(asks, brief).asks_you
     changed = dataclasses.replace(PARENT_SPEC, config_id="d" * 64)
     assert child_spec(changed, brief).config_id != first.config_id
     longer = dataclasses.replace(brief, max_seconds=101)

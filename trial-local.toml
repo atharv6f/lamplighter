@@ -160,6 +160,13 @@ id = "file_changes"
 decision = "allow"
 action_class = "reversible_write"
 
+# A change in one of your accounts that an undo can take back, such as a star
+# on an email. One that others can see asks whatever this table says.
+[[policy.rules]]
+id = "changes_with_an_undo"
+decision = "allow"
+action_class = "compensable"
+
 # How the prompt is built and kept inside its limit.
 [context]
 # Your own folder: AGENTS.md and skills/ in it. It must not be the work
