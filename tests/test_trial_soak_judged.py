@@ -3,15 +3,14 @@
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from lamplighter.ports import Event, JobsFile, OccurrenceRow, read_jobs_file
+from lamplighter.ports import Event, OccurrenceRow
 from scripts.trial.link_client import Talk
 from scripts.trial.pmset_log import PowerLine
 from scripts.trial.restarts import Restart
 from scripts.trial.sessions.soak import Played
 from scripts.trial.sessions.soak_judged import Soaked, away_spans, soak_rules
-from scripts.trial.soak_plan import JOBS_FILE
+from scripts.trial.soak_plan import JOB
 from tests.invariants import Saved
-from tests.test_job_runs import REPOS
 
 BEGAN = datetime(2026, 12, 5, 1, 0, tzinfo=UTC)
 END = BEGAN + timedelta(hours=3)
@@ -30,7 +29,6 @@ def _row(t: datetime) -> OccurrenceRow:
         mode="on_time",
         session_id=None,
         deliver_to="telegram",
-        jobs_hash="a" * 64,
         job_hash="b" * 64,
         job_json="{}",
         claimed_at=claimed,
@@ -97,12 +95,6 @@ def test_a_kill_is_away_until_its_start() -> None:
     ]
 
 
-def _job() -> JobsFile:
-    read = read_jobs_file(JOBS_FILE.encode(), REPOS)
-    assert isinstance(read, JobsFile)
-    return read
-
-
 def _played() -> Played:
     return Played((), (), (), (), 0, 0, True, True, Talk())
 
@@ -110,14 +102,13 @@ def _played() -> Played:
 def test_the_times_judged_start_two_ticks_after_up_and_end_before_the_stop(
     tmp_path: Path,
 ) -> None:
-    [job] = _job().jobs
     # Up 20 seconds before 01:15 and stopped 70 seconds after 02:00: neither
     # time is judged, so 01:30 to 01:45 are, each with its row.
     rows = [_row(_at(m)) for m in (30, 45)]
     soaked = Soaked(
         saved=Saved(events={}, occurrences=tuple(rows)),
         played=_played(),
-        job=job,
+        job=JOB,
         began=BEGAN,
         up_at=_at(15) - timedelta(seconds=20),
         stopped_at=_at(60) + timedelta(seconds=70),
@@ -133,12 +124,11 @@ def test_the_times_judged_start_two_ticks_after_up_and_end_before_the_stop(
 
 
 def test_every_rule_is_judged_once(tmp_path: Path) -> None:
-    [job] = _job().jobs
     events = {"s1": (_request("frontier", BEGAN),)}
     soaked = Soaked(
         saved=Saved(events=events),
         played=_played(),
-        job=job,
+        job=JOB,
         began=BEGAN,
         up_at=BEGAN,
         stopped_at=END,

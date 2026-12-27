@@ -1,44 +1,54 @@
-"""The `change_job` tool: what it writes to jobs.toml, its refusals and question."""
+"""The `change_job` tool: what it saves, its refusals and question."""
 
 import asyncio
 import dataclasses
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
 from lamplighter.adapters import ScriptedReply
+from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.job_changing import (
-    BRIEF_STAYS_PRIVATE,
     CHANGE_JOB,
     CHECK_TAKEN_OFF,
+    LAST_DAY_PASSED,
     MOVED,
     NO_SUCH_ACCOUNT,
-    NOT_CLEAN,
     NOTHING_NEW,
     REST_KEPT,
     TIME_PASSED,
+    WORDS_STAY_PRIVATE,
     JobChanges,
 )
-from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import run_turn
 from lamplighter.core.harness_texts import SHOWN_HAS_CHANGED
-from lamplighter.core.job_change import DAYS_UNSAID, NO_TIMES, NOT_WRITABLE
+from lamplighter.core.job_change import DAYS_UNSAID, NO_TIMES
+from lamplighter.core.link.proposed_job import proposed_job
 from lamplighter.ports import (
     CLAIMS,
+    AtTimes,
     Event,
+    Every,
     Failure,
+    JobPut,
     JsonObject,
     JsonValue,
+    Once,
     Plan,
+    ScheduledJob,
+    ToldLine,
     ToolCallPart,
     ToolResult,
+    Until,
     job_from_json,
+    told_text,
     utc_text,
 )
-from tests.job_tools_kit import JOBS, JobsBench
+from scripts.made_up_jobs import set_jobs
+from tests.job_tools_kit import JobsBench
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import DONE, asks, of_type, typed
@@ -46,7 +56,12 @@ from tests.run_history import SESSION, SPEC, inbound
 from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
 
-MARKS: JsonObject = {"private": False, "outside": False}
+MARKS: JsonObject = {
+    "private": False,
+    "outside": False,
+    "from_chat": "chat-1",
+    "from_run": "run-1",
+}
 
 
 def planned(tool: JobChanges, job: str, **fields: JsonValue) -> Plan | str:
@@ -71,36 +86,60 @@ def changed(tool: JobChanges, job: str, **fields: JsonValue) -> str:
     return found.text
 
 
-def test_new_times_keep_the_days_and_every_other_line(tmp_path: Path) -> None:
+def applied(tool: JobChanges, **fields: JsonValue) -> ToolResult | Failure:
+    """Plan and apply a change of tide-watch, whatever comes of it."""
+    plan = planned(tool, "tide-watch", **fields)
+    assert isinstance(plan, Plan), plan
+    arguments = {**MARKS, "job": "tide-watch", **fields}
+    return asyncio.run(tool.apply(CHANGE_JOB, arguments, plan))
+
+
+def with_words(job: ScheduledJob, text: str) -> ScheduledJob:
+    return dataclasses.replace(job, told=(ToldLine(text),))
+
+
+class RefusingPut(SqliteJobStore):
+    """The bench's store, but for a save, which it refuses with `failure`."""
+
+    def __init__(self, bench: JobsBench, failure: Failure) -> None:
+        super().__init__(bench.connection)
+        self._failure = failure
+
+    async def put(self, put: JobPut, at: str) -> None | Failure:
+        del put, at
+        return self._failure
+
+
+def test_new_times_keep_the_days_and_every_other_job(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
-    before = bench.job("morning-mail")
+    before, others = bench.job("morning-mail"), bench.jobs()[1:]
     told = changed(JobChanges(bench.parts()), "morning-mail", times=["07:15"])
-    assert bench.job("morning-mail") == dataclasses.replace(before, times=("07:15",))
+    assert bench.job("morning-mail") == dataclasses.replace(
+        before, starts=(AtTimes(("07:15",), ("mon", "fri")),)
+    )
     assert told == (
         "Changed job morning-mail. It runs at 07:15 on mon, fri"
         " (America/Los_Angeles). Next: Fri 2026-11-27 07:15. " + REST_KEPT
     )
-    lines = JOBS.splitlines()
-    lines.remove('times = ["08:30"]')
-    assert set(lines) <= set(bench.text().splitlines())
+    assert bench.jobs()[1:] == others
 
 
 def test_each_field_changes_alone(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
     tool = JobChanges(bench.parts())
     changed(tool, "morning-mail", days=["sun"])
-    assert bench.job("morning-mail").days == ("sun",)
+    assert bench.job("morning-mail").starts == (AtTimes(("08:30",), ("sun",)),)
     changed(tool, "morning-mail", brief="Say which mail needs a reply.")
     changed(tool, "morning-mail", accounts=["notes"])
     changed(tool, "morning-mail", every_minutes=60)
     job = bench.job("morning-mail")
-    assert job.brief == "Say which mail needs a reply."
+    assert told_text(job) == "Say which mail needs a reply."
     assert job.connector_tools == ("notes__find",)
-    assert (job.every_minutes, job.times, job.days) == (60, None, None)
+    assert job.starts == (Every(60),)
     changed(tool, "morning-mail", accounts=[])
     assert bench.job("morning-mail").connector_tools == ()
     changed(tool, "morning-mail", once="2026-12-01 09:00")
-    assert bench.job("morning-mail").once == "2026-12-01 09:00"
+    assert bench.job("morning-mail").starts == (Once("2026-12-01 09:00"),)
 
 
 def test_a_job_is_given_a_skill_and_has_it_taken_away_again(tmp_path: Path) -> None:
@@ -137,10 +176,11 @@ def test_a_failure_to_read_the_skills_is_given_as_it_is(tmp_path: Path) -> None:
     assert asyncio.run(JobChanges(parts).plan(CHANGE_JOB, arguments)) == down
 
 
-def test_a_pause_is_dated_and_turning_it_back_on_leaves_the_file_as_it_was(
+def test_a_pause_is_dated_and_turning_it_back_on_leaves_it_as_it_was(
     tmp_path: Path,
 ) -> None:
     bench = JobsBench(tmp_path)
+    before = bench.jobs()
     tool = JobChanges(bench.parts())
     plan = planned(tool, "tide-watch", paused=True)
     # The yes comes a while after the plan, and the plan's time is kept.
@@ -149,12 +189,61 @@ def test_a_pause_is_dated_and_turning_it_back_on_leaves_the_file_as_it_was(
     arguments = {**MARKS, "job": "tide-watch", "paused": True}
     found = asyncio.run(tool.apply(CHANGE_JOB, arguments, plan))
     assert isinstance(found, ToolResult)
-    assert "It is paused" in found.text
-    job = bench.job("tide-watch")
-    assert (job.enabled, job.paused_at) == (False, "2026-11-26T07:35:12.345Z")
+    assert "PAUSED" in found.text
+    assert bench.job("tide-watch").paused_at == "2026-11-26T07:35:12.345Z"
     assert asyncio.run(tool.check(plan.probe)) is True
     changed(tool, "tide-watch", paused=False)
-    assert bench.text() == JOBS
+    assert bench.jobs() == before
+
+
+def test_a_job_whose_pause_ran_out_can_be_paused_again(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    lapsed = dataclasses.replace(
+        bench.job("tide-watch"),
+        paused_at="2026-11-01T09:00:00.000Z",
+        paused_until="2026-11-05",
+    )
+    bench.save(lapsed)
+    tool = JobChanges(bench.parts())
+    first = planned(tool, "tide-watch", paused=True)
+    # Your yes comes later, and the plan made again then shows the same.
+    bench.clock.wall += timedelta(minutes=5)
+    again = planned(tool, "tide-watch", paused=True)
+    assert isinstance(first, Plan) and isinstance(again, Plan)
+    assert first.whole == again.whole
+    assert first.press_is_enough
+
+
+def test_a_job_that_is_paused_or_over_can_be_given_new_times(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    mail = bench.job("morning-mail")
+    at = "2026-11-20T09:00:00.000Z"
+    for off in (
+        dataclasses.replace(mail, paused_at=at),
+        dataclasses.replace(mail, ended_at=at),
+    ):
+        bench.save(off)
+        changed(JobChanges(bench.parts()), "morning-mail", times=["07:15"])
+        now = bench.job("morning-mail")
+        assert now == dataclasses.replace(
+            off, starts=(AtTimes(("07:15",), ("mon", "fri")),)
+        )
+
+
+def test_a_chat_does_not_take_a_last_day_away_unsaid(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    over = dataclasses.replace(bench.job("tide-watch"), until=Until("2026-11-20", None))
+    bench.save(over)
+    found = planned(JobChanges(bench.parts()), "tide-watch", paused=False)
+    assert found == LAST_DAY_PASSED.format(day="2026-11-20")
+    # A last day still to come stays as it is.
+    bench.save(
+        dataclasses.replace(
+            over, until=Until("2026-12-20", None), ended_at="2026-11-20T09:00:00.000Z"
+        )
+    )
+    changed(JobChanges(bench.parts()), "tide-watch", paused=False)
+    assert bench.job("tide-watch").until == Until("2026-12-20", None)
 
 
 def test_only_a_pause_alone_is_left_to_a_press(tmp_path: Path) -> None:
@@ -177,12 +266,11 @@ def test_the_plan_shows_the_job_as_it_is_and_as_it_would_be(tmp_path: Path) -> N
     bench = JobsBench(tmp_path)
     plan = planned(JobChanges(bench.parts()), "tide-watch", every_minutes=60)
     assert isinstance(plan, Plan) and plan.whole is not None
-    before, zone = job_from_json(str(plan.whole["replaces"]))
-    after, _ = job_from_json(str(plan.whole["job"]))
-    assert (before.every_minutes, after.every_minutes) == (30, 60)
-    assert before == bench.job("tide-watch") and zone == "America/Los_Angeles"
+    before = job_from_json(str(plan.whole["replaces"]))
+    after = job_from_json(str(plan.whole["job"]))
+    assert after == dataclasses.replace(before, starts=(Every(60),))
     # Planning writes nothing.
-    assert bench.text() == JOBS
+    assert before == bench.job("tide-watch")
 
 
 @pytest.mark.parametrize(
@@ -194,7 +282,12 @@ def test_the_plan_shows_the_job_as_it_is_and_as_it_would_be(tmp_path: Path) -> N
         ("tide-watch", {"times": ["09:00"]}, DAYS_UNSAID),
         ("tide-watch", {"days": ["mon"]}, NO_TIMES),
         ("tide-watch", {"once": "2026-11-20 09:00"}, TIME_PASSED),
-        ("morning-mail", {"times": [9]}, NOT_WRITABLE),
+        (
+            "morning-mail",
+            {"times": [9]},
+            "The job can't be so: times must be a list of 1 to 24 different times"
+            " HH:MM, 00:00 to 23:59.",
+        ),
         (
             "morning-mail",
             {"accounts": ["chat"]},
@@ -206,11 +299,12 @@ def test_a_change_that_would_do_nothing_or_is_not_clear_is_refused(
     tmp_path: Path, job: str, fields: JsonObject, why: str
 ) -> None:
     bench = JobsBench(tmp_path)
+    before = bench.jobs()
     assert planned(JobChanges(bench.parts()), job, **fields) == why
-    assert bench.text() == JOBS
+    assert bench.jobs() == before
 
 
-def test_the_file_s_own_rules_refuse_a_change_in_their_words(tmp_path: Path) -> None:
+def test_the_rules_of_every_job_refuse_a_change_in_their_words(tmp_path: Path) -> None:
     tool = JobChanges(JobsBench(tmp_path).parts())
     assert "every_minutes" in str(planned(tool, "tide-watch", every_minutes=7))
     both = planned(tool, "tide-watch", every_minutes=60, once="2026-12-01 09:00")
@@ -226,7 +320,7 @@ def test_an_ordinary_chat_cannot_change_a_private_job(tmp_path: Path) -> None:
     changed(
         JobChanges(bench.parts("private_run")), "old-letters", paused=True, **private
     )
-    assert not bench.job("old-letters").enabled
+    assert bench.job("old-letters").paused_at is not None
 
 
 def test_a_private_chat_s_words_never_reach_a_job_that_is_not_private(
@@ -235,7 +329,9 @@ def test_a_private_chat_s_words_never_reach_a_job_that_is_not_private(
     bench = JobsBench(tmp_path)
     tool = JobChanges(bench.parts("private_run"))
     found = planned(tool, "tide-watch", brief="Hers is 14.", private=True)
-    assert found == BRIEF_STAYS_PRIVATE
+    assert found == WORDS_STAY_PRIVATE.format(field="brief")
+    found = planned(tool, "tide-watch", name="Hers is 14", private=True)
+    assert found == WORDS_STAY_PRIVATE.format(field="name")
     # When it runs says nothing of the chat.
     changed(tool, "tide-watch", every_minutes=60, private=True)
 
@@ -253,10 +349,8 @@ def test_a_brief_written_after_outside_text_marks_the_job(tmp_path: Path) -> Non
 
 
 def test_a_new_brief_takes_off_the_check_made_for_the_old_one(tmp_path: Path) -> None:
-    has_check = JOBS.replace(
-        "every_minutes = 30", 'every_minutes = 30\ncheck = "tides"'
-    )
-    bench = JobsBench(tmp_path, has_check)
+    bench = JobsBench(tmp_path)
+    bench.save(dataclasses.replace(bench.job("tide-watch"), check="tides"))
     tool = JobChanges(bench.parts())
     told = changed(tool, "tide-watch", every_minutes=60)
     assert bench.job("tide-watch").check == "tides"
@@ -264,7 +358,7 @@ def test_a_new_brief_takes_off_the_check_made_for_the_old_one(tmp_path: Path) ->
     plan = planned(tool, "tide-watch", brief="Say when the made-up ferry leaves.")
     # The question shows it, so the yes is for that too.
     assert isinstance(plan, Plan) and plan.whole is not None
-    assert job_from_json(str(plan.whole["job"]))[0].check == CLAIMS
+    assert job_from_json(str(plan.whole["job"])).check == CLAIMS
     told = changed(tool, "tide-watch", brief="Say when the made-up ferry leaves.")
     assert bench.job("tide-watch").check == CLAIMS
     assert told.endswith(f"{CHECK_TAKEN_OFF} {REST_KEPT}")
@@ -278,41 +372,38 @@ def test_a_job_changed_since_the_plan_is_left_as_it_is(tmp_path: Path) -> None:
     plan = planned(tool, "tide-watch", every_minutes=60)
     assert isinstance(plan, Plan) and plan.probe is not None
     assert asyncio.run(tool.check(plan.probe)) is False
-    yours = JOBS.replace("the made-up tide turns", "the tide is high")
-    (tmp_path / JOBS_FILE).write_text(yours)
+    yours = with_words(bench.job("tide-watch"), "Say when the tide is high.")
+    bench.save(yours)
     arguments: JsonObject = {**MARKS, "job": "tide-watch", "every_minutes": 60}
     found = asyncio.run(tool.apply(CHANGE_JOB, arguments, plan))
     assert isinstance(found, ToolResult)
     assert (found.text, found.effect) == (MOVED, "none")
-    assert bench.text() == yours
+    assert bench.jobs() == (yours,)
     # Neither the job before nor the one after, so nothing can be said.
     assert asyncio.run(tool.check(plan.probe)) is None
-    assert asyncio.run(tool.check({"kind": "job_in_file"})) is None
+    assert asyncio.run(tool.check({"kind": "job_saved"})) is None
 
 
-def test_a_file_that_would_lose_other_lines_is_left_as_it_is(tmp_path: Path) -> None:
-    text = JOBS.replace(
-        '"Say when the made-up tide turns."', '"""Look.\nevery_minutes = 5\n"""'
-    )
-    bench = JobsBench(tmp_path, text)
-    tool = JobChanges(bench.parts())
-    plan = planned(tool, "tide-watch", every_minutes=60)
-    assert isinstance(plan, Plan)
-    arguments: JsonObject = {**MARKS, "job": "tide-watch", "every_minutes": 60}
-    found = asyncio.run(tool.apply(CHANGE_JOB, arguments, plan))
-    assert isinstance(found, ToolResult) and found.text == NOT_CLEAN
-    assert bench.text() == text
-
-
-def test_a_drive_that_refuses_is_a_failure(tmp_path: Path) -> None:
+def test_a_job_changed_as_it_is_saved_is_left_as_it_is(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
-    tool = JobChanges(bench.parts())
-    plan = planned(tool, "tide-watch", every_minutes=60)
-    assert isinstance(plan, Plan)
-    (tmp_path / f"{JOBS_FILE}.lock").mkdir()
-    arguments: JsonObject = {**MARKS, "job": "tide-watch", "every_minutes": 60}
-    found = asyncio.run(tool.apply(CHANGE_JOB, arguments, plan))
-    assert isinstance(found, Failure) and found.kind == "unavailable"
+    before = bench.jobs()
+    # Yours comes after the tool read the job, and before it saves its own.
+    moved = Failure("conflict", "none", "changed since", "test")
+    parts = dataclasses.replace(bench.parts(), saved=RefusingPut(bench, moved))
+    tool = JobChanges(parts)
+    found = applied(tool, every_minutes=60)
+    assert isinstance(found, ToolResult) and (found.text, found.is_error) == (
+        MOVED,
+        True,
+    )
+    assert bench.jobs() == before
+
+
+def test_a_store_that_refuses_is_a_failure(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    full = Failure("unavailable", "none", "The disk is full.", "test")
+    parts = dataclasses.replace(bench.parts(), saved=RefusingPut(bench, full))
+    assert applied(JobChanges(parts), every_minutes=60) == full
 
 
 def asked_in_a_run(
@@ -349,14 +440,15 @@ def test_a_change_always_asks_and_only_a_clean_pause_takes_a_press(
     tmp_path: Path, outside: bool, fields: JsonObject, needs: str | None
 ) -> None:
     bench = JobsBench(tmp_path)
+    before = bench.jobs()
     events = asked_in_a_run(bench, outside, **fields)
     (asked,) = of_type(events, "approval_asked")
     assert asked.payload["code_reason"] == needs
-    assert bench.text() == JOBS
+    assert bench.jobs() == before
 
 
 def after_a_yes(
-    bench: JobsBench, meanwhile: Callable[[], object], **fields: JsonValue
+    bench: JobsBench, meanwhile: Callable[[], Awaitable[object]], **fields: JsonValue
 ) -> tuple[str, str]:
     """Say yes to a change of morning-mail, and give what the model and you are told.
 
@@ -375,7 +467,7 @@ def after_a_yes(
             assert not isinstance(accepted, Failure), accepted
             await run_turn(SESSION, SPEC, loop.deps)
             if said != "yes":
-                meanwhile()
+                await meanwhile()
         return await loop.events(SESSION)
 
     events = asyncio.run(body())
@@ -389,7 +481,7 @@ def test_a_yes_saves_the_job_the_question_showed(tmp_path: Path) -> None:
     # A pause is dated by the yes, so the time that passes doesn't matter.
     passes = timedelta(minutes=5)
 
-    def later() -> None:
+    async def later() -> None:
         bench.clock.wall += passes
 
     told, _ = after_a_yes(bench, later, paused=True)
@@ -399,25 +491,30 @@ def test_a_yes_saves_the_job_the_question_showed(tmp_path: Path) -> None:
 
 def test_a_yes_saves_nothing_once_the_job_is_another(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
-    yours = JOBS.replace("Leave out newsletters.", "Keep it short.")
-    file = tmp_path / JOBS_FILE
-    told, whole = after_a_yes(bench, lambda: file.write_text(yours), times=["07:00"])
+    yours = with_words(bench.job("morning-mail"), "Keep it short.")
+    told, whole = after_a_yes(
+        bench, lambda: set_jobs(bench.connection, (yours,)), times=["07:00"]
+    )
     assert told == SHOWN_HAS_CHANGED and "newsletters" in whole
-    assert bench.text() == yours
+    assert bench.jobs() == (yours,)
 
 
 def test_a_yes_saves_no_tool_an_account_got_since_the_question(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
+    before = bench.jobs()
     more = {"mail": ("mail__draft", "mail__find", "mail__send")}
-    told, whole = after_a_yes(
-        bench, lambda: bench.accounts.update(more), paused=True, accounts=["mail"]
-    )
+
+    async def grown() -> None:
+        bench.accounts.update(more)
+
+    told, whole = after_a_yes(bench, grown, paused=True, accounts=["mail"])
     assert told == SHOWN_HAS_CHANGED and "mail__send" not in whole
-    assert bench.text() == JOBS
+    assert bench.jobs() == before
 
 
 def test_an_account_that_grew_since_the_plan_changes_nothing(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
+    before = bench.jobs()
     tool = JobChanges(bench.parts())
     plan = planned(tool, "tide-watch", accounts=["notes"])
     assert isinstance(plan, Plan)
@@ -425,7 +522,7 @@ def test_an_account_that_grew_since_the_plan_changes_nothing(tmp_path: Path) -> 
     arguments: JsonObject = {**MARKS, "job": "tide-watch", "accounts": ["notes"]}
     found = asyncio.run(tool.apply(CHANGE_JOB, arguments, plan))
     assert isinstance(found, ToolResult) and found.text == MOVED
-    assert bench.text() == JOBS
+    assert bench.jobs() == before
 
 
 def test_a_change_refused_by_its_plan_asks_nothing(tmp_path: Path) -> None:
@@ -433,3 +530,33 @@ def test_a_change_refused_by_its_plan_asks_nothing(tmp_path: Path) -> None:
     assert of_type(events, "approval_asked") == []
     (result,) = of_type(events, "tool_result")
     assert NOTHING_NEW in str(result.payload["text"])
+
+
+def test_a_new_name_leaves_the_id_and_the_words(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    before = bench.job("tide-watch")
+    changed(JobChanges(bench.parts()), "tide-watch", name="The tide at noon")
+    after = bench.job("tide-watch")
+    assert after == dataclasses.replace(before, name="The tide at noon")
+
+
+def test_a_name_written_after_outside_text_marks_the_job(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    tool = JobChanges(bench.parts())
+    changed(tool, "tide-watch", name="The tide at noon", outside=True)
+    assert bench.job("tide-watch").outside
+
+
+def test_the_new_brief_keeps_the_message_it_came_from(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    changed(JobChanges(bench.parts()), "tide-watch", brief="Say when.", message=3)
+    assert bench.job("tide-watch").told == (ToldLine("Say when.", "chat-1", 3),)
+
+
+def test_the_question_draws_a_pause_as_one(tmp_path: Path) -> None:
+    plan = planned(JobChanges(JobsBench(tmp_path).parts()), "tide-watch", paused=True)
+    assert isinstance(plan, Plan) and plan.whole is not None
+    asked = "2026-11-26T07:36:00.000Z"
+    drawn = proposed_job(dict(plan.whole), ("a1", "h1", "press"), "chat-1", asked)
+    assert drawn is not None and drawn.before is not None
+    assert (drawn.before.enabled, drawn.job.enabled) == (True, False)

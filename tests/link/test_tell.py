@@ -191,8 +191,8 @@ def test_a_new_episode_kind_or_subject_is_told_again(bench: Bench) -> None:
         episode=DOWN.episode,
     )
     other_kind = Told(
-        kind="jobs_file",
-        text="The jobs file does not load.",
+        kind="connector",
+        text="The made-up account needs a sign-in.",
         needs_you=True,
         about={"program": "local model"},
         episode=DOWN.episode,

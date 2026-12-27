@@ -25,19 +25,17 @@ from lamplighter.app.job_drafts import (
     read_drafts,
     write_draft,
 )
-from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.link.drafts_shown import is_saved
 from lamplighter.app.planted_cases import planted_folder
 from lamplighter.ports import (
-    CodeRepos,
-    Failure,
-    JobsFile,
     OccurrenceRow,
-    read_jobs_file,
+    SavedJob,
 )
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import OwnerLink
+from scripts.made_up_jobs import jobs_in
 from tests.ledger_kit import planted
+from tests.saved_jobs_kit import jobs_saved
 from tests.service_table.scripted_jobs import (
     JobAct,
     JobsInApp,
@@ -48,7 +46,7 @@ from tests.service_table.scripted_jobs import (
 
 # Late in the day, so no run of it comes while the world is at work.
 LATE_JOB = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["23:00"]\n'
+    'zone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["23:00"]\n'
     'brief = "Read my made-up notes."\n'
 )
 # About 25 minutes after the world's start: each restart moves the clock
@@ -56,15 +54,17 @@ LATE_JOB = (
 # it ahead. Not later, as each tick until then is a point to kill at.
 SKIPPED_AT = "2026-11-26T08:00:00.000Z"
 SKIPPED_JOB = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["08:00"]\n'
+    'zone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["08:00"]\n'
     'brief = "Read my made-up notes."\n'
 )
+# When the checkers say a job was saved: no rule here reads it.
+MADE_AT = "2026-11-26T07:30:00.000Z"
 RUN_NOW = "run-notes-now"
 DRAFT_ID = "made-up-draft"
 CHECK = "tidy-desk-ok"
 SCRIPT = b"#!/bin/bash\n# strength: verifies\ntest -s desk.txt\n"
 DRAFTED = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "tidy-desk"\ntimes = ["23:00"]\n'
+    'zone = "UTC"\n[[jobs]]\nid = "tidy-desk"\ntimes = ["23:00"]\n'
     f'brief = "Tidy the made-up desk."\nchannel = "mac"\ncheck = "{CHECK}"\n'
 )
 
@@ -74,7 +74,6 @@ class JobsAtEnd:
     """What the checkers read once a run has ended: the store, and you in the app."""
 
     store: Path
-    repos: CodeRepos
     you: JobsInApp
     rows: tuple[OccurrenceRow, ...]
 
@@ -137,14 +136,12 @@ async def _draft_hash(connection: OwnerLink) -> JsonObject | None:
     return {"draft": DRAFT_ID, "draft_hash": drafts[0]["draft_hash"]}
 
 
-def put_draft(store: Path, book: Path, repos: CodeRepos) -> None:
+def put_draft(store: Path, book: Path) -> None:
     """Write a draft of a new job whose check was tried, as `job.draft` leaves one.
 
     Its check's planted case was measured, and the measure's row is in
     the bench's book at `book`.
     """
-    found = read_jobs_file(DRAFTED.encode(), repos)
-    assert isinstance(found, JobsFile), found
     checks = draft_checks(store, DRAFT_ID)
     checks.mkdir(parents=True)
     (checks / f"{CHECK}.sh").write_bytes(SCRIPT)
@@ -158,18 +155,13 @@ def put_draft(store: Path, book: Path, repos: CodeRepos) -> None:
     assert asyncio.run(FileLedger(book).append(row)) is None
     write_measured(measured_path(checks, CHECK), body, row.row_id)
     draft = StoredDraft(
-        DRAFT_ID, "2026-11-26T07:30:00.000Z", found.jobs[0], "UTC", None, CHECK
+        DRAFT_ID, "2026-11-26T07:30:00.000Z", jobs_in(DRAFTED)[0], None, CHECK
     )
     write_draft(store, draft)
 
 
 def _instant(at: str) -> datetime:
     return datetime.fromisoformat(at)
-
-
-def _in_force(store: Path, repos: CodeRepos) -> JobsFile | str:
-    found = read_jobs_file((store / JOBS_FILE).read_bytes(), repos)
-    return found.message if isinstance(found, Failure) else found
 
 
 def _requests(store: Path, call: str) -> list[str]:
@@ -188,11 +180,8 @@ def _requests(store: Path, call: str) -> list[str]:
 def paused_and_resumed_wrong(end: JobsAtEnd) -> list[str]:
     """The job is on again, and each act was saved once."""
     store = end.store
-    in_force = _in_force(store, end.repos)
-    if isinstance(in_force, str):
-        return [f"the jobs file does not read: {in_force}"]
-    (job,) = in_force.jobs
-    wrong = [] if job.enabled and job.paused_at is None else [f"the job is {job}"]
+    jobs = jobs_saved(store)
+    wrong = [] if jobs == jobs_in(LATE_JOB) else [f"the jobs are {jobs}"]
     for call, request in (("job.pause", "pause-notes"), ("job.resume", "resume-notes")):
         if _requests(store, call) != [request]:
             wrong.append(f"{call} saved as {_requests(store, call)}")
@@ -219,21 +208,20 @@ def skipped_and_run_by_hand_wrong(end: JobsAtEnd) -> list[str]:
 
 
 def draft_saved_wrong(end: JobsAtEnd) -> list[str]:
-    """The drafted job is in force, its check moved in, and its draft shown as saved.
+    """The drafted job is saved, its check moved in, and no draft of it is shown.
 
-    The save keeps the draft, for a repeat of the save after a kill to
-    read, so the jobs page leaves it out once its job is in force.
+    A kill between the save and the draft's removal leaves the draft, which
+    the jobs page leaves out once its job is saved as drafted.
     """
     store = end.store
-    in_force = _in_force(store, end.repos)
-    if isinstance(in_force, str):
-        return [f"the jobs file does not read: {in_force}"]
+    jobs = jobs_saved(store)
     wrong: list[str] = []
-    if [(job.id, job.check) for job in in_force.jobs] != [("tidy-desk", CHECK)]:
-        wrong.append(f"the jobs in force are {in_force.jobs}")
+    if [(job.id, job.check) for job in jobs] != [("tidy-desk", CHECK)]:
+        wrong.append(f"the jobs are {jobs}")
     if (store / CHECKS_FOLDER / f"{CHECK}.sh").read_bytes() != SCRIPT:
         wrong.append("the check was not moved in whole")
-    if any(not is_saved(draft, in_force) for draft in read_drafts(store)):
+    saved = [SavedJob(job, MADE_AT) for job in jobs]
+    if any(not is_saved(draft, saved) for draft in read_drafts(store)):
         wrong.append(f"a draft is still shown: {read_drafts(store)}")
     if _requests(store, "job.save") != ["save-draft"]:
         wrong.append(f"job.save saved as {_requests(store, 'job.save')}")
