@@ -61,14 +61,20 @@ put right. Then answer."""
 _NUMBERS = "Code found these numbers in nothing you were given: {numbers}."
 _MOST_NUMBERS = 20
 _RESULTS = "It comes to this now. Work out no other totals yourself:"
-_FROM_FILE = "Every row of {name} is in it. The file itself is as it was."
+_FROM_FILE = {
+    "sheet": "Every row of {name} is in it. The file itself is as it was.",
+    "document": "All the text of {name} is in it. The file itself is as it was.",
+}
 _ADD_THE_REST = (
     "If the user asked for more than a copy, read it and add that now with"
     " change_artifact."
 )
 _LEFT_OUT = "Tell the user what is not as in the file:"
 TEXT_OR_FILE = "Give text or file, and not both."
-ONLY_SHEETS = "Only a sheet is made from a file. Read the file, and write the text."
+NOT_FROM_FILE = (
+    "Only a sheet and a document are made from a file."
+    " Read the file, and write the text."
+)
 NO_FILE = "There is no file {number} in this chat."
 # Parts and results named after a save. More would fill the answer to a whole document.
 _MOST_NAMED = 40
@@ -140,9 +146,9 @@ def results_text(results: Sequence[str]) -> str:
     return "\n".join([_RESULTS, *lines])
 
 
-def from_file_text(name: str, left_out: Sequence[str]) -> str:
-    """Say that the rows are the file's, and what of it did not come along."""
-    lines = [_FROM_FILE.format(name=name)]
+def from_file_text(made: str, name: str, left_out: Sequence[str]) -> str:
+    """Say that it holds what the file does, and what of it did not come along."""
+    lines = [_FROM_FILE[made].format(name=name)]
     if left_out:
         lines += [_LEFT_OUT, *(f"- {each}" for each in left_out)]
     lines.append(_ADD_THE_REST)

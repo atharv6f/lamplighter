@@ -13,7 +13,14 @@ from lamplighter.adapters.markdown_documents.reading import (
     item_depth,
     read_parts,
 )
-from lamplighter.adapters.markdown_documents.runs import Run, markdown, saved_runs
+from lamplighter.adapters.markdown_documents.runs import (
+    Run,
+    clean_runs,
+    markdown,
+    plain,
+    saved_runs,
+    tidy,
+)
 from lamplighter.ports import ArtifactPart, JsonObject, JsonValue, Unreadable
 
 _LINES = {"left": ":--", "right": "--:", "center": ":-:"}
@@ -21,6 +28,8 @@ _LINES = {"left": ":--", "right": "--:", "center": ":-:"}
 _INSET = 4
 # Markdown reads no longer number as one of a list.
 _MOST_NUMBER = 999_999_999
+# The marks that go, one set after another, when not all can be written.
+_LOSABLE = ("bold", "italic", "strike", "code", "link")
 
 
 def write_parts(parts: Sequence[ArtifactPart]) -> list[str]:
@@ -96,7 +105,7 @@ def _item(part: ArtifactPart, mark: str, inset: int) -> str:
         box = "[x] " if part.body.get("done") is True else "[ ] "
     lines = " " * (inset + len(mark) + 1)
     for escaped in (False, True):
-        text = markdown(saved_runs(part.body["runs"]), escaped)
+        text = _text(part, escaped)
         line = f"{mark} {box}{text}".rstrip()
         if escaped or _reads_back(line, ITEM, part.body):
             return (" " * inset + line).replace("\n", "\n" + lines)
@@ -127,7 +136,29 @@ def _block(part: ArtifactPart, escaped: bool) -> str:
 
 
 def _text(part: ArtifactPart, escaped: bool) -> str:
-    return markdown(saved_runs(part.body["runs"]), escaped)
+    return _words(saved_runs(part.body["runs"]), escaped)
+
+
+def _words(runs: Sequence[Run], escaped: bool) -> str:
+    return _escaped(runs) if escaped else markdown(runs, escaped=False)
+
+
+def _escaped(runs: Sequence[Run]) -> str:
+    """Give the runs with every sign in their words escaped.
+
+    Markdown can't put every mark everywhere: "see**(a)**" isn't bold. A model
+    or you never leave such a mark on a saved part, but a file from elsewhere
+    has them. The words matter more than the marks on them, so those go.
+    """
+    text = markdown(runs, escaped=True)
+    said = plain(clean_runs(runs))
+    for mark in _LOSABLE:
+        read = read_parts(text)
+        if not isinstance(read, Unreadable) and [each.words for each in read] == [said]:
+            break
+        runs = [{name: run[name] for name in run if name != mark} for run in runs]
+        text = markdown(tidy(runs), escaped=True)
+    return text
 
 
 def _quoted(text: str) -> str:
@@ -158,5 +189,5 @@ def _row(cells: Sequence[JsonValue], escaped: bool) -> str:
 
 def _cell(runs: Sequence[Run], escaped: bool) -> str:
     # A bar would end the cell, and a cell can hold no real line end.
-    text = markdown(runs, escaped).replace("\\\n", "<br>")
+    text = _words(runs, escaped).replace("\\\n", "<br>")
     return re.sub(r"(?<!\\)\|", r"\\|", text)

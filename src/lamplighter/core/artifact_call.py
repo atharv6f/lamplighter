@@ -34,12 +34,14 @@ from lamplighter.core.artifact_tools import (
     MAKE_ARTIFACT,
 )
 from lamplighter.core.core_call import CoreCall, CoreDone, run_in_core
+from lamplighter.core.file_into_document import FileText, file_into_document
 from lamplighter.core.file_into_sheet import file_into_sheet, file_title
 from lamplighter.core.given_numbers import not_given
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
+from lamplighter.core.sheet_from_file import SheetText
 from lamplighter.core.tool_step import tool_payload
 from lamplighter.core.your_words import tainted_at
 from lamplighter.ports import (
@@ -48,6 +50,7 @@ from lamplighter.ports import (
     ArtifactEdit,
     ArtifactForm,
     ArtifactHead,
+    AttachedFile,
     BlobStore,
     ByRun,
     Failure,
@@ -250,29 +253,37 @@ async def _make(work: _Call) -> _Did:
 
 
 async def _make_from_file(work: _Call, form: ArtifactForm) -> _Did:
-    """Make a sheet of a file you added. A copy of it: the file stays as it is."""
+    """Make an artifact of a copy of a file you added. The file stays as it is."""
     number, files = work.arguments["file"], work.view.files
     if work.said("text") is not None:
         return _not_made(replies.TEXT_OR_FILE)
-    if form.type != "sheet":
-        return _not_made(replies.ONLY_SHEETS)
+    if form.type not in ("sheet", "document"):
+        return _not_made(replies.NOT_FROM_FILE)
     if type(number) is not int or not 1 <= number <= len(files):
         return _not_made(replies.NO_FILE.format(number=number))
     file = files[number - 1]
-    made = await file_into_sheet(work.artifacts.workbooks, work.blobs, file)
+    made = await _text_of(work, form, file)
     if isinstance(made, Failure):
         return _failed(made, replies.NOTHING_MADE)
     if isinstance(made, str):
         return _not_made(made)
     title = work.said("title") or file_title(file)
-    told = replies.from_file_text(file.name, made.left_out)
+    told = replies.from_file_text(form.type, file.name, made.left_out)
     return await _make_of(work, form, title, made.text, told)
+
+
+async def _text_of(
+    work: _Call, form: ArtifactForm, file: AttachedFile
+) -> SheetText | FileText | str | Failure:
+    if form.type == "sheet":
+        return await file_into_sheet(work.artifacts.workbooks, work.blobs, file)
+    return await file_into_document(work.artifacts.words, form, work.blobs, file)
 
 
 async def _make_of(
     work: _Call, form: ArtifactForm, title: str, text: str, told: str = ""
 ) -> _Did:
-    """Make an artifact of its text. `told` is said after what was saved."""
+    """Make an artifact of its text. `told`, of a file, is said after what was saved."""
     look = _look(PLAIN, work)
     if isinstance(look, str):
         return _not_made(look)
@@ -467,7 +478,9 @@ async def _saved(
         # A sheet that can't be worked out is told of as one not checked.
         lines.append(replies.results_text(results))
     lines.append(await _faults(work, form, at))
-    lines.append(_read_again(work, form, at, saved.parts))
+    if not told:
+        # The words of a file are not the model's to check.
+        lines.append(_read_again(work, form, at, saved.parts))
     text = "\n".join(filter(None, lines))
     return _Did(_told(text, at.head.outside), fact)
 

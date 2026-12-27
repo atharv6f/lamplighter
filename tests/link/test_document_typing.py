@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import FakeWorkbookReader
+from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
 from lamplighter.adapters.markdown_documents import DocumentTyping
 from lamplighter.adapters.sqlite import SqliteEventLog
 from lamplighter.app.link import OwnParts
@@ -55,6 +55,7 @@ def context(world: World) -> LinkContext:
         world.comments,
         {"document": FORM},
         FakeWorkbookReader(),
+        FakeWordReader(),
     )
     things = things_with({"artifact": ArtifactReader(world.library)})
     own = OwnParts(

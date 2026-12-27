@@ -1,0 +1,70 @@
+"""The port for the Word reader: the text of a Word file, as parts of a document."""
+
+from dataclasses import dataclass
+from typing import Literal, Protocol, get_args
+
+from lamplighter.ports.artifact_form import PartDraft
+from lamplighter.ports.failure import Failure
+
+# The largest file taken, the same as for any other file.
+MOST_WORD_BYTES = 50_000_000
+# The most characters taken from one file, about 700 full pages.
+MOST_WORD_CHARS = 2_000_000
+
+# What a Word file can hold that is no text of it. Each is named when the file
+# has it.
+type NotText = Literal[
+    "charts",
+    "comments",
+    "deleted words",
+    "files inside it",
+    "footnotes",
+    "formulas",
+    "headers and footers",
+    "numbers of headings",
+    "pictures",
+    "symbols",
+    "tables in tables",
+    "tables of contents",
+    "text boxes",
+]
+NOT_TEXT: tuple[NotText, ...] = get_args(NotText.__value__)
+
+
+@dataclass(frozen=True, slots=True)
+class ReadWordFile:
+    """The text of a Word file in reading order, and what it holds beside that.
+
+    `parts` are of the kinds a document has: headings, paragraphs, items of
+    lists, tables, notes, quotes, code and lines across the page. A kind of
+    text that a document doesn't have is a paragraph.
+    """
+
+    parts: tuple[PartDraft, ...]
+    left_out: tuple[NotText, ...] = ()
+
+
+class WordReader(Protocol):
+    """Reads a Word file from anywhere, without trusting anything in it.
+
+    Callers can rely on this:
+
+    - `read` gives every word of the file's own text, or a Failure. What it
+      leaves out is named in `left_out`, and never left out in silence. A
+      change somebody suggested counts as made.
+    - It runs no macro, opens no link and changes nothing. The same bytes give
+      the same result each time, so a call may be made again after a kill.
+    - A link leads to a web page or a mail address. Any other keeps its words
+      and leads nowhere.
+    - A Failure is `too_large` for more than 50,000,000 bytes or 2,000,000
+      characters, `denied` for a file with a password, `invalid_input` for
+      bytes that are no `.docx` file, a damaged one, or one that takes too
+      long, and `unavailable` when the reader itself could not run. Only the
+      last is worth trying again.
+    - An expected failure is never raised, and a cancelled call leaves nothing
+      running.
+    """
+
+    async def read(self, data: bytes) -> ReadWordFile | Failure:
+        """Give the parts of the text."""
+        ...
