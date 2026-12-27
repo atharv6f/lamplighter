@@ -1,7 +1,7 @@
 """The `undo` command: shows what undoing a run would put back, and does it at your yes.
 
 When the service runs, it holds the store, so the command asks it over
-the owner link and it does the undo with no turn of either lane going on.
+the owner link and it does the undo with no turn of any lane going on.
 Otherwise the command runs alone with the store's lock, as `chat` does.
 Either way no run, repair or message of the session starts while the
 undo works.

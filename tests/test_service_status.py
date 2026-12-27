@@ -1,4 +1,4 @@
-"""The service's status, gathered from the store and from both lanes."""
+"""The service's status, gathered from the store and from every lane."""
 
 import asyncio
 import dataclasses

@@ -1,29 +1,76 @@
-"""The lane each session is carried on in: coding sessions apart from the rest."""
+"""The lane each session is carried on in: chats, coding work, and background work."""
 
 from collections.abc import Sequence
 from typing import Literal
 
+from lamplighter.core.job_sessions import JobSessions
+from lamplighter.core.rehearsals import rehearsed_key
+from lamplighter.core.run_view import view_of
 from lamplighter.core.session_copy import asked_workspace, starts_a_run
-from lamplighter.ports import RUN_STARTED, Event, EventLog, Failure, InboxEntry
+from lamplighter.core.whose_run import is_your_run
+from lamplighter.ports import (
+    RUN_STARTED,
+    SHADOW_CHANNEL,
+    Event,
+    EventLog,
+    Failure,
+    InboxEntry,
+)
 
-# The service runs one worker per lane, at once, so a coding session's long
-# turn never keeps a chat waiting.
-type Lane = Literal["chat", "code"]
+# The service runs one worker per lane, at once, so neither a coding
+# session's long turn nor a job ever keeps a chat waiting.
+type Lane = Literal["chat", "code", "background"]
 CHAT_LANE: Lane = "chat"
 CODE_LANE: Lane = "code"
+BACKGROUND_LANE: Lane = "background"
+# Every lane, the one you wait at first. Whatever goes through the lanes in
+# an order goes in this one.
+LANES: tuple[Lane, ...] = (CHAT_LANE, CODE_LANE, BACKGROUND_LANE)
 
 
 def lane_of(events: Sequence[Event], rows: Sequence[InboxEntry]) -> Lane | None:
-    """Give a root's lane from its log and its own pending rows, oldest first.
+    """Give the lane of a root that is no job's, from its log and its own pending rows.
 
-    A session is in the coding lane when its first run asked for a copy,
-    or, before its first run, when the message that starts it does. None
-    when that cannot be told yet: no run, and no row that starts one.
+    The rows are oldest first. A session is in the coding lane when its
+    first run asked for a copy, or, before its first run, when the message
+    that starts it does. A rehearsal is background work. None when the lane
+    cannot be told yet: no run, and no row that starts one.
     """
     started = any(event.type == RUN_STARTED for event in events)
     if not started and not any(starts_a_run(row) for row in rows):
         return None
-    return CHAT_LANE if asked_workspace(events, rows) is None else CODE_LANE
+    if asked_workspace(events, rows) is not None:
+        return CODE_LANE
+    if rehearsed_key(events) is not None or _rehearses(rows):
+        return BACKGROUND_LANE
+    return CHAT_LANE
+
+
+def job_lane_of(events: Sequence[Event], rows: Sequence[InboxEntry]) -> Lane | Failure:
+    """Give the lane of a job's session now, from its log and its own pending rows.
+
+    A coding job's session is the coding lane's. Any other is background
+    work while the run it has open, or starts next, is the job's. A run
+    your message starts under the job's result is a chat's, as you wait for
+    its answer. So is an undo a kill cut off: it is finished before any
+    background work begins, as `Worker` says.
+    """
+    if asked_workspace(events, rows) is not None:
+        return CODE_LANE
+    view = view_of(events)
+    if isinstance(view, Failure):
+        return view
+    if view.pending_undo is not None:
+        return CHAT_LANE
+    waiting = [row.inbound for row in rows if not row.taken_back]
+    yours = is_your_run(events, waiting)
+    if isinstance(yours, Failure):
+        return yours
+    return CHAT_LANE if yours else BACKGROUND_LANE
+
+
+def _rehearses(rows: Sequence[InboxEntry]) -> bool:
+    return any(row.inbound.channel == SHADOW_CHANNEL for row in rows)
 
 
 class SessionLanes:
@@ -32,7 +79,11 @@ class SessionLanes:
     Callers can rely on this:
 
     - A told lane is read once from the log and kept, since only the
-      message that starts a session's first run can ask for a copy.
+      message that starts a session's first run can ask for a copy. A job's
+      session is the exception: it moves between the background lane and
+      the chat lane as its runs are the job's or yours, so it is read each
+      time, and a caller gives its rows each time. While a run of it is
+      open its lane stays the same.
     - A session whose lane cannot be told yet, as one with only a stop or
       a press waiting, is the chat lane's for now, and is read again next
       time: its rows are used up with no run, which a chat does quickly.
@@ -44,11 +95,12 @@ class SessionLanes:
       child's lane is its root's: callers ask and claim with the root.
     """
 
-    __slots__ = ("_carried", "_known", "_log")
+    __slots__ = ("_carried", "_jobs", "_known", "_log")
 
-    def __init__(self, log: EventLog) -> None:
-        """Read the sessions' first runs from this log, with nothing carried."""
+    def __init__(self, log: EventLog, jobs: JobSessions) -> None:
+        """Read the sessions' runs from this log, with nothing carried."""
         self._log = log
+        self._jobs = jobs
         self._known: dict[str, Lane] = {}
         self._carried: set[str] = set()
 
@@ -57,9 +109,14 @@ class SessionLanes:
         known = self._known.get(root)
         if known is not None:
             return known
+        job = await self._jobs.row_of(root)
+        if isinstance(job, Failure):
+            return job
         events = await self._log.read(root, 0)
         if isinstance(events, Failure):
             return events
+        if job is not None:
+            return job_lane_of(events, rows)
         found = lane_of(events, rows)
         if found is None:
             return CHAT_LANE

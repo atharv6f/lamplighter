@@ -272,7 +272,7 @@ ACTS: Mapping[str, ActRow] = {
     "code.start": ActRow(handler=code_start, after_save=after_send),
     "code.review": ActRow(handler=code_review, after_save=after_send),
     "code.carry_on": ActRow(handler=code_carry_on, after_save=after_send),
-    # Both lanes are held, so no turn works in the copy as it goes.
+    # Every lane is held, so no turn works in the copy as it goes.
     "copy.discard": ActRow(handler=copy_discard, quiet_lanes=True),
 }
 
