@@ -436,6 +436,22 @@ def test_what_is_wrong_is_said_in_words(change: dict[str, object], said: str) ->
     assert said in problems(FORM.read(text, ids_from(1)))
 
 
+@pytest.mark.parametrize(
+    "formula",
+    [
+        "=SUM([Sold])",
+        "=SUM(Stalls[Amount])",
+        "=SUM('Stalls'!D2:D9)",
+        '=SUMIF([Where],"Alma",Stalls!D2:D9)',
+    ],
+)
+def test_a_formula_for_another_table_is_told_where_its_sum_goes(formula: str) -> None:
+    change = {"numbers": [{"name": "All", "formula": formula}]}
+    text = json.dumps({**json.loads(RECEIPTS), **change})
+    said = problems(FORM.read(text, ids_from(1)))
+    assert "reaches no other table: put a sum of a table's rows in that" in said
+
+
 @pytest.mark.parametrize("text", ["", "[]", "{", '{"a": NaN}', "[" * 100_000, "null"])
 def test_a_text_that_is_no_sheet_is_never_an_exception(text: str) -> None:
     assert isinstance(FORM.read(text, ids_from(1)), Unreadable)

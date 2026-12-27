@@ -2202,7 +2202,8 @@ public struct ArtifactFile: RawRepresentable, Codable, Sendable, Hashable {
     /// An Excel file of a sheet, with its formulas and what they come to.
     public static let excel = ArtifactFile(rawValue: "excel")
 
-    /// A sheet's rows as plain text, with what its formulas come to.
+    /// A sheet's rows as plain text, with what its formulas come to. A sheet of several tables
+    /// gives a zip with such a file for each.
     public static let csv = ArtifactFile(rawValue: "csv")
 
     /// A PowerPoint file of slides, with real text, tables and charts, and the speaker's notes. The

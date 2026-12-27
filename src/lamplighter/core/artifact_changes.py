@@ -184,8 +184,15 @@ async def _replace(asked: _Asked) -> _Done:
     # Words that are there exactly once can't land in the wrong place, so it
     # doesn't matter that the part has changed since it was read.
     old, new = asked.said("old"), asked.said("new")
+    if old is None and new is None and _names_one_part(asked):
+        # A new text for one part, and no words to look for, can only mean write.
+        # A model that was refused here sent the same again until its run ended.
+        return await _write(asked)
     if old is None or new is None:
-        return Refused("replace needs old and new.")
+        return Refused(
+            "replace needs old and new. To give a part a new text, use write with"
+            " part and text."
+        )
     scope = asked.form.scope(asked.at, asked.said("part"))
     text = asked.form.written(asked.at, scope)
     count = text.count(old)
@@ -202,6 +209,18 @@ async def _replace(asked: _Asked) -> _Done:
     return await asked.form.rewrite(
         asked.at, scope, text.replace(old, new), asked.new_id
     )
+
+
+def _names_one_part(asked: _Asked) -> bool:
+    """Say whether a change gives a new text for a part with nothing under it.
+
+    A heading stands for its whole section. A model that gives only the new
+    heading would lose the rest, so it is told of write instead.
+    """
+    part = asked.said("part")
+    if part is None or asked.said("text") is None:
+        return False
+    return len(asked.form.scope(asked.at, part)) == 1
 
 
 async def _write(asked: _Asked) -> _Done:

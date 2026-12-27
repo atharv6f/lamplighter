@@ -26,6 +26,9 @@ For more tables write {"tables": [ ... ]}.
 formula: in each row (`formula`), below a column (`total`), or above the table \
 (`numbers`). A number can't use another number: write the whole formula, such as \
 =SUM([Amount])*0.2.
+- A sum for each kind, person or month goes in `numbers` of the table that has the \
+rows, one number for each, with SUMIF or SUMIFS. It then counts the rows added later \
+too. Never make a second table for such sums: a formula reaches only its own table.
 - A formula names columns in [ ], never cells such as B2. In a row, [Amount] is \
 that row's own amount, and SUM([Amount]) adds up the whole column. The functions \
 are Excel's, such as SUM, SUMIF, COUNTIF, AVERAGE, ROUND, IF, TODAY and XLOOKUP.

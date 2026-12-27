@@ -11,7 +11,7 @@ import pytest
 from lamplighter.adapters import XlsxWorkbooks
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.core.sheet import CellForm, SheetColumn, SheetTable, day_number
-from lamplighter.core.sheet_book import sheet_book, tables_csv
+from lamplighter.core.sheet_book import sheet_book, table_csv
 from lamplighter.core.sheet_shown import number_format, shown
 from lamplighter.ports import CellError, CellValue, Formula, WorkedOut
 from tests.artifact_kit import PLAIN, part_id
@@ -104,7 +104,7 @@ def test_csv_is_plain_and_no_text_in_it_runs() -> None:
         for row, words in zip(table.rows, texts, strict=False)
     )
     changed = replace(table, rows=rows)
-    data = tables_csv([(changed, worked_out(changed))])
+    data = table_csv(changed, worked_out(changed))
     assert data.startswith(b"\xef\xbb\xbf")
     text = data.decode("utf-8-sig")
     lines = text.splitlines()
@@ -119,7 +119,7 @@ def test_csv_runs_nothing_where_a_semicolon_starts_a_new_cell() -> None:
     table = receipts()
     row = replace(table.rows[0], cells={WHERE: "tea;=1+1;-;@SUM(A1)"})
     changed = replace(table, rows=(row,))
-    text = tables_csv([(changed, worked_out(changed))]).decode("utf-8-sig")
+    text = table_csv(changed, worked_out(changed)).decode("utf-8-sig")
     assert text.splitlines()[1].startswith(",tea;'=1+1;-;'@SUM(A1),")
 
 

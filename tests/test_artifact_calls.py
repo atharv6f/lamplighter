@@ -421,6 +421,22 @@ def test_a_model_that_names_a_place_loosely_is_understood(chat: ArtifactChat) ->
     assert "Give after or before" in str(result["text"])
 
 
+def test_a_replace_with_only_a_part_and_its_new_text_writes_it(
+    chat: ArtifactChat,
+) -> None:
+    artifact_id = made_by(chat)
+    soup = id_of(now(chat, artifact_id), "Soup")
+    chat.run(change(artifact_id, 1, {"do": "replace", "part": soup, "text": "- Pie"}))
+    assert whole(now(chat, artifact_id)).endswith("- Bread\n- Pie")
+    # A heading stands for its section, and no part for everything. Neither goes
+    # because a model gave a few words.
+    food = id_of(now(chat, artifact_id), "Food")
+    heading: JsonObject = {"do": "replace", "part": food, "text": "## Meals"}
+    for asked in (heading, {"do": "replace", "text": "- Pie"}):
+        (result,) = chat.run(change(artifact_id, 2, asked))
+        assert "use write with part and text" in str(result["text"])
+
+
 def test_a_part_can_not_go_inside_itself(chat: ArtifactChat) -> None:
     artifact_id = made_by(chat)
     at = now(chat, artifact_id)
