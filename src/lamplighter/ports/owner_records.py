@@ -6952,6 +6952,33 @@ class RecordTraceReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SessionTraceParams:
+    """The address of the page that shows a whole chat in the trace viewer on this
+    Mac: every turn of it, with its helpers' work. The app opens it; it draws no
+    trace itself."""
+
+    # Which chat, or which run of a job.
+    session: SessionId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionTraceReturns:
+    """The address of the page that shows a whole chat in the trace viewer on this
+    Mac: every turn of it, with its helpers' work. The app opens it; it draws no
+    trace itself."""
+
+    # The address, always on 127.0.0.1. Null when there is none.
+    address: str | None = None
+
+    # Why there is none: traces are off, the viewer is down, or nothing of the chat is
+    # sent yet, or its newest turn was deleted in the viewer.
+    why_not: MarkedText | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RecordDayParams:
     """The day's report: one UTC day counted from the log."""
 
@@ -11410,6 +11437,16 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "session.trace": CallRow(
+        name="session.trace",
+        kind="read",
+        capability="developer",
+        params=SessionTraceParams,
+        returns=SessionTraceReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "record.day": CallRow(
         name="record.day",
         kind="read",
@@ -12971,6 +13008,7 @@ CAPABILITIES = {
             "record.sent",
             "record.decisions",
             "record.trace",
+            "session.trace",
             "record.day",
             "machinery.get",
         ),

@@ -17,6 +17,7 @@ from lamplighter.core.trace_projector import EVENTS_PER_PASS, PassDone, TracePro
 from lamplighter.ports import CursorMark, Event, Failure
 from tests.projector_kit import BUSY, ListedLog, TroubledSink
 from tests.span_checks import log_spans
+from tests.trace_place_kit import ListedFolders
 
 # More passes than any log of the tests needs. A drain that reaches it is
 # a projector that never finishes.
@@ -56,7 +57,9 @@ class _Projection:
         self.cursor = InMemoryTraceCursor()
 
     def projector(self, per_pass: int = EVENTS_PER_PASS) -> TraceProjector:
-        return TraceProjector(self.log, self.blobs, self.sink, self.cursor, per_pass)
+        return TraceProjector(
+            self.log, self.blobs, ListedFolders(), self.sink, self.cursor, per_pass
+        )
 
     async def wrong(self, label: str) -> list[str]:
         """Give each way the sink and the cursor differ from the truth."""

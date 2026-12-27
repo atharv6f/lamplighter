@@ -123,14 +123,16 @@ class StoreSettings:
 
 @dataclass(frozen=True, slots=True)
 class TraceSettings:
-    """Where spans go: the trace store's address and the project they go under.
+    """Where spans go: the trace store's address, and one project for all of them.
+
+    With no project each folder of chats is a project of its own there.
 
     The address is not checked here. The sink built on it refuses any
     address that is not on this Mac, so one check covers every sink.
     """
 
     phoenix_url: str
-    project: str
+    project: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -307,6 +309,8 @@ def load_config(path: Path) -> Config:
         plain["service"] = service_table(plain["service"])
     if "run" in plain:
         plain["run"] = with_unset(RunSettings, plain["run"])
+    if "traces" in plain:
+        plain["traces"] = with_unset(TraceSettings, plain["traces"])
     sections = from_plain(_Sections, plain)
     check_run(sections.run)
     check_table(models, routes, sections.run.model_max_output)
@@ -419,7 +423,7 @@ def read_place(path: Path) -> Place:
     """
     plain = _settings_plain(path)
     store = from_plain(StoreSettings, plain.get("store"))
-    traces = from_plain(TraceSettings, plain.get("traces"))
+    traces = from_plain(TraceSettings, with_unset(TraceSettings, plain.get("traces")))
     check_traces(traces)
     home = Path.home()
     shell_path = _place_text(plain, "tools", "shell_path")
@@ -608,10 +612,11 @@ def check_service(service: ServiceSettings) -> None:
 
 
 def with_unset(record_type: type, table: JsonValue) -> JsonValue:
-    """Give a settings table with None under each limit of its record it leaves out.
+    """Give a settings table with None under each field it leaves out that may be None.
 
     `from_plain` wants every field named, so that a mistyped key is told. A
-    limit is the one kind a table may leave out, which means no limit.
+    table may leave out a limit, which means no limit, and the one project
+    of `[traces]`, which means a project for each folder.
     """
     if not isinstance(table, dict):
         return table
@@ -647,7 +652,7 @@ def check_traces(traces: TraceSettings) -> None:
     """Raise ValueError for an empty address or a project name Phoenix may misread."""
     if not traces.phoenix_url:
         raise ValueError("traces.phoenix_url is empty")
-    if _PROJECT.fullmatch(traces.project) is None:
+    if traces.project is not None and _PROJECT.fullmatch(traces.project) is None:
         raise ValueError(
             "traces.project must be 1 to 64 of a-z, 0-9, - and _, with a letter"
             f" first, not {traces.project!r}"

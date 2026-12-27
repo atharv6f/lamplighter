@@ -25,8 +25,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.app.chat_delete import (
+    A_HELPER,
     ChatToDelete,
     delete_change,
+    helps_a_chat,
     title_of,
     was_private,
 )
@@ -214,6 +216,11 @@ async def session_delete(
     session = await _session(context, params.session)
     if not isinstance(session, records.Session):
         return session
+    helps = await helps_a_chat(context.log, params.session)
+    if isinstance(helps, Failure):
+        return helps
+    if helps:
+        return refusal("bad_request", A_HELPER)
     parts = context.own.get(ManageSessionsParts)
     unshown = await _unshown_on_mac(context, params.session)
     if isinstance(unshown, Failure):

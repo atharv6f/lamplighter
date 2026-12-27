@@ -8,15 +8,30 @@ from dataclasses import dataclass
 
 from lamplighter.core import session_deleted
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.session_roots import SessionRoots
 from lamplighter.ports import (
     ActChange,
     DeletedThing,
     Event,
+    EventLog,
+    Failure,
     LogUnchanged,
     SessionDelete,
     ThingName,
 )
 from lamplighter.ports.owner_records import Session
+
+# Its traces are in its chat's session, which no delete of its own reaches.
+A_HELPER = "This is a helper of a chat. Delete the chat, and its traces go with it."
+
+
+async def helps_a_chat(log: EventLog, session_id: str) -> bool | Failure:
+    """Say whether the session is a helper's, whose chat is still in the log."""
+    root = await SessionRoots(log).root_of(session_id)
+    if isinstance(root, Failure) or root == session_id:
+        return root if isinstance(root, Failure) else False
+    chat = await log.read(root, 0)
+    return chat if isinstance(chat, Failure) else bool(chat)
 
 
 @dataclass(frozen=True)

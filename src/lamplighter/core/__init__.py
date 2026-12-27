@@ -40,6 +40,7 @@ from lamplighter.core.call_spans import (
     model_call_span,
     tool_call_span,
 )
+from lamplighter.core.chat_runs import runs_of_chat
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.check_drafter import (
     DraftedCase,
@@ -829,6 +830,7 @@ __all__ = [
     "ToolCallEnded",
     "ToolCallStarted",
     "TraceProjector",
+    "runs_of_chat",
     "TurnEnd",
     "Waiting",
     "Wake",

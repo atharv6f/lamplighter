@@ -11061,6 +11061,29 @@
    }
   ]
  },
+ "SessionTraceParams": {
+  "session": "made-up SessionId"
+ },
+ "SessionTraceReturns": {
+  "address": "made-up text",
+  "at_pos": 7,
+  "why_not": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
+ },
  "SessionWaitingParams": {},
  "SessionWaitingReturns": {
   "at_pos": 7,

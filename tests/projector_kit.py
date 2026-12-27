@@ -10,6 +10,7 @@ from lamplighter.ports import (
     SessionInfo,
     SessionState,
     Span,
+    TracePlace,
 )
 
 DOWN = Failure(
@@ -106,7 +107,7 @@ class TroubledSink:
     def leaves_this_mac(self) -> bool:
         return False
 
-    async def export(self, spans: Sequence[Span]) -> Failure | None:
+    async def export(self, spans: Sequence[Span], place: TracePlace) -> Failure | None:
         self.calls.append(f"sink.export {len(spans)}")
         if not spans:
             return None
@@ -117,13 +118,21 @@ class TroubledSink:
         if self.down or number in self.fail_on:
             return DOWN
         self.sent += spans
-        stored = await self.store.export(spans)
+        stored = await self.store.export(spans, place)
         if self.after is not None:
             await self.after(number)
         return stored
 
-    async def forget(self, session_id: str) -> Failure | None:
-        self.calls.append(f"sink.forget {session_id}")
+    async def clear_other_places(
+        self, trace_ids: Sequence[str], place: TracePlace
+    ) -> Failure | None:
+        self.calls.append(f"sink.clear_other_places {len(trace_ids)}")
         if self.down:
             return DOWN
-        return await self.store.forget(session_id)
+        return await self.store.clear_other_places(trace_ids, place)
+
+    async def forget(self, chat_id: str) -> Failure | None:
+        self.calls.append(f"sink.forget {chat_id}")
+        if self.down:
+            return DOWN
+        return await self.store.forget(chat_id)

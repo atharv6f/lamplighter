@@ -659,6 +659,7 @@ from lamplighter.ports.trace_sink import (
     SpanEvent,
     SpanKind,
     TextContent,
+    TracePlace,
     TraceSink,
 )
 from lamplighter.ports.trace_viewer import TraceViewer
@@ -1184,6 +1185,7 @@ __all__ = [
     "ModelContent",
     "TextContent",
     "TraceCursor",
+    "TracePlace",
     "TraceSink",
     "TraceViewer",
     "span_id_for",

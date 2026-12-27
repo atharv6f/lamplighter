@@ -621,6 +621,21 @@ def test_a_delete_keeps_every_row_aside_and_says_so(bench: Bench) -> None:
     )
 
 
+def test_a_helper_is_deleted_with_its_chat_and_not_alone(bench: Bench) -> None:
+    bench.started(CHAT)
+    started: JsonObject = {
+        "channel": "sub_run",
+        "conversation": "made-up-helper",
+        "mode": "auto",
+        "parent": {"session_id": CHAT, "run_id": "run-1", "call_id": "c1"},
+    }
+    bench.save("made-up-helper", SESSION_STARTED, started)
+    _refused(bench.delete("made-up-helper"), "bad_request")
+    _deleted(bench.delete(CHAT))
+    # The chat's traces went with it, and the helper's too.
+    _deleted(bench.delete("made-up-helper"))
+
+
 def _kept(bench: Bench) -> tuple[DeletedThing, ...]:
     found = run(SqliteDeletedStore(bench.connection).kept())
     assert not isinstance(found, Failure), found
