@@ -68,6 +68,13 @@ class ReasonRow:
 # The id of an artifact: a document, slides, a sheet, a page or a whiteboard.
 type ArtifactId = str
 
+# The id of a part of an artifact, such as a paragraph or a box on a slide.
+type PartId = str
+
+# The id of a comment on an artifact: `c-` and twelve small hex digits. The client makes
+# it.
+type CommentId = str
+
 # A session's id, as the event log has it.
 type SessionId = str
 
@@ -171,9 +178,27 @@ ARTIFACT_CHANGE_KIND_VALUES: tuple[ArtifactChangeKind, ...] = (
     "move",
 )
 
+# Where a comment stands after one of its lines.
+type CommentState = Literal["waiting", "asks", "done", "kept", "undone"]
+COMMENT_STATE_VALUES: tuple[CommentState, ...] = (
+    "waiting",
+    "asks",
+    "done",
+    "kept",
+    "undone",
+)
+
+# Who wrote a line of a comment.
+type CommentWriter = Literal["you", "lamplighter"]
+COMMENT_WRITER_VALUES: tuple[CommentWriter, ...] = (
+    "you",
+    "lamplighter",
+)
+
 # Why something needs the owner.
 type AttentionKind = Literal[
     "question",
+    "choice",
     "failed_run",
     "unfinished_run",
     "unchecked_run",
@@ -185,6 +210,7 @@ type AttentionKind = Literal[
 ]
 ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
     "question",
+    "choice",
     "failed_run",
     "unfinished_run",
     "unchecked_run",
@@ -293,6 +319,16 @@ ATTACHED_FILE_KIND_VALUES: tuple[AttachedFileKind, ...] = (
     "workbook",
 )
 
+# How a choice ended.
+type ChoiceEnding = Literal["answered", "skipped", "typed", "newer", "replaced"]
+CHOICE_ENDING_VALUES: tuple[ChoiceEnding, ...] = (
+    "answered",
+    "skipped",
+    "typed",
+    "newer",
+    "replaced",
+)
+
 # Where a working copy stands.
 type CopyState = Literal["ready", "discarded", "unfinished"]
 COPY_STATE_VALUES: tuple[CopyState, ...] = (
@@ -331,11 +367,30 @@ TOOL_CHANGE_VALUES: tuple[ToolChange, ...] = (
     "gone",
 )
 
+# When Lamplighter uses an account.
+type AccountUse = Literal["fits", "named", "private"]
+ACCOUNT_USE_VALUES: tuple[AccountUse, ...] = (
+    "fits",
+    "named",
+    "private",
+)
+
+# Whether a run may use one tool of an account.
+type AccountAnswer = Literal["allow", "ask", "never"]
+ACCOUNT_ANSWER_VALUES: tuple[AccountAnswer, ...] = (
+    "allow",
+    "ask",
+    "never",
+)
+
 # What kind of thing was deleted. It names the thing together with its id.
-type DeletedKind = Literal["artifact", "chat", "fact", "folder", "job", "skill"]
+type DeletedKind = Literal[
+    "artifact", "chat", "comment", "fact", "folder", "job", "skill"
+]
 DELETED_KIND_VALUES: tuple[DeletedKind, ...] = (
     "artifact",
     "chat",
+    "comment",
     "fact",
     "folder",
     "job",
@@ -477,6 +532,8 @@ type CollectionName = Literal[
     "phone",
     "folders",
     "operations",
+    "artifacts",
+    "comments",
     "deleted",
 ]
 COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
@@ -498,6 +555,8 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
     "phone",
     "folders",
     "operations",
+    "artifacts",
+    "comments",
     "deleted",
 )
 
@@ -702,15 +761,26 @@ ANSWER_VALUES: tuple[Answer, ...] = (
     "unexpected",
 )
 
+# Why a call goes to the account it goes to.
+type AccountWhy = Literal["named", "there", "chat", "people", "main"]
+ACCOUNT_WHY_VALUES: tuple[AccountWhy, ...] = (
+    "named",
+    "there",
+    "chat",
+    "people",
+    "main",
+)
+
 # What started a run. These are the values `_trigger` in `core/routing.py` saves on
 # `run_started`.
-type RunTrigger = Literal["message", "job", "repair", "sub_run", "shadow"]
+type RunTrigger = Literal["message", "job", "repair", "sub_run", "shadow", "comment"]
 RUN_TRIGGER_VALUES: tuple[RunTrigger, ...] = (
     "message",
     "job",
     "repair",
     "sub_run",
     "shadow",
+    "comment",
 )
 
 # Where a run stands.
@@ -904,14 +974,15 @@ CONFIRM_LEVEL_VALUES: tuple[ConfirmLevel, ...] = (
     "strong",
 )
 
-# Why something needs the stronger confirmation. The first three are the code's own.
+# Why something needs the stronger confirmation. All but the last are the code's own.
 type StrongReason = Literal[
-    "cannot_undo", "outside_text", "standing_change", "adds_power"
+    "cannot_undo", "outside_text", "standing_change", "others_see", "adds_power"
 ]
 STRONG_REASON_VALUES: tuple[StrongReason, ...] = (
     "cannot_undo",
     "outside_text",
     "standing_change",
+    "others_see",
     "adds_power",
 )
 
@@ -1059,6 +1130,79 @@ class ArtifactChangeAsked:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class MarkedWords:
+    """The words of a part that a comment is about, with a few on each side to find
+    them by."""
+
+    # What stands before them.
+    before: str
+
+    # The words.
+    words: str
+
+    # What stands after them.
+    after: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CommentLine:
+    """One line of a comment."""
+
+    # Its place, from 1.
+    number: int
+
+    # When it was written.
+    at: Time
+
+    # Who wrote it.
+    by: CommentWriter
+
+    # Where the comment stood after it.
+    state: CommentState
+
+    # What it says. Empty for a Keep and an Undo. It may repeat text from outside when
+    # the artifact holds some.
+    text: MarkedText
+
+    # The version of the artifact it made. Null when it changed nothing.
+    landed_in: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Comment:
+    """A comment on an artifact, with its answers."""
+
+    # Its id.
+    id: CommentId
+
+    # What it is on.
+    artifact: ArtifactId
+
+    # The part it is on, which may be gone by now. Null for all of it.
+    part: PartId | None = None
+
+    # A few words that name the part, such as its heading. Null for all of it, and while
+    # the service is down.
+    label: str | None = None
+
+    # The words it is about. Null for the whole part.
+    marked: MarkedWords | None = None
+
+    # The chat it is shown in.
+    session: SessionId | None = None
+
+    # Whether what it changed is still in the artifact, so an Undo has something to take
+    # back.
+    changed: bool
+
+    # The parts that still read as it left them, for the app to mark.
+    parts: tuple[PartId, ...]
+
+    # Its lines, oldest first. The newest one's `state` is the comment's.
+    lines: tuple[CommentLine, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AttentionEntry:
     """One thing that needs the owner, with the ids to open it."""
 
@@ -1105,6 +1249,10 @@ class AttentionEntry:
 
     # The connector server, when it is about one.
     connector: str | None = None
+
+    # What the owner calls that account where its app isn't shown beside it, as `Gmail:
+    # Work`.
+    account: str | None = None
 
     # Each chat and job that waits for it and goes on by itself once the owner has done
     # it, the longest wait first. Null when nothing does.
@@ -1224,6 +1372,10 @@ class Session:
     # Its open question, when it has one.
     question: QuestionId | None = None
 
+    # Its open choice, whole: what Lamplighter asked the owner, when nothing has
+    # answered it yet. Its run has ended, so its state is `idle`.
+    choice: ChoiceItem | None = None
+
     # When its run waits because all work is kept on this Mac: what the run wants that
     # would leave this Mac, and since when. Null otherwise. Its state stays `working`.
     held: HeldWork | None = None
@@ -1308,6 +1460,10 @@ class MessageItem:
     # record, and the model no longer reads it. A client shows it only when asked. Left
     # out for any other message.
     replaces: ItemId | None = None
+
+    # The choice it answers, when the owner pressed an answer or Skip. The words are
+    # then Lamplighter's own. Left out for a message the owner typed.
+    answers: ItemId | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1488,6 +1644,68 @@ class MarkerItem:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ChoiceItem:
+    """One thing Lamplighter asked the owner because only they know it, with ready
+    answers. Its run ended with it, and the answer starts the next."""
+
+    # `choice`.
+    kind: Literal["choice"] = "choice"
+
+    # Its id.
+    id: ItemId
+
+    # Its session.
+    session: SessionId
+
+    # The run that asked.
+    run: RunId
+
+    # When it was asked.
+    at: Time
+
+    # The question, in the model's words.
+    question: MarkedText
+
+    # Two or three ready answers, in the model's words. A press sends one's text as a
+    # message.
+    answers: tuple[MarkedText, ...]
+
+    # How it ended. Null while it is open.
+    ending: ChoiceEnding | None = None
+
+    # When it ended.
+    ended_at: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class HandedItem:
+    """Something only the owner can finish, such as a payment, with the page to open.
+    Lamplighter never opens it by itself, and it is not done until the owner does it."""
+
+    # `handed`.
+    kind: Literal["handed"] = "handed"
+
+    # Its id.
+    id: ItemId
+
+    # The run that handed it over.
+    run: RunId
+
+    # When.
+    at: Time
+
+    # What the owner finishes, in the model's words.
+    what: MarkedText
+
+    # The whole `https` address the button opens. One the owner typed, or a page or a
+    # search gave, or a web search.
+    opens: str
+
+    # The words of the web search, when it opens one. Null for a page.
+    search: MarkedText | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Copy:
     """One working copy, as the list shows it. It follows the code's `WorkspaceInfo`."""
 
@@ -1571,10 +1789,32 @@ class Repo:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Connector:
-    """One connector server."""
+    """One account the owner connected: a Gmail address, a Slack workspace."""
 
-    # Its name.
+    # Its id, which never changes and is never given again. The first account of an app
+    # has the app's own name.
     server: str
+
+    # The app it is an account of, as `connector.list`'s `offered` names it. An account
+    # of a server the owner added is an app of its own.
+    service: str
+
+    # What the app is called, such as Google Calendar.
+    title: str
+
+    # What the owner calls the account, such as Work. Until they have named it, a name
+    # to offer them.
+    name: str
+
+    # Whose account it is, as the service says: an email address, a workspace or a
+    # login. Left out when it isn't known.
+    address: str | None = None
+
+    # When it is used.
+    use: AccountUse
+
+    # Whether it is the app's main account, used when nothing else decides.
+    main: bool
 
     # Whether it can be used.
     state: ConnectorState
@@ -1611,24 +1851,30 @@ class SetUpStep:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class OfferedConnector:
-    """One account Lamplighter knows how to connect to, whether or not it is
-    connected."""
+    """One app Lamplighter knows how to connect to, whether or not an account of it
+    is connected."""
 
-    # The name of its connector.
-    server: str
+    # The app.
+    service: str
 
     # What the owner calls it, such as Google Calendar.
     title: str
 
-    # Whether its connector is there already.
-    added: bool
+    # The accounts whose key a new account of this app may use, by id. The sign-in must
+    # then be the same person's. Empty when no key is asked for.
+    keys_of: tuple[str, ...]
 
-    # What the owner gives to sign in, as things stand now.
+    # What the owner gives to sign in to one more account of it with no other account's
+    # key.
     needs: SignInNeeds
 
     # What the owner does, in order. The last is the sign-in. When `needs` is not
     # `nothing`, the one before it is where the owner gives it.
     steps: tuple[SetUpStep, ...]
+
+    # What the owner does to sign in with a key given before: again to an account they
+    # had, or with the key of one of `keys_of`.
+    again: tuple[SetUpStep, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1651,8 +1897,12 @@ class ConnectorTool:
     # Whether the mapping gives a way to put it back.
     can_undo: bool
 
-    # Whether the owner has it switched on.
-    on: bool
+    # Whether a run may use it, as the owner's answers and rules stand.
+    answer: AccountAnswer
+
+    # Whether the owner may allow it without asking. A change others can see, one with
+    # no way back and any change in an account an organization runs always ask.
+    may_allow: bool
 
     # How it differs from the approved copy.
     change: ToolChange
@@ -1689,6 +1939,17 @@ class Site:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ToolAnswer:
+    """The owner's answer for one tool of an account."""
+
+    # Which tool, by the name the model sees.
+    tool: str
+
+    # What a run may do.
+    answer: AccountAnswer
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DeletedThing:
     """Something the owner deleted that can still come back."""
 
@@ -1699,7 +1960,8 @@ class DeletedThing:
     id: str
 
     # What it was called: a chat's name or its first words, a fact's words, an
-    # artifact's title, or a name. Empty for a chat that had neither.
+    # artifact's title, what a comment says first, or a name. Empty for a chat that had
+    # neither.
     title: str
 
     # When it was deleted.
@@ -3927,6 +4189,11 @@ class Question:
     # Why it needs the stronger confirmation, when it does.
     why_strong: StrongReason | None = None
 
+    # Whether its yes is given on the Mac and nowhere else, because it gives Lamplighter
+    # more power. A no is taken from anywhere. Null from a service older than this
+    # field.
+    only_on_mac: bool | None = None
+
     # The proofs the service takes for a yes, when it is strong.
     accepts: tuple[ProofKind, ...]
 
@@ -3948,11 +4215,19 @@ class Question:
     # question asked before the service saved it.
     target: MarkedText | None = None
 
+    # The account it would be made in, for a tool of a connected account.
+    account: AskedAccount | None = None
+
     # What kind of change it is.
     action_class: ActionClass
 
     # Every argument, each with its marks.
     arguments: tuple[Argument, ...]
+
+    # The other changes the same question is put for, in the order they would run, after
+    # the one the fields above name. One answer is for all of them, and `shown` covers
+    # them all. Null for a question about one change.
+    also: tuple[AlsoAsked, ...] | None = None
 
     # Whether an undo would put it back.
     can_undo: bool
@@ -4027,6 +4302,38 @@ class Question:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class AlsoAsked:
+    """One more change that a question is put for, beside its first."""
+
+    # The step that asks.
+    step: ItemId
+
+    # The tool.
+    tool: str
+
+    # A fixed name for what the call would do, as in `Question`.
+    label: str | None = None
+
+    # What the call would touch, as in `Question`.
+    target: MarkedText | None = None
+
+    # The account it would be made in, for a tool of a connected account.
+    account: AskedAccount | None = None
+
+    # What kind of change it is.
+    action_class: ActionClass
+
+    # Every argument, each with its marks.
+    arguments: tuple[Argument, ...]
+
+    # Whether an undo would put it back.
+    can_undo: bool
+
+    # Whether it sends something off this Mac.
+    outward: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class WaitingAnswer:
     """An answer to a question that is saved and waits for a worker. A worker carries
     one session at a time, so when it is busy with another session the answer waits,
@@ -4037,6 +4344,26 @@ class WaitingAnswer:
 
     # When it was saved.
     at: Time
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AskedAccount:
+    """The account a question's action would be made in, as it was when it was asked."""
+
+    # Its id, as `connector.list` gives it.
+    id: str
+
+    # What its app is called, such as Google Calendar.
+    app: str
+
+    # What the owner called it.
+    name: str
+
+    # Whose it is, as its service says.
+    address: str | None = None
+
+    # Why this one. Left out when the app has no other, or the job was given it by name.
+    why: AccountWhy | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5069,6 +5396,8 @@ type Item = (
     | CopySavedItem
     | FactItem
     | MarkerItem
+    | ChoiceItem
+    | HandedItem
 )
 
 # One thing that starts a job. A client that does not know a value of `kind` says that
@@ -5106,6 +5435,8 @@ UNIONS = {
             "copy_saved": CopySavedItem,
             "fact": FactItem,
             "marker": MarkerItem,
+            "choice": ChoiceItem,
+            "handed": HandedItem,
         },
     ),
     "JobStart": Tagged(
@@ -5185,6 +5516,9 @@ class ArtifactGetReturns:
     # Where the next piece starts. Null at the end.
     next_offset: int | None = None
 
+    # The mark of the `artifacts` collection.
+    rev: Rev
+
     # The place in the event log this answer was read at.
     at_pos: Pos
 
@@ -5218,6 +5552,236 @@ class ArtifactChangeReturns:
 
     # The version that holds the changes. The one shown, when they change nothing.
     version: int
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentsParams:
+    """The comments on an artifact. When they are too many for one answer, the oldest
+    that were kept or undone are left out first. A deleted artifact is `no_such`."""
+
+    # Which.
+    artifact: ArtifactId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentsReturns:
+    """The comments on an artifact. When they are too many for one answer, the oldest
+    that were kept or undone are left out first. A deleted artifact is `no_such`."""
+
+    # The comments, oldest first.
+    comments: tuple[Comment, ...]
+
+    # The mark of the `comments` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionCommentsParams:
+    """The comments shown in a chat, but those on a deleted artifact. A client sets
+    them among the messages by their times. When they are too many for one answer,
+    the oldest that were kept or undone are left out first."""
+
+    # Which.
+    session: SessionId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionCommentsReturns:
+    """The comments shown in a chat, but those on a deleted artifact. A client sets
+    them among the messages by their times. When they are too many for one answer,
+    the oldest that were kept or undone are left out first."""
+
+    # The comments, oldest first.
+    comments: tuple[Comment, ...]
+
+    # The mark of the `comments` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentParams:
+    """Say what to change in an artifact, or ask about it. It is saved before the
+    call returns, and answered by a helper of its own beside the chat. In safe mode
+    it waits. The same comment sent again is saved once."""
+
+    # Its id, made by the client.
+    comment: CommentId
+
+    # What it is on.
+    artifact: ArtifactId
+
+    # The part it is on. Null for all of it.
+    part: PartId | None = None
+
+    # The version you were shown.
+    version: int
+
+    # The words it is about.
+    marked: MarkedWords | None = None
+
+    # What you say.
+    text: str
+
+    # The chat it is shown in.
+    session: SessionId | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentReturns:
+    """Say what to change in an artifact, or ask about it. It is saved before the
+    call returns, and answered by a helper of its own beside the chat. In safe mode
+    it waits. The same comment sent again is saved once."""
+
+    # The comment as it now is.
+    comment: Comment
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentReplyParams:
+    """Say more under a comment that has its answer. The same helper goes on with it."""
+
+    # Which.
+    comment: CommentId
+
+    # The number of the last line you were shown.
+    after: int
+
+    # What you say.
+    text: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentReplyReturns:
+    """Say more under a comment that has its answer. The same helper goes on with it."""
+
+    # The comment as it now is.
+    comment: Comment
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentKeepParams:
+    """Keep what a comment changed, or put its answer away."""
+
+    # Which.
+    comment: CommentId
+
+    # The number of the last line you were shown.
+    after: int
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentKeepReturns:
+    """Keep what a comment changed, or put its answer away."""
+
+    # The comment as it now is.
+    comment: Comment
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentUndoParams:
+    """Take back all that a comment changed, in one new version. When something in
+    the same place changed later, nothing is taken back and `changed_up_to` says so:
+    ask, and send it again as `up_to` to lose that too."""
+
+    # Which.
+    comment: CommentId
+
+    # The number of the last line you were shown.
+    after: int
+
+    # The version up to which later changes in the same places may be lost:
+    # `changed_up_to` of the answer before.
+    up_to: int | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentUndoReturns:
+    """Take back all that a comment changed, in one new version. When something in
+    the same place changed later, nothing is taken back and `changed_up_to` says so:
+    ask, and send it again as `up_to` to lose that too."""
+
+    # The comment as it now is.
+    comment: Comment
+
+    # Set when nothing was taken back, since something in the same place changed later.
+    # The artifact's version then.
+    changed_up_to: int | None = None
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentDeleteParams:
+    """Delete a comment, answered or not. Its helper stops, and what it changed stays
+    in the artifact. It is kept for 30 days, and `deleted.bring_back` puts it back."""
+
+    # Which.
+    comment: CommentId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentDeleteReturns:
+    """Delete a comment, answered or not. Its helper stops, and what it changed stays
+    in the artifact. It is kept for 30 days, and `deleted.bring_back` puts it back."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -5547,6 +6111,11 @@ class SessionSendParams:
     # thing. `images` and `files` may name that message's own. Refused with nothing
     # saved at the day's limit, or when a private session's model is not answering.
     replaces: ItemId | None = None
+
+    # The choice this message answers by a press. `text` is then one of its answers, or
+    # "Skip this one.", and nothing is attached. Refused with nothing saved when the
+    # choice is closed, or when a press for it already waits.
+    answers: ItemId | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -6342,12 +6911,12 @@ class ConnectorGetReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorAddParams:
-    """Add the connector of an account Lamplighter offers. It is used by no run until
-    the owner signs in and approves its tools. One that is there already is left as
-    it is."""
+    """Add an account of an app Lamplighter offers. It is used by no run until the
+    owner signs in and approves its tools. One added before that was never signed in
+    to or approved is given again, so a repeat adds no second one."""
 
-    # Which, from `connector.list`'s `offered`.
-    server: str
+    # Which app, from `connector.list`'s `offered`.
+    service: str
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -6359,9 +6928,12 @@ class ConnectorAddParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorAddReturns:
-    """Add the connector of an account Lamplighter offers. It is used by no run until
-    the owner signs in and approves its tools. One that is there already is left as
-    it is."""
+    """Add an account of an app Lamplighter offers. It is used by no run until the
+    owner signs in and approves its tools. One added before that was never signed in
+    to or approved is given again, so a repeat adds no second one."""
+
+    # The new account's id.
+    server: str
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -6379,9 +6951,13 @@ class ConnectorApproveParams:
     # The tools as the owner saw them.
     tools_hash: Hash
 
-    # The tools the owner leaves off, and every other is on. When it is left out, each
-    # tool stays as it is, and one that is new since an earlier approval is off.
-    off: tuple[str, ...] | None = None
+    # The owner's answers. A tool that is left out stays as it is, and one that is new
+    # since an earlier approval is never used.
+    answers: tuple[ToolAnswer, ...] | None = None
+
+    # What the owner calls the account. Left out, it keeps the name `connector.get`
+    # showed.
+    name: str | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -6402,18 +6978,15 @@ class ConnectorApproveReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorSetToolParams:
-    """Switch one tool of a connector on or off. After a change the tools are looked
-    over once more before the connector is used."""
+class ConnectorSetAnswersParams:
+    """Say what a run may do with tools of an account: use them without asking, use
+    them after asking, or never use them."""
 
-    # Which connector.
+    # Which account.
     server: str
 
-    # Which tool.
-    tool: str
-
-    # On or off.
-    on: bool
+    # The answers. A tool that is left out stays as it is.
+    answers: tuple[ToolAnswer, ...]
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -6424,9 +6997,46 @@ class ConnectorSetToolParams:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorSetToolReturns:
-    """Switch one tool of a connector on or off. After a change the tools are looked
-    over once more before the connector is used."""
+class ConnectorSetAnswersReturns:
+    """Say what a run may do with tools of an account: use them without asking, use
+    them after asking, or never use them."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorChangeParams:
+    """Change what an account is called, when it is used, or make it the app's main
+    one. The main account is one that is used when it fits: when it stops being so,
+    the oldest that is takes its place."""
+
+    # Which account.
+    server: str
+
+    # What to call it. No two accounts of one app have the same name.
+    name: str | None = None
+
+    # When it is used.
+    use: AccountUse | None = None
+
+    # True makes it the app's main account.
+    main: bool | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorChangeReturns:
+    """Change what an account is called, when it is used, or make it the app's main
+    one. The main account is one that is used when it fits: when it stops being so,
+    the oldest that is takes its place."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -8649,7 +9259,7 @@ class MemoryListReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryGetParams:
-    """One fact, where it came from, and the replies it shaped."""
+    """One fact, where it came from, and the runs that had it."""
 
     # Which.
     memory: MemoryId
@@ -8657,10 +9267,17 @@ class MemoryGetParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryGetReturns:
-    """One fact, where it came from, and the replies it shaped."""
+    """One fact, where it came from, and the runs that had it."""
 
     # The fact.
     fact: Fact
+
+    # The owner's message that holds the words the fact came from, in the chat it came
+    # from. Null when no message holds them, and for a fact the owner typed as one.
+    said_in: ItemId | None = None
+
+    # Whether the chat it came from is there no more.
+    chat_deleted: bool
 
     # For a fact that came after outside text, the outside text it came from.
     source: MarkedText | None = None
@@ -8799,6 +9416,35 @@ class MemoryForgetReturns:
 
     # The facts forgotten.
     forgotten: tuple[MemoryId, ...]
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MemoryBringBackParams:
+    """Undo a forget: the fact is again as it was before, in use or held. One
+    forgotten so long ago that nothing says how it was comes back held."""
+
+    # The fact.
+    memory: MemoryId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MemoryBringBackReturns:
+    """Undo a forget: the fact is again as it was before, in use or held. One
+    forgotten so long ago that nothing says how it was comes back held."""
+
+    # The fact as it now is, or the one in use that says the same.
+    fact: Fact
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -10816,6 +11462,76 @@ CALLS = {
             "changed_since_shown",
         ),
     ),
+    "artifact.comments": CallRow(
+        name="artifact.comments",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactCommentsParams,
+        returns=ArtifactCommentsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "session.comments": CallRow(
+        name="session.comments",
+        kind="read",
+        capability="artifacts",
+        params=SessionCommentsParams,
+        returns=SessionCommentsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "artifact.comment": CallRow(
+        name="artifact.comment",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactCommentParams,
+        returns=ArtifactCommentReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=("session_gone",),
+    ),
+    "artifact.comment_reply": CallRow(
+        name="artifact.comment_reply",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactCommentReplyParams,
+        returns=ArtifactCommentReplyReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
+    "artifact.comment_keep": CallRow(
+        name="artifact.comment_keep",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactCommentKeepParams,
+        returns=ArtifactCommentKeepReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
+    "artifact.comment_undo": CallRow(
+        name="artifact.comment_undo",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactCommentUndoParams,
+        returns=ArtifactCommentUndoReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
+    "artifact.comment_delete": CallRow(
+        name="artifact.comment_delete",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactCommentDeleteParams,
+        returns=ArtifactCommentDeleteReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
+    ),
     "delivery.shown": CallRow(
         name="delivery.shown",
         kind="act",
@@ -10923,6 +11639,7 @@ CALLS = {
             "cap_reached",
             "changed_since_shown",
             "session_gone",
+            "not_open",
             "private_thing",
         ),
     ),
@@ -11214,17 +11931,31 @@ CALLS = {
         reasons=(
             "confirmation_needed",
             "changed_since_shown",
+            "name_taken",
         ),
     ),
-    "connector.set_tool": CallRow(
-        name="connector.set_tool",
+    "connector.set_answers": CallRow(
+        name="connector.set_answers",
         kind="act",
         capability="connectors",
-        params=ConnectorSetToolParams,
-        returns=ConnectorSetToolReturns,
+        params=ConnectorSetAnswersParams,
+        returns=ConnectorSetAnswersReturns,
         confirm="service",
         safe_mode="works",
         reasons=("confirmation_needed",),
+    ),
+    "connector.change": CallRow(
+        name="connector.change",
+        kind="act",
+        capability="connectors",
+        params=ConnectorChangeParams,
+        returns=ConnectorChangeReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "name_taken",
+        ),
     ),
     "connector.check": CallRow(
         name="connector.check",
@@ -12093,6 +12824,16 @@ CALLS = {
         safe_mode="works",
         reasons=(),
     ),
+    "memory.bring_back": CallRow(
+        name="memory.bring_back",
+        kind="act",
+        capability="memory",
+        params=MemoryBringBackParams,
+        returns=MemoryBringBackReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
     "memory.test": CallRow(
         name="memory.test",
         kind="act",
@@ -12824,6 +13565,13 @@ CAPABILITIES = {
         (
             "artifact.get",
             "artifact.change",
+            "artifact.comments",
+            "session.comments",
+            "artifact.comment",
+            "artifact.comment_reply",
+            "artifact.comment_keep",
+            "artifact.comment_undo",
+            "artifact.comment_delete",
             "sheet.values",
             "sheet.behind",
             "artifact.file",
@@ -12917,7 +13665,8 @@ CAPABILITIES = {
             "connector.get",
             "connector.add",
             "connector.approve",
-            "connector.set_tool",
+            "connector.set_answers",
+            "connector.change",
             "connector.check",
             "connector.sign_out",
             "connector.remove",
@@ -13153,6 +13902,7 @@ CAPABILITIES = {
             "memory.decide",
             "memory.confirm",
             "memory.forget",
+            "memory.bring_back",
         ),
         ("sessions",),
     ),
@@ -13340,6 +14090,7 @@ REASONS = {
     "proof_refused": ReasonRow("proof_refused", "denied", True),
     "challenge_gone": ReasonRow("challenge_gone", "conflict", True),
     "changed_since_shown": ReasonRow("changed_since_shown", "conflict", False),
+    "name_taken": ReasonRow("name_taken", "conflict", False),
     "safe_mode": ReasonRow("safe_mode", "unavailable", True),
     "read_only_reader": ReasonRow("read_only_reader", "unavailable", True),
     "not_ready": ReasonRow("not_ready", "unavailable", True),

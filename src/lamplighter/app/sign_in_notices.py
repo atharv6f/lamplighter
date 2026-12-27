@@ -22,17 +22,19 @@ class SignInNotices:
         teller: Telling,
         signed_in_at: Callable[[str], Awaitable[datetime | None | Failure]],
         sign_in_seen: Callable[[], None],
+        named: Callable[[str], str],
     ) -> None:
         """Tell with `teller`.
 
         `signed_in_at` gives when the saved sign-in was made, None when
         there is none, or why it can't be read now. `sign_in_seen` has the runs that
         wait look for a new sign-in, since one made with the command line
-        is told to nobody.
+        is told to nobody. `named` gives what you call an account.
         """
         self._teller = teller
         self._signed_in_at = signed_in_at
         self._sign_in_seen = sign_in_seen
+        self._named = named
         # The episode last told of each account, so a tick that finds the
         # same work waiting reads no notice again.
         self._told: dict[str, str] = {}
@@ -75,7 +77,7 @@ class SignInNotices:
             episode = told or f"no sign-in since {first_refused}"
         if told == episode:
             return None
-        failed = await self._teller.tell(_notice(server, episode))
+        failed = await self._teller.tell(_notice(server, self._named(server), episode))
         if failed is None:
             self._told[server] = episode
         return failed
@@ -85,9 +87,9 @@ def _before(refused_at: str, made_at: datetime) -> bool:
     return datetime.fromisoformat(refused_at) < made_at
 
 
-def _notice(server: str, episode: str) -> Told:
+def _notice(server: str, name: str, episode: str) -> Told:
     text = (
-        f"{server} needs you to sign in again {where_to_sign_in(server)}."
+        f"{name} needs you to sign in again {where_to_sign_in(server)}."
         " The work that needs it waits, and goes on after that."
     )
     return Told("connector", text, True, {"connector": server}, episode)

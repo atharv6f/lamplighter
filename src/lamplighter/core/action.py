@@ -1,6 +1,7 @@
 """Builds the ledger's record of one change from the call that asks for it."""
 
 import hashlib
+from collections.abc import Sequence
 
 from lamplighter.core.run_view import OpenCall
 from lamplighter.ports import (
@@ -64,6 +65,12 @@ def question_bound_hash(action_hash: str, question_hash: str) -> str:
     So a yes to one question of the server never answers another.
     """
     text = canonical_json(["question_bound", action_hash, question_hash])
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def card_hash(action_hashes: Sequence[str]) -> str:
+    """Give the hash a yes is bound to for several actions, in their order."""
+    text = canonical_json(["card", *action_hashes])
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 

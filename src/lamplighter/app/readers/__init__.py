@@ -3,6 +3,7 @@
 from lamplighter.app.readers.account import AccountReader
 from lamplighter.app.readers.artifact import ArtifactReader
 from lamplighter.app.readers.chat import ChatReader
+from lamplighter.app.readers.comment import CommentReader
 from lamplighter.app.readers.fact import FactReader
 from lamplighter.app.readers.folder import FolderReader
 from lamplighter.app.readers.job import JobReader
@@ -12,6 +13,7 @@ __all__ = [
     "AccountReader",
     "ArtifactReader",
     "ChatReader",
+    "CommentReader",
     "FactReader",
     "FolderReader",
     "JobReader",

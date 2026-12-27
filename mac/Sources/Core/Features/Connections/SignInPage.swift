@@ -8,31 +8,17 @@ import Foundation
 import LinkRecords
 import Words
 
-/// An account as every page about it names it.
-public struct AccountHead: Sendable, Equatable {
-    /// The connector's server, which every act about it names.
-    public let server: String
-    /// What the owner calls it.
-    public let title: RecordText
-    /// The icon it is drawn with.
-    public let icon: AccountIcon
-
-    init(_ server: String, _ offered: OfferedConnector?) {
-        self.server = server
-        title = RecordText(offered?.title ?? server)
-        icon = accountEntry(server)?.icon ?? .other
-    }
-}
-
-/// The page that signs in to an account.
+/// What signs in to an account, one that is there or a new one.
 public struct SignInPage: Sendable, Equatable {
-    /// The account.
-    public let head: AccountHead
-    /// Whether the account's connector is there already.
-    public let added: Bool
+    /// The app.
+    public let app: AppHead
     /// Why an account that was connected must be signed in to again, or nil
     /// for one being connected for the first time.
     public let ended: AppWords?
+    /// Who asks for the password, for a sign-in in the browser.
+    public let lead: AppWords?
+    /// That a key is made first, for a sign-in that asks for one.
+    public let first: AppWords?
     /// What the owner does, in order.
     public let parts: [SignInPart]
     /// Under the parts: where a secret typed there is kept.
@@ -42,7 +28,8 @@ public struct SignInPage: Sendable, Equatable {
 
     /// The same page for an account that works, where nothing has ended.
     var renewing: SignInPage {
-        SignInPage(head: head, added: added, ended: nil, parts: parts, foot: foot, typed: typed)
+        SignInPage(
+            app: app, ended: nil, lead: lead, first: first, parts: parts, foot: foot, typed: typed)
     }
 }
 
@@ -78,21 +65,36 @@ public enum SignInTyped: Sendable, Equatable {
     case nothing, clientId, clientIdAndSecret, token
 }
 
-/// Builds the sign-in page of an account from what the list says of it.
-/// `connector` is nil while the account is only on offer, and `offered` for
-/// a connector of the owner's own.
+/// Builds the sign-in page of an account that is there. Its key is kept with
+/// its sign-in, so one that still has a sign-in needs no new key. `offered` is
+/// nil for a server of the owner's own.
+func signInPage(_ connector: Connector, offered: OfferedConnector?, zone: DrawingZone)
+    -> SignInPage
+{
+    let app = AppHead(service: connector.service, title: connector.title)
+    let ended = ended(connector, zone: zone)
+    guard let offered else { return signInPage(app, ended: ended, needs: .nothing, steps: []) }
+    // A token is typed anew each time, as nothing of the last one can be used.
+    guard connector.signedInSince != nil, offered.needs != .token else {
+        return signInPage(app, ended: ended, needs: offered.needs, steps: offered.steps)
+    }
+    return signInPage(app, ended: ended, needs: .nothing, steps: offered.again)
+}
+
+/// The sign-in page of an app for what must be typed, with the owner's steps.
 func signInPage(
-    _ server: String, connector: Connector?, offered: OfferedConnector?, zone: DrawingZone
+    _ app: AppHead, ended: AppWords?, needs: SignInNeeds, steps: [SetUpStep]
 ) -> SignInPage {
-    let typed = typedFor(offered?.needs)
+    let typed = typedFor(needs)
+    let company = accountEntry(app.service)?.company
     return SignInPage(
-        head: AccountHead(server, offered), added: connector != nil,
-        ended: connector.flatMap { ended($0, zone: zone) },
-        parts: signInParts(server, offered: offered, typed: typed),
+        app: app, ended: ended, lead: typed == .token ? nil : AccountWords.browserOpens(company),
+        first: typed == .clientIdAndSecret ? company.map(AccountWords.firstTime) : nil,
+        parts: signInParts(company, steps: steps, typed: typed),
         foot: holdsSecret(typed) ? AccountWords.keptInKeychain : nil, typed: typed)
 }
 
-private func typedFor(_ needs: SignInNeeds?) -> SignInTyped {
+private func typedFor(_ needs: SignInNeeds) -> SignInTyped {
     switch needs {
     case .clientId: .clientId
     case .clientIdAndSecret: .clientIdAndSecret
@@ -105,15 +107,14 @@ private func holdsSecret(_ typed: SignInTyped) -> Bool {
     typed == .clientIdAndSecret || typed == .token
 }
 
-private func signInParts(_ server: String, offered: OfferedConnector?, typed: SignInTyped)
+private func signInParts(_ company: AppWords?, steps: [SetUpStep], typed: SignInTyped)
     -> [SignInPart]
 {
-    let company = accountEntry(server)?.company
     let button = typed == .token ? AccountWords.connect : AccountWords.signIn(company)
-    guard let steps = offered?.steps, !steps.isEmpty else {
+    guard !steps.isEmpty else {
         return [
             SignInPart(
-                number: 1, title: RecordText(AccountWords.signInStep.text),
+                number: 1, title: RecordText(AccountWords.signInTitle.text),
                 say: nil, control: .signIn(button))
         ]
     }

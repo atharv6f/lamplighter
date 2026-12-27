@@ -44,7 +44,7 @@ public func dashboardMemory(
         let facts = held.pages.flatMap(\.facts)
         return .shown(
             DashboardMemory(
-                held: memoryHeld(facts, now: now, zone: zone),
+                held: memoryHeld(facts),
                 toCheck: facts.filter { again.contains($0.id) }.map {
                     dashboardFact($0, now: now, zone: zone)
                 },

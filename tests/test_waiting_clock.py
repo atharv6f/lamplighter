@@ -1,4 +1,7 @@
 import asyncio
+import time
+from typing import Any
+from unittest.mock import patch
 
 from tests.fake_clock import START
 from tests.waiting_clock import JumpingPastThreadsClock, WaitingClock, settle
@@ -59,3 +62,26 @@ def test_the_clock_past_threads_does_not_jump_while_work_is_held() -> None:
 
     asyncio.run(scene())
     assert seen == [0.0, 5.0]
+
+
+def test_the_clock_past_threads_waits_until_the_loop_is_told_of_the_end() -> None:
+    clock = JumpingPastThreadsClock()
+
+    async def body() -> float:
+        loop = asyncio.get_running_loop()
+        tell = loop.call_soon_threadsafe
+
+        def tell_late(*args: Any, **kwargs: Any) -> asyncio.Handle:
+            time.sleep(0.05)
+            return tell(*args, **kwargs)
+
+        limit = asyncio.create_task(clock.sleep(60))
+        await asyncio.sleep(0)
+        # As on a busy machine, where the thread is held as it says it is done.
+        with patch.object(loop, "call_soon_threadsafe", tell_late):
+            await asyncio.to_thread(time.sleep, 0.01)
+        moved = clock.seconds
+        limit.cancel()
+        return moved
+
+    assert asyncio.run(body()) == 0

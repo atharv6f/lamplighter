@@ -85,6 +85,55 @@ public struct ArtifactChangeKind: RawRepresentable, Codable, Sendable, Hashable 
     public static let known: [ArtifactChangeKind] = [ArtifactChangeKind.replace, ArtifactChangeKind.write, ArtifactChangeKind.add, ArtifactChangeKind.remove, ArtifactChangeKind.move]
 }
 
+/// Where a comment stands after one of its lines.
+public struct CommentState: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// You wrote it, and it has no answer yet.
+    public static let waiting = CommentState(rawValue: "waiting")
+
+    /// Lamplighter needs something from you before it can go on.
+    public static let asks = CommentState(rawValue: "asks")
+
+    /// It is answered, and what it changed is in the artifact.
+    public static let done = CommentState(rawValue: "done")
+
+    /// You kept it.
+    public static let kept = CommentState(rawValue: "kept")
+
+    /// You took back what it changed.
+    public static let undone = CommentState(rawValue: "undone")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [CommentState] = [CommentState.waiting, CommentState.asks, CommentState.done, CommentState.kept, CommentState.undone]
+}
+
+/// Who wrote a line of a comment.
+public struct CommentWriter: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The owner.
+    public static let you = CommentWriter(rawValue: "you")
+
+    /// Lamplighter.
+    public static let lamplighter = CommentWriter(rawValue: "lamplighter")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [CommentWriter] = [CommentWriter.you, CommentWriter.lamplighter]
+}
+
 /// Why something needs the owner.
 public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -97,6 +146,9 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
 
     /// A question is open.
     public static let question = AttentionKind(rawValue: "question")
+
+    /// Lamplighter asked the owner something only they know. It stays until they answer or skip it.
+    public static let choice = AttentionKind(rawValue: "choice")
 
     /// A run failed, or its check failed.
     public static let failedRun = AttentionKind(rawValue: "failed_run")
@@ -125,7 +177,7 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let keptMessage = AttentionKind(rawValue: "kept_message")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
+    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.choice, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
 }
 
 /// What a notice is about.
@@ -357,6 +409,35 @@ public struct AttachedFileKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [AttachedFileKind] = [AttachedFileKind.pdf, AttachedFileKind.text, AttachedFileKind.workbook]
 }
 
+/// How a choice ended.
+public struct ChoiceEnding: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The owner pressed one of its answers.
+    public static let answered = ChoiceEnding(rawValue: "answered")
+
+    /// The owner pressed Skip.
+    public static let skipped = ChoiceEnding(rawValue: "skipped")
+
+    /// The owner typed something else, which was no question.
+    public static let typed = ChoiceEnding(rawValue: "typed")
+
+    /// Lamplighter asked something newer.
+    public static let newer = ChoiceEnding(rawValue: "newer")
+
+    /// The owner changed an earlier message, and it fell away with the rest.
+    public static let replaced = ChoiceEnding(rawValue: "replaced")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ChoiceEnding] = [ChoiceEnding.answered, ChoiceEnding.skipped, ChoiceEnding.typed, ChoiceEnding.newer, ChoiceEnding.replaced]
+}
+
 /// Where a working copy stands.
 public struct CopyState: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -462,6 +543,52 @@ public struct ToolChange: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ToolChange] = [ToolChange.same, ToolChange.changed, ToolChange.new, ToolChange.gone]
 }
 
+/// When Lamplighter uses an account.
+public struct AccountUse: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// When it fits what the owner asked for.
+    public static let fits = AccountUse(rawValue: "fits")
+
+    /// Only when the owner names it.
+    public static let named = AccountUse(rawValue: "named")
+
+    /// Only in private chats. In any other chat it isn't there.
+    public static let `private` = AccountUse(rawValue: "private")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AccountUse] = [AccountUse.fits, AccountUse.named, AccountUse.`private`]
+}
+
+/// Whether a run may use one tool of an account.
+public struct AccountAnswer: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Without asking.
+    public static let allow = AccountAnswer(rawValue: "allow")
+
+    /// After asking the owner each time.
+    public static let ask = AccountAnswer(rawValue: "ask")
+
+    /// No run is given it.
+    public static let never = AccountAnswer(rawValue: "never")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AccountAnswer] = [AccountAnswer.allow, AccountAnswer.ask, AccountAnswer.never]
+}
+
 /// What kind of thing was deleted. It names the thing together with its id.
 public struct DeletedKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -478,6 +605,9 @@ public struct DeletedKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A chat.
     public static let chat = DeletedKind(rawValue: "chat")
 
+    /// A comment on an artifact.
+    public static let comment = DeletedKind(rawValue: "comment")
+
     /// A fact you forgot.
     public static let fact = DeletedKind(rawValue: "fact")
 
@@ -491,7 +621,7 @@ public struct DeletedKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let skill = DeletedKind(rawValue: "skill")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [DeletedKind] = [DeletedKind.artifact, DeletedKind.chat, DeletedKind.fact, DeletedKind.folder, DeletedKind.job, DeletedKind.skill]
+    public static let known: [DeletedKind] = [DeletedKind.artifact, DeletedKind.chat, DeletedKind.comment, DeletedKind.fact, DeletedKind.folder, DeletedKind.job, DeletedKind.skill]
 }
 
 /// What kind of thing a candidate changes.
@@ -851,11 +981,17 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     /// Long pieces of work the service does for a client.
     public static let operations = CollectionName(rawValue: "operations")
 
+    /// The documents, slides, sheets, pages and whiteboards.
+    public static let artifacts = CollectionName(rawValue: "artifacts")
+
+    /// The comments on them.
+    public static let comments = CollectionName(rawValue: "comments")
+
     /// What the owner deleted and can bring back.
     public static let deleted = CollectionName(rawValue: "deleted")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations, CollectionName.deleted]
+    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations, CollectionName.artifacts, CollectionName.comments, CollectionName.deleted]
 }
 
 /// Where a piece of work stands.
@@ -1390,6 +1526,35 @@ public struct Answer: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [Answer] = [Answer.yes, Answer.no, Answer.unexpected]
 }
 
+/// Why a call goes to the account it goes to.
+public struct AccountWhy: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The owner named it.
+    public static let named = AccountWhy(rawValue: "named")
+
+    /// What the call is about is in it.
+    public static let there = AccountWhy(rawValue: "there")
+
+    /// The chat used it for its last change in this app.
+    public static let chat = AccountWhy(rawValue: "chat")
+
+    /// It is the one the owner last wrote to these people from.
+    public static let people = AccountWhy(rawValue: "people")
+
+    /// It is the app's main account.
+    public static let main = AccountWhy(rawValue: "main")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AccountWhy] = [AccountWhy.named, AccountWhy.there, AccountWhy.chat, AccountWhy.people, AccountWhy.main]
+}
+
 /// What started a run. These are the values `_trigger` in `core/routing.py` saves on `run_started`.
 public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -1415,8 +1580,11 @@ public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     /// A rehearsal beside a real job, which does nothing in the world.
     public static let shadow = RunTrigger(rawValue: "shadow")
 
+    /// A comment of the owner's on an artifact.
+    public static let comment = RunTrigger(rawValue: "comment")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.subRun, RunTrigger.shadow]
+    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.subRun, RunTrigger.shadow, RunTrigger.comment]
 }
 
 /// Where a run stands.
@@ -1879,7 +2047,7 @@ public struct ConfirmLevel: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ConfirmLevel] = [ConfirmLevel.none, ConfirmLevel.press, ConfirmLevel.strong]
 }
 
-/// Why something needs the stronger confirmation. The first three are the code's own.
+/// Why something needs the stronger confirmation. All but the last are the code's own.
 public struct StrongReason: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
     public let rawValue: String
@@ -1898,12 +2066,15 @@ public struct StrongReason: RawRepresentable, Codable, Sendable, Hashable {
     /// It sets up or changes something that goes on working later: a job or a skill.
     public static let standingChange = StrongReason(rawValue: "standing_change")
 
+    /// Someone other than the owner sees it: a message sent, a comment posted.
+    public static let othersSee = StrongReason(rawValue: "others_see")
+
     /// It gives Lamplighter standing power it did not have: a looser rule, a config put in use, a
     /// connector's tool allowed. New to build.
     public static let addsPower = StrongReason(rawValue: "adds_power")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [StrongReason] = [StrongReason.cannotUndo, StrongReason.outsideText, StrongReason.standingChange, StrongReason.addsPower]
+    public static let known: [StrongReason] = [StrongReason.cannotUndo, StrongReason.outsideText, StrongReason.standingChange, StrongReason.othersSee, StrongReason.addsPower]
 }
 
 /// The forms a proof of presence can take.

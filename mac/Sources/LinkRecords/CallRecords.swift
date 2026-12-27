@@ -52,16 +52,20 @@ public struct ArtifactGetReturns: Codable, Sendable, Equatable {
     /// Where the next piece starts. Null at the end.
     public let nextOffset: Int?
 
+    /// The mark of the `artifacts` collection.
+    public let rev: Rev
+
     /// The place in the event log this answer was read at.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(artifact: Artifact, version: Int, look: ArtifactLook, parts: String, nextOffset: Int? = nil, atPos: Pos) {
+    public init(artifact: Artifact, version: Int, look: ArtifactLook, parts: String, nextOffset: Int? = nil, rev: Rev, atPos: Pos) {
         self.artifact = artifact
         self.version = version
         self.look = look
         self.parts = parts
         self.nextOffset = nextOffset
+        self.rev = rev
         self.atPos = atPos
     }
 
@@ -71,6 +75,7 @@ public struct ArtifactGetReturns: Codable, Sendable, Equatable {
         case look
         case parts
         case nextOffset = "next_offset"
+        case rev
         case atPos = "at_pos"
     }
 }
@@ -119,6 +124,339 @@ public struct ArtifactChangeReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case version
+        case atPos = "at_pos"
+    }
+}
+
+/// The comments on an artifact. When they are too many for one answer, the oldest that were kept or
+/// undone are left out first. A deleted artifact is `no_such`.
+public struct ArtifactCommentsParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// The comments on an artifact. When they are too many for one answer, the oldest that were kept or
+/// undone are left out first. A deleted artifact is `no_such`.
+public struct ArtifactCommentsReturns: Codable, Sendable, Equatable {
+    /// The comments, oldest first.
+    public let comments: [Comment]
+
+    /// The mark of the `comments` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(comments: [Comment], rev: Rev, atPos: Pos) {
+        self.comments = comments
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comments
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// The comments shown in a chat, but those on a deleted artifact. A client sets them among the
+/// messages by their times. When they are too many for one answer, the oldest that were kept or
+/// undone are left out first.
+public struct SessionCommentsParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let session: SessionId
+
+    /// Makes the record from its fields.
+    public init(session: SessionId) {
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+    }
+}
+
+/// The comments shown in a chat, but those on a deleted artifact. A client sets them among the
+/// messages by their times. When they are too many for one answer, the oldest that were kept or
+/// undone are left out first.
+public struct SessionCommentsReturns: Codable, Sendable, Equatable {
+    /// The comments, oldest first.
+    public let comments: [Comment]
+
+    /// The mark of the `comments` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(comments: [Comment], rev: Rev, atPos: Pos) {
+        self.comments = comments
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comments
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// Say what to change in an artifact, or ask about it. It is saved before the call returns, and
+/// answered by a helper of its own beside the chat. In safe mode it waits. The same comment sent
+/// again is saved once.
+public struct ArtifactCommentParams: Codable, Sendable, Equatable {
+    /// Its id, made by the client.
+    public let comment: CommentId
+
+    /// What it is on.
+    public let artifact: ArtifactId
+
+    /// The part it is on. Null for all of it.
+    public let part: PartId?
+
+    /// The version you were shown.
+    public let version: Int
+
+    /// The words it is about.
+    public let marked: MarkedWords?
+
+    /// What you say.
+    public let text: String
+
+    /// The chat it is shown in.
+    public let session: SessionId?
+
+    /// Makes the record from its fields.
+    public init(comment: CommentId, artifact: ArtifactId, part: PartId? = nil, version: Int, marked: MarkedWords? = nil, text: String, session: SessionId? = nil) {
+        self.comment = comment
+        self.artifact = artifact
+        self.part = part
+        self.version = version
+        self.marked = marked
+        self.text = text
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+        case artifact
+        case part
+        case version
+        case marked
+        case text
+        case session
+    }
+}
+
+/// Say what to change in an artifact, or ask about it. It is saved before the call returns, and
+/// answered by a helper of its own beside the chat. In safe mode it waits. The same comment sent
+/// again is saved once.
+public struct ArtifactCommentReturns: Codable, Sendable, Equatable {
+    /// The comment as it now is.
+    public let comment: Comment
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(comment: Comment, atPos: Pos) {
+        self.comment = comment
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+        case atPos = "at_pos"
+    }
+}
+
+/// Say more under a comment that has its answer. The same helper goes on with it.
+public struct ArtifactCommentReplyParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let comment: CommentId
+
+    /// The number of the last line you were shown.
+    public let after: Int
+
+    /// What you say.
+    public let text: String
+
+    /// Makes the record from its fields.
+    public init(comment: CommentId, after: Int, text: String) {
+        self.comment = comment
+        self.after = after
+        self.text = text
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+        case after
+        case text
+    }
+}
+
+/// Say more under a comment that has its answer. The same helper goes on with it.
+public struct ArtifactCommentReplyReturns: Codable, Sendable, Equatable {
+    /// The comment as it now is.
+    public let comment: Comment
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(comment: Comment, atPos: Pos) {
+        self.comment = comment
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+        case atPos = "at_pos"
+    }
+}
+
+/// Keep what a comment changed, or put its answer away.
+public struct ArtifactCommentKeepParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let comment: CommentId
+
+    /// The number of the last line you were shown.
+    public let after: Int
+
+    /// Makes the record from its fields.
+    public init(comment: CommentId, after: Int) {
+        self.comment = comment
+        self.after = after
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+        case after
+    }
+}
+
+/// Keep what a comment changed, or put its answer away.
+public struct ArtifactCommentKeepReturns: Codable, Sendable, Equatable {
+    /// The comment as it now is.
+    public let comment: Comment
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(comment: Comment, atPos: Pos) {
+        self.comment = comment
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+        case atPos = "at_pos"
+    }
+}
+
+/// Take back all that a comment changed, in one new version. When something in the same place
+/// changed later, nothing is taken back and `changed_up_to` says so: ask, and send it again as
+/// `up_to` to lose that too.
+public struct ArtifactCommentUndoParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let comment: CommentId
+
+    /// The number of the last line you were shown.
+    public let after: Int
+
+    /// The version up to which later changes in the same places may be lost: `changed_up_to` of the
+    /// answer before.
+    public let upTo: Int?
+
+    /// Makes the record from its fields.
+    public init(comment: CommentId, after: Int, upTo: Int? = nil) {
+        self.comment = comment
+        self.after = after
+        self.upTo = upTo
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+        case after
+        case upTo = "up_to"
+    }
+}
+
+/// Take back all that a comment changed, in one new version. When something in the same place
+/// changed later, nothing is taken back and `changed_up_to` says so: ask, and send it again as
+/// `up_to` to lose that too.
+public struct ArtifactCommentUndoReturns: Codable, Sendable, Equatable {
+    /// The comment as it now is.
+    public let comment: Comment
+
+    /// Set when nothing was taken back, since something in the same place changed later. The
+    /// artifact's version then.
+    public let changedUpTo: Int?
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(comment: Comment, changedUpTo: Int? = nil, atPos: Pos) {
+        self.comment = comment
+        self.changedUpTo = changedUpTo
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+        case changedUpTo = "changed_up_to"
+        case atPos = "at_pos"
+    }
+}
+
+/// Delete a comment, answered or not. Its helper stops, and what it changed stays in the artifact.
+/// It is kept for 30 days, and `deleted.bring_back` puts it back.
+public struct ArtifactCommentDeleteParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let comment: CommentId
+
+    /// Makes the record from its fields.
+    public init(comment: CommentId) {
+        self.comment = comment
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+    }
+}
+
+/// Delete a comment, answered or not. Its helper stops, and what it changed stays in the artifact.
+/// It is kept for 30 days, and `deleted.bring_back` puts it back.
+public struct ArtifactCommentDeleteReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
         case atPos = "at_pos"
     }
 }
@@ -593,8 +931,13 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// session's model is not answering.
     public let replaces: ItemId?
 
+    /// The choice this message answers by a press. `text` is then one of its answers, or "Skip this
+    /// one.", and nothing is attached. Refused with nothing saved when the choice is closed, or
+    /// when a press for it already waits.
+    public let answers: ItemId?
+
     /// Makes the record from its fields.
-    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil) {
+    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil, answers: ItemId? = nil) {
         self.session = session
         self.text = text
         self.skill = skill
@@ -602,6 +945,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         self.files = files
         self.links = links
         self.replaces = replaces
+        self.answers = answers
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -612,6 +956,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         case files
         case links
         case replaces
+        case answers
     }
 }
 
@@ -1716,35 +2061,42 @@ public struct ConnectorGetReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Add the connector of an account Lamplighter offers. It is used by no run until the owner signs
-/// in and approves its tools. One that is there already is left as it is.
+/// Add an account of an app Lamplighter offers. It is used by no run until the owner signs in and
+/// approves its tools. One added before that was never signed in to or approved is given again, so
+/// a repeat adds no second one.
 public struct ConnectorAddParams: Codable, Sendable, Equatable {
-    /// Which, from `connector.list`'s `offered`.
-    public let server: String
+    /// Which app, from `connector.list`'s `offered`.
+    public let service: String
 
     /// Makes the record from its fields.
-    public init(server: String) {
-        self.server = server
+    public init(service: String) {
+        self.service = service
     }
 
     private enum CodingKeys: String, CodingKey {
-        case server
+        case service
     }
 }
 
-/// Add the connector of an account Lamplighter offers. It is used by no run until the owner signs
-/// in and approves its tools. One that is there already is left as it is.
+/// Add an account of an app Lamplighter offers. It is used by no run until the owner signs in and
+/// approves its tools. One added before that was never signed in to or approved is given again, so
+/// a repeat adds no second one.
 public struct ConnectorAddReturns: Codable, Sendable, Equatable {
+    /// The new account's id.
+    public let server: String
+
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(atPos: Pos) {
+    public init(server: String, atPos: Pos) {
+        self.server = server
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
+        case server
         case atPos = "at_pos"
     }
 }
@@ -1758,21 +2110,26 @@ public struct ConnectorApproveParams: Codable, Sendable, Equatable {
     /// The tools as the owner saw them.
     public let toolsHash: Hash
 
-    /// The tools the owner leaves off, and every other is on. When it is left out, each tool stays
-    /// as it is, and one that is new since an earlier approval is off.
-    public let off: [String]?
+    /// The owner's answers. A tool that is left out stays as it is, and one that is new since an
+    /// earlier approval is never used.
+    public let answers: [ToolAnswer]?
+
+    /// What the owner calls the account. Left out, it keeps the name `connector.get` showed.
+    public let name: String?
 
     /// Makes the record from its fields.
-    public init(server: String, toolsHash: Hash, off: [String]? = nil) {
+    public init(server: String, toolsHash: Hash, answers: [ToolAnswer]? = nil, name: String? = nil) {
         self.server = server
         self.toolsHash = toolsHash
-        self.off = off
+        self.answers = answers
+        self.name = name
     }
 
     private enum CodingKeys: String, CodingKey {
         case server
         case toolsHash = "tools_hash"
-        case off
+        case answers
+        case name
     }
 }
 
@@ -1793,35 +2150,80 @@ public struct ConnectorApproveReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Switch one tool of a connector on or off. After a change the tools are looked over once more
-/// before the connector is used.
-public struct ConnectorSetToolParams: Codable, Sendable, Equatable {
-    /// Which connector.
+/// Say what a run may do with tools of an account: use them without asking, use them after asking,
+/// or never use them.
+public struct ConnectorSetAnswersParams: Codable, Sendable, Equatable {
+    /// Which account.
     public let server: String
 
-    /// Which tool.
-    public let tool: String
-
-    /// On or off.
-    public let on: Bool
+    /// The answers. A tool that is left out stays as it is.
+    public let answers: [ToolAnswer]
 
     /// Makes the record from its fields.
-    public init(server: String, tool: String, on: Bool) {
+    public init(server: String, answers: [ToolAnswer]) {
         self.server = server
-        self.tool = tool
-        self.on = on
+        self.answers = answers
     }
 
     private enum CodingKeys: String, CodingKey {
         case server
-        case tool
-        case on
+        case answers
     }
 }
 
-/// Switch one tool of a connector on or off. After a change the tools are looked over once more
-/// before the connector is used.
-public struct ConnectorSetToolReturns: Codable, Sendable, Equatable {
+/// Say what a run may do with tools of an account: use them without asking, use them after asking,
+/// or never use them.
+public struct ConnectorSetAnswersReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Change what an account is called, when it is used, or make it the app's main one. The main
+/// account is one that is used when it fits: when it stops being so, the oldest that is takes its
+/// place.
+public struct ConnectorChangeParams: Codable, Sendable, Equatable {
+    /// Which account.
+    public let server: String
+
+    /// What to call it. No two accounts of one app have the same name.
+    public let name: String?
+
+    /// When it is used.
+    public let use: AccountUse?
+
+    /// True makes it the app's main account.
+    public let main: Bool?
+
+    /// Makes the record from its fields.
+    public init(server: String, name: String? = nil, use: AccountUse? = nil, main: Bool? = nil) {
+        self.server = server
+        self.name = name
+        self.use = use
+        self.main = main
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case server
+        case name
+        case use
+        case main
+    }
+}
+
+/// Change what an account is called, when it is used, or make it the app's main one. The main
+/// account is one that is used when it fits: when it stops being so, the oldest that is takes its
+/// place.
+public struct ConnectorChangeReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos
@@ -5068,7 +5470,7 @@ public struct MemoryListReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// One fact, where it came from, and the replies it shaped.
+/// One fact, where it came from, and the runs that had it.
 public struct MemoryGetParams: Codable, Sendable, Equatable {
     /// Which.
     public let memory: MemoryId
@@ -5083,10 +5485,17 @@ public struct MemoryGetParams: Codable, Sendable, Equatable {
     }
 }
 
-/// One fact, where it came from, and the replies it shaped.
+/// One fact, where it came from, and the runs that had it.
 public struct MemoryGetReturns: Codable, Sendable, Equatable {
     /// The fact.
     public let fact: Fact
+
+    /// The owner's message that holds the words the fact came from, in the chat it came from. Null
+    /// when no message holds them, and for a fact the owner typed as one.
+    public let saidIn: ItemId?
+
+    /// Whether the chat it came from is there no more.
+    public let chatDeleted: Bool
 
     /// For a fact that came after outside text, the outside text it came from.
     public let source: MarkedText?
@@ -5098,8 +5507,10 @@ public struct MemoryGetReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(fact: Fact, source: MarkedText? = nil, usedIn: [FactUse], atPos: Pos) {
+    public init(fact: Fact, saidIn: ItemId? = nil, chatDeleted: Bool, source: MarkedText? = nil, usedIn: [FactUse], atPos: Pos) {
         self.fact = fact
+        self.saidIn = saidIn
+        self.chatDeleted = chatDeleted
         self.source = source
         self.usedIn = usedIn
         self.atPos = atPos
@@ -5107,6 +5518,8 @@ public struct MemoryGetReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case fact
+        case saidIn = "said_in"
+        case chatDeleted = "chat_deleted"
         case source
         case usedIn = "used_in"
         case atPos = "at_pos"
@@ -5282,6 +5695,44 @@ public struct MemoryForgetReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case forgotten
+        case atPos = "at_pos"
+    }
+}
+
+/// Undo a forget: the fact is again as it was before, in use or held. One forgotten so long ago
+/// that nothing says how it was comes back held.
+public struct MemoryBringBackParams: Codable, Sendable, Equatable {
+    /// The fact.
+    public let memory: MemoryId
+
+    /// Makes the record from its fields.
+    public init(memory: MemoryId) {
+        self.memory = memory
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case memory
+    }
+}
+
+/// Undo a forget: the fact is again as it was before, in use or held. One forgotten so long ago
+/// that nothing says how it was comes back held.
+public struct MemoryBringBackReturns: Codable, Sendable, Equatable {
+    /// The fact as it now is, or the one in use that says the same.
+    public let fact: Fact
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(fact: Fact, atPos: Pos) {
+        self.fact = fact
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case fact
         case atPos = "at_pos"
     }
 }

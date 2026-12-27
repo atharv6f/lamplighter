@@ -12,13 +12,10 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from lamplighter.core import harness_texts
+from lamplighter.core.accounts import is_account_of, is_connector_name, server_of
 from lamplighter.core.action import action_hash
 from lamplighter.core.arguments_check import problems
-from lamplighter.core.connector_grant import (
-    is_connector_name,
-    open_name,
-    server_of,
-)
+from lamplighter.core.connector_grant import app_it_opens, open_name, opens_account
 from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.harness_texts import (
     HarnessKind,
@@ -429,7 +426,7 @@ def harness_result(call: OpenCall, harness: HarnessKind, text: str) -> JsonObjec
         "harness": harness,
     }
     if call.request is not None:
-        payload["approval_id"] = call.request.approval_id
+        payload = {**payload, **call.request.named}
     return payload
 
 
@@ -443,6 +440,7 @@ _NAMED_TEXTS: dict[HarnessKind, Callable[[str], str]] = {
     "declined": harness_texts.declined,
     "lapsed": harness_texts.lapsed,
     "must_report": harness_texts.must_report,
+    "after_question": harness_texts.after_question,
 }
 
 
@@ -475,6 +473,7 @@ def _harness_text(
             | "declined"
             | "lapsed"
             | "must_report"
+            | "after_question"
         ):
             return _NAMED_TEXTS[harness](name)
         case (
@@ -504,8 +503,14 @@ def _opened_with(name: str, tools: tuple[ToolSpec, ...]) -> str | None:
     # model has it. Those of an account given at start are in the request.
     if not is_connector_name(name):
         return None
-    opens = open_name(server_of(name))
-    return opens if any(tool.name == opens for tool in tools) else None
+    server = server_of(name)
+    opens = [tool.name for tool in tools if opens_account(tool.name)]
+    # A server you added may have the name an app's second account would have.
+    if open_name(server) in opens:
+        return open_name(server)
+    return next(
+        (each for each in opens if is_account_of(server, app_it_opens(each))), None
+    )
 
 
 def warned_if_repeated(view: RunView, call: OpenCall, text: str) -> str:

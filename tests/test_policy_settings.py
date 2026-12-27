@@ -349,7 +349,11 @@ def test_the_settings_file_gives_its_table(tmp_path: Path) -> None:
 def test_the_shipped_settings_file_has_the_shipped_table() -> None:
     shipped = load_config(Path(__file__).parents[1] / "lamplighter.toml")
     assert shipped.policy.approval_minutes == 4320
-    assert [rule.id for rule in shipped.policy.rules] == ["reads", "file_changes"]
+    assert [rule.id for rule in shipped.policy.rules] == [
+        "reads",
+        "file_changes",
+        "changes_with_an_undo",
+    ]
 
 
 def test_the_rules_kept_as_shipped_are_the_settings_file_s() -> None:

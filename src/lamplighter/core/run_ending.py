@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.core import harness_texts
+from lamplighter.core.asking import ASKED
 from lamplighter.core.attempts_report import attempts_report
 from lamplighter.core.check_step import not_run_verdict, verdict_payload
 from lamplighter.core.claimed_change import reply_differs
@@ -67,10 +68,11 @@ async def end_run(
     call, the verdict when the run has none, and `reply_ready` with what you
     are told, the footer under it.
 
-    A run that ends `done` was checked first, so its verdict is saved. Any
-    other ending of a run with no verdict gets `unknown`, saying the check
-    did not run, so every run carries exactly one verdict. `rules` are the
-    test rules the run has now, which the footer's tests result must match.
+    A run that ends `done` was checked first, so its verdict is saved, but
+    for one that ends with a question to you. That one, and any other ending
+    of a run with no verdict, gets `unknown`, saying the check did not run, so
+    every run carries exactly one verdict. `rules` are the test rules the run
+    has now, which the footer's tests result must match.
 
     A question still open is closed in the batch, as set aside by the run's
     end. One you answered is closed already and gets nothing more, so no
@@ -92,12 +94,13 @@ async def end_run(
         batch.append(in_run(view, at, LIMIT_HIT, payload))
     if move.reason == "cancelled":
         batch.append(in_run(view, at, CANCELLED, {}))
-    for call in view.open_calls:
-        request = call.request
-        if request is not None and not request.closed:
-            closing = {"approval_id": request.approval_id, "by": "run_end"}
-            cause = event_id_for(session_id, request.seq)
-            batch.append(in_run(view, at, APPROVAL_SUPERSEDED, closing, cause=cause))
+    asked = (call.request for call in view.open_calls if call.request is not None)
+    # Calls that share a question close it once.
+    still_open = {each.approval_id: each for each in asked if not each.closed}
+    for request in still_open.values():
+        closing = {"approval_id": request.approval_id, "by": "run_end"}
+        cause = event_id_for(session_id, request.seq)
+        batch.append(in_run(view, at, APPROVAL_SUPERSEDED, closing, cause=cause))
     answered = [
         (call, harness_result(call, "not_run", harness_texts.not_run(call.call.name)))
         for call in view.open_calls
@@ -108,7 +111,7 @@ async def end_run(
     for call, result in answered:
         batch.append(in_run(view, at, TOOL_RESULT, result, cause=call.reply_id))
     if view.verdict is None:
-        if move.reason == "done":
+        if move.reason == "done" and move.detail != ASKED:
             raise ValueError("a run ends done only after its check")
         verdict = not_run_verdict(view.check, move.reason, move.detail)
         payload = verdict_payload(verdict, view.attempt, None)
@@ -192,7 +195,8 @@ async def close_run(
     is in no outbox. Each write is a no-op when it is made a second time.
     A sub-run's child enqueues nothing: its reply is its parent's report.
     A rehearsal's reply goes to no outbox: it is in its log, as every
-    reply is, and nobody is sent it. A held reply is not enqueued either:
+    reply is, and nobody is sent it. Nor does a comment's: it is put under
+    the comment. A held reply is not enqueued either:
     it stays in the log, and the repair that follows it answers instead.
     `run_end` holds why a run that passed is worth a second look, and how a
     job's own run said the job went, or None when it never said.
@@ -207,7 +211,8 @@ async def close_run(
         return looked
     said = job_ending(view.calls) if spec.for_job else None
     # A child's reply is its parent's report, so it goes to no outbox.
-    if view.parent_session is None and not ending.held and spec.kind != "shadow":
+    sent = view.parent_session is None and spec.kind not in ("shadow", "comment")
+    if sent and not ending.held:
         # A quiet reply names the Mac as its place, which comes before its
         # session's, so the sender leaves it for the app.
         quiet = stays_on_the_mac(view, looked.job, looked.looks, said)

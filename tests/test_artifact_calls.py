@@ -509,7 +509,7 @@ def killed_in(chat: ArtifactChat, asked: Any, meanwhile: Any = None) -> JsonObje
     world = chat.world
     store: Any = DiesOnce(world.store)
     chat.loop.artifacts = ArtifactParts(
-        store, world.library, FORMS, FakeWorkbookReader()
+        store, world.library, world.comments, FORMS, FakeWorkbookReader()
     )
     with pytest.raises(Killed):
         chat.run(asked)

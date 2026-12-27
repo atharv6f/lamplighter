@@ -107,6 +107,7 @@ from lamplighter.ports.blob_check import (
     is_blob_damage,
 )
 from lamplighter.ports.blob_store import ANY_BYTES, BlobHandle, BlobStore
+from lamplighter.ports.changes_made import ChangesMade, MadeChange
 from lamplighter.ports.channel import Capabilities, Channel
 from lamplighter.ports.check import (
     MOST_SCRIPT_BYTES,
@@ -136,11 +137,13 @@ from lamplighter.ports.connector_server import (
     NoSignIn,
     OAuthSignIn,
     ServerTransport,
+    SignedInAs,
     SignIn,
     StaticSignIn,
     StdioServer,
     UndoRule,
     definition_hash,
+    signed_in_as,
 )
 from lamplighter.ports.conversations import Conversations, check_conversation
 from lamplighter.ports.copy_wall import CopyWall
@@ -158,6 +161,7 @@ from lamplighter.ports.derived_ids import (
     automatic_answer_id,
     closed_answer_out_id,
     closed_out_id,
+    comment_session_id,
     effect_key,
     event_id_for,
     inbound_event_id,
@@ -274,12 +278,14 @@ from lamplighter.ports.image_preparer import (
     image_squares,
 )
 from lamplighter.ports.inbound import (
+    COMMENT_CHANNEL,
     JOBS_CHANNEL,
     MOST_MESSAGE_IMAGES,
     SHADOW_CHANNEL,
     SUB_RUN_CHANNEL,
     AboutKind,
     AboutThing,
+    CommentedText,
     Inbound,
     PullAsk,
     RepairOf,
@@ -771,6 +777,7 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "MadeChange",
     "SentLink",
     "NewerTurns",
     "LinkedKind",
@@ -960,8 +967,10 @@ __all__ = [
     "HttpServer",
     "NoSignIn",
     "OAuthSignIn",
+    "signed_in_as",
     "ServerTransport",
     "SignIn",
+    "SignedInAs",
     "StaticSignIn",
     "StdioServer",
     "UndoRule",
@@ -1051,6 +1060,7 @@ __all__ = [
     "ByRun",
     "ByYou",
     "ChangedBy",
+    "ChangesMade",
     "ChangeStore",
     "ChangeWord",
     "ThingChange",
@@ -1292,6 +1302,8 @@ __all__ = [
     "AboutKind",
     "AboutThing",
     "Inbound",
+    "COMMENT_CHANNEL",
+    "CommentedText",
     "SavedProof",
     "JOBS_CHANNEL",
     "MOST_MESSAGE_IMAGES",
@@ -1360,6 +1372,7 @@ __all__ = [
     "check_undone",
     "check_tail",
     "automatic_answer_id",
+    "comment_session_id",
     "closed_answer_out_id",
     "closed_out_id",
     "effect_key",

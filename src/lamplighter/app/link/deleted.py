@@ -1,6 +1,6 @@
 """The capability `deleted`: what you deleted, bringing it back, and emptying it.
 
-A deleted chat, folder or job is kept in the store, with its rows put aside. A
+A deleted chat, folder, job or comment is kept in the store, with its rows put aside. A
 skill is kept in the config that held it last, a fact in the memory store and
 an artifact in the artifact store. Each kind says here how one of it comes back.
 
@@ -16,6 +16,7 @@ import hashlib
 from collections.abc import Awaitable, Callable, Mapping
 from typing import cast
 
+from lamplighter.app.comment_delete import comment_brought_back
 from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Written
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
@@ -23,7 +24,7 @@ from lamplighter.app.link.deleted_skill import bring_back_skill, skills_in_use
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.session_now import session_now
 from lamplighter.app.link.wire_memory import MemoryParts
-from lamplighter.core import brought_back, session_brought_back
+from lamplighter.core import brought_back, session_brought_back, status_before
 from lamplighter.core.link.session_named import filed_event
 from lamplighter.ports import (
     ActChange,
@@ -31,7 +32,6 @@ from lamplighter.ports import (
     DeletedThing,
     Failure,
     JsonObject,
-    MemoryStatus,
     SideLogEvents,
     ThingChange,
     ThingName,
@@ -166,6 +166,23 @@ async def _bring_back_job(
     return _saved(ActChange(restore=(thing.name,), changes=(line,)))
 
 
+async def _bring_back_comment(
+    context: LinkContext, thing: DeletedThing, by: ByYou
+) -> Plan | Refusal | Failure:
+    # Its artifact is there, or deleted too: emptying an artifact empties its
+    # deleted comments with it.
+    return _saved(comment_brought_back(thing, utc_text(context.clock.now()), by))
+
+
+async def take_up_comment(
+    context: LinkContext, params: records.DeletedBringBackParams, answer: JsonObject
+) -> JsonObject:
+    """Have a comment that is back answered, if it still waits, then answer."""
+    if params.thing_kind == "comment":
+        context.own.get(KeptThings).comments.helpers.take_up(params.id)
+    return answer
+
+
 def _chats_of(thing: DeletedThing) -> list[str]:
     # The folder's own delete saved the list of the chats in it.
     return cast(list[str], thing.kept["chats"])
@@ -189,7 +206,7 @@ async def _bring_back_fact(
     changes = await store.changes(item.id)
     if isinstance(changes, Failure):
         return changes
-    back = brought_back(item, _status_before(changes), utc_text(context.clock.now()))
+    back = brought_back(item, status_before(changes), utc_text(context.clock.now()))
 
     async def write() -> records.DeletedBringBackReturns | Refusal | Failure:
         changed = await store.change(item, back, by)
@@ -217,17 +234,6 @@ def _bring_back_artifact(context: LinkContext, name: ThingName, by: ByYou) -> Pl
     return Plan(Written(write), state="")
 
 
-def _status_before(changes: tuple[ThingChange, ...]) -> MemoryStatus:
-    # What the fact was when you forgot it. A fact that was held is held
-    # again, so bringing one back never says yes to it. A list that doesn't
-    # say, as a file changed by hand may not, holds it too.
-    for change in reversed(changes):
-        if change.what == "deleted" and change.before is not None:
-            was = change.before.get("status")
-            return "active" if was == "active" else "quarantined"
-    return "quarantined"
-
-
 def _saved(change: ActChange) -> Plan:
     result = records.DeletedBringBackReturns(at_pos=0)
     gone = refusal("no_such", _NOT_THERE)
@@ -240,6 +246,7 @@ type _Way = Callable[
 ]
 _WAYS: Mapping[str, _Way] = {
     "chat": _bring_back_chat,
+    "comment": _bring_back_comment,
     "folder": _bring_back_folder,
     "job": _bring_back_job,
     "skill": bring_back_skill,
@@ -294,7 +301,9 @@ async def _deleted_rev(context: LinkContext) -> records.Rev | Failure:
 READS: Mapping[str, ReadHandler] = {"deleted.list": deleted_list}
 
 ACTS: Mapping[str, ActRow] = {
-    "deleted.bring_back": ActRow(handler=deleted_bring_back),
+    "deleted.bring_back": ActRow(
+        handler=deleted_bring_back, after_save=take_up_comment
+    ),
     "deleted.empty": ActRow(handler=deleted_empty, after_save=clear_emptied),
 }
 

@@ -1,6 +1,18 @@
 """The agent's own logic. Imports ports, never adapters."""
 
 from lamplighter.core import harness_texts
+from lamplighter.core.account_rules import (
+    described_for_accounts,
+    rules_with_accounts,
+    shown_answer,
+)
+from lamplighter.core.accounts import (
+    Account,
+    full_name,
+    is_connector_name,
+    server_of,
+    tool_of,
+)
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.arguments_check import problems, unsupported
 from lamplighter.core.artifact_parts import ArtifactParts
@@ -9,6 +21,7 @@ from lamplighter.core.artifact_tools import (
     artifact_run_spec,
     with_artifacts,
 )
+from lamplighter.core.asking import asking_run_spec, with_asking, with_asking_rule
 from lamplighter.core.audit_due import audit_due
 from lamplighter.core.audit_packet import packet_text
 from lamplighter.core.audit_report import audit_lines, iso_week
@@ -47,14 +60,16 @@ from lamplighter.core.coding_start import (
     CopyParts,
     NoCoding,
 )
+from lamplighter.core.comment_desk import CommentDesk, CommentParts
 from lamplighter.core.config_id import config_id
 from lamplighter.core.connector_grant import (
     GrantedSet,
     account_tools,
+    always_asks,
     granted_sets,
-    is_connector_name,
+    named_account,
     narrowed_sets,
-    server_of,
+    sets_for,
 )
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.conversation_routing import RouteDeps
@@ -163,6 +178,8 @@ from lamplighter.core.memory_moves import (
     held_since,
     refused,
     retired,
+    status_before,
+    twin_in_use,
     unfinished_moves,
 )
 from lamplighter.core.memory_replies import (
@@ -171,7 +188,7 @@ from lamplighter.core.memory_replies import (
     remember_text,
 )
 from lamplighter.core.memory_settings import MemorySettings
-from lamplighter.core.memory_source import outside_text, source_lines
+from lamplighter.core.memory_source import outside_text, said_in, source_lines
 from lamplighter.core.memory_text import normal
 from lamplighter.core.memory_tools import memory_specs, with_memory
 from lamplighter.core.mode_in_force import auto_mode, looser, mode_changed
@@ -377,6 +394,7 @@ from lamplighter.core.session_lanes import (
     BACKGROUND_LANE,
     CHAT_LANE,
     CODE_LANE,
+    COMMENT_LANE,
     LANES,
     Lane,
     SessionLanes,
@@ -466,9 +484,14 @@ from lamplighter.core.workspace_list import HOLDERS_UNKNOWN, workspaces_text
 
 __all__ = [
     "ArtifactParts",
+    "CommentDesk",
+    "CommentParts",
     "ARTIFACT_KINDS",
     "artifact_run_spec",
     "with_artifacts",
+    "described_for_accounts",
+    "rules_with_accounts",
+    "shown_answer",
     "NO_LIMITS",
     "RunLimits",
     "held_to",
@@ -664,6 +687,9 @@ __all__ = [
     "reaches_as_far",
     "twins",
     "approved",
+    "brought_back",
+    "status_before",
+    "twin_in_use",
     "confirmed",
     "expired",
     "forgotten",
@@ -676,6 +702,7 @@ __all__ = [
     "forget_reason_problem",
     "not_in_use_text",
     "remember_text",
+    "said_in",
     "source_lines",
     "normal",
     "escaped",
@@ -706,6 +733,9 @@ __all__ = [
     "tick",
     "Settled",
     "job_run_spec",
+    "asking_run_spec",
+    "with_asking",
+    "with_asking_rule",
     "JobRunTools",
     "job_run_tools",
     "job_ask",
@@ -791,6 +821,7 @@ __all__ = [
     "RunSettings",
     "RunSpec",
     "GrantedSet",
+    "named_account",
     "WakePages",
     "CLAIMS_REF",
     "RunningSessions",
@@ -876,6 +907,7 @@ __all__ = [
     "results_waiting",
     "BACKGROUND_LANE",
     "CHAT_LANE",
+    "COMMENT_LANE",
     "CODE_LANE",
     "LANES",
     "Lane",
@@ -914,8 +946,13 @@ __all__ = [
     "fit_settings",
     "read_counts",
     "read_losses",
+    "always_asks",
     "granted_sets",
     "is_connector_name",
+    "full_name",
+    "tool_of",
+    "sets_for",
+    "Account",
     "narrowed_sets",
     "server_of",
     "WantedAction",

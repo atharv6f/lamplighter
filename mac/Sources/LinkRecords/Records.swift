@@ -157,6 +157,128 @@ public struct ArtifactChangeAsked: Codable, Sendable, Equatable {
     }
 }
 
+/// The words of a part that a comment is about, with a few on each side to find them by.
+public struct MarkedWords: Codable, Sendable, Equatable {
+    /// What stands before them.
+    public let before: String
+
+    /// The words.
+    public let words: String
+
+    /// What stands after them.
+    public let after: String
+
+    /// Makes the record from its fields.
+    public init(before: String, words: String, after: String) {
+        self.before = before
+        self.words = words
+        self.after = after
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case before
+        case words
+        case after
+    }
+}
+
+/// One line of a comment.
+public struct CommentLine: Codable, Sendable, Equatable {
+    /// Its place, from 1.
+    public let number: Int
+
+    /// When it was written.
+    public let at: Time
+
+    /// Who wrote it.
+    public let by: CommentWriter
+
+    /// Where the comment stood after it.
+    public let state: CommentState
+
+    /// What it says. Empty for a Keep and an Undo. It may repeat text from outside when the
+    /// artifact holds some.
+    public let text: MarkedText
+
+    /// The version of the artifact it made. Null when it changed nothing.
+    public let landedIn: Int?
+
+    /// Makes the record from its fields.
+    public init(number: Int, at: Time, by: CommentWriter, state: CommentState, text: MarkedText, landedIn: Int? = nil) {
+        self.number = number
+        self.at = at
+        self.by = by
+        self.state = state
+        self.text = text
+        self.landedIn = landedIn
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case number
+        case at
+        case by
+        case state
+        case text
+        case landedIn = "landed_in"
+    }
+}
+
+/// A comment on an artifact, with its answers.
+public struct Comment: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: CommentId
+
+    /// What it is on.
+    public let artifact: ArtifactId
+
+    /// The part it is on, which may be gone by now. Null for all of it.
+    public let part: PartId?
+
+    /// A few words that name the part, such as its heading. Null for all of it, and while the
+    /// service is down.
+    public let label: String?
+
+    /// The words it is about. Null for the whole part.
+    public let marked: MarkedWords?
+
+    /// The chat it is shown in.
+    public let session: SessionId?
+
+    /// Whether what it changed is still in the artifact, so an Undo has something to take back.
+    public let changed: Bool
+
+    /// The parts that still read as it left them, for the app to mark.
+    public let parts: [PartId]
+
+    /// Its lines, oldest first. The newest one's `state` is the comment's.
+    public let lines: [CommentLine]
+
+    /// Makes the record from its fields.
+    public init(id: CommentId, artifact: ArtifactId, part: PartId? = nil, label: String? = nil, marked: MarkedWords? = nil, session: SessionId? = nil, changed: Bool, parts: [PartId], lines: [CommentLine]) {
+        self.id = id
+        self.artifact = artifact
+        self.part = part
+        self.label = label
+        self.marked = marked
+        self.session = session
+        self.changed = changed
+        self.parts = parts
+        self.lines = lines
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case artifact
+        case part
+        case label
+        case marked
+        case session
+        case changed
+        case parts
+        case lines
+    }
+}
+
 /// One thing that needs the owner, with the ids to open it.
 public struct AttentionEntry: Codable, Sendable, Equatable {
     /// Stays the same while the thing still needs the owner.
@@ -202,12 +324,15 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     /// The connector server, when it is about one.
     public let connector: String?
 
+    /// What the owner calls that account where its app isn't shown beside it, as `Gmail: Work`.
+    public let account: String?
+
     /// Each chat and job that waits for it and goes on by itself once the owner has done it, the
     /// longest wait first. Null when nothing does.
     public let holdsUp: [HeldUp]?
 
     /// Makes the record from its fields.
-    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, said: MarkedText? = nil, due: Time? = nil, putOffUntil: Time? = nil, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil, holdsUp: [HeldUp]? = nil) {
+    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, said: MarkedText? = nil, due: Time? = nil, putOffUntil: Time? = nil, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil, account: String? = nil, holdsUp: [HeldUp]? = nil) {
         self.id = id
         self.kind = kind
         self.since = since
@@ -222,6 +347,7 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
         self.memory = memory
         self.candidate = candidate
         self.connector = connector
+        self.account = account
         self.holdsUp = holdsUp
     }
 
@@ -240,6 +366,7 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
         case memory
         case candidate
         case connector
+        case account
         case holdsUp = "holds_up"
     }
 }
@@ -382,6 +509,10 @@ public struct Session: Codable, Sendable, Equatable {
     /// Its open question, when it has one.
     public let question: QuestionId?
 
+    /// Its open choice, whole: what Lamplighter asked the owner, when nothing has answered it yet.
+    /// Its run has ended, so its state is `idle`.
+    public let choice: ChoiceItem?
+
     /// When its run waits because all work is kept on this Mac: what the run wants that would leave
     /// this Mac, and since when. Null otherwise. Its state stays `working`.
     public let held: HeldWork?
@@ -391,7 +522,7 @@ public struct Session: Codable, Sendable, Equatable {
     public let signInWait: SignInWait?
 
     /// Makes the record from its fields.
-    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, held: HeldWork? = nil, signInWait: SignInWait? = nil) {
+    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, choice: ChoiceItem? = nil, held: HeldWork? = nil, signInWait: SignInWait? = nil) {
         self.id = id
         self.sessionKind = sessionKind
         self.name = name
@@ -412,6 +543,7 @@ public struct Session: Codable, Sendable, Equatable {
         self.state = state
         self.run = run
         self.question = question
+        self.choice = choice
         self.held = held
         self.signInWait = signInWait
     }
@@ -437,6 +569,7 @@ public struct Session: Codable, Sendable, Equatable {
         case state
         case run
         case question
+        case choice
         case held
         case signInWait = "sign_in_wait"
     }
@@ -529,8 +662,12 @@ public struct MessageItem: Codable, Sendable, Equatable {
     /// longer reads it. A client shows it only when asked. Left out for any other message.
     public let replaces: ItemId?
 
+    /// The choice it answers, when the owner pressed an answer or Skip. The words are then
+    /// Lamplighter's own. Left out for a message the owner typed.
+    public let answers: ItemId?
+
     /// Makes the record from its fields.
-    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil, files: [MessageFile]? = nil, links: [MessageLink]? = nil, about: OpenThing? = nil, replaces: ItemId? = nil) {
+    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil, files: [MessageFile]? = nil, links: [MessageLink]? = nil, about: OpenThing? = nil, replaces: ItemId? = nil, answers: ItemId? = nil) {
         self.id = id
         self.at = at
         self.text = text
@@ -544,6 +681,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.links = links
         self.about = about
         self.replaces = replaces
+        self.answers = answers
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -561,6 +699,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         case links
         case about
         case replaces
+        case answers
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -579,6 +718,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.links = try container.decodeIfPresent([MessageLink].self, forKey: .links)
         self.about = try container.decodeIfPresent(OpenThing.self, forKey: .about)
         self.replaces = try container.decodeIfPresent(ItemId.self, forKey: .replaces)
+        self.answers = try container.decodeIfPresent(ItemId.self, forKey: .answers)
     }
 
     /// Writes the record with its fixed tag.
@@ -598,6 +738,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         try container.encodeIfPresent(links, forKey: .links)
         try container.encodeIfPresent(about, forKey: .about)
         try container.encodeIfPresent(replaces, forKey: .replaces)
+        try container.encodeIfPresent(answers, forKey: .answers)
     }
 }
 
@@ -986,6 +1127,151 @@ public struct MarkerItem: Codable, Sendable, Equatable {
     }
 }
 
+/// One thing Lamplighter asked the owner because only they know it, with ready answers. Its run
+/// ended with it, and the answer starts the next.
+public struct ChoiceItem: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ItemId
+
+    /// Its session.
+    public let session: SessionId
+
+    /// The run that asked.
+    public let run: RunId
+
+    /// When it was asked.
+    public let at: Time
+
+    /// The question, in the model's words.
+    public let question: MarkedText
+
+    /// Two or three ready answers, in the model's words. A press sends one's text as a message.
+    public let answers: [MarkedText]
+
+    /// How it ended. Null while it is open.
+    public let ending: ChoiceEnding?
+
+    /// When it ended.
+    public let endedAt: Time?
+
+    /// Makes the record from its fields.
+    public init(id: ItemId, session: SessionId, run: RunId, at: Time, question: MarkedText, answers: [MarkedText], ending: ChoiceEnding? = nil, endedAt: Time? = nil) {
+        self.id = id
+        self.session = session
+        self.run = run
+        self.at = at
+        self.question = question
+        self.answers = answers
+        self.ending = ending
+        self.endedAt = endedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case session
+        case run
+        case at
+        case question
+        case answers
+        case ending
+        case endedAt = "ended_at"
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(ItemId.self, forKey: .id)
+        self.session = try container.decode(SessionId.self, forKey: .session)
+        self.run = try container.decode(RunId.self, forKey: .run)
+        self.at = try container.decode(Time.self, forKey: .at)
+        self.question = try container.decode(MarkedText.self, forKey: .question)
+        self.answers = try container.decode([MarkedText].self, forKey: .answers)
+        self.ending = try container.decodeIfPresent(ChoiceEnding.self, forKey: .ending)
+        self.endedAt = try container.decodeIfPresent(Time.self, forKey: .endedAt)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("choice", forKey: .kind)
+        try container.encode(id, forKey: .id)
+        try container.encode(session, forKey: .session)
+        try container.encode(run, forKey: .run)
+        try container.encode(at, forKey: .at)
+        try container.encode(question, forKey: .question)
+        try container.encode(answers, forKey: .answers)
+        try container.encodeIfPresent(ending, forKey: .ending)
+        try container.encodeIfPresent(endedAt, forKey: .endedAt)
+    }
+}
+
+/// Something only the owner can finish, such as a payment, with the page to open. Lamplighter never
+/// opens it by itself, and it is not done until the owner does it.
+public struct HandedItem: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ItemId
+
+    /// The run that handed it over.
+    public let run: RunId
+
+    /// When.
+    public let at: Time
+
+    /// What the owner finishes, in the model's words.
+    public let what: MarkedText
+
+    /// The whole `https` address the button opens. One the owner typed, or a page or a search gave,
+    /// or a web search.
+    public let opens: String
+
+    /// The words of the web search, when it opens one. Null for a page.
+    public let search: MarkedText?
+
+    /// Makes the record from its fields.
+    public init(id: ItemId, run: RunId, at: Time, what: MarkedText, opens: String, search: MarkedText? = nil) {
+        self.id = id
+        self.run = run
+        self.at = at
+        self.what = what
+        self.opens = opens
+        self.search = search
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case run
+        case at
+        case what
+        case opens
+        case search
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(ItemId.self, forKey: .id)
+        self.run = try container.decode(RunId.self, forKey: .run)
+        self.at = try container.decode(Time.self, forKey: .at)
+        self.what = try container.decode(MarkedText.self, forKey: .what)
+        self.opens = try container.decode(String.self, forKey: .opens)
+        self.search = try container.decodeIfPresent(MarkedText.self, forKey: .search)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("handed", forKey: .kind)
+        try container.encode(id, forKey: .id)
+        try container.encode(run, forKey: .run)
+        try container.encode(at, forKey: .at)
+        try container.encode(what, forKey: .what)
+        try container.encode(opens, forKey: .opens)
+        try container.encodeIfPresent(search, forKey: .search)
+    }
+}
+
 /// One working copy, as the list shows it. It follows the code's `WorkspaceInfo`.
 public struct Copy: Codable, Sendable, Equatable {
     /// Its id, which is also the name the owner types to discard it.
@@ -1127,10 +1413,32 @@ public struct Repo: Codable, Sendable, Equatable {
     }
 }
 
-/// One connector server.
+/// One account the owner connected: a Gmail address, a Slack workspace.
 public struct Connector: Codable, Sendable, Equatable {
-    /// Its name.
+    /// Its id, which never changes and is never given again. The first account of an app has the
+    /// app's own name.
     public let server: String
+
+    /// The app it is an account of, as `connector.list`'s `offered` names it. An account of a
+    /// server the owner added is an app of its own.
+    public let service: String
+
+    /// What the app is called, such as Google Calendar.
+    public let title: String
+
+    /// What the owner calls the account, such as Work. Until they have named it, a name to offer
+    /// them.
+    public let name: String
+
+    /// Whose account it is, as the service says: an email address, a workspace or a login. Left out
+    /// when it isn't known.
+    public let address: String?
+
+    /// When it is used.
+    public let use: AccountUse
+
+    /// Whether it is the app's main account, used when nothing else decides.
+    public let main: Bool
 
     /// Whether it can be used.
     public let state: ConnectorState
@@ -1151,8 +1459,14 @@ public struct Connector: Codable, Sendable, Equatable {
     public let toolsHash: Hash
 
     /// Makes the record from its fields.
-    public init(server: String, state: ConnectorState, signedInSince: Time? = nil, signInEnds: Time? = nil, approvedAt: Time? = nil, tools: Int, toolsHash: Hash) {
+    public init(server: String, service: String, title: String, name: String, address: String? = nil, use: AccountUse, main: Bool, state: ConnectorState, signedInSince: Time? = nil, signInEnds: Time? = nil, approvedAt: Time? = nil, tools: Int, toolsHash: Hash) {
         self.server = server
+        self.service = service
+        self.title = title
+        self.name = name
+        self.address = address
+        self.use = use
+        self.main = main
         self.state = state
         self.signedInSince = signedInSince
         self.signInEnds = signInEnds
@@ -1163,6 +1477,12 @@ public struct Connector: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case server
+        case service
+        case title
+        case name
+        case address
+        case use
+        case main
         case state
         case signedInSince = "signed_in_since"
         case signInEnds = "sign_in_ends"
@@ -1197,39 +1517,46 @@ public struct SetUpStep: Codable, Sendable, Equatable {
     }
 }
 
-/// One account Lamplighter knows how to connect to, whether or not it is connected.
+/// One app Lamplighter knows how to connect to, whether or not an account of it is connected.
 public struct OfferedConnector: Codable, Sendable, Equatable {
-    /// The name of its connector.
-    public let server: String
+    /// The app.
+    public let service: String
 
     /// What the owner calls it, such as Google Calendar.
     public let title: String
 
-    /// Whether its connector is there already.
-    public let added: Bool
+    /// The accounts whose key a new account of this app may use, by id. The sign-in must then be
+    /// the same person's. Empty when no key is asked for.
+    public let keysOf: [String]
 
-    /// What the owner gives to sign in, as things stand now.
+    /// What the owner gives to sign in to one more account of it with no other account's key.
     public let needs: SignInNeeds
 
     /// What the owner does, in order. The last is the sign-in. When `needs` is not `nothing`, the
     /// one before it is where the owner gives it.
     public let steps: [SetUpStep]
 
+    /// What the owner does to sign in with a key given before: again to an account they had, or
+    /// with the key of one of `keys_of`.
+    public let again: [SetUpStep]
+
     /// Makes the record from its fields.
-    public init(server: String, title: String, added: Bool, needs: SignInNeeds, steps: [SetUpStep]) {
-        self.server = server
+    public init(service: String, title: String, keysOf: [String], needs: SignInNeeds, steps: [SetUpStep], again: [SetUpStep]) {
+        self.service = service
         self.title = title
-        self.added = added
+        self.keysOf = keysOf
         self.needs = needs
         self.steps = steps
+        self.again = again
     }
 
     private enum CodingKeys: String, CodingKey {
-        case server
+        case service
         case title
-        case added
+        case keysOf = "keys_of"
         case needs
         case steps
+        case again
     }
 }
 
@@ -1251,8 +1578,12 @@ public struct ConnectorTool: Codable, Sendable, Equatable {
     /// Whether the mapping gives a way to put it back.
     public let canUndo: Bool
 
-    /// Whether the owner has it switched on.
-    public let on: Bool
+    /// Whether a run may use it, as the owner's answers and rules stand.
+    public let answer: AccountAnswer
+
+    /// Whether the owner may allow it without asking. A change others can see, one with no way back
+    /// and any change in an account an organization runs always ask.
+    public let mayAllow: Bool
 
     /// How it differs from the approved copy.
     public let change: ToolChange
@@ -1271,13 +1602,14 @@ public struct ConnectorTool: Codable, Sendable, Equatable {
     public let otherChanges: MarkedText?
 
     /// Makes the record from its fields.
-    public init(name: String, serverTool: String, actionClass: ActionClass, seenByOthers: Bool, canUndo: Bool, on: Bool, change: ToolChange, allows: MarkedText? = nil, description: MarkedText, approvedDescription: MarkedText? = nil, otherChanges: MarkedText? = nil) {
+    public init(name: String, serverTool: String, actionClass: ActionClass, seenByOthers: Bool, canUndo: Bool, answer: AccountAnswer, mayAllow: Bool, change: ToolChange, allows: MarkedText? = nil, description: MarkedText, approvedDescription: MarkedText? = nil, otherChanges: MarkedText? = nil) {
         self.name = name
         self.serverTool = serverTool
         self.actionClass = actionClass
         self.seenByOthers = seenByOthers
         self.canUndo = canUndo
-        self.on = on
+        self.answer = answer
+        self.mayAllow = mayAllow
         self.change = change
         self.allows = allows
         self.description = description
@@ -1291,7 +1623,8 @@ public struct ConnectorTool: Codable, Sendable, Equatable {
         case actionClass = "action_class"
         case seenByOthers = "seen_by_others"
         case canUndo = "can_undo"
-        case on
+        case answer
+        case mayAllow = "may_allow"
         case change
         case allows
         case description
@@ -1330,6 +1663,26 @@ public struct Site: Codable, Sendable, Equatable {
     }
 }
 
+/// The owner's answer for one tool of an account.
+public struct ToolAnswer: Codable, Sendable, Equatable {
+    /// Which tool, by the name the model sees.
+    public let tool: String
+
+    /// What a run may do.
+    public let answer: AccountAnswer
+
+    /// Makes the record from its fields.
+    public init(tool: String, answer: AccountAnswer) {
+        self.tool = tool
+        self.answer = answer
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case tool
+        case answer
+    }
+}
+
 /// Something the owner deleted that can still come back.
 public struct DeletedThing: Codable, Sendable, Equatable {
     /// What it is.
@@ -1339,7 +1692,7 @@ public struct DeletedThing: Codable, Sendable, Equatable {
     public let id: String
 
     /// What it was called: a chat's name or its first words, a fact's words, an artifact's title,
-    /// or a name. Empty for a chat that had neither.
+    /// what a comment says first, or a name. Empty for a chat that had neither.
     public let title: String
 
     /// When it was deleted.
@@ -5243,6 +5596,10 @@ public struct Question: Codable, Sendable, Equatable {
     /// Why it needs the stronger confirmation, when it does.
     public let whyStrong: StrongReason?
 
+    /// Whether its yes is given on the Mac and nowhere else, because it gives Lamplighter more
+    /// power. A no is taken from anywhere. Null from a service older than this field.
+    public let onlyOnMac: Bool?
+
     /// The proofs the service takes for a yes, when it is strong.
     public let accepts: [ProofKind]
 
@@ -5264,11 +5621,19 @@ public struct Question: Codable, Sendable, Equatable {
     /// the service saved it.
     public let target: MarkedText?
 
+    /// The account it would be made in, for a tool of a connected account.
+    public let account: AskedAccount?
+
     /// What kind of change it is.
     public let actionClass: ActionClass
 
     /// Every argument, each with its marks.
     public let arguments: [Argument]
+
+    /// The other changes the same question is put for, in the order they would run, after the one
+    /// the fields above name. One answer is for all of them, and `shown` covers them all. Null for
+    /// a question about one change.
+    public let also: [AlsoAsked]?
 
     /// Whether an undo would put it back.
     public let canUndo: Bool
@@ -5339,7 +5704,7 @@ public struct Question: Codable, Sendable, Equatable {
     public let endedOn: Place?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -5348,13 +5713,16 @@ public struct Question: Codable, Sendable, Equatable {
         self.expiresAt = expiresAt
         self.level = level
         self.whyStrong = whyStrong
+        self.onlyOnMac = onlyOnMac
         self.accepts = accepts
         self.summary = summary
         self.tool = tool
         self.label = label
         self.target = target
+        self.account = account
         self.actionClass = actionClass
         self.arguments = arguments
+        self.also = also
         self.canUndo = canUndo
         self.outward = outward
         self.rule = rule
@@ -5387,13 +5755,16 @@ public struct Question: Codable, Sendable, Equatable {
         case expiresAt = "expires_at"
         case level
         case whyStrong = "why_strong"
+        case onlyOnMac = "only_on_mac"
         case accepts
         case summary
         case tool
         case label
         case target
+        case account
         case actionClass = "action_class"
         case arguments
+        case also
         case canUndo = "can_undo"
         case outward
         case rule
@@ -5427,13 +5798,16 @@ public struct Question: Codable, Sendable, Equatable {
         self.expiresAt = try container.decode(Time.self, forKey: .expiresAt)
         self.level = try container.decode(ConfirmLevel.self, forKey: .level)
         self.whyStrong = try container.decodeIfPresent(StrongReason.self, forKey: .whyStrong)
+        self.onlyOnMac = try container.decodeIfPresent(Bool.self, forKey: .onlyOnMac)
         self.accepts = try container.decode([ProofKind].self, forKey: .accepts)
         self.summary = try container.decode(MarkedText.self, forKey: .summary)
         self.tool = try container.decode(String.self, forKey: .tool)
         self.label = try container.decodeIfPresent(String.self, forKey: .label)
         self.target = try container.decodeIfPresent(MarkedText.self, forKey: .target)
+        self.account = try container.decodeIfPresent(AskedAccount.self, forKey: .account)
         self.actionClass = try container.decode(ActionClass.self, forKey: .actionClass)
         self.arguments = try container.decode([Argument].self, forKey: .arguments)
+        self.also = try container.decodeIfPresent([AlsoAsked].self, forKey: .also)
         self.canUndo = try container.decode(Bool.self, forKey: .canUndo)
         self.outward = try container.decode(Bool.self, forKey: .outward)
         self.rule = try container.decode(String.self, forKey: .rule)
@@ -5468,13 +5842,16 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encode(expiresAt, forKey: .expiresAt)
         try container.encode(level, forKey: .level)
         try container.encodeIfPresent(whyStrong, forKey: .whyStrong)
+        try container.encodeIfPresent(onlyOnMac, forKey: .onlyOnMac)
         try container.encode(accepts, forKey: .accepts)
         try container.encode(summary, forKey: .summary)
         try container.encode(tool, forKey: .tool)
         try container.encodeIfPresent(label, forKey: .label)
         try container.encodeIfPresent(target, forKey: .target)
+        try container.encodeIfPresent(account, forKey: .account)
         try container.encode(actionClass, forKey: .actionClass)
         try container.encode(arguments, forKey: .arguments)
+        try container.encodeIfPresent(also, forKey: .also)
         try container.encode(canUndo, forKey: .canUndo)
         try container.encode(outward, forKey: .outward)
         try container.encode(rule, forKey: .rule)
@@ -5498,6 +5875,61 @@ public struct Question: Codable, Sendable, Equatable {
     }
 }
 
+/// One more change that a question is put for, beside its first.
+public struct AlsoAsked: Codable, Sendable, Equatable {
+    /// The step that asks.
+    public let step: ItemId
+
+    /// The tool.
+    public let tool: String
+
+    /// A fixed name for what the call would do, as in `Question`.
+    public let label: String?
+
+    /// What the call would touch, as in `Question`.
+    public let target: MarkedText?
+
+    /// The account it would be made in, for a tool of a connected account.
+    public let account: AskedAccount?
+
+    /// What kind of change it is.
+    public let actionClass: ActionClass
+
+    /// Every argument, each with its marks.
+    public let arguments: [Argument]
+
+    /// Whether an undo would put it back.
+    public let canUndo: Bool
+
+    /// Whether it sends something off this Mac.
+    public let outward: Bool
+
+    /// Makes the record from its fields.
+    public init(step: ItemId, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool) {
+        self.step = step
+        self.tool = tool
+        self.label = label
+        self.target = target
+        self.account = account
+        self.actionClass = actionClass
+        self.arguments = arguments
+        self.canUndo = canUndo
+        self.outward = outward
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case step
+        case tool
+        case label
+        case target
+        case account
+        case actionClass = "action_class"
+        case arguments
+        case canUndo = "can_undo"
+        case outward
+    }
+}
+
 /// An answer to a question that is saved and waits for a worker. A worker carries one session at a
 /// time, so when it is busy with another session the answer waits, and the question closes when the
 /// worker takes it.
@@ -5517,6 +5949,41 @@ public struct WaitingAnswer: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case answer
         case at
+    }
+}
+
+/// The account a question's action would be made in, as it was when it was asked.
+public struct AskedAccount: Codable, Sendable, Equatable {
+    /// Its id, as `connector.list` gives it.
+    public let id: String
+
+    /// What its app is called, such as Google Calendar.
+    public let app: String
+
+    /// What the owner called it.
+    public let name: String
+
+    /// Whose it is, as its service says.
+    public let address: String?
+
+    /// Why this one. Left out when the app has no other, or the job was given it by name.
+    public let why: AccountWhy?
+
+    /// Makes the record from its fields.
+    public init(id: String, app: String, name: String, address: String? = nil, why: AccountWhy? = nil) {
+        self.id = id
+        self.app = app
+        self.name = name
+        self.address = address
+        self.why = why
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case app
+        case name
+        case address
+        case why
     }
 }
 

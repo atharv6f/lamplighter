@@ -124,7 +124,7 @@ private func question(_ fields: [String: Json] = [:]) -> Question {
         text: "https://example.invalid/a/whole", source: .model, unseen: [], cut: false)
     await farEnd.write(resultLine(callNumber(read), RecordBlobReturns(text: whole, atPos: 1)))
     await shown
-    #expect(card.arguments[0].value == whole)
+    #expect(card.changes[0].arguments[0].value == whole)
     #expect(!card.armed.isArmed, "the card grew, so it is armed again from zero")
     await rig.arm(card)
     #expect(
@@ -234,7 +234,7 @@ private func question(_ fields: [String: Json] = [:]) -> Question {
         question(["shown": .string("made-up-new-hash"), "arguments": .array([cutArgument])]))
     #expect(!card.armed.isArmed)
     #expect(card.question.shown == Hash(rawValue: "made-up-new-hash"))
-    #expect(card.arguments.count == 1)
+    #expect(card.changes[0].arguments.count == 1)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func anArgumentThatCannotBeReadWholeTakesNoYes() async {
@@ -389,7 +389,7 @@ func anAnswerRefusedAsNotOpenOffersNoneUntilTheStreamSpeaks()
         text: "https://example.invalid/a/whole", source: .model, unseen: [], cut: false)
     await farEnd.write(resultLine(callNumber(read), RecordBlobReturns(text: whole, atPos: 1)))
     await shown
-    #expect(card.arguments[0].value == whole)
+    #expect(card.changes[0].arguments[0].value == whole)
 }
 
 private func argument(_ name: String, _ text: String, cut: Bool = false) -> Json {
@@ -414,16 +414,17 @@ private func editQuestion(newTextCut: Bool = false, replaceAll: String = "false"
 
 @MainActor @Test func anEditIsAskedAboutByTheLinesItChanges() {
     let card = ActRig().card(editQuestion())
-    #expect(card.edit.map(\.kind) == [.removed, .added])
-    #expect(card.named.map(\.argument.name) == ["path"])
+    #expect(card.changes[0].edit.map(\.kind) == [.removed, .added])
+    #expect(card.named(in: card.changes[0]).map(\.argument.name) == ["path"])
     // Each place it finds, and not only one, is worth saying.
     let everywhere = ActRig().card(editQuestion(replaceAll: "true"))
-    #expect(everywhere.named.map(\.argument.name) == ["path", "replace_all"])
+    #expect(
+        everywhere.named(in: everywhere.changes[0]).map(\.argument.name) == ["path", "replace_all"])
     // Another call with the same two names is no edit of a file.
     let other = ActRig().card(
         question(["arguments": .array([argument("old_text", "a"), argument("new_text", "b")])]))
-    #expect(other.edit == [])
-    #expect(other.named.map(\.index) == [0, 1])
+    #expect(other.changes[0].edit == [])
+    #expect(other.named(in: other.changes[0]).map(\.index) == [0, 1])
 }
 
 /// A change of one line of a made-up skill, with the marks the service puts in.
@@ -439,20 +440,24 @@ private func skillQuestion(old: String?, new: String) -> Question {
 
 @MainActor @Test func aSkillIsAskedAboutByTheLineThatChanges() {
     let card = ActRig().card(skillQuestion(old: "Go by car.", new: "Go by train."))
-    #expect(card.edit.map(\.kind) == [.removed, .added])
-    #expect(card.edit.map(\.pieces) == [[.shown("Go by car.")], [.shown("Go by train.")]])
+    #expect(card.changes[0].edit.map(\.kind) == [.removed, .added])
+    #expect(
+        card.changes[0].edit.map(\.pieces) == [[.shown("Go by car.")], [.shown("Go by train.")]])
     // The heading names the skill, and the reason says what was read.
-    #expect(card.named.isEmpty)
+    #expect(card.named(in: card.changes[0]).isEmpty)
     for none in [nil, ""] {
         let added = ActRig().card(skillQuestion(old: none, new: "Go by train."))
-        #expect(added.edit.map(\.kind) == [.added])
+        #expect(added.changes[0].edit.map(\.kind) == [.added])
     }
     let out = ActRig().card(skillQuestion(old: "Go by car.", new: ""))
-    #expect(out.edit.map(\.kind) == [.removed])
+    #expect(out.changes[0].edit.map(\.kind) == [.removed])
 }
 
 @MainActor @Test func anEditWithACutTextShowsItsTextsSoTheRestCanBeRead() {
     let card = ActRig().card(editQuestion(newTextCut: true))
-    #expect(card.edit == [])
-    #expect(card.named.map(\.argument.name) == ["path", "old_text", "new_text", "replace_all"])
+    #expect(card.changes[0].edit == [])
+    #expect(
+        card.named(in: card.changes[0]).map(\.argument.name) == [
+            "path", "old_text", "new_text", "replace_all",
+        ])
 }

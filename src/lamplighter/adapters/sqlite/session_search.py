@@ -4,6 +4,7 @@ import sqlite3
 from collections.abc import Sequence
 
 from lamplighter.adapters.sqlite.casefold import add_casefold, holds_every
+from lamplighter.adapters.sqlite.private_sessions import EVER_PRIVATE, PRIVATE_NOW, SET
 from lamplighter.adapters.sqlite.transaction import read
 from lamplighter.core.event_types import (
     PRIVACY_CHANGED,
@@ -12,6 +13,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.ports import (
+    COMMENT_CHANNEL,
     RUN_STARTED,
     USER_MESSAGE,
     Failure,
@@ -22,38 +24,6 @@ from lamplighter.ports import (
 
 _SOURCE = "SessionSearch/sqlite"
 
-# What you last set Private to for each chat you set it for. In a query with
-# one `max`, SQLite takes the other columns from the row that has it.
-_SET = """
-WITH set_private AS MATERIALIZED (
-  SELECT json_extract(payload, '$.session') AS session,
-    json_extract(payload, '$.to') AS private, max(pos) AS pos
-  FROM events WHERE type = '{changed}' GROUP BY session_id
-)
-"""
-
-# Whether the session is private now, as the fold says: you last set it to
-# private, or a run of it was private since, or ever if you never set it.
-_PRIVATE = """(
-  EXISTS (
-    SELECT 1 FROM set_private AS p WHERE p.session = {session} AND p.private = 1
-  ) OR EXISTS (
-    SELECT 1 FROM events AS r
-    WHERE r.session_id = {session} AND r.type = '{run}'
-      AND json_extract(r.payload, '$.private') = 1
-      AND r.pos > coalesce(
-        (SELECT p.pos FROM set_private AS p WHERE p.session = {session}), 0
-      )
-  )
-)"""
-
-# Whether any run of the session was private.
-_ONCE = """EXISTS (
-  SELECT 1 FROM events AS r
-  WHERE r.session_id = e.session_id AND r.type = '{run}'
-    AND json_extract(r.payload, '$.private') = 1
-)"""
-
 # Whether an event holds text you did not type, as `holds_outside_text` in
 # core/taint.py says it for an event that is read. Its contract tests hold
 # the two together.
@@ -61,10 +31,15 @@ _OUTSIDE = """(
   {event}.type = '{result}' AND json_extract({event}.payload, '$.tainted') = 1
   OR {event}.type = '{message}' AND (
     json_extract({event}.payload, '$.outside') = 1
+    OR json_extract({event}.payload, '$.about.outside') = 1
+    OR json_extract({event}.payload, '$.commented.outside') = 1
+    OR EXISTS (
+      SELECT 1 FROM json_each({event}.payload, '$.answered_comments') AS a
+      WHERE json_extract(a.value, '$.outside') = 1
+    )
     OR json_type({event}.payload, '$.repair') <> 'null'
     OR json_array_length({event}.payload, '$.images') > 0
     OR json_array_length({event}.payload, '$.files') > 0
-    OR json_extract({event}.payload, '$.about.outside') = 1
     OR EXISTS (
       SELECT 1 FROM json_each({event}.payload, '$.links') AS k
       WHERE json_extract(k.value, '$.outside') = 1
@@ -76,10 +51,13 @@ _OUTSIDE = """(
   )
 )"""
 
-# Whether a found text may hold such text: its own event does, or it is a
-# reply its session gave after an event that does.
+# Whether a message is a ready answer you pressed, whose words are the model's.
+_PRESSED = "json_type(e.payload, '$.answers') IS 'text'"
+
+# Whether a found text may hold such text: its own event does, or it is the
+# model's words, in a session that had read some before.
 _MAY_HOLD_OUTSIDE = """(
-  {own} OR e.type = '{reply}' AND EXISTS (
+  {own} OR (e.type = '{reply}' OR {pressed}) AND EXISTS (
     SELECT 1 FROM events AS b
     WHERE b.session_id = e.session_id AND b.seq < e.seq AND {before}
   )
@@ -95,10 +73,18 @@ _REPLACED = """EXISTS (
     AND n.seq > e.seq AND o.seq <= e.seq
 )"""
 
+# Whether the session is the helper of a comment. Its words are read under the
+# comment, and its session is one you never see.
+_COMMENTS = """EXISTS (
+  SELECT 1 FROM events AS f
+  WHERE f.session_id = e.session_id AND f.seq = 1
+    AND json_extract(f.payload, '$.channel') = '{comments}'
+)"""
+
 # Each side log's newest `session_named` that has a `name` key, the side
 # log's own rows naming their session in the payload.
 _NAMES = (
-    _SET
+    SET
     + """
 SELECT json_extract(e.payload, '$.session'), json_extract(e.payload, '$.name'), e.at,
   {private}
@@ -116,13 +102,15 @@ LIMIT ?
 )
 
 _TEXTS = (
-    _SET
+    SET
     + """
 SELECT e.session_id, e.event_id, e.at, json_extract(e.payload, '$.text'), e.type,
-  json_extract(e.payload, '$.outside'), json_extract(e.payload, '$.kind'), {private},
+  json_extract(e.payload, '$.outside'), json_extract(e.payload, '$.kind'),
+  {pressed}, {private},
   {once}, {may_hold_outside}, {replaced}
 FROM events AS e
 WHERE e.type IN ('{message}', '{reply}') AND json_type(e.payload, '$.text') = 'text'
+  AND NOT {comments}
   {holds}
 ORDER BY e.pos DESC
 LIMIT ?
@@ -143,7 +131,7 @@ class SqliteSessionSearch:
     ) -> tuple[FoundName, ...] | Failure:
         """Give the sessions whose name holds every word, newest name first."""
         sql = _NAMES.format(
-            private=_PRIVATE.format(
+            private=PRIVATE_NOW.format(
                 session="json_extract(e.payload, '$.session')", run=RUN_STARTED
             ),
             named=SESSION_NAMED,
@@ -167,12 +155,17 @@ class SqliteSessionSearch:
     ) -> tuple[FoundText, ...] | Failure:
         """Give the messages and replies that hold every word, newest first."""
         sql = _TEXTS.format(
-            private=_PRIVATE.format(session="e.session_id", run=RUN_STARTED),
-            once=_ONCE.format(run=RUN_STARTED),
+            private=PRIVATE_NOW.format(session="e.session_id", run=RUN_STARTED),
+            once=EVER_PRIVATE.format(session="e.session_id", run=RUN_STARTED),
             may_hold_outside=_MAY_HOLD_OUTSIDE.format(
-                own=_outside("e"), reply=REPLY_READY, before=_outside("b")
+                own=_outside("e"),
+                reply=REPLY_READY,
+                pressed=_PRESSED,
+                before=_outside("b"),
             ),
+            pressed=_PRESSED,
             replaced=_REPLACED.format(message=USER_MESSAGE),
+            comments=_COMMENTS.format(comments=COMMENT_CHANNEL),
             changed=PRIVACY_CHANGED,
             message=USER_MESSAGE,
             reply=REPLY_READY,
@@ -191,7 +184,7 @@ class SqliteSessionSearch:
                 event_id=event_id,
                 at=at,
                 text=text,
-                source=_source_of(kind, outside, reply_kind),
+                source=_source_of(kind, outside, reply_kind, bool(pressed)),
                 private=bool(private),
                 once_private=bool(private or once),
                 may_hold_outside=bool(may_hold_outside),
@@ -205,6 +198,7 @@ class SqliteSessionSearch:
                 kind,
                 outside,
                 reply_kind,
+                pressed,
                 private,
                 once,
                 may_hold_outside,
@@ -219,9 +213,14 @@ def _outside(event: str) -> str:
     )
 
 
-def _source_of(kind: str, outside: object, reply_kind: object) -> FoundSource:
-    # A message is yours unless it passed on outside text; a reply is the
-    # model's, and any other kind of reply line is the harness's own.
+def _source_of(
+    kind: str, outside: object, reply_kind: object, pressed: bool
+) -> FoundSource:
+    # A message is yours unless it passed on outside text or is an answer you
+    # pressed; a reply is the model's, and any other kind of reply line is the
+    # harness's own.
+    if pressed:
+        return "model"
     if kind == USER_MESSAGE:
         return "outside" if outside == 1 else "you"
     return "model" if reply_kind == "reply" else "harness"

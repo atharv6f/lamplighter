@@ -19,7 +19,6 @@ from lamplighter.core import harness_texts
 from lamplighter.core.action import action_for, question_bound_hash, save_bound_hash
 from lamplighter.core.artifact_call import run_artifact_call
 from lamplighter.core.artifact_tools import ARTIFACT_TARGET, ARTIFACT_TOOL_NAMES
-from lamplighter.core.button_answers import code_reason_of
 from lamplighter.core.effect_step import nothing_to_change, run_change
 from lamplighter.core.event_types import (
     APPROVAL_ANSWERED,
@@ -29,6 +28,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
+from lamplighter.core.kind_of_yes import AskedCall, yes_needed
 from lamplighter.core.late_yes import looked_at_first
 from lamplighter.core.memory_call import run_memory_call
 from lamplighter.core.memory_tools import MEMORY_TARGET, MEMORY_TOOL_NAMES
@@ -49,6 +49,7 @@ from lamplighter.core.policy import (
     SECRET_DETAIL,
     STANDING_RULES,
     TOO_LONG_TO_SHOW,
+    WRONG_DAY,
     Decision,
     PolicyContext,
     decide,
@@ -69,6 +70,13 @@ from lamplighter.core.run_events import in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, Request, RunView, SavedCopy
 from lamplighter.core.saved_change_text import saved_change_text
+from lamplighter.core.shared_card import (
+    Change,
+    NextCall,
+    may_share,
+    shared_fields,
+    that_fit,
+)
 from lamplighter.core.shared_words import Leaving
 from lamplighter.core.sub_run_kinds import (
     KINDS,
@@ -104,12 +112,13 @@ from lamplighter.ports.owner_records import PermissionMode
 _log = logging.getLogger(__name__)
 # The fields of a decision that a read run once more after a kill copies
 # from its first intent, so it is not decided a second time.
-_DECISION_FIELDS = ("decision", "rule_id", "approval_id")
+_DECISION_FIELDS = ("decision", "rule_id", "approval_id", "approval_place")
 # The refusals after which the model may do the same thing in another way.
 _REFUSED_TEXTS = {
     PRIVATE_DETAIL: harness_texts.private_detail,
     SECRET_DETAIL: harness_texts.secret_detail,
     REPEATED_CHANGE: harness_texts.repeated_change,
+    WRONG_DAY: harness_texts.wrong_day,
 }
 
 
@@ -136,6 +145,8 @@ async def decide_and_run(
     deps: Deps,
     mode: PermissionMode,
     leaving: Leaving,
+    wrong_day: Decision | None = None,
+    following: Sequence[NextCall] = (),
 ) -> Failure | None:
     """Run an approved call, or decide a new one: run it, refuse it, or ask.
 
@@ -151,7 +162,10 @@ async def decide_and_run(
     the same call made after a look runs on that yes, where the policy would
     run it or ask. A call whose server
     asked you a question that no yes has answered asks, where the policy
-    would run it or ask: only a refusal stands. A standing call goes on with
+    would run it or ask: only a refusal stands. `wrong_day` is the refusal of
+    a call that names a day that looks wrong, and takes the place of a run
+    or a question. `following` are the calls right after it in the reply that
+    may be asked about in the same question. A standing call goes on with
     its session's marks in its arguments, which the model is not asked for.
     """
     call = move.call
@@ -172,12 +186,90 @@ async def decide_and_run(
         return await _on_your_yes(session_id, view, call, entry, spec, deps, mode)
     decision = _decided(action, entry, view, spec, mode, leaving)
     may_run = decision.decision in ("allow", "ask")
+    if may_run and wrong_day is not None:
+        target = action.target
+        return await deny(session_id, view, (call, target), wrong_day, deps)
     late = _late_yes_for(move, _asked_hash(action, entry, view, spec), view, deps)
     if may_run and late is not None:
         call = replace(call, request=late)
         return await _on_your_yes(session_id, view, call, entry, spec, deps, mode)
     if may_run and action.action_hash in view.server_questions:
         return await _asked(session_id, view, move, action, entry, decision, spec, deps)
+    changes: tuple[Change, ...] = ()
+    if may_share(entry, decision) and not move.messages_waiting:
+        first = _change(call, action, entry, decision, view)
+        changes = that_fit(
+            _with_joining(session_id, view, first, following, spec, deps, mode)
+        )
+    if len(changes) > 1:
+        return await ask_together(session_id, view, changes, spec, deps)
+    return await _as_decided(
+        session_id, view, (move, action), entry, decision, spec, deps
+    )
+
+
+def _with_joining(
+    session_id: str,
+    view: RunView,
+    first: Change,
+    following: Sequence[NextCall],
+    spec: RunSpec,
+    deps: Deps,
+    mode: PermissionMode,
+) -> tuple[Change, ...]:
+    # The first change with those after it that would each be asked about in
+    # its turn, up to the first call that would not. The same call made twice
+    # is most often a slip, so its twin is asked about alone. A trial, a
+    # rehearsal and a helper have nobody at the card, so nothing is joined.
+    joined = [first]
+    if spec.kind != "chat" or spec.sub_run_kind is not None:
+        return (first,)
+    for each in following:
+        action = _action(session_id, each.call, each.entry, spec, deps)
+        decision = _decided(action, each.entry, view, spec, mode, Leaving())
+        if (
+            each.wrong_day is not None
+            or not may_share(each.entry, decision)
+            or action.action_hash in view.server_questions
+            or action.action_hash in view.late_yeses
+            or action.action_hash in {one.action.action_hash for one in joined}
+        ):
+            break
+        joined.append(_change(each.call, action, each.entry, decision, view))
+    return tuple(joined)
+
+
+def _change(
+    call: OpenCall, action: Action, entry: ToolEntry, decision: Decision, view: RunView
+) -> Change:
+    needed = yes_needed(_asked_call(action, entry, view, plan=None))
+    return Change(call, action, decision, needed.reason)
+
+
+def _asked_call(
+    action: Action, entry: ToolEntry, view: RunView, plan: Plan | None
+) -> AskedCall:
+    return AskedCall(
+        action_class=action.action_class,
+        seen_by_others=action.seen_by_others,
+        standing=entry.standing,
+        tainted=view.tainted,
+        press_is_enough=plan is not None and plan.press_is_enough,
+    )
+
+
+async def _as_decided(
+    session_id: str,
+    view: RunView,
+    asked: tuple[RunCall, Action],
+    entry: ToolEntry,
+    decision: Decision,
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    # Does what the policy decided about a call that no yes of yours is for.
+    move, action = asked
+    call = move.call
     match decision.decision:
         case "allow":
             fields = {"decision": "allow", "rule_id": decision.rule_id}
@@ -225,7 +317,7 @@ async def _on_your_yes(
     fields: JsonObject = {
         "decision": "allow",
         "rule_id": request.rule_id,
-        "approval_id": request.approval_id,
+        **request.named,
     }
     if request.question_hash is not None:
         # The action, so the yes drops its own question and no other
@@ -620,6 +712,56 @@ async def skip(
     return await _append(session_id, view, (_result(view, call, payload, deps),), deps)
 
 
+async def ask_together(
+    session_id: str,
+    view: RunView,
+    changes: Sequence[Change],
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    """Save one question for several changes of a reply, in their order.
+
+    It has the first one's fields, as a question for it alone would, and
+    those of the others beside them. Its yes, no and closing are for all.
+    """
+    first = changes[0]
+    now = deps.clock.now()
+    asked: JsonObject = {
+        **_named(first.call, deps.ids.new_id()),
+        "action_hash": first.action.action_hash,
+        "expires_at": utc_text(now + timedelta(milliseconds=spec.approval_ms)),
+        "only_on_mac": False,
+        **_told(first.action, first.decision),
+        **shared_fields(changes),
+    }
+    cause = first.call.reply_id
+    event = in_run(view, utc_text(now), APPROVAL_ASKED, asked, cause=cause)
+    return await _append(session_id, view, (event,), deps)
+
+
+def _named(call: OpenCall, approval_id: str) -> JsonObject:
+    return {
+        "reply_seq": call.reply_seq,
+        "call_index": call.place,
+        "call_id": call.call.id,
+        "approval_id": approval_id,
+    }
+
+
+def _told(action: Action, shown: Decision) -> JsonObject:
+    # Saved with the question so the question can be shown as it was asked,
+    # before any intent of the call is saved.
+    return {
+        "rule_id": shown.rule_id,
+        "reason": shown.reason,
+        "action_class": action.action_class,
+        "outward": action.outward,
+        # What the call would touch, as the rules read it, so a client can
+        # title the question without the summary's argument lines.
+        "target": action.target,
+    }
+
+
 async def ask(
     session_id: str,
     view: RunView,
@@ -647,7 +789,7 @@ async def ask(
     # `shown` is what you are shown, the server's question when it asked.
     shown = _shown(decision, action, view)
     summary = summary_of(
-        action.tool, action.action_class, action.outward, action.args, shown
+        action.tool, action.action_class, action.outward, action.args, shown, call.pick
     )
     saved = _saved_for(entry, view, spec)
     if saved is not None:
@@ -668,29 +810,15 @@ async def ask(
     # A page the session read may have chosen what this call sends to
     # someone other than you.
     steered = action.seen_by_others and view.tainted
-    # The tool's word lowers what a yes takes only in a session that read
-    # nothing from outside, whatever rule asked.
-    press_is_enough = plan is not None and plan.press_is_enough and not view.tainted
+    needed = yes_needed(_asked_call(action, entry, view, plan))
     asked: JsonObject = {
-        "reply_seq": call.reply_seq,
-        "call_index": call.place,
-        "call_id": call.call.id,
-        "approval_id": approval_id,
+        **_named(call, approval_id),
         "action_hash": _asked_hash(action, entry, view, spec),
         "summary": summary,
         "expires_at": utc_text(now + timedelta(milliseconds=spec.approval_ms)),
-        "rule_id": shown.rule_id,
-        "reason": shown.reason,
-        "code_reason": code_reason_of(
-            action.action_class, decision.rule_id, steered, press_is_enough
-        ),
-        # Saved with the question so the question can be shown as it was
-        # asked, before any intent of the call is saved.
-        "action_class": action.action_class,
-        "outward": action.outward,
-        # What the call would touch, as the rules read it, so a client can
-        # title the question without the summary's argument lines.
-        "target": action.target,
+        "code_reason": needed.reason,
+        "only_on_mac": needed.only_on_mac,
+        **_told(action, shown),
         **_details_kept(decision),
     }
     if server_asked is not None:
@@ -753,7 +881,8 @@ def _answered_at_once(
 ) -> JsonObject | None:
     # The answer saved with the question when no person answers it.
     match spec.kind:
-        case "chat":
+        # A comment's only tool is one its own table allows, so it asks nothing.
+        case "chat" | "comment":
             return None
         case "shadow":
             answer, by = "no", "shadow"
@@ -794,6 +923,7 @@ async def enqueue_question(
         code_reason=request.code_reason,
         expires_at=request.expires_at,
         message_sets_aside=sub_run_kind is None,
+        only_on_mac=request.only_on_mac,
     )
     question = Outbound(
         out_id=out_id_for(session_id, request.seq),
@@ -907,9 +1037,15 @@ def _set_aside_batch(
 def _expired_batch(
     session_id: str, view: RunView, call: OpenCall, at: str
 ) -> tuple[NewEvent, ...]:
+    # Every call that shares the question is answered with it.
     request = _request_of(call)
-    text = harness_texts.expired(call.call.name)
-    payload = harness_result(call, "expired", warned_if_repeated(view, call, text))
+    results: list[NewEvent] = []
+    for each in view.open_calls:
+        if each.request is None or each.request.approval_id != request.approval_id:
+            continue
+        text = harness_texts.expired(each.call.name)
+        payload = harness_result(each, "expired", warned_if_repeated(view, each, text))
+        results.append(in_run(view, at, TOOL_RESULT, payload, cause=each.reply_id))
     return (
         in_run(
             view,
@@ -918,7 +1054,7 @@ def _expired_batch(
             {"approval_id": request.approval_id},
             cause=event_id_for(session_id, request.seq),
         ),
-        in_run(view, at, TOOL_RESULT, payload, cause=call.reply_id),
+        *results,
     )
 
 

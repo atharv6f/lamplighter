@@ -326,6 +326,10 @@ public enum ChatWords {
     static func undoChanges(_ count: Int) -> AppWords {
         count == 1 ? "Undo 1 change" : "Undo \(countWords(count)) changes"
     }
+    /// Before what one change of a run touched.
+    static let changedOne: AppWords = "Changed"
+    /// Before a command a run ran.
+    static let ranOne: AppWords = "Ran"
     /// The no, which closes the panel.
     public static let keepEverything: AppWords = "Cancel"
     /// The link to the changes before and after.

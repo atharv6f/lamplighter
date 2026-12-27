@@ -167,7 +167,7 @@ class JobLookup:
         self, job: ScheduledJob, newest: Sequence[OccurrenceRow], listed_in: str
     ) -> list[str] | Failure:
         zone = ZoneInfo(job.zone)
-        accounts = accounts_words(job, self._parts.account_tools())
+        accounts = accounts_words(job, self._parts.account_tools(job.private))
         uses = "" if accounts is None else f" Uses {accounts}."
         when = f"{schedule_words(job)}. {self._next_words(job)}"
         named = job.id if job.outside else f'{job.id} ("{job.name}")'
@@ -193,7 +193,7 @@ class JobLookup:
         return lines if newest else [*lines, f"{_INDENT}It has not run yet."]
 
     def _setup(self, job: ScheduledJob) -> ToolResult:
-        accounts = accounts_words(job, self._parts.account_tools())
+        accounts = accounts_words(job, self._parts.account_tools(job.private))
         lines = [
             self._now_line(job.zone),
             f'Job {job.id}, named "{job.name}", runs {schedule_words(job)}.'
@@ -354,6 +354,9 @@ def _asked(events: Sequence[Event]) -> str:
     asked = [event.payload for event in events if event.type == APPROVAL_ASKED]
     if not asked:
         return ""
+    also = asked[-1].get("also")
+    if isinstance(also, list):
+        return f"It asks for one yes to {len(also) + 1} changes. "
     tool, _, _ = str(asked[-1].get("summary")).partition(" ")
     action_class = asked[-1].get("action_class")
     if action_class is None:

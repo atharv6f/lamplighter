@@ -67,6 +67,91 @@ public enum Calls {
             safeMode: "works",
             reasons: ["bad_change", "changed_since_shown"]))
 
+    /// The comments on an artifact. When they are too many for one answer, the oldest that were
+    /// kept or undone are left out first. A deleted artifact is `no_such`.
+    public static let artifactComments =
+        Call<ArtifactCommentsParams, ArtifactCommentsReturns>(
+        row: CallRow(
+            name: "artifact.comments",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// The comments shown in a chat, but those on a deleted artifact. A client sets them among the
+    /// messages by their times. When they are too many for one answer, the oldest that were kept or
+    /// undone are left out first.
+    public static let sessionComments =
+        Call<SessionCommentsParams, SessionCommentsReturns>(
+        row: CallRow(
+            name: "session.comments",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Say what to change in an artifact, or ask about it. It is saved before the call returns, and
+    /// answered by a helper of its own beside the chat. In safe mode it waits. The same comment
+    /// sent again is saved once.
+    public static let artifactComment =
+        Call<ArtifactCommentParams, ArtifactCommentReturns>(
+        row: CallRow(
+            name: "artifact.comment",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["session_gone"]))
+
+    /// Say more under a comment that has its answer. The same helper goes on with it.
+    public static let artifactCommentReply =
+        Call<ArtifactCommentReplyParams, ArtifactCommentReplyReturns>(
+        row: CallRow(
+            name: "artifact.comment_reply",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
+    /// Keep what a comment changed, or put its answer away.
+    public static let artifactCommentKeep =
+        Call<ArtifactCommentKeepParams, ArtifactCommentKeepReturns>(
+        row: CallRow(
+            name: "artifact.comment_keep",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
+    /// Take back all that a comment changed, in one new version. When something in the same place
+    /// changed later, nothing is taken back and `changed_up_to` says so: ask, and send it again as
+    /// `up_to` to lose that too.
+    public static let artifactCommentUndo =
+        Call<ArtifactCommentUndoParams, ArtifactCommentUndoReturns>(
+        row: CallRow(
+            name: "artifact.comment_undo",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
+    /// Delete a comment, answered or not. Its helper stops, and what it changed stays in the
+    /// artifact. It is kept for 30 days, and `deleted.bring_back` puts it back.
+    public static let artifactCommentDelete =
+        Call<ArtifactCommentDeleteParams, ArtifactCommentDeleteReturns>(
+        row: CallRow(
+            name: "artifact.comment_delete",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
     /// Say that a message to the owner has been shown on this Mac. A client sends it for every
     /// message it draws that carries an `out_id`. The first receipt marks the outbox row sent when
     /// the row's place is the Mac. A later one, or one for a row whose place is the phone, changes
@@ -185,7 +270,7 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "kept",
-            reasons: ["local_model_down", "cap_reached", "changed_since_shown", "session_gone", "private_thing"]))
+            reasons: ["local_model_down", "cap_reached", "changed_since_shown", "session_gone", "not_open", "private_thing"]))
 
     /// Add an image, in pieces small enough for one line each. The last piece opens it and makes
     /// the picture the model will see. Nothing else is changed: the image is part of a chat only
@@ -460,8 +545,9 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Add the connector of an account Lamplighter offers. It is used by no run until the owner
-    /// signs in and approves its tools. One that is there already is left as it is.
+    /// Add an account of an app Lamplighter offers. It is used by no run until the owner signs in
+    /// and approves its tools. One added before that was never signed in to or approved is given
+    /// again, so a repeat adds no second one.
     public static let connectorAdd =
         Call<ConnectorAddParams, ConnectorAddReturns>(
         row: CallRow(
@@ -482,19 +568,32 @@ public enum Calls {
             capability: "connectors",
             confirm: "strong",
             safeMode: "works",
-            reasons: ["confirmation_needed", "changed_since_shown"]))
+            reasons: ["confirmation_needed", "changed_since_shown", "name_taken"]))
 
-    /// Switch one tool of a connector on or off. After a change the tools are looked over once more
-    /// before the connector is used.
-    public static let connectorSetTool =
-        Call<ConnectorSetToolParams, ConnectorSetToolReturns>(
+    /// Say what a run may do with tools of an account: use them without asking, use them after
+    /// asking, or never use them.
+    public static let connectorSetAnswers =
+        Call<ConnectorSetAnswersParams, ConnectorSetAnswersReturns>(
         row: CallRow(
-            name: "connector.set_tool",
+            name: "connector.set_answers",
             kind: CallKind.act,
             capability: "connectors",
             confirm: "service",
             safeMode: "works",
             reasons: ["confirmation_needed"]))
+
+    /// Change what an account is called, when it is used, or make it the app's main one. The main
+    /// account is one that is used when it fits: when it stops being so, the oldest that is takes
+    /// its place.
+    public static let connectorChange =
+        Call<ConnectorChangeParams, ConnectorChangeReturns>(
+        row: CallRow(
+            name: "connector.change",
+            kind: CallKind.act,
+            capability: "connectors",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "name_taken"]))
 
     /// Check that a connector's sign-in works, by one harmless call to its server. Also call it
     /// after the owner has signed in, so that the service reads the new sign-in from the Keychain.
@@ -1383,7 +1482,7 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// One fact, where it came from, and the replies it shaped.
+    /// One fact, where it came from, and the runs that had it.
     public static let memoryGet =
         Call<MemoryGetParams, MemoryGetReturns>(
         row: CallRow(
@@ -1440,6 +1539,18 @@ public enum Calls {
             confirm: "press",
             safeMode: "works",
             reasons: []))
+
+    /// Undo a forget: the fact is again as it was before, in use or held. One forgotten so long ago
+    /// that nothing says how it was comes back held.
+    public static let memoryBringBack =
+        Call<MemoryBringBackParams, MemoryBringBackReturns>(
+        row: CallRow(
+            name: "memory.bring_back",
+            kind: CallKind.act,
+            capability: "memory",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
 
     /// Run the memory test. It works in a throwaway store, grades in code, and uses a model, so it
     /// counts towards the day's limits.
@@ -2221,6 +2332,13 @@ public enum Calls {
     public static let all: [CallRow] = [
         artifactGet.row,
         artifactChange.row,
+        artifactComments.row,
+        sessionComments.row,
+        artifactComment.row,
+        artifactCommentReply.row,
+        artifactCommentKeep.row,
+        artifactCommentUndo.row,
+        artifactCommentDelete.row,
         deliveryShown.row,
         attentionList.row,
         attentionPutOff.row,
@@ -2256,7 +2374,8 @@ public enum Calls {
         connectorGet.row,
         connectorAdd.row,
         connectorApprove.row,
-        connectorSetTool.row,
+        connectorSetAnswers.row,
+        connectorChange.row,
         connectorCheck.row,
         connectorSignOut.row,
         connectorRemove.row,
@@ -2338,6 +2457,7 @@ public enum Calls {
         memoryDecide.row,
         memoryConfirm.row,
         memoryForget.row,
+        memoryBringBack.row,
         memoryTest.row,
         memoryTestLast.row,
         modelList.row,

@@ -1,4 +1,4 @@
-"""The attention list's entries for runs that failed, didn't finish or weren't checked.
+"""The attention list's entries for runs that asked, failed or were not checked.
 
 Each session's newest run is read, as the fold holds it: a later run in
 the same session means you carried on there. A run you marked seen is
@@ -14,6 +14,7 @@ from lamplighter.core.link.session_fold import SessionFold
 from lamplighter.ports import owner_records as records
 from lamplighter.ports import utc_text
 
+CHOICE_LINE = "Lamplighter asked you something."
 # How long a failed run stays in the list when you do not mark it seen.
 FAILED_SHOWN = timedelta(days=30)
 
@@ -21,7 +22,7 @@ FAILED_SHOWN = timedelta(days=30)
 def run_entries(
     folds: Sequence[SessionFold], now: datetime
 ) -> tuple[records.AttentionEntry, ...]:
-    """Give an entry for each session's newest run that needs you.
+    """Give an entry for each session's newest run that needs you, and each open choice.
 
     A failed run is one that ended `failed`, or whose check failed, in the
     last 30 days. A run not finished is a job's that said it couldn't, with
@@ -34,7 +35,9 @@ def run_entries(
     since = utc_text(now - FAILED_SHOWN)
     entries: list[records.AttentionEntry] = []
     for fold in folds:
-        session, run = fold.session, fold.run
+        session, run, choice = fold.session, fold.run, fold.choice
+        if choice is not None:
+            entries.append(_choice_entry(choice))
         if session is None or run is None or run.seen or run.ended_at is None:
             continue
         job = session.job
@@ -104,6 +107,18 @@ def _entry(
         session=session.id,
         run=run.id,
         job=None if job is None else job.job,
+    )
+
+
+def _choice_entry(choice: records.ChoiceItem) -> records.AttentionEntry:
+    # The question is not said: a private chat's would reach the menu bar.
+    return records.AttentionEntry(
+        id=f"choice:{choice.id}",
+        kind="choice",
+        since=choice.at,
+        line=marked(CHOICE_LINE, "harness"),
+        session=choice.session,
+        run=choice.run,
     )
 
 

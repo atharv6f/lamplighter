@@ -145,6 +145,29 @@ def test_a_change_its_server_asks_about_runs_nothing_until_your_yes() -> None:
     assert scene.tools.given == [None, HASH] and scene.tools.ran == ["put"]
 
 
+def test_a_change_its_server_asks_about_joins_no_card() -> None:
+    # Its server's words must be on the card, and a shared one has no room for them.
+    parts = [
+        ToolCallPart(id="c2", name="put", arguments={"q": "another"}),
+        ToolCallPart(id="c3", name="put", arguments={"q": "inbox"}),
+    ]
+    both = ScriptedReply(tuple(parts), "tool_calls", USAGE)
+    scene = scene_of(call("put", "c1"), both)
+    asks_first = dataclasses.replace(
+        SPEC, rules=(Rule(id="ask_put", decision="ask", tool="put"),)
+    )
+
+    async def body(scene: Scene) -> None:
+        await scene.loop.inbox.accept(inbound("m1", "Put."))
+        assert isinstance(await scene.turn(asks_first), Waiting)
+        await scene.say("m2", "yes")
+        # The server asked about the first, and the model tries it again with another.
+        assert isinstance(await scene.turn(asks_first), Waiting)
+
+    first, second = questions(acted(scene, body))
+    assert "also" not in first and "also" not in second
+
+
 def test_a_question_asked_in_an_earlier_run_is_put_to_you_in_a_later_one() -> None:
     scene = scene_of(call("look", "c1"), DONE, call("look", "c2"))
 

@@ -8,13 +8,18 @@ model is told what they hold. They also show a job's run that ends without
 saying how the job went, which is asked for it.
 """
 
+import json
 from collections.abc import Sequence
 
 from lamplighter.core import harness_texts
+from lamplighter.core.accounts import is_connector_name
+from lamplighter.core.asking_checks import Heard, wrong_days
 from lamplighter.core.claimed_change import reply_differs
-from lamplighter.core.connector_grant import is_connector_name, server_opened_by
+from lamplighter.core.connector_grant import app_opened_by
+from lamplighter.core.day_words import day_names, days_dated, days_named, wrong_weekdays
 from lamplighter.core.job_ending import job_ending
 from lamplighter.core.limits import near_a_limit
+from lamplighter.core.run_changes import changed_by_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
 from lamplighter.ports import Effect, Event
@@ -25,7 +30,11 @@ _WRITE_JOBS = ("propose_job", "change_job")
 
 
 def why_sent_back(
-    text: str, view: RunView, spec: RunSpec, effects: Sequence[Effect]
+    text: str,
+    view: RunView,
+    spec: RunSpec,
+    effects: Sequence[Effect],
+    heard: Heard,
 ) -> str | None:
     """Give the note a whole reply goes back to the model with, or None.
 
@@ -33,19 +42,44 @@ def why_sent_back(
     rows. A reply goes back when the run opened an account and looked in
     none, or when the reply says something was changed and nothing was. A
     rehearsal's changes are never made, and its model is told to go on as far
-    as it can without them, so what it says of them is left alone. A job's
+    as it can without them, so what it says of them is left alone. A comment's
+    run says what it changed too, and its change is saved after it. A job's
     own run goes back when it never said how the job went, unless it is near a
-    limit.
+    limit. `heard` is what the days the reply names are held against.
     """
     reasons: list[str] = []
     unread = opened_and_not_used(view, spec)
     if unread:
         reasons.append(harness_texts.opened_and_not_used(unread))
-    if spec.kind != "shadow" and reply_differs(text, view, effects):
+    if spec.kind not in ("shadow", "comment") and reply_differs(text, view, effects):
         reasons.append(harness_texts.CLAIMED_AND_NOT_DONE)
+    days = _days_look_wrong(text, view, effects, heard)
+    if days is not None:
+        reasons.append(harness_texts.wrong_day_said(days))
     if _never_said_how_it_went(view, spec):
         reasons.append(harness_texts.JOB_END_UNSAID)
     return harness_texts.sent_back(reasons) if reasons else None
+
+
+def _days_look_wrong(
+    text: str, view: RunView, effects: Sequence[Effect], heard: Heard
+) -> str | None:
+    # A date with another day's name is wrong wherever it stands. A day from
+    # nowhere counts only after a change: a reply to a plain question may know
+    # by itself that Easter Monday is a Monday.
+    changed = changed_by_run(view, effects)
+    if not changed:
+        wrong = wrong_weekdays(text, heard.today)
+        return f"{'. '.join(wrong)}." if wrong else None
+    wrong = wrong_days(text, heard)
+    if wrong is not None:
+        return wrong
+    dated = [days_dated(json.dumps(each.args), heard.today) for each in changed]
+    dated = [days for days in dated if days]
+    named = days_named(text)
+    if len(dated) != 1 or not named or named & dated[0]:
+        return None
+    return f"The change you made is on {' or '.join(day_names(dated[0]))}."
 
 
 def _never_said_how_it_went(view: RunView, spec: RunSpec) -> bool:
@@ -72,7 +106,7 @@ def opened_and_not_used(view: RunView, spec: RunSpec) -> tuple[str, ...]:
         call.key[0]
         for call in view.calls
         if not call.is_error
-        and server_opened_by(call.key[0], spec.connector_sets) is not None
+        and app_opened_by(call.key[0], spec.connector_sets) is not None
     ]
     return tuple(dict.fromkeys(opened))
 

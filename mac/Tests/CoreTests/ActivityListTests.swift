@@ -161,12 +161,15 @@ import Words
             let list = list([
                 entry(
                     "sign-in", .signInEnding, "2026-12-02T09:00:00Z",
-                    fields: #""due": "\#(ends)", "connector": "google-calendar","#)
+                    fields: """
+                        "due": "\(ends)", "connector": "google-calendar",
+                        "account": "Google Calendar: Work",
+                        """)
             ])
             return (list.today + list.canWait.flatMap(\.rows)).first
         }
         let ended = row("2026-12-09T09:00:00Z")
-        #expect(ended.map(title) == line("Sign in to ", "Google calendar", " again"))
+        #expect(ended.map(title) == line("Sign in to ", "Google Calendar: Work", " again"))
         #expect(ended?.detail == .line(JobsLine("Chats and jobs can't use it until you do")))
         // The service counts it from a week before, which is not when it stopped.
         #expect(ended?.from == JobsLine("Connection"))

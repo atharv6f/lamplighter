@@ -51,15 +51,6 @@ public struct ChatState: Sendable, Equatable {
         guard let place = rows.firstIndex(where: { $0.shows(message) }) else { return [] }
         return Set(rows[(place + 1)...].map(\.id))
     }
-
-    /// The row of the first question still waiting for the owner, whose
-    /// answers the page keeps in view, since the question closes by itself.
-    /// Nil when none waits.
-    public var openQuestion: String? {
-        rows.first { row in
-            if case .question = row { true } else { false }
-        }?.id
-    }
 }
 
 /// A stretch of a chat read around one of its items, as a search hit opens
@@ -140,13 +131,16 @@ public struct ChatInputs: Sendable, Equatable {
     let version: ItemId?
     /// Whether the chat waits for its model to download.
     let waitsForModel: Bool
+    /// The owner's comments on artifacts in this chat.
+    let comments: [CommentRow]
 
     /// Gathers the inputs.
     public init(
         session: SessionId, sessionRead: ReadState<InTheStore>,
         timelineRead: ReadState<InTheStore>, sends: [MessageRow], leftAlone: Set<RunId>,
-        waitsForModel: Bool = false, version: ItemId? = nil
+        waitsForModel: Bool = false, version: ItemId? = nil, comments: [CommentRow] = []
     ) {
+        self.comments = comments
         self.version = version
         self.session = session
         self.sessionRead = sessionRead
@@ -193,6 +187,11 @@ public struct ChatInputs: Sendable, Equatable {
         rows[index] = .message(message)
     }
     let stuck = takeStuck(from: &rows)
+    if isNewest {
+        rows = withComments(
+            inputs.comments, in: rows, times: messageTimes(shown.items, waiting),
+            holdsStart: timeline.earlier == nil)
+    }
     return .shown(
         ChatState(
             session: session.id, title: chatTitle(session),
@@ -201,6 +200,16 @@ public struct ChatInputs: Sendable, Equatable {
             earlier: timeline.earlier != nil, isEarlierVersion: shown.isEarlier,
             missesReplaced: shown.missesReplaced,
             composer: composer(session, waitsForModel: inputs.waitsForModel)))
+}
+
+/// When each message was written, by its row's id.
+private func messageTimes(_ items: [Item], _ waiting: [MessageItem]) -> [String: Time] {
+    let saved = items.compactMap { item -> MessageItem? in
+        if case .message(let message) = item { message } else { nil }
+    }
+    return Dictionary(
+        (saved + waiting).map { ("message:" + $0.id.rawValue, $0.at) },
+        uniquingKeysWith: { first, _ in first })
 }
 
 /// Takes the notice of a run that got no answer out of the rows. Only the
