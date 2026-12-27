@@ -37,6 +37,7 @@ from lamplighter.ports import (
     FolderRow,
     InboxEntry,
     JobNotRunning,
+    JobPut,
     JobSkip,
     LogUnchanged,
     NewEvent,
@@ -56,12 +57,16 @@ from lamplighter.ports import (
     SessionDelete,
     SideLogEvents,
     event_id_for,
+    job_hash,
+    job_json,
     out_id_for,
     service_session_id,
     side_log_id,
 )
 from tests.contract.test_job_ledger import row as ledger_row
 from tests.fake_clock import FakeClock
+from tests.saved_jobs_kit import jobs_on
+from tests.schedule_kit import job
 from tests.sqlite.helpers import AT, failure_of, opened, run
 from tests.store_samples import inbound
 
@@ -378,10 +383,10 @@ def test_each_hold_that_no_longer_holds_stops_the_whole_save(world: World) -> No
     run(world.log.append(SESSION, [NewEvent("note", 1, {"text": "hi"}, AT)], 0))
     run(world.inbox.accept(dataclasses.replace(inbound("5"), conversation=SESSION)))
     world.connection.execute(
-        "INSERT INTO occurrences (key, job_id, due_at, state, deliver_to, jobs_hash,"
-        " job_hash, job_json, claimed_at, v) VALUES ('water@1', 'water', ?,"
-        " 'running', 'phone', ?, ?, '{}', ?, 1)",
-        (AT, HASH_A, HASH_A, AT),
+        "INSERT INTO occurrences (key, job_id, due_at, state, deliver_to, job_hash,"
+        ", job_json, claimed_at, v) VALUES ('water@1', 'water', ?,"
+        " 'running', 'phone', ?, '{}', ?, 1)",
+        (AT, HASH_A, AT),
     )
     broken = {
         "no_event_with_id": NoEventWithId(SESSION, event_id_for(SESSION, 1)),
@@ -682,3 +687,92 @@ def test_a_planted_secret_is_not_in_the_file(tmp_path: Path) -> None:
     stored = b"".join(path.read_bytes() for path in tmp_path.iterdir())
     assert secret.encode() not in stored
     assert reached == ["act store"] * 4
+
+
+# --- a job, set up, changed or removed by an act
+
+
+def jobs_of(world: World) -> list[tuple[str, str]]:
+    return [(each.id, each.name) for each in jobs_on(world.connection)]
+
+
+def refused_check(world: World, change: ActChange) -> object:
+    failure = failure_of(run(world.acts.save(act("req-9", HASH_B), change)))
+    assert (failure.kind, failure.effect) == ("conflict", "none")
+    assert run(world.acts.find("req-9")) is None
+    return failure.detail["check"]
+
+
+def test_an_act_sets_up_changes_and_removes_a_job(world: World) -> None:
+    first = job()
+    saved(world, act("req-1"), ActChange(put_job=JobPut(first, None)))
+    after = dataclasses.replace(first, name="My notes")
+    put = JobPut(after, job_hash(job_json(first)))
+    saved(world, act("req-2", HASH_B), ActChange(put_job=put))
+    assert jobs_of(world) == [("morning-notes", "My notes")]
+    saved(world, act("req-3"), ActChange(remove_job="morning-notes"))
+    assert jobs_of(world) == []
+
+
+def test_an_act_whose_job_is_refused_writes_nothing_at_all(world: World) -> None:
+    saved(world, act("req-1"), ActChange(put_job=JobPut(job(), None)))
+    named_too = side("Plans")
+    again = dataclasses.replace(named_too, put_job=JobPut(job(), None))
+    assert refused_check(world, again) == "job_id_unused"
+    moved = dataclasses.replace(named_too, put_job=JobPut(job(), HASH_A))
+    assert refused_check(world, moved) == "job_unchanged"
+    assert events(world, side_log_id(SESSION)) == ()
+    assert jobs_of(world) == [("morning-notes", "Morning notes")]
+
+
+def test_a_job_that_breaks_a_rule_is_not_saved_by_an_act(world: World) -> None:
+    wrong = dataclasses.replace(job(), zone="Mars/Olympus")
+    failure = failure_of(
+        run(world.acts.save(act(), ActChange(put_job=JobPut(wrong, None))))
+    )
+    assert failure.kind == "invalid_input"
+    assert jobs_of(world) == []
+
+
+NOTES = "morning-notes@2026-11-30T06:30:00Z"
+
+
+@pytest.mark.parametrize(
+    ("state", "reason", "begun", "check"),
+    [
+        ("running", None, False, "job_run_ended"),
+        ("waiting", "question", False, "job_run_ended"),
+        ("waiting", "sign_in_needed:mail", True, "job_run_ended"),
+        # It waits for a sign-in before its first step, so nothing goes on.
+        ("waiting", "sign_in_needed:mail", False, None),
+        ("ok", None, True, None),
+    ],
+)
+def test_a_job_is_not_removed_while_a_run_of_it_goes_on(
+    world: World, state: Any, reason: str | None, begun: bool, check: str | None
+) -> None:
+    saved(world, act("req-1"), ActChange(put_job=JobPut(job(), None)))
+    running = ledger_row(NOTES)
+    ledger = SqliteJobLedger(world.connection)
+    assert run(ledger.record_tick((running,), {}, ())) is None
+    if state != "running":
+        assert run(ledger.move(NOTES, state, reason, AT)) is None
+    if begun:
+        assert running.session_id is not None
+        first = run(world.log.append(running.session_id, (started(),), 0))
+        assert not isinstance(first, Failure), first
+    gone = ActChange(remove_job="morning-notes")
+    if check is not None:
+        assert refused_check(world, gone) == check
+        assert len(jobs_of(world)) == 1
+        return
+    saved(world, act("req-2", HASH_B), gone)
+    assert jobs_of(world) == []
+    # Its runs stay, so its id is never used again.
+    again = ActChange(put_job=JobPut(job(), None))
+    assert refused_check(world, again) == "job_id_unused"
+
+
+def test_a_job_that_is_gone_is_removed_already(world: World) -> None:
+    saved(world, act(), ActChange(remove_job="gone"))
+    assert run(world.acts.find("req-1")) == act()

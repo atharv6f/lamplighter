@@ -1,0 +1,229 @@
+"""The promises of JobStore, against every job store.
+
+An act saves and removes a job in its own transaction, so the act store's
+tests hold the promises about that.
+"""
+
+import dataclasses
+import sqlite3
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+from lamplighter.adapters.sqlite import SqliteJobLedger, SqliteJobStore
+from lamplighter.ports import (
+    Failure,
+    JobPut,
+    JobStore,
+    NextStep,
+    SavedJob,
+    ScheduledJob,
+    Standing,
+    job_hash,
+    job_json,
+)
+from tests.contract.test_job_ledger import row
+from tests.schedule_kit import job
+from tests.sqlite.helpers import AT, failure_of, opened, run
+
+LATER = "2026-11-26T08:00:00.000Z"
+STANDS = Standing(
+    headline="Two notes are open",
+    line="The made-up ferry one is the older.",
+    next=(NextStep("Ask about the ferry", "2026-12-01"), NextStep("Tidy up")),
+    due_at=AT,
+    session_id="sess-a",
+    outside=True,
+    private=False,
+)
+
+
+@dataclass
+class World:
+    """A job store on a fresh file, and the ledger that shares it."""
+
+    jobs: JobStore
+    ledger: SqliteJobLedger
+    connection: sqlite3.Connection
+    path: Path
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> Iterator[World]:
+    path = tmp_path / "state.db"
+    connection = opened(path)
+    yield World(
+        SqliteJobStore(connection), SqliteJobLedger(connection), connection, path
+    )
+    connection.close()
+
+
+def all_of(jobs: JobStore) -> tuple[SavedJob, ...]:
+    found = run(jobs.all())
+    assert not isinstance(found, Failure), found
+    return found
+
+
+def added(world: World, *made: ScheduledJob) -> None:
+    for each in made:
+        assert run(world.jobs.put(JobPut(each, None), AT)) is None
+
+
+def refusal(world: World, put: JobPut) -> object:
+    failure = failure_of(run(world.jobs.put(put, LATER)))
+    assert (failure.kind, failure.effect) == ("conflict", "none")
+    return failure.detail["check"]
+
+
+def hashed(one: ScheduledJob) -> str:
+    return job_hash(job_json(one))
+
+
+def test_a_new_job_is_read_back_with_when_it_was_made(world: World) -> None:
+    assert all_of(world.jobs) == ()
+    added(world, job())
+    assert all_of(world.jobs) == (SavedJob(job(), AT, None),)
+
+
+def test_a_saved_job_is_there_after_the_file_is_opened_again(world: World) -> None:
+    added(world, job())
+    again = opened(world.path)
+    assert all_of(SqliteJobStore(again)) == all_of(world.jobs)
+    again.close()
+
+
+def test_the_job_set_up_first_comes_first_whatever_its_id(world: World) -> None:
+    assert run(world.jobs.put(JobPut(job("a-second"), None), LATER)) is None
+    added(world, job("z-first"))
+    assert [each.job.id for each in all_of(world.jobs)] == ["z-first", "a-second"]
+
+
+def test_a_change_replaces_the_setup_it_was_made_from_and_no_other(
+    world: World,
+) -> None:
+    added(world, job(), job("other"))
+    assert run(world.jobs.stand("morning-notes", STANDS)) is None
+    after = dataclasses.replace(job(), name="My notes")
+    assert run(world.jobs.put(JobPut(after, hashed(job())), LATER)) is None
+    # When it was made and where it stands stay as they were.
+    assert all_of(world.jobs) == (
+        SavedJob(after, AT, STANDS),
+        SavedJob(job("other"), AT, None),
+    )
+
+
+def test_a_change_of_a_job_that_moved_since_is_refused(world: World) -> None:
+    added(world, job())
+    first = dataclasses.replace(job(), name="First")
+    second = dataclasses.replace(job(), name="Second")
+    assert run(world.jobs.put(JobPut(first, hashed(job())), LATER)) is None
+    assert refusal(world, JobPut(second, hashed(job()))) == "job_unchanged"
+    assert refusal(world, JobPut(job("gone"), hashed(job("gone")))) == "job_unchanged"
+    assert [each.job for each in all_of(world.jobs)] == [first]
+
+
+def test_an_id_is_never_used_again(world: World) -> None:
+    added(world, job())
+    assert refusal(world, JobPut(job(), None)) == "job_id_unused"
+    # A job that is gone and ran keeps its rows, and they are its own.
+    assert (
+        run(world.ledger.record_tick((row("old@2026-11-30T06:30:00Z"),), {}, ()))
+        is None
+    )
+    assert refusal(world, JobPut(job("old"), None)) == "job_id_unused"
+    assert run(world.jobs.used_ids()) == {"morning-notes", "old"}
+    assert [each.job.id for each in all_of(world.jobs)] == ["morning-notes"]
+
+
+def test_a_setup_that_breaks_a_rule_is_not_saved(world: World) -> None:
+    wrong = dataclasses.replace(job(), zone="Mars/Olympus")
+    for put, at in (
+        (JobPut(wrong, None), AT),
+        (JobPut(job(), "abc"), AT),
+        (JobPut(job(), None), "today"),
+    ):
+        failure = failure_of(run(world.jobs.put(put, at)))
+        assert (failure.kind, failure.effect) == ("invalid_input", "none")
+    assert all_of(world.jobs) == ()
+
+
+def test_where_a_job_stands_is_what_the_run_due_last_wrote(world: World) -> None:
+    added(world, job())
+    assert run(world.jobs.stand("morning-notes", STANDS)) is None
+    newer = dataclasses.replace(STANDS, headline="None is open", due_at=LATER)
+    assert run(world.jobs.stand("morning-notes", newer)) is None
+    # An older run that ends late does not take its place.
+    assert run(world.jobs.stand("morning-notes", STANDS)) is None
+    assert all_of(world.jobs)[0].standing == newer
+    # The same run may say it again.
+    again = dataclasses.replace(newer, headline="One is open")
+    assert run(world.jobs.stand("morning-notes", again)) is None
+    assert all_of(world.jobs)[0].standing == again
+
+
+def test_a_job_that_is_gone_stands_nowhere(world: World) -> None:
+    assert run(world.jobs.stand("gone", STANDS)) is None
+    assert all_of(world.jobs) == ()
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        dataclasses.replace(STANDS, headline=""),
+        dataclasses.replace(STANDS, headline="h" * 81),
+        dataclasses.replace(STANDS, headline="Two\nlines"),
+        dataclasses.replace(STANDS, line="x" * 241),
+        dataclasses.replace(STANDS, next=(NextStep("Tidy up"),) * 6),
+        dataclasses.replace(STANDS, next=(NextStep(""),)),
+        dataclasses.replace(STANDS, next=(NextStep("x" * 121),)),
+        dataclasses.replace(STANDS, next=(NextStep("Tidy up", "soon"),)),
+        dataclasses.replace(STANDS, due_at="today"),
+        dataclasses.replace(STANDS, session_id="../a"),
+    ],
+)
+def test_a_standing_that_breaks_a_rule_is_not_saved(
+    world: World, wrong: Standing
+) -> None:
+    added(world, job())
+    failure = failure_of(run(world.jobs.stand("morning-notes", wrong)))
+    assert (failure.kind, failure.effect) == ("invalid_input", "none")
+    assert all_of(world.jobs)[0].standing is None
+
+
+def test_the_most_a_standing_may_say_is_saved(world: World) -> None:
+    added(world, job())
+    most = dataclasses.replace(
+        STANDS, headline="h" * 80, line="x" * 240, next=(NextStep("n" * 120),) * 5
+    )
+    assert run(world.jobs.stand("morning-notes", most)) is None
+    assert all_of(world.jobs)[0].standing == most
+
+
+@pytest.mark.parametrize("column", ["setup", "standing"])
+def test_a_row_that_does_not_read_is_a_failure_and_no_job_left_out(
+    world: World, column: str
+) -> None:
+    added(world, job(), job("other"))
+    world.connection.execute(
+        f"UPDATE jobs SET {column} = '{{}}' WHERE job_id = 'other'"
+    )
+    failure = failure_of(run(world.jobs.all()))
+    assert (failure.kind, failure.effect) == ("fatal", "none")
+    assert "other" in failure.message
+
+
+def test_a_store_another_program_writes_to_is_unavailable(world: World) -> None:
+    added(world, job())
+    other = opened(world.path)
+    other.execute("BEGIN IMMEDIATE")
+    changed = dataclasses.replace(job(), name="My notes")
+    for call in (
+        world.jobs.put(JobPut(changed, hashed(job())), LATER),
+        world.jobs.stand("morning-notes", STANDS),
+    ):
+        failure = failure_of(run(call))
+        assert (failure.kind, failure.effect) == ("unavailable", "none")
+    other.close()
+    assert all_of(world.jobs) == (SavedJob(job(), AT, None),)

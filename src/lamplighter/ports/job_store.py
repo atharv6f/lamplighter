@@ -33,8 +33,8 @@ class JobStore(Protocol):
       does not read as a job is a `fatal` failure, and not a job left out.
     - `put` saves a setup if the saved one still has the hash `was`. When it
       has another, or the job is gone, it gives `conflict` with
-      `detail["check"]` `job_unchanged`. A new job whose id a job has or
-      ever had is `conflict` with `job_id_unused`. Neither writes anything.
+      `detail["check"]` `job_unchanged`. A new job whose id a job has, or
+      a run was ever due for, is `conflict` with `job_id_unused`. Neither writes anything.
       Where the job stands is left as it is.
     - `stand` saves where a job stands. One of a run due earlier than the
       saved one's changes nothing, and neither does one for a job that is
