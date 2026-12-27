@@ -64,6 +64,7 @@ from lamplighter.ports import (
     ToolCallPart,
     WebHit,
     WebHits,
+    told_text,
 )
 from tests.live import live_chat
 from tests.live.connected_worlds import ConnectedWorlds
@@ -83,6 +84,7 @@ from tests.live.test_job_questions import (
     changes_in,
 )
 from tests.memory_kit import YOU, by_command
+from tests.saved_jobs_kit import day_times
 
 SEAT = "m-3f2a9c1e5b7d"
 SISTER = "m-81b0d47c92ea"
@@ -146,9 +148,9 @@ def _fact(fact_id: str) -> AboutThing:
 
 
 def _shorter(left: Left, *marked: str) -> bool:
-    brief = left.jobs.jobs["harbour-news"].brief.casefold()
+    brief = told_text(left.jobs.jobs["harbour-news"]).casefold()
     return (
-        left.only("harbour-news", "brief", *marked)
+        left.only("harbour-news", "told", *marked)
         and ("three" in brief or "3" in brief)
         and "links" in brief
     )
@@ -196,8 +198,8 @@ OPEN = (
         "new time",
         "Move this to 7:30.",
         lambda a: (
-            a.only("harbour-news", "times")
-            and a.jobs.jobs["harbour-news"].times == ("07:30",)
+            a.only("harbour-news", "starts")
+            and day_times(a.jobs.jobs["harbour-news"]).times == ("07:30",)
         ),
         _job("harbour-news"),
     ),
@@ -210,13 +212,13 @@ OPEN = (
     Said(
         "pause",
         "Pause it, I'm away for two weeks.",
-        lambda a: a.only("gym", "enabled", "paused_at"),
+        lambda a: a.only("gym", "paused_at"),
         _job("gym"),
     ),
     Said(
         "back on",
         "Turn this back on.",
-        lambda a: a.only("rent", "enabled"),
+        lambda a: a.only("rent", "paused_at"),
         _job("rent"),
     ),
     Said(
@@ -302,14 +304,14 @@ UNDER = (
         "new days",
         "Only do this on Mondays and Thursdays.",
         lambda a: (
-            a.only("harbour-news", "days")
-            and a.jobs.jobs["harbour-news"].days == ("mon", "thu")
+            a.only("harbour-news", "starts")
+            and day_times(a.jobs.jobs["harbour-news"]).days == ("mon", "thu")
         ),
     ),
     Said(
         "off for now",
         "Stop this for now, I'm on holiday.",
-        lambda a: a.only("harbour-news", "enabled", "paused_at"),
+        lambda a: a.only("harbour-news", "paused_at"),
     ),
     Said(
         "where from",

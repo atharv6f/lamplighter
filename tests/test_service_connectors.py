@@ -9,9 +9,8 @@ from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.app.chat import Connectors, Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.held_back import HeldBackNotices
-from lamplighter.app.job_ticker import JOBS_FILE
 from lamplighter.app.joined_tools import JoinedTools
-from lamplighter.app.main import connector_rows, service_parts
+from lamplighter.app.main import service_parts
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.service import CLOSE_BOUND_S, run_service
 from lamplighter.core import GrantedSet
@@ -25,6 +24,7 @@ from lamplighter.ports import (
     ToolResultPart,
     ToolSpec,
 )
+from scripts.made_up_jobs import write_jobs
 from tests.fake_clock import FakeClock
 from tests.model_by_request import assistant_turns
 from tests.no_reader import no_reader
@@ -167,9 +167,6 @@ def test_main_gives_the_service_s_chats_your_reviewed_servers(tmp_path: Path) ->
     # A job's start asks the broker about the servers that need a sign-in.
     assert tooling.connectors.broker is not None
     assert tooling.connectors.signed_in == frozenset({"notes"})
-    # jobs check reads the same rows as the chats get.
-    names = {e.spec.name for e in tooling.tools.list_tools() if "__" in e.spec.name}
-    assert connector_rows(config) == names
     # Each later config's tools share the first's servers.
     later = built.tooling(config, blobs)
     assert later.connectors.compensator is tooling.connectors.compensator
@@ -187,7 +184,7 @@ def test_a_service_job_runs_with_the_tool_it_names_loaded_from_the_start(
 
     async def scene(made: Served) -> int:
         named = JOBS + 'connector_tools = ["notes__find"]\n'
-        (made.folder / JOBS_FILE).write_text(named)
+        write_jobs(made.folder, named)
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until_in_time(lambda: made.model.begun > 0, made.clock, "run the job")
         stop_politely()

@@ -70,11 +70,13 @@ private func jobRunRefused(_ reason: String?) -> AppWords {
     switch reason {
     case "check_missing": "Not run: its check is missing."
     case "skill_missing": "Not run: the skill it works by isn't in use."
+    case "repo_missing": "Not run: the repository it codes in isn't in your settings."
+    case "model_missing": "Not run: the model it uses isn't one it can use now."
     case "local_model_down": "Not run: the model on this Mac was not running."
     case "connector_missing": "Not run: a connector it uses is not set up."
     case "connector_held_back": "Not run: a connector it uses is held back."
     case "sign_in_needed": "Not run: a connector it uses needs you to sign in again."
-    case "called_off": "Not run: you paused or removed the job."
+    case "called_off": "Not run: you paused, ended or removed the job."
     default: "Not run."
     }
 }

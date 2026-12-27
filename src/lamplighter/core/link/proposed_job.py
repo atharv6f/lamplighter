@@ -1,7 +1,7 @@
 """The job a chat's question would set up or change, as a draft the link shows. Pure.
 
 A chat sets up or changes a job through a tool that asks for your yes. The tool's
-plan gives the job as the jobs file would hold it, and its scripts whole,
+plan gives the job as it would be saved, and its scripts whole,
 and that is saved with the question. This turns it into the draft record
 a client draws a job with, so the question shows the job and not only
 the call's arguments.
@@ -10,10 +10,11 @@ the call's arguments.
 from datetime import datetime
 from typing import TypeIs
 
+from lamplighter.core.job_change import paused_from
 from lamplighter.core.link.job_drafts import changed_names, job_differences
 from lamplighter.core.link.job_records import job_record
 from lamplighter.core.link.marked_text import marked_up_to_limit
-from lamplighter.ports import job_from_json
+from lamplighter.ports import SavedJob, job_from_json, utc_text
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonValue
 
@@ -27,7 +28,9 @@ def proposed_job(
     """Give the draft of the job a question would set up, or None when it sets up none.
 
     `whole` is what the call's plan showed whole, saved with the question.
-    For a change it holds the job as it is now too, under `replaces`.
+    For a change it holds the job as it is now too, under `replaces`, and says
+    under `pauses` whether it would pause the job, which is drawn as paused when
+    the question was asked.
     `question` is its id, the hash your yes is bound to and its level,
     which are the draft's id, hash and level: the yes saves this job, and
     nothing else does. `session` is the chat that proposed it, and `at`
@@ -40,10 +43,12 @@ def proposed_job(
         return None
     if not _is_script(first_look):
         return None
-    job, zone = job_from_json(text)
+    job = job_from_json(text)
     draft_id, draft_hash, level = question
     asked_at = datetime.fromisoformat(at)
-    record = job_record(job, zone, first_look, asked_at)
+    if whole.get("pauses") is True:
+        job = paused_from(job, asked_at)
+    record = job_record(SavedJob(job, at), first_look, asked_at)
     before = _before(whole.get("replaces"), asked_at)
     differences = () if before is None else job_differences(before, record)
     return records.JobDraft(
@@ -74,8 +79,8 @@ def _before(replaced: JsonValue, at: datetime) -> records.Job | None:
     # The job a change replaces, or None for a new job.
     if not isinstance(replaced, str):
         return None
-    job, zone = job_from_json(replaced)
-    return job_record(job, zone, None, at)
+    job = job_from_json(replaced)
+    return job_record(SavedJob(job, utc_text(at)), None, at)
 
 
 def _is_script(value: JsonValue) -> TypeIs[str | None]:

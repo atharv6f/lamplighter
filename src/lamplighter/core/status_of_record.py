@@ -61,7 +61,6 @@ def status_facts_of(
             NextJob(_job(next_job.job), _moment(next_job.at))
             for next_job in status.next_jobs
         ),
-        jobs_problem=None if status.jobs_problem is None else status.jobs_problem.text,
         unused_copies=status.unused_copies,
         kept_messages=0 if status.safe_mode is None else status.safe_mode.kept_messages,
     )
