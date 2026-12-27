@@ -639,6 +639,7 @@
             "unseen": [],
             "cut": false
           },
+          "created": [],
           "sources": [
             {
               "label": "checked_calendar",

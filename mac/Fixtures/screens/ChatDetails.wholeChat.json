@@ -21,7 +21,8 @@
       "models",
       "run_record",
       "developer",
-      "usage"
+      "usage",
+      "artifacts"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -568,6 +569,17 @@
       },
       "answer": {
         "result": {
+          "created": [
+            {
+              "artifact": "a-000000000001",
+              "title": {
+                "text": "Dinner with Sam: the plan",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              }
+            }
+          ],
           "sources": [
             {
               "label": "checked_calendar",

@@ -1291,6 +1291,7 @@
             "unseen": [],
             "cut": false
           },
+          "created": [],
           "sources": [
             {
               "label": "read_file",

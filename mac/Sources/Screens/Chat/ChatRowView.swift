@@ -284,8 +284,8 @@ private struct NoticeRowView: View {
     }
 
     @ViewBuilder private var changeTheLimit: some View {
-        if context.opens(.settings(.usage)) {
-            Button(ChatWords.changeLimit.text) { context.navigation.open(.settings(.usage)) }
+        if context.opens(.settings(.usageLimits)) {
+            Button(ChatWords.changeLimit.text) { context.navigation.open(.settings(.usageLimits)) }
                 .buttonStyle(.canvas(.line, height: .small))
         }
     }

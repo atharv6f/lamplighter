@@ -185,6 +185,8 @@ public enum ChatWords {
     public static let result: AppWords = "Result"
     /// The part on what the run changed.
     public static let changes: AppWords = "Changes"
+    /// The part on what it made.
+    public static let created: AppWords = "Created"
     /// The part on the files and pages it read.
     public static let sources: AppWords = "Sources"
     /// The part on what it cost and how long it took.

@@ -1,4 +1,4 @@
-"""What a chat or one answer in it read from, what it took and where its time went."""
+"""What a chat or one answer in it made, read from and took, and where its time went."""
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
@@ -11,6 +11,7 @@ from lamplighter.core.link.project_session import FIRST_WORDS
 from lamplighter.core.link.project_step import OTHER_LABEL, step_label
 from lamplighter.core.link.timeline import Timeline
 from lamplighter.core.use_record import RunUse, waited, work_of
+from lamplighter.ports import Event
 from lamplighter.ports import owner_records as records
 
 MOST_ANSWERS = 200
@@ -84,6 +85,19 @@ def steps_of(run: RunUse) -> tuple[records.UseStep, ...]:
         for tool, ms in took.items()
     ]
     return tuple(sorted(rows, key=lambda row: -row.ms))
+
+
+def made_in(events: Iterable[Event]) -> tuple[str, ...]:
+    """Give the ids of the artifacts that the tools of these events made, in order.
+
+    One that was only changed was made elsewhere, so it isn't among them.
+    """
+    saved = [e.payload.get("artifact") for e in events if e.type == "tool_result"]
+    return tuple(
+        str(each["id"])
+        for each in saved
+        if isinstance(each, dict) and each["what"] == "made"
+    )
 
 
 def sources_of(

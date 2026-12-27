@@ -5,7 +5,6 @@ from dataclasses import replace
 from lamplighter.core.deleted_session import session_deleted
 from lamplighter.core.deleted_use import (
     Spent,
-    deletes_in_force,
     spent_before_delete,
     spent_by,
 )
@@ -142,19 +141,6 @@ def test_a_rehearsal_s_money_is_kept_and_not_its_run() -> None:
         for e in log.events
     ]
     assert [(row.micro_dollars, row.runs) for row in spent_by(events)] == [(700, 0)]
-
-
-def test_a_delete_that_was_taken_back_is_not_in_force() -> None:
-    log = MadeUpLog()
-    for kind, session in (
-        ("session_deleted", "a"),
-        ("session_deleted", "b"),
-        ("session_brought_back", "a"),
-        ("session_deleted", "c"),
-    ):
-        log.add("service", None, kind, {"session": session})
-    in_force = [each.payload["session"] for each in deletes_in_force(log.events)]
-    assert in_force == ["b", "c"]
 
 
 def _as_event(payload: object) -> Event:

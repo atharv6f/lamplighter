@@ -7860,52 +7860,110 @@ public struct SkillAddReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Cost and runs by day, and the owner's limits.
-public struct UsageGetParams: Codable, Sendable, Equatable {
-    /// How many days back. Left out: 7.
-    public let days: Int?
-
+/// The owner's limits.
+public struct UsageLimitsParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.
-    public init(days: Int? = nil) {
-        self.days = days
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case days
+    public init() {
     }
 }
 
-/// Cost and runs by day, and the owner's limits.
-public struct UsageGetReturns: Codable, Sendable, Equatable {
-    /// Today against the day's limits.
-    public let today: DayUse
-
-    /// Newest first.
-    public let days: [DayCost]
-
+/// The owner's limits.
+public struct UsageLimitsReturns: Codable, Sendable, Equatable {
     /// The limits in force now.
     public let limits: UsageLimits
-
-    /// Runs that moved up to a paid model in the period, by the code's reason for the move.
-    public let moveUps: [String: Int]
 
     /// The place in the event log this answer was read at.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(today: DayUse, days: [DayCost], limits: UsageLimits, moveUps: [String: Int], atPos: Pos) {
-        self.today = today
-        self.days = days
+    public init(limits: UsageLimits, atPos: Pos) {
         self.limits = limits
-        self.moveUps = moveUps
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
-        case today
-        case days
         case limits
-        case moveUps = "move_ups"
+        case atPos = "at_pos"
+    }
+}
+
+/// What the days asked for took: the sum, each day, and each chat, job, folder and model.
+public struct UsageViewParams: Codable, Sendable, Equatable {
+    /// The first day. Left out: six days before the last.
+    public let first: Day?
+
+    /// The last day. Left out: today.
+    public let last: Day?
+
+    /// Only what these rows are of: any of the chats, jobs and folders, and any of the models. Left
+    /// out: everything.
+    public let keep: [UseKey]?
+
+    /// Makes the record from its fields.
+    public init(first: Day? = nil, last: Day? = nil, keep: [UseKey]? = nil) {
+        self.first = first
+        self.last = last
+        self.keep = keep
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case first
+        case last
+        case keep
+    }
+}
+
+/// What the days asked for took: the sum, each day, and each chat, job, folder and model.
+public struct UsageViewReturns: Codable, Sendable, Equatable {
+    /// The first day counted.
+    public let first: Day
+
+    /// The last day counted.
+    public let last: Day
+
+    /// Today.
+    public let today: Day
+
+    /// What was kept took together.
+    public let total: UseAmount
+
+    /// Each day that took anything, oldest first.
+    public let days: [UseDay]
+
+    /// By chat and job, the one that cost most first, 500 at most.
+    public let things: [UseRow]
+
+    /// By folder, likewise.
+    public let folders: [UseRow]
+
+    /// By model, likewise.
+    public let models: [UseRow]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(first: Day, last: Day, today: Day, total: UseAmount, days: [UseDay], things: [UseRow], folders: [UseRow], models: [UseRow], atPos: Pos) {
+        self.first = first
+        self.last = last
+        self.today = today
+        self.total = total
+        self.days = days
+        self.things = things
+        self.folders = folders
+        self.models = models
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case first
+        case last
+        case today
+        case total
+        case days
+        case things
+        case folders
+        case models
         case atPos = "at_pos"
     }
 }
@@ -7960,6 +8018,9 @@ public struct UsageChatParams: Codable, Sendable, Equatable {
 
 /// What a chat read from and took, all its answers together and each on its own.
 public struct UsageChatReturns: Codable, Sendable, Equatable {
+    /// What it made, in the order it did. One deleted since is left out.
+    public let created: [UseCreated]
+
     /// Where it read from, in the order it first did.
     public let sources: [UseSource]
 
@@ -7976,7 +8037,8 @@ public struct UsageChatReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(sources: [UseSource], totals: UseTotals, answers: [AnswerUse], more: Int, atPos: Pos) {
+    public init(created: [UseCreated], sources: [UseSource], totals: UseTotals, answers: [AnswerUse], more: Int, atPos: Pos) {
+        self.created = created
         self.sources = sources
         self.totals = totals
         self.answers = answers
@@ -7985,6 +8047,7 @@ public struct UsageChatReturns: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case created
         case sources
         case totals
         case answers
@@ -8013,6 +8076,9 @@ public struct UsageAnswerReturns: Codable, Sendable, Equatable {
     /// The first words of the message it answers. Empty when it answers none.
     public let said: MarkedText
 
+    /// What it made, in the order it did. One deleted since is left out.
+    public let created: [UseCreated]
+
     /// Where it read from, in the order it first did.
     public let sources: [UseSource]
 
@@ -8026,8 +8092,9 @@ public struct UsageAnswerReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(said: MarkedText, sources: [UseSource], totals: UseTotals, steps: [UseStep], atPos: Pos) {
+    public init(said: MarkedText, created: [UseCreated], sources: [UseSource], totals: UseTotals, steps: [UseStep], atPos: Pos) {
         self.said = said
+        self.created = created
         self.sources = sources
         self.totals = totals
         self.steps = steps
@@ -8036,6 +8103,7 @@ public struct UsageAnswerReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case said
+        case created
         case sources
         case totals
         case steps

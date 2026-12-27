@@ -2173,3 +2173,44 @@ public struct UnsafeSkill: RawRepresentable, Codable, Sendable, Hashable {
     /// Every value this app knows, in the contract's order.
     public static let known: [UnsafeSkill] = [UnsafeSkill.installs, UnsafeSkill.loadsLater, UnsafeSkill.hidesText]
 }
+
+/// What a row of the usage page is of.
+public struct UseKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// A chat.
+    public static let chat = UseKind(rawValue: "chat")
+
+    /// A job.
+    public static let job = UseKind(rawValue: "job")
+
+    /// The chats in a folder.
+    public static let folder = UseKind(rawValue: "folder")
+
+    /// The chats in no folder.
+    public static let noFolder = UseKind(rawValue: "no_folder")
+
+    /// All jobs.
+    public static let jobs = UseKind(rawValue: "jobs")
+
+    /// All chats deleted since. Their names are gone.
+    public static let deletedChats = UseKind(rawValue: "deleted_chats")
+
+    /// All jobs deleted since.
+    public static let deletedJobs = UseKind(rawValue: "deleted_jobs")
+
+    /// A model.
+    public static let model = UseKind(rawValue: "model")
+
+    /// Work of no chat or job, or money the service spent on no named model.
+    public static let other = UseKind(rawValue: "other")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [UseKind] = [UseKind.chat, UseKind.job, UseKind.folder, UseKind.noFolder, UseKind.jobs, UseKind.deletedChats, UseKind.deletedJobs, UseKind.model, UseKind.other]
+}

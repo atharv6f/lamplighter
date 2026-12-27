@@ -19,6 +19,7 @@ struct WholeChatPanel: View {
             ChatWords.details, closeWords: ChatWords.closePanel, closeTip: ChatWords.closePanelTip,
             width: .narrow, close: close
         ) {
+            ChatCreatedPart(created: use.created, session: session, context: context)
             ChatSourcesPart(sources: use.sources)
             LabelledPart(ChatWords.usage) {
                 ChatFiguresView(use: use)
@@ -91,6 +92,38 @@ private struct AnswersView: View {
         }
         .buttonStyle(.press(.row))
         .disabled(!context.opens(.runDetails(session, answer.run)))
+    }
+}
+
+/// What it made. Pressing one opens it beside the chat.
+struct ChatCreatedPart: View {
+    let created: [ChatCreated]
+    let session: SessionId
+    let context: ScreenContext
+
+    var body: some View {
+        if !created.isEmpty {
+            LabelledPart(ChatWords.created) {
+                VStack(alignment: .leading, spacing: Space.related) {
+                    ForEach(created, id: \.artifact) { made in row(made) }
+                }
+            }
+        }
+    }
+
+    private func row(_ made: ChatCreated) -> some View {
+        let page = Route.artifact(session, made.artifact)
+        return Button {
+            context.navigation.openChatPanel(page)
+        } label: {
+            DetailRow(icon: .page) {
+                MarkedTextView(
+                    inRow: made.title, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.press(.row))
+        .disabled(!context.opens(page))
     }
 }
 

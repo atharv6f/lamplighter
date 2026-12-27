@@ -7570,41 +7570,6 @@ public struct DayUse: Codable, Sendable, Equatable {
     }
 }
 
-/// One day's cost and runs.
-public struct DayCost: Codable, Sendable, Equatable {
-    /// The day, as the service counts it.
-    public let day: Day
-
-    /// The sum of the priced calls.
-    public let cost: Money
-
-    /// Calls with no price. They are in no sum, and never counted as zero.
-    public let unpricedCalls: Int
-
-    /// Runs started.
-    public let runs: Int
-
-    /// The cost of each model's priced calls, by model name.
-    public let byModel: [String: Money]
-
-    /// Makes the record from its fields.
-    public init(day: Day, cost: Money, unpricedCalls: Int, runs: Int, byModel: [String: Money]) {
-        self.day = day
-        self.cost = cost
-        self.unpricedCalls = unpricedCalls
-        self.runs = runs
-        self.byModel = byModel
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case day
-        case cost
-        case unpricedCalls = "unpriced_calls"
-        case runs
-        case byModel = "by_model"
-    }
-}
-
 /// The limits the owner has set. One left out is no limit, which is how Lamplighter comes.
 public struct UsageLimits: Codable, Sendable, Equatable {
     /// The most to spend in a day.
@@ -7673,6 +7638,26 @@ public struct UseTotals: Codable, Sendable, Equatable {
         case workMs = "work_ms"
         case waitedMs = "waited_ms"
         case models
+    }
+}
+
+/// Something a chat or one answer made, such as a document.
+public struct UseCreated: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Its title now.
+    public let title: MarkedText
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, title: MarkedText) {
+        self.artifact = artifact
+        self.title = title
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case title
     }
 }
 
@@ -7768,5 +7753,98 @@ public struct AnswerUse: Codable, Sendable, Equatable {
         case cost
         case unpricedCalls = "unpriced_calls"
         case workMs = "work_ms"
+    }
+}
+
+/// What something took on the days counted.
+public struct UseAmount: Codable, Sendable, Equatable {
+    /// The sum of the priced model calls.
+    public let cost: Money
+
+    /// Calls with no price of models that aren't on this Mac. They are in no sum, and never counted
+    /// as zero.
+    public let unpricedCalls: Int
+
+    /// How long the models and tools worked, in milliseconds, with what was done side by side
+    /// counted once. Waiting for the owner is in none of it.
+    public let workMs: Int
+
+    /// Makes the record from its fields.
+    public init(cost: Money, unpricedCalls: Int, workMs: Int) {
+        self.cost = cost
+        self.unpricedCalls = unpricedCalls
+        self.workMs = workMs
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case cost
+        case unpricedCalls = "unpriced_calls"
+        case workMs = "work_ms"
+    }
+}
+
+/// Which row of the usage page. A client keeps to it by giving it back.
+public struct UseKey: Codable, Sendable, Equatable {
+    /// What it is of.
+    public let kind: UseKind
+
+    /// Which chat, job, folder or model, by its id or its name in the settings. Null for a kind
+    /// that is one row.
+    public let id: String?
+
+    /// Makes the record from its fields.
+    public init(kind: UseKind, id: String? = nil) {
+        self.kind = kind
+        self.id = id
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+    }
+}
+
+/// What one chat, job, folder or model took.
+public struct UseRow: Codable, Sendable, Equatable {
+    /// Which.
+    public let key: UseKey
+
+    /// What it is called now. Null for a kind that is one row, and for a chat with no name.
+    public let name: MarkedText?
+
+    /// What it took.
+    public let took: UseAmount
+
+    /// Makes the record from its fields.
+    public init(key: UseKey, name: MarkedText? = nil, took: UseAmount) {
+        self.key = key
+        self.name = name
+        self.took = took
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case key
+        case name
+        case took
+    }
+}
+
+/// What one day took.
+public struct UseDay: Codable, Sendable, Equatable {
+    /// The day, in the zone the owner's times are shown in.
+    public let day: Day
+
+    /// What it took.
+    public let took: UseAmount
+
+    /// Makes the record from its fields.
+    public init(day: Day, took: UseAmount) {
+        self.day = day
+        self.took = took
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case day
+        case took
     }
 }

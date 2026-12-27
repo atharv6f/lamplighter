@@ -1,5 +1,5 @@
-// What a chat, or one answer in it, read from and what it took, as the
-// details beside the chat show it. The numbers are the service's own count,
+// What a chat, or one answer in it, made, read from and took, as the details
+// beside the chat show it. The numbers are the service's own count,
 // the same as the Usage page's.
 
 import LinkRecords
@@ -20,6 +20,8 @@ public struct ChatUse: Sendable, Equatable {
     /// The message an answer is to. Nil for a whole chat, and for an answer
     /// to no message.
     public let said: MarkedText?
+    /// What it made, such as a document.
+    public let created: [ChatCreated]
     /// Where it read from.
     public let sources: [ChatSource]
     /// Its cost, its time and how long it waited: "Cost", "$0.15".
@@ -42,6 +44,14 @@ public struct ChatUseFigure: Sendable, Equatable {
     public let name: AppWords
     /// "$0.15".
     public let value: AppWords
+}
+
+/// Something it made.
+public struct ChatCreated: Sendable, Equatable {
+    /// Which, to open beside the chat.
+    public let artifact: ArtifactId
+    /// Its title now.
+    public let title: MarkedText
 }
 
 /// Somewhere it read from: "4 emails, Gmail: Personal" or "a.example, 3 web
@@ -80,7 +90,7 @@ func chatUse(_ answer: UsageChatReturns, models: [Model]?) -> ChatUse {
     let paid = paidModels(answer.totals, listed: models)
     let whole = arePriced(paid, of: answer.totals, listed: models)
     return ChatUse(
-        said: nil, sources: answer.sources.map(source),
+        said: nil, created: answer.created.map(created), sources: answer.sources.map(source),
         figures: figures(answer.totals, models: models),
         models: usedModels(answer.totals.models, listed: models), steps: [],
         answers: answer.answers.map { each in
@@ -95,7 +105,8 @@ func chatUse(_ answer: UsageChatReturns, models: [Model]?) -> ChatUse {
 /// What one answer took.
 func chatUse(_ answer: UsageAnswerReturns, models: [Model]?) -> ChatUse {
     ChatUse(
-        said: written(answer.said), sources: answer.sources.map(source),
+        said: written(answer.said), created: answer.created.map(created),
+        sources: answer.sources.map(source),
         figures: figures(answer.totals, models: models),
         models: usedModels(answer.totals.models, listed: models),
         steps: answer.steps.map { step in
@@ -154,6 +165,10 @@ private func usedModels(_ used: [String], listed: [Model]?) -> [RunModel] {
         return RunModel(
             name: RecordText(model?.ownName ?? name), onThisMac: model?.onThisMac ?? false)
     }
+}
+
+private func created(_ made: UseCreated) -> ChatCreated {
+    ChatCreated(artifact: made.artifact, title: made.title)
 }
 
 private func source(_ read: UseSource) -> ChatSource {

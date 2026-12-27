@@ -18,6 +18,16 @@ public enum UseWords {
         return "\(countWords(minutes / 60)) h" + (left == 0 ? "" : " \(left) min")
     }
 
+    /// What some work cost. Work that has no price costs nothing only on this
+    /// Mac: elsewhere its cost isn't known, so a sum that leaves it out says
+    /// so and is never shown as nothing.
+    public static func cost(_ took: UseAmount) -> AppWords {
+        guard took.unpricedCalls > 0 else {
+            return took.cost == 0 ? "Free" : moneyWords(took.cost)
+        }
+        return took.cost == 0 ? moneyWords(nil) : "at least " + moneyWords(took.cost)
+    }
+
     /// The amount of one row of a count, in what the count is in. A count this
     /// app does not know is shown as its bare number.
     public static func amount(_ amount: Int, of count: UseCount) -> AppWords {

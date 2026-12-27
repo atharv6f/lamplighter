@@ -51,11 +51,12 @@ private func totals(_ used: [String], cost: Int = 0, unpriced: Int = 0, waited: 
 }
 
 private func answerJSON(
-    said: String = "Compare the invoices", totals: String, sources: String = "", steps: String = ""
+    said: String = "Compare the invoices", totals: String, created: String = "",
+    sources: String = "", steps: String = ""
 ) -> String {
     #"""
-    {"said": \#(madeUpWords(said)), "totals": \#(totals), "sources": [\#(sources)],
-     "steps": [\#(steps)], "at_pos": 1}
+    {"said": \#(madeUpWords(said)), "totals": \#(totals), "created": [\#(created)],
+     "sources": [\#(sources)], "steps": [\#(steps)], "at_pos": 1}
     """#
 }
 
@@ -112,7 +113,7 @@ private func lines(_ use: ChatUse?) -> [String] {
     #expect(lines(notYet).first == "Time 3 min")
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func anAnswersStepsAndSourcesAreSaidInWords()
+@MainActor @Test(.timeLimit(.minutes(1))) func whatAnAnswerMadeReadAndDidIsSaidInWords()
     async throws
 {
     func source(_ label: String, _ name: String, _ count: Int) -> String {
@@ -121,6 +122,7 @@ private func lines(_ use: ChatUse?) -> [String] {
     let use = try await answerUse(
         answerJSON(
             said: "", totals: totals(["local"]),
+            created: #"{"artifact": "a-1", "title": \#(madeUpWords("The boats"))}"#,
             sources: [
                 source("read_file", "a.txt", 2), source("read_web_page", "made-up.example", 3),
                 source("read_web_page", "other.example", 1),
@@ -131,6 +133,8 @@ private func lines(_ use: ChatUse?) -> [String] {
                 {"label": "read_file", "tool": "read_file", "count": 2, "ms": 400}
                 """#))
     #expect(use?.said == nil)
+    #expect(use?.created.map(\.artifact) == [ArtifactId(rawValue: "a-1")])
+    #expect(use?.created.map(\.title.text) == ["The boats"])
     #expect(
         use?.sources.map { source in
             [source.before?.text, source.name.text, source.after?.text].compactMap { $0 }
@@ -153,7 +157,7 @@ private func lines(_ use: ChatUse?) -> [String] {
         let read = try held(
             "usage.chat",
             #"""
-            {"sources": [], "totals": \#(totals(used, cost: 90_000)), "answers": \#(answers),
+            {"created": [], "sources": [], "totals": \#(totals(used, cost: 90_000)), "answers": \#(answers),
              "more": 4, "at_pos": 1}
             """#)
         guard case .chat(let use) = try await panel(.chat, [read, try held("model.list", models)])

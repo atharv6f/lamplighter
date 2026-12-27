@@ -460,9 +460,9 @@ private struct ChatAbove: View {
             // A refused send offers no press of its own: the text is back in
             // the box, and Return sends it again.
             ActAfterLines(refused.after, drawing: []) { _ in }
-            if refused.offersTheCap, context.opens(.settings(.usage)) {
+            if refused.offersTheCap, context.opens(.settings(.usageLimits)) {
                 Button(ChatWords.changeLimit.text) {
-                    context.navigation.open(.settings(.usage))
+                    context.navigation.open(.settings(.usageLimits))
                 }
                 .buttonStyle(.canvas(.line, height: .small))
             }
