@@ -4,6 +4,113 @@
 
 import Foundation
 
+/// An artifact's colors, fonts and spacing. A color is `#` and six small hex digits, and a font's
+/// name is letters, digits and spaces, so each may be written into a page's style. The name is free
+/// text and may not.
+public struct ArtifactLook: Codable, Sendable, Equatable {
+    /// What the look is called.
+    public let name: String
+
+    /// The color behind everything.
+    public let pageColor: String
+
+    /// The color of the text.
+    public let textColor: String
+
+    /// The color of text that matters less.
+    public let quietColor: String
+
+    /// The color that stands out.
+    public let accentColor: String
+
+    /// The font of the headings.
+    public let headingFont: String
+
+    /// The font of the text.
+    public let textFont: String
+
+    /// The size of a heading, in points.
+    public let headingSize: Int
+
+    /// The size of the text, in points.
+    public let textSize: Int
+
+    /// The room between things.
+    public let spacing: Spacing
+
+    /// How round corners are, in points.
+    public let corners: Int
+
+    /// Makes the record from its fields.
+    public init(name: String, pageColor: String, textColor: String, quietColor: String, accentColor: String, headingFont: String, textFont: String, headingSize: Int, textSize: Int, spacing: Spacing, corners: Int) {
+        self.name = name
+        self.pageColor = pageColor
+        self.textColor = textColor
+        self.quietColor = quietColor
+        self.accentColor = accentColor
+        self.headingFont = headingFont
+        self.textFont = textFont
+        self.headingSize = headingSize
+        self.textSize = textSize
+        self.spacing = spacing
+        self.corners = corners
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case pageColor = "page_color"
+        case textColor = "text_color"
+        case quietColor = "quiet_color"
+        case accentColor = "accent_color"
+        case headingFont = "heading_font"
+        case textFont = "text_font"
+        case headingSize = "heading_size"
+        case textSize = "text_size"
+        case spacing
+        case corners
+    }
+}
+
+/// What an artifact is, without its parts.
+public struct Artifact: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ArtifactId
+
+    /// What it is.
+    public let type: ArtifactType
+
+    /// Its title.
+    public let title: String
+
+    /// Whether it was made in a private chat or job, or from something private.
+    public let `private`: Bool
+
+    /// Whether some of its words came from outside this Mac.
+    public let outside: Bool
+
+    /// Its newest version.
+    public let version: Int
+
+    /// Makes the record from its fields.
+    public init(id: ArtifactId, type: ArtifactType, title: String, `private`: Bool, outside: Bool, version: Int) {
+        self.id = id
+        self.type = type
+        self.title = title
+        self.`private` = `private`
+        self.outside = outside
+        self.version = version
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case type
+        case title
+        case `private`
+        case outside
+        case version
+    }
+}
+
 /// One thing that needs the owner, with the ids to open it.
 public struct AttentionEntry: Codable, Sendable, Equatable {
     /// Stays the same while the thing still needs the owner.
@@ -3250,12 +3357,15 @@ public struct Status: Codable, Sendable, Equatable {
     /// Whether "Keep all work on this Mac" is on. New to build.
     public let keepHere: Bool
 
+    /// Since when the owner has all work but the chats paused. Null while it is not.
+    public let pausedSince: Time?
+
     /// Where the service writes its log, with `~` for your home folder. Null from a service older
     /// than this field.
     public let log: String?
 
     /// Makes the record from its fields.
-    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], jobsProblem: MarkedText? = nil, unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool, log: String? = nil) {
+    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], jobsProblem: MarkedText? = nil, unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool, pausedSince: Time? = nil, log: String? = nil) {
         self.state = state
         self.now = now
         self.upSince = upSince
@@ -3271,6 +3381,7 @@ public struct Status: Codable, Sendable, Equatable {
         self.unusedCopies = unusedCopies
         self.resultsWaiting = resultsWaiting
         self.keepHere = keepHere
+        self.pausedSince = pausedSince
         self.log = log
     }
 
@@ -3290,6 +3401,7 @@ public struct Status: Codable, Sendable, Equatable {
         case unusedCopies = "unused_copies"
         case resultsWaiting = "results_waiting"
         case keepHere = "keep_here"
+        case pausedSince = "paused_since"
         case log
     }
 }
@@ -6089,14 +6201,19 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
     /// UTC day.
     public let dayFollowsZone: Bool
 
+    /// Whether the Mac is kept from sleeping on power, so jobs run on time. Its display may still
+    /// sleep. Null from a service older than this field.
+    public let stayAwake: Bool?
+
     /// Makes the record from its fields.
-    public init(zone: String? = nil, defaultMode: PermissionMode, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool) {
+    public init(zone: String? = nil, defaultMode: PermissionMode, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool, stayAwake: Bool? = nil) {
         self.zone = zone
         self.defaultMode = defaultMode
         self.noticesToPhone = noticesToPhone
         self.tracePort = tracePort
         self.traceViewerUp = traceViewerUp
         self.dayFollowsZone = dayFollowsZone
+        self.stayAwake = stayAwake
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -6106,6 +6223,7 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
         case tracePort = "trace_port"
         case traceViewerUp = "trace_viewer_up"
         case dayFollowsZone = "day_follows_zone"
+        case stayAwake = "stay_awake"
     }
 }
 
@@ -6554,11 +6672,23 @@ public struct Skill: Codable, Sendable, Equatable {
     /// Its candidate, when it is a suggestion or on trial.
     public let candidate: ConfigId?
 
+    /// False when the owner turned it off. It is kept, and nothing uses it.
+    public let on: Bool
+
+    /// For a skill someone else wrote, the link or the file it was added from.
+    public let cameFrom: MarkedText?
+
+    /// For a skill someone else wrote, the author its own text names. Nothing has checked it.
+    public let writtenBy: MarkedText?
+
     /// Since when it is in use.
     public let inUseSince: Time?
 
     /// How many runs loaded it. Null when the answer does not count it.
     public let loaded: Int?
+
+    /// How many chats used it. A job's runs are not counted. Null when `loaded` is.
+    public let chats: Int?
 
     /// In how many of those the owner's message, or the owner's job, named it. Null when `loaded`
     /// is.
@@ -6574,7 +6704,7 @@ public struct Skill: Codable, Sendable, Equatable {
     public let skillRev: Rev
 
     /// Makes the record from its fields.
-    public init(name: SkillName, description: MarkedText, author: SkillAuthor, state: SkillState, notMeasured: Bool, readOutside: Bool, candidate: ConfigId? = nil, inUseSince: Time? = nil, loaded: Int? = nil, asked: Int? = nil, lastUsed: SkillUse? = nil, problem: MarkedText? = nil, skillRev: Rev) {
+    public init(name: SkillName, description: MarkedText, author: SkillAuthor, state: SkillState, notMeasured: Bool, readOutside: Bool, candidate: ConfigId? = nil, on: Bool, cameFrom: MarkedText? = nil, writtenBy: MarkedText? = nil, inUseSince: Time? = nil, loaded: Int? = nil, chats: Int? = nil, asked: Int? = nil, lastUsed: SkillUse? = nil, problem: MarkedText? = nil, skillRev: Rev) {
         self.name = name
         self.description = description
         self.author = author
@@ -6582,8 +6712,12 @@ public struct Skill: Codable, Sendable, Equatable {
         self.notMeasured = notMeasured
         self.readOutside = readOutside
         self.candidate = candidate
+        self.on = on
+        self.cameFrom = cameFrom
+        self.writtenBy = writtenBy
         self.inUseSince = inUseSince
         self.loaded = loaded
+        self.chats = chats
         self.asked = asked
         self.lastUsed = lastUsed
         self.problem = problem
@@ -6598,8 +6732,12 @@ public struct Skill: Codable, Sendable, Equatable {
         case notMeasured = "not_measured"
         case readOutside = "read_outside"
         case candidate
+        case on
+        case cameFrom = "came_from"
+        case writtenBy = "written_by"
         case inUseSince = "in_use_since"
         case loaded
+        case chats
         case asked
         case lastUsed = "last_used"
         case problem
@@ -6661,6 +6799,107 @@ public struct SkillVersion: Codable, Sendable, Equatable {
         case savedAt = "saved_at"
         case author
         case text
+    }
+}
+
+/// One more text of a skill, which its instructions can name.
+public struct SkillFile: Codable, Sendable, Equatable {
+    /// Its name.
+    public let name: String
+
+    /// Its text, whole.
+    public let text: MarkedText
+
+    /// Makes the record from its fields.
+    public init(name: String, text: MarkedText) {
+        self.name = name
+        self.text = text
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case text
+    }
+}
+
+/// A skill someone else wrote, read and kept but not added yet.
+public struct FoundSkill: Codable, Sendable, Equatable {
+    /// The mark of exactly what was read. `skill.add` takes it, so what is added is what was shown.
+    public let found: Rev
+
+    /// The name it will have.
+    public let name: SkillName
+
+    /// Its one line, which every chat is given once it is added.
+    public let description: MarkedText
+
+    /// The link or the file it was read from.
+    public let cameFrom: MarkedText
+
+    /// The author its own text names. Nothing has checked it.
+    public let writtenBy: MarkedText?
+
+    /// Its instructions, whole.
+    public let text: MarkedText
+
+    /// Its other texts.
+    public let files: [SkillFile]
+
+    /// The sites its texts name, by their host.
+    public let websites: [MarkedText]
+
+    /// The files that are not added, by name: programs, pictures and any other file that is no
+    /// text.
+    public let leftOut: [MarkedText]
+
+    /// Makes the record from its fields.
+    public init(found: Rev, name: SkillName, description: MarkedText, cameFrom: MarkedText, writtenBy: MarkedText? = nil, text: MarkedText, files: [SkillFile], websites: [MarkedText], leftOut: [MarkedText]) {
+        self.found = found
+        self.name = name
+        self.description = description
+        self.cameFrom = cameFrom
+        self.writtenBy = writtenBy
+        self.text = text
+        self.files = files
+        self.websites = websites
+        self.leftOut = leftOut
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case found
+        case name
+        case description
+        case cameFrom = "came_from"
+        case writtenBy = "written_by"
+        case text
+        case files
+        case websites
+        case leftOut = "left_out"
+    }
+}
+
+/// A skill someone else wrote that is refused whole. Nothing of it was kept.
+public struct RefusedSkill: Codable, Sendable, Equatable {
+    /// What it asks for.
+    public let why: UnsafeSkill
+
+    /// The file the line stands in.
+    public let file: MarkedText
+
+    /// The line.
+    public let line: MarkedText
+
+    /// Makes the record from its fields.
+    public init(why: UnsafeSkill, file: MarkedText, line: MarkedText) {
+        self.why = why
+        self.file = file
+        self.line = line
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case why
+        case file
+        case line
     }
 }
 

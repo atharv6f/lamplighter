@@ -187,6 +187,11 @@
      "Whether \"Keep all work on this Mac\" is on. New to build."
     ],
     [
+     "paused_since",
+     "Time?",
+     "Since when the owner has all work but the chats paused. Null while it is not."
+    ],
+    [
      "log",
      "string?",
      "Where the service writes its log, with `~` for your home folder. Null from a service older than this field."

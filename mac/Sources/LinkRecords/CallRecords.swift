@@ -4,6 +4,77 @@
 
 import Foundation
 
+/// One artifact with its look and its parts, as it is now or as it was at a version. A long one
+/// comes in pieces: ask again with the `version` of the first answer and its `next_offset`, and
+/// join the pieces of `parts`. A deleted artifact is `no_such`.
+public struct ArtifactGetParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version to give. Left out, the newest.
+    public let version: Int?
+
+    /// Where to start in the text of the parts, in Unicode code points. Left out, at its start.
+    public let offset: Int?
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int? = nil, offset: Int? = nil) {
+        self.artifact = artifact
+        self.version = version
+        self.offset = offset
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case offset
+    }
+}
+
+/// One artifact with its look and its parts, as it is now or as it was at a version. A long one
+/// comes in pieces: ask again with the `version` of the first answer and its `next_offset`, and
+/// join the pieces of `parts`. A deleted artifact is `no_such`.
+public struct ArtifactGetReturns: Codable, Sendable, Equatable {
+    /// What it is now.
+    public let artifact: Artifact
+
+    /// The version given.
+    public let version: Int
+
+    /// The look at that version.
+    public let look: ArtifactLook
+
+    /// A piece of the parts as JSON text. Whole, it is a list in reading order, each part before
+    /// the parts under it. A part has `id`, `kind`, `parent` (an id, or null at the top), `name`,
+    /// `settings` and `body`.
+    public let parts: String
+
+    /// Where the next piece starts. Null at the end.
+    public let nextOffset: Int?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(artifact: Artifact, version: Int, look: ArtifactLook, parts: String, nextOffset: Int? = nil, atPos: Pos) {
+        self.artifact = artifact
+        self.version = version
+        self.look = look
+        self.parts = parts
+        self.nextOffset = nextOffset
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case look
+        case parts
+        case nextOffset = "next_offset"
+        case atPos = "at_pos"
+    }
+}
+
 /// Say that a message to the owner has been shown on this Mac. A client sends it for every message
 /// it draws that carries an `out_id`. The first receipt marks the outbox row sent when the row's
 /// place is the Mac. A later one, or one for a row whose place is the phone, changes nothing.
@@ -5739,6 +5810,60 @@ public struct ModelStopTestReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Pause all work but the chats: jobs, checks and coding work stop before their next step and start
+/// nothing new. A request to a hosted model, a command or a message already sent is let finish.
+/// Chats, a stop, an undo and an answer still work. It is saved, so it survives a restart, and
+/// lasts until `work.resume`.
+public struct WorkPauseParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// Pause all work but the chats: jobs, checks and coding work stop before their next step and start
+/// nothing new. A request to a hosted model, a command or a message already sent is let finish.
+/// Chats, a stop, an undo and an answer still work. It is saved, so it survives a restart, and
+/// lasts until `work.resume`.
+public struct WorkPauseReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Let the paused work go on, each run from where it stopped. It allows nothing the owner had not
+/// allowed before.
+public struct WorkResumeParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// Let the paused work go on, each run from where it stopped. It allows nothing the owner had not
+/// allowed before.
+public struct WorkResumeReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// The phone's pairing.
 public struct PhoneGetParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.
@@ -6689,16 +6814,20 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
     /// Whether the spending day starts at the owner's midnight.
     public let dayFollowsZone: Bool?
 
+    /// Keep the Mac from sleeping on power.
+    public let stayAwake: Bool?
+
     /// The settings as the owner saw them.
     public let rev: Rev
 
     /// Makes the record from its fields.
-    public init(zone: String? = nil, defaultMode: PermissionMode? = nil, noticesToPhone: Bool? = nil, tracePort: Int? = nil, dayFollowsZone: Bool? = nil, rev: Rev) {
+    public init(zone: String? = nil, defaultMode: PermissionMode? = nil, noticesToPhone: Bool? = nil, tracePort: Int? = nil, dayFollowsZone: Bool? = nil, stayAwake: Bool? = nil, rev: Rev) {
         self.zone = zone
         self.defaultMode = defaultMode
         self.noticesToPhone = noticesToPhone
         self.tracePort = tracePort
         self.dayFollowsZone = dayFollowsZone
+        self.stayAwake = stayAwake
         self.rev = rev
     }
 
@@ -6708,6 +6837,7 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
         case noticesToPhone = "notices_to_phone"
         case tracePort = "trace_port"
         case dayFollowsZone = "day_follows_zone"
+        case stayAwake = "stay_awake"
         case rev
     }
 }
@@ -7029,6 +7159,12 @@ public struct SkillGetReturns: Codable, Sendable, Equatable {
     /// Its text, whole.
     public let text: MarkedText
 
+    /// Its other texts, which its instructions can name.
+    public let files: [SkillFile]
+
+    /// For a skill someone else wrote, the sites its texts name. Empty for any other.
+    public let websites: [MarkedText]
+
     /// Its earlier texts, newest first.
     public let versions: [SkillVersion]
 
@@ -7036,9 +7172,11 @@ public struct SkillGetReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(skill: Skill, text: MarkedText, versions: [SkillVersion], atPos: Pos) {
+    public init(skill: Skill, text: MarkedText, files: [SkillFile], websites: [MarkedText], versions: [SkillVersion], atPos: Pos) {
         self.skill = skill
         self.text = text
+        self.files = files
+        self.websites = websites
         self.versions = versions
         self.atPos = atPos
     }
@@ -7046,14 +7184,16 @@ public struct SkillGetReturns: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case skill
         case text
+        case files
+        case websites
         case versions
         case atPos = "at_pos"
     }
 }
 
 /// Save a skill the owner wrote or edited by hand. It is in use at once, and its earlier text is
-/// kept. The text is the owner's own words; a skill pasted in from someone else is not supported,
-/// and the app says so.
+/// kept. The text is the owner's own words; one from someone else comes in by `skill.add`. An edit
+/// keeps the marks of who wrote the skill, and keeps one turned off as it is.
 public struct SkillSaveParams: Codable, Sendable, Equatable {
     /// The skill. A new name makes a new skill.
     public let name: SkillName
@@ -7084,8 +7224,8 @@ public struct SkillSaveParams: Codable, Sendable, Equatable {
 }
 
 /// Save a skill the owner wrote or edited by hand. It is in use at once, and its earlier text is
-/// kept. The text is the owner's own words; a skill pasted in from someone else is not supported,
-/// and the app says so.
+/// kept. The text is the owner's own words; one from someone else comes in by `skill.add`. An edit
+/// keeps the marks of who wrote the skill, and keeps one turned off as it is.
 public struct SkillSaveReturns: Codable, Sendable, Equatable {
     /// The skill as it now is.
     public let skill: Skill
@@ -7147,6 +7287,47 @@ public struct SkillGoBackReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Turn a skill on or off. One turned off is kept, and no chat or job uses it.
+public struct SkillSwitchParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let name: SkillName
+
+    /// Whether it is to be used.
+    public let on: Bool
+
+    /// Makes the record from its fields.
+    public init(name: SkillName, on: Bool) {
+        self.name = name
+        self.on = on
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case on
+    }
+}
+
+/// Turn a skill on or off. One turned off is kept, and no chat or job uses it.
+public struct SkillSwitchReturns: Codable, Sendable, Equatable {
+    /// The skill as it now is.
+    public let skill: Skill
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(skill: Skill, atPos: Pos) {
+        self.skill = skill
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case skill
+        case atPos = "at_pos"
+    }
+}
+
 /// Remove a skill from use. It takes power away, so it is a press. Its texts are kept.
 public struct SkillRemoveParams: Codable, Sendable, Equatable {
     /// Which.
@@ -7174,6 +7355,156 @@ public struct SkillRemoveReturns: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Read the skill a link leads to, from GitHub or any public site, and say what it is. Nothing in
+/// it is run, and nothing is added. The service holds what it read for a while, so that `skill.add`
+/// adds the same.
+public struct SkillLookLinkParams: Codable, Sendable, Equatable {
+    /// The link, as pasted.
+    public let link: String
+
+    /// Makes the record from its fields.
+    public init(link: String) {
+        self.link = link
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case link
+    }
+}
+
+/// Read the skill a link leads to, from GitHub or any public site, and say what it is. Nothing in
+/// it is run, and nothing is added. The service holds what it read for a while, so that `skill.add`
+/// adds the same.
+public struct SkillLookLinkReturns: Codable, Sendable, Equatable {
+    /// The skill, when it can be added.
+    public let skill: FoundSkill?
+
+    /// Why it can't be, when it asks for something no skill may.
+    public let refused: RefusedSkill?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(skill: FoundSkill? = nil, refused: RefusedSkill? = nil, atPos: Pos) {
+        self.skill = skill
+        self.refused = refused
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case skill
+        case refused
+        case atPos = "at_pos"
+    }
+}
+
+/// Read the skill in a file, given in pieces small enough for one line each: a SKILL.md, or a zip
+/// or .skill file that holds one. The last piece reads it, as `skill.look_link` reads a link.
+public struct SkillLookFileParams: Codable, Sendable, Equatable {
+    /// An id the client makes for this file, the same for each of its pieces.
+    public let upload: String
+
+    /// The file's name.
+    public let name: String
+
+    /// The size of the whole file, in bytes.
+    public let size: Int
+
+    /// Where this piece starts, in bytes. The pieces are sent in order, and one at 0 starts the
+    /// file over.
+    public let offset: Int
+
+    /// The piece.
+    public let base64: String
+
+    /// Makes the record from its fields.
+    public init(upload: String, name: String, size: Int, offset: Int, base64: String) {
+        self.upload = upload
+        self.name = name
+        self.size = size
+        self.offset = offset
+        self.base64 = base64
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case upload
+        case name
+        case size
+        case offset
+        case base64
+    }
+}
+
+/// Read the skill in a file, given in pieces small enough for one line each: a SKILL.md, or a zip
+/// or .skill file that holds one. The last piece reads it, as `skill.look_link` reads a link.
+public struct SkillLookFileReturns: Codable, Sendable, Equatable {
+    /// How many bytes of it are here now.
+    public let received: Int
+
+    /// The skill, when it can be added.
+    public let skill: FoundSkill?
+
+    /// Why it can't be, when it asks for something no skill may.
+    public let refused: RefusedSkill?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(received: Int, skill: FoundSkill? = nil, refused: RefusedSkill? = nil, atPos: Pos) {
+        self.received = received
+        self.skill = skill
+        self.refused = refused
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case received
+        case skill
+        case refused
+        case atPos = "at_pos"
+    }
+}
+
+/// Add a skill that was looked at, and put it in use at once. Refused with `no_such` when the
+/// service no longer holds it: look again.
+public struct SkillAddParams: Codable, Sendable, Equatable {
+    /// The mark the look gave.
+    public let found: Rev
+
+    /// Makes the record from its fields.
+    public init(found: Rev) {
+        self.found = found
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case found
+    }
+}
+
+/// Add a skill that was looked at, and put it in use at once. Refused with `no_such` when the
+/// service no longer holds it: look again.
+public struct SkillAddReturns: Codable, Sendable, Equatable {
+    /// The skill as it now is.
+    public let skill: Skill
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(skill: Skill, atPos: Pos) {
+        self.skill = skill
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case skill
         case atPos = "at_pos"
     }
 }

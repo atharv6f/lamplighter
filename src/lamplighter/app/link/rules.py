@@ -42,6 +42,7 @@ from lamplighter.core.link.past_questions import PastQuestion, past_questions
 from lamplighter.core.link.rule_suggestions import suggested_rules
 from lamplighter.core.link.rule_trial import rule_trial
 from lamplighter.core.policy import (
+    OTHERS_SKILL,
     PROTECTED_PATH,
     TAINTED_OUTWARD,
     PolicySettings,
@@ -68,7 +69,7 @@ from lamplighter.ports.owner_records import (
     RuleTryReturns,
 )
 
-# The two rules nobody can switch off, as the policy gives them first.
+# The rules nobody can switch off, as the policy gives them first.
 FIXED_RULES = (
     FixedRule(
         id=PROTECTED_PATH,
@@ -83,6 +84,14 @@ FIXED_RULES = (
         line=marked(
             "After a chat reads text from outside, anything it sends that"
             " others can see asks you first, but for a web page read in Auto.",
+            "harness",
+        ),
+    ),
+    FixedRule(
+        id=OTHERS_SKILL,
+        line=marked(
+            "Once a chat has used a skill someone else wrote, it asks you before"
+            " it opens a website or uses one of your accounts.",
             "harness",
         ),
     ),

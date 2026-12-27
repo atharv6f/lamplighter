@@ -64,11 +64,15 @@ from lamplighter.ports.owner_records import (
     PrivacySetKeepHereParams,
     RulePutParams,
     RuleRemoveParams,
+    SkillAddParams,
     SkillGoBackParams,
     SkillRemoveParams,
     SkillSaveParams,
+    SkillSwitchParams,
     Status,
     UsageSetLimitsParams,
+    WorkPauseParams,
+    WorkResumeParams,
 )
 from tests.config_kit import settings_file
 from tests.fake_clock import FakeClock
@@ -97,6 +101,8 @@ PARAMS: dict[str, Any] = {
     "skill.save": SkillSaveParams,
     "skill.go_back": SkillGoBackParams,
     "skill.remove": SkillRemoveParams,
+    "skill.switch": SkillSwitchParams,
+    "skill.add": SkillAddParams,
     "model.choose": ModelChooseParams,
     "model.assign": ModelAssignParams,
     "model.assign_from_app": ModelAssignFromAppParams,
@@ -109,6 +115,8 @@ PARAMS: dict[str, Any] = {
     "model.stop_test": ModelStopTestParams,
     "usage.set_limits": UsageSetLimitsParams,
     "privacy.set_keep_here": PrivacySetKeepHereParams,
+    "work.pause": WorkPauseParams,
+    "work.resume": WorkResumeParams,
 }
 
 

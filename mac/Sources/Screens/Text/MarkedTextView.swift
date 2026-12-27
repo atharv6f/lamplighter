@@ -112,6 +112,12 @@ struct MarkedTextView: View {
             RecordTextView.drawn(pieces(of: text)), source: text.source, outsideLabel: outsideLabel)
     }
 
+    /// The text's pieces alone, for a line in which the app's own words before
+    /// it say whose it is, such as "From" and the place a skill came from.
+    static func drawn(_ text: MarkedText) -> AttributedString {
+        RecordTextView.drawn(pieces(of: text))
+    }
+
     /// A text drawn for a row, led by where it came from when it is not the
     /// owner's, the agent's or the app's.
     static func leadingOutside(

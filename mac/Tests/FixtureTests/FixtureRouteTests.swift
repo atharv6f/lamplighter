@@ -18,6 +18,9 @@ private func route(_ json: String) throws -> Route {
         try route(#"{"runDetails": {"session": "made-up-session", "run": "made-up-run"}}"#)
             == .runDetails(session, run))
     #expect(
+        try route(#"{"artifact": {"session": "made-up-session", "artifact": "a-00000000000a"}}"#)
+            == .artifact(session, ArtifactId(rawValue: "a-00000000000a")))
+    #expect(
         try route(#"{"candidate": {"candidate": "made-up-config"}}"#)
             == .candidate(ConfigId(rawValue: "made-up-config")))
     #expect(

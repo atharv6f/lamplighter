@@ -103,8 +103,10 @@ def test_every_fact_is_carried_with_its_times_in_utc() -> None:
         next_jobs=(NextJob(notes, NOW + timedelta(hours=10)),),
         jobs_problem="jobs.toml has a problem.",
         unused_copies=None,
+        paused_since="2026-11-26T21:10:00.000Z",
     )
     record = status_record(facts, reading=False, results_waiting=5, keep_here=True)
+    assert record.paused_since == "2026-11-26T21:10:00.000Z"
     named = records.JobName(job="morning-notes", private=True, rehearsal=False)
     assert record.working == (
         records.Working(

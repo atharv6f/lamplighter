@@ -159,7 +159,8 @@ extension Route {
         switch self {
         case .chat(let session), .chatAround(let session, _, _), .runStep(let session, _, _),
             .runChanges(let session, _),
-            .runDetails(let session, _), .undoPlan(let session, _):
+            .runDetails(let session, _), .undoPlan(let session, _),
+            .artifact(let session, _):
             session
         default: nil
         }
