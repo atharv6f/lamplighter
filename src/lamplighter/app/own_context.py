@@ -28,7 +28,6 @@ from lamplighter.app.own_files import (
 from lamplighter.app.run_offers import Offers
 from lamplighter.core import (
     ARTIFACT_KINDS,
-    FRONTS_PER_LIMIT,
     ContextSettings,
     MemorySettings,
     Rate,
@@ -122,7 +121,7 @@ def checked_own(
     `folder` is what your own folder holds, read from the folder or from a
     stored config. `profiles` are the models of every ladder, by name.
     Raises ValueError when the front breaks a check across the settings:
-    each model's limit at least twice the front, the skills index
+    each model's limit at least one and a half fronts, the skills index
     under its cap, and a share of each model's room for one result of at
     least 1,000 tokens. With memory on, the front is counted with memory's
     tools, and with the memory index at its whole budget, since a session's
@@ -341,7 +340,12 @@ def _check_front(
     )
     for name, profile in profiles.items():
         limit = _limit(profile, run, context)
-        least = FRONTS_PER_LIMIT * front
+        # The front here is an estimate at the fewest bytes a token covers, so it
+        # comes out larger than it is, and half as much again leaves the history
+        # more than that. Opening an account asks for twice the front, by then
+        # at the rate the model has shown. Asking for twice here would refuse a
+        # window of 32,768 tokens, which is what a Mac with less memory can run.
+        least = front + front // 2
         if limit < least:
             # The Mac app shows this to someone who has only picked a model.
             raise ValueError(
