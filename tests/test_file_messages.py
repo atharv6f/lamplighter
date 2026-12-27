@@ -3,9 +3,11 @@
 import dataclasses
 import hashlib
 import json
-from typing import Any
+from typing import Any, Literal
 
-from lamplighter.core import harness_texts, rebuild_messages
+import pytest
+
+from lamplighter.core import rebuild_messages
 from lamplighter.core.context_build import rules_in_force, summary_request
 from lamplighter.core.pinned import pinned_images, pinned_text
 from lamplighter.core.session_files import (
@@ -13,6 +15,7 @@ from lamplighter.core.session_files import (
     files_of,
     sent_files,
     session_files,
+    shown_files,
 )
 from lamplighter.core.session_images import images_of, own_images, session_images
 from lamplighter.core.taint import holds_outside_text
@@ -23,9 +26,11 @@ from lamplighter.ports import (
     BlobHandle,
     Failure,
     ImagePart,
+    JsonObject,
     PagePicture,
     PageStart,
     Part,
+    SentFile,
     TextPart,
     output_id,
     to_plain,
@@ -244,5 +249,15 @@ def test_the_shorter_form_leaves_out_the_text_of_files() -> None:
         assert "The user added this text file." in logged and "Read it." in logged
 
 
-def test_one_page_is_not_said_as_several() -> None:
-    assert "PDF of 1 page." in harness_texts.file_note(1, 3, 3, "id", [])
+@pytest.mark.parametrize(
+    ("kind", "pages", "said"),
+    [("pdf", 1, "PDF of 1 page."), ("pdf", 2, "PDF of 2 pages.")]
+    + [("text", None, "text file."), ("workbook", None, "Excel file.")],
+)
+def test_the_note_says_what_kind_of_file_it_is(
+    kind: Literal["pdf", "text", "workbook"], pages: int | None, said: str
+) -> None:
+    file = dataclasses.replace(text_file("Green tea.")[0], kind=kind, pages=pages)
+    payload: JsonObject = {"files": [to_plain(SentFile(file, "Green tea."))]}
+    (part,) = shown_files(payload, 1)
+    assert f"The user added this {said}" in part.text

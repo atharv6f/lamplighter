@@ -19,6 +19,7 @@ from lamplighter.ports import JsonObject, JsonValue
 type Run = dict[str, JsonValue]
 
 _MARKS = {"strong": "bold", "em": "italic", "s": "strike"}
+_TYPED_MARKS = ("bold", "italic", "strike", "code")
 # Models write this in the cells of a table, where a real line end can't be.
 _LINE_BREAK = re.compile(r"\s*<br\s*/?>\s*", re.IGNORECASE)
 _ENDS = " \t\n"
@@ -119,6 +120,16 @@ def joined(first: Sequence[Run], then: Sequence[Run], between: str) -> list[Run]
 def plain(runs: Sequence[JsonObject]) -> str:
     """Give the words alone."""
     return "".join(str(run["text"]) for run in runs)
+
+
+def clean_runs(runs: Sequence[JsonObject]) -> list[Run]:
+    """Give typed runs with only the marks there are, as reading gives them."""
+    found: list[Run] = []
+    for run in runs:
+        marks: Run = {name: True for name in _TYPED_MARKS if run.get(name) is True}
+        marks = _linked(marks, str(run.get("link") or ""))
+        found.append(with_bare_line_ends({"text": str(run["text"]), **marks}))
+    return _with_no_open_end(tidy(found))
 
 
 def saved_runs(value: JsonValue) -> list[Run]:

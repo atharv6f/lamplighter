@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
-from lamplighter.core.artifact_changes import Edited, edits_for, since
+from lamplighter.core.artifact_changes import Edited, Refused, edits_for, since
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.ports import (
     COLUMN,
@@ -17,6 +17,7 @@ from lamplighter.ports import (
     ArtifactAt,
     ArtifactEdit,
     GoBack,
+    JsonObject,
     MovePart,
     NewPartId,
     SavedVersion,
@@ -61,6 +62,21 @@ def test_two_people_can_write_in_two_cells_of_a_row(
         assert world.now().parts[-1].body == {NAME: "New", PRICE: "4"}
     else:
         assert refusal(saved)[:2] == ("conflict", "part_changed")
+
+
+@pytest.mark.parametrize("other", [True, False])
+def test_the_last_part_is_taken_out_only_for_another(
+    tmp_path: Path, other: bool
+) -> None:
+    world = open_world(tmp_path)
+    world.make(text(1, "One"))
+    now = world.now()
+    changes: list[JsonObject] = [{"do": "remove", "part": part_id(1)}]
+    if other:
+        changes.append({"do": "add", "after": "first", "text": "Two"})
+    form = MarkdownDocuments()
+    done = asyncio.run(edits_for(form, now, since(now, now), changes, ids_from(9)))
+    assert isinstance(done, Edited if other else Refused)
 
 
 def test_edits_worked_out_give_what_the_store_gives(tmp_path: Path) -> None:

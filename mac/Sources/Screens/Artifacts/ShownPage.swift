@@ -1,0 +1,144 @@
+// A page a model wrote, in the app: the version on the screen, the newest one
+// while it is tried out of sight, and the line that says what went wrong.
+
+import Core
+import Design
+import LinkRecords
+import Observation
+import SwiftUI
+import Words
+
+/// A page while its artifact is open.
+@MainActor @Observable final class ShownPage {
+    /// The version on the screen.
+    private(set) var page: LoadedPage?
+    /// A newer version that doesn't work, which the one on the screen stands
+    /// in for.
+    private(set) var failing: LoadedPage?
+    /// Whether the chat was asked to mend the version on the screen.
+    private(set) var asked = false
+
+    @ObservationIgnored private let loader: ReadLoader
+    @ObservationIgnored private let acts: ActRunner?
+    @ObservationIgnored private let other: PageScript?
+
+    /// `beside` is another script of the app's own, for every version.
+    init(loader: ReadLoader, acts: ActRunner?, beside other: PageScript? = nil) {
+        self.loader = loader
+        self.acts = acts
+        self.other = other
+    }
+
+    /// Whether the version on the screen broke, and nobody was asked yet.
+    var broke: Bool { !asked && page?.breaks.found.isEmpty == false }
+
+    /// Shows a version. The first goes on the screen as it is. A later one is
+    /// opened out of sight, and takes the place of the one before it only when
+    /// nothing goes wrong in it.
+    func show(_ shown: ShownArtifact) async {
+        guard let html = ArtifactPages.text(of: shown) else { return }
+        guard let now = page else { return turn(to: load(html, shown)) }
+        guard html != now.html else {
+            // It was given another title, or went back to what is shown.
+            failing = nil
+            return
+        }
+        guard shown.version != failing?.version else { return }
+        let next = load(html, shown)
+        let size = now.walled.view?.frame.size ?? CGSize(width: 900, height: 800)
+        let opened = await next.opensOutOfSight(size: size)
+        // An even newer one is there by now, or the page was closed.
+        guard !Task.isCancelled else { return next.walled.close() }
+        if opened, next.breaks.found.isEmpty { return turn(to: next) }
+        next.walled.close()
+        failing = next
+    }
+
+    /// The owner wants to see the newest version all the same.
+    func openNewest(of artifact: ArtifactId) {
+        guard let failing else { return }
+        turn(
+            to: LoadedPage(
+                failing.html, of: artifact, version: failing.version, loader: loader, acts: acts,
+                beside: other))
+    }
+
+    /// The owner pressed "Fix it": the service is told what broke, and the
+    /// chat is asked to mend it.
+    func mend(_ artifact: ArtifactId, asking ask: @MainActor (AppWords) async -> Void) async {
+        guard let page, let acts, !asked else { return }
+        asked = true
+        await page.breaks.tell(of: artifact, version: page.version, through: acts)
+        await ask(MadePageWords.pleaseFix)
+    }
+
+    private func load(_ html: String, _ shown: ShownArtifact) -> LoadedPage {
+        LoadedPage(
+            html, of: shown.artifact.id, version: shown.version, loader: loader, acts: acts,
+            beside: other)
+    }
+
+    private func turn(to next: LoadedPage) {
+        page?.walled.close()
+        page = next
+        failing = nil
+        asked = false
+    }
+}
+
+/// A page beside its chat.
+struct PageView: View {
+    let artifact: ShownArtifact
+    let shown: ShownPage
+    /// Says something in the chat beside the page. Nil when nothing can be.
+    let ask: (@MainActor (AppWords) async -> Void)?
+    let comments: CommentedArtifact
+    let context: ScreenContext
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if shown.failing != nil {
+                PageLine(MadePageWords.newestFails, MadePageWords.openNewest) {
+                    shown.openNewest(of: artifact.artifact.id)
+                }
+            } else if shown.broke, let ask {
+                PageLine(MadePageWords.broke, MadePageWords.fixIt) {
+                    Task { await shown.mend(artifact.artifact.id, asking: ask) }
+                }
+            }
+            if let page = shown.page {
+                // Another version is another view.
+                WalledPageView(html: page.html, page: page.walled).id(ObjectIdentifier(page))
+                    .overlay { CommentCardsView(beside: comments, context: context) }
+            } else {
+                Color.clear
+            }
+        }
+        .task(id: artifact.version) { await shown.show(artifact) }
+    }
+}
+
+/// The line over a page that says what went wrong, with what to do about it.
+private struct PageLine: View {
+    let words: AppWords
+    let button: AppWords
+    let action: () -> Void
+
+    init(_ words: AppWords, _ button: AppWords, action: @escaping () -> Void) {
+        self.words = words
+        self.button = button
+        self.action = action
+    }
+
+    var body: some View {
+        HStack(spacing: Space.inCard) {
+            Phrase(words, .chatDetailText)
+            Spacer(minLength: 0)
+            Button(button.text, action: action).buttonStyle(.canvas(.line, height: .small))
+        }
+        .padding(.vertical, Space.related)
+        .padding(.leading, Space.parts)
+        .padding(.trailing, Space.cards)
+        .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
+    }
+}

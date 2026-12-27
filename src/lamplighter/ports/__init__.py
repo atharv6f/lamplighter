@@ -185,6 +185,7 @@ from lamplighter.ports.derived_ids import (
     turned_away_out_id,
     workspace_notice_out_id,
 )
+from lamplighter.ports.document_writer import DocumentWriter
 from lamplighter.ports.effect_check import (
     check_begin,
     check_finish,
@@ -470,6 +471,13 @@ from lamplighter.ports.outbox_check import (
     unknown_outbound,
 )
 from lamplighter.ports.output_id import output_id, read_output_id
+from lamplighter.ports.page_trial import (
+    PageErrorName,
+    PageFault,
+    PageFaultKind,
+    PageTrial,
+    page_error_name,
+)
 from lamplighter.ports.pdf_reader import (
     MOST_DRAWN_PAGES,
     MOST_PAGE_SQUARES,
@@ -603,6 +611,7 @@ from lamplighter.ports.secret_store import (
     is_missing,
 )
 from lamplighter.ports.sent_link import (
+    LINKED_KINDS,
     MOST_MESSAGE_LINKS,
     LinkedKind,
     NewerTurns,
@@ -614,7 +623,38 @@ from lamplighter.ports.session_search import (
     FoundText,
     SessionSearch,
 )
+from lamplighter.ports.sheet_calculator import (
+    MOST_CELL_CHARS,
+    MOST_GRID_COLUMNS,
+    MOST_GRID_ROWS,
+    CellError,
+    CellValue,
+    Formula,
+    Grid,
+    SheetCalculator,
+    WorkedOut,
+)
 from lamplighter.ports.skill_source import SkillFolder, SkillSource, SourceFile
+from lamplighter.ports.slides_file import SlidesFile
+from lamplighter.ports.slides_layout import (
+    Align,
+    CellSpot,
+    ChartKind,
+    ChartSpot,
+    LaidOutSlide,
+    LaidOutSlides,
+    ListItemSpot,
+    ListSpot,
+    ShapeSpot,
+    SlideFault,
+    SlideFaultKind,
+    SlideItem,
+    SlidesLayout,
+    Spot,
+    TableSpot,
+    TextRun,
+    TextSpot,
+)
 from lamplighter.ports.standing_fields import (
     standing_from_json,
     standing_json,
@@ -684,6 +724,14 @@ from lamplighter.ports.trace_sink import (
     TraceSink,
 )
 from lamplighter.ports.trace_viewer import TraceViewer
+from lamplighter.ports.typed_words import (
+    Typed,
+    TypedAway,
+    TypedPart,
+    TypedText,
+    TypedTick,
+    TypedWords,
+)
 from lamplighter.ports.undoer import (
     OWNER_BITS,
     ChangeSet,
@@ -729,6 +777,25 @@ from lamplighter.ports.verdict import (
 from lamplighter.ports.visible_text import visible_text, visible_within
 from lamplighter.ports.wall_processes import END_WITHIN_S, WallProcesses
 from lamplighter.ports.web_search import WebHit, WebHits, WebSearch
+from lamplighter.ports.workbook_reader import (
+    MOST_WORKBOOK_BYTES,
+    MOST_WORKBOOK_CELLS,
+    CellNote,
+    NamedTable,
+    NotCells,
+    ReadCell,
+    ReadTab,
+    ReadWorkbook,
+    WorkbookReader,
+)
+from lamplighter.ports.workbook_writer import (
+    BookCell,
+    BookColumn,
+    BookStyle,
+    BookTab,
+    Workbook,
+    WorkbookWriter,
+)
 from lamplighter.ports.workspace import (
     ChangedFile,
     ChangeStatus,
@@ -766,10 +833,16 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "page_error_name",
+    "PageErrorName",
+    "PageFault",
+    "PageFaultKind",
+    "PageTrial",
     "MadeChange",
     "SentLink",
     "NewerTurns",
     "LinkedKind",
+    "LINKED_KINDS",
     "MOST_MESSAGE_LINKS",
     "ByLamplighter",
     "DELETED_KEPT",
@@ -794,6 +867,12 @@ __all__ = [
     "PartDraft",
     "Place",
     "Unreadable",
+    "Typed",
+    "TypedAway",
+    "TypedPart",
+    "TypedText",
+    "TypedTick",
+    "TypedWords",
     "added",
     "ArtifactAt",
     "ArtifactHead",
@@ -1464,4 +1543,47 @@ __all__ = [
     "WebHit",
     "WebHits",
     "WebSearch",
+    "Align",
+    "CellSpot",
+    "ChartKind",
+    "ChartSpot",
+    "LaidOutSlide",
+    "LaidOutSlides",
+    "ListItemSpot",
+    "ListSpot",
+    "ShapeSpot",
+    "SlideFault",
+    "SlideFaultKind",
+    "SlideItem",
+    "SlidesFile",
+    "SlidesLayout",
+    "Spot",
+    "TableSpot",
+    "TextRun",
+    "TextSpot",
+    "MOST_CELL_CHARS",
+    "MOST_GRID_COLUMNS",
+    "MOST_GRID_ROWS",
+    "CellError",
+    "CellValue",
+    "Formula",
+    "Grid",
+    "SheetCalculator",
+    "WorkedOut",
+    "BookCell",
+    "BookColumn",
+    "BookStyle",
+    "BookTab",
+    "Workbook",
+    "WorkbookWriter",
+    "DocumentWriter",
+    "MOST_WORKBOOK_BYTES",
+    "MOST_WORKBOOK_CELLS",
+    "CellNote",
+    "NamedTable",
+    "NotCells",
+    "ReadCell",
+    "ReadTab",
+    "ReadWorkbook",
+    "WorkbookReader",
 ]
