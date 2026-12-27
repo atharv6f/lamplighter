@@ -75,6 +75,7 @@ from lamplighter.core import (
 )
 from lamplighter.core.job_ending import END_JOB
 from lamplighter.core.kept_image import keep_image
+from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     Accepted,
     BlobStore,
@@ -303,7 +304,10 @@ def served(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
-            artifact_parts(artifact_stores_on(connection, config, clock, redaction)),
+            artifact_parts(
+                artifact_stores_on(connection, config, clock, redaction),
+                PageLayouts(CountingIds()),
+            ),
         )
 
     def telegram(
