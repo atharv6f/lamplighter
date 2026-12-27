@@ -7943,6 +7943,106 @@ public struct UsageSetLimitsReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// What a chat read from and took, all its answers together and each on its own.
+public struct UsageChatParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let session: SessionId
+
+    /// Makes the record from its fields.
+    public init(session: SessionId) {
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+    }
+}
+
+/// What a chat read from and took, all its answers together and each on its own.
+public struct UsageChatReturns: Codable, Sendable, Equatable {
+    /// Where it read from, in the order it first did.
+    public let sources: [UseSource]
+
+    /// What it took.
+    public let totals: UseTotals
+
+    /// What each answer cost, newest first, 200 at most.
+    public let answers: [AnswerUse]
+
+    /// How many older answers there are beside these.
+    public let more: Int
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(sources: [UseSource], totals: UseTotals, answers: [AnswerUse], more: Int, atPos: Pos) {
+        self.sources = sources
+        self.totals = totals
+        self.answers = answers
+        self.more = more
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case sources
+        case totals
+        case answers
+        case more
+        case atPos = "at_pos"
+    }
+}
+
+/// What one answer read from, what it took and where its time went.
+public struct UsageAnswerParams: Codable, Sendable, Equatable {
+    /// The run that gave it.
+    public let run: RunId
+
+    /// Makes the record from its fields.
+    public init(run: RunId) {
+        self.run = run
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case run
+    }
+}
+
+/// What one answer read from, what it took and where its time went.
+public struct UsageAnswerReturns: Codable, Sendable, Equatable {
+    /// The first words of the message it answers. Empty when it answers none.
+    public let said: MarkedText
+
+    /// Where it read from, in the order it first did.
+    public let sources: [UseSource]
+
+    /// What it took.
+    public let totals: UseTotals
+
+    /// Where its time went, the longest first.
+    public let steps: [UseStep]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(said: MarkedText, sources: [UseSource], totals: UseTotals, steps: [UseStep], atPos: Pos) {
+        self.said = said
+        self.sources = sources
+        self.totals = totals
+        self.steps = steps
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case said
+        case sources
+        case totals
+        case steps
+        case atPos = "at_pos"
+    }
+}
+
 /// What one saved event changed. Sent in `pos` order, never skipped and never repeated on one
 /// stream. A client keeps `pos` and never counts messages: a later service may send one message for
 /// several events, with the newest place of them.

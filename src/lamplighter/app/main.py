@@ -532,6 +532,7 @@ from lamplighter.core import (
 )
 from lamplighter.core.kept_file import keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
+from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.ports import (
     ActStore,
     Anchor,
@@ -2254,6 +2255,8 @@ def service_parts(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
+            SqliteFolderStore(connection),
+            OwnUse(log),
         )
 
     def telegram(

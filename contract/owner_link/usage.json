@@ -99,6 +99,116 @@
      "The most model calls one run may make."
     ]
    ]
+  },
+  "UseTotals": {
+   "doc": "What a chat or one answer took. A helper's money belongs to the answer it worked for.",
+   "fields": [
+    [
+     "cost",
+     "Money",
+     "The sum of the priced model calls."
+    ],
+    [
+     "unpriced_calls",
+     "int",
+     "Model calls with no price. They are in no sum, and never counted as zero."
+    ],
+    [
+     "work_ms",
+     "int",
+     "How long the models and tools worked, in milliseconds, with what was done side by side counted once. Waiting for the owner is in none of it."
+    ],
+    [
+     "waited_ms",
+     "int",
+     "How long the work waited for the owner's yes, in milliseconds."
+    ],
+    [
+     "models",
+     "[string]",
+     "The models that worked, by their names in the settings, in order of first use."
+    ]
+   ]
+  },
+  "UseSource": {
+   "doc": "Somewhere a chat or one answer read from.",
+   "fields": [
+    [
+     "label",
+     "string",
+     "The fixed name of what was done there, as a step's `label` is."
+    ],
+    [
+     "name",
+     "MarkedText",
+     "The file's path, the site's host, or what the owner calls the account."
+    ],
+    [
+     "count",
+     "int",
+     "How many were read there, such as emails or pages of a site."
+    ]
+   ]
+  },
+  "UseStep": {
+   "doc": "What an answer spent time on, all calls of one kind together.",
+   "fields": [
+    [
+     "label",
+     "string?",
+     "The fixed name of what the tool did, as a step's `label` is. Null for the models' own work."
+    ],
+    [
+     "tool",
+     "string?",
+     "The tool, as the code names it. Null for the models' own work."
+    ],
+    [
+     "count",
+     "int",
+     "How many calls."
+    ],
+    [
+     "ms",
+     "int",
+     "How long they took, in milliseconds. The rows of an answer add up to its work time."
+    ]
+   ]
+  },
+  "AnswerUse": {
+   "doc": "What one answer in a chat cost.",
+   "fields": [
+    [
+     "run",
+     "RunId",
+     "The run that gave it."
+    ],
+    [
+     "at",
+     "Time",
+     "When it began."
+    ],
+    [
+     "said",
+     "MarkedText",
+     "The first words of the message it answers. Empty when it answers none."
+    ],
+    [
+     "cost",
+     "Money",
+     "The sum of its priced model calls."
+    ],
+    [
+     "unpriced_calls",
+     "int",
+     "Its model calls with no price."
+    ],
+    [
+     "work_ms",
+     "int",
+     "How long the models and tools worked, in milliseconds."
+    ]
+   ]
   }
  },
  "capability": {
@@ -159,6 +269,74 @@
    "safe_mode": "works",
    "reasons": [
     "bad_setting"
+   ]
+  },
+  "usage.chat": {
+   "kind": "read",
+   "needs": "usage",
+   "doc": "What a chat read from and took, all its answers together and each on its own.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "sources",
+     "[UseSource]",
+     "Where it read from, in the order it first did."
+    ],
+    [
+     "totals",
+     "UseTotals",
+     "What it took."
+    ],
+    [
+     "answers",
+     "[AnswerUse]",
+     "What each answer cost, newest first, 200 at most."
+    ],
+    [
+     "more",
+     "int",
+     "How many older answers there are beside these."
+    ]
+   ]
+  },
+  "usage.answer": {
+   "kind": "read",
+   "needs": "usage",
+   "doc": "What one answer read from, what it took and where its time went.",
+   "params": [
+    [
+     "run",
+     "RunId",
+     "The run that gave it."
+    ]
+   ],
+   "result": [
+    [
+     "said",
+     "MarkedText",
+     "The first words of the message it answers. Empty when it answers none."
+    ],
+    [
+     "sources",
+     "[UseSource]",
+     "Where it read from, in the order it first did."
+    ],
+    [
+     "totals",
+     "UseTotals",
+     "What it took."
+    ],
+    [
+     "steps",
+     "[UseStep]",
+     "Where its time went, the longest first."
+    ]
    ]
   }
  }

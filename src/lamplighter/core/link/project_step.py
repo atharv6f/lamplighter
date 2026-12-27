@@ -20,6 +20,7 @@ from lamplighter.core.accounts import (
 from lamplighter.core.connector_grant import opens_account
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_choice import asked_or_handed
+from lamplighter.core.link.project_use import use_counted
 from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import Folded, NewestReply, SessionFold
 from lamplighter.core.progress_text import steps_in
@@ -63,6 +64,7 @@ LABELS = {
     "recall": "recalled_facts",
     "forget": "forgot_fact",
     "look_at_jobs": "looked_at_jobs",
+    "look_at_use": "looked_at_use",
     "propose_job": "proposed_job",
     "change_job": "changed_job",
     "run_job": "ran_job",
@@ -257,7 +259,8 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
         closed = end_question(moved, "run_ended", event.at)
         moved = closed.fold
         changes.extend(closed.changes)
-    return asked_or_handed(Folded(moved, tuple(changes), True), event)
+    folded = asked_or_handed(Folded(moved, tuple(changes), True), event)
+    return use_counted(folded, event)
 
 
 def screen_result(fold: SessionFold, event: Event) -> Folded | None:

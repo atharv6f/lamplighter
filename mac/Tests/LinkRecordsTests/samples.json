@@ -281,6 +281,29 @@
   },
   "tool": "made-up text"
  },
+ "AnswerUse": {
+  "at": "2026-12-09T22:15:04Z",
+  "cost": 7,
+  "run": "made-up RunId",
+  "said": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "unpriced_calls": 7,
+  "work_ms": 7
+ },
  "AppModel": {
   "can_delete": true,
   "label": "made-up text",
@@ -13041,6 +13064,112 @@
   "name": "made-up text",
   "start": 7
  },
+ "UsageAnswerParams": {
+  "run": "made-up RunId"
+ },
+ "UsageAnswerReturns": {
+  "at_pos": 7,
+  "said": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "sources": [
+   {
+    "count": 7,
+    "label": "made-up text",
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   }
+  ],
+  "steps": [
+   {
+    "count": 7,
+    "label": "made-up text",
+    "ms": 7,
+    "tool": "made-up text"
+   }
+  ],
+  "totals": {
+   "cost": 7,
+   "models": [
+    "made-up text"
+   ],
+   "unpriced_calls": 7,
+   "waited_ms": 7,
+   "work_ms": 7
+  }
+ },
+ "UsageChatParams": {
+  "session": "made-up SessionId"
+ },
+ "UsageChatReturns": {
+  "answers": [
+   {
+    "at": "2026-12-09T22:15:04Z",
+    "cost": 7,
+    "run": "made-up RunId",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "unpriced_calls": 7,
+    "work_ms": 7
+   }
+  ],
+  "at_pos": 7,
+  "more": 7,
+  "sources": [
+   {
+    "count": 7,
+    "label": "made-up text",
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   }
+  ],
+  "totals": {
+   "cost": 7,
+   "models": [
+    "made-up text"
+   ],
+   "unpriced_calls": 7,
+   "waited_ms": 7,
+   "work_ms": 7
+  }
+ },
  "UsageGetParams": {
   "days": 7
  },
@@ -13095,6 +13224,88 @@
  },
  "UsageSetLimitsReturns": {
   "at_pos": 7
+ },
+ "UseItem": {
+  "at": "2026-12-09T22:15:04Z",
+  "by": "step",
+  "count": "tokens",
+  "first": "2026-12-09",
+  "id": "made-up ItemId",
+  "kind": "use",
+  "last": "2026-12-09",
+  "more": 7,
+  "rows": [
+   {
+    "amount": 7,
+    "label": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "opens": "made-up text"
+   }
+  ],
+  "run": "made-up RunId"
+ },
+ "UseItemRow": {
+  "amount": 7,
+  "label": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "opens": "made-up text"
+ },
+ "UseSource": {
+  "count": 7,
+  "label": "made-up text",
+  "name": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
+ },
+ "UseStep": {
+  "count": 7,
+  "label": "made-up text",
+  "ms": 7,
+  "tool": "made-up text"
+ },
+ "UseTotals": {
+  "cost": 7,
+  "models": [
+   "made-up text"
+  ],
+  "unpriced_calls": 7,
+  "waited_ms": 7,
+  "work_ms": 7
  },
  "Verdict": {
   "check": "made-up text",

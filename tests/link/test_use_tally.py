@@ -13,7 +13,7 @@ from lamplighter.core.link.use_tally import (
     Place,
     UseTally,
 )
-from lamplighter.ports import Failure, NewEvent, side_log_id
+from lamplighter.ports import Failure, JsonObject, NewEvent, side_log_id
 from tests.span_kit import MadeUpLog
 
 
@@ -60,6 +60,21 @@ def test_a_helper_s_run_belongs_to_the_chat_at_the_top() -> None:
     assert [tally.parent_run(each.run) for each in tally.runs()] == ["run-1"] * 3
 
 
+def test_an_answer_has_the_runs_of_its_helpers_and_no_other_answer_s() -> None:
+    log = MadeUpLog()
+    begins(log, "chat", "run-1")
+    begins(log, "chat", "run-2")
+    begins(log, "helper", "run-3", ("chat", "run-1"))
+    begins(log, "deeper", "run-4", ("helper", "run-3"))
+    begins(log, "other", "run-5")
+    answers = tallied(log).answers("chat")
+    assert {key: [run.run_id for run in runs] for key, runs in answers.items()} == {
+        "run-1": ["run-1", "run-3", "run-4"],
+        "run-2": ["run-2"],
+    }
+    assert tallied(log).answers("no-such") == {}
+
+
 def test_a_job_s_run_belongs_to_the_job_its_first_message_names() -> None:
     log = MadeUpLog()
     log.add("sess-a", None, "session_started", {"channel": "jobs", "mode": None})
@@ -92,7 +107,7 @@ def test_a_deleted_chat_leaves_only_what_it_had_spent() -> None:
     log = MadeUpLog()
     begins(log, "chat", "run-1")
     begins(log, "helper", "run-2", ("chat", "run-1"))
-    row = {
+    row: JsonObject = {
         "at": 1_795_678_200_000,
         "model": "m",
         "label": "M",
@@ -101,7 +116,7 @@ def test_a_deleted_chat_leaves_only_what_it_had_spent() -> None:
         "runs": 1,
         "ms": 9,
     }
-    gone = {"session": "chat", "events": 6, "spent": [row]}
+    gone: JsonObject = {"session": "chat", "events": 6, "spent": [row]}
     log.add("service", None, "session_deleted", gone)
     tally = tallied(log)
     # The helper's own events stay in the log, and name nothing any more.
@@ -131,10 +146,12 @@ def test_a_chat_brought_back_is_counted_again_as_itself() -> None:
         saved = [
             NewEvent(e.type, READ_VERSION[e.type], e.payload, e.at, e.run_id, e.step)
             for e in made.events
+            # The log takes a message only from its channel, and none is needed.
+            if e.type != "user_message"
         ]
         assert not isinstance(await log.append("chat", saved, 0), Failure)
         use = OwnUse(log)
-        gone = {"session": "chat", "events": 6, "spent": []}
+        gone: JsonObject = {"session": "chat", "events": 6, "spent": []}
         back = {"session": "chat"}
         at = made.events[0].at
         told = [

@@ -39,6 +39,7 @@ from lamplighter.app.link.wire_usage import UsageParts
 from lamplighter.app.main import bare_artifact_stores
 from lamplighter.core import NO_LIMITS, DailyCaps, DayCaps, Held
 from lamplighter.core.link import LEVELS, Challenges
+from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.ports import (
     Event,
     EventLog,
@@ -156,6 +157,7 @@ def usage_parts(log: EventLog, stores: VersionStores) -> UsageParts:
         caps=caps,
         run_limits=Held(NO_LIMITS),
         day_zone=lambda: zone,
+        use=OwnUse(log),
     )
 
 

@@ -30,6 +30,7 @@ from lamplighter.app.config import MOST_COUNTS, MOST_DOLLARS
 from lamplighter.app.config_record import Draft
 from lamplighter.app.draft_in_use import VersionNow, version_now
 from lamplighter.app.link.act_runner import ActRow, Plan, Written
+from lamplighter.app.link.chat_use import usage_answer, usage_chat
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.recent_sessions import sessions_since
@@ -262,6 +263,10 @@ def _drive_failure(error: OSError) -> Failure:
     )
 
 
-READS: Mapping[str, ReadHandler] = {"usage.get": usage_get}
+READS: Mapping[str, ReadHandler] = {
+    "usage.get": usage_get,
+    "usage.chat": usage_chat,
+    "usage.answer": usage_answer,
+}
 
 ACTS: Mapping[str, ActRow] = {"usage.set_limits": ActRow(handler=usage_set_limits)}

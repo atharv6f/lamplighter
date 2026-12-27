@@ -2194,6 +2194,28 @@ public enum Calls {
             safeMode: "works",
             reasons: ["bad_setting"]))
 
+    /// What a chat read from and took, all its answers together and each on its own.
+    public static let usageChat =
+        Call<UsageChatParams, UsageChatReturns>(
+        row: CallRow(
+            name: "usage.chat",
+            kind: CallKind.read,
+            capability: "usage",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What one answer read from, what it took and where its time went.
+    public static let usageAnswer =
+        Call<UsageAnswerParams, UsageAnswerReturns>(
+        row: CallRow(
+            name: "usage.answer",
+            kind: CallKind.read,
+            capability: "usage",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Every call's row, in the contract's order.
     public static let all: [CallRow] = [
         artifactGet.row,
@@ -2378,5 +2400,7 @@ public enum Calls {
         skillAdd.row,
         usageGet.row,
         usageSetLimits.row,
+        usageChat.row,
+        usageAnswer.row,
     ]
 }

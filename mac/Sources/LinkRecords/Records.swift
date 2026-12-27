@@ -1104,6 +1104,117 @@ public struct HandedItem: Codable, Sendable, Equatable {
     }
 }
 
+/// One row of a count of the owner's own use.
+public struct UseItemRow: Codable, Sendable, Equatable {
+    /// What it is of, such as a chat's title or a tool as the code names it.
+    public let label: MarkedText
+
+    /// How much, in what the count is in.
+    public let amount: Int
+
+    /// The link to the chat or job it is of. Null when it is of neither.
+    public let opens: String?
+
+    /// Makes the record from its fields.
+    public init(label: MarkedText, amount: Int, opens: String? = nil) {
+        self.label = label
+        self.amount = amount
+        self.opens = opens
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case label
+        case amount
+        case opens
+    }
+}
+
+/// A count of the owner's own use that a run made for its answer, for the client to draw. The
+/// numbers are the service's own, never the model's. A run has one at most, its newest.
+public struct UseItem: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ItemId
+
+    /// The run that asked for it.
+    public let run: RunId
+
+    /// When it was counted.
+    public let at: Time
+
+    /// What was counted.
+    public let count: UseCount
+
+    /// What each row is of.
+    public let by: UseBy
+
+    /// The first day counted. Null when every day until `last` was.
+    public let first: Day?
+
+    /// The last day counted.
+    public let last: Day
+
+    /// The biggest first, or days in their order.
+    public let rows: [UseItemRow]
+
+    /// How many rows there are beside these.
+    public let more: Int
+
+    /// Makes the record from its fields.
+    public init(id: ItemId, run: RunId, at: Time, count: UseCount, by: UseBy, first: Day? = nil, last: Day, rows: [UseItemRow], more: Int) {
+        self.id = id
+        self.run = run
+        self.at = at
+        self.count = count
+        self.by = by
+        self.first = first
+        self.last = last
+        self.rows = rows
+        self.more = more
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case run
+        case at
+        case count
+        case by
+        case first
+        case last
+        case rows
+        case more
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(ItemId.self, forKey: .id)
+        self.run = try container.decode(RunId.self, forKey: .run)
+        self.at = try container.decode(Time.self, forKey: .at)
+        self.count = try container.decode(UseCount.self, forKey: .count)
+        self.by = try container.decode(UseBy.self, forKey: .by)
+        self.first = try container.decodeIfPresent(Day.self, forKey: .first)
+        self.last = try container.decode(Day.self, forKey: .last)
+        self.rows = try container.decode([UseItemRow].self, forKey: .rows)
+        self.more = try container.decode(Int.self, forKey: .more)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("use", forKey: .kind)
+        try container.encode(id, forKey: .id)
+        try container.encode(run, forKey: .run)
+        try container.encode(at, forKey: .at)
+        try container.encode(count, forKey: .count)
+        try container.encode(by, forKey: .by)
+        try container.encodeIfPresent(first, forKey: .first)
+        try container.encode(last, forKey: .last)
+        try container.encode(rows, forKey: .rows)
+        try container.encode(more, forKey: .more)
+    }
+}
+
 /// One working copy, as the list shows it. It follows the code's `WorkspaceInfo`.
 public struct Copy: Codable, Sendable, Equatable {
     /// Its id, which is also the name the owner types to discard it.
@@ -7526,5 +7637,136 @@ public struct UsageLimits: Codable, Sendable, Equatable {
         case runCost = "run_cost"
         case runSeconds = "run_seconds"
         case runSteps = "run_steps"
+    }
+}
+
+/// What a chat or one answer took. A helper's money belongs to the answer it worked for.
+public struct UseTotals: Codable, Sendable, Equatable {
+    /// The sum of the priced model calls.
+    public let cost: Money
+
+    /// Model calls with no price. They are in no sum, and never counted as zero.
+    public let unpricedCalls: Int
+
+    /// How long the models and tools worked, in milliseconds, with what was done side by side
+    /// counted once. Waiting for the owner is in none of it.
+    public let workMs: Int
+
+    /// How long the work waited for the owner's yes, in milliseconds.
+    public let waitedMs: Int
+
+    /// The models that worked, by their names in the settings, in order of first use.
+    public let models: [String]
+
+    /// Makes the record from its fields.
+    public init(cost: Money, unpricedCalls: Int, workMs: Int, waitedMs: Int, models: [String]) {
+        self.cost = cost
+        self.unpricedCalls = unpricedCalls
+        self.workMs = workMs
+        self.waitedMs = waitedMs
+        self.models = models
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case cost
+        case unpricedCalls = "unpriced_calls"
+        case workMs = "work_ms"
+        case waitedMs = "waited_ms"
+        case models
+    }
+}
+
+/// Somewhere a chat or one answer read from.
+public struct UseSource: Codable, Sendable, Equatable {
+    /// The fixed name of what was done there, as a step's `label` is.
+    public let label: String
+
+    /// The file's path, the site's host, or what the owner calls the account.
+    public let name: MarkedText
+
+    /// How many were read there, such as emails or pages of a site.
+    public let count: Int
+
+    /// Makes the record from its fields.
+    public init(label: String, name: MarkedText, count: Int) {
+        self.label = label
+        self.name = name
+        self.count = count
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case label
+        case name
+        case count
+    }
+}
+
+/// What an answer spent time on, all calls of one kind together.
+public struct UseStep: Codable, Sendable, Equatable {
+    /// The fixed name of what the tool did, as a step's `label` is. Null for the models' own work.
+    public let label: String?
+
+    /// The tool, as the code names it. Null for the models' own work.
+    public let tool: String?
+
+    /// How many calls.
+    public let count: Int
+
+    /// How long they took, in milliseconds. The rows of an answer add up to its work time.
+    public let ms: Int
+
+    /// Makes the record from its fields.
+    public init(label: String? = nil, tool: String? = nil, count: Int, ms: Int) {
+        self.label = label
+        self.tool = tool
+        self.count = count
+        self.ms = ms
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case label
+        case tool
+        case count
+        case ms
+    }
+}
+
+/// What one answer in a chat cost.
+public struct AnswerUse: Codable, Sendable, Equatable {
+    /// The run that gave it.
+    public let run: RunId
+
+    /// When it began.
+    public let at: Time
+
+    /// The first words of the message it answers. Empty when it answers none.
+    public let said: MarkedText
+
+    /// The sum of its priced model calls.
+    public let cost: Money
+
+    /// Its model calls with no price.
+    public let unpricedCalls: Int
+
+    /// How long the models and tools worked, in milliseconds.
+    public let workMs: Int
+
+    /// Makes the record from its fields.
+    public init(run: RunId, at: Time, said: MarkedText, cost: Money, unpricedCalls: Int, workMs: Int) {
+        self.run = run
+        self.at = at
+        self.said = said
+        self.cost = cost
+        self.unpricedCalls = unpricedCalls
+        self.workMs = workMs
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case run
+        case at
+        case said
+        case cost
+        case unpricedCalls = "unpriced_calls"
+        case workMs = "work_ms"
     }
 }

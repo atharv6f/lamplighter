@@ -155,13 +155,31 @@ class UseTally:
             session = above
         return run.run_id
 
-    def _place_of(self, session_id: str) -> Place:
+    def answers(self, session_id: str) -> dict[str, tuple[RunUse, ...]]:
+        """Give each run of a session with the helpers' runs that worked for it.
+
+        A run is by its own id, and the first of its tuple.
+        """
+        own = self._sessions.get(session_id)
+        found = {} if own is None else {key: [run] for key, run in own.runs.items()}
+        for each, session in self._sessions.items():
+            if session.parent is not None and self._top_of(each) == session_id:
+                for run in session.runs.values():
+                    found.get(self.parent_run(run), []).append(run)
+        return {key: tuple(runs) for key, runs in found.items()}
+
+    def _top_of(self, session_id: str) -> str:
         # A helper can start a helper of its own, so its parent is followed up
         # to the session no other started.
         session = self._sessions.get(session_id)
         while session is not None and session.parent is not None:
             session_id = session.parent
             session = self._sessions.get(session_id)
+        return session_id
+
+    def _place_of(self, session_id: str) -> Place:
+        session_id = self._top_of(session_id)
+        session = self._sessions.get(session_id)
         if session_id in self._deleted:
             return DELETED
         if session is None or session.fold.session is None:
