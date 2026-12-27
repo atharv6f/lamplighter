@@ -1,0 +1,128 @@
+"""A chat that makes and changes artifacts, on real artifact stores."""
+
+import asyncio
+import json
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
+from lamplighter.adapters.markdown_documents import MarkdownDocuments
+from lamplighter.core import ArtifactParts, RunSpec, artifact_run_spec, run_turn
+from lamplighter.ports import (
+    ArtifactForm,
+    ArtifactType,
+    Failure,
+    JsonObject,
+    JsonValue,
+    ModelRequest,
+    TextPart,
+    ToolCallPart,
+    ToolResult,
+    ToolSpec,
+)
+from tests.artifact_kit import World, open_world
+from tests.loop_kit import Loop, in_memory
+from tests.model_by_request import ModelByRequest
+from tests.run_history import SESSION, SPEC, inbound
+
+type Say = Callable[[str], ToolCallPart]
+
+DOCUMENTS = MarkdownDocuments()
+FORMS: dict[ArtifactType, ArtifactForm] = {"document": DOCUMENTS}
+PAGE = ToolSpec("page", "Read a page.", {"type": "object", "properties": {}})
+
+
+def call(tool: str, **arguments: JsonValue) -> ToolCallPart:
+    """Give one call of a tool."""
+    return ToolCallPart("c1", tool, arguments)
+
+
+def make(text: str, title: str = "Picnic") -> ToolCallPart:
+    """Give a call that makes a document."""
+    return call("make_artifact", type="document", title=title, text=text)
+
+
+@dataclass
+class ArtifactChat:
+    """A session with the artifact tools, and what is outside it."""
+
+    world: World
+    loop: Loop
+    spec: RunSpec
+    messages: int = 0
+
+    def run(
+        self, *calls: ToolCallPart | Say, session: str = SESSION
+    ) -> list[JsonObject]:
+        """Send a message whose run makes these calls, and give their results.
+
+        A call may be worked out from the text of the result before it.
+        """
+        self.messages += 1
+        sent = inbound(f"m{self.messages}", "Go on.", session)
+        accepted = asyncio.run(self.loop.inbox.accept(sent))
+        assert not isinstance(accepted, Failure), accepted
+        before = len(self.results(session))
+        self.carry_on(*calls, session=session)
+        return self.results(session)[before:]
+
+    def carry_on(self, *calls: ToolCallPart | Say, session: str = SESSION) -> None:
+        """Run the session on, as after a kill when a call is still open."""
+
+        def choose(request: ModelRequest) -> ScriptedReply:
+            told = _results_since_you(request)
+            if len(told) == len(calls):
+                return ScriptedReply((TextPart("Done."),), "end")
+            asked = calls[len(told)]
+            if not isinstance(asked, ToolCallPart):
+                asked = asked(told[-1])
+            part = replace(asked, id=f"c{len(told)}")
+            return ScriptedReply((part,), "tool_calls")
+
+        self.loop.model = ModelByRequest(choose)
+        turned = asyncio.run(run_turn(session, self.spec, self.loop.deps))
+        assert not isinstance(turned, Failure), turned
+
+    def results(self, session: str = SESSION) -> list[JsonObject]:
+        """Give the payload of every tool result of the session."""
+        events = asyncio.run(self.loop.events(session))
+        return [event.payload for event in events if event.type == "tool_result"]
+
+    def one(self, asked: ToolCallPart, session: str = SESSION) -> str:
+        """Make one call, and give its text, out of the wrapper for outside text."""
+        (result,) = self.run(asked, session=session)
+        return plain_text(result)
+
+
+def plain_text(result: JsonObject) -> str:
+    """Give a result's text, out of the wrapper for outside text."""
+    text = str(result["text"])
+    if result.get("outside") is True:
+        return str(json.loads(text)["outside_text"])
+    return text
+
+
+def _results_since_you(request: ModelRequest) -> list[str]:
+    texts: list[str] = []
+    for message in request.messages:
+        for part in message.parts:
+            if part.kind == "tool_result":
+                texts.append(part.text)
+            elif part.kind == "text" and message.role == "user":
+                texts = []
+    return texts
+
+
+async def _page(arguments: JsonObject) -> ToolResult:
+    del arguments
+    return ToolResult("Soup is free today.", is_error=False, effect="none")
+
+
+def open_chat(folder: Path, spec: RunSpec = SPEC) -> ArtifactChat:
+    """Open a chat on new stores, with a tool that brings text from outside."""
+    world = open_world(folder)
+    tools = ScriptedTools([ScriptedTool(PAGE, _page, taints=True, outside=True)])
+    loop = in_memory(ModelByRequest(lambda _: ScriptedReply((), "end")), tools=tools)
+    loop.artifacts = ArtifactParts(world.store, world.library, world.comments, FORMS)
+    return ArtifactChat(world, loop, artifact_run_spec(spec, FORMS))

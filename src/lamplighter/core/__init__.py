@@ -1,8 +1,27 @@
 """The agent's own logic. Imports ports, never adapters."""
 
 from lamplighter.core import harness_texts
+from lamplighter.core.account_rules import (
+    described_for_accounts,
+    rules_with_accounts,
+    shown_answer,
+)
+from lamplighter.core.accounts import (
+    Account,
+    full_name,
+    is_connector_name,
+    server_of,
+    tool_of,
+)
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.arguments_check import problems, unsupported
+from lamplighter.core.artifact_parts import ArtifactParts
+from lamplighter.core.artifact_tools import (
+    ARTIFACT_KINDS,
+    artifact_run_spec,
+    with_artifacts,
+)
+from lamplighter.core.asking import asking_run_spec, with_asking, with_asking_rule
 from lamplighter.core.audit_due import audit_due
 from lamplighter.core.audit_packet import packet_text
 from lamplighter.core.audit_report import audit_lines, iso_week
@@ -41,14 +60,16 @@ from lamplighter.core.coding_start import (
     CopyParts,
     NoCoding,
 )
+from lamplighter.core.comment_desk import CommentDesk, CommentParts
 from lamplighter.core.config_id import config_id
 from lamplighter.core.connector_grant import (
     GrantedSet,
     account_tools,
+    always_asks,
     granted_sets,
-    is_connector_name,
+    named_account,
     narrowed_sets,
-    server_of,
+    sets_for,
 )
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.conversation_routing import RouteDeps
@@ -62,9 +83,10 @@ from lamplighter.core.day_tally import (
     DayCount,
 )
 from lamplighter.core.deleted_session import (
-    deleted_event,
-    deleted_notice,
     service_session_started,
+    session_brought_back,
+    session_deleted,
+    sessions_emptied,
 )
 from lamplighter.core.delivery import deliver_due
 from lamplighter.core.event_types import (
@@ -92,6 +114,7 @@ from lamplighter.core.failure_cases import (
     source_cases,
     trial_run,
 )
+from lamplighter.core.folder_turns import FolderTurns
 from lamplighter.core.held import Held
 from lamplighter.core.hold_step import Holding
 from lamplighter.core.intake import (
@@ -119,15 +142,8 @@ from lamplighter.core.job_runs import (
     settle,
 )
 from lamplighter.core.job_sessions import JobSessions
-from lamplighter.core.job_table import changed_keys, dollars_of, job_keys, table_text
-from lamplighter.core.jobs_file_edit import with_job_added, with_job_keys, without_job
-from lamplighter.core.jobs_reading import (
-    NO_JOBS,
-    JobsReading,
-    ReadOutcome,
-    first_reading,
-    next_reading,
-)
+from lamplighter.core.job_settings import CodeRepos, model_problem, repo_problem
+from lamplighter.core.job_state import job_state
 from lamplighter.core.jobs_report import jobs_lines
 from lamplighter.core.loop_limits import (
     LOOP_EXPERIMENT,
@@ -154,11 +170,16 @@ from lamplighter.core.memory_moves import (
     HELD_DAYS,
     LOOK_AGAIN_DAYS,
     approved,
+    brought_back,
     confirmed,
+    emptied,
     expired,
     forgotten,
+    held_since,
     refused,
     retired,
+    status_before,
+    twin_in_use,
     unfinished_moves,
 )
 from lamplighter.core.memory_replies import (
@@ -167,7 +188,7 @@ from lamplighter.core.memory_replies import (
     remember_text,
 )
 from lamplighter.core.memory_settings import MemorySettings
-from lamplighter.core.memory_source import outside_text, source_lines
+from lamplighter.core.memory_source import outside_text, said_in, source_lines
 from lamplighter.core.memory_text import normal
 from lamplighter.core.memory_tools import memory_specs, with_memory
 from lamplighter.core.mode_in_force import auto_mode, looser, mode_changed
@@ -199,7 +220,6 @@ from lamplighter.core.offer_look import (
 from lamplighter.core.offer_moment import KnownJob, Moment, OfferKind, Reason, Typed
 from lamplighter.core.offer_reasons import reasons_of
 from lamplighter.core.offer_replay import Around, Replied, Replies
-from lamplighter.core.open_account import FRONTS_PER_LIMIT
 from lamplighter.core.open_helpers import open_helpers
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.out_of_use import OutOfUse
@@ -271,6 +291,7 @@ from lamplighter.core.review_start import (
     prepared_row,
 )
 from lamplighter.core.review_tools import review_tools
+from lamplighter.core.right_of_way import GaveWay, GivesWay, GoesFirst, RightOfWay
 from lamplighter.core.rollout_rule import RolloutRule, rollout_rule, rollout_rule_hash
 from lamplighter.core.route_step import ask_health
 from lamplighter.core.route_table import NamedModel, Route, RouteWhen
@@ -369,7 +390,15 @@ from lamplighter.core.secret_shapes import secret_shape
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_copy import asked_workspace
 from lamplighter.core.session_front import session_front
-from lamplighter.core.session_lanes import CHAT_LANE, CODE_LANE, Lane, SessionLanes
+from lamplighter.core.session_lanes import (
+    BACKGROUND_LANE,
+    CHAT_LANE,
+    CODE_LANE,
+    COMMENT_LANE,
+    LANES,
+    Lane,
+    SessionLanes,
+)
 from lamplighter.core.session_privacy import private_now, session_is_private
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.shadow_actions import WantedAction, wanted_actions
@@ -427,6 +456,7 @@ from lamplighter.core.survey_counts import (
     run_spans,
     survey_days,
 )
+from lamplighter.core.things import Deleted, Reader, Thing, Things
 from lamplighter.core.tick import TickPlan, catch_up_ends, tick
 from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, tokens_at
 from lamplighter.core.tool_descriptions import described
@@ -453,6 +483,15 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import HOLDERS_UNKNOWN, workspaces_text
 
 __all__ = [
+    "ArtifactParts",
+    "CommentDesk",
+    "CommentParts",
+    "ARTIFACT_KINDS",
+    "artifact_run_spec",
+    "with_artifacts",
+    "described_for_accounts",
+    "rules_with_accounts",
+    "shown_answer",
     "NO_LIMITS",
     "RunLimits",
     "held_to",
@@ -472,11 +511,7 @@ __all__ = [
     "Replied",
     "Replies",
     "account_tools",
-    "FRONTS_PER_LIMIT",
     "allowed",
-    "with_job_added",
-    "with_job_keys",
-    "without_job",
     "DIFF_TYPE",
     "BY_HAND_KEY_END",
     "by_hand_row",
@@ -484,8 +519,9 @@ __all__ = [
     "MAC_CHANNEL",
     "PHONE_CHANNEL",
     "catch_up_ends",
-    "deleted_event",
-    "deleted_notice",
+    "session_brought_back",
+    "session_deleted",
+    "sessions_emptied",
     "service_session_started",
     "DEFAULT_SCREEN",
     "MOST_CONCURRENCY",
@@ -516,6 +552,11 @@ __all__ = [
     "Serving",
     "field_line",
     "FitOnValid",
+    "FolderTurns",
+    "GaveWay",
+    "GivesWay",
+    "GoesFirst",
+    "RightOfWay",
     "chosen_fit",
     "Side",
     "ValidNumbers",
@@ -646,15 +687,22 @@ __all__ = [
     "reaches_as_far",
     "twins",
     "approved",
+    "brought_back",
+    "status_before",
+    "twin_in_use",
     "confirmed",
     "expired",
     "forgotten",
+    "brought_back",
+    "held_since",
+    "emptied",
     "refused",
     "retired",
     "unfinished_moves",
     "forget_reason_problem",
     "not_in_use_text",
     "remember_text",
+    "said_in",
     "source_lines",
     "normal",
     "escaped",
@@ -685,6 +733,9 @@ __all__ = [
     "tick",
     "Settled",
     "job_run_spec",
+    "asking_run_spec",
+    "with_asking",
+    "with_asking_rule",
     "JobRunTools",
     "job_run_tools",
     "job_ask",
@@ -697,20 +748,22 @@ __all__ = [
     "refusal_notice",
     "repair_inbound",
     "settle",
-    "NO_JOBS",
-    "JobsReading",
-    "ReadOutcome",
-    "first_reading",
+    "Deleted",
+    "Reader",
+    "Thing",
+    "Things",
     "jobs_lines",
+    "CodeRepos",
+    "job_state",
+    "model_problem",
+    "repo_problem",
     "loop_lines",
     "LoopFacts",
     "LoopLimits",
-    "next_reading",
     "next_after",
     "next_jobs",
     "JobSessions",
     "job_of",
-    "job_keys",
     "form_job",
     "new_job_id",
     "DraftedCase",
@@ -719,9 +772,6 @@ __all__ = [
     "check_redraft_request",
     "got_wrong_problem",
     "read_check_draft",
-    "table_text",
-    "changed_keys",
-    "dollars_of",
     "CANCELLED",
     "LIMIT_HIT",
     "MODEL_REQUEST",
@@ -771,6 +821,7 @@ __all__ = [
     "RunSettings",
     "RunSpec",
     "GrantedSet",
+    "named_account",
     "WakePages",
     "CLAIMS_REF",
     "RunningSessions",
@@ -854,8 +905,11 @@ __all__ = [
     "SenderParts",
     "ReplyPlaces",
     "results_waiting",
+    "BACKGROUND_LANE",
     "CHAT_LANE",
+    "COMMENT_LANE",
     "CODE_LANE",
+    "LANES",
     "Lane",
     "SessionLanes",
     "SessionRoots",
@@ -892,8 +946,13 @@ __all__ = [
     "fit_settings",
     "read_counts",
     "read_losses",
+    "always_asks",
     "granted_sets",
     "is_connector_name",
+    "full_name",
+    "tool_of",
+    "sets_for",
+    "Account",
     "narrowed_sets",
     "server_of",
     "WantedAction",

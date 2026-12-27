@@ -1,10 +1,8 @@
-"""The `propose_job` tool: adds one job to jobs.toml, after your yes.
+"""The `propose_job` tool: sets up one job, after your yes.
 
-The file is written whole and renamed over the old one, so a kill leaves
-the old file or the new one. The new text is read back and compared
-before it is saved, so a brief that closed its own string cannot slip a
-second job in. A chat and the service that propose at once take turns
-on a lock beside the file, so neither saves over the other's job.
+The job is checked whole by the reader of every saved job before you are
+asked, and again at your yes. It is saved in one transaction, which refuses an
+id that any job had, so two chats that propose at once can't both take it.
 
 A job may bring its check and its wake test as scripts. Each is shown
 whole in the question, so one that holds a character that does not show
@@ -12,54 +10,52 @@ as itself there is refused, and nothing is written. After your yes each
 is linked into the checks folder under its name, which never writes over
 another script, and only then is the job saved.
 
-A job names the connected accounts it uses by their names, as `gmail`.
-The file holds each one's tools as they are at your yes, so a tool the
+A job names the connected accounts it uses by their names, as `gmail`, or
+`Gmail: Work` where the app has several.
+The job holds each one's tools as they are at your yes, so a tool the
 account gets later is not the job's until you change the job.
 
 A job may name one skill its runs work by, which must be in use when the
 question is put and still when you say yes.
 """
 
-import fcntl
 import os
-import tomllib
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Literal, cast
 
-from lamplighter.adapters.drive import flush_folder, replace_flushed, write_flushed
+from lamplighter.adapters.drive import flush_folder, write_flushed
 from lamplighter.ports import (
     MOST_SCRIPT_BYTES,
-    CodeRepos,
+    START_FIELDS,
+    Clock,
     Failure,
-    JobLedger,
+    JobPut,
+    JobStore,
     JsonObject,
     JsonValue,
     Plan,
+    ScheduledJob,
     ToolEntry,
     ToolResult,
     ToolSpec,
     hidden_character,
     is_check_name,
+    job_from_fields,
     job_json,
-    read_jobs_file,
-    toml_string,
-    toml_value,
+    micro_dollars,
+    name_from_id,
+    run_that_calls,
+    start_asked,
+    utc_text,
 )
 
 PROPOSE_JOB = "propose_job"
 NO_ZONE = (
-    "No time zone is set. Run lamplighter telegram pair, or write jobs.toml by hand."
+    "No time zone is set, and a job's times are read in it. The person sets it in"
+    " Settings."
 )
-NOT_AS_WRITTEN = "jobs.toml: the new job did not read back as it was written."
-OLD_FILE_PROBLEM = (
-    "jobs.toml has a problem, so no job can be added until it is fixed."
-    " lamplighter jobs check on the Mac shows it."
-)
-NOT_WRITABLE = (
-    "A job holds only text, numbers, true or false, and lists of text."
-    " Give its fields as those."
-)
+ID_USED = "The id {} was used before. Pick a new one."
 ADDED_SINCE = (
     "A check named {name} was added after this was proposed. Nothing was saved."
 )
@@ -72,27 +68,19 @@ PRIVATE_STAYS = (
     "This chat is private, so its job can only reply on this Mac. Leave out channel."
 )
 SAME_NAME = "The check and the wake test need names of their own."
-_JOBS_FILE = "jobs.toml"
 _CHECKS_FOLDER = "checks"
 # The two keys whose value is a script, written to the checks folder and
-# named in the file.
+# named in the job.
 _SCRIPT_KEYS = ("check", "wake_test")
 _ACCOUNTS = "accounts"
-_ACCOUNT_TOOLS = "connector_tools"
 _SKILL = "skill"
-_PROBE_KIND = "job_in_file"
+_PROBE_KIND = "job_saved"
 # A result is short, so this is room enough.
 _OUTPUT_CAP = 2_000
-# The keys of a job the tool writes, in the order of the file's table. The
-# harness puts in `private`, `outside` and `from_chat`, the marks of the
-# session.
-_KEYS = (
+# The keys the call gives as the job holds them. The harness puts in
+# `private`, `outside` and `from_chat`, the marks of the session.
+_AS_GIVEN = (
     "id",
-    "times",
-    "days",
-    "every_minutes",
-    "once",
-    "brief",
     "channel",
     "private",
     "outside",
@@ -100,12 +88,7 @@ _KEYS = (
     "wait_hours",
     "max_steps",
     "max_seconds",
-    "max_dollars",
-    "check",
-    "wake_test",
     "wake_on_change",
-    _ACCOUNT_TOOLS,
-    _SKILL,
     "from_chat",
 )
 _WHOLE = {"type": "integer"}
@@ -117,6 +100,11 @@ _SCHEMA: JsonObject = {
             "type": "string",
             "description": "1 to 40 of a-z, 0-9 and -, starting with a letter."
             " Never one used before.",
+        },
+        "name": {
+            "type": "string",
+            "description": "What the person will call it, such as Morning brief,"
+            " at most 60 characters. Left out, it is made from the id.",
         },
         "times": {
             "type": "array",
@@ -136,7 +124,8 @@ _SCHEMA: JsonObject = {
         _ACCOUNTS: {
             "type": "array",
             "description": "The connected accounts the brief needs, such as"
-            " gmail for open_gmail, or [] for none. A run can use no other.",
+            " gmail for open_gmail, or [] for none. Of two of one app, each has a name,"
+            " such as Gmail: Work. A run can use no other.",
         },
         _SKILL: {
             "type": "string",
@@ -189,7 +178,7 @@ _SCHEMA: JsonObject = {
 _SPEC = ToolSpec(
     PROPOSE_JOB,
     "Set up a job that runs on its own at the times given, with this brief."
-    " You are asked for a yes first, and the job is saved in jobs.toml.",
+    " The person is asked for a yes first.",
     _SCHEMA,
 )
 
@@ -197,34 +186,34 @@ _SPEC = ToolSpec(
 class JobProposals:
     """The one tool that proposes a job. Satisfies ToolProvider.
 
-    `store` is the store's folder, which holds jobs.toml. `zone` gives the
-    zone that starts a file that does not exist yet, as you set it now,
-    and None means no zone is known. `phone_paired` says whether a job's
-    replies can go to your phone. `account_tools` gives the names of the
-    tools of each account connected now, by the account's name.
+    `store` is the store's folder, which holds the checks folder, and `saved`
+    keeps the jobs. `zone` gives the zone a job's times are read in, as you
+    set it now, and None means no zone is known. `phone_paired` says whether a
+    job's replies can go to your phone. `account_tools(private)` gives the
+    names of the tools of each account connected now, by what a private chat,
+    or any other, calls the account.
     `skill_problem` says why no job can work by a skill, or None when one can.
     """
 
     def __init__(
         self,
         store: Path,
+        saved: JobStore,
         zone: Callable[[], str | None],
         phone_paired: Callable[[], bool],
-        account_tools: Callable[[], Mapping[str, Sequence[str]]],
+        account_tools: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
-        repos: CodeRepos,
-        ledger: JobLedger,
+        clock: Clock,
     ) -> None:
-        """Write to the jobs file in `store`, read the ids used from `ledger`."""
-        self._file = store / _JOBS_FILE
+        """Save jobs in `saved`, and their scripts under `store`."""
+        self._store = store
         self._checks = store / _CHECKS_FOLDER
-        self._lock = store / f"{_JOBS_FILE}.lock"
+        self._saved = saved
         self._zone = zone
         self._phone_paired = phone_paired
         self._account_tools = account_tools
         self._skill_problem = skill_problem
-        self._repos = repos
-        self._ledger = ledger
+        self._clock = clock
         # The ids whose apply has started and not ended, which `check`
         # cannot answer for yet.
         self._applying: set[str] = set()
@@ -259,12 +248,12 @@ class JobProposals:
     async def plan(
         self, name: str, arguments: JsonObject
     ) -> Plan | ToolResult | Failure:
-        """Give the job's target, and a probe that finds its id in the file.
+        """Give the job's target, and a probe that finds its id among the jobs.
 
         Replies to a phone that cannot get them, an account that is not
         connected, a skill that is not in use, a script that was not shown
         as itself, and one whose name another script has are refused here,
-        before anything is written. So is a job the file could not take, for
+        before anything is written. So is a job that could not be saved, for
         the reason the apply would give: nobody is asked for a yes that would
         do nothing.
         """
@@ -276,39 +265,21 @@ class JobProposals:
             unknown = await self._skill_problem(str(skill))
             if unknown is not None:
                 return _refused(unknown) if isinstance(unknown, str) else unknown
-        newest = await self._ledger.newest_due()
-        if isinstance(newest, Failure):
-            return newest
-        new = self._file_with(arguments, newest)
-        if isinstance(new, ToolResult):
-            return new
-        probe: JsonObject = {
-            "kind": _PROBE_KIND,
-            "path": str(self._file),
-            "id": str(arguments.get("id")),
-        }
+        job = await self._job_of(arguments)
+        if not isinstance(job, ScheduledJob):
+            return job
         return Plan(
             target=self.target(name, arguments),
-            probe=probe,
+            probe={"kind": _PROBE_KIND, "store": str(self._store), "id": job.id},
             undo=None,
-            whole=self._job_as_saved(arguments, new),
+            # The job's JSON text has every field filled in, so the question
+            # shows each default the job would get.
+            whole={
+                "job": job_json(job),
+                "check": _script_text(arguments, "check"),
+                "first_look": _script_text(arguments, "wake_test"),
+            },
         )
-
-    def _job_as_saved(self, arguments: JsonObject, new: str) -> JsonObject:
-        """Give the job as `new`, the file with it, holds it, its scripts whole.
-
-        The job's JSON text has every field filled in and the file's zone,
-        so the question shows each default the job would get.
-        """
-        read = read_jobs_file(new.encode("utf-8"), self._repos)
-        assert not isinstance(read, Failure), read
-        # The job is added at the file's end, so it is read last.
-        job = read.jobs[-1]
-        return {
-            "job": job_json(job, read.zone),
-            "check": _script_text(arguments, "check"),
-            "first_look": _script_text(arguments, "wake_test"),
-        }
 
     def _unfit(self, arguments: JsonObject) -> str | None:
         # Why the call can't be a job as it is given, or None.
@@ -317,7 +288,7 @@ class JobProposals:
             # same script as both is refused too: no job needs it.
             return SAME_NAME
         if "times" in arguments and "days" not in arguments:
-            # The file reads this as every day, which the question would not
+            # A start with no days is every day, which the question would not
             # say: a job meant for Sundays would be saved for all seven.
             return DAYS_UNSAID
         nowhere = self._phone_problem(arguments)
@@ -340,29 +311,62 @@ class JobProposals:
 
     def _account_problem(self, arguments: JsonObject) -> str | None:
         # Why the job cannot use the accounts it names, or None.
-        connected = self._account_tools()
+        connected = self._account_tools(arguments.get("private") is True)
         for name in _accounts_of(arguments):
             if name not in connected:
                 others = ", ".join(sorted(connected)) or "none"
                 return NO_SUCH_ACCOUNT.format(name=name, others=others)
         return None
 
-    def _fields_of(self, arguments: JsonObject) -> JsonObject:
-        # The job as the file holds it: each script by its name alone. A job
-        # with no channel replies on the phone, so this Mac is written down
-        # when the phone cannot get its replies. An account is written as
-        # its tools, which are what the file and the job's runs go by.
-        fields = {
-            key: _script_of(value)[0] if key in _SCRIPT_KEYS else value
-            for key, value in arguments.items()
-        }
-        connected = self._account_tools()
+    async def _job_of(
+        self, arguments: JsonObject
+    ) -> ScheduledJob | ToolResult | Failure:
+        """Give the job the call sets up, or why it can't be saved now."""
+        zone = self._zone()
+        if zone is None:
+            return _refused(NO_ZONE)
+        used = await self._saved.used_ids()
+        if isinstance(used, Failure):
+            return used
+        job_id = str(arguments.get("id"))
+        if job_id in used:
+            # An id is never used again, so a new job never takes an old
+            # one's rows in the ledger.
+            return _refused(ID_USED.format(job_id))
+        unknown = self._account_problem(arguments)
+        if unknown is not None:
+            return _refused(unknown)
+        fields = self._fields_of(arguments, zone)
+        job = fields if isinstance(fields, str) else job_from_fields(fields)
+        return _refused(job) if isinstance(job, str) else job
+
+    def _fields_of(self, arguments: JsonObject, zone: str) -> JsonObject | str:
+        # The job as it is saved, or why it has no start or no such limit.
+        start = start_asked({k: arguments[k] for k in START_FIELDS if k in arguments})
+        if isinstance(start, str):
+            return start
+        fields = {key: arguments[key] for key in _AS_GIVEN if key in arguments}
+        # A model that means none may give an empty text.
+        named = arguments.get("name") or name_from_id(str(arguments.get("id")))
+        fields.update(name=named, zone=zone, starts=[start], told=[_line(arguments)])
+        if arguments.get(_SKILL):
+            fields[_SKILL] = arguments[_SKILL]
+        if "max_dollars" in arguments:
+            most = micro_dollars(arguments["max_dollars"])
+            if isinstance(most, str):
+                return most
+            fields["max_micro_dollars"] = most
+        # Each script by its name alone.
+        fields.update(
+            {key: _name_of(arguments, key) for key in _SCRIPT_KEYS if key in arguments}
+        )
+        # An account is saved as its tools, which are what the job's runs go by.
+        connected = self._account_tools(arguments.get("private") is True)
         tools = {t for name in _accounts_of(arguments) for t in connected[name]}
         if tools:
-            fields[_ACCOUNT_TOOLS] = list[JsonValue](sorted(tools))
-        if not fields.get(_SKILL):
-            # A model that means none may give an empty text.
-            fields.pop(_SKILL, None)
+            fields["connector_tools"] = list[JsonValue](sorted(tools))
+        # A job with no channel replies on the phone, so this Mac is written
+        # down when the phone cannot get its replies.
         on_this_mac = arguments.get("private") is True or not self._phone_paired()
         if on_this_mac and "channel" not in fields:
             fields["channel"] = "terminal"
@@ -371,146 +375,55 @@ class JobProposals:
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
-        """Add the job to the file, or change nothing and say why."""
+        """Save the job, or change nothing and say why."""
         del name, plan
         job_id = str(arguments.get("id"))
         self._applying.add(job_id)
         try:
-            return await self._added(job_id, arguments)
+            return await self._added(arguments)
         finally:
             self._applying.discard(job_id)
 
     async def check(self, probe: JsonObject) -> bool | None:
-        """Say whether the probe's job is in the file, or None for another probe.
+        """Say whether the probe's job is saved, or None for another probe.
 
         None too while the job's apply is in flight, as the port asks.
         """
-        mine = probe.get("kind") == _PROBE_KIND and probe.get("path") == str(self._file)
+        store = str(self._store)
+        mine = probe.get("kind") == _PROBE_KIND and probe.get("store") == store
         if not mine or probe.get("id") in self._applying:
             return None
-        try:
-            data = self._file.read_bytes()
-        except FileNotFoundError:
-            return False
-        except OSError:
+        saved = await self._saved.all()
+        if isinstance(saved, Failure):
             return None
-        read = read_jobs_file(data, self._repos)
-        if isinstance(read, Failure):
-            # A file that does not read cannot say whether the job is in it.
-            return None
-        return probe.get("id") in {job.id for job in read.jobs}
+        return probe.get("id") in {each.job.id for each in saved}
 
-    async def _added(self, job_id: str, arguments: JsonObject) -> ToolResult | Failure:
-        # The ledger is read first, so nothing waits between the file's
-        # read and its write, where a save of yours could be overwritten.
-        newest = await self._ledger.newest_due()
-        if isinstance(newest, Failure):
-            return newest
-        try:
-            lock = os.open(self._lock, os.O_RDWR | os.O_CREAT, 0o600)
-        except OSError as error:
-            return Failure(
-                kind="unavailable",
-                effect="none",
-                message=f"jobs.toml's lock could not be opened: {error.strerror}.",
-                source=PROPOSE_JOB,
-            )
-        try:
-            # Held from the file's read to its write, so a chat and the
-            # service that propose at once take turns: neither saves over
-            # the other's job, or links a script into the other's save. The
-            # wait blocks the loop, but only for the other's few writes.
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            return self._added_held(job_id, arguments, newest)
-        finally:
-            os.close(lock)
-
-    def _added_held(
-        self, job_id: str, arguments: JsonObject, newest: Mapping[str, str]
-    ) -> ToolResult | Failure:
-        # Looked at again: the file, the ids used and the accounts may have
-        # changed while the question was open.
-        new = self._file_with(arguments, newest)
-        if isinstance(new, ToolResult):
-            return new
-        return self._saved(job_id, arguments, new)
-
-    def _file_with(
-        self, arguments: JsonObject, newest: Mapping[str, str]
-    ) -> str | ToolResult:
-        """Give the file's text with the job added, or why it can't be.
-
-        `newest` holds every id that a run was ever due for.
-        """
-        job_id = str(arguments.get("id"))
-        old = self._old_text()
-        if isinstance(old, ToolResult):
-            return old
-        in_force = read_jobs_file(old.encode("utf-8"), self._repos)
-        if isinstance(in_force, Failure):
-            # A job is added only to a file that reads as the service reads
-            # it. Its problem may name a private job, so it is not repeated.
-            return _refused(OLD_FILE_PROBLEM)
-        if job_id in {job.id for job in in_force.jobs} or job_id in newest:
-            # An id is never used again, so a new job never takes an old
-            # one's rows in the ledger.
-            return _refused(f"The id {job_id} was used before. Pick a new one.")
-        unknown = self._account_problem(arguments)
-        if unknown is not None:
-            return _refused(unknown)
-        fields = self._fields_of(arguments)
-        new = _with_job(old, fields)
-        if new is None:
-            return _refused(NOT_WRITABLE)
-        problem = self._problem(old, new, fields)
-        return new if problem is None else _refused(problem)
-
-    def _saved(
-        self, job_id: str, arguments: JsonObject, new: str
-    ) -> ToolResult | Failure:
-        # The scripts go first: a kill before the file is saved leaves a
+    async def _added(self, arguments: JsonObject) -> ToolResult | Failure:
+        # Looked at again: the ids used and the accounts may have changed
+        # while the question was open.
+        job = await self._job_of(arguments)
+        if not isinstance(job, ScheduledJob):
+            return job
+        # The scripts go first: a kill before the job is saved leaves a
         # check no job names, which is harmless and listed.
         linked = self._linked(arguments)
         if linked is not None:
             return linked
-        try:
-            replace_flushed(self._file, new.encode("utf-8"))
-        except OSError as error:
-            return _unwritten(f"jobs.toml could not be written: {error.strerror}.")
-        # The file reads no channel as the phone. Said here, since a model that
-        # wasn't told has promised Telegram with no phone paired.
-        channel = self._fields_of(arguments).get("channel", "telegram")
-        where = "their phone" if channel == "telegram" else "this Mac"
+        saved = await self._saved.put(
+            JobPut(job, None, run_that_calls(arguments)), utc_text(self._clock.now())
+        )
+        if isinstance(saved, Failure):
+            used = saved.kind == "conflict"
+            return _refused(ID_USED.format(job.id)) if used else saved
+        # Where its replies go is said here, since a model that wasn't told has
+        # promised Telegram with no phone paired.
+        where = "their phone" if job.channel == "telegram" else "this Mac"
         return ToolResult(
-            f"Saved job {job_id}. Its replies go to {where}. The service runs it"
-            " from its next tick, and lamplighter jobs list shows its next time.",
+            f"Saved job {job.id}. Its replies go to {where}. The service runs it"
+            " from its next tick, and the Jobs page shows its next time.",
             is_error=False,
             effect="done",
         )
-
-    def _old_text(self) -> str | ToolResult:
-        # The file as it is, byte for byte, or a new one's first lines in the
-        # zone known. Bytes, not text mode, so no line ending is changed.
-        try:
-            data = self._file.read_bytes()
-        except FileNotFoundError:
-            zone = self._zone()
-            if zone is None:
-                return _refused(NO_ZONE)
-            return f"v = 1\nzone = {toml_string(zone)}\n"
-        except OSError as error:
-            return _refused(f"jobs.toml could not be read: {error.strerror}.")
-        try:
-            return data.decode("utf-8")
-        except UnicodeDecodeError:
-            return _refused(OLD_FILE_PROBLEM)
-
-    def _problem(self, old: str, new: str, fields: JsonObject) -> str | None:
-        read = read_jobs_file(new.encode("utf-8"), self._repos)
-        if isinstance(read, Failure):
-            return read.message
-        proposed = {key: fields[key] for key in _KEYS if key in fields}
-        return None if added_as_written(old, new, proposed) else NOT_AS_WRITTEN
 
     def _script_problem(self, key: str, value: JsonValue) -> str | None:
         # Why a script may not be proposed as it is, or None.
@@ -602,19 +515,6 @@ class JobProposals:
         return "made"
 
 
-def added_as_written(old: str, new: str, proposed: JsonObject) -> bool:
-    """Say whether `new` reads as `old` with exactly the proposed job added.
-
-    Both must be TOML. The top level must be the same, and the jobs the old
-    file's followed by one equal to `proposed`, so a brief that closed its
-    own string and added a job or a key is caught before anything is saved.
-    """
-    before, after = tomllib.loads(old), tomllib.loads(new)
-    jobs_before: list[object] = list(before.get("jobs", []))
-    same_top = _top(before) == _top(after)
-    return same_top and after.get("jobs") == [*jobs_before, proposed]
-
-
 def _accounts_of(arguments: JsonObject) -> list[str]:
     # The schema's check lets through a list of anything, so a value that is
     # no text is read as one, which no account has for a name. A question put
@@ -642,22 +542,14 @@ def _name_of(arguments: JsonObject, key: str) -> str:
     return _script_of(arguments[key])[0] if key in arguments else ""
 
 
-def _with_job(old: str, arguments: JsonObject) -> str | None:
-    # None when a value is of a kind no job holds, which the schema's check
-    # lets through inside a list.
-    lines = ["[[jobs]]"]
-    for key in _KEYS:
-        if key in arguments:
-            written = toml_value(arguments[key])
-            if written is None:
-                return None
-            lines.append(f"{key} = {written}")
-    # The newline ends the old file's last line, or leaves a blank one.
-    return f"{old}\n" + "\n".join(lines) + "\n"
-
-
-def _top(table: dict[str, object]) -> dict[str, object]:
-    return {key: value for key, value in table.items() if key != "jobs"}
+def _line(arguments: JsonObject) -> JsonObject:
+    # The brief as what the person told the job, with the message it came from
+    # when the harness knows it.
+    line = {"text": arguments.get("brief")}
+    if "message" not in arguments:
+        return line
+    chat, message = arguments.get("from_chat"), arguments["message"]
+    return {**line, "chat": chat, "message": message}
 
 
 def _unwritten(message: str) -> Failure:

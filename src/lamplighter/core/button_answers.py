@@ -13,10 +13,7 @@ from lamplighter.core.event_types import (
     APPROVAL_EXPIRED,
     APPROVAL_SUPERSEDED,
 )
-from lamplighter.core.policy import STANDING_CHANGE, TAINTED_STANDING
 from lamplighter.ports import (
-    ActionClass,
-    CodeReason,
     Event,
     Inbound,
     InboxEntry,
@@ -33,35 +30,14 @@ NO_PROOF_NOTICE = (
     "That yes came without a proof this service takes now, so it changed"
     " nothing. The question is still open."
 )
-# The kinds of change no undo puts back.
-CANNOT_UNDO: tuple[ActionClass, ...] = ("irreversible", "external_message")
+ONLY_ON_MAC_NOTICE = (
+    "This one can only be said yes to on your Mac. The question is still open."
+)
 
 # Why a message was used up without being taken as an answer.
-type NotTaken = Literal["closed", "typed", "needs_code", "late", "no_proof"]
-
-
-def code_reason_of(
-    action_class: ActionClass, rule_id: str, steered: bool, press_is_enough: bool
-) -> CodeReason | None:
-    """Give why only the question's code may say yes to it, or None when a press may.
-
-    An action that cannot be undone, one others can see from a session that
-    read outside text, and a job, are not left to one press. `steered` says
-    the call is seen by others and from such a session, whatever rule
-    asked: a table's ask is no safer than its allow. Outside text comes
-    first, since it is the graver reason. `press_is_enough` is the plan's
-    word that one press on a page does the same, which counts for nothing
-    once the session has read outside text.
-    """
-    if steered or rule_id == TAINTED_STANDING:
-        return "outside_text"
-    if press_is_enough:
-        return None
-    if rule_id == STANDING_CHANGE:
-        return "standing_change"
-    if action_class in CANNOT_UNDO:
-        return "cannot_undo"
-    return None
+type NotTaken = Literal[
+    "closed", "typed", "needs_code", "only_on_mac", "late", "no_proof"
+]
 
 
 def has_buttons(row: InboxEntry) -> bool:
@@ -111,6 +87,8 @@ def not_taken_text(
             if open_id is None:
                 raise ValueError("only an open question needs its code")
             return needs_code_text(open_id)
+        case "only_on_mac":
+            return ONLY_ON_MAC_NOTICE
         case "closed":
             return pressed_text(pressed, events)
         case "late":

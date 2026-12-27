@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.job_starting import RUN_JOB, RUNNING, STARTED, JobStarts
-from lamplighter.app.job_tools_parts import any_job
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import run_turn
 from lamplighter.ports import (
@@ -62,7 +61,7 @@ def test_a_run_by_hand_is_written_for_the_ticker_to_start(tmp_path: Path) -> Non
     (row,) = rows(bench, "tide-watch")
     assert (row.mode, row.state) == ("by_hand", "running")
     assert row.due_at == "2026-11-26T07:35:12.000Z"
-    assert job_from_json(row.job_json)[0] == bench.job("tide-watch")
+    assert job_from_json(row.job_json) == bench.job("tide-watch")
     assert asyncio.run(tool.check(plan.probe)) is True
     assert asyncio.run(tool.check({"kind": "job_changed"})) is None
 
@@ -94,7 +93,9 @@ def test_only_a_private_chat_can_run_a_private_job(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
     found = planned(JobStarts(bench.parts()), "old-letters")
     assert str(found).startswith("No job has the id old-letters.")
-    assert isinstance(planned(JobStarts(bench.parts(any_job)), "old-letters"), Plan)
+    assert isinstance(
+        planned(JobStarts(bench.parts("private_run")), "old-letters"), Plan
+    )
 
 
 def test_the_run_is_the_plan_s_however_long_the_answer_took(tmp_path: Path) -> None:
@@ -140,7 +141,7 @@ def test_a_run_is_found_among_all_that_came_after_it(tmp_path: Path) -> None:
     assert asyncio.run(tool.check(plan.probe)) is True
 
 
-@pytest.mark.parametrize(("outside", "needs"), [(False, None), (True, "cannot_undo")])
+@pytest.mark.parametrize(("outside", "needs"), [(False, None), (True, "outside_text")])
 def test_a_run_asks_first_and_a_press_is_enough_in_a_clean_chat(
     tmp_path: Path, outside: bool, needs: str | None
 ) -> None:

@@ -1,0 +1,120 @@
+// An artifact beside its chat: its title, Close, and its page behind the
+// walls, or the words in its place.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+import Words
+
+/// An artifact beside its chat.
+struct ArtifactPanel: View {
+    /// The most the chat takes beside an artifact, which has the rest.
+    static let chatWidth: CGFloat = 420
+
+    let close: () -> Void
+    @State private var open: OpenArtifact
+    @State private var beside: CommentedArtifact
+    @State private var page: WalledPage
+    private let context: ScreenContext
+    private let loader: ReadLoader
+
+    init(
+        artifact: ArtifactId, comments: ChatComments, context: ScreenContext,
+        close: @escaping () -> Void
+    ) {
+        self.close = close
+        self.context = context
+        loader = context.source.loader
+        let open = OpenArtifact(artifact, loader: context.source.loader)
+        let beside = CommentedArtifact(
+            of: open, beside: comments, loader: context.source.loader)
+        _open = State(initialValue: open)
+        _beside = State(initialValue: beside)
+        // The page holds its script, and the script what hears it, so that
+        // one is held only weakly.
+        let script = PageScript(name: CommentScript.name, source: CommentScript.source) {
+            [weak beside] in beside?.heard($0)
+        }
+        _page = State(initialValue: WalledPage(scripts: [script]))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            head
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Palette.bg)
+        .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: 1) }
+        .accessibilityElement(children: .contain)
+        .holdingRead(Calls.artifactGet, open.read, in: loader)
+        .holdingRead(Calls.artifactComments, beside.read, in: loader)
+        .task(id: open.moment) { await open.follow() }
+        .task(id: Drawn(isOpen: isOpen, began: beside.began, text: beside.marks)) {
+            // Many changes close together are marked once.
+            guard isOpen, (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
+            await call("mark", beside.marks)
+        }
+        .task(id: Drawn(isOpen: isOpen, began: 0, text: beside.partToShow ?? "")) {
+            guard isOpen, let part = beside.partToShow else { return }
+            await call("show", part)
+            beside.comments.cameIntoView()
+        }
+        .onChange(of: isOpen) { _, isOpen in
+            // A new version is a new page, which starts at its top.
+            if isOpen, let place = beside.scrolledTo { Task { await call("go", place) } }
+        }
+        .onDisappear { beside.comments.closed(beside.read.artifact) }
+    }
+
+    /// Whether the page is there to be marked.
+    private var isOpen: Bool {
+        if case .open = page.state { true } else { false }
+    }
+
+    /// A page that gives no answer in time, as one that is too busy, goes
+    /// without its marks. What the owner wrote is in the cards either way.
+    private func call(_ function: String, _ text: String) async {
+        _ = try? await page.call(function, of: CommentScript.name, with: text)
+    }
+
+    private var head: some View {
+        HStack(spacing: Space.inCard) {
+            if case .shown(let shown) = open.state {
+                RecordTextView(RecordText(shown.artifact.title), role: .artifactTitle)
+            }
+            Spacer(minLength: 0)
+            IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
+        }
+        .frame(height: 56)
+        .padding(.leading, Space.parts)
+        .padding(.trailing, Space.cards)
+        .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch open.state {
+        case .reading: Color.clear
+        case .gone: Phrase(ArtifactWords.gone, .chatDetailText)
+        case .couldNotRead:
+            VStack(spacing: Space.related) {
+                Phrase(ArtifactWords.couldNotRead, .chatDetailText)
+                TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await open.tryAgain() } }
+            }
+        case .shown(let shown):
+            if let html = ArtifactPages.text(of: shown) {
+                WalledPageView(html: html, page: page)
+                    .overlay { CommentCardsView(beside: beside, context: context) }
+            } else {
+                Phrase(ArtifactWords.cannotShowYet, .chatDetailText)
+            }
+        }
+    }
+}
+
+/// What the page is told, once it is there: a page drawn anew is told anew.
+private struct Drawn: Equatable {
+    let isOpen: Bool
+    let began: Int
+    let text: String
+}

@@ -32,7 +32,7 @@ from lamplighter.app.link import (
     SignalHub,
 )
 from lamplighter.app.link import stream as stream_module
-from lamplighter.core import NO_JOBS, PROOFS_WITHOUT_A_KEY, Wake
+from lamplighter.core import PROOFS_WITHOUT_A_KEY, Wake
 from lamplighter.core.link import Outside, ServiceNow, status_record
 from lamplighter.core.occurrence_facts import facts_of
 from lamplighter.ports import (
@@ -57,7 +57,8 @@ from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
 from tests.link.test_status_record import FACTS
 from tests.owner_link.service_link import runner_without_acts
-from tests.schedule_kit import NO_REPOS, job, jobs_file, utc
+from tests.saved_jobs_kit import NoJobs
+from tests.schedule_kit import NO_REPOS, job, utc
 
 HELLO = LinkHelloParams(protocols=(1,), client=ClientInfo(name="test", version="0.1"))
 # Every read of a message waits at most this long, so a lost one fails the
@@ -118,7 +119,7 @@ class Bench:
                 [
                     JobsParts(
                         ledger=self.jobs,
-                        reading=lambda: NO_JOBS,
+                        saved=NoJobs(),
                         folder=Path("made-up-store"),
                         repos=NO_REPOS,
                         rollout=InMemoryRolloutLedger(),
@@ -253,7 +254,10 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
     assert (snapshot.questions, snapshot.attention) == ((), ())
     # Only the collections whose capability is built have a mark.
     assert set(snapshot.revs) == {
+        "artifacts",
         "attention",
+        "comments",
+        "deleted",
         "connectors",
         "copies",
         "downloads",
@@ -321,7 +325,7 @@ def read_only_job_claimed() -> OccurrenceRow:
         job("notes", every_minutes=60), permission_mode="read_only"
     )
     now = utc("2026-12-01 09:00")
-    return facts_of(found, jobs_file(found), {}, now).claimed(now, "on_time")
+    return facts_of(found, {}, now).claimed(now, "on_time")
 
 
 @benched

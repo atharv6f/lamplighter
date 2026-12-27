@@ -25,9 +25,8 @@ struct ChatView: View {
     @State private var sentOnScreen: SentRowsOnScreen
 
     /// How many times the page was told to go to the talk's end, besides for
-    /// a message sent: for a question that began to wait, and when the owner
-    /// went from a stretch to the newest items, which keeps the page and its
-    /// place in the talk.
+    /// a message sent: when the owner went from a stretch to the newest items,
+    /// which keeps the page and its place in the talk.
     @State private var toldToEnd = 0
     /// The first row made at once, kept from when the page, or its stretch,
     /// opened: a row that moved from one stack to the other would be made
@@ -35,6 +34,8 @@ struct ChatView: View {
     @State private var firstMadeAtOnce: String?
 
     let panel: ChatPanelPlace?
+    /// The artifact open beside the chat.
+    let artifact: ArtifactId?
     /// The item a search found, when the page is the stretch read around it.
     let around: ItemId?
     /// The word the search found in that item.
@@ -45,7 +46,7 @@ struct ChatView: View {
     /// and its acts are another's; opening a panel, or going from a
     /// stretch to the newest, keeps the page.
     static let lines = [
-        RouteName.chat, .chatAround, .runDetails, .runStep, .undoPlan, .runChanges,
+        RouteName.chat, .chatAround, .runDetails, .runStep, .undoPlan, .runChanges, .artifact,
     ].map { name in
         ViewLine(route: name) { route, parts, context in
             guard let session = chatSession(of: route) else { return AnyView(EmptyView()) }
@@ -54,7 +55,8 @@ struct ChatView: View {
             return AnyView(
                 ChatView(
                     context: context, parts: parts, session: session,
-                    panel: ChatPanelPlace(route), around: found?.item, word: found?.word
+                    panel: ChatPanelPlace(route), artifact: artifactShown(by: route),
+                    around: found?.item, word: found?.word
                 )
                 .id(ChatPageKey(source: ObjectIdentifier(context.source), session: session)))
         }
@@ -62,11 +64,12 @@ struct ChatView: View {
 
     init(
         context: ScreenContext, parts: [PartLine], session: SessionId, panel: ChatPanelPlace?,
-        around: ItemId?, word: String?
+        artifact: ArtifactId?, around: ItemId?, word: String?
     ) {
         self.context = context
         self.parts = parts
         self.panel = panel
+        self.artifact = artifact
         self.around = around
         self.word = word
         // Made here rather than when the page appears, so the first frame
@@ -101,6 +104,7 @@ struct ChatView: View {
                 Calls.sessionGet, SessionGetParams(session: chat.session),
                 in: context.source.loader
             )
+            .modifier(CommentsRead(comments: chat.comments, context: context))
             .modifier(StretchRead(session: chat.session, around: around, context: context))
             .holdingModels(in: context.source.loader)
             .task { await chat.timeline.open() }
@@ -164,14 +168,6 @@ struct ChatView: View {
                     case nil: break
                     }
                 }
-                // A question that waits closes by itself, so its answers are
-                // brought into view wherever the owner was: they are at the
-                // talk's end, which then stays in view as the card grows. A
-                // card that fits shows from its title too; a taller one keeps
-                // its answers, with "Read all of it" above them.
-                .onChange(of: state.openQuestion) { _, question in
-                    if question != nil, state.stretch == nil { toldToEnd += 1 }
-                }
                 // An older page goes in above the rows the owner was
                 // reading, so the page stays on them rather than jumping to
                 // the new top, which would ask for the next page at once.
@@ -197,7 +193,8 @@ struct ChatView: View {
         ChatPage(
             scroll: scroll, toEnd: (chat.sends?.sends.count ?? 0) + toldToEnd,
             follows: state.stretch == nil && !state.isEarlierVersion,
-            toEndWords: ChatWords.goToNewest
+            toEndWords: ChatWords.goToNewest,
+            columnWidth: artifact == nil ? nil : ArtifactPanel.chatWidth
         ) {
             HStack(spacing: Space.related) {
                 if state.isPrivate {
@@ -217,16 +214,19 @@ struct ChatView: View {
             }
             PartsHost(kind: .chatHeadNote, plugged: parts, context: context)
         } controls: {
-            IconButton(.more, ChatWords.more) { menuOpen.toggle() }
-                .overlay(alignment: .topTrailing) {
-                    if menuOpen {
-                        ChatHeadMenu(chat: chat, parts: parts, context: context) {
-                            menuOpen = false
+            HStack(spacing: Space.blocks) {
+                if context.takesLinks { ChatLinksButton(session: state.session, context: context) }
+                IconButton(.more, ChatWords.more) { menuOpen.toggle() }
+                    .overlay(alignment: .topTrailing) {
+                        if menuOpen {
+                            ChatHeadMenu(chat: chat, parts: parts, context: context) {
+                                menuOpen = false
+                            }
+                            .offset(y: 34)
+                            .fixedSize()
                         }
-                        .offset(y: 34)
-                        .fixedSize()
                     }
-                }
+            }
         } banner: {
             PartsHost(kind: .chatBand, plugged: parts, context: context)
         } talk: {
@@ -274,7 +274,13 @@ struct ChatView: View {
                 composer(state)
             }
         } panel: {
-            if let panel {
+            if let artifact {
+                ArtifactPanel(artifact: artifact, comments: chat.comments, context: context) {
+                    context.navigation.closeChatPanel(of: state.session)
+                }
+                // Another artifact starts afresh.
+                .id(artifact)
+            } else if let panel {
                 ChatPanelView(
                     place: panel, session: state.session, context: context, parts: parts)
             } else {
@@ -286,7 +292,7 @@ struct ChatView: View {
     @ViewBuilder private func composer(_ state: ChatState) -> some View {
         ChatComposerView(
             chat: chat, composer: state.composer, isPrivate: state.isPrivate,
-            context: context,
+            isBesideArtifact: artifact != nil, context: context,
             afterSend: state.stretch == nil ? {} : goToNewest,
             pickModel: {
                 chat.model.openList()
@@ -296,6 +302,9 @@ struct ChatView: View {
         )
         .overlay(alignment: .topLeading) {
             PartsHost(kind: .chatComposerList, plugged: parts, context: context)
+        }
+        if let part = chat.comments.pressed {
+            PressedPartLine(part: part) { chat.comments.letGo() }
         }
         PartsHost(kind: .chatBelowComposer, plugged: parts, context: context)
     }
@@ -335,6 +344,21 @@ extension ChatView {
     /// the stretch.
     fileprivate func goToNewest() {
         context.navigation.open(.chat(chat.session))
+    }
+}
+
+/// Holds the read of the chat's comments on artifacts, where the service has
+/// artifacts.
+private struct CommentsRead: ViewModifier {
+    let comments: ChatComments
+    let context: ScreenContext
+
+    func body(content: Content) -> some View {
+        let offered = context.source.store.facts?.offers("artifacts") == true
+        content.task(id: offered) {
+            guard offered else { return }
+            await context.source.loader.holdUntilCancelled(Calls.sessionComments, comments.read)
+        }
     }
 }
 
@@ -461,6 +485,9 @@ private struct ChatAbove: View {
                 .buttonStyle(.canvas(.line, height: .small))
             }
         }
+        if let refused = chat.comments.refused {
+            ActAfterLines(refused, drawing: []) { _ in }
+        }
         if let again = chat.carryOnHere {
             // The card of an act the chat's own rows started sits at the end
             // of the list, above the composer.
@@ -493,6 +520,9 @@ private struct ChatComposerView<Plugged: View>: View {
     @Bindable var chat: OpenChat
     let composer: ChatComposer
     let isPrivate: Bool
+    /// Whether an artifact is open beside the chat, which a message can
+    /// change.
+    let isBesideArtifact: Bool
     let context: ScreenContext
     /// What follows the owner's send: from a stretch, the newest items.
     let afterSend: () -> Void
@@ -515,21 +545,32 @@ private struct ChatComposerView<Plugged: View>: View {
         return menu?.own == nil ? context.openModels : nil
     }
 
+    private var prompt: AppWords {
+        isBesideArtifact && composer.stops == nil ? CommentWords.prompt : composer.prompt
+    }
+
     private var canSend: Bool {
         chat.canSend && note?.holdsMessage != true
     }
 
     var body: some View {
         Composer(
-            ChatWords.message, prompt: composer.prompt, text: $chat.draft, onReturn: send,
-            added: { DraftAttachments(added: chat.attachments, context: context) },
-            note: { if let note { AttachmentsNoteLine(note: note, changeModel: changeModel) } },
+            ChatWords.message, prompt: prompt, text: $chat.draft, onReturn: send,
+            added: {
+                DraftLinksRow(links: chat.links)
+                DraftAttachments(added: chat.attachments, context: context)
+            },
+            note: {
+                if let note { AttachmentsNoteLine(note: note, changeModel: changeModel) }
+                LinksPrivateLine(chat: chat)
+                LinksTooManyLine(links: chat.links)
+            },
             controls: {
-                AddFilesButton(added: chat.attachments)
+                AddButton(added: chat.attachments, picking: context.takesLinks ? chat : nil)
                 plugged
             },
             send: {
-                if let run = composer.stops, !chat.hasDraft {
+                if let run = composer.stops, !chat.hasDraft, chat.comments.pressed == nil {
                     SendButton(.stop, ChatWords.stop, tip: ActWords.stopTip) {
                         Task { await chat.stopRun(run) }
                     }
@@ -541,6 +582,11 @@ private struct ChatComposerView<Plugged: View>: View {
             }
         )
         .composerTakesTheKeyboard()
+        .linksThings(in: context.takesLinks ? chat : nil, asking: context.source.loader)
+        // With no part pressed, Escape is for whatever else takes it.
+        .onExitCommand(
+            perform: chat.comments.pressed == nil ? nil : { chat.comments.letGo() }
+        )
         .disabled(context.acts == nil)
         .overlay { DropHere() }
     }

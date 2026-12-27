@@ -21,6 +21,7 @@ from lamplighter.core import job_of
 from lamplighter.core.link import SessionFold
 from lamplighter.core.session_files import files_of
 from lamplighter.core.session_images import own_images
+from lamplighter.core.session_links import links_of
 from lamplighter.core.user_message import about_of
 from lamplighter.ports import (
     RUN_STARTED,
@@ -59,7 +60,7 @@ async def run_again(
     """Plan the save of a run's newest message again, in the run's session.
 
     Expected refusals: `no_such` for a run that is not saved or has no
-    message, or a job's run whose job is not in force, `bad_request` for
+    message, or a job's run whose job is gone, `bad_request` for
     a run of a session you do not talk to or of a rehearsal, and, for a
     chat, `work_going_on` while the session has a run open, which the
     message would join instead of starting its own. At the cap, or with
@@ -144,7 +145,7 @@ async def _your_run_again(
 async def _job_again(
     context: LinkContext, params: records.RunAgainParams, job: records.JobName | None
 ) -> Plan | Refusal | Failure:
-    # A run by hand of the job in force now, due at this second or the
+    # A run by hand of the job as it is now, due at this second or the
     # next free one, with no hold: a run of the job that goes on does not
     # stop another, which waits for a lane in its own session.
     if job is None:
@@ -157,8 +158,10 @@ async def _job_again(
         return row
     # The job as it is now says whether its run is private.
     on_this_mac = params.on_this_mac is True
-    private = job_of(row)[0].private
-    why = await why_it_ends(context, private or on_this_mac, None, _starts)
+    now_is = job_of(row)
+    why = await why_it_ends(
+        context, now_is.private or on_this_mac, now_is.model, _starts
+    )
     if isinstance(why, Failure):
         return why
     if why is not None:
@@ -187,8 +190,10 @@ def _row(
     on_this_mac: bool,
     now: str,
 ) -> Inbound:
-    # Outside text sent again is still not your own words.
+    # Outside text sent again is still not your own words, nor is an answer
+    # you only pressed.
     payload = message.payload
+    answers = payload.get("answers")
     text, skill = payload.get("text"), payload.get("skill")
     row = mac_message(
         request_id,
@@ -202,9 +207,11 @@ def _row(
         row,
         images=own_images(payload),
         files=files_of(payload),
+        links=links_of(payload),
         outside=payload.get("outside") is True,
         on_this_mac=on_this_mac,
         about=about_of(payload),
+        answers=answers if isinstance(answers, str) else None,
     )
 
 

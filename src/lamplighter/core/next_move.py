@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from lamplighter.core.arguments_check import problems
+from lamplighter.core.asking import ASK_YOU, ASKED, ASKING_TOOLS, asked_in, asked_text
 from lamplighter.core.button_answers import (
     NotTaken,
     has_buttons,
@@ -71,6 +72,7 @@ from lamplighter.core.run_view import (
     ContextTooLarge,
     Ending,
     FailedCompaction,
+    LastReply,
     MessageKind,
     OpenCall,
     Request,
@@ -462,6 +464,22 @@ type Move = (
 )
 
 
+def starts_work(move: Move) -> bool:
+    """Say whether a move begins something, which waits while all work is paused.
+
+    What it leaves out only saves, answers, closes or settles what has begun.
+    A sub-run is carried on, since your answer may be for its question, and
+    its own steps wait as any run's do. With a stop waiting, a check is only
+    carried to its end.
+    """
+    if isinstance(move, RunCheck):
+        return not move.stop_pending
+    return isinstance(
+        move,
+        WakeTest | StartRun | CallModel | Escalate | ScreenResults | RunCall | RunReads,
+    )
+
+
 def is_stop(inbound: Inbound) -> bool:
     """Say whether an inbox row is a stop: the command named `stop`."""
     return inbound.kind == "command" and inbound.command == STOP_COMMAND
@@ -844,7 +862,10 @@ def _ending_move(
     read: tuple[CapsReached, frozenset[str], bool],
 ) -> Move:
     caps, out_of_use, keep_here = read
-    if ending.reason == "done" and view.verdict is None:
+    # A run that ends with a question to you has not finished its work, so
+    # there is nothing to check yet.
+    asks = ending.detail == ASKED
+    if ending.reason == "done" and view.verdict is None and not asks:
         # The check runs after the last action and before the reply is
         # final. A stop waits for it: the reply is already whole.
         private = is_private(view, spec) or keep_here
@@ -943,22 +964,58 @@ def _for_open_call(
     going_nowhere = _going_nowhere(view, first)
     if going_nowhere is not None:
         return EndRun("failed", REPEATED_CALL, "notice", going_nowhere)
-    if first.place >= MOST_CALLS_OF_A_REPLY:
-        return AnswerCall(first, "over_the_most")
-    if first.cut:
-        return AnswerCall(first, "cut_off")
-    if first.call.arguments is None:
-        return AnswerCall(first, "arguments_unparsed")
-    entry = entries.get(first.call.name)
-    if entry is None:
-        return AnswerCall(first, "unknown_tool")
-    if problems(entry.spec.arguments_schema, first.call.arguments):
-        return AnswerCall(first, "arguments_invalid")
+    not_run = why_never_run(view, first, entries)
+    if not_run is not None:
+        return AnswerCall(first, not_run)
     if first.request is not None:
         return _for_asked_call(view, first, first.request, rows, read)
     if must_report(view, spec):
         return AnswerCall(first, "must_report")
+    if rows and first.call.name == ASK_YOU:
+        # Your message may be the answer, so it is read before you are asked.
+        return MakeWay()
     return RunCall(first, None, messages_waiting=bool(rows))
+
+
+def calls_after(
+    view: RunView, entries: Mapping[str, ToolEntry]
+) -> tuple[OpenCall, ...]:
+    """Give the open calls after the first that could each be asked about next.
+
+    They end at the first that would be answered without a decision. A log
+    tells two calls of one id apart only by the order of their results, so
+    they never share a question.
+    """
+    found: list[OpenCall] = []
+    ids = {call.call.id for call in view.open_calls[:1]}
+    for call in view.open_calls[1:]:
+        if call.call.id in ids or call.call.name in ASKING_TOOLS:
+            break
+        if why_never_run(view, call, entries) is not None:
+            break
+        ids.add(call.call.id)
+        found.append(call)
+    return tuple(found)
+
+
+def why_never_run(
+    view: RunView, first: OpenCall, entries: Mapping[str, ToolEntry]
+) -> HarnessKind | None:
+    """Say what is wrong with the call itself or its place in the reply, or None."""
+    if asked_in(view.calls, first.reply_seq) is not None:
+        return "after_question"
+    if first.asked_place >= MOST_CALLS_OF_A_REPLY:
+        return "over_the_most"
+    if first.cut:
+        return "cut_off"
+    if first.call.arguments is None:
+        return "arguments_unparsed"
+    entry = entries.get(first.call.name)
+    if entry is None:
+        return "unknown_tool"
+    if problems(entry.spec.arguments_schema, first.call.arguments):
+        return "arguments_invalid"
+    return None
 
 
 def _for_asked_call(
@@ -972,6 +1029,9 @@ def _for_asked_call(
     # nothing that arrives later can run the call.
     now, proofs = read
     if request.answer == "yes":
+        if request.shared and any(_stops_the_rest(row) for row in rows):
+            # "Wait, not the second one" still stops those not started.
+            return MakeWay()
         return RunCall(first, request, messages_waiting=bool(rows))
     if request.answer == "no":
         return AnswerCall(first, "declined")
@@ -980,6 +1040,12 @@ def _for_asked_call(
     if rows:
         return _for_waiting_row(view, first, request, rows[0], proofs)
     return Wait(first, request.expires_at)
+
+
+def _stops_the_rest(row: InboxEntry) -> bool:
+    # A yes typed twice still means yes.
+    said = row.inbound.text.strip().lower()
+    return row.inbound.kind == "message" and (row.inbound.outside or said != "yes")
 
 
 def _for_waiting_row(
@@ -1031,9 +1097,9 @@ def _for_mac_press(
 
 
 def _proof_holds(proofs: ProofsNow, proof: SavedProof, request: Request) -> bool:
-    # The text a signature says yes to: the question's id, its action's
-    # hash, which the question shows as `shown`, and its expiry.
-    text = question_text(request.approval_id, request.action_hash, request.expires_at)
+    # The text a signature says yes to: the question's id, the hash of all it
+    # shows, and its expiry.
+    text = question_text(request.approval_id, request.shown, request.expires_at)
     return saved_proof_holds(proofs, proof, text)
 
 
@@ -1050,7 +1116,7 @@ def _for_press(first: OpenCall, request: Request, row: InboxEntry) -> Move:
     if inbound.answer is None:
         raise ValueError(f"inbox row {row.inbox_id} is a press with no answer")
     if inbound.answer == "yes" and request.code_reason is not None:
-        return UseUp(row, request.approval_id, "needs_code")
+        return UseUp(row, request.approval_id, _what_it_needs(request))
     return SaveAnswer(row, first, inbound.answer, None)
 
 
@@ -1065,11 +1131,19 @@ def _typed_with_buttons(
     if needs_code and is_code(row, request.approval_id):
         if not _in_time(row, request):
             return UseUp(row, request.approval_id, "closed")
+        if request.only_on_mac:
+            # The code was never shown there, but it can be worked out.
+            return UseUp(row, request.approval_id, "only_on_mac")
         return SaveAnswer(row, first, "yes", SavedProof(kind="code"))
     if is_typed_yes_or_no(row):
-        reason: NotTaken = "needs_code" if needs_code else "typed"
+        reason = _what_it_needs(request) if needs_code else "typed"
         return UseUp(row, request.approval_id, reason)
     return SetAside(view.open_calls, request)
+
+
+def _what_it_needs(request: Request) -> NotTaken:
+    # What a yes that a channel with buttons brought was short of.
+    return "only_on_mac" if request.only_on_mac else "needs_code"
 
 
 def _in_time(row: InboxEntry, request: Request) -> bool:
@@ -1130,7 +1204,9 @@ def _before_the_call(
         return spent
     if spec.kind == "shadow":
         return CallModel(spent=spent)
-    if caps.runs is not None and view.step == 0:
+    # A comment is held to none either: it isn't counted, as a few of them
+    # would else use up the runs of your chats.
+    if caps.runs is not None and view.step == 0 and spec.kind != "comment":
         notice = daily_runs_notice(caps.runs, caps.zone)
         return EndRun("limit", "daily_cap", "notice", notice)
     if spec.screen is not None and view.unscreened:
@@ -1271,12 +1347,30 @@ def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
         some_arrived = bool(reply.message.parts)
         return _after_a_failed_call(view, spec, reply.end.failure, some_arrived)
     if is_whole(reply):
-        return None if tool_calls(reply) else _done_end(view, spec, _said(view, reply))
+        return _after_a_whole_reply(view, spec, last)
     if is_refused(reply):
         return EndRun("failed", "refused", "notice", REFUSED_NOTICE)
     if is_empty(reply) and view.bad_streak >= 2:
         return EndRun("failed", "empty_reply", "notice", EMPTY_REPLY_NOTICE)
     return None
+
+
+def _after_a_whole_reply(
+    view: RunView, spec: RunSpec, last: LastReply
+) -> EndRun | None:
+    if tool_calls(last.reply):
+        return _asked_end(view, last.seq)
+    return _done_end(view, spec, _said(view, last.reply))
+
+
+def _asked_end(view: RunView, reply_seq: int) -> EndRun | None:
+    # What the model wrote on the way is told with the question: it often
+    # answers the first half of what you asked.
+    asked = asked_in(view.calls, reply_seq)
+    if asked is None:
+        return None
+    told = "\n\n".join((*view.said_before, asked_text(asked)))
+    return EndRun("done", ASKED, "reply", told)
 
 
 def _stopped(said: Sequence[str]) -> EndRun:

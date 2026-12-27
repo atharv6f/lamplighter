@@ -20,7 +20,6 @@ from lamplighter.app.link.run_again import (
     REHEARSAL,
 )
 from lamplighter.app.link.sessions import ACTS
-from lamplighter.core import JobsReading
 from lamplighter.core.event_types import CHAT_MODEL_SET
 from lamplighter.core.link import Outside
 from lamplighter.ports import (
@@ -42,8 +41,10 @@ from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
-from tests.link.version_kit import version_stores
-from tests.schedule_kit import NO_REPOS, job, jobs_file
+from tests.link.version_kit import put_in_use, version_stores
+from tests.saved_jobs_kit import store_of
+from tests.schedule_kit import NO_REPOS, job
+from tests.settings_text import GOOD, with_paid_first
 from tests.store_samples import PHOTO, REPORT
 
 ABOUT = AboutThing("job", "notes")
@@ -138,6 +139,20 @@ def test_the_run_s_newest_message_is_sent_again_in_its_session(
     assert (row.images, row.files, row.about) == ((PHOTO,), (REPORT,), ABOUT)
     assert not row.on_this_mac and not row.private
     assert bench.hub.waiting_told == 1
+
+
+def test_an_answer_you_pressed_is_sent_again_as_pressed(tmp_path: Path) -> None:
+    made, log = chat_bench(tmp_path), Log()
+    started = [log.started("mac"), log.run("run-1")]
+    said = _said(log, "Sam Ortiz", "run-1")
+    pressed = dataclasses.replace(
+        said, payload={**said.payload, "answers": "s/1/0/asked"}
+    )
+    run(save_made(made.log, *started, pressed, log.in_run(RUN_END, DONE, "run-1")))
+    assert isinstance(_again(made), dict)
+    (row,) = _waiting(made)
+    # Its words are the model's, so they never count as typed.
+    assert row.answers == "s/1/0/asked"
 
 
 def test_a_repeat_saves_one_row(bench: ChatBench) -> None:
@@ -246,14 +261,17 @@ def test_a_message_over_the_inbox_bound_now_is_too_large(bench: ChatBench) -> No
 # A job's run: a run by hand of the job in force now.
 
 NOTES = job("notes", every_minutes=60)
-PRIVATE_NOTES = dataclasses.replace(NOTES, private=True)
+PRIVATE_NOTES = dataclasses.replace(NOTES, private=True, channel="terminal")
 
 
 def _job_bench(
-    tmp_path: Path, *in_force: ScheduledJob, rehearsal: bool = False
+    tmp_path: Path,
+    *jobs: ScheduledJob,
+    rehearsal: bool = False,
+    settings: str | None = None,
 ) -> ChatBench:
     # A job's session with the job's run and your reply's, both ended, its
-    # job found by the ledger's lookup, and the jobs in force read from a made-up file.
+    # job found by the ledger's lookup, and the jobs saved in a store of its own.
     made = chat_bench(tmp_path)
     log = Log()
     events = (
@@ -271,18 +289,21 @@ def _job_bench(
         del session_id, own
         return Outside(job=digest)
 
-    jobs = JobsParts(
+    parts_of_jobs = JobsParts(
         SqliteJobLedger(made.connection),
-        lambda: JobsReading(jobs_file(*in_force), None, None),
+        store_of(*jobs),
         tmp_path,
         NO_REPOS,
         InMemoryRolloutLedger(),
     )
     parts = dataclasses.replace(made.context.feed.parts, outside=outside)
+    version = version_stores(tmp_path / "version", settings or GOOD)
+    if settings is not None:
+        put_in_use(version)
     context = dataclasses.replace(
         made.context,
         feed=Feed(parts, 0),
-        own=OwnParts([made.parts, jobs, version_stores(tmp_path / "version")]),
+        own=OwnParts([made.parts, parts_of_jobs, version]),
     )
     return dataclasses.replace(made, context=context)
 
@@ -330,7 +351,17 @@ def test_a_job_s_run_kept_on_this_mac_says_so_in_its_row(tmp_path: Path) -> None
     assert [row.on_this_mac for row in _rows(bench)] == [True]
 
 
-def test_a_job_no_longer_in_force_is_no_such(tmp_path: Path) -> None:
+def test_a_job_s_own_model_says_whether_its_run_by_hand_costs_money(
+    tmp_path: Path,
+) -> None:
+    here = dataclasses.replace(NOTES, model="local")
+    bench = _job_bench(tmp_path, here, settings=with_paid_first())
+    bench.day.micro_dollars = 5_000_000
+    assert isinstance(_again(bench), dict)
+    assert len(_rows(bench)) == 1
+
+
+def test_a_job_that_was_removed_is_no_such(tmp_path: Path) -> None:
     bench = _job_bench(tmp_path)
     found = _again(bench)
     assert isinstance(found, Refusal) and found.reason == "no_such", found

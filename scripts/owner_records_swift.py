@@ -1,7 +1,7 @@
-"""Writes the owner link's records in Swift for the Mac app, from the contract's schema.
+"""Writes the owner link's records in Swift for the Mac app, from the contract's files.
 
-Run it from the repo's root after `contract/owner_link.json` changes, or run
-`make records`, which writes the Python records too:
+Run it from the repo's root after a file of `contract/owner_link/` changes, or
+run `make records`, which writes the Python records too:
 
     uv run python -m scripts.owner_records_swift
 
@@ -27,8 +27,9 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import cast
 
+from scripts.owner_contract import read_contract
+
 ROOT = Path(__file__).resolve().parent.parent
-SCHEMA = ROOT / "contract" / "owner_link.json"
 SOURCES = ROOT / "mac" / "Sources" / "LinkRecords"
 TESTS = ROOT / "mac" / "Tests" / "LinkRecordsTests"
 
@@ -69,8 +70,8 @@ PLAIN_NAME = re.compile(r"[A-Za-z][A-Za-z0-9._]*")
 
 HEADER = """\
 // swift-format-ignore-file
-// Written by scripts/owner_records_swift.py from contract/owner_link.json.
-// Do not edit it by hand: change the schema file and run `make records`.
+// Written by scripts/owner_records_swift.py from contract/owner_link/.
+// Do not edit it by hand: change the area's file there and run `make records`.
 """
 
 
@@ -915,7 +916,7 @@ def main(arguments: list[str]) -> int:
     if arguments not in ([], ["--check"]):
         print(__doc__)
         return 2
-    files = written(json.loads(SCHEMA.read_text(encoding="utf-8")))
+    files = written(read_contract())
     if arguments == ["--check"]:
         stale = [
             path

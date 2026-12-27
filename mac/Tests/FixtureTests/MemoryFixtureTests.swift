@@ -1,7 +1,6 @@
-// The held facts' fixtures drawn into their state, as the gallery draws
-// them: one that came after outside text, and one put forward with no quote
-// of the owner's words, which names its chat and warns of no outside text. And
-// the list's: by subject, by date, and with a fact open in its place.
+// The memory page's fixtures drawn into their state, as the gallery draws them:
+// by subject, by date, searched, with a fact open in its place, and opened at a
+// fact that waits or is no longer in use.
 
 import Core
 import Foundation
@@ -15,26 +14,41 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()
     .appendingPathComponent("Fixtures/screens")
 
-@MainActor private func heldPage(_ screen: String) throws -> MemoryHeldPage? {
-    let frame = try Fixture(
-        contentsOf: screensFolder.appendingPathComponent(screen + ".json")
-    ).pictureFrame()
+@MainActor private func openFact(_ frame: ShellFrame, _ id: String) throws -> MemoryFactPage {
     let state = memoryFactState(
         frame.source.loader.state(
-            Calls.memoryGet, MemoryGetParams(memory: MemoryId(rawValue: "mem_made_up_1"))),
+            Calls.memoryGet, MemoryGetParams(memory: MemoryId(rawValue: id))),
         sessions: frame.source.store.sessions, now: frame.now(), zone: frame.zone)
-    guard case .held(let page) = state else { return nil }
+    guard case .fact(let page) = state else { throw NotAFact() }
     return page
 }
 
-@MainActor @Test func eachHeldFactsPictureSaysWhyItIsHeld() throws {
-    let outside = try #require(try heldPage("MemoryHeld"))
-    #expect(outside.cameAfterOutside)
-    #expect(outside.source != nil)
-    let inferred = try #require(try heldPage("MemoryHeld.inferred"))
-    #expect(!inferred.cameAfterOutside)
-    #expect(inferred.lead == MemoryWords.heldWithoutQuoteLead)
-    #expect(inferred.chat?.session == SessionId(rawValue: "ses_made_up_6"))
+private struct NotAFact: Error {}
+
+@MainActor private func state(_ frame: ShellFrame, _ shown: MemoryShown) -> MemoryState {
+    memoryState(
+        frame.source.loader.list(Calls.memoryList, MemoryPage.list), shown,
+        store: frame.source.store, now: frame.now(), zone: frame.zone)
+}
+
+@MainActor @Test func eachHeldFactsPictureHasItsCardAndWhereItCameFrom() throws {
+    for (file, cameAfterOutside) in [("MemoryHeld", true), ("MemoryHeld.inferred", false)] {
+        let frame = try listFrame(file)
+        let card = try #require(state(frame, MemoryShown(by: .subject)).held.first)
+        #expect(card.cameAfterOutside == cameAfterOutside)
+        let open = try openFact(frame, card.id.rawValue)
+        #expect(open.text == card.text)
+        #expect((open.source != nil) == cameAfterOutside)
+    }
+}
+
+@MainActor @Test func theForgottenFactsPictureHasItOutOfUse() throws {
+    let frame = try listFrame("MemoryFact.forgotten")
+    let id = MemoryId(rawValue: "mem_made_up_3")
+    #expect(state(frame, MemoryShown(by: .subject, openedAt: id)).outOfUse == id)
+    #expect(
+        try openFact(frame, id.rawValue).inUse
+            == .no("You forgot this fact. No chat sees it.", reason: nil))
 }
 
 @MainActor private func listFrame(_ file: String) throws -> ShellFrame {
@@ -42,11 +56,9 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
 }
 
 @MainActor private func headings(_ frame: ShellFrame, by order: MemoryOrder) -> [MemoryHeading] {
-    let state = memoryState(
-        frame.source.loader.list(Calls.memoryList, MemoryPage.list), by: order,
-        store: frame.source.store, now: frame.now(),
-        zone: frame.zone)
-    guard case .groups(let groups, more: .end) = state.list else { return [] }
+    guard case .groups(let groups, more: .end) = state(frame, MemoryShown(by: order)).list else {
+        return []
+    }
     return groups.map(\.heading)
 }
 
@@ -66,21 +78,28 @@ private func folder(_ id: String, _ name: String) -> MemoryHeading {
     #expect(byDate.services.switches.value(of: .memoryByDate))
     #expect(
         headings(byDate, by: .date) == [
-            .words("Today"), .words("Past week"), .words("Earlier in December"),
-            .words("November"), .words("August"),
+            .words("Today"), .words("Yesterday"), .words("Saturday"), .words("Friday"),
+            .words("Thursday"), .words("December 2"), .words("December 1"),
+            .words("November 30"), .words("November 28"), .words("November 21"),
+            .words("November 3"), .words("August 20"),
         ])
 }
 
 @MainActor @Test func theOpenFactsPictureHoldsItsRead() throws {
-    let frame = try listFrame("Memory.open")
-    let read = frame.source.loader.state(
-        Calls.memoryGet, MemoryGetParams(memory: MemoryId(rawValue: "mem_made_up_3")))
-    let state = memoryFactState(
-        read, sessions: frame.source.store.sessions, now: frame.now(), zone: frame.zone)
-    guard case .fact(let page) = state else {
-        Issue.record("The open fact is in use")
+    let open = try openFact(listFrame("Memory.open"), "mem_made_up_3")
+    #expect(
+        open.opens
+            == .chatAround(
+                SessionId(rawValue: "ses_made_up_12"), ItemId(rawValue: "itm_made_up_1")))
+}
+
+@MainActor @Test func theSearchedPictureHasTheFactsWithItsWord() throws {
+    let frame = try listFrame("Memory.search")
+    guard case .string(let typed) = frame.local["memory.search"],
+        case .groups(let groups, _) = state(frame, MemoryShown(by: .subject, search: typed)).list
+    else {
+        Issue.record("The picture has a search and a list")
         return
     }
-    #expect(page.chat != nil)
-    #expect(page.lastUse != nil)
+    #expect(groups.flatMap(\.rows).count == 2)
 }

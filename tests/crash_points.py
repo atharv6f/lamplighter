@@ -20,7 +20,7 @@ class Write:
 
     `port` is the Protocol's name, and `short` the name a crash point starts
     with. `on_service_path` is false for a write only the bench or a command
-    makes, which the service never reaches.
+    makes, and for one with a table of its own, named where it is listed.
     """
 
     port: str
@@ -68,6 +68,11 @@ WRITES: tuple[Write, ...] = (
     Write("TraceCursor", "reset", "cursor", on_service_path=False),
     Write("JobLedger", "record_tick", "jobs"),
     Write("JobLedger", "move", "jobs"),
+    # A chat's tool sets up or changes a job. The app's acts save theirs
+    # through the act store, and no run says yet where its
+    # job stands.
+    Write("JobStore", "put", "saved_jobs"),
+    Write("JobStore", "stand", "saved_jobs", on_service_path=False),
     Write("Undoer", "put_back", "undo"),
     Write("ExperimentLedger", "append", "experiments", on_service_path=False),
     Write("BenchJobs", "run", "bench", on_service_path=False),
@@ -130,6 +135,16 @@ WRITES: tuple[Write, ...] = (
     Write("ActStore", "save", "acts"),
     Write("ActStore", "note", "acts"),
     Write("ActStore", "drop_before", "acts"),
+    # An artifact's edits, and a comment on one, each in one transaction. The
+    # work on comments is killed around each of its writes in
+    # tests/test_comment_kills.py, for no chat's message ever reaches it.
+    Write("ArtifactStore", "make", "artifacts", on_service_path=False),
+    Write("ArtifactStore", "save", "artifacts", on_service_path=False),
+    Write("ArtifactStore", "delete", "artifacts", on_service_path=False),
+    Write("ArtifactStore", "bring_back", "artifacts", on_service_path=False),
+    Write("ArtifactStore", "empty", "artifacts", on_service_path=False),
+    Write("ArtifactComments", "add", "comments", on_service_path=False),
+    Write("ArtifactComments", "add_line", "comments", on_service_path=False),
     # Long work saves how far it has come and how it ended; a new process
     # fails the work its last one left running; the sweep drops old ended
     # work.
@@ -147,6 +162,7 @@ READS: Mapping[str, frozenset[str]] = {
     "Inbox": frozenset({"pending", "session_of"}),
     "EffectLedger": frozenset({"unresolved", "effects_of", "effect"}),
     "BlobStore": frozenset({"get", "exists", "held_as"}),
+    "JobStore": frozenset({"all", "used_ids"}),
     "Outbox": frozenset(
         {"due", "session_of", "session_of_approval", "rows_of", "row", "sent_between"}
     ),
@@ -160,7 +176,41 @@ READS: Mapping[str, frozenset[str]] = {
     # Asks the provider for a page that costs nothing.
     "KeyCheck": frozenset({"check"}),
     "ActStore": frozenset({"find"}),
+    # Each works on text and parts in memory. The saving is the store's.
+    "ArtifactForm": frozenset(
+        {
+            "type",
+            "how_to",
+            "read",
+            "scope",
+            "written",
+            "shown",
+            "rewrite",
+            "insert",
+            "word",
+            "label",
+            "faults",
+        }
+    ),
+    "ArtifactLibrary": frozenset(
+        {
+            "head",
+            "get",
+            "get_at",
+            "part_at",
+            "versions",
+            "all",
+            "deleted",
+            "find",
+            "mark",
+        }
+    ),
+    "ArtifactComments": frozenset({"on", "get", "waiting", "in_chat", "mark"}),
     "FolderStore": frozenset({"all", "filed"}),
+    "DeletedStore": frozenset({"get", "kept", "blobs_of"}),
+    "LinkStore": frozenset({"linked_to"}),
+    "ChangeStore": frozenset({"of"}),
+    "ChangesMade": frozenset({"newest"}),
     "PutOffStore": frozenset({"after"}),
     "SessionSearch": frozenset({"names", "texts"}),
     "MissedRunSearch": frozenset({"missed"}),
@@ -203,11 +253,12 @@ READS: Mapping[str, frozenset[str]] = {
     "HealthCheck": frozenset({"health"}),
     "ModelList": frozenset({"offered"}),
     "ModelServers": frozenset({"look"}),
-    "MemoryStore": frozenset({"get", "items", "recall"}),
+    "MemoryStore": frozenset({"changes", "get", "items", "recall"}),
     "ConfigStore": frozenset({"get", "ids"}),
     "RolloutLedger": frozenset({"rows"}),
     "Workspace": frozenset({"newest", "workspaces", "base_entries"}),
     "RepoHost": frozenset({"repos"}),
+    "SkillSource": frozenset({"read"}),
     "RepoRemote": frozenset({"branches", "not_on_remote", "push_commit"}),
     # The screen changes nothing: a kill during a score is a kill before
     # the batch of screen results.
@@ -227,6 +278,8 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "user_message",
         "model_request",
         "model_response",
+        "account_picked",
+        "model_gave_way",
         "tool_intent",
         "tool_result",
         "limit_hit",
@@ -265,15 +318,17 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "answer_saved",
         "notice_saved",
         "session_deleted",
+        "session_brought_back",
+        "session_emptied",
         "spend_noted",
         "sign_in_awaited",
         "signed_in_again",
     }
 )
 
-# The types only the act store saves, in one transaction with your act, or
-# a delete saves with its rows' removal: never by `EventLog.append`. A kill
-# there lands at that save's own point, so the log has no point for them.
+# The types only the act store saves, in one transaction with your act, or for a
+# deleted session with what happens to its rows: never by `EventLog.append`. A
+# kill there lands at that save's own point, so the log has no point for them.
 SAVED_BY_ACTS: frozenset[str] = frozenset(
     {
         "session_named",
@@ -286,6 +341,8 @@ SAVED_BY_ACTS: frozenset[str] = frozenset(
         "answer_saved",
         "notice_saved",
         "session_deleted",
+        "session_brought_back",
+        "session_emptied",
     }
 )
 
@@ -324,6 +381,10 @@ _POINTS = {f"{write.short}.{write.method}" for write in WRITES}
 _SHORTS = {write.port: write.short for write in WRITES} | {
     "Check": "check",
     "FolderStore": "folders",
+    "DeletedStore": "deleted",
+    "LinkStore": "links",
+    "ChangeStore": "changes",
+    "ChangesMade": "changes_made",
     "PutOffStore": "put_off",
     "SessionSearch": "search",
     "MissedRunSearch": "missed",

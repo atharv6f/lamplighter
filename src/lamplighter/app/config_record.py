@@ -71,6 +71,7 @@ from lamplighter.app.policy_settings import check_rules, read_policy
 from lamplighter.app.run_offers import offers_of
 from lamplighter.app.skill_header import read_skill_file
 from lamplighter.core import (
+    ARTIFACT_KINDS,
     DEFAULT_SCREEN,
     DEFAULT_SUB_RUNS,
     ContextSettings,
@@ -82,6 +83,7 @@ from lamplighter.core import (
     SubRunSettings,
     check_screen,
     run_tools,
+    with_artifacts,
 )
 from lamplighter.ports import (
     Failure,
@@ -664,6 +666,8 @@ def _skill(name: str, entry: JsonObject) -> ReadSkill:
         ),
         text=text,
         outside=read.outside,
+        by_others=read.came_from is not None,
+        on=read.on,
     )
 
 
@@ -747,6 +751,7 @@ def _check_rules(behaviour: _Behaviour, own: OwnContext) -> None:
         behaviour.tools.output_cap_chars,
         offers.site_names,
     )
+    entries = with_artifacts(entries, ARTIFACT_KINDS)
     try:
         check_rules(
             behaviour.policy.rules, {entry.spec.name: entry for entry in entries}

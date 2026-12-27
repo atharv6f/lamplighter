@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import cast
 
+from lamplighter.core.artifact_tools import SAVING_ARTIFACT_TOOLS
 from lamplighter.core.event_types import (
     MODEL_RESPONSE,
     TOOL_RESULT,
@@ -28,9 +29,10 @@ from lamplighter.ports import (
     SHADOW_CHANNEL,
     Event,
     Inbound,
-    JobsFile,
     OccurrenceRow,
+    ScheduledJob,
     ToolEntry,
+    job_with_id,
     shadow_session_id,
 )
 
@@ -60,20 +62,20 @@ def owner_rehearsal_inbound(row: OccurrenceRow) -> Inbound:
 
 
 def rehearsal_row(
-    key: str, jobs: JobsFile | None, check_hashes: Mapping[str, str | None]
+    key: str, jobs: Sequence[ScheduledJob], check_hashes: Mapping[str, str | None]
 ) -> OccurrenceRow | None:
     """Give the row a rehearsal you asked for is built from, from its key.
 
-    The row is never saved, so the worker builds it again from the jobs in
-    force and the hashes of their checks, at the instant the key names.
-    None when its job is no longer in force.
+    The row is never saved, so the worker builds it again from the jobs
+    now and the hashes of their checks, at the instant the key names.
+    None when its job is gone.
     """
     job_id, at = key.removesuffix(REHEARSAL_KEY_END).rsplit("@", 1)
-    job = next((one for one in jobs.jobs if one.id == job_id), None) if jobs else None
-    if jobs is None or job is None:
+    job = job_with_id(jobs, job_id)
+    if job is None:
         return None
     instant = datetime.strptime(at, KEY_TIME).replace(tzinfo=UTC)
-    return facts_of(job, jobs, check_hashes, instant).rehearsed(instant)
+    return facts_of(job, check_hashes, instant).rehearsed(instant)
 
 
 def _on_shadow_channel(row: OccurrenceRow, session_id: str) -> Inbound:
@@ -97,14 +99,16 @@ def _on_shadow_channel(row: OccurrenceRow, session_id: str) -> Inbound:
 def rehearsal_tools(entries: Sequence[ToolEntry]) -> tuple[ToolEntry, ...]:
     """Give the tools a rehearsal lists: all but those that write your store.
 
-    Memory's `remember` and `forget` are reads to the policy, and a
-    standing tool sets up work of its own, so neither would be skipped as
-    a change is. Left out, a call to one is a call to a tool not listed.
+    Memory's `remember` and `forget`, and the tools that make and change an
+    artifact, are reads to the policy, and a standing tool sets up work of
+    its own, so none would be skipped as a change is. Left out, a call to
+    one is a call to a tool not listed.
     """
+    saving = {REMEMBER, FORGET, *SAVING_ARTIFACT_TOOLS}
     return tuple(
         entry
         for entry in entries
-        if not entry.standing and entry.spec.name not in (REMEMBER, FORGET)
+        if not entry.standing and entry.spec.name not in saving
     )
 
 

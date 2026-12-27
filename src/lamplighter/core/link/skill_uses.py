@@ -9,12 +9,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from lamplighter.core.event_types import SESSION_DELETED, SESSION_STARTED, USER_MESSAGE
+from lamplighter.core.link.log_tally import LogTally
 from lamplighter.core.skill_loads import SkillLoads
 from lamplighter.ports import RUN_END, RUN_STARTED, Event, EventLog, Failure
 from lamplighter.ports import owner_records as records
-
-# How many events one read of the log gives while the tally catches up.
-_PAGE = 1_000
 
 
 @dataclass(slots=True)
@@ -29,7 +27,7 @@ class _OpenRun:
 class SkillUseTally:
     """A fold over events: each skill's uses, in the order they were saved."""
 
-    __slots__ = ("_named", "_open", "_parents", "_uses")
+    __slots__ = ("_named", "_of_jobs", "_open", "_parents", "_uses")
 
     def __init__(self) -> None:
         """Start with no use counted."""
@@ -39,6 +37,7 @@ class SkillUseTally:
         # The session that started each helper's.
         self._parents: dict[str, str] = {}
         self._uses: dict[str, list[records.SkillUse]] = {}
+        self._of_jobs: set[str] = set()
 
     def add(self, events: Sequence[Event]) -> None:
         """Count the uses these events show, given in the log's order."""
@@ -57,6 +56,11 @@ class SkillUseTally:
     def uses_of(self, name: str) -> tuple[records.SkillUse, ...]:
         """Give the skill's uses, the newest first."""
         return tuple(reversed(self._uses.get(name, [])))
+
+    def chats_of(self, name: str) -> int:
+        """Count the chats that used the skill. A session a job started is none."""
+        used = {use.session for use in self._uses.get(name, [])}
+        return len(used - self._of_jobs)
 
     def _in_run(self, event: Event, run_id: str) -> None:
         if event.type == RUN_STARTED:
@@ -80,6 +84,8 @@ class SkillUseTally:
         self._uses.setdefault(skill, []).append(use)
 
     def _started_by(self, event: Event) -> None:
+        if isinstance(event.payload.get("job"), str):
+            self._of_jobs.add(event.session_id)
         parent = event.payload.get("parent")
         found = parent.get("session_id") if isinstance(parent, dict) else None
         if isinstance(found, str):
@@ -99,28 +105,14 @@ class SkillUseTally:
 
 
 class SkillUses:
-    """Each skill's uses, read from every session's events as they are saved.
+    """Each skill's uses, read from every session's events as they are saved."""
 
-    Each call reads the events saved since the last. A `Failure` from the
-    log is returned as it is, and the next call reads from where the last
-    whole page ended.
-    """
-
-    __slots__ = ("_after", "_log", "_tally")
+    __slots__ = ("_tally",)
 
     def __init__(self, log: EventLog) -> None:
         """Count from the start of the log, at the first call."""
-        self._log = log
-        self._tally = SkillUseTally()
-        self._after = 0
+        self._tally = LogTally(log, SkillUseTally)
 
     async def caught_up(self) -> SkillUseTally | Failure:
         """Give the tally, after reading what was saved since the last call."""
-        while True:
-            events = await self._log.tail(self._after, _PAGE)
-            if isinstance(events, Failure):
-                return events
-            if not events:
-                return self._tally
-            self._tally.add(events)
-            self._after = events[-1].pos
+        return await self._tally.caught_up()

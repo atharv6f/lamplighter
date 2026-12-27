@@ -95,7 +95,9 @@ async def context_step(
             blobs = await _sent_blobs(plan.built, events, deps)
             if isinstance(blobs, Failure):
                 return blobs
-            return await call_model(session_id, view, plan.built, blobs, spec, deps)
+            return await call_model(
+                session_id, view, events, plan.built, blobs, spec, deps
+            )
         case Trim():
             return await _trim(session_id, view, events, plan, deps)
         case Compact():
@@ -115,7 +117,8 @@ async def _plan(
     spec: RunSpec,
     deps: Deps,
 ) -> Plan | Failure | None:
-    # None when you asked for a stop, which the next pass finds.
+    # None when you asked for a stop, or a chat needs the model. The next
+    # pass finds which.
     plan = plan_context(events, given)
     if not isinstance(plan, Count):
         return plan

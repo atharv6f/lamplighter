@@ -16,13 +16,18 @@ from typing import Any
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.fake_images import FakeImagePreparer
 from lamplighter.adapters.fake_pdf_reader import FakePdfReader
-from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryJobLedger
+from lamplighter.adapters.in_memory import (
+    InMemoryBlobStore,
+    InMemoryJobLedger,
+    InMemoryMemoryStore,
+)
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteEventLog,
     SqliteInbox,
     SqliteOutbox,
 )
+from lamplighter.app.comment_delete import NO_HELPERS, CommentDelete
 from lamplighter.app.link import (
     ActRow,
     ActRunner,
@@ -37,6 +42,8 @@ from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.images import ImageParts
+from lamplighter.app.link.wire_deleted import kept_things
+from lamplighter.app.main import bare_artifact_stores
 from lamplighter.core import NO_KEY, JobSessions, ProofsNow, ReplyPlaces, Wake
 from lamplighter.core.day_tally import DayCaps, DayCount
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
@@ -52,19 +59,24 @@ from lamplighter.core.link import (
 from lamplighter.ports import (
     MOST_FILE_BYTES,
     MOST_PREPARED_BYTES,
+    ActChange,
     Event,
     Failure,
     FolderRow,
     NewEvent,
+    SessionDelete,
+    ThingName,
     utc_text,
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import Program, Status
+from tests.deleted_kit import deleted_chat
 from tests.fake_clock import FakeClock
 from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
 from tests.link.test_status_record import FACTS
 from tests.link.version_kit import put_in_use, version_stores
+from tests.no_links import NoLinks
 from tests.settings_text import with_local_first
 from tests.sqlite.helpers import opened
 
@@ -216,6 +228,18 @@ class ChatBench:
         }
         self.save(session_id, SESSION_STARTED, payload)
 
+    def deleted(self, session_id: str, private: bool = False) -> None:
+        """Delete a chat, which is then kept."""
+        delete = SessionDelete(deleted_chat(session_id, private=private))
+        saved = run(self.acts.save(None, ActChange(delete=delete)))
+        assert not isinstance(saved, Failure), saved
+
+    def brought_back(self, session_id: str) -> None:
+        """Bring a deleted chat back, as it was."""
+        back = (ThingName("chat", session_id),)
+        saved = run(self.acts.save(None, ActChange(restore=back)))
+        assert not isinstance(saved, Failure), saved
+
     def events(self, stream: str) -> Sequence[Event]:
         """Give every event of a stream."""
         found = run(self.log.read(stream, 0))
@@ -294,6 +318,7 @@ def chat_bench(tmp_path: Path) -> ChatBench:
         day=day,
         max_record_bytes=LIMIT,
     )
+    artifacts = bare_artifact_stores(connection, clock, LIMIT)
     context = LinkContext(
         log=log,
         status=service.status,
@@ -309,10 +334,20 @@ def chat_bench(tmp_path: Path) -> ChatBench:
         own=OwnParts(
             [
                 parts,
-                FolderParts(store=MadeUpFolders(service), ids=CountingIds("f")),
+                FolderParts(MadeUpFolders(service), NoLinks(), CountingIds("f")),
                 ImageParts(FakeImagePreparer(), InMemoryBlobStore(MOST_PREPARED_BYTES)),
                 FileParts(FakePdfReader(), InMemoryBlobStore(MOST_FILE_BYTES)),
                 version_stores(tmp_path / "version"),
+                kept_things(
+                    connection,
+                    InMemoryMemoryStore(),
+                    artifacts,
+                    CommentDelete(
+                        NO_HELPERS, log, SqliteActStore(connection, clock, LIMIT)
+                    ),
+                    None,
+                    tmp_path,
+                ),
             ]
         ),
         proofs=lambda: service.proofs,

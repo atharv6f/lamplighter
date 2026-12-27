@@ -3,9 +3,9 @@
 A check is drafted only when the form asks for one, so any other draft
 asks no model and is made at once. A model of the route a run of the job
 would take drafts the check and its planted cases, and the check is tried
-on them, as a try of a check in force is. That draft is made in a folder
+on them, as a try of any check is. That draft is made in a folder
 no read takes, and renamed into place whole, so a kill leaves no half
-draft to show. Nothing is in force until `job.save`. When every check the
+draft to show. No job is changed until `job.save`. When every check the
 model drafts breaks a rule or fails a run that did well, the job is drafted
 with none of its own. A coding job gets no check: its repository's tests
 judge it.
@@ -13,7 +13,7 @@ judge it.
 
 import asyncio
 import dataclasses
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -29,7 +29,6 @@ from lamplighter.app.check_drafting import (
     drafter_ladder,
     write_drafted,
 )
-from lamplighter.app.check_hashes import file_bytes
 from lamplighter.app.check_plant import Planted, Planting, plant_cases
 from lamplighter.app.config import Config
 from lamplighter.app.job_drafts import (
@@ -43,7 +42,6 @@ from lamplighter.app.job_drafts import (
     write_draft,
     write_draft_file,
 )
-from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.link.act_runner import ActRow, Plan, Started
 from lamplighter.app.link.checks_parts import ChecksParts
 from lamplighter.app.link.context import LinkContext
@@ -51,6 +49,7 @@ from lamplighter.app.link.drafts_shown import draft_shown, is_saved
 from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.long_work import Progress
+from lamplighter.app.link.saved_job import saved_job
 from lamplighter.app.planted_cases import planted_folder
 from lamplighter.core import (
     DraftedCheck,
@@ -65,39 +64,36 @@ from lamplighter.core import (
 )
 from lamplighter.core.deleted_session import service_session_started
 from lamplighter.core.event_types import READ_VERSION, SPEND_NOTED
+from lamplighter.core.job_settings import model_problem, repo_problem
 from lamplighter.core.reply import Reply
 from lamplighter.ports import (
     ActChange,
     ErrorEvent,
     Failure,
-    JobsFile,
     ModelProfile,
     ModelRequest,
     NewEvent,
+    SavedJob,
     ScheduledJob,
     ServiceEvents,
     job_hash,
     job_json,
     owner_wire,
-    read_jobs_file,
     utc_text,
 )
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import Refusal, refusal
-from lamplighter.ports.owner_records import JobDraftParams
+from lamplighter.ports.owner_records import JobDraftParams, JobForm
 
-FILE_PROBLEM = (
-    "jobs.toml has a problem, so no job can be drafted until it is fixed."
-    " The jobs page shows it."
-)
 NO_NAME = "A new job needs a name with a letter or a digit in it."
-NO_JOB = "No job in force has that id."
 NO_ZONE = "Set your time zone first: a job's times are read in it."
 PHONE_PRIVATE = "A private job's result cannot go to the phone."
 CAP_REACHED = "Today's limit is reached, so no model drafts a check until tomorrow."
 NO_MODEL = "No model of the job's route is answering, so no check can be drafted."
 NO_CONFIG = "No config is in use, so no model is set up to draft the check."
+NO_MODELS = "No config is in use, so there is no model to give the job."
 NO_SKILL = "No skill named {} is in use."
+NOT_SO = "The job can't be so: {}."
 NOT_ANSWERED = "The model {} did not answer, so no check was drafted."
 NOT_TRIED = "The drafted check could not be tried on its cases:"
 AGAIN = "Draft it again."
@@ -117,19 +113,20 @@ SPENT_BY = "job.draft"
 
 @dataclass(frozen=True, slots=True)
 class _Form:
-    """The job the form makes, where it comes from, and the jobs file's zone.
+    """The job the form makes, and where it comes from.
 
     `needs_check` says that a check is to be drafted for it, and
     `dollars_spent` that the day's dollars are at their cap, so only a model
     on this Mac may draft it.
-    `new_skill` is the skill it gives a job that did not have it, or None.
+    `new_skill` is the skill it gives a job that did not have it, or None, and
+    `new_model` says that it gives the job a model it did not have.
     """
 
     job: ScheduledJob
-    zone: str
     replaces: str | None
     needs_check: bool
     new_skill: str | None
+    new_model: bool
     dollars_spent: bool = False
 
 
@@ -150,6 +147,8 @@ async def job_draft(
     if not isinstance(formed, _Form):
         return formed
     unknown = await _skill_refused(drafting, formed.new_skill)
+    if unknown is None and formed.new_model:
+        unknown = await _model_refused(drafting, formed.job)
     if unknown is not None:
         return unknown
     if formed.needs_check:
@@ -200,38 +199,47 @@ def _ladder(context: LinkContext, config: Config, formed: _Form) -> tuple[str, .
 async def _formed(
     parts: JobsParts, drafting: JobDrafting, params: JobDraftParams
 ) -> _Form | Refusal | Failure:
-    # The job the form makes, against the jobs file as it is now: a change
-    # of the job in force of its id, or a new job under an id never used.
-    in_force = await asyncio.to_thread(_in_file, parts)
-    if not isinstance(in_force, (JobsFile, type(None))):
-        return in_force
-    form = params.form
-    jobs = () if in_force is None else in_force.jobs
-    before = next((job for job in jobs if job.id == form.id), None)
-    if form.id is not None and before is None:
-        return refusal("no_such", NO_JOB)
-    zone = drafting.zone() if in_force is None else in_force.zone
+    # The job the form makes, against the jobs as they are saved now: a
+    # change of the job of its id, or a new job under an id never used.
+    if params.form.id is not None:
+        found = await saved_job(parts, params.form.id)
+        if not isinstance(found, SavedJob):
+            return found
+        return _changed(parts, params.form, found.job)
+    zone = drafting.zone()
     if zone is None:
         return refusal("bad_job", NO_ZONE)
-    if before is not None:
-        job_id, replaces = before.id, job_hash(job_json(before, zone))
-    else:
-        used = await parts.ledger.newest_due()
-        if isinstance(used, Failure):
-            return used
-        taken = set(used) | {job.id for job in jobs}
-        found = new_job_id(form.name or "", taken)
-        if found is None:
-            return refusal("bad_job", NO_NAME)
-        job_id, replaces = found, None
-    job = form_job(form, (job_id, before), zone, parts.repos)
+    used = await parts.saved.used_ids()
+    if isinstance(used, Failure):
+        return used
+    job_id = new_job_id(params.form.name or "", used)
+    if job_id is None:
+        return refusal("bad_job", NO_NAME)
+    job = form_job(params.form, (job_id, None), zone)
     if isinstance(job, str):
         return refusal("bad_job", job)
+    problem = repo_problem(job, parts.repos)
+    if problem is not None:
+        return refusal("bad_job", NOT_SO.format(problem))
+    needs = params.form.draft_check is True and job.code is None
+    return _Form(job, None, needs, job.skill, job.model is not None)
+
+
+def _changed(parts: JobsParts, form: JobForm, before: ScheduledJob) -> _Form | Refusal:
+    job = form_job(form, (before.id, before), before.zone)
+    if isinstance(job, str):
+        return refusal("bad_job", job)
+    # An app sends back the skill, the model and the repository the job has
+    # already. They are not asked about, so a job whose skill has gone can
+    # still be given a new time.
+    problem = None if job.code == before.code else repo_problem(job, parts.repos)
+    if problem is not None:
+        return refusal("bad_job", NOT_SO.format(problem))
     needs = form.draft_check is True and job.code is None
-    # An app sends back the skill the job already has. It is not asked about,
-    # so a job whose skill has gone can still be given a new time.
-    held = before is not None and job.skill == before.skill
-    return _Form(job, zone, replaces, needs, None if held else job.skill)
+    new_skill = None if job.skill == before.skill else job.skill
+    # A job made private asks about its model again: it may not be on this Mac.
+    new_model = (job.model, job.private) != (before.model, before.private)
+    return _Form(job, job_hash(job_json(before)), needs, new_skill, new_model)
 
 
 async def _skill_refused(
@@ -244,9 +252,24 @@ async def _skill_refused(
     config = await _config_in_use(drafting, refusal("bad_job", NO_SKILL.format(skill)))
     if not isinstance(config, Config):
         return config
-    if any(each.name == skill for each in config.own.skills):
+    if any(each.name == skill for each in config.own.index()):
         return None
     return refusal("bad_job", NO_SKILL.format(skill))
+
+
+async def _model_refused(
+    drafting: JobDrafting, job: ScheduledJob
+) -> Refusal | Failure | None:
+    # A model the form gives the job must be one its runs can take, or every
+    # run of the job would be refused.
+    if job.model is None:
+        return None
+    config = await _config_in_use(drafting, refusal("bad_job", NO_MODELS))
+    if not isinstance(config, Config):
+        return config
+    profiles = {entry.name: entry.profile for entry in config.models}
+    problem = model_problem(job, profiles)
+    return None if problem is None else refusal("bad_job", NOT_SO.format(problem))
 
 
 async def _config_in_use(
@@ -267,20 +290,6 @@ def _not_usable(failure: Failure) -> Refusal | Failure:
     return failure
 
 
-def _in_file(parts: JobsParts) -> JobsFile | None | Refusal | Failure:
-    # The jobs in force as the file holds them now, None with no file.
-    data = file_bytes(parts.folder / JOBS_FILE)
-    if isinstance(data, OSError):
-        return _unreadable(data)
-    if data is None:
-        return None
-    in_force = read_jobs_file(data, parts.repos)
-    if isinstance(in_force, Failure):
-        # Its problem may name a private job, so it is not repeated here.
-        return refusal("bad_job", FILE_PROBLEM)
-    return in_force
-
-
 async def _at_once(context: LinkContext, formed: _Form) -> JsonValue | Failure:
     # A draft with no check of its own is one file, written whole, so it
     # needs no folder to be made in and never waits for a drafter's turn.
@@ -288,7 +297,6 @@ async def _at_once(context: LinkContext, formed: _Form) -> JsonValue | Failure:
         context.own.get(JobDrafting).ids.new_id(),
         utc_text(context.clock.now()),
         formed.job,
-        formed.zone,
         formed.replaces,
         None,
     )
@@ -307,7 +315,10 @@ async def _drafted(
     # it, or None when you cancelled, with nothing kept.
     parts = context.own.get(JobsParts)
     drafting = context.own.get(JobDrafting)
-    tidied = await asyncio.to_thread(_tidied, parts)
+    saved = await parts.saved.all()
+    if isinstance(saved, Failure):
+        return saved
+    tidied = await asyncio.to_thread(_tidied, parts, saved)
     if tidied is not None:
         return tidied
     draft_id = drafting.ids.new_id()
@@ -321,7 +332,7 @@ async def _drafted(
         return refusal("bad_request", NO_FAIR_CHECK)
     # The job names its drafted check, which `job.save` moves in with it.
     job = formed.job if name is None else dataclasses.replace(formed.job, check=name)
-    draft = StoredDraft(draft_id, made_at, job, formed.zone, formed.replaces, name)
+    draft = StoredDraft(draft_id, made_at, job, formed.replaces, name)
     try:
         await asyncio.to_thread(write_draft_file, making, draft)
         await asyncio.to_thread(put_in_place, parts.folder, draft_id)
@@ -333,33 +344,31 @@ async def _drafted(
 def _changes_nothing(formed: _Form) -> bool:
     # A job with no check of its own that only asked for one is left as it is
     # when none was drafted, so there would be nothing to save.
-    return formed.replaces == job_hash(job_json(formed.job, formed.zone))
+    return formed.replaces == job_hash(job_json(formed.job))
 
 
 async def _shown(context: LinkContext, draft: StoredDraft) -> JsonValue | Failure:
-    # The draft as the link shows it, beside the jobs in force now.
+    # The draft as the link shows it, beside the jobs as they are saved now.
     parts = context.own.get(JobsParts)
-    in_force = await asyncio.to_thread(_in_file, parts)
-    now = context.clock.now()
+    saved = await parts.saved.all()
+    if isinstance(saved, Failure):
+        return saved
     shown = await draft_shown(
         parts.folder,
         context.own.get(ChecksParts),
         draft,
-        (in_force if isinstance(in_force, JobsFile) else None, now),
+        (saved, context.clock.now()),
     )
     return shown if isinstance(shown, Failure) else owner_wire.to_wire(shown)
 
 
-def _tidied(parts: JobsParts) -> Refusal | Failure | None:
+def _tidied(parts: JobsParts, saved: Sequence[SavedJob]) -> Failure | None:
     # Takes away what a kill left half made, and each draft saved since,
     # which `job.save` takes away itself unless a kill came first.
-    in_force = _in_file(parts)
-    if not isinstance(in_force, (JobsFile, type(None))):
-        return in_force
     try:
         remove_unfinished(parts.folder)
         for draft in read_drafts(parts.folder):
-            if is_saved(draft, in_force):
+            if is_saved(draft, saved):
                 remove_draft(parts.folder, draft.draft_id)
     except OSError as error:
         return _unreadable(error)
@@ -587,7 +596,7 @@ def _unreadable(error: OSError) -> Failure:
     return Failure(
         kind="unavailable",
         effect="none",
-        message=f"jobs.toml or a draft could not be read or written: {error.strerror}.",
+        message=f"A draft could not be read or written: {error.strerror}.",
         source=SPENT_BY,
     )
 

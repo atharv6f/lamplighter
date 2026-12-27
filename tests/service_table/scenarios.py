@@ -24,6 +24,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
+from lamplighter.adapters.job_proposal import PROPOSE_JOB
 from lamplighter.app.code_settings import CodeRepo, CodeSettings
 from lamplighter.app.config import Config
 from lamplighter.core.harness_texts import (
@@ -33,6 +34,7 @@ from lamplighter.core.harness_texts import (
 )
 from lamplighter.core.policy import Rule
 from lamplighter.ports import (
+    WEEKDAYS,
     ActionClass,
     CheckOutcome,
     Failure,
@@ -143,11 +145,12 @@ class ServiceScenario:
     service is stopped politely, as launchd stops it, the first time it is
     asked one that `stopped` holds for. `changes` are the tools whose
     change a run with no kill makes, and `reaches` the crash points it must
-    pass that no class scenario passes. `jobs` is the text of the jobs file
+    pass that no class scenario passes. `jobs` is the text of the jobs
     in the store before the first process, or empty for none, and
     `settings` changes the settings the service is given, and the service
     starts in safe mode, after three starts close together, when
-    `safe_mode` is set. You are an app on the Mac at the owner link
+    `safe_mode` is set. With `viewer_down` the trace viewer never answers.
+    You are an app on the Mac at the owner link
     for each of `link_clients`.
     With `asks_long_work` an app starts two tries of long work and cancels
     one, through a made-up act the service is given for it. With
@@ -160,8 +163,9 @@ class ServiceScenario:
     your chat in the app once it asks you, move it to the Mac and back to
     the phone, and answer only then. With `deletes_chat` you
     delete your chat in the app once it is idle, and later messages start
-    a new one; `said_in_delete`, if given, you send from the phone in the
-    moment between the delete's export and its save, the first time.
+    a new one; `said_before_delete`, if given, you send from the phone just
+    before the first delete is sent. With `empties_deleted` you then empty
+    what you deleted, in the app.
     With `resumes` you take the oldest kept message back in the app once
     safe mode keeps them all, then leave safe mode; with `takes_back_at`
     you leave safe mode first, and take the message back at that read of
@@ -173,7 +177,7 @@ class ServiceScenario:
     The tools are the built-in ones on a real work folder when
     `in_a_folder` is set, and you undo the run whose reply you were shown,
     at the terminal, when `undoes` is set. `check_file` is the file of the
-    check or the wake test the jobs file names, if any, and `pages` the made-up pages
+    check or the wake test the job names, if any, and `pages` the made-up pages
     `web_fetch` gives, by address, beside the other tools. `in_share` puts
     a candidate in share in the store before the first process, its report
     within limits; when it has no wait, you promote it in the app, with
@@ -185,6 +189,7 @@ class ServiceScenario:
     step of your chat's run once it has ended. With `re_runs_from` you run
     your chat's run again from that step, in the app, once it has ended.
     `app_jobs` are your jobs changed in the app, at the owner link, if any.
+    `asks_for_job` is the id of the job you ask your chat for, if any.
     """
 
     name: str
@@ -204,13 +209,15 @@ class ServiceScenario:
     jobs: str = ""
     settings: Callable[[Config], Config] = _as_given
     safe_mode: bool = False
+    viewer_down: bool = False
     link_clients: tuple[str, ...] = ()
     asks_long_work: bool = False
     tightens_mode: bool = False
     puts_rule: bool = False
     moves_chat: bool = False
     deletes_chat: bool = False
-    said_in_delete: str | None = None
+    empties_deleted: bool = False
+    said_before_delete: str | None = None
     resumes: bool = False
     takes_back_at: int | None = None
     changes_phone: bool = False
@@ -219,6 +226,7 @@ class ServiceScenario:
     check_file: CheckFile | None = None
     pages: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
     app_jobs: AppJobs | None = None
+    asks_for_job: str | None = None
     in_share: InShare | None = None
     signs: bool = False
     asks_again: bool = False
@@ -234,9 +242,9 @@ class ServiceScenario:
 
 
 # The inbox reads of the process after a resume, just after which a
-# scenario takes a kept message back: the lane's read as it picks a
-# session, and its first read as it takes that session's messages.
-TAKE_BACK_READS = (1, 2)
+# scenario takes a kept message back: the lane's read once it has claimed
+# the session it picked, and its first as it takes that session's messages.
+TAKE_BACK_READS = (2, 3)
 # Past the time a question stays open, as the policy below sets it.
 APPROVAL_MINUTES = 30
 LATER_S = APPROVAL_MINUTES * 60 + 1
@@ -390,8 +398,7 @@ BRIEF = "Read my made-up notes."
 # Once a day, a few minutes after the world's clock starts, so the run
 # sees one time of the job.
 ONE_JOB = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40"]\n'
-    f'brief = "{BRIEF}"\n'
+    f'zone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40"]\nbrief = "{BRIEF}"\n'
 )
 # After the job's time, so the run is quiet only once its run has ended.
 BARRIER = Said("Hi.", after_s=600.0)
@@ -430,7 +437,7 @@ PRIVATE_JOB_REFUSED = ServiceScenario(
 # Twice, and you write once after both times, so the run is quiet only
 # once the second occurrence's run has ended.
 TWICE_TESTED = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
+    'zone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
     f'brief = "{BRIEF}"\nwake_test = "notes-new"\n'
 )
 # The first time finds nothing new, and the second something.
@@ -538,7 +545,7 @@ CODING = ServiceScenario(
 
 PAGE = "https://example.com/made-up-notes"
 TWICE_ON_A_PAGE = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
+    'zone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
     f'brief = "{BRIEF}"\nwake_on_change = ["{PAGE}"]\n'
 )
 
@@ -637,16 +644,14 @@ SPENT_FOR_THE_RUN = dataclasses.replace(
     reaches=frozenset({"log.append:limit_hit"}),
 )
 
-# A jobs file that does not load: its notice needs you, so it has a copy
-# for the phone, which the sender pushes.
-BROKEN_JOBS = "not toml ["
-
+# The trace viewer never answers: its notice needs you, so it has a copy for
+# the phone, which the sender pushes.
 NOTICE_TOLD = ServiceScenario(
     name="a notice with a copy for the phone, while serving",
     action_class=None,
     said=(),
     choose=answers({}),
-    jobs=BROKEN_JOBS,
+    viewer_down=True,
     reaches=frozenset({"acts.save"}),
 )
 
@@ -731,7 +736,7 @@ PAUSED_IN_THE_APP = ServiceScenario(
     choose=_job_or_hi,
     jobs=LATE_JOB,
     app_jobs=PAUSED_AND_RESUMED,
-    reaches=frozenset({"acts.note"}),
+    reaches=frozenset({"acts.save"}),
 )
 
 # You skip the job's next time and press Run now, which the app sends
@@ -746,16 +751,47 @@ SKIPPED_IN_THE_APP = ServiceScenario(
     app_jobs=SKIPPED_AND_RUN_BY_HAND,
 )
 
-# A drafted job waits, and you save it in the app. The jobs file has no
-# job yet, in the draft's zone.
+# A drafted job waits, and you save it in the app. There is no job yet.
 SAVED_FROM_A_DRAFT = ServiceScenario(
     name="a job saved in the app from its draft",
     action_class=None,
     said=(),
     choose=answers({}),
-    jobs='v = 1\nzone = "UTC"\n',
     app_jobs=DRAFT_SAVED,
-    reaches=frozenset({"acts.note"}),
+    reaches=frozenset({"acts.save"}),
+)
+
+# You ask for a job in a chat and say yes to it in the app, signed with your
+# key, since a new job takes your touch on the Mac. Its time is late in the day,
+# so no run of it comes meanwhile.
+ASKED_FOR_A_JOB = "Read my made-up notes every night at 23:00."
+SET_UP_IN_A_CHAT = ServiceScenario(
+    name="a job set up in a chat, with your yes",
+    action_class=None,
+    said=(Said(ASKED_FOR_A_JOB),),
+    choose=answers(
+        {
+            ASKED_FOR_A_JOB: (
+                calls(
+                    ToolCallPart(
+                        id="c1",
+                        name=PROPOSE_JOB,
+                        arguments={
+                            "id": "night-notes",
+                            "brief": "Read my made-up notes.",
+                            "times": ["23:00"],
+                            "days": list(WEEKDAYS),
+                            "accounts": [],
+                        },
+                    )
+                ),
+                text("It is set up."),
+            ),
+        }
+    ),
+    signs=True,
+    asks_for_job="night-notes",
+    reaches=frozenset({"saved_jobs.put"}),
 )
 
 # A candidate in share whose wait may promote it: the service tells you,
@@ -804,8 +840,8 @@ MOVED = dataclasses.replace(
 )
 
 # A chat deleted in the app once its first reply is shown, a message from
-# the phone between the delete's export and its save, which the save must
-# not lose, and a message long after, which starts a new chat on the phone.
+# the phone just before the delete, which must not be lost, and a message
+# long after, which starts a new chat on the phone.
 DELETED = ServiceScenario(
     name="a chat deleted in the app, then a message that starts a new one",
     action_class=None,
@@ -818,8 +854,19 @@ DELETED = ServiceScenario(
         }
     ),
     deletes_chat=True,
-    said_in_delete="One more thing.",
+    said_before_delete="One more thing.",
     reaches=frozenset({"acts.save"}),
+)
+
+# A chat deleted in the app, then emptied there, so its trace goes too.
+EMPTIED = ServiceScenario(
+    name="a chat deleted in the app, then emptied",
+    action_class=None,
+    said=(Said("Hi."),),
+    choose=answers({"Hi.": (text("Hello."),)}),
+    deletes_chat=True,
+    empties_deleted=True,
+    reaches=frozenset({"acts.save", "trace.forget"}),
 )
 
 # Two messages kept in safe mode: you take the first back in the app, then
@@ -930,11 +977,13 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     PAUSED_IN_THE_APP,
     SKIPPED_IN_THE_APP,
     SAVED_FROM_A_DRAFT,
+    SET_UP_IN_A_CHAT,
     WAIT_SEEN,
     PROMOTED_IN_THE_APP,
     RULE_PUT,
     MOVED,
     DELETED,
+    EMPTIED,
     RESUMED,
     *RACED,
     PHONE_CHANGED,

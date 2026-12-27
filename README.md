@@ -12,13 +12,13 @@ Saved state is built: a log of every session's events, a ledger of the actions t
 
 The agent loop and a terminal chat are built. The loop asks the model, runs the tools it asks for, and saves every step before the next, so a run cut off by a kill is carried on at the next start. It goes on until the work is done, you stop it, or it reaches a limit you set, runs at most 32 calls of one reply, and can be stopped. A reply its record doesn't bear out, such as one that says a file was saved when none was, goes back to the model once before you get it.
 
-Eight tools are built in. `read_file`, `write_file` and `edit_file` work on files in one folder, the work folder, and `read_file` reads PDFs too. `search_files` searches it, `shell` runs one command line in it, `web_search` finds pages on the web, `web_fetch` reads a page or a PDF from a public web address and gives it as Markdown or text, and `read_output` reads the rest of a result that was too long to give whole. When a model in the settings sees images, `read_file` opens them too, `zoom_image` gives a closer look at one part of an image in the chat, and `look_at_page` shows one page of a PDF you added. For a question that needs several sources, `research_web` starts a researcher, a separate run that searches and reads on its own and reports back with the address of each page. In a chat the service runs, `search_chats` finds words in your past chats. Only a private chat finds what another private chat holds. A change to a file goes through the action ledger, so after a kill the agent checks whether it happened and never makes it twice. Commands run inside macOS's sandbox: they can write only in the work folder and a scratch folder, cannot read your home folder or the store, and have no network.
+Eight tools are built in. `read_file`, `write_file` and `edit_file` work on files in one folder, the work folder, and `read_file` reads PDFs too. `search_files` searches it, `shell` runs one command line in it, `web_search` finds pages on the web, `web_fetch` reads a page or a PDF from a public web address and gives it as Markdown or text, and `read_output` reads the rest of a result that was too long to give whole. When a model in the settings sees images, `read_file` opens them too, `zoom_image` gives a closer look at one part of an image in the chat, and `look_at_page` shows one page of a PDF you added. For a question that needs several sources, `research_web` starts a researcher, a separate run that searches and reads on its own and reports back with the address of each page. In a chat the service runs, `search_chats` finds words in your past chats, and `read_chat` reads one of them, such as one you linked in a message. Only a private chat finds or reads what another private chat holds. A change to a file goes through the action ledger, so after a kill the agent checks whether it happened and never makes it twice. Commands run inside macOS's sandbox: they can write only in the work folder and a scratch folder, cannot read your home folder or the store, and have no network.
 
 `web_search` needs no account and no key, and works the same with a model on this Mac as with a frontier one, in a private session too. It asks Parallel, and Keenable when Parallel cannot answer. Each gets the query and nothing else from the session, and its terms let it keep queries and train on them. So the code reads each query before it goes. An email address, a phone number, a street address or a full name that you did not type and no page gave is held back once, and then goes only with your yes. A card number or a key never goes. The check knows shapes and names, not meaning: an illness can still be in a query, and so can a name that macOS's name finder does not know. The query stands in the chat's steps, and the list of what left this Mac names each search with its step. To turn search off, add a rule to the settings: `tool = "web_search"`, `decision = "deny"`.
 
 Each run picks its model from a rule table in the settings. A model can be one in an account of yours, at Anthropic, OpenAI, Google, OpenRouter or any provider that takes chat completions, one your ChatGPT plan includes, or one on this Mac. A run starts on the first model of its route's ladder that is up and fits, and moves up when that model struggles, or, for a model on this Mac, once it has used its share of the steps or seconds the run had left when it was chosen (`run.ladder_share_permille`). A private chat uses only models on this Mac and never the frontier. A bake-off picks the server and model to run on this Mac, by a rule written before any candidate is measured.
 
-A service runs all day under launchd. It answers you on Telegram and in terminal chats, one chat at a time beside one coding session, runs scheduled jobs from a file, and stops itself in safe mode when it keeps crashing. A question that cannot be undone, or that sets up a job, needs a code typed on the phone, not a press.
+A service runs all day under launchd. It answers you on Telegram and in terminal chats, one chat at a time beside one coding session, runs scheduled jobs from a file, and stops itself in safe mode when it keeps crashing. A question that cannot be undone, or that others will see the result of, needs a code typed on the phone, not a press. One that sets up a job is answered yes only in the app on the Mac.
 
 A bench measures the harness. Each task runs in a Docker container with no network, the agent's commands run in that container, and a check in a second container grades what the agent left. A gate compares two configs on the same tasks with an exact paired test and a rule fixed before any trial, and every plan, run set and decision goes into a ledger that only grows.
 
@@ -55,7 +55,7 @@ security add-generic-password -U -s lamplighter -a anthropic -w
 
 ```
 uv run lamplighter secrets check   # says each key was found, and how long the read took
-uv run lamplighter secrets scan    # looks for every key in the event log, inbox, ledger and blobs, and names each place
+uv run lamplighter secrets scan    # looks for every key in the event log, inbox, ledger, deleted things and blobs, and names each place
 ```
 
 Any other provider's key is added with its address, since the service must know where to send it. About 300 are known by name, in `src/lamplighter/app/other_providers.json`, and any other server that takes chat completions goes by its address. The key is read from standard input:
@@ -135,9 +135,15 @@ Who can change them:
 
 A run started under some texts is never carried on under others. The texts that come with the code are part of the config id, so a new revision that changes them ends a run left open across the upgrade, as a change to the settings does.
 
+## What a chat makes for you to keep
+
+In the service, a chat or a job can make a document and change it later, with `make_artifact`, `read_artifact`, `change_artifact` and `find_artifacts`. None of them asks you: each version is kept, and nothing leaves this Mac. The model writes a document as Markdown. The code keeps it in parts, a paragraph, a list item or a table each by itself, so a change touches only the parts it is about.
+
+Each type of artifact has its own form, which turns text into parts and back. The port is in `src/lamplighter/ports/artifact_form.py`, and the form of a document in `src/lamplighter/adapters/markdown_documents/`.
+
 ## The service
 
-The service runs all day under launchd. It takes your messages from Telegram and from terminal chats, runs one chat at a time beside one coding session, and runs the jobs in `jobs.toml` at their times. How it behaves, and what to do when it goes wrong, is in [docs/service.md](docs/service.md).
+The service runs all day under launchd. It takes your messages from Telegram and from terminal chats, runs one chat at a time beside one coding session, and runs your jobs at their times. How it behaves, and what to do when it goes wrong, is in [docs/service.md](docs/service.md).
 
 It must run from a clone outside `~/Documents`, `~/Desktop` and `~/Downloads`, which macOS guards from programs that launchd starts:
 
@@ -175,7 +181,7 @@ uv run lamplighter service uninstall  # stop the agents and remove them
 
 A terminal chat attaches to the running service, so `lamplighter chat` works the same with the service up. `lamplighter code <repo>` starts a coding chat on a new session, through the service only: the first line you type is the task, worked on in a copy of `<repo>`: `owner/name` for one your GitHub connection reaches, or the name of one in your code settings. Several of GitHub's go in one chat as `owner/one+owner/two`, each in a folder of its own and pushed to a branch of its own. `--base REF` starts the copy of one repository at that branch, or at a full commit id on one of your branches, and `--private` has only a model on this Mac read it. When the repository is on GitHub, or its settings name a `remote`, the agent can push its copy with `push_branch`: one commit on the copy's base with the agent's message and your `[code] author`, to the branch `lamplighter/<copy id>` on that remote and no other. It asks you first, showing the changed paths and the start of the diff, and refuses a base that holds commits the remote does not have, which git would push too. It signs in as your GitHub connection does, so connect GitHub in the app first. With the service down it is refused, and so is `lamplighter chat --session` on a coding session. `lamplighter review <repo> <number>` starts a review of that pull request on a new session, through the service only, with no line of yours needed: against the repository's default branch, or the branch `--base BRANCH` names. A name that is neither in your code settings nor `owner/name` is refused at once, and a repository with no remote or no GitHub name when the review starts. `lamplighter code list` lists each copy: its id, repository, state, base and tip, when it was made, whether it is tainted or private, and the session whose open run holds it. It only reads, and asks the service only which runs hold a copy. `lamplighter code diff <id>` shows the change of a copy's newest save from its base, or why that save did not go through, each character you could not see written as its code point, and only reads the copy. `lamplighter code discard <id>` removes a copy, its saves and its branches, through the service only: it is refused while an open run holds the copy, shows the size of its newest save, and asks you to type the id again. Each session in the copy can take no more messages. `lamplighter code --workspace <id>` starts a new coding session that works on in that copy, with its saves, as its last run left it, through the service only: it is refused for a copy that was discarded or never finished, one an open run holds, and a copy whose privacy differs from the session's: add `--private` for a private copy, and leave it out for one that is not. After each coding turn, and at each start, the service kills any process a command left running behind a copy's wall. At each start it also finishes any discard a kill cut off, and the log and the status name the copies no run is using; it removes none of them. There is no limit on a run or a day unless you set one, in the app under Usage or in `[service]` in `lamplighter.toml`. The log is `~/Library/Logs/Lamplighter/service.log`.
 
-On Telegram, `/new` starts a session, `/code <repo> <task>` starts a coding session in a copy of that repository (one it cannot make is refused, and takes no more messages until `/new`, another `/code` or a `/review`), `/review <repo> <number>` starts a review of that pull request against the repository's default branch (one it cannot start is refused the same way), `/status` shows the status, `/workspaces` lists the copies as `lamplighter code list` does, and `/stop` stops the run. A question for your yes has buttons. One that cannot be undone, sends off the Mac after the session read text from outside, or sets up a job shows a four-digit code to type instead. A question for a call that works on a coding session's copy as it was just saved also shows that save: what the call touches, the save's commit, each changed path with its counts, a `!` on any path that can run code where the branch is checked out or change how GitHub shows the diff, and then the first 40 lines of the diff while they fit. Past the paths that fit, or the save's first 200, it says how many more there are, which it neither shows nor marks. Your yes holds for that save alone.
+On Telegram, `/new` starts a session, `/code <repo> <task>` starts a coding session in a copy of that repository (one it cannot make is refused, and takes no more messages until `/new`, another `/code` or a `/review`), `/review <repo> <number>` starts a review of that pull request against the repository's default branch (one it cannot start is refused the same way), `/status` shows the status, `/workspaces` lists the copies as `lamplighter code list` does, and `/stop` stops the run. A question for your yes has buttons. One that cannot be undone, or whose result others see, shows a four-digit code to type instead. One that sets up a job is answered yes only in the app on the Mac. A question for a call that works on a coding session's copy as it was just saved also shows that save: what the call touches, the save's commit, each changed path with its counts, a `!` on any path that can run code where the branch is checked out or change how GitHub shows the diff, and then the first 40 lines of the diff while they fit. Past the paths that fit, or the save's first 200, it says how many more there are, which it neither shows nor marks. Your yes holds for that save alone.
 
 ## The trial instance
 
@@ -200,48 +206,34 @@ uv run lamplighter --config trial.toml service status
 
 ## Jobs
 
-A job is a brief that runs on its own at set times. The jobs are in `<store>/jobs.toml`, which you write by hand, or which Lamplighter adds to after your yes when you ask it in a chat. An example, made up:
+A job is a brief that runs on its own at set times. You set one up in a chat, by asking for it and saying yes, or on the app's Jobs page. Each job is saved in the store with its name, what starts it, what you told it, and its own settings. A change is picked up within 15 seconds.
 
-```toml
-v = 1
-zone = "Pacific/Auckland"
+What a job holds:
 
-[[jobs]]
-id = "morning-notes"
-times = ["07:30"]
-days = ["mon", "tue", "wed", "thu", "fri"]
-brief = "Read my notes folder and tell me what I left open yesterday."
-
-[[jobs]]
-id = "tidy-downloads"
-every_minutes = 360
-brief = "List files in the work folder's inbox folder older than a week."
-channel = "terminal"
-```
-
-Each job has an `id` that is never used again, a `brief`, and exactly one of `times` (with `days`, every day if left out), `every_minutes`, which divides 1440, or `once`, a local time `YYYY-MM-DD HH:MM`. The rest have defaults:
-
-| Key | Default | What it does |
+| Field | Left out | What it is |
 |---|---|---|
-| `channel` | `telegram` | Where the reply goes: `phone` or `telegram` for Telegram, `mac` or `terminal` for this Mac |
-| `private` | false | Runs only on the model on this Mac. Needs `channel = "mac"` or `"terminal"` |
-| `permission_mode` | `auto` | The mode each of its runs starts in: `auto`, `ask` (asks before each change) or `read_only` (refuses every change) |
-| `telling` | `always` | Whether a run is pushed to your phone: `always`, or `news_or_problem` (a run that passed with nothing to look at again, of a job with no first look, stays on the Mac) |
-| `outside` | false | The brief holds text from outside, so the run starts as having read it |
-| `catch_up_hours` | 12 | How late a missed occurrence may still run |
-| `wait_hours` | 72 | How long a question of the run waits for your yes |
-| `max_steps`, `max_seconds`, `max_dollars` | Your own limits, or none | This job's limits on one run, in place of yours |
-| `enabled` | true | false keeps the job in the file but never runs it |
-| `paused_at` | none | When the app paused the job, as `2026-12-17T07:30:00.000Z`. Only with `enabled = false`; the app writes it and takes it away again |
-| `connector_tools` | none | The connector tools its runs may call, such as `["notes__list_notes"]` |
-| `skill` | none | The one skill its runs work by, such as `"weekly-report"` |
-| `from_chat` | none | The chat that set the job up, which the service writes itself |
+| Id | | Made from its name, or given by the chat. No other job may have it, or have run under it |
+| Name | Made from the id | What you call it, up to 60 characters |
+| Zone | Your own time zone when it is set up | The time zone of its times and dates |
+| Starts | | One to eight of: times of the day on days of the week, every so many minutes (which divides 1440), or once at a local time. Any of them starts it |
+| What it was told | | One to fifty lines, 4,000 characters in all, each with the chat message it came from |
+| Where it replies | Your phone | Your phone or this Mac |
+| Private | No | It runs only on the model on this Mac, and replies only there |
+| Mode | `auto` | The mode each of its runs starts in: `auto`, `ask` (asks before each change) or `read_only` (refuses every change) |
+| Telling | `always` | Whether a run is pushed to your phone: `always`, or `news_or_problem` (a run that passed with nothing to look at again, of a job with no first look, stays on the Mac) |
+| Read outside text | No | What it was told may hold text from outside, so its runs start as having read it |
+| Catching up | 12 hours | How late a missed occurrence may still run |
+| Waiting | 72 hours | How long a question of the run waits for your yes |
+| Limits | Your own, or none | The most steps, seconds and dollars of one run, in place of yours |
+| Accounts | None | The connector tools its runs may call |
+| Skill | None | The one skill its runs work by |
+| Model | Your main one | A model of your settings that its runs use |
+| Until | No end | Its last day, words that say when it is over, or both. After the last day it has ended |
 
-A key that is not in this list is refused, so a mistyped key is never ignored. A change is picked up within 15 seconds. A file that fails its checks leaves the last good version in force, and you are told once.
+A job is on, paused or ended. A paused one runs again when you turn it on, or by itself on the day you gave. One that has ended stays in the list and can be turned on again. Removing a job keeps the record of its runs.
 
 ```
-uv run lamplighter jobs check   # read jobs.toml as the service would, and say what is wrong
-uv run lamplighter jobs list    # the jobs in force with their next times, and the last 20 runs
+uv run lamplighter jobs list    # your jobs with their next times, and the last 20 runs
 uv run lamplighter report       # the day's report has a Jobs section from the ledger
 ```
 
@@ -255,12 +247,14 @@ Four commands look after it. None of them makes a new store.
 uv run lamplighter store sessions                         # every session and its unfinished actions
 uv run lamplighter store sizes                            # how large the store is, and its largest sessions
 uv run lamplighter store export SESSION FOLDER            # copy one session into a new folder
-uv run lamplighter store delete SESSION --export-to FOLDER  # export it, check the copy, then delete it
+uv run lamplighter store delete SESSION                   # delete one session, which is kept for 30 days
 ```
 
-`delete` always exports first. It refuses a session whose last run did not end or that has an action not yet settled, and one that names a stored file by its hash alone, because the export could not copy that file.
+`delete` refuses a session whose last run did not end or that has an action not yet settled.
 
-The service removes the files in `blobs/` that no chat uses: once a day, and within a minute of a chat's delete in the app. An image or a file you added and never sent goes after a day, and a file put there within the last hour stays until a later removal. It waits while a command is at work.
+A deleted chat, folder, skill or fact is kept for 30 days. The app lists them in its settings, under "Deleted things", where each can be brought back, or all of them emptied at once. After 30 days the service empties what is left, once a day. An id that was deleted is never used again.
+
+The service removes the files in `blobs/` that no chat uses: once a day, and within a minute of emptying a deleted chat. A deleted chat keeps its files until it is emptied. An image or a file you added and never sent goes after a day, and a file put there within the last hour stays until a later removal. It waits while a command is at work.
 
 ## Crash tests
 
@@ -298,10 +292,10 @@ git clone --no-hardlinks PATH ~/lamplighter-work/NAME
 
 ## Connectors
 
-A connector lets the agent use one of your accounts: Gmail, Google Calendar, Notion, Slack or GitHub. Each is an MCP server with one mapping file, which says how to reach it, how to sign in, and which of its tools the agent gets. Lamplighter ships one for each of the five in `src/lamplighter/app/connector_files/`. In the app, open Connections and press Connect: it opens each page you need, takes what you copy there and asks what the agent may do. From the terminal, copy the file to `~/.config/lamplighter/connectors/`, then sign in and review it with the commands below. Nothing is used until you approve it. What each needs from you:
+A connector lets the agent use one of your accounts: Gmail, Google Calendar, Notion, Slack or GitHub. Each is an MCP server with one mapping file, which says how to reach it, how to sign in, and which of its tools the agent gets. Lamplighter ships one for each of the five in `src/lamplighter/app/connector_files/`. In the app, open Connections and press Connect: it opens each page you need, takes what you copy there and asks what the agent may do. From the terminal, copy the file to `~/.config/lamplighter/connectors/`, then sign in and review it with the commands below. Nothing is used until you approve it. You can connect several accounts of one app, each with a name of its own and its own answers. What you chose for them is in `connectors/all-accounts.json` in the store. If that file is lost or does not read, every account is held back; to start over, delete it and the file `all-accounts.kept` beside it. What each needs from you:
 
 - **Notion.** Nothing to set up first: Lamplighter registers itself with Notion once and reuses that. Pages it adds have no parent, so they are private to you, and `lamplighter undo` moves them to Trash.
-- **Gmail and Google Calendar.** Google lets only an app of your own read your mail, unless the app has passed Google's review. So the first time, you make a client for yourself on [a page at Google that opens filled in](https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true), and `sign-in gmail` asks for its id and secret. Both accounts use the same client. Only the Google account that made it can sign in with it, its sign-ins have no set end, and a work account may need its admin to allow it. At the sign-in, tick every box Google shows. The agent reads mail, writes drafts and stars messages, and there is no way for it to send: you send a draft from Gmail. In Calendar it adds private events that invite nobody, and you delete such an event in Calendar. Google's servers ask you to confirm some calls, a mail search among them: Lamplighter shows you the question, with the server's own words, and your yes answers "Allow once". A no sends nothing.
+- **Gmail and Google Calendar.** Google lets only an app of your own read your mail, unless the app has passed Google's review. So the first time, you make a client for yourself on [a page at Google that opens filled in](https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true), and `sign-in gmail` asks for its id and secret. An account you add later can use the same client: `sign-in calendar --key-of gmail`. Only the Google account that made it can sign in with it, its sign-ins have no set end, and a work account may need its admin to allow it. At the sign-in, tick every box Google shows. The agent reads mail, writes drafts and stars messages, and there is no way for it to send: you send a draft from Gmail. In Calendar it adds private events that invite nobody, and you delete such an event in Calendar. Google's servers ask you to confirm some calls, a mail search among them: Lamplighter shows you the question, with the server's own words, and your yes answers "Allow once". A no sends nothing.
 - **Slack.** You make a Slack app in your own workspace, with PKCE turned on, `http://localhost:53118/callback` as its redirect URL, the file's scopes as user scopes, and its MCP access on. `sign-in slack` asks for its client id. Some workspaces ask an admin to allow it. Slack's server has no tool that deletes or edits a message or a draft, so no Slack write is undone.
 - **GitHub.** You make a fine-grained token with an end date, for only the repositories it should reach, with read and write on Contents and Pull requests, and read on Issues and Metadata. `sign-in github` asks for it, and GitHub says when it ends. The calls go to GitHub's own server. A pending review the agent started is undone by `lamplighter undo`, with every comment then in it. A comment is not undone by itself, since the server cannot delete one comment.
 
@@ -315,7 +309,7 @@ uv run lamplighter connectors sign-out SERVER  # remove the sign-in
 uv run lamplighter connectors check            # check each server as a job would use it
 ```
 
-`review` shows each row with the server's own definition of its tool, and writes an approved copy only after your yes. A server whose file or tools changed since is held back until you review it again. The sign-in opens your browser at the address in the file, never one the server names. `sign-in SERVER --register` uses a new client and not the one kept. A chat gets the rows of every approved server, a job only the ones its `connector_tools` names.
+`review` shows each row with the server's own definition of its tool, and writes an approved copy only after your yes. A server whose file or tools changed since is held back until you review it again. The sign-in opens your browser at the address in the file, never one the server names. `sign-in SERVER --register` uses a new client and not the one kept. A chat gets the rows of every approved server, a job only the ones it was given.
 
 A server can also be a program on your Mac, which runs inside a sandbox that closes your home folders, the Keychain and the store. After a chat is killed with `kill -9`, check with `ps` that none is left.
 
@@ -420,6 +414,49 @@ Some tests run programs only macOS has, such as `lsof` and `caffeinate`, so `mak
 ```
 uv run pytest -m mac
 ```
+
+## Mac checks
+
+Some checks need a Mac: the Mac app's build and tests, its pictures, its screen tests, its link with the service, and the sandbox. When several branches need them at once, they take turns in a queue on one Mac:
+
+```
+git clone https://github.com/atharv6f/lamplighter.git ~/lamplighter-mac-checks/repo
+cd ~/lamplighter-mac-checks/repo
+uv run python -m scripts.mac_checks add COMMIT app pictures --asked-by NAME
+uv run python -m scripts.mac_checks run mac
+uv run python -m scripts.mac_checks show mac
+```
+
+`add` puts a commit, by its whole id, in the line with the checks it needs: `app`, `pictures`, `link`, `wall` or `screens`. It takes only a commit that a branch of the repository holds, so a stranger's pull request never runs here. `run` checks what waits, one commit after another, in a copy of the code that belongs to the queue. Start it after each `add`: while one run goes on, a second one leaves the work to it. `show` prints the line and the newest results. What each check printed, and each picture that is new or differs from the saved one, is in `~/lamplighter-mac-checks/output/`, under the place and the number `add` gave. A few pictures always come out slightly different here than on GitHub's Macs, which drew the saved ones. So when any differ, the point the branch left `next` at is drawn too, and a picture that came out the same there is put apart in `as-before` and does not fail the check, unless the commit changed the saved one. Ask for `pictures` before the branch joins `next`: after that there is no such point to compare with.
+
+The screen tests have a line of their own, so their quarter of an hour holds up nothing else: `run machine` and `show machine`. They start the app and press its buttons, on the desktop of a virtual machine without a window, which needs [Tart](https://tart.run) on the path, 8 GB of memory while it runs and about 36 GB of disk. Make it once, and never put a key or an account in it:
+
+```
+export TART_HOME=~/lamplighter-mac-checks/tart
+tart clone ghcr.io/cirruslabs/macos-tahoe-base:latest screen-tests
+tart set screen-tests --cpu 4 --memory 8192 --disk-size 80
+```
+
+Then start it with `tart run screen-tests`, copy this Mac's Xcode into its `/Applications`, and in its Terminal:
+
+```
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+sudo xcodebuild -license accept && sudo xcodebuild -runFirstLaunch
+defaults write com.apple.dock autohide -bool true
+defaults write -g AppleKeyboardUIMode -int 2
+```
+
+Each check runs in a copy of that machine, which is deleted after it. A branch that changes one part of the app can run that part's classes alone, in a few minutes:
+
+```
+uv run python -m scripts.mac_checks add COMMIT screens --asked-by NAME --screen-tests MemoryUITests DeleteUITests
+```
+
+A branch that changes what many screens share, such as the message box, the side menu or a window, runs them all. So does `next`, after branches have joined it.
+
+No check calls a model, and none takes this Mac's own screen. A run keeps the Mac from falling asleep on its own while a check is going. With the lid shut it sleeps, and a check that failed because of that is run again.
+
+A check runs as you, with your home folder and your Keychain in reach. So a commit on a branch is code you let run on this Mac: give the right to push only to people you would give that to.
 
 ## Live tests
 

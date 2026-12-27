@@ -16,7 +16,6 @@ from lamplighter.app.link.connector_attention import (
 )
 from lamplighter.app.link.context import OwnParts
 from lamplighter.app.link.jobs_parts import JobsParts
-from lamplighter.core import NO_JOBS
 from lamplighter.core.event_types import SIGN_IN_AWAITED
 from lamplighter.ports import JsonObject, utc_text
 from lamplighter.ports.owner_records import AttentionEntry, HeldUp, JobName
@@ -26,6 +25,7 @@ from tests.link.act_kit import run
 from tests.link.feeds import quiet_feed, save_made
 from tests.link.made_events import Log
 from tests.link.test_connectors import Bench, made_bench, restarted
+from tests.saved_jobs_kit import NoJobs
 from tests.schedule_kit import NO_REPOS
 from tests.test_connector_approval import TOOLS
 from tests.test_connector_file import HTTP_FILE
@@ -73,7 +73,8 @@ def test_a_server_held_back_needs_you_since_its_newest_file(bench: Bench) -> Non
         "notes",
     )
     assert entry.since == utc_text(START - timedelta(days=2))
-    assert entry.line.text.startswith("notes is held back")
+    assert entry.line.text.startswith("Notes is held back")
+    assert entry.account == "Notes"
 
 
 def test_a_server_that_changed_a_tool_needs_you_since_it_was_read(
@@ -109,7 +110,7 @@ def test_a_sign_in_ending_within_a_week_needs_you(
     )
     assert entry.since == utc_text(end - timedelta(days=7))
     assert entry.due == utc_text(end)
-    assert entry.line.text == f"The sign-in of notes {said}. Sign in again at the Mac."
+    assert entry.line.text == f"The sign-in of Notes {said}. Sign in again at the Mac."
 
 
 def test_a_sign_in_ending_later_than_a_week_needs_nothing(bench: Bench) -> None:
@@ -146,7 +147,7 @@ def test_all_that_waits_for_one_sign_in_is_one_entry_since_the_first(
     jobs.ended(due, "waiting", "sign_in_needed:notes")
     jobs.row("tide-watch", 23)
     parts = JobsParts(
-        jobs.ledger, lambda: NO_JOBS, tmp_path, NO_REPOS, InMemoryRolloutLedger()
+        jobs.ledger, NoJobs(), tmp_path, NO_REPOS, InMemoryRolloutLedger()
     )
     own = OwnParts([bench.parts, parts])
     bench.link = replace(bench.link, context=replace(bench.link.context, own=own))
@@ -160,7 +161,7 @@ def test_all_that_waits_for_one_sign_in_is_one_entry_since_the_first(
     assert (entry.id, entry.connector) == ("sign_in_ending:notes", "notes")
     assert (entry.since, entry.due) == (due.due_at, None)
     assert entry.line.text == (
-        "The sign-in of notes has ended, and work waits for a new one."
+        "The sign-in of Notes has ended, and work waits for a new one."
     )
 
 

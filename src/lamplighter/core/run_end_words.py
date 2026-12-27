@@ -4,6 +4,7 @@ A run's end saves its reason and a detail as codes, such as `failed` and
 `no_model`. The sentence you read under the reply says them as words.
 """
 
+from lamplighter.core.asking import ASKED
 from lamplighter.core.next_move import REPEATED_CALL
 from lamplighter.core.run_view import RunReason
 from lamplighter.core.shadow_report import SHADOW_BUDGET
@@ -27,6 +28,7 @@ _BY_DETAIL = {
     REPEATED_CALL: "the model kept making the same call",
     "config_changed": "the settings in use changed while it ran",
     "config_reverted": "the settings in use were put back while it ran",
+    ASKED: "it asked you something",
     # A coding run whose copy of the repository cannot be had.
     "workspace": "its copy of the repository could not be had",
 }
@@ -34,7 +36,7 @@ _BY_DETAIL = {
 _MODEL_FAILED = "model_"
 
 # Why, when the detail is one this table does not name. A run that ends
-# done always has its check's verdict, so it never needs these words.
+# done has its check's verdict, or a detail in the table when it asked you.
 _BY_REASON: dict[RunReason, str] = {
     "limit": "it reached a limit",
     "cancelled": "you stopped it",
@@ -46,4 +48,4 @@ def why_it_ended(reason: RunReason, detail: str) -> str:
     """Give why a run ended, as words that follow "the run ended because"."""
     if detail.startswith(_MODEL_FAILED):
         return "the model did not answer"
-    return _BY_DETAIL.get(detail, _BY_REASON[reason])
+    return _BY_DETAIL.get(detail) or _BY_REASON[reason]

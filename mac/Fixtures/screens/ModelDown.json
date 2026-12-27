@@ -325,7 +325,8 @@
           "cut": false,
           "unseen": []
         },
-        "connector": "made-up-connector"
+        "connector": "made-up-connector",
+        "account": "Made up connector"
       }
     ]
   },
@@ -576,7 +577,6 @@
             }
           ],
           "drafts": [],
-          "problem": null,
           "rev": "made-up-jobs",
           "at_pos": 120
         }

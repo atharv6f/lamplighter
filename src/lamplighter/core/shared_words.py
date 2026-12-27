@@ -3,8 +3,9 @@
 What you typed may go out: you chose to say it. So may what a page or a
 search gave, since it is on the web already, and what you said yes to
 sending. Everything else the model has read is private: your files, those you
-added to a message too, your saved facts, your mail, your other chats, a
-message you forwarded and your standing instructions.
+added to a message too, your saved facts, your mail, your other chats, what
+you linked in a message, a message you forwarded and your standing
+instructions.
 """
 
 import json
@@ -14,14 +15,16 @@ from typing import cast
 from urllib.parse import unquote_plus
 
 from lamplighter.core import event_types
+from lamplighter.core.answered_comment import answered_in
 from lamplighter.core.policy import PRIVATE_DETAIL, WEB_READS
 from lamplighter.core.private_detail import PrivateDetail, unshared_details
 from lamplighter.core.private_names import may_be_names
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.session_files import files_of
+from lamplighter.core.session_links import links_of
 from lamplighter.core.sub_run_kinds import READ_PAGES, RESEARCH
-from lamplighter.core.user_message import about_of, is_outside
+from lamplighter.core.user_message import about_of, is_typed
 from lamplighter.ports import (
     Event,
     Failure,
@@ -65,9 +68,7 @@ async def leaving(
     """
     if call.call.name not in WEB_READS or spec.sub_run_kind in _HOLDS_NOTHING_PRIVATE:
         return Leaving()
-    sources = _Sources(list(spec.system_texts), view.run_id)
-    for event in events:
-        sources.read(event)
+    sources = words_of(events, view, spec)
     sent = _sent_text(call.call.arguments or {})
     shared = [_every_reading(text) for text in sources.shared]
     private = [_every_reading(text) for text in sources.private]
@@ -99,8 +100,12 @@ def _every_reading(text: str) -> str:
     return "\n".join(dict.fromkeys((text, once, unquote_plus(once))))
 
 
-class _Sources:
-    """The words of a session, each text put with those that may go out or not."""
+class SessionWords:
+    """The words of a session, each text put with those that may go out or not.
+
+    `shared` are the texts whose words may go out: what you typed, and what
+    the web gave. `private` are all the others the model has read.
+    """
 
     def __init__(self, private: list[str], run_id: str | None) -> None:
         self.shared: list[str] = []
@@ -113,19 +118,11 @@ class _Sources:
         self._web_outputs: set[JsonValue] = set()
 
     def read(self, event: Event) -> None:
+        """Put the texts of one event with the others."""
         payload = event.payload
         match event.type:
             case event_types.USER_MESSAGE:
-                # A repair's first message quotes the reply it repairs.
-                typed = not is_outside(payload) and payload.get("repair") is None
-                self._put(typed, payload)
-                about = about_of(payload)
-                if about is not None and about.words is not None:
-                    # A saved fact's words, which you did not type here.
-                    self._put(False, {"text": about.words})
-                for sent in files_of(payload):
-                    # What more a tool reads of it is a result of its own.
-                    self._put(False, {"text": f"{sent.file.name}\n{sent.shown}"})
+                self._read_message(payload)
             case event_types.MEMORY_SNAPSHOT:
                 self._put(False, payload)
             case event_types.APPROVAL_ASKED:
@@ -138,6 +135,25 @@ class _Sources:
                 self._read_result(event)
             case _:
                 pass
+
+    def _read_message(self, payload: JsonObject) -> None:
+        # A repair's first message quotes the reply it repairs.
+        typed = is_typed(payload) and payload.get("repair") is None
+        self._put(typed, payload)
+        about = about_of(payload)
+        if about is not None and about.words is not None:
+            # A saved fact's words, which you did not type here.
+            self._put(False, {"text": about.words})
+        for told in answered_in(payload):
+            # Your comment you typed. The rest a model wrote or read.
+            self._put(True, {"text": told.words})
+            names = (told.title, told.part or "", told.answer)
+            self._put(False, {"text": "\n".join(names)})
+        for sent in files_of(payload):
+            # What more a tool reads of it is a result of its own.
+            self._put(False, {"text": f"{sent.file.name}\n{sent.shown}"})
+        for link in links_of(payload):
+            self._put(False, {"text": f"{link.title}\n{link.shown}"})
 
     def _read_result(self, event: Event) -> None:
         intent = self._intents.get(event.cause or "", {})
@@ -156,7 +172,15 @@ class _Sources:
         return named[0] in self._web_outputs
 
     def _put(self, may_go_out: bool, payload: JsonObject) -> None:
-        (self.shared if may_go_out else self.private).append(_text(payload))
+        (self.shared if may_go_out else self.private).append(shown_words(payload))
+
+
+def words_of(events: Sequence[Event], view: RunView, spec: RunSpec) -> SessionWords:
+    """Give every text the model was shown in the session, but for its own."""
+    words = SessionWords(list(spec.system_texts), view.run_id)
+    for event in events:
+        words.read(event)
+    return words
 
 
 def _from_the_web(intent: JsonObject) -> bool:
@@ -173,7 +197,8 @@ def _details(payload: JsonObject) -> list[str]:
     return cast(list[str], saved) if isinstance(saved, list) else []
 
 
-def _text(payload: JsonObject) -> str:
+def shown_words(payload: JsonObject) -> str:
+    """Give a message's or a result's text, without the wrapper outside text has."""
     text = payload.get("text")
     if not isinstance(text, str):
         return ""

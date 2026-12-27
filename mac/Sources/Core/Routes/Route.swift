@@ -22,6 +22,8 @@ public enum Route: Sendable, Hashable {
     case runChanges(SessionId, RunId)
     case runDetails(SessionId, RunId)
     case undoPlan(SessionId, RunId)
+    /// An artifact, beside the chat it was opened from.
+    case artifact(SessionId, ArtifactId)
     case folder(FolderId)
     case leaveSafeMode
     // Activity.
@@ -49,10 +51,15 @@ public enum Route: Sendable, Hashable {
     case memoryTest
     case connections
     case connector(server: String)
+    /// Adding an account: of this app, as the service names it, or of one to
+    /// pick.
+    case addAccount(service: String?)
     case copyChanges(WorkspaceId)
     // Skills and improvement.
     case skills
     case skill(SkillName)
+    /// The ways to add a skill, and one from a link or a file as it is read.
+    case addSkill
     case newSkill
     case candidate(ConfigId)
     case improvement
@@ -93,7 +100,7 @@ public enum SetUpPage: String, Sendable, Hashable, CaseIterable {
 
 /// A page of the settings.
 public enum SettingsPage: Sendable, Hashable, CaseIterable {
-    case general, models, modelTest, permissions
+    case general, deleted, models, modelTest, permissions
     /// The page that tries a rule before it is added: with the rule, or with
     /// none when it was opened some other way.
     case ruleTry(SettingsRuleTried?)
@@ -107,7 +114,8 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
     /// Every page, the secret's form with none picked and the rule's trial
     /// with no rule.
     public static let allCases: [SettingsPage] = [
-        .general, .models, .modelTest, .permissions, .ruleTry(nil), .usage, .limits, .privacy,
+        .general, .deleted, .models, .modelTest, .permissions, .ruleTry(nil), .usage, .limits,
+        .privacy,
         .privacyLeft, .protections, .signedConfirmation, .secrets, .secretAdd(name: nil), .phone,
         .developer,
     ]
@@ -116,15 +124,16 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
 /// A route without what it shows, as the lines and the gate name it.
 public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case home, menuBar, setUp
-    case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, folder, leaveSafeMode
+    case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, artifact
+    case folder, leaveSafeMode
     case activity, questionHistory, audit, dashboard
     case jobs, job, jobEdit, jobCheck, jobRehearse, jobForm
-    case memory, memoryFact, memoryTest, connections, connector, copyChanges
-    case skills, skill, newSkill, candidate, improvement, configs, experiments
+    case memory, memoryFact, memoryTest, connections, connector, addAccount, copyChanges
+    case skills, skill, addSkill, newSkill, candidate, improvement, configs, experiments
     case status, notices, keepHere
     // Each settings page has a name of its own, so one page can have its own
     // line, with its own needs, in the area that draws it.
-    case settingsGeneral, settingsModels, settingsModelTest, settingsPermissions
+    case settingsGeneral, settingsDeleted, settingsModels, settingsModelTest, settingsPermissions
     case settingsRuleTry, settingsUsage, settingsLimits, settingsPrivacy, settingsPrivacyLeft
     case settingsProtections, settingsSignedConfirmation, settingsSecrets, settingsSecretAdd
     case settingsPhone, settingsDeveloper
@@ -138,6 +147,7 @@ extension SettingsPage {
     public var routeName: RouteName {
         switch self {
         case .general: .settingsGeneral
+        case .deleted: .settingsDeleted
         case .models: .settingsModels
         case .modelTest: .settingsModelTest
         case .permissions: .settingsPermissions
@@ -171,6 +181,7 @@ extension Route {
         case .runChanges: .runChanges
         case .runDetails: .runDetails
         case .undoPlan: .undoPlan
+        case .artifact: .artifact
         case .folder: .folder
         case .leaveSafeMode: .leaveSafeMode
         case .activity: .activity
@@ -188,9 +199,11 @@ extension Route {
         case .memoryTest: .memoryTest
         case .connections: .connections
         case .connector: .connector
+        case .addAccount: .addAccount
         case .copyChanges: .copyChanges
         case .skills: .skills
         case .skill: .skill
+        case .addSkill: .addSkill
         case .newSkill: .newSkill
         case .candidate: .candidate
         case .improvement: .improvement

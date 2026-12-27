@@ -5,11 +5,24 @@ import dataclasses
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryMemoryStore
-from lamplighter.ports import MEMORY_STATUSES, MemoryItem, MemoryStore, in_use
+from lamplighter.ports import (
+    MEMORY_STATUSES,
+    MOST_CHANGES,
+    ByRun,
+    ByYou,
+    MemoryItem,
+    MemoryStore,
+    ThingChange,
+    ThingName,
+    in_use,
+)
 from tests.contract.stores import Stores
 from tests.memory_kit import (
+    AT,
     LATER,
+    YOU,
     by_command,
+    changes_of,
     failed,
     found,
     got,
@@ -30,17 +43,17 @@ def memory(stores: Stores) -> MemoryStore:
 
 def put_all(memory: MemoryStore, *items: MemoryItem) -> None:
     for each in items:
-        assert run(memory.put(each)) is None
+        assert run(memory.put(each, YOU)) is None
 
 
 def test_put_saves_an_item_that_get_gives_back(memory: MemoryStore) -> None:
-    assert run(memory.put(FISH)) is None
+    assert run(memory.put(FISH, YOU)) is None
     assert got(run(memory.get(FISH.id))) == FISH
 
 
 def test_a_second_put_of_the_same_item_changes_nothing(memory: MemoryStore) -> None:
     put_all(memory, FISH)
-    assert run(memory.put(FISH)) is None
+    assert run(memory.put(FISH, YOU)) is None
     assert stored(run(memory.items())).items == (FISH,)
 
 
@@ -49,21 +62,21 @@ def test_a_put_under_a_saved_id_with_other_fields_is_a_conflict(
 ) -> None:
     put_all(memory, FISH)
     other = dataclasses.replace(FISH, text="Sam eats fish on Fridays.")
-    assert failed(run(memory.put(other))).kind == "conflict"
+    assert failed(run(memory.put(other, YOU))).kind == "conflict"
     assert got(run(memory.get(FISH.id))) == FISH
 
 
 def test_a_put_differing_only_in_status_is_a_conflict(memory: MemoryStore) -> None:
     put_all(memory, FISH)
     held = dataclasses.replace(FISH, status="quarantined")
-    assert failed(run(memory.put(held))).kind == "conflict"
+    assert failed(run(memory.put(held, YOU))).kind == "conflict"
     assert got(run(memory.get(FISH.id))) == FISH
 
 
 def test_change_replaces_the_item_when_it_is_still_before(memory: MemoryStore) -> None:
     put_all(memory, FISH)
     after = dataclasses.replace(FISH, status="forgotten", changed_at=LATER)
-    assert run(memory.change(FISH, after)) is None
+    assert run(memory.change(FISH, after, YOU)) is None
     assert got(run(memory.get(FISH.id))) == after
 
 
@@ -72,32 +85,105 @@ def test_change_from_a_stale_before_is_a_conflict_and_changes_nothing(
 ) -> None:
     put_all(memory, FISH)
     first = dataclasses.replace(FISH, status="forgotten", changed_at=LATER)
-    assert run(memory.change(FISH, first)) is None
+    assert run(memory.change(FISH, first, YOU)) is None
     second = dataclasses.replace(FISH, confirmed_at=LATER)
-    assert failed(run(memory.change(FISH, second))).kind == "conflict"
+    assert failed(run(memory.change(FISH, second, YOU))).kind == "conflict"
     assert got(run(memory.get(FISH.id))) == first
 
 
 def test_change_to_what_is_saved_already_changes_nothing(memory: MemoryStore) -> None:
     put_all(memory, FISH)
     after = dataclasses.replace(FISH, confirmed_at=LATER)
-    assert run(memory.change(FISH, after)) is None
-    assert run(memory.change(FISH, after)) is None
+    assert run(memory.change(FISH, after, YOU)) is None
+    assert run(memory.change(FISH, after, YOU)) is None
     assert got(run(memory.get(FISH.id))) == after
 
 
 def test_change_between_two_ids_is_invalid_input(memory: MemoryStore) -> None:
     put_all(memory, FISH, SISTER)
     after = dataclasses.replace(SISTER, status="forgotten")
-    assert failed(run(memory.change(FISH, after))).kind == "invalid_input"
+    assert failed(run(memory.change(FISH, after, YOU))).kind == "invalid_input"
     assert got(run(memory.get(FISH.id))) == FISH
     assert got(run(memory.get(SISTER.id))) == SISTER
 
 
 def test_change_of_an_item_never_put_is_a_conflict(memory: MemoryStore) -> None:
     after = dataclasses.replace(FISH, status="forgotten")
-    assert failed(run(memory.change(FISH, after))).kind == "conflict"
+    assert failed(run(memory.change(FISH, after, YOU))).kind == "conflict"
     assert failed(run(memory.get(FISH.id))).kind == "invalid_input"
+
+
+def test_each_write_adds_one_change_with_who_made_it(memory: MemoryStore) -> None:
+    a_run = ByRun("s-7c1e", "r-1")
+    confirmed = dataclasses.replace(FISH, confirmed_at=LATER)
+    gone = dataclasses.replace(confirmed, status="forgotten", changed_at=LATER)
+    assert run(memory.put(FISH, a_run)) is None
+    assert run(memory.change(FISH, confirmed, a_run)) is None
+    assert run(memory.change(confirmed, gone, YOU)) is None
+    thing = ThingName("fact", FISH.id)
+    was, now = {"confirmed_at": AT}, {"confirmed_at": LATER}
+    assert changes_of(run(memory.changes(FISH.id))) == (
+        ThingChange(thing, "made", AT, a_run, None, {"status": "active"}),
+        ThingChange(thing, "changed", LATER, a_run, was, now),
+        ThingChange(
+            thing,
+            "deleted",
+            LATER,
+            YOU,
+            {"status": "active"},
+            {"status": "forgotten"},
+        ),
+    )
+
+
+def test_a_write_that_changes_nothing_or_fails_adds_no_change(
+    memory: MemoryStore,
+) -> None:
+    put_all(memory, FISH)
+    after = dataclasses.replace(FISH, confirmed_at=LATER)
+    stale = dataclasses.replace(FISH, status="forgotten")
+    assert run(memory.put(FISH, YOU)) is None
+    assert run(memory.change(FISH, after, YOU)) is None
+    assert run(memory.change(FISH, after, YOU)) is None
+    assert failed(run(memory.change(FISH, stale, YOU))).kind == "conflict"
+    assert failed(run(memory.put(FISH, YOU))).kind == "conflict"
+    assert len(changes_of(run(memory.changes(FISH.id)))) == 2
+
+
+def test_no_change_holds_the_words_of_the_fact(memory: MemoryStore) -> None:
+    put_all(memory, FISH)
+    why = "forgotten: Sam eats fish now"
+    gone = dataclasses.replace(FISH, status="forgotten", reason=why)
+    assert run(memory.change(FISH, gone, YOU)) is None
+    assert "fish" not in repr(run(memory.changes(FISH.id)))
+
+
+def test_the_first_change_and_the_newest_are_kept(memory: MemoryStore) -> None:
+    put_all(memory, FISH)
+    before = FISH
+    for second in range(MOST_CHANGES + 5):
+        at = f"2026-11-29T08:{second // 60:02}:{second % 60:02}.000Z"
+        after = dataclasses.replace(before, confirmed_at=at)
+        assert run(memory.change(before, after, YOU)) is None
+        before = after
+    changes = changes_of(run(memory.changes(FISH.id)))
+    assert len(changes) == MOST_CHANGES
+    assert changes[0].what == "made" and changes[-1].at == before.confirmed_at
+
+
+def test_a_write_by_no_one_that_can_be_saved_is_refused(memory: MemoryStore) -> None:
+    put_all(memory, FISH)
+    after = dataclasses.replace(FISH, confirmed_at=LATER)
+    for by in (ByYou(""), ByYou("x" * 257), ByRun("", "r-1"), ByRun("s-1", "")):
+        assert failed(run(memory.put(SISTER, by))).kind == "invalid_input"
+        assert failed(run(memory.change(FISH, after, by))).kind == "invalid_input"
+    assert stored(run(memory.items())).items == (FISH,)
+
+
+def test_the_changes_of_an_id_with_no_item_are_invalid_input(
+    memory: MemoryStore,
+) -> None:
+    assert failed(run(memory.changes("m-000000000000"))).kind == "invalid_input"
 
 
 def test_get_of_an_id_with_no_item_is_invalid_input(memory: MemoryStore) -> None:
@@ -107,7 +193,8 @@ def test_get_of_an_id_with_no_item_is_invalid_input(memory: MemoryStore) -> None
 def test_get_gives_an_item_whatever_its_status(memory: MemoryStore) -> None:
     for place, status in enumerate(MEMORY_STATUSES):
         extra = {"replaced_by": FISH.id} if status == "replaced" else {}
-        each = item(f"m-00000000000{place}", f"Fact number {place}.", status, **extra)
+        text = "" if status == "emptied" else f"Fact number {place}."
+        each = item(f"m-00000000000{place}", text, status, **extra)
         put_all(memory, each)
         assert got(run(memory.get(each.id))) == each
 
@@ -162,7 +249,7 @@ def test_a_change_never_turns_tainted_or_private_on_or_off(
 ) -> None:
     put_all(memory, FISH)
     flipped = dataclasses.replace(FISH, **{field: not getattr(FISH, field)})
-    assert failed(run(memory.change(FISH, flipped))).kind == "invalid_input"
+    assert failed(run(memory.change(FISH, flipped, YOU))).kind == "invalid_input"
     assert got(run(memory.get(FISH.id))) == FISH
 
 
@@ -220,7 +307,7 @@ def test_a_private_item_is_recalled_only_in_a_private_session(
 def test_a_change_out_of_use_is_seen_by_the_next_recall(memory: MemoryStore) -> None:
     put_all(memory, FISH)
     gone = dataclasses.replace(FISH, status="forgotten", reason="forgotten: wrong")
-    assert run(memory.change(FISH, gone)) is None
+    assert run(memory.change(FISH, gone, YOU)) is None
     assert found(run(memory.recall("fish", 5, False))) == ()
     assert stored(run(memory.items())).items == (gone,)
 
@@ -234,7 +321,7 @@ def test_the_items_of_one_store_loaded_into_another_answer_get_the_same(
     put_all(memory, FISH, held, TAXES)
     copy = InMemoryMemoryStore()
     for each in stored(run(memory.items())).items:
-        assert run(copy.put(each)) is None
+        assert run(copy.put(each, YOU)) is None
     for each in (FISH, held, TAXES):
         assert run(copy.get(each.id)) == run(memory.get(each.id))
     assert run(copy.items()) == run(memory.items())
@@ -271,9 +358,9 @@ def test_in_use_is_active_visible_and_replaced_by_no_active_item() -> None:
 def test_an_item_that_breaks_the_item_rules_is_never_saved(
     memory: MemoryStore, broken: MemoryItem
 ) -> None:
-    assert failed(run(memory.put(broken))).kind == "invalid_input"
+    assert failed(run(memory.put(broken, YOU))).kind == "invalid_input"
     assert stored(run(memory.items())).items == ()
     put_all(memory, FISH)
     if broken.id == FISH.id:
-        assert failed(run(memory.change(FISH, broken))).kind == "invalid_input"
+        assert failed(run(memory.change(FISH, broken, YOU))).kind == "invalid_input"
     assert got(run(memory.get(FISH.id))) == FISH

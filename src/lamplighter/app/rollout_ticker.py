@@ -143,7 +143,7 @@ class RolloutTicker:
         while the counted and open rehearsals are fewer than the rule's.
         """
         rule = self._parts.rule
-        if isinstance(rule, Failure) or job_of(row)[0].private:
+        if isinstance(rule, Failure) or job_of(row).private:
             return None
         rows = await self._parts.rollout.rows()
         if isinstance(rows, Failure):

@@ -32,7 +32,7 @@ from lamplighter.ports import (
     Usage,
 )
 from tests.loop_kit import Loop, in_memory
-from tests.memory_kit import item
+from tests.memory_kit import YOU, item
 from tests.model_by_request import ModelByRequest
 from tests.run_history import SESSION, SPEC, inbound
 from tests.test_bench_trial import DONE, Trial, playing, quick_settings, saved_events
@@ -80,7 +80,7 @@ def answer(text: str = "Done.") -> ScriptedReply:
 async def loop_with(recorder: Recorder, *saved: MemoryItem) -> Loop:
     loop = in_memory(ModelByRequest(recorder.choose), JumpingClock())
     for each in saved:
-        assert await loop.memory.put(each) is None
+        assert await loop.memory.put(each, YOU) is None
     return loop
 
 
@@ -131,7 +131,7 @@ def test_every_request_of_the_session_ends_with_the_same_index() -> None:
         loop = await loop_with(recorder, FISH)
         await one_run(loop, "m1")
         # A fact saved between the runs is not in this session's index.
-        assert await loop.memory.put(TEA) is None
+        assert await loop.memory.put(TEA, YOU) is None
         return await one_run(loop, "m2")
 
     events = asyncio.run(scene())
@@ -311,7 +311,7 @@ def test_a_trial_with_memory_on_starts_from_an_empty_memory_of_its_own(
     mine = tmp_path / "mine"
     (mine / "memory").mkdir(mode=0o700, parents=True)
     yours = FileMemoryStore(mine / "memory")
-    assert not isinstance(asyncio.run(yours.put(item())), Failure)
+    assert not isinstance(asyncio.run(yours.put(item(), YOU)), Failure)
     trial = Trial(tmp_path, quick_settings(dir=f'"{mine}"'))
     assert load_config(trial.settings).store.dir == str(mine)
     assert load_config(trial.settings).memory.enabled

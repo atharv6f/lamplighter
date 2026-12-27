@@ -1,0 +1,124 @@
+{
+ "enum": {
+  "DeletedKind": {
+   "doc": "What kind of thing was deleted. It names the thing together with its id.",
+   "values": {
+    "artifact": "An artifact.",
+    "chat": "A chat.",
+    "comment": "A comment on an artifact.",
+    "fact": "A fact you forgot.",
+    "folder": "A folder of chats.",
+    "job": "A job.",
+    "skill": "A skill."
+   }
+  }
+ },
+ "record": {
+  "DeletedThing": {
+   "doc": "Something the owner deleted that can still come back.",
+   "fields": [
+    [
+     "thing_kind",
+     "DeletedKind",
+     "What it is."
+    ],
+    [
+     "id",
+     "string",
+     "Its id, which is a skill's name."
+    ],
+    [
+     "title",
+     "string",
+     "What it was called: a chat's name or its first words, a fact's words, an artifact's title, what a comment says first, or a name. Empty for a chat that had neither."
+    ],
+    [
+     "deleted_at",
+     "Time",
+     "When it was deleted."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "deleted": {
+   "doc": "What the owner deleted, kept for 30 days, and bringing it back.",
+   "after": [
+    "sessions"
+   ]
+  }
+ },
+ "method": {
+  "deleted.list": {
+   "kind": "read",
+   "needs": "deleted",
+   "doc": "Everything deleted that can come back, the newest first. After 30 days a thing is emptied and is here no more.",
+   "result": [
+    [
+     "things",
+     "[DeletedThing]",
+     "The things."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `deleted` collection."
+    ]
+   ]
+  },
+  "deleted.bring_back": {
+   "kind": "act",
+   "needs": "deleted",
+   "doc": "Put a deleted thing back where it was, with its id and everything it held. A chat whose folder is gone comes back in no folder. A job comes back on or paused, as it was, and the times it missed are not made up for.",
+   "params": [
+    [
+     "thing_kind",
+     "DeletedKind",
+     "What it is."
+    ],
+    [
+     "id",
+     "string",
+     "Which."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "Nothing for a chat, a folder, a job, a fact, an artifact or a comment. A skill goes back into the version in use, which puts the owner's draft in use, so it takes what `skill.save` takes.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown"
+   ]
+  },
+  "deleted.empty": {
+   "kind": "act",
+   "needs": "deleted",
+   "doc": "Empty everything in the list now. It cannot be undone. A list that changed since the owner saw it is not emptied.",
+   "params": [
+    [
+     "expect",
+     "Rev",
+     "The `rev` of the list as the owner saw it."
+    ]
+   ],
+   "result": [
+    [
+     "emptied",
+     "int",
+     "How many things were emptied."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
+  }
+ },
+ "collection": {
+  "deleted": {
+   "doc": "What the owner deleted and can bring back.",
+   "read": "deleted.list"
+  }
+ }
+}

@@ -197,7 +197,7 @@ enum JobEditWords {
     static let changedWhileEditing: AppWords =
         "This job changed while you were editing it. The form now shows it as it is, and what you typed is gone."
     static let cannotEdit: AppWords =
-        "Its words came cut, so the form cannot hold them whole. Change it in the jobs file."
+        "Its words came cut, so the form cannot hold them whole. Ask for the change in a chat."
     static let open: AppWords = "Open"
     static let limits: AppWords = "Limits for one run"
     static let moreDetail: AppWords =

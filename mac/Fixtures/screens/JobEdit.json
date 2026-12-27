@@ -329,7 +329,8 @@
           "cut": false,
           "unseen": []
         },
-        "connector": "made-up-connector"
+        "connector": "made-up-connector",
+        "account": "Made up connector"
       }
     ]
   },
@@ -644,6 +645,12 @@
           "connectors": [
             {
               "server": "gmail",
+              "service": "gmail",
+              "title": "Gmail",
+              "name": "Personal",
+              "address": "jo@larkspur.example",
+              "use": "fits",
+              "main": true,
               "state": "ready",
               "tools": 8,
               "tools_hash": "hash-gmail-1",
@@ -653,11 +660,26 @@
           ],
           "offered": [
             {
-              "server": "gmail",
+              "service": "gmail",
               "title": "Gmail",
-              "added": true,
-              "needs": "nothing",
+              "keys_of": [],
+              "needs": "client_id_and_secret",
               "steps": [
+                {
+                  "title": "Create a key at Google",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
+                  "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
+                },
+                {
+                  "title": "Paste the key here",
+                  "say": "Google shows the secret only once."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Tick every box Google shows."
+                }
+              ],
+              "again": [
                 {
                   "title": "Sign in",
                   "say": "Use the Google account you created the key with, and tick every box."
@@ -679,6 +701,12 @@
         "result": {
           "connector": {
             "server": "gmail",
+            "service": "gmail",
+            "title": "Gmail",
+            "name": "Personal",
+            "address": "jo@larkspur.example",
+            "use": "fits",
+            "main": true,
             "state": "ready",
             "tools": 8,
             "tools_hash": "hash-gmail-1",
@@ -692,7 +720,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -713,7 +742,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -734,7 +764,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -755,7 +786,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -776,7 +808,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -797,7 +830,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -818,7 +852,8 @@
               "action_class": "irreversible",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "ask",
+              "may_allow": false,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -839,7 +874,8 @@
               "action_class": "compensable",
               "seen_by_others": false,
               "can_undo": true,
-              "on": false,
+              "answer": "never",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -933,7 +969,8 @@
               "not_measured": false,
               "read_outside": true,
               "skill_rev": "rev_made_up_release-notes",
-              "candidate": "cfg_made_up_release_notes"
+              "candidate": "cfg_made_up_release_notes",
+              "on": true
             },
             {
               "name": "invoice-names",
@@ -955,7 +992,8 @@
                 "session": "ses_made_up_1",
                 "at": "2026-12-08T10:12:00Z",
                 "asked": false
-              }
+              },
+              "on": true
             },
             {
               "name": "weekly-summary",
@@ -970,7 +1008,8 @@
               "not_measured": false,
               "read_outside": false,
               "skill_rev": "rev_made_up_weekly-summary",
-              "in_use_since": "2026-11-23T09:00:00Z"
+              "in_use_since": "2026-11-23T09:00:00Z",
+              "on": true
             },
             {
               "name": "meeting-notes",
@@ -985,7 +1024,8 @@
               "not_measured": false,
               "read_outside": false,
               "skill_rev": "rev_made_up_meeting-notes",
-              "in_use_since": "2026-11-23T09:00:00Z"
+              "in_use_since": "2026-11-23T09:00:00Z",
+              "on": true
             },
             {
               "name": "commit-messages",
@@ -1000,7 +1040,8 @@
               "not_measured": false,
               "read_outside": false,
               "skill_rev": "rev_made_up_commit-messages",
-              "in_use_since": "2026-11-23T09:00:00Z"
+              "in_use_since": "2026-11-23T09:00:00Z",
+              "on": true
             },
             {
               "name": "trip-plans",
@@ -1015,7 +1056,8 @@
               "not_measured": false,
               "read_outside": false,
               "skill_rev": "rev_made_up_trip-plans",
-              "candidate": "cfg_made_up_trip_plans"
+              "candidate": "cfg_made_up_trip_plans",
+              "on": true
             },
             {
               "name": "reading-lists",
@@ -1035,7 +1077,8 @@
                 "text": "Its SKILL.md has no description.",
                 "cut": false,
                 "unseen": []
-              }
+              },
+              "on": true
             }
           ],
           "rev": "rev_made_up_skills",

@@ -29,6 +29,20 @@ def effect_key(session_id: str, reply_seq: int, call_index: int, attempt: int) -
     return _hash(["effect", session_id, reply_seq, call_index, attempt])
 
 
+def artifact_id_for(key: str) -> str:
+    """Give the id of the artifact that one tool call makes, from its `effect_key`.
+
+    The call run again after a kill then names the same artifact, and the
+    store keeps the one it made.
+    """
+    return "a-" + _hash(["artifact", key])[:12]
+
+
+def artifact_part_id_for(key: str, count: int) -> str:
+    """Give the id of the part a tool call adds as its number `count`."""
+    return "p-" + _hash(["artifact_part", key, count])[:12]
+
+
 def out_id_for(session_id: str, seq: int) -> str:
     """Give the id of the message to you made from the event at `seq`.
 
@@ -136,17 +150,6 @@ def service_session_id() -> str:
     return _hash(["service_session"])
 
 
-def deleted_notice_id(session_id: str, exported_to: str) -> str:
-    """Give the id of the notice that a session was deleted into an export.
-
-    It is worked out from the session and its export's folder. A delete
-    tried again exports into the same folder, so it names the same notice,
-    and a later session under the same id, deleted into another folder, has
-    a notice of its own.
-    """
-    return _hash(["deleted", session_id, exported_to])
-
-
 def notice_out_id(notice_id: str) -> str:
     """Give the id of a notice's row for the Mac.
 
@@ -190,7 +193,7 @@ def job_workspace_id(
     """Give the id of the copy a coding job's occurrences work in.
 
     It is in the form `session_workspace_id` gives. It is worked out from
-    the job, its repository, its base as the jobs file writes it, its
+    the job, its repository, its base as the job holds it, its
     privacy and its generation, the number of the job's copies discarded
     so far. So every occurrence of one job shares a copy, a private job
     and a cloud one never do, and a discard or a change of repository,
@@ -228,6 +231,15 @@ def sub_session_id(parent_session_id: str, intent_seq: int) -> str:
     """
     data = b"sub_run\x00" + f"{parent_session_id}\x00{intent_seq}".encode()
     return "c" + hashlib.sha256(data).hexdigest()[:24]
+
+
+def comment_session_id(comment_id: str) -> str:
+    """Give the session of the helper that works on one comment.
+
+    It is worked out from the comment, so after a kill the same helper goes
+    on, and your reply reaches the one that knows what came before.
+    """
+    return _hash(["comment_session", comment_id])
 
 
 def automatic_answer_id(approval_id: str) -> str:

@@ -5,12 +5,12 @@ in the event types they save, the output they ask for and whether the
 model may reason first.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, replace
-from typing import Any, cast
+from typing import Any, Literal, cast
 
-from lamplighter.core.account_calls import with_own_names
+from lamplighter.core.account_step import PlacedReply, in_their_accounts
 from lamplighter.core.context_build import Built
 from lamplighter.core.context_plan import Compact
 from lamplighter.core.cost import (
@@ -20,8 +20,10 @@ from lamplighter.core.cost import (
     cost_with_no_cache,
 )
 from lamplighter.core.event_types import (
+    ACCOUNT_PICKED,
     COMPACTION,
     COMPACTION_REQUEST,
+    MODEL_GAVE_WAY,
     MODEL_REQUEST,
     MODEL_RESPONSE,
 )
@@ -38,6 +40,8 @@ from lamplighter.core.observers import (
 from lamplighter.core.prompt_limit import own_output
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.reply_shape import final_text, is_stopped
+from lamplighter.core.right_of_way import call_signal
+from lamplighter.core.route_table import NamedModel
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import elapsed_ms, in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
@@ -46,6 +50,7 @@ from lamplighter.ports import (
     BlobHandle,
     Clock,
     ErrorEvent,
+    Event,
     Failure,
     JsonObject,
     ModelClient,
@@ -100,12 +105,16 @@ _SUMMARY = _Kinds(COMPACTION_REQUEST, COMPACTION, False, False)
 async def call_model(
     session_id: str,
     view: RunView,
+    events: Sequence[Event],
     built: Built,
     blobs: tuple[BlobHandle, ...],
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
     """Save `model_request`, call the run's model with `built`, and save its reply.
+
+    `events` are the session's on its live path, which say what account each
+    call of the reply goes to.
 
     The call asks for the run's output cap, or the model's own most when
     that is less.
@@ -122,14 +131,16 @@ async def call_model(
     move is picked. A stop cuts the call short: the text that had arrived is
     saved as a `cancelled` reply, and nothing is saved when there was none. A
     call still running one cancel bound after its deadline is cut, and
-    saved as a `timeout` failure with what had arrived.
+    saved as a `timeout` failure with what had arrived. A call dropped so a
+    chat can go first, or because you paused all work, saves `model_gave_way`
+    and nothing of the reply.
     """
     if view.route is None:
         raise ValueError("a model is called only after the run chose one")
     profile = spec.model(view.route.model).profile
     output = own_output(profile, spec.model_max_output)
     return await _exchange(
-        session_id, view, _STEP, built, output, blobs, {}, spec, deps
+        session_id, view, events, _STEP, built, output, blobs, {}, spec, deps
     )
 
 
@@ -152,6 +163,7 @@ async def call_for_summary(
     return await _exchange(
         session_id,
         view,
+        (),
         _SUMMARY,
         compact.request,
         compact.max_output,
@@ -165,6 +177,7 @@ async def call_for_summary(
 async def _exchange(
     session_id: str,
     view: RunView,
+    events: Sequence[Event],
     kinds: _Kinds,
     built: Built,
     max_output: int,
@@ -215,14 +228,30 @@ async def _exchange(
     written("")
     start = deps.clock.monotonic()
     first_text: list[float] = []
-    reply = await _ask(
-        session_id, deps.models[named.name], request, first_text, written, spec, deps
-    )
+    reply = await _ask(session_id, named, request, first_text, written, spec, deps)
+    if reply == "gave_way":
+        gave = in_run(
+            asked,
+            utc_text(deps.clock.now()),
+            MODEL_GAVE_WAY,
+            {},
+            cause=event_id_for(session_id, request_seq),
+        )
+        noted = await deps.log.append(session_id, (gave,), request_seq)
+        return noted if isinstance(noted, Failure) else None
     duration_ms = elapsed_ms(start, deps.clock.monotonic())
     if reply is None or (is_stopped(reply) and not kinds.told_as_written):
         # Nothing more is saved. The request stays, and counts as a step.
         return None
-    reply = with_own_names(reply, request.tools)
+    # A summary's calls are never run, so none of them goes to an account.
+    placed = (
+        await in_their_accounts(reply, events, spec, deps)
+        if kinds.told_as_written
+        else PlacedReply(reply, ())
+    )
+    if isinstance(placed, Failure):
+        return placed
+    reply = placed.reply
     # A reply with no text, such as one of only tool calls, has no time.
     first: JsonObject = (
         {"first_text_ms": elapsed_ms(start, first_text[0])} if first_text else {}
@@ -235,7 +264,11 @@ async def _exchange(
         cause=event_id_for(session_id, request_seq),
         duration_ms=duration_ms,
     )
-    saved = await deps.log.append(session_id, (response,), request_seq)
+    picks = [
+        in_run(asked, response.at, ACCOUNT_PICKED, pick, cause=response.cause)
+        for pick in placed.picks
+    ]
+    saved = await deps.log.append(session_id, (response, *picks), request_seq)
     if isinstance(saved, Failure):
         return saved
     ended = ModelCallEnded(session_id, run_id, step, reply, duration_ms)
@@ -245,19 +278,22 @@ async def _exchange(
 
 async def _ask(
     session_id: str,
-    model: ModelClient,
+    named: NamedModel,
     request: ModelRequest,
     first_text: list[float],
     written: Callable[[str], None],
     spec: RunSpec,
     deps: Deps,
-) -> Reply | None:
+) -> Reply | Literal["gave_way"] | None:
     # None when a stop kept the call from starting, or cut it short before
     # any text you could read had arrived.
+    stop = deps.running.signal_for(session_id)
     got: list[ModelEvent] = []
     raced = await interruptible(
-        _read_stream(model, request, got, first_text, written, deps.clock),
-        deps.running.signal_for(session_id),
+        _read_stream(
+            deps.models[named.name], request, got, first_text, written, deps.clock
+        ),
+        call_signal(stop, deps.way, named.profile.stays_on_mac),
         deps.clock,
         # The adapter keeps the deadline itself. This is the backstop behind
         # it, so no rule of the loop rests on an adapter behaving well.
@@ -265,6 +301,9 @@ async def _ask(
         bound_s=spec.cancel_bound_ms / 1000,
     )
     match raced:
+        case NotStarted() | CutShort(reason="stop") if not stop.known():
+            # No stop of yours: a chat needs the model, or you paused.
+            return "gave_way"
         case NotStarted():
             return None
         case CutShort(reason="stop"):

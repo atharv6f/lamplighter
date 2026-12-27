@@ -12,7 +12,6 @@ What a handler expects to fail, and what each becomes:
   and how far it went as the refusal's effect.
 """
 
-import dataclasses
 import hashlib
 from collections.abc import Mapping, Sequence
 
@@ -108,7 +107,12 @@ async def repo_list(
         if repos.kind == "needs_user":
             return _no_repos(False, None, at_pos)
         return _no_repos(True, repos.message, at_pos)
-    listed = tuple(records.Repo(**dataclasses.asdict(repo)) for repo in repos)
+    listed = tuple(
+        records.Repo(
+            name=repo.name, default_branch=repo.default_branch, private=repo.private
+        )
+        for repo in repos
+    )
     return records.RepoListReturns(connected=True, repos=listed, at_pos=at_pos)
 
 
@@ -272,7 +276,7 @@ ACTS: Mapping[str, ActRow] = {
     "code.start": ActRow(handler=code_start, after_save=after_send),
     "code.review": ActRow(handler=code_review, after_save=after_send),
     "code.carry_on": ActRow(handler=code_carry_on, after_save=after_send),
-    # Both lanes are held, so no turn works in the copy as it goes.
+    # Every lane is held, so no turn works in the copy as it goes.
     "copy.discard": ActRow(handler=copy_discard, quiet_lanes=True),
 }
 

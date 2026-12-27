@@ -63,16 +63,17 @@ class BakeoffParts:
 
     `models` builds the clients of a settings file. `chat_ids` gives the
     config ids, private and not, that a chat on a settings file saves, or
-    the Failure of making the tools' folders.
-    `rebuild` gives what a request takes from a settings file. `open_log`
-    opens the store a settings file names, and gives its log and how to
-    close it.
+    the Failure of making the tools' folders. `chat_rebuild` and
+    `trial_rebuild` give what a request of a chat, and of a trial, takes from
+    a settings file. `open_log` opens the store a settings file names, and
+    gives its log and how to close it.
     """
 
     bench: BenchParts
     models: Callable[[Config], ModelSet]
     chat_ids: Callable[[Config], frozenset[str] | Failure]
-    rebuild: Callable[[Config], Rebuild]
+    chat_rebuild: Callable[[Config], Rebuild]
+    trial_rebuild: Callable[[Config], Rebuild]
     open_log: Callable[[Config], tuple[EventLog, Callable[[], None]] | Failure]
 
     def refuse(self, message: str) -> int:
@@ -361,7 +362,7 @@ async def _gathered(
         return opened
     log, close = opened
     try:
-        chat = await chat_runs(log, ids, parts.rebuild(config))
+        chat = await chat_runs(log, ids, parts.chat_rebuild(config))
     finally:
         close()
     if isinstance(chat, Failure):
@@ -379,7 +380,9 @@ def _copy_of(parts: BakeoffParts) -> Callable[[Path], TrialSettings | str]:
         config = _loaded(path)
         if isinstance(config, str):
             return config
-        return TrialSettings(parts.bench.portable_id(config), parts.rebuild(config))
+        return TrialSettings(
+            parts.bench.portable_id(config), parts.trial_rebuild(config)
+        )
 
     return settings
 

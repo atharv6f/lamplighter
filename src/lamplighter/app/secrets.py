@@ -21,6 +21,9 @@ KEY_IN_SHELL = (
 EVENTS = "events"
 INBOX = "inbox"
 EFFECTS = "effects"
+CHANGES = "changes"
+DELETED_THINGS = "deleted_things"
+DELETED_ROWS = "deleted_rows"
 _BLOBS = "blobs"
 # The memory store's item files, one per item, named by the item's id.
 _MEMORY_ITEMS = Path("memory") / "items"
@@ -81,13 +84,17 @@ def scan_store(has_hit: HasHit, folder: Path, out: TextIO, errors: TextIO) -> in
 def scan_places(has_hit: HasHit, folder: Path) -> dict[str, list[str]] | str:
     """Give the places in each store of `folder` holding a secret, or why it cannot.
 
-    Every row of the event log, inbox and ledger, every blob and every
-    memory item's file is read. A memory is listed by its id: the store
-    refuses to save a secret in use, so a hit there is a secret added
-    after the fact was saved, and `lamplighter memory forget` is the fix.
-    The outbox is not: each of its texts is a copy of one the event log
-    holds. It opens the file read only and changes nothing. It reads the
-    tables directly because no port lists every inbox row or ledger row.
+    Every row of the event log, inbox, ledger, list of changes and deleted
+    things, every blob and every memory item's file is read. A memory is
+    listed by its id: the store refuses to save a secret in use, so a hit
+    there is a secret added after the fact was saved, and `lamplighter memory
+    forget` is the fix. A hit in the changes of a folder is a name it has or
+    had, and deleting the folder is the fix. A deleted thing's hits go once
+    it is emptied, which the app's Deleted page does. The outbox is not read:
+    each of its texts is a copy of one the event log holds. It opens the file
+    read only and changes nothing.
+    It reads the tables directly because no port lists every inbox row or
+    ledger row.
     """
     state = folder / "state.db"
     if not state.is_file():
@@ -98,6 +105,8 @@ def scan_places(has_hit: HasHit, folder: Path) -> dict[str, list[str]] | str:
             "event log": _rows(connection, EVENTS, has_hit, _event_place),
             "inbox": _rows(connection, INBOX, has_hit, _inbox_place),
             "effect ledger": _rows(connection, EFFECTS, has_hit, _effect_place),
+            "changes": _rows(connection, CHANGES, has_hit, _change_place),
+            "deleted things": _deleted(connection, has_hit),
         }
     finally:
         connection.close()
@@ -121,6 +130,17 @@ def _rows(
     return places
 
 
+def _deleted(connection: sqlite3.Connection, has_hit: HasHit) -> list[str]:
+    # A thing's title is in one table and its rows in the other, and many of
+    # them can hold the same secret: the thing is named once.
+    places = {
+        place
+        for table in (DELETED_THINGS, DELETED_ROWS)
+        for place in _rows(connection, table, has_hit, _deleted_place)
+    }
+    return sorted(places)
+
+
 def _bytes(value: str | bytes) -> bytes:
     return value.encode() if isinstance(value, str) else value
 
@@ -136,6 +156,14 @@ def _inbox_place(row: sqlite3.Row) -> str:
 
 def _effect_place(row: sqlite3.Row) -> str:
     return f"effect {row['effect_id']}"
+
+
+def _change_place(row: sqlite3.Row) -> str:
+    return f"{row['kind']} {row['thing_id']} change {row['change_id']}"
+
+
+def _deleted_place(row: sqlite3.Row) -> str:
+    return f"{row['kind']} {row['thing_id']}"
 
 
 def _blobs(folder: Path, has_hit: HasHit) -> list[str]:

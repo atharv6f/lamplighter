@@ -4,7 +4,9 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import tzinfo
 
+from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.day_tally import CapsReached, never_reached
+from lamplighter.core.folder_turns import FolderTurns
 from lamplighter.core.keep_here import never_kept_here
 from lamplighter.core.mode_in_force import auto_mode
 from lamplighter.core.no_child_tools import NO_CHILD_TOOLS
@@ -13,10 +15,12 @@ from lamplighter.core.none_coming import none_coming
 from lamplighter.core.observers import Observers
 from lamplighter.core.out_of_use import none_out_of_use
 from lamplighter.core.proofs_taken import ProofsNow, no_key
+from lamplighter.core.right_of_way import Way
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.sign_in_wait import SignInState, never_awaited
 from lamplighter.ports import (
     BlobStore,
+    ChangesMade,
     Check,
     ChildTools,
     Clock,
@@ -96,6 +100,16 @@ class Deps:
     `name_finder` tells the full names in what a search would send. A caller
     that leaves it out looks for none, such as a trial of the bench, whose
     files are made up, or the memory test, whose tools reach no web.
+    `changes_made` reads the changes made in your accounts before, for the
+    account you last wrote to somebody from. A caller that leaves it out picks
+    no account by that.
+    `folder_turns` lets one change at a time into the work folder. A caller
+    whose runs share their folder with no other run leaves it out, as a run
+    in a copy of its own does. `way` says whether the run goes first on the
+    models of this Mac or gives way to a chat there. A caller that runs one
+    session at a time leaves it out. `artifacts` keeps the artifacts and holds
+    the forms they are written in. A caller whose runs make none, such as a
+    trial of the bench, leaves it out.
     """
 
     log: EventLog
@@ -119,6 +133,7 @@ class Deps:
     out_of_use: Callable[[], Awaitable[frozenset[str] | Failure]] = none_out_of_use
     workspace: Workspace | None = None
     tests: TestRunner | None = None
+    changes_made: ChangesMade | None = None
     check: Check | None = None
     jobs: JobLedger | None = None
     screen: Screen | None = None
@@ -129,3 +144,6 @@ class Deps:
     sign_in_state: Callable[[str, str], Awaitable[SignInState]] = never_awaited
     zone: Callable[[], tzinfo | None] = no_zone
     name_finder: NameFinder | None = None
+    folder_turns: FolderTurns | None = None
+    way: Way = None
+    artifacts: ArtifactParts | None = None

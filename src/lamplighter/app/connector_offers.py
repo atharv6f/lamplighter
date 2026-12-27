@@ -1,4 +1,4 @@
-"""The accounts Lamplighter knows how to connect to, and what each asks of you first.
+"""The apps Lamplighter knows how to connect to, and what each asks of you first.
 
 Each has a mapping file in `connector_files/`, shipped with this code, so
 connecting one needs no file of yours. What you do before a sign-in
@@ -13,13 +13,15 @@ mapping file asks for, so the two cannot differ.
 """
 
 import json
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from lamplighter.adapters.repo_listing import LIST_REPOSITORIES
 from lamplighter.app.connector_file import FileLimits, MappingFile, read_mapping
-from lamplighter.ports import OAuthSignIn, SignIn, StaticSignIn
+from lamplighter.core import Account
+from lamplighter.ports import ConnectorServer, OAuthSignIn, SignIn, StaticSignIn
 from lamplighter.ports.owner_records import SetUpStep, SignInNeeds
 
 FILES = Path(__file__).with_name("connector_files")
@@ -27,14 +29,14 @@ FILES = Path(__file__).with_name("connector_files")
 
 @dataclass(frozen=True, slots=True)
 class Offer:
-    """An account to connect: its server's name, and what you call it.
+    """An app whose accounts you can connect: its name in the code, and yours for it.
 
-    `reach` is the read that names what the account reaches, whose answer a
-    chat is given as it opens the account. It is None where none names it: a
+    `reach` is the tool that names what an account of it reaches, whose answer
+    a chat is given as it opens the app. It is None where none names it: a
     mailbox is reached whole, and Notion and Slack have only a search.
     """
 
-    server: str
+    service: str
     title: str
     reach: str | None = None
 
@@ -42,7 +44,7 @@ class Offer:
 # In the order the app shows them.
 OFFERS = (
     Offer("gmail", "Gmail"),
-    Offer("calendar", "Google Calendar", "calendar__list_calendars"),
+    Offer("calendar", "Google Calendar", "list_calendars"),
     Offer("notion", "Notion"),
     Offer("slack", "Slack"),
     Offer("github", "GitHub", LIST_REPOSITORIES),
@@ -107,25 +109,40 @@ _GITHUB_TOKEN = {
 }
 
 
-# What the app calls each account, by its server's name.
-TITLES = {offer.server: offer.title for offer in OFFERS}
-# The read that names what each account reaches, by its server's name.
-REACHES = {offer.server: offer.reach for offer in OFFERS if offer.reach is not None}
+# What you call each app, by its name in the code.
+TITLES = {offer.service: offer.title for offer in OFFERS}
+# The tool that names what an account of each app reaches.
+REACHES = {offer.service: offer.reach for offer in OFFERS if offer.reach is not None}
 
 
-def offer_named(server: str) -> Offer | None:
-    """Give the offer of the server of this name, or None when it is not offered."""
-    return next((offer for offer in OFFERS if offer.server == server), None)
+def accounts_with_no_name(
+    servers: Iterable[ConnectorServer],
+) -> Mapping[str, Account]:
+    """Give the account of each server where nobody chose anything, as in the bench."""
+    return {
+        each.name: Account(
+            each.name,
+            each.service,
+            TITLES.get(each.service, each.service.capitalize()),
+            TITLES.get(each.service, each.service.capitalize()),
+        )
+        for each in servers
+    }
+
+
+def offer_named(service: str) -> Offer | None:
+    """Give the offer of an app, or None when it is not offered."""
+    return next((offer for offer in OFFERS if offer.service == service), None)
 
 
 def offered_bytes(offer: Offer) -> bytes:
     """Give the bytes of the mapping file shipped for an offer."""
-    return (FILES / f"{offer.server}.toml").read_bytes()
+    return (FILES / f"{offer.service}.toml").read_bytes()
 
 
 def offered_file(offer: Offer, limits: FileLimits) -> MappingFile:
     """Give the mapping file shipped for an offer, read as one of yours is."""
-    read = read_mapping(offer.server, offered_bytes(offer), limits)
+    read = read_mapping(offer.service, offered_bytes(offer), limits)
     assert isinstance(read, MappingFile), "a shipped file reads"
     return read
 
@@ -142,16 +159,16 @@ def sign_in_needs(sign_in: SignIn, client_known: bool) -> SignInNeeds:
 
 
 def set_up_steps(
-    server: str, sign_in: SignIn, needs: SignInNeeds
+    service: str, sign_in: SignIn, needs: SignInNeeds
 ) -> tuple[SetUpStep, ...]:
-    """Give what you do to connect an offered server, in order, the sign-in last.
+    """Give what you do to connect an account of an app, in order, the sign-in last.
 
     When something is needed of you, the step before the last is where you
     give it.
     """
-    match server, needs:
+    match service, needs:
         case _, "nothing":
-            return _ONE_PRESS.get(server, (_SIGN_IN,))
+            return _ONE_PRESS.get(service, (_SIGN_IN,))
         case "github", "token":
             return _github_token()
         case "slack", "client_id":

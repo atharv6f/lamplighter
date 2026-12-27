@@ -40,7 +40,7 @@ final class ConnectionsUITests: XCTestCase {
     }
 
     @MainActor func testAClickIntoEachFieldForGmailLetsItBeTyped() throws {
-        let app = launched(on: "Connector.gmailSignIn")
+        let app = launched(on: "AddAccount.gmail")
         clickAndType("made-up-client", into: app.textFields["Client ID"], of: app)
         // While the first field has the keyboard, and in the second's box
         // above the line of text, which is all the Mac's own field takes up.
@@ -52,12 +52,12 @@ final class ConnectionsUITests: XCTestCase {
     }
 
     @MainActor func testAClickIntoTheFieldForSlackLetsItBeTyped() throws {
-        let app = launched(on: "Connector.slackSignIn")
+        let app = launched(on: "AddAccount.slack")
         clickAndType("made-up-client", into: app.textFields["Client ID"], of: app)
     }
 
     @MainActor func testAClickIntoTheFieldForGitHubLetsItBeTyped() throws {
-        let app = launched(on: "Connector.githubSignIn")
+        let app = launched(on: "AddAccount.github")
         clickAndType("made-up-token", into: app.secureTextFields["Token"], of: app)
     }
 

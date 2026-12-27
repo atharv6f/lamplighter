@@ -1,4 +1,4 @@
-"""The service's status, gathered from the store and from both lanes."""
+"""The service's status, gathered from the store and from every lane."""
 
 import asyncio
 import dataclasses
@@ -23,13 +23,13 @@ from lamplighter.core import (
     Sender,
     StatusFacts,
 )
-from lamplighter.core.jobs_reading import NO_JOBS
 from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.sender import SenderParts
 from lamplighter.ports import Channel, EventLog, Failure, NewEvent, Outbound, out_id_for
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.run_history import History
+from tests.saved_jobs_kit import NoJobs
 from tests.store_samples import inbound
 from tests.test_day_tally import FailingTail
 from tests.test_taken_back_lanes import TakingBack
@@ -71,9 +71,10 @@ def test_the_status_names_the_run_working_in_each_lane() -> None:
         telegram=None,
         heartbeat=None,
         health=None,
-        jobs=NO_JOBS,
+        jobs=NoJobs(),
         # Handed on to the text as it was counted at the start.
         unused_copies=2,
+        paused_since=None,
     )
     text = asyncio.run(status_of(parts, safe_mode=False, leaves_mac=False))
     assert (
@@ -114,8 +115,9 @@ def _parts(caps_log: EventLog | None = None) -> StatusParts:
         telegram=None,
         heartbeat=None,
         health=None,
-        jobs=NO_JOBS,
+        jobs=NoJobs(),
         unused_copies=0,
+        paused_since=None,
     )
 
 

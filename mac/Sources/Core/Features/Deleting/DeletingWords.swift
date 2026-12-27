@@ -1,5 +1,5 @@
 // The words of every deletion: the entry and the button that ask for one,
-// the question, and what goes for good and what stays.
+// the question, and what happens with it.
 
 import Words
 
@@ -12,6 +12,8 @@ public enum DeletingWords {
     public static let cancel: AppWords = "Cancel"
     /// The tooltip of a row's three dots.
     public static let more: AppWords = "More"
+    /// In the question, for what is kept a while.
+    static let comesBack: AppWords = "You can bring it back for 30 days."
     /// After a yes that could not be sent, as while the service restarts. No
     /// other line would say that nothing happened.
     public static let notSent: AppWords =
@@ -29,24 +31,33 @@ extension Deletable {
         case .folder: "Delete this folder?"
         case .skill: "Delete this skill?"
         case .fact: "Delete this fact?"
+        case .comment: "Delete this comment?"
+        case .everythingDeleted: "Delete everything here for good?"
         }
     }
 
-    /// What goes for good, and what stays.
+    /// The words of the button that deletes.
+    public var yes: AppWords {
+        self == .everythingDeleted ? DeletedWords.empty : DeletingWords.delete
+    }
+
+    /// What happens with it, and whether it can come back.
     public var consequence: AppWords {
         switch self {
-        case .chat:
-            // The folder is `chatDeleteFirstFolder`, which a test holds to it.
-            "This can't be undone, and neither can the changes the chat made to files. The files and its memories stay, and a copy of the chat goes to ~/lamplighter-handtest-exports."
-        case .job: "It won't run again. This can't be undone. The chats of its past runs stay."
+        case .chat: DeletingWords.comesBack
+        case .job:
+            "It stops running, and the chats of its past runs stay. " + DeletingWords.comesBack
         case .jobDraft(_, isChange: false): "This can't be undone."
         case .jobDraft(_, isChange: true): "The job stays as it is."
-        case .folder(_, chats: 0): "It has no chats."
-        case .folder(_, chats: 1): "Its chat is kept and goes back to the list."
-        case .folder(_, let chats): "Its \(chats) chats are kept and go back to the list."
-        case .skill: "Lamplighter won't use it any more. Its text stays in the history."
-        case .fact:
-            "No chat will see it again. The line stays on this Mac, out of use."
+        case .folder(_, chats: 0): DeletingWords.comesBack
+        case .folder(_, chats: 1):
+            "Its chat is kept and goes back to the list. " + DeletingWords.comesBack
+        case .folder(_, let chats):
+            "Its \(chats) chats are kept and go back to the list. " + DeletingWords.comesBack
+        case .skill: "Lamplighter won't use it any more. " + DeletingWords.comesBack
+        case .fact: "No chat will see it. " + DeletingWords.comesBack
+        case .comment: "What it changed stays. " + DeletingWords.comesBack
+        case .everythingDeleted: "This can't be undone."
         }
     }
 }

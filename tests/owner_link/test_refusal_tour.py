@@ -7,10 +7,11 @@ from pathlib import Path
 from lamplighter.adapters.owner_rpc import line_of
 from lamplighter.adapters.stream_lines import read_line
 from lamplighter.ports.json_value import JsonObject
+from scripts.owner_contract import read_contract
 from tests.owner_link.fault_switch import APP_SOCKET, CONTROL_SOCKET, FaultSwitch
-from tests.owner_link.refusal_tour import CONTRACT, Stop, stops, visited
+from tests.owner_link.refusal_tour import Stop, stops, visited
 
-CONTRACT_TEXT: JsonObject = json.loads(CONTRACT.read_text(encoding="utf-8"))
+CONTRACT: JsonObject = read_contract()
 
 
 def test_each_act_stops_at_its_own_reasons_and_one_act_at_the_shared_ones() -> None:
@@ -35,10 +36,10 @@ def test_each_act_stops_at_its_own_reasons_and_one_act_at_the_shared_ones() -> N
 
 
 def test_the_tour_of_the_contract_has_every_act_reason_but_the_challenge() -> None:
-    tour = stops(CONTRACT_TEXT)
+    tour = stops(CONTRACT)
     assert len(tour) == len(set(tour))
     assert "confirmation_needed" not in {stop.reason for stop in tour}
-    methods = CONTRACT_TEXT["method"]
+    methods = CONTRACT["method"]
     assert isinstance(methods, dict)
     assert {stop.call for stop in tour} <= {
         name

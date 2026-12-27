@@ -18,6 +18,8 @@ TOOL_INTENT = "tool_intent"
 TOOL_RESULT = "tool_result"
 LIMIT_HIT = "limit_hit"
 CANCELLED = "cancelled"
+# The account each call of an account's tool goes to, and why.
+ACCOUNT_PICKED = "account_picked"
 REPLY_READY = "reply_ready"
 # A whole reply given back to the model, once in a run, as the record says otherwise.
 REPLY_SENT_BACK = "reply_sent_back"
@@ -41,6 +43,10 @@ OUTWARD_HELD = "outward_held"
 SIGN_IN_AWAITED = "sign_in_awaited"
 # You signed in again, so a run that waited goes on, with a note to its model.
 SIGNED_IN_AGAIN = "signed_in_again"
+# A model call dropped before its reply was whole, since a chat needed the
+# model or you paused all work: the request is no step of the run, which
+# asks again later.
+MODEL_GAVE_WAY = "model_gave_way"
 # What the owner link saves in a session's side log, a stream of its own
 # beside the session, so an owner's act never takes the run's place in it.
 SESSION_NAMED = "session_named"
@@ -51,10 +57,12 @@ CHAT_MODEL_SET = "chat_model_set"
 RUN_SEEN = "run_seen"
 MESSAGE_TAKEN_BACK = "message_taken_back"
 ANSWER_SAVED = "answer_saved"
-# What the service saves in its own session: its notices, and the record
-# of a session deleted, which is its own notice.
+# What the service saves in its own session: its notices, and that a session
+# was deleted, was brought back, or is gone for good.
 NOTICE_SAVED = "notice_saved"
 SESSION_DELETED = "session_deleted"
+SESSION_BROUGHT_BACK = "session_brought_back"
+SESSION_EMPTIED = "session_emptied"
 # What work outside a run spent, saved in the service's own session so
 # the day's caps count it.
 SPEND_NOTED = "spend_noted"
@@ -74,6 +82,7 @@ READ_VERSION = {
     TOOL_RESULT: 1,
     LIMIT_HIT: 1,
     CANCELLED: 1,
+    ACCOUNT_PICKED: 1,
     REPLY_READY: 3,
     REPLY_SENT_BACK: 1,
     RUN_END: 3,
@@ -98,6 +107,7 @@ READ_VERSION = {
     OUTWARD_HELD: 1,
     SIGN_IN_AWAITED: 1,
     SIGNED_IN_AGAIN: 1,
+    MODEL_GAVE_WAY: 1,
     WAKE_CHECKED: 1,
     SESSION_NAMED: 1,
     SESSION_MOVED: 1,
@@ -109,6 +119,8 @@ READ_VERSION = {
     ANSWER_SAVED: 1,
     NOTICE_SAVED: 1,
     SPEND_NOTED: 1,
-    SESSION_DELETED: 1,
+    SESSION_DELETED: 2,
+    SESSION_BROUGHT_BACK: 1,
+    SESSION_EMPTIED: 1,
     PINGS_BEGAN: 1,
 }

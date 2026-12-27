@@ -48,7 +48,8 @@ private func entry(
 /// A status with the questions asking, the sessions working and the next
 /// jobs given, and the day's spend set, so a foot that said it would show.
 private func status(
-    asking: String = "[]", working: String = "[]", nextJobs: String = "[]", keepHere: Bool = false
+    asking: String = "[]", working: String = "[]", nextJobs: String = "[]", keepHere: Bool = false,
+    pausedSince: String = "null"
 ) -> Status {
     decoded(
         Status.self,
@@ -59,7 +60,8 @@ private func status(
                    "cap": 3000000, "unpriced_calls": 0, "runs": 14, "cap_runs": 100},
          "phone": {"set_up": false, "from_others": 0},
          "heartbeat": {"set_up": false}, "programs": [], "next_jobs": \(nextJobs),
-         "results_waiting": 0, "keep_here": \(keepHere)}
+         "results_waiting": 0, "keep_here": \(keepHere),
+         "paused_since": \(pausedSince)}
         """)
 }
 
@@ -180,6 +182,19 @@ private func status(
     let kept = panel(store(status(nextJobs: next, keepHere: true))).foot
     #expect(kept.word == "Running. Kept on this Mac")
     #expect(panel(store(status()), state: .safeMode).foot.word == "Safe mode")
+}
+
+@MainActor @Test func whileEverythingIsPausedNothingIsNextAndTheSwitchSaysSinceWhen() {
+    let next = """
+        [{"job": {"job": "release-watch", "private": false, "rehearsal": false},
+          "at": "2026-12-09T15:00:00Z"}]
+        """
+    let paused = status(nextJobs: next, pausedSince: #""2026-12-09T14:00:00Z""#)
+    let offered = ["link", "watch", "jobs", "pause_work"]
+    let state = panel(store(paused, capabilities: offered))
+    #expect(state.foot.word == "Paused")
+    #expect(state.foot.next == nil)
+    #expect(state.pause == PauseShown(on: true, line: "Paused since 2:00 PM", press: .yes))
 }
 
 @MainActor @Test func withoutJobsListedTheFootSaysNothingNext() {

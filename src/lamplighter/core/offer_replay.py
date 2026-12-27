@@ -19,7 +19,7 @@ from lamplighter.core.memory_tools import FORGET, REMEMBER
 from lamplighter.core.offer_moment import KnownJob, Moment, OfferKind, Typed
 from lamplighter.core.reply_footer import above_footer
 from lamplighter.core.skill_loads import SkillLoads
-from lamplighter.core.user_message import about_of, is_outside
+from lamplighter.core.user_message import about_of, is_typed
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -28,6 +28,8 @@ from lamplighter.ports import (
     JsonObject,
     MemoryItem,
     in_use_items,
+    may_know,
+    run_asker,
     visible,
 )
 
@@ -146,7 +148,7 @@ class Replies:
         text = payload.get("text")
         # Only what they typed names a channel. A message saved before messages
         # named one is left out.
-        typed = payload.get("channel") is not None and not is_outside(payload)
+        typed = payload.get("channel") is not None and is_typed(payload)
         if not typed or not isinstance(text, str):
             # A repair goes on with the answer to what they typed.
             chat.answering = chat.answering and payload.get("repair") is not None
@@ -181,11 +183,12 @@ class Replies:
         self.found.append(Replied(end.session_id, end.run_id, moment))
 
     def _moment(self, chat: _Chat, today: _Day, reply: str, at: str) -> Moment:
+        asker = run_asker(chat.private)
         past = (
             Typed(message.day, message.text, tuple(message.pages))
             for message in self._typed
             # What they typed in a private chat is used in private chats only.
-            if message.day < today.day and (chat.private or not message.private)
+            if message.day < today.day and may_know(asker, message.private)
         )
         opened = [page for message in today.messages for page in message.pages]
         return Moment(

@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import cast
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from lamplighter.adapters import (
     ChatSearch,
     CountingIds,
@@ -20,8 +22,6 @@ from lamplighter.adapters import (
     NotifyingInbox,
     NotifyingLog,
     ScriptedReply,
-    any_chat,
-    not_private,
 )
 from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.fake_images import FakeImagePreparer
@@ -37,6 +37,7 @@ from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
+    SqliteJobStore,
     SqliteSessionSearch,
     open_database,
 )
@@ -46,17 +47,32 @@ from lamplighter.app.browser_settings import BrowserPlace
 from lamplighter.app.config import Config, Place, load_config
 from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.held_secrets import HeldSecrets
-from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.link import LinkWiring, SignalHub
 from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.link.wiring import WIRES
-from lamplighter.app.main import act_store_on, operation_store_on, stores_on
+from lamplighter.app.main import (
+    act_store_on,
+    artifact_parts,
+    artifact_stores_on,
+    operation_store_on,
+    stores_on,
+)
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
-from lamplighter.core import NO_CODE_SETTINGS, Held, NoCoding, Wake
+from lamplighter.core import (
+    NO_CODE_SETTINGS,
+    Deps,
+    Held,
+    NoCoding,
+    RunSpec,
+    Turned,
+    Wake,
+    run_turn,
+    worker,
+)
 from lamplighter.core.job_ending import END_JOB
 from lamplighter.core.kept_image import keep_image
 from lamplighter.ports import (
@@ -280,13 +296,16 @@ def served(
             stores,
             SqliteConversations(connection),
             SqliteJobLedger(connection),
+            SqliteJobStore(connection),
             act_store_on(connection, config, clock, redaction),
             operation_store_on(connection, config, redaction),
+            artifact_stores_on(connection, config, clock, redaction),
             flag,
             signals,
             connection,
-            ChatSearch(SqliteSessionSearch(connection), not_private),
-            ChatSearch(SqliteSessionSearch(connection), any_chat),
+            ChatSearch(SqliteSessionSearch(connection), "run"),
+            ChatSearch(SqliteSessionSearch(connection), "private_run"),
+            artifact_parts(artifact_stores_on(connection, config, clock, redaction)),
         )
 
     def telegram(
@@ -306,8 +325,8 @@ def served(
     parts = ServiceParts(
         models=lambda each: model_set(each, model),
         tooling=lambda each, blobs: undoing_tooling_for(each, StubTools(clock))(blobs),
-        job_tools=lambda ledger, zone, phone, accounts, skill_problem: JobProposals(
-            folder, zone, phone, accounts, skill_problem, code_repos(config), ledger
+        job_tools=lambda saved, zone, phone, accounts, skill_problem: JobProposals(
+            folder, saved, zone, phone, accounts, skill_problem, clock
         ),
         skill_tools=skills,
         clock=clock,
@@ -369,6 +388,18 @@ async def ended(running: asyncio.Future[int]) -> int:
     except TimeoutError:
         running.cancel()
         raise AssertionError("the service did not end") from None
+
+
+def deps_given(patch: pytest.MonkeyPatch) -> list[Deps]:
+    """Note the deps of each turn a worker runs, in their order."""
+    given: list[Deps] = []
+
+    async def noted(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
+        given.append(deps)
+        return await run_turn(session_id, spec, deps)
+
+    patch.setattr(worker, "run_turn", noted)
+    return given
 
 
 def wired_as_main(made: Served) -> Served:

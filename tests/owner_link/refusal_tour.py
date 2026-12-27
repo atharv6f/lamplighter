@@ -26,8 +26,8 @@ from pathlib import Path
 from lamplighter.adapters.owner_rpc import line_of
 from lamplighter.adapters.stream_lines import read_line
 from lamplighter.ports.json_value import JsonObject, JsonValue
+from scripts.owner_contract import read_contract
 
-CONTRACT = Path(__file__).resolve().parents[2] / "contract" / "owner_link.json"
 # A refusal the switch cannot make: it carries the challenge to answer.
 MADE_BY_THE_SERVICE = frozenset({"confirmation_needed"})
 # Long enough to find the page and press; a stop not pressed by then is
@@ -125,7 +125,7 @@ def main(argv: list[str]) -> int:
     run.add_argument("control", type=Path, help="the fault switch's control socket")
     run.add_argument("--from", dest="first", type=int, default=1)
     args = parser.parse_args(argv)
-    tour = stops(json.loads(CONTRACT.read_text(encoding="utf-8")))
+    tour = stops(read_contract())
     if args.step == "plan":
         for number, stop in enumerate(tour, start=1):
             print(f"{number}\t{stop.call}\t{stop.reason}")

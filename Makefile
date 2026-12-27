@@ -1,4 +1,4 @@
-.PHONY: check lint records mac-core-check mac-check mac-ui-test mac-sweep mac-link-check mac-project mac-app mac-trial
+.PHONY: check lint records mac-core-check mac-check mac-ui-test named-screen-tests-exist mac-sweep mac-link-check mac-project mac-app mac-trial
 check: lint
 	uv run pytest -q
 
@@ -11,18 +11,22 @@ lint:
 	uv run lint-imports
 
 # The owner link's records, in Python for the service and in Swift for the
-# Mac app, from contract/owner_link.json. A pull request that changes the
-# schema runs this, so neither side falls behind it.
+# Mac app, from the files of contract/owner_link/, one for each area. A pull
+# request that changes one runs this, so neither side falls behind it. After
+# a merge that two pull requests' records clash in, run it again: the files it
+# writes are never joined by hand.
 records:
 	uv run python -m scripts.owner_records
 	uv run python -m scripts.owner_records_swift
 
 # The Mac app's portable code, as the `mac-core` job checks it on Linux.
-# On a Mac it builds and tests every target.
+# On a Mac it builds and tests every target. A Linux machine without that
+# Swift gets it first, which takes about a minute, once.
 mac-core-check:
-	cd mac && swift format lint --strict --recursive Package.swift Sources Tests App TrialApp UITests SweepTests
-	cd mac && swift build --explicit-target-dependency-import-check error
-	cd mac && swift test --explicit-target-dependency-import-check error
+	cd mac && PATH="$$(scripts/get_swift.sh):$$PATH" \
+		&& swift format lint --strict --recursive Package.swift Sources Tests App TrialApp UITests SweepTests \
+		&& swift build --explicit-target-dependency-import-check error \
+		&& swift test --explicit-target-dependency-import-check error
 
 # What the `mac-app` job checks, on a Mac: the package's own build and tests,
 # with the views compiled first so an error there stops it early, then both
@@ -43,16 +47,24 @@ mac-link-check:
 
 # The UI test: XCTest starts the trial app on a fixture and drives it. It
 # moves the pointer and types, so the `mac-app` job runs it on GitHub and
-# `make mac-check` leaves it out.
-mac-ui-test: mac-project
+# `make mac-check` leaves it out. SCREEN_TESTS names some of its classes, such as
+# "MemoryUITests JobsUITests", to run those alone.
+mac-ui-test: named-screen-tests-exist mac-project
 	rm -rf mac/build/ui-test.xcresult
 	xcodebuild test -project mac/Lamplighter.xcodeproj -scheme LamplighterTrial \
 		-destination platform=macOS -derivedDataPath mac/build/derived \
-		-resultBundlePath mac/build/ui-test.xcresult -quiet
+		-resultBundlePath mac/build/ui-test.xcresult -quiet \
+		$(SCREEN_TESTS:%=-only-testing:LamplighterUITests/%)
 	# The nightly sweep is built here too, so a pull request that breaks
 	# its code fails now and not at night.
 	xcodebuild build-for-testing -project mac/Lamplighter.xcodeproj -scheme LamplighterSweep \
 		-destination platform=macOS -derivedDataPath mac/build/derived -quiet
+
+# A mistyped name must not come back as a pass of no test.
+named-screen-tests-exist:
+	@for name in $(SCREEN_TESTS); do \
+		test -e "mac/UITests/$$name.swift" || { echo "There is no $$name." >&2; exit 1; }; \
+	done
 
 # The nightly sweep over every fixture, on its own scheme.
 mac-sweep: mac-project

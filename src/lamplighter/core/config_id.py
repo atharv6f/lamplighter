@@ -114,7 +114,7 @@ def config_id(
     if browser is not None:
         hashed["browser"] = browser
     if connector_sets:
-        hashed["connector_sets"] = connector_sets
+        hashed["connector_sets"] = [_hashed_set(each) for each in connector_sets]
     if preloaded_sets:
         hashed["preloaded_sets"] = preloaded_sets
     if screen != DEFAULT_SCREEN:
@@ -123,14 +123,30 @@ def config_id(
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _hashed_set(granted: GrantedSet) -> object:
+    # What you call an account and which is the main one are not hashed: a new
+    # name must not end a run that is open.
+    return {
+        "name": granted.name,
+        "about": granted.about,
+        "tools": granted.tools,
+        "reach": granted.reach,
+        "answers": granted.answers,
+        "always_ask": granted.always_ask,
+        "service": granted.whose.service,
+        "use": granted.whose.use,
+    }
+
+
 def _hashed_entry(entry: ToolEntry) -> JsonValue:
     # `checked_first` came after ids were first given, so it is hashed only
     # when it is on: the id of settings whose tools are not checked first
-    # stays as it was. `beside_others` is never hashed: it changes how long a
-    # run waits, and nothing a model is given or a rule reads.
+    # stays as it was. `beside_others` and `in_work_folder` are never hashed:
+    # they change how long a run waits, and nothing a model is given or a rule reads.
     plain = to_plain(entry)
     if isinstance(plain, dict):
         del plain["beside_others"]
+        del plain["in_work_folder"]
         if not entry.checked_first:
             del plain["checked_first"]
     return plain

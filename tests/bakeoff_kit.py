@@ -222,7 +222,8 @@ class Bakeoff:
             bench=self.bench.parts(),
             models=self.models,
             chat_ids=lambda config: self.chat_ids,
-            rebuild=lambda config: REBUILD,
+            chat_rebuild=lambda config: REBUILD,
+            trial_rebuild=lambda config: REBUILD,
             open_log=self.open_log,
         )
 

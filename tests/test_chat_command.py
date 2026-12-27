@@ -42,6 +42,7 @@ from lamplighter.adapters.owner_rpc import error, line_of
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
+    SqliteActStore,
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
@@ -52,6 +53,8 @@ from lamplighter.app import main as main_module
 from lamplighter.app.active_config import NO_CONFIG
 from lamplighter.app.chat import (
     CODING_NEEDS_SERVICE,
+    DELETED,
+    EMPTIED,
     JOB_RUN_WAITS,
     LOCK_HELD,
     NO_WALL,
@@ -89,11 +92,13 @@ from lamplighter.core import (
     config_id,
     front_texts,
 )
+from lamplighter.core.asking import with_asking_rule
 from lamplighter.core.harness_texts import EXPLORE_SYSTEM, READER_SYSTEM
 from lamplighter.ports import (
     JOBS_CHANNEL,
     SUB_RUN_CHANNEL,
     USER_MESSAGE,
+    ActChange,
     CheckRef,
     ChildStart,
     Command,
@@ -116,6 +121,7 @@ from lamplighter.ports import (
     Span,
     SubRunOrigin,
     TextPart,
+    ThingName,
     ToolCallPart,
     ToolResult,
     ToolSpec,
@@ -130,6 +136,7 @@ from lamplighter.ports import (
 from lamplighter.ports.owner_link import refusal
 from tests.closed_at_end import close_at_end
 from tests.config_kit import put_in_use
+from tests.deleted_kit import session_delete
 from tests.model_by_request import (
     Choose,
     ModelByRequest,
@@ -578,7 +585,7 @@ def test_a_rule_for_a_tool_that_is_not_listed_stops_the_start(tmp_path: Path) ->
     )
     code, screen, errors = chat_with(tmp_path, typed(b"Hello.\n"), config=config)
     assert (code, screen) == (1, "")
-    assert errors == "policy.rules[3] (no_fetch): web_fech is not a listed tool\n"
+    assert errors == "policy.rules[4] (no_fetch): web_fech is not a listed tool\n"
 
 
 def test_a_rule_for_the_explorer_is_checked_against_the_listed_tools(
@@ -591,6 +598,15 @@ def test_a_rule_for_the_explorer_is_checked_against_the_listed_tools(
     check_rules((*config.policy.rules, explore), listed(tooling.tools, config))
     none = dataclasses.replace(config, sub_runs=SubRunSettings(offered=False))
     assert "explore" not in listed(tooling.tools, none)
+
+
+def test_a_rule_can_keep_a_run_from_making_artifacts(tmp_path: Path) -> None:
+    # They never ask, so a rule is how you would stop them. The same settings
+    # hold for a chat that has none of the tools.
+    config = config_in(tmp_path)
+    tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
+    none = Rule(id="none_made", decision="deny", tool="make_artifact")
+    check_rules((*config.policy.rules, none), listed(tooling.tools, config))
 
 
 async def waiting_work(saved: Saved) -> None:
@@ -682,6 +698,27 @@ def test_a_chat_will_not_carry_on_a_sub_runs_child(tmp_path: Path) -> None:
     code, screen, errors = chat_with(tmp_path, typed(b"Hello.\n"), session=CHILD)
     assert (code, screen) == (1, "")
     assert errors == NOT_A_ROOT.format(id=CHILD, root="sess-b") + "\n"
+
+
+def test_a_chat_will_not_carry_on_a_deleted_session(tmp_path: Path) -> None:
+    chat_with(tmp_path, typed(b"Hello.\n"), session="kitchen")
+    connection = open_database(tmp_path / "store" / "state.db", 5.0)
+    assert not isinstance(connection, Failure)
+    acts = SqliteActStore(connection, SystemClock(), 100_000)
+    change = ActChange(delete=session_delete("kitchen"))
+    assert not isinstance(asyncio.run(acts.save(None, change)), Failure)
+    code, screen, errors = chat_with(tmp_path, typed(b"Again.\n"), session="kitchen")
+    assert (code, screen, errors) == (1, "", DELETED.format(id="kitchen") + "\n")
+    name = ThingName("chat", "kitchen")
+    assert not isinstance(
+        asyncio.run(acts.save(None, ActChange(empty=(name,)))), Failure
+    )
+    _, _, errors = chat_with(tmp_path, typed(b"Again.\n"), session="kitchen")
+    assert errors == EMPTIED.format(id="kitchen") + "\n"
+    # The line isn't saved, so nothing waits for a session that takes none.
+    lines = connection.execute("SELECT count(*) FROM inbox").fetchone()
+    assert lines == (0,)
+    connection.close()
 
 
 CODER = "sess-code"
@@ -1362,10 +1399,12 @@ def test_your_own_folder_reaches_the_front_and_each_skill_left_out_is_said(
     )
     assert (code, errors) == (0, own.refused[0] + "\n")
     (request,) = seen
-    texts = front_texts(
-        config.run.system,
-        own.instructions,
-        (SkillEntry("pdf-forms", "Made-up skill."),),
+    texts = with_asking_rule(
+        front_texts(
+            config.run.system,
+            own.instructions,
+            (SkillEntry("pdf-forms", "Made-up skill."),),
+        )
     )
     # The facts, which come last, name the model that answers.
     assert request.system[:-1] == texts[:-1]

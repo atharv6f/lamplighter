@@ -1,20 +1,15 @@
 """Carries out one call of a memory tool: remember, recall or forget.
 
-The store's work is not raced against a stop or the run's time, as a
-tool's is: a cancel could fall between two writes of a correction. A stop
-already known keeps the work from starting, as the next move keeps a
-call from starting once the run's time is up. Once started, the work
-runs to its end, and a stop that comes during it is seen after the
-result is saved. Every value the work writes is worked out from the
-reply's time and the saved log, so a call run again after a kill writes
-the same values and finds the writes the first run made.
+Every value the work writes is worked out from the reply's time and the
+saved log, so a call run again after a kill writes the same values and finds
+the writes the first run made.
 """
 
 import dataclasses
 from dataclasses import dataclass
 
-from lamplighter.core import harness_texts
-from lamplighter.core.event_types import MEMORY_CANDIDATE, TOOL_INTENT, TOOL_RESULT
+from lamplighter.core.core_call import CoreCall, CoreDone, run_in_core
+from lamplighter.core.event_types import MEMORY_CANDIDATE
 from lamplighter.core.memory_gate import Candidate, Decision, gate
 from lamplighter.core.memory_moves import confirmed, forgotten, retired
 from lamplighter.core.memory_replies import (
@@ -26,26 +21,21 @@ from lamplighter.core.memory_replies import (
 )
 from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.memory_tools import DEFAULT_RECALL, RECALL, REMEMBER
-from lamplighter.core.observers import ToolCallEnded, ToolCallStarted, notify
 from lamplighter.core.run_deps import Deps
-from lamplighter.core.run_events import elapsed_ms, in_run, open_run_id
+from lamplighter.core.run_events import open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
-from lamplighter.core.tool_step import harness_result, warned_if_repeated
+from lamplighter.core.tool_step import warned_if_repeated
 from lamplighter.core.your_words import tainted_at
 from lamplighter.ports import (
+    ByRun,
     Failure,
     FailureKind,
     JsonObject,
     JsonValue,
     MemoryItem,
-    NewEvent,
     ToolEntry,
-    ToolResultPart,
-    event_id_for,
-    from_stored,
     in_use,
-    utc_text,
     visible,
 )
 
@@ -75,6 +65,7 @@ class _Call:
     """Everything the work of one call reads, worked out once."""
 
     session_id: str
+    by: ByRun
     call: OpenCall
     arguments: JsonObject
     private: bool
@@ -94,74 +85,32 @@ async def run_memory_call(
 ) -> Failure | None:
     """Save `tool_intent`, do the memory tool's work, and save its result.
 
-    The intent carries `decision`, as every call's does, so an approved
-    call is never run again after a kill. The result of a `remember` the
-    gate decided is saved in one batch with its `memory_candidate`. A
-    failure to read or write the store is the call's result, not the
-    pass's: the work is done again only if the call runs again.
+    The result of a `remember` the gate decided is saved in one batch with
+    its `memory_candidate`. A failure to read or write the store is the
+    call's result, not the pass's: the work is done again only if the call
+    runs again.
     """
     part = call.call
     if part.arguments is None or spec.memory is None:
         raise ValueError("a memory call runs only with memory on, on parsed arguments")
-    intent = in_run(
-        view,
-        utc_text(deps.clock.now()),
-        TOOL_INTENT,
-        {
-            "call_id": part.id,
-            "name": part.name,
-            "action_class": entry.action_class,
-            "outward": entry.outward,
-            "seen_by_others": entry.seen_by_others,
-            **decision,
-        },
-        cause=call.reply_id,
+    work = _Call(
+        session_id=session_id,
+        by=ByRun(session_id, open_run_id(view)),
+        call=call,
+        arguments=part.arguments,
+        private=spec.private or view.private,
+        tainted=tainted_at(view.tainted_from, call.reply_seq),
+        settings=spec.memory,
+        deps=deps,
     )
-    intent_seq = await deps.log.append(session_id, (intent,), view.last_seq)
-    if isinstance(intent_seq, Failure):
-        return intent_seq
-    run_id = open_run_id(view)
-    started = ToolCallStarted(session_id, run_id, view.step, part)
-    await notify(deps.observers.before_tool, started, deps.clock)
-    start = deps.clock.monotonic()
-    ran = not deps.running.signal_for(session_id).known()
-    if ran:
-        private = spec.private or view.private
-        tainted = tainted_at(view.tainted_from, call.reply_seq)
-        work = _Call(
-            session_id, call, part.arguments, private, tainted, spec.memory, deps
-        )
-        done = await _work(view, work)
-        payload = _payload(view, call, done)
-    else:
-        payload = harness_result(call, "not_run", harness_texts.not_run(part.name))
-        done = None
-    duration_ms = elapsed_ms(start, deps.clock.monotonic())
-    at = utc_text(deps.clock.now())
-    cause = event_id_for(session_id, intent_seq)
-    batch: list[NewEvent] = []
-    if done is not None and done.candidate is not None:
-        batch.append(in_run(view, at, MEMORY_CANDIDATE, done.candidate, cause=cause))
-    batch.append(
-        in_run(
-            view,
-            at,
-            TOOL_RESULT,
-            payload,
-            cause=cause,
-            duration_ms=duration_ms if ran else None,
-        )
-    )
-    saved = await deps.log.append(session_id, batch, intent_seq)
-    if isinstance(saved, Failure):
-        return saved
-    if ran:
-        part_result = from_stored(ToolResultPart, payload)
-        ended = ToolCallEnded(
-            session_id, run_id, view.step, part, part_result, duration_ms
-        )
-        await notify(deps.observers.after_tool, ended, deps.clock)
-    return None
+
+    async def done() -> CoreDone:
+        gave = await _work(view, work)
+        beside = None if gave.candidate is None else (MEMORY_CANDIDATE, gave.candidate)
+        return CoreDone(_payload(view, call, gave), beside)
+
+    asked = CoreCall(session_id, call, entry, decision)
+    return await run_in_core(asked, view, deps, done)
 
 
 async def _work(view: RunView, work: _Call) -> _Done:
@@ -197,12 +146,12 @@ async def _remember(view: RunView, work: _Call) -> _Done:
         return _Done(text, True, not_saved)
     decided = gate(made, stored.items, work.deps.looks_secret)
     if _is_new(decided) and decided.item is not None:
-        failed = await _put(decided.item, work.deps)
+        failed = await _put(decided.item, work)
         if failed is not None:
             return failed
     # The result and the candidate say what was written, not what the gate
     # asked for: a move passed over or not reached is left out.
-    done = await _moves(decided, stored.items, made.at, work.deps)
+    done = await _moves(decided, stored.items, made.at, work)
     item_id = decided.item.id if decided.item is not None else None
     text = remember_text(done.decision, made.replaces, made.max_per_run)
     if done.unfinished is not None:
@@ -240,9 +189,9 @@ def _is_new(decision: Decision) -> bool:
     return decision.outcome != "rejected" and decision.reason != "already_saved"
 
 
-async def _put(item: MemoryItem, deps: Deps) -> _Done | None:
+async def _put(item: MemoryItem, work: _Call) -> _Done | None:
     """Save the decided item, and give the call's result if that failed."""
-    put = await deps.memory.put(item)
+    put = await work.deps.memory.put(item, work.by)
     if not isinstance(put, Failure):
         return None
     not_saved: JsonObject = {"item_id": None, "outcome": "not_saved"}
@@ -270,7 +219,7 @@ class _Moved:
 
 
 async def _moves(
-    decision: Decision, stored: tuple[MemoryItem, ...], at: str, deps: Deps
+    decision: Decision, stored: tuple[MemoryItem, ...], at: str, work: _Call
 ) -> _Moved:
     """Make the retirements and the confirm the decision names, in order.
 
@@ -291,7 +240,7 @@ async def _moves(
     made: list[str] = []
     unfinished: FailureKind | None = None
     for before, after in moves:
-        changed = await deps.memory.change(before, after)
+        changed = await work.deps.memory.change(before, after, work.by)
         if changed is None:
             made.append(before.id)
         elif changed.kind != "conflict":
@@ -379,7 +328,7 @@ async def _forget(work: _Call) -> _Done:
         status = "replaced" if found.status == "active" else found.status
         return refused(not_in_use_text(item_id, status))
     after = forgotten(found, why, work.call.reply_at)
-    changed = await work.deps.memory.change(found, after)
+    changed = await work.deps.memory.change(found, after, work.by)
     if isinstance(changed, Failure):
         if changed.kind == "conflict":
             return refused(

@@ -19,10 +19,10 @@ from lamplighter.core.job_runs import (
 )
 from lamplighter.ports import (
     JOBS_CHANNEL,
-    Failure,
     OccurrenceRow,
     OutboxRow,
     OutboxState,
+    Until,
     WorkspaceInfo,
     WorkspaceRequest,
     closed_out_id,
@@ -30,13 +30,12 @@ from lamplighter.ports import (
     job_json,
     job_session_id,
     out_id_for,
-    read_jobs_file,
     workspace_notice_out_id,
 )
+from scripts.made_up_jobs import jobs_in
 from tests.run_history import History, call
 from tests.test_request_moves import closed, waiting
 
-REPOS = ("shop", "notes")
 # Chatham is 13 hours and 45 minutes ahead of UTC in its summer.
 ZONE = "Pacific/Chatham"
 KEY = "morning-notes@2026-11-26T07:30:00Z"
@@ -46,7 +45,6 @@ SESSION = job_session_id(KEY)
 def row_of(*fields: str, mode: str = "catch_up") -> OccurrenceRow:
     text = "\n".join(
         (
-            "v = 1",
             f'zone = "{ZONE}"',
             "[[jobs]]",
             'id = "morning-notes"',
@@ -55,9 +53,7 @@ def row_of(*fields: str, mode: str = "catch_up") -> OccurrenceRow:
             *fields,
         )
     )
-    jobs = read_jobs_file(text.encode(), REPOS)
-    assert not isinstance(jobs, Failure), jobs
-    as_json = job_json(jobs.jobs[0], ZONE)
+    as_json = job_json(jobs_in(text)[0])
     return OccurrenceRow(
         key=KEY,
         job_id="morning-notes",
@@ -67,7 +63,6 @@ def row_of(*fields: str, mode: str = "catch_up") -> OccurrenceRow:
         mode="catch_up" if mode == "catch_up" else "on_time",
         session_id=SESSION,
         deliver_to="telegram",
-        jobs_hash="a" * 64,
         job_hash=job_hash(as_json),
         job_json=as_json,
         claimed_at="2026-11-26T09:05:40.000Z",
@@ -82,6 +77,21 @@ def test_the_brief_is_shown_to_you_without_the_line_before_it() -> None:
     given = job_inbound(row_of(), None).text.replace("Read my made-up notes.", more)
     assert brief_alone(given) == more
     assert brief_alone("Read my notes.\nThen stop.") == "Read my notes.\nThen stop."
+
+
+def test_a_job_that_is_over_when_something_holds_has_its_runs_look_for_it() -> None:
+    row = row_of()
+    found = dataclasses.replace(job_of(row), until=Until(None, "the parcel is here"))
+    text = job_inbound(dataclasses.replace(row, job_json=job_json(found)), None).text
+    assert text.splitlines() == [
+        "[Scheduled job morning-notes, due 2026-11-26 21:15 Pacific/Chatham, run at"
+        " 22:50 as a catch-up. Nobody is watching. A question for a yes waits up to"
+        " 72 hours. The job is over when this holds: the parcel is here. If it holds"
+        " now, say so in your reply.]",
+        "Read my made-up notes.",
+    ]
+    # You are still shown the brief alone.
+    assert brief_alone(text) == "Read my made-up notes."
 
 
 def test_the_brief_goes_in_with_a_first_line_saying_nobody_is_watching() -> None:
@@ -389,7 +399,7 @@ def discarded(job: str | None, workspace_id: str = "w" + "9" * 16) -> WorkspaceI
 
 def test_a_coding_job_s_brief_asks_for_the_job_s_copy_and_names_it() -> None:
     row = row_of(CODES, 'base = "release"')
-    ask = job_ask(job_of(row)[0], ())
+    ask = job_ask(job_of(row), ())
     assert ask.request == WorkspaceRequest(
         repo="shop",
         base="release",
@@ -413,12 +423,12 @@ def test_a_coding_job_s_brief_asks_for_the_job_s_copy_and_names_it() -> None:
 def test_each_occurrence_of_a_coding_job_asks_for_the_same_copy() -> None:
     first = row_of(CODES)
     later = dataclasses.replace(first, key="morning-notes@2026-11-27T07:30:00Z")
-    assert job_ask(job_of(first)[0], ()) == job_ask(job_of(later)[0], ())
+    assert job_ask(job_of(first), ()) == job_ask(job_of(later), ())
 
 
 def test_a_new_repository_base_privacy_or_discard_asks_for_a_new_copy() -> None:
     def copy_of(*fields: str, gone: tuple[WorkspaceInfo, ...] = ()) -> str:
-        return job_ask(job_of(row_of(*fields))[0], gone).workspace_id
+        return job_ask(job_of(row_of(*fields)), gone).workspace_id
 
     first = copy_of(CODES)
     others = {
@@ -439,7 +449,7 @@ def test_a_new_repository_base_privacy_or_discard_asks_for_a_new_copy() -> None:
 
 def test_a_job_that_codes_nowhere_asks_for_no_copy() -> None:
     with pytest.raises(ValueError):
-        job_ask(job_of(row_of())[0], ())
+        job_ask(job_of(row_of()), ())
 
 
 def test_a_coding_job_s_repair_names_its_tests_and_asks_for_no_copy() -> None:

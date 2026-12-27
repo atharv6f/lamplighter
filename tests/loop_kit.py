@@ -20,6 +20,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryOutbox,
 )
 from lamplighter.core import (
+    ArtifactParts,
     Deps,
     Observers,
     ProofsNow,
@@ -33,6 +34,7 @@ from lamplighter.core.none_coming import none_coming
 from lamplighter.core.out_of_use import none_out_of_use
 from lamplighter.core.sign_in_wait import SignInState, never_awaited
 from lamplighter.ports import (
+    ChangesMade,
     Clock,
     Event,
     EventLog,
@@ -88,6 +90,8 @@ class Loop:
     # test anchors one.
     proofs: Callable[[], ProofsNow] = no_key
     name_finder: NameFinder | None = None
+    artifacts: ArtifactParts | None = None
+    changes_made: ChangesMade | None = None
 
     @property
     def deps(self) -> Deps:
@@ -113,6 +117,8 @@ class Loop:
             sign_in_state=self.sign_in_state,
             proofs=self.proofs,
             name_finder=self.name_finder,
+            artifacts=self.artifacts,
+            changes_made=self.changes_made,
         )
 
     async def events(self, session_id: str) -> tuple[Event, ...]:

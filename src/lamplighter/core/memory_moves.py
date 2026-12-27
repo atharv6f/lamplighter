@@ -10,12 +10,14 @@ import dataclasses
 from collections.abc import Sequence
 
 from lamplighter.core.memory_gate import reaches_as_far, twins
-from lamplighter.ports import MemoryItem, in_use
+from lamplighter.ports import MemoryItem, MemoryStatus, ThingChange, in_use
 
 # How long a held item waits for your answer before it is refused.
 HELD_DAYS = 30
 # How long an item in use goes unconfirmed before you are asked to look at it again.
 LOOK_AGAIN_DAYS = 90
+
+_BROUGHT_BACK = "brought_back"
 
 
 def retired(item: MemoryItem, by: str, at: str) -> MemoryItem:
@@ -34,6 +36,41 @@ def forgotten(item: MemoryItem, why: str, at: str) -> MemoryItem:
     """Give `item` moved to `forgotten`, with the reason given for it."""
     return dataclasses.replace(
         item, status="forgotten", changed_at=at, reason=f"forgotten: {why}"
+    )
+
+
+def status_before(changes: Sequence[ThingChange]) -> MemoryStatus:
+    """Give the status a forgotten item had, by its own `changes`.
+
+    When they don't say, it is `quarantined`: the item was perhaps never
+    allowed, and a held one is used only after your yes.
+    """
+    for change in reversed(changes):
+        # A confirm moves no status, so it isn't the change to read.
+        if (change.after or {}).get("status") == "forgotten":
+            was_active = (change.before or {}).get("status") == "active"
+            return "active" if was_active else "quarantined"
+    return "quarantined"
+
+
+def brought_back(item: MemoryItem, status: MemoryStatus, at: str) -> MemoryItem:
+    """Give a forgotten `item` back in the `status` it had before."""
+    return dataclasses.replace(item, status=status, changed_at=at, reason=_BROUGHT_BACK)
+
+
+def held_since(item: MemoryItem) -> str:
+    """Give when a held `item` began to wait for your answer.
+
+    One you brought back waits from then, so it never runs out while it was
+    deleted.
+    """
+    return item.changed_at if item.reason == _BROUGHT_BACK else item.created_at
+
+
+def emptied(item: MemoryItem, at: str) -> MemoryItem:
+    """Give a forgotten `item` with none of its words left, nor yours on why."""
+    return dataclasses.replace(
+        item, status="emptied", text="", quote=None, changed_at=at, reason="emptied"
     )
 
 
@@ -102,3 +139,21 @@ def _twin_moves(items: Sequence[MemoryItem]) -> list[tuple[MemoryItem, str]]:
             if clean:
                 found.append((item, clean[0].id))
     return found
+
+
+def twin_in_use(item: MemoryItem, items: Sequence[MemoryItem]) -> MemoryItem | None:
+    """Give an item in use that can stand in for `item`, since it says the same.
+
+    A private one can't stand in for a shared one, nor one from outside text
+    for one that isn't.
+    """
+    return next(
+        (
+            twin
+            for twin in twins(item.text, items, True, item.id)
+            if in_use(twin, items, True)
+            and reaches_as_far(twin.private, item.private)
+            and (item.tainted or not twin.tainted)
+        ),
+        None,
+    )

@@ -56,7 +56,7 @@ def runs_used(events: Sequence[Event]) -> list[RunUse] | Failure:
         own = None if summary is None else summary.micro_dollars
         used.append(
             RunUse(
-                steps=view.step,
+                steps=view.counted_steps,
                 seconds=view.used_ms // 1000,
                 cost=None if own is None else own + sub_runs_cost(its_own),
             )

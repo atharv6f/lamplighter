@@ -1,8 +1,11 @@
 name: nightly
 
+# Each night on `main`, and on request on any branch, so `next` has these
+# checks too before it goes to `main`.
 on:
   schedule:
     - cron: "17 3 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read

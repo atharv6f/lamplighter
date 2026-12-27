@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 from lamplighter.core.account_calls import USE_ACCOUNT_TOOL
+from lamplighter.core.account_step import not_picked_text
 from lamplighter.core.approval_step import (
     Waiting,
     close_question,
@@ -13,22 +14,27 @@ from lamplighter.core.approval_step import (
     make_way,
     save_answer,
 )
+from lamplighter.core.artifact_tools import with_artifacts
+from lamplighter.core.asking import ASKING_TOOLS, HAND_OVER, with_asking
+from lamplighter.core.asking_tools import AskingRead, WithAsking
 from lamplighter.core.check_step import run_check
 from lamplighter.core.connector_grant import (
+    app_opened_by,
     loaded_before_reply,
     loaded_sets,
-    server_opened_by,
 )
 from lamplighter.core.context_step import context_step
 from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.decision_mode import decision_mode
 from lamplighter.core.effect_step import settle_effect
+from lamplighter.core.given_addresses import SEARCH_THE_WEB, texts_that_give
 from lamplighter.core.harness_texts import (
     kept_here_no_model_notice,
     no_key_notice,
     no_model_notice,
     private_no_model_notice,
 )
+from lamplighter.core.heard import heard_in, wrong_day_refusal
 from lamplighter.core.hold_step import Holding, hold
 from lamplighter.core.job_ending import END_JOB, WithJobEnd, with_end_job
 from lamplighter.core.live_path import live_path
@@ -68,12 +74,16 @@ from lamplighter.core.next_move import (
     UseUp,
     Wait,
     WakeTest,
+    calls_after,
     next_move,
+    starts_work,
 )
 from lamplighter.core.not_taken import drop_press, use_up
 from lamplighter.core.open_account import WithOpenings, request_tools, run_entries
+from lamplighter.core.policy import Decision
 from lamplighter.core.proofs_taken import ProofsNow
 from lamplighter.core.rehearsals import rehearsal_tools
+from lamplighter.core.right_of_way import GaveWay, is_paused, may_call_here
 from lamplighter.core.route_step import is_private, profiles, route_step
 from lamplighter.core.routing import (
     finish_routing,
@@ -85,10 +95,11 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import close_run, end_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_tools import run_tools
-from lamplighter.core.run_view import RunView, view_of
+from lamplighter.core.run_view import OpenCall, RunView, view_of
 from lamplighter.core.save_step import mark_workspace, save_workspace
 from lamplighter.core.screen_move import screen_results
 from lamplighter.core.send_back_step import send_back
+from lamplighter.core.shared_card import NextCall
 from lamplighter.core.shared_words import leaving
 from lamplighter.core.sign_in_step import (
     await_sign_in,
@@ -163,6 +174,12 @@ async def run_turn(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
       `until`. Signed in, the model is told so and makes the call again; after
       a message, or at `until`, the run goes on without it. A rehearsal never
       waits, and nor does a caller with no `deps.sign_in_state`.
+    - It returns `GaveWay` when a chat has the models of this Mac and the
+      run's next call is of one of them, before anything of that call is
+      saved. The caller calls again when the chat's turn is over. It returns
+      it too before any move that starts work while you have all work paused,
+      and what a stop or a saved change needs is still done. A caller whose
+      `deps.way` is not `GivesWay` never gets it.
     - A rehearsal, a run whose spec's kind is `shadow`, never waits and
       puts nothing in the outbox: its questions are answered no as they are
       put, and its reply and notices stay in its log.
@@ -193,6 +210,8 @@ async def run_turn(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
     try:
         return await _passes(session_id, spec, deps)
     finally:
+        if deps.folder_turns is not None:
+            deps.folder_turns.let_go(session_id)
         deps.running.end(session_id)
 
 
@@ -210,6 +229,11 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
     )
     if spec.for_job:
         provided = with_end_job(provided)
+    if spec.artifact_types:
+        provided = with_artifacts(provided, spec.artifact_types)
+    if spec.asks_you and not shadow:
+        # A rehearsal has no one to answer.
+        provided = with_asking(provided)
     listed = described(provided, dict(spec.tool_descriptions))
     return rehearsal_tools(listed) if shadow else listed
 
@@ -245,6 +269,9 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
         )
         if isinstance(move, Idle):
             return None
+        _let_the_folder_go(session_id, move, deps)
+        if is_paused(deps.way) and starts_work(move):
+            return GaveWay(session_id, "you_resume")
         if isinstance(move, CloseRun):
             return await close_run(
                 session_id, view, move.ending, move.stops, spec, deps
@@ -262,6 +289,14 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
         )
         if stopped is not None:
             return stopped
+
+
+def _let_the_folder_go(session_id: str, move: Move, deps: Deps) -> None:
+    # A change that waited for its turn in the work folder is decided again
+    # with the turn kept for it. Any other step needs no turn, and one such
+    # as a model call would hold up the others' changes for minutes.
+    if deps.folder_turns is not None and not isinstance(move, RunCall):
+        deps.folder_turns.let_go(session_id)
 
 
 async def _read_pass(
@@ -322,7 +357,7 @@ async def _carry_out(
     entries: Mapping[str, ToolEntry],
     spec: RunSpec,
     deps: Deps,
-) -> AwaitingModel | Failure | None:
+) -> AwaitingModel | GaveWay | Failure | None:
     # `listed` is every tool's entry, `shown` the ones the newest reply could
     # call, and `entries` the ones the next can.
     tools = request_tools(tuple(entries.values()), spec)
@@ -353,7 +388,7 @@ async def _carry_out(
                 session_id, view, move.call, move.harness, seen, deps
             )
         case RunCheck() | FinishUndo() | EndRun():
-            return await _closing_move(session_id, view, move, spec, deps)
+            return await _closing_move(session_id, view, move, events, spec, deps)
         case MarkWorkspace() | SaveWorkspace():
             return await _copy_move(session_id, view, move, spec, deps)
         case Idle() | CloseRun() | Wait() | Hold() | AwaitSignIn() | CarryChild():
@@ -382,13 +417,14 @@ async def _closing_move(
     session_id: str,
     view: RunView,
     move: RunCheck | FinishUndo | EndRun,
+    events: tuple[Event, ...],
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
     # The moves that close a piece of work: a run's check and end, or an undo.
     match move:
         case RunCheck():
-            return await _check(session_id, view, move, spec, deps)
+            return await _check(session_id, view, move, events, spec, deps)
         case FinishUndo():
             return await finish_undo(session_id, view, move.pending, deps)
         case EndRun():
@@ -396,12 +432,17 @@ async def _closing_move(
 
 
 async def _check(
-    session_id: str, view: RunView, move: RunCheck, spec: RunSpec, deps: Deps
+    session_id: str,
+    view: RunView,
+    move: RunCheck,
+    events: tuple[Event, ...],
+    spec: RunSpec,
+    deps: Deps,
 ) -> Failure | None:
     # A reply that goes back to the model is not the run's last, so nothing
     # is checked yet.
     if move.may_send_back:
-        sent = await send_back(session_id, view, move, spec, deps)
+        sent = await send_back(session_id, view, move, events, spec, deps)
         if sent is not False:
             return sent if isinstance(sent, Failure) else None
     if view.check.name.startswith(TESTS_PREFIX):
@@ -446,7 +487,7 @@ async def _model_move(
     tools: tuple[ToolSpec, ...],
     spec: RunSpec,
     deps: Deps,
-) -> AwaitingModel | Failure | None:
+) -> AwaitingModel | GaveWay | Failure | None:
     if isinstance(move, Escalate):
         return await _escalate(session_id, view, move, spec, deps)
     if isinstance(move, SaveSignedIn):
@@ -472,7 +513,15 @@ async def _model_move(
             ending = move.spent or _no_model_end(view, spec, deps, answer)
             return await _end_in_copy(session_id, view, ending, spec, deps)
         case Keep():
+            if _calls_here(view, spec) and not may_call_here(deps.way):
+                return GaveWay(session_id, "the_chat_is_done")
             return await context_step(session_id, view, events, tools, spec, deps)
+
+
+def _calls_here(view: RunView, spec: RunSpec) -> bool:
+    if view.route is None:
+        raise ValueError("a model is kept only after the run chose one")
+    return spec.model(view.route.model).profile.stays_on_mac
 
 
 def _no_model_end(view: RunView, spec: RunSpec, deps: Deps, answer: NoModel) -> EndRun:
@@ -613,14 +662,29 @@ async def _tool_move(
             session_id, view, move, shown, spec, deps, mode, sends
         )
     name = move.call.call.name
-    opens = server_opened_by(name, spec.connector_sets) is not None
+    opens = app_opened_by(name, spec.connector_sets) is not None
     if opens or name == USE_ACCOUNT_TOOL:
         # The core answers it, from the session's events as read this pass.
         live = live_path(events)
-        deps = replace(deps, tools=WithOpenings(deps.tools, spec, live, listed))
+        why = not_picked_text(move.call.call, move.call.reply_seq, live, spec)
+        openings = WithOpenings(deps.tools, spec, live, listed, why)
+        deps = replace(deps, tools=openings)
     if name == END_JOB:
         # Listed only for a job's run, and answered by the core as well.
         deps = replace(deps, tools=WithJobEnd(deps.tools))
+    if name in ASKING_TOOLS:
+        read = await _asking_read(view, move.call, events, spec, deps)
+        deps = replace(deps, tools=WithAsking(deps.tools, read))
+
+    def wrong_day(call: OpenCall) -> Decision | None:
+        return wrong_day_refusal(
+            call.call.arguments or {},
+            shown[call.call.name],
+            view,
+            lambda: heard_in(events, view, spec, deps.clock.now(), deps.zone()),
+        )
+
+    following = () if move.approved is not None else calls_after(view, shown)
     return await decide_and_run(
         session_id,
         view,
@@ -630,6 +694,33 @@ async def _tool_move(
         deps,
         mode,
         await leaving(move.call, events, view, spec, deps.name_finder),
+        wrong_day(move.call),
+        [NextCall(call, shown[call.call.name], wrong_day(call)) for call in following],
+    )
+
+
+async def _asking_read(
+    view: RunView,
+    call: OpenCall,
+    events: tuple[Event, ...],
+    spec: RunSpec,
+    deps: Deps,
+) -> AskingRead:
+    # What a question or something handed over is held against. The words of a
+    # search are checked as those of a web search are: opened, they reach it.
+    private = False
+    search = (call.call.arguments or {}).get("search")
+    if call.call.name == HAND_OVER and isinstance(search, str):
+        part = replace(call.call, name=SEARCH_THE_WEB, arguments={"query": search})
+        sent = await leaving(
+            replace(call, call=part), events, view, spec, deps.name_finder
+        )
+        private = bool(sent.details) or sent.unread is not None
+    return AskingRead(
+        calls=view.calls,
+        heard=heard_in(events, view, spec, deps.clock.now(), deps.zone()),
+        may_be_opened=texts_that_give(events),
+        private_search=private,
     )
 
 

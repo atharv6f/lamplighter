@@ -49,6 +49,12 @@ TAINTED_OUTWARD = Guard(
     " this Mac waits for your yes, with the whole address shown. In Auto, a"
     " web page read does not wait.",
 )
+OTHERS_SKILL = Guard(
+    "others_skill",
+    True,
+    "Once a chat has used a skill someone else wrote, it asks you before it opens"
+    " a website or uses one of your accounts, in every mode.",
+)
 YOUR_YES = Guard(
     "your_yes",
     True,
@@ -95,6 +101,7 @@ WALLS = (
     SECRETS,
     PRIVATE,
     TAINTED_OUTWARD,
+    OTHERS_SKILL,
     YOUR_YES,
     HELD_MEMORY,
 )
@@ -106,6 +113,13 @@ NOT_STOPPED = (
     " the work folder, which an undo can put back.",
     "A yes you give without reading. The question shows the exact action."
     " Nothing can read it for you.",
+    "A page you open from a button. The address was yours or the web's, but a web"
+    " page can link to a harmful one. The site is shown on the button's line, so"
+    " read it before you press.",
+    "A picture in a page the model writes in one of your accounts, such as a"
+    " Notion page. Its address can carry your words, and they leave the Mac when"
+    " the service or you load the picture. Such a page asks first only when"
+    " others can see it.",
     "Data that leaves by an outward action you approve. The question shows the"
     " full address, so check it.",
     "A page that changes what the model tells you. Taint stops actions, not"

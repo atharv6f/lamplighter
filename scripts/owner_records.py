@@ -1,6 +1,6 @@
-"""Writes the owner link's records in Python from the contract's schema file.
+"""Writes the owner link's records in Python from the contract's files.
 
-Run it from the repo's root after `contract/owner_link.json` changes:
+Run it from the repo's root after a file of `contract/owner_link/` changes:
 
     uv run python -m scripts.owner_records
 
@@ -24,8 +24,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import cast
 
+from scripts.owner_contract import read_contract
+
 ROOT = Path(__file__).resolve().parent.parent
-SCHEMA = ROOT / "contract" / "owner_link.json"
 OUTPUT = ROOT / "src" / "lamplighter" / "ports" / "owner_records.py"
 WIDTH = 88
 
@@ -45,8 +46,8 @@ BUILT_IN = {
 HEADER = '''\
 """The owner link's records, calls, capabilities and reasons, from the contract.
 
-Written by `scripts/owner_records.py` from `contract/owner_link.json`. Do not
-edit it by hand: change the schema file and run the script again.
+Written by `scripts/owner_records.py` from `contract/owner_link/`. Do not
+edit it by hand: change the area's file there and run the script again.
 
 A record is frozen and has only plain values. A field the contract marks as
 optional defaults to `None`. A field whose name is a Python word, such as
@@ -352,9 +353,8 @@ def _formatted(text: str) -> str:
 
 
 def written() -> str:
-    """Give the file the script writes, from the schema file in the repo."""
-    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
-    return _formatted(source(schema))
+    """Give the file the script writes, from the contract in the repo."""
+    return _formatted(source(read_contract()))
 
 
 def main(arguments: list[str]) -> int:

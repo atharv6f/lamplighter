@@ -55,13 +55,12 @@ from lamplighter.adapters import (
     ScriptedModel,
     ScriptedReply,
     SearchInTurn,
+    SkillLinks,
     StoreKeyFolder,
     SystemClock,
     SystemIds,
     TerminalChannel,
-    any_chat,
     local_address,
-    not_private,
 )
 from lamplighter.adapters.anthropic import ADAPTER as ANTHROPIC
 from lamplighter.adapters.anthropic import AnthropicKeyCheck, AnthropicModel
@@ -103,11 +102,12 @@ from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
+from lamplighter.adapters.github_account import TokenOwner, github_token_owner
 from lamplighter.adapters.github_repos import GitHubRepos
-from lamplighter.adapters.github_token_end import github_token_end
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
+from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.adapters.mcp import (
     Launcher,
     McpCompensator,
@@ -118,7 +118,7 @@ from lamplighter.adapters.mcp import (
 from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.adapters.mcp_stdio import StdioTransport
 from lamplighter.adapters.mcp_wire import SessionFailure
-from lamplighter.adapters.memory_files import FileMemoryStore, append_change
+from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.adapters.mlx_screen import MlxScreen, ScreenServerSpec
 from lamplighter.adapters.model_files import (
     LM_STUDIO_FOLDERS,
@@ -154,6 +154,8 @@ from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink, PhoenixView
 from lamplighter.adapters.pillow_images import CHILD, PillowImagePreparer
 from lamplighter.adapters.redacting import (
     RedactingActStore,
+    RedactingArtifactComments,
+    RedactingArtifactStore,
     RedactingBlobStore,
     RedactingEffectLedger,
     RedactingEventLog,
@@ -181,18 +183,22 @@ from lamplighter.adapters.seatbelt import (
     server_wall,
 )
 from lamplighter.adapters.sqlite import (
-    DeletedNotice,
-    ExportReport,
     SqliteActStore,
+    SqliteArtifactComments,
+    SqliteArtifactLibrary,
+    SqliteArtifactStore,
+    SqliteChangesMade,
     SqliteConversations,
+    SqliteDeletedStore,
     SqliteEffectLedger,
     SqliteEventLog,
+    SqliteFolderStore,
     SqliteInbox,
     SqliteJobLedger,
+    SqliteJobStore,
     SqliteOperationStore,
     SqliteOutbox,
     SqliteSessionSearch,
-    delete_session,
     export_session,
     hashes_in_copies,
     hashes_in_use,
@@ -212,6 +218,7 @@ from lamplighter.app.app_models import (
     file_called,
     none_downloaded,
 )
+from lamplighter.app.artifact_stores import ArtifactStores
 from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
 from lamplighter.app.audit_label import LabelParts, label_runs
 from lamplighter.app.bakeoff import BakeoffParts, rule_in
@@ -252,6 +259,7 @@ from lamplighter.app.chat import (
     chat,
     run_spec,
 )
+from lamplighter.app.chat_delete import ChatToDelete, delete_change
 from lamplighter.app.chatgpt_command import (
     PlanCommandParts,
     plan_sign_in,
@@ -301,9 +309,10 @@ from lamplighter.app.connector_commands import (
     sign_in_command,
     sign_out_command,
 )
-from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
+from lamplighter.app.connector_file import server_names
+from lamplighter.app.connector_limits import connector_limits
 from lamplighter.app.connector_offers import FILES as CONNECTOR_FILES
-from lamplighter.app.connector_offers import REACHES, TITLES
+from lamplighter.app.connector_offers import REACHES
 from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
 from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
@@ -317,13 +326,13 @@ from lamplighter.app.file_server import (
 )
 from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.folder_writes import writes_done_file
+from lamplighter.app.github_accounts import GitHubAccounts
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.held_secrets import HeldSecrets
-from lamplighter.app.job_ticker import code_repos
-from lamplighter.app.jobs_commands import jobs_check, jobs_list
+from lamplighter.app.jobs_commands import jobs_list
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.json_line import failed, step_line, worked
-from lamplighter.app.keep_awake import keep_awake
+from lamplighter.app.keep_awake import keep_awake, keep_awake_on_power
 from lamplighter.app.keyed_clients import KeyedClients
 from lamplighter.app.launch_agents import LaunchAgents
 from lamplighter.app.launchd import (
@@ -343,6 +352,7 @@ from lamplighter.app.link import (
 )
 from lamplighter.app.link.bench_book import BenchBook
 from lamplighter.app.link.checks_parts import CheckRunning
+from lamplighter.app.link.skill_adding import LinkReader
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_developer import TraceParts
@@ -417,6 +427,7 @@ from lamplighter.app.reader import (
     serve_reader,
     service_holds,
 )
+from lamplighter.app.readers import ChatReader
 from lamplighter.app.repo_map import RepoMap
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
 from lamplighter.app.run_offers import any_sees, offers_of
@@ -503,28 +514,31 @@ from lamplighter.core import (
     SPAN_LAYOUT,
     UPCASTERS,
     Around,
+    ArtifactParts,
     Held,
     NoCoding,
     ReviewStartParts,
     ScreenSettings,
+    Thing,
     Wake,
-    deleted_event,
-    deleted_notice,
+    asking_run_spec,
     described,
     front_texts,
     granted_sets,
     review_tools,
     run_tools,
     secret_shape,
-    service_session_started,
     texts_for_any_model,
+    with_asking,
+    with_asking_rule,
 )
 from lamplighter.core.kept_file import keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.ports import (
-    AUDIT_FOLDER,
     ActStore,
     Anchor,
+    ArtifactForm,
+    ArtifactType,
     BlobStore,
     Check,
     ChildStart,
@@ -555,13 +569,16 @@ from lamplighter.ports import (
     ToolCallPart,
     ToolEntry,
     ToolProvider,
+    ToolSpec,
     TraceCursor,
     TraceSink,
     Undoer,
     WorkspaceHandle,
     canonical_json,
     config_record_id,
+    is_account_id,
     repos_in,
+    thing_name,
     utc_text,
 )
 from lamplighter.ports.owner_link import NewConnection
@@ -991,10 +1008,6 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
 
 def _without_store(args: argparse.Namespace, config: Config) -> int | None:
     # The exit code of a command that opens no store, or None for one that does.
-    if args.command == "jobs" and args.action == "check":
-        # The file is read as the service reads it, with no store opened.
-        folder, repos = Path(config.store.dir), code_repos(config)
-        return jobs_check(folder, repos, connector_rows(config), sys.stdout, sys.stderr)
     if args.command != "traces":
         return None
     if args.action == "viewer":
@@ -1079,9 +1092,10 @@ def _parser() -> argparse.ArgumentParser:
     export = actions.add_parser("export", help="copy one session into a new folder")
     export.add_argument("session")
     export.add_argument("folder", type=Path)
-    delete = actions.add_parser("delete", help="export one session, then delete it")
+    delete = actions.add_parser(
+        "delete", help="delete one session, kept for 30 days to bring back in the app"
+    )
     delete.add_argument("session")
-    delete.add_argument("--export-to", type=Path, required=True)
     traces = commands.add_parser("traces", help="send spans to the trace store")
     steps = traces.add_subparsers(dest="action", required=True)
     steps.add_parser("export", help="send every span not yet sent")
@@ -1126,8 +1140,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     jobs = commands.add_parser("jobs", help="the jobs that run on their own")
     job_steps = jobs.add_subparsers(dest="action", required=True)
-    job_steps.add_parser("list", help="list the jobs in force and the last runs")
-    job_steps.add_parser("check", help="read jobs.toml as the service would")
+    job_steps.add_parser("list", help="list your jobs and the last runs")
     reader = commands.add_parser(
         "reader", help="answer the app from the store while the service is down"
     )
@@ -1212,6 +1225,9 @@ def _add_connectors_parts(connectors: argparse.ArgumentParser) -> None:
     sign_in.add_argument(
         "--register", action="store_true", help="use a new client, not the one kept"
     )
+    sign_in.add_argument(
+        "--key-of", help="an account of the same person, whose client this one uses"
+    )
     sign_in.add_argument("--json", action="store_true", help=_JSON_HELP)
     sign_out = actions.add_parser("sign-out", help="remove a server's sign-in")
     sign_out.add_argument("server")
@@ -1282,13 +1298,13 @@ async def _connectors(
         if args.action == "sign-in" and args.json:
             return await _sign_in_json(args, parts)
         if args.action == "sign-in":
-            return await sign_in_command(args.server, args.register, parts)
+            return await sign_in_command(args.server, args.register, parts, args.key_of)
         return await sign_out_command(args.server, parts)
 
 
 async def _sign_in_json(args: argparse.Namespace, parts: ConnectorParts) -> int:
     piped = piped_parts(parts)
-    ended = await sign_in_command(args.server, args.register, piped)
+    ended = await sign_in_command(args.server, args.register, piped, args.key_of)
     sys.stdout.write(step_line(ended, piped.refusals))
     return ended
 
@@ -1350,21 +1366,23 @@ def connector_parts(
         link_for=connector_link_for(config, lambda server, text: None),
         read_hidden=stops_at_ctrl_c(getpass.getpass),
         on_new_secret=redaction.add,
-        token_end=token_end,
+        token_owner=token_owner,
         clock=clock,
         say=print,
     )
 
 
-async def token_end(transport: ServerTransport, token: Secret) -> date | None:
-    """Give the day a token you typed ends, when its server is GitHub's own.
+async def token_owner(
+    transport: ServerTransport, token: Secret
+) -> TokenOwner | Failure | None:
+    """Give whose token you typed, and its end, when its server is GitHub's own.
 
     GitHub is the one service known to say. A token for any other server is
     never sent to GitHub.
     """
     if not isinstance(transport, HttpServer) or transport.url != GITHUB_SERVER:
         return None
-    return await github_token_end(token)
+    return await github_token_owner(token)
 
 
 def connector_broker(
@@ -1420,23 +1438,6 @@ def connector_sources(
     # A listing's refusal is in the answer, so a link says nothing.
     link_for = connector_link_for(config, lambda server, text: None)
     return ConnectorSources(brokers, link_for, connector_limits(config))
-
-
-def connector_limits(config: Config) -> FileLimits:
-    """Give the limits a mapping file is read under, from the settings."""
-    return FileLimits(
-        config.tools.output_cap_chars,
-        sys.executable,
-        str(BENCH / "connectors" / "fake_server.py"),
-    )
-
-
-def connector_rows(config: Config) -> frozenset[str]:
-    """Give the model name of every row of each server that passed its checks."""
-    ready = ready_servers(
-        config.context.own_dir, config.store.dir, connector_limits(config)
-    )
-    return frozenset(row.model_name for server in ready.servers for row in server.rows)
 
 
 def connector_link_for(
@@ -1970,6 +1971,7 @@ def link_wired(
             hosted_clients(clock, config.store),
             ImageSource(image_preparer(config)),
             FileSource(pdf_reader(config)),
+            _link_reader(),
             _app_models(hub),
             *(() if hub is None else (hub,)),
             FreeMemory(free_memory_percent),
@@ -2247,13 +2249,16 @@ def service_parts(
             dataclasses.replace(stores, log=log, inbox=inbox),
             SqliteConversations(connection),
             SqliteJobLedger(connection),
+            SqliteJobStore(connection),
             act_store_on(connection, config, clock, redaction),
             operation_store_on(connection, config, redaction),
+            artifact_stores_on(connection, config, clock, redaction),
             feed_flag,
             signals,
             connection,
-            ChatSearch(SqliteSessionSearch(connection), not_private),
-            ChatSearch(SqliteSessionSearch(connection), any_chat),
+            ChatSearch(SqliteSessionSearch(connection), "run"),
+            ChatSearch(SqliteSessionSearch(connection), "private_run"),
+            artifact_parts(artifact_stores_on(connection, config, clock, redaction)),
         )
 
     def telegram(
@@ -2281,14 +2286,8 @@ def service_parts(
         tooling=lambda each, blobs: connectors.joined(
             each, blobs, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
-        job_tools=lambda ledger, zone, phone, accounts, skill_problem: JobProposals(
-            Path(config.store.dir),
-            zone,
-            phone,
-            accounts,
-            skill_problem,
-            code_repos(config),
-            ledger,
+        job_tools=lambda saved, zone, phone, accounts, skill_problem: JobProposals(
+            Path(config.store.dir), saved, zone, phone, accounts, skill_problem, clock
         ),
         skill_tools=skills,
         clock=clock,
@@ -2304,6 +2303,7 @@ def service_parts(
         trace_viewer=_phoenix_viewer(config),
         sink=trace_sinks(config, clock, redaction),
         restart_viewer=viewer_restart(config),
+        keep_awake=keep_awake_on_power,
         cursor=trace_cursor(config),
         code_revision=revision,
         pid=os.getpid(),
@@ -2454,7 +2454,6 @@ def memory_parts(
 
     return MemoryParts(
         store=RedactingMemoryStore(FileMemoryStore(memory), redaction),
-        record=lambda line: append_change(memory, line),
         read_session=read_session,
         looks_secret=secret_rule(redaction),
         clock=clock,
@@ -2679,6 +2678,11 @@ def open_web() -> WebAccess:
     return system_web(SearchInTurn(ParallelSearch(version), KeenableSearch(version)))
 
 
+def _link_reader() -> LinkReader:
+    web = open_web()
+    return LinkReader(SkillLinks(web.resolve, web.transport))
+
+
 def builtin_tooling(
     config: Config, clock: Clock, web: WebAccess, work: SharedWorkFolder
 ) -> Callable[[BlobStore], Tooling]:
@@ -2732,21 +2736,38 @@ def coding_build(
     The git the settings name is asked for its version by the service, once,
     at its start: a git without the fix refuses every coding session. The
     tools in a copy have your connectors, as a config's tools do. Every
-    fetch, push and list of your repositories signs in with your GitHub
-    connection.
+    fetch, push and list of your repositories signs in with one of your GitHub
+    accounts: a copy's pushes with the one it was fetched with.
     """
     code = config.code
     if code is None:
         return NoCoding(NO_CODE_SETTINGS)
     rules = RepoMap(code, rules_of_repo)
 
-    async def github_token() -> Secret | Failure:
-        return await connectors.github_token(config)
+    github = connectors.github(config)
 
-    remote = code_remote(code, github_token)
-    workspace = code_workspace(config, code, clock, remote.fetch_for_copy)
+    async def fetched(name: str) -> Mapping[str, str] | Failure:
+        accounts = await github.accounts_for(name)
+        if isinstance(accounts, Failure):
+            return accounts
+        got = await remote_with(code, github, accounts).fetch_for_copy(name)
+        return got if isinstance(got, Failure) else accounts
+
+    async def found_token(repo: str) -> Secret | Failure:
+        accounts = await github.accounts_for(repo)
+        if isinstance(accounts, Failure):
+            return accounts
+        return await github.token_for(accounts.get(repo))
+
+    workspace = code_workspace(config, code, clock, fetched)
     runner = tests_runner(config, code, clock, workspace)
-    pushes = functools.partial(pushing_of, code, workspace, remote, rules)
+
+    def pushes(handle: WorkspaceHandle) -> Pushing | None:
+        remote = remote_with(code, github, handle.accounts)
+        return pushing_of(code, workspace, remote, rules, handle)
+
+    # A review's pull request is fetched before there is a copy to ask.
+    remote = code_remote(code, found_token)
     shown = copy_tooling(clock, open_web(), workspace, runner, rules, pushes)
 
     def joined(
@@ -2768,7 +2789,7 @@ def coding_build(
         ReviewStartParts(remote, runner, RepoMap(code, lambda repo, _: repo.github)),
         RepoMap(code, lambda repo, _: repo.default_branch),
         runner,
-        GitHubRepos(github_token),
+        github,
     )
 
 
@@ -2800,8 +2821,15 @@ def remotes_of(code: CodeSettings) -> Mapping[str, str]:
     return RepoMap(code, lambda repo, _: repo.remote)
 
 
+def remote_with(
+    code: CodeSettings, github: GitHubAccounts, accounts: Mapping[str, str]
+) -> GitRemote:
+    """Build the remote that reaches each repository with the account given for it."""
+    return code_remote(code, lambda repo: github.token_for(accounts.get(repo)))
+
+
 def code_remote(
-    code: CodeSettings, token: Callable[[], Awaitable[Secret | Failure]]
+    code: CodeSettings, token: Callable[[str], Awaitable[Secret | Failure]]
 ) -> GitRemote:
     """Build the remote of each repository that has one, signed in with `token`.
 
@@ -2958,9 +2986,7 @@ def copy_tooling(
     return build
 
 
-# The name of the GitHub connector's file, and so of its server.
-GITHUB = "github"
-# The address its shipped file gives, GitHub's own.
+# The address the GitHub file shipped with the app gives, GitHub's own.
 GITHUB_SERVER = "https://api.githubcopilot.com/mcp/"
 
 
@@ -3015,19 +3041,34 @@ class ProcessConnectors:
             tooling, tools=JoinedTools(tooling.tools, provider), connectors=connectors
         )
 
-    async def github_token(self, config: Config) -> Secret | Failure:
-        """Give the token of your GitHub connection, or `needs_user` with none.
+    def github(self, config: Config) -> GitHubAccounts:
+        """Give your GitHub accounts, as they are at each call.
 
-        It is the one the chats' GitHub tools sign in with, so connecting
-        GitHub once is enough for both.
+        They are the ones the chats' GitHub tools sign in with, so connecting
+        one is enough for both.
         """
+
+        def ids() -> tuple[str, ...]:
+            ready = ready_servers(
+                config.context.own_dir, config.store.dir, connector_limits(config)
+            )
+            return github_ids(ready)
+
+        async def token(account: str) -> Secret | Failure:
+            return await self._token_of(config, account)
+
+        return GitHubAccounts(
+            ids, lambda each: GitHubRepos(functools.partial(token, each)), token
+        )
+
+    async def _token_of(self, config: Config, server: str) -> Secret | Failure:
         if self._now is not None:
-            return await _github_token_of(self._now.connectors)
+            return await _token_of(self._now.connectors, server)
         # Asked before any tools were built. No tool is called through
         # these, so no image comes to be kept.
         alone = self._built_keeping(config, _keep_none).connectors
         try:
-            return await _github_token_of(alone)
+            return await _token_of(alone, server)
         finally:
             await alone.close()
 
@@ -3106,15 +3147,32 @@ async def _closed_by_the_first() -> None:
     return None
 
 
-async def _github_token_of(connectors: Connectors) -> Secret | Failure:
-    if connectors.broker is None or GITHUB not in connectors.signed_in:
+def github_ids(ready: ReadyServers) -> tuple[str, ...]:
+    """Give the accounts of GitHub itself that any chat may use, the main one first.
+
+    A file of yours that names another address is not GitHub's, whatever it
+    calls itself, so its token is never sent there. An account only for private
+    chats is not said to the others to be there.
+    """
+    server = HttpServer("http", GITHUB_SERVER)
+    theirs = [
+        ready.accounts[each.name] for each in ready.servers if each.transport == server
+    ]
+    usable = (each for each in theirs if each.use != "private")
+    # The ids of an app's accounts grow with each one added.
+    ordered = sorted(usable, key=lambda each: (not each.main, len(each.id), each.id))
+    return tuple(each.id for each in ordered)
+
+
+async def _token_of(connectors: Connectors, server: str) -> Secret | Failure:
+    if connectors.broker is None or server not in connectors.signed_in:
         return Failure(
             kind="needs_user",
             effect="none",
             message="Connect GitHub on the Connections page first.",
             source="connectors",
         )
-    return await connectors.broker.token(GITHUB)
+    return await connectors.broker.token(server)
 
 
 def _connectors_of(
@@ -3164,7 +3222,7 @@ def _connectors_of(
             link.kill_now()
 
     connectors = Connectors(
-        granted_sets(ready.servers, TITLES, REACHES),
+        granted_sets(ready.servers, ready.accounts, REACHES, ready.answers),
         ready.left_out,
         close,
         held_back,
@@ -3174,14 +3232,13 @@ def _connectors_of(
         compensator=McpCompensator(ready.servers, links, broker, clock),
     )
     provider: ToolProvider = McpToolProvider(ready.servers, links, broker, keep, clock)
-    # The list is asked of GitHub itself, so a file of yours that signs in
-    # elsewhere under this name never has its token sent there.
-    if any(
-        s.name == GITHUB and s.transport == HttpServer("http", GITHUB_SERVER)
-        for s in ready.servers
-    ):
-        token = functools.partial(broker.token, GITHUB)
-        provider = JoinedTools(provider, RepoListing(GitHubRepos(token)))
+    # The list is asked of GitHub itself, so an account that signs in elsewhere
+    # never has its token sent there.
+    for server in ready.servers:
+        if server.transport == HttpServer("http", GITHUB_SERVER):
+            token = functools.partial(broker.token, server.name)
+            listing = RepoListing(server.name, GitHubRepos(token))
+            provider = JoinedTools(provider, listing)
     return _Generation(provider, connectors, close_links)
 
 
@@ -3539,8 +3596,10 @@ def stores_on(
         ),
         blobs=RedactingBlobStore(blobs, redaction),
         memory=RedactingMemoryStore(FileMemoryStore(folder / "memory"), redaction),
+        deleted=SqliteDeletedStore(connection),
         looks_secret=secret_rule(redaction),
         close=connection.close,
+        changes_made=SqliteChangesMade(connection),
     )
 
 
@@ -3558,6 +3617,36 @@ def operation_store_on(
     """Build the store of long work's rows, which scrubs out `redaction`."""
     operations = SqliteOperationStore(connection, config.store.max_record_bytes)
     return RedactingOperationStore(operations, redaction)
+
+
+def artifact_stores_on(
+    connection: sqlite3.Connection, config: Config, clock: Clock, redaction: Redaction
+) -> ArtifactStores:
+    """Build the stores of the artifacts, which scrub out `redaction`."""
+    bare = bare_artifact_stores(connection, clock, config.store.max_record_bytes)
+    return ArtifactStores(
+        store=RedactingArtifactStore(bare.store, redaction),
+        library=bare.library,
+        comments=RedactingArtifactComments(bare.comments, redaction),
+    )
+
+
+def bare_artifact_stores(
+    connection: sqlite3.Connection, clock: Clock, max_record_bytes: int
+) -> ArtifactStores:
+    """Build the stores of the artifacts with no scrub, for one who only reads."""
+    return ArtifactStores(
+        store=SqliteArtifactStore(connection, clock, max_record_bytes),
+        library=SqliteArtifactLibrary(connection),
+        comments=SqliteArtifactComments(connection, clock, max_record_bytes),
+    )
+
+
+def artifact_parts(stores: ArtifactStores) -> ArtifactParts:
+    """Give what a run makes artifacts with: the stores, and a form for each type."""
+    documents = MarkdownDocuments()
+    forms: dict[ArtifactType, ArtifactForm] = {documents.type: documents}
+    return ArtifactParts(stores.store, stores.library, stores.comments, forms)
 
 
 def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:
@@ -4197,7 +4286,8 @@ def measure_parts(
         bench=bench_parts(settings, version, secrets),
         models=lambda config: build_models(config, None, clock),
         chat_ids=lambda config: chat_config_ids(config, clock),
-        rebuild=rebuild_of,
+        chat_rebuild=chat_rebuild,
+        trial_rebuild=trial_rebuild,
         open_log=open_log,
     )
     return MeasureParts(
@@ -4215,8 +4305,9 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
     The tools are built as `chat` builds them, with blobs in memory, only
     to be listed and hashed. A chat granted connector sets saves another
     id, so the bake-off passes over its runs, counted in
-    `runs_passed_over`: `rebuild_of` lists none of their tools, and those
-    tools change with each review. The tools' folders are made first, as
+    `runs_passed_over`: `chat_rebuild` lists none of their tools, and those
+    tools change with each review. It passes over a run that can make
+    artifacts in the same way. The tools' folders are made first, as
     `chat` makes them, because the tools open the work folder when they
     are built.
     """
@@ -4230,31 +4321,46 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
         blobs = InMemoryBlobStore(config.store.max_blob_bytes)
         tooling = builtin_tooling(config, clock, open_web(), work)(blobs)
         for private in (False, True):
-            found.add(run_spec(config, tooling, "", private).config_id)
+            spec = asking_run_spec(run_spec(config, tooling, "", private))
+            found.add(spec.config_id)
     return frozenset(found)
 
 
-def rebuild_of(config: Config) -> Rebuild:
-    """Give what a request takes from the settings beside its messages."""
-    run = config.run
+def chat_rebuild(config: Config) -> Rebuild:
+    """Give what a chat's request takes from the settings beside its messages."""
+    trial = trial_rebuild(config)
+    entries = with_asking(_listed_entries(config))
+    return dataclasses.replace(
+        trial,
+        system_texts=with_asking_rule(trial.system_texts),
+        tools=_specs(config, entries),
+    )
+
+
+def _listed_entries(config: Config) -> tuple[ToolEntry, ...]:
     offers = offers_of(config.sub_runs, config.browser, config.models)
+    return run_tools(
+        tool_entries(config),
+        config.memory,
+        offers.kinds,
+        config.tools.output_cap_chars,
+        offers.site_names,
+    )
+
+
+def _specs(config: Config, entries: tuple[ToolEntry, ...]) -> tuple[ToolSpec, ...]:
+    own = dict(config.own.tool_descriptions)
+    return tuple(entry.spec for entry in described(entries, own))
+
+
+def trial_rebuild(config: Config) -> Rebuild:
+    """Give the same for a trial of the bench, which has nobody to ask."""
+    run = config.run
     return Rebuild(
         system_texts=texts_for_any_model(
             front_texts(run.system, config.own.instructions, config.own.index())
         ),
-        tools=tuple(
-            entry.spec
-            for entry in described(
-                run_tools(
-                    tool_entries(config),
-                    config.memory,
-                    offers.kinds,
-                    config.tools.output_cap_chars,
-                    offers.site_names,
-                ),
-                dict(config.own.tool_descriptions),
-            )
-        ),
+        tools=_specs(config, _listed_entries(config)),
         max_output=run.model_max_output,
         deadline_ms=run.model_deadline_ms,
         retries=run.model_retries,
@@ -4367,7 +4473,7 @@ def _offers(config: Config) -> int:
 async def _offers_marked(
     config: Config, store: Path, connection: sqlite3.Connection
 ) -> int:
-    around = await _around_chats(config, store)
+    around = await _around_chats(config, store, connection)
     if isinstance(around, Failure):
         return _failed(around)
     owner = read_owner(store)
@@ -4396,8 +4502,10 @@ async def _offers_marked(
         await models.close()
 
 
-async def _around_chats(config: Config, store: Path) -> Around | Failure:
-    jobs = known_jobs(store, code_repos(config))
+async def _around_chats(
+    config: Config, store: Path, connection: sqlite3.Connection
+) -> Around | Failure:
+    jobs = await known_jobs(SqliteJobStore(connection))
     if isinstance(jobs, Failure):
         return jobs
     facts = await FileMemoryStore(store / "memory").items()
@@ -4409,7 +4517,7 @@ async def _around_chats(config: Config, store: Path) -> Around | Failure:
     # Said, since a fact or an account left out can lead to a wrong offer.
     for line in (*facts.skipped, *ready.left_out):
         print(f"Left out: {line}", file=sys.stderr)
-    connected = tuple(server.name for server in ready.servers)
+    connected = tuple({server.service for server in ready.servers})
     return Around(jobs, facts.items, connected)
 
 
@@ -4445,6 +4553,7 @@ async def _read_until_closed(
         outbox=SqliteOutbox(connection, clock, limit),
         jobs=SqliteJobLedger(connection),
         operations=SqliteOperationStore(connection, limit),
+        artifacts=bare_artifact_stores(connection, clock, limit),
         connection=connection,
     )
     folder = Path(config.store.dir)
@@ -4685,9 +4794,8 @@ async def _store_command(
         return await _report(log, config, ledger, day, states, args.config)
     if args.command == "jobs":
         ledger = SqliteJobLedger(connection)
-        folder, repos = Path(config.store.dir), code_repos(config)
-        now = clock.now()
-        return await jobs_list(folder, repos, ledger, now, sys.stdout, sys.stderr)
+        saved = SqliteJobStore(connection)
+        return await jobs_list(saved, ledger, clock.now(), sys.stdout, sys.stderr)
     match args.action:
         case "sessions":
             return await _sessions(config, connection)
@@ -4708,14 +4816,7 @@ async def _store_command(
             _say_gone(report.blobs_gone)
             return 0
         case _:
-            deleted = await _delete(
-                connection,
-                Path(config.store.dir),
-                blobs,
-                args.session,
-                args.export_to,
-                config.store.max_record_bytes,
-            )
+            deleted = await _delete(config, connection, log, args.session)
             # Swept whatever the delete gave: a step after its commit can
             # fail with the session gone already.
             swept = await _screen_swept(
@@ -4765,65 +4866,42 @@ def _sizes(connection: sqlite3.Connection, folder: Path, blobs: FileBlobStore) -
 
 
 async def _delete(
-    connection: sqlite3.Connection,
-    folder: Path,
-    blobs: FileBlobStore,
-    session_id: str,
-    export_to: Path,
-    max_record_bytes: int,
+    config: Config, connection: sqlite3.Connection, log: EventLog, session_id: str
 ) -> int:
+    name = thing_name("chat", session_id)
+    if name is None:
+        return _failed(_no_session(session_id))
+    found = await ChatReader(log, SqliteDeletedStore(connection))(name)
+    if isinstance(found, Failure):
+        return _failed(found)
+    if not isinstance(found, Thing) or found.version is None:
+        return _failed(_no_session(session_id))
+    filed = await SqliteFolderStore(connection).filed()
+    if isinstance(filed, Failure):
+        return _failed(filed)
+    chat = ChatToDelete(
+        name=name,
+        title=found.title,
+        private=found.private,
+        folder=filed.get(session_id),
+        events=int(found.version),
+    )
     clock = SystemClock()
-    report = await delete_session(
-        connection,
-        blobs,
-        session_id,
-        export_to,
-        clock,
-        folder / AUDIT_FOLDER,
-        lambda exported: told_deleted(session_id, exported, utc_text(clock.now())),
-        max_record_bytes,
-    )
-    if isinstance(report, Failure):
-        return _failed(report)
-    exported = (
-        f"Deleted session {session_id} after exporting it to {report.export.folder}."
-    )
-    running = sessions_running(connection)
-    if isinstance(running, Failure):
-        return _failed(running)
-    _say_gone(report.export.blobs_gone)
-    if running:
-        print(exported)
-        held = (
-            f"session {running[0]} has"
-            if len(running) == 1
-            else f"sessions {', '.join(running)} have"
-        )
-        print(
-            f"No blob was removed, since {held} an effect begun and not finished,"
-            " which may have copied files no row names yet. The next delete"
-            " after it ends removes them. A session cut off part way ends it at"
-            " its next chat."
-        )
-    else:
-        removed = await _sweep(connection, blobs, frozenset())
-        if isinstance(removed, Failure):
-            return _failed(removed)
-        print(f"{exported} Removed {removed} blobs that nothing else uses.")
-    if not report.log_cleared:
-        print("Another process was busy, so the next start clears the log file.")
-    if not report.packets_removed:
-        print(f"The session's audit packets in {report.packets} could not be removed.")
-        print("Remove that folder yourself.")
+    acts = SqliteActStore(connection, clock, config.store.max_record_bytes)
+    change = delete_change(chat, frozenset(), utc_text(clock.now()))
+    saved = await acts.save(None, change)
+    if isinstance(saved, Failure):
+        return _failed(saved)
+    print(f"Deleted session {session_id}. You can bring it back for 30 days.")
     return 0
 
 
-def told_deleted(session_id: str, exported: ExportReport, at: str) -> DeletedNotice:
-    """Give what the service's own session saves when a session is deleted."""
-    return DeletedNotice(
-        started=service_session_started(at),
-        deleted=deleted_event(session_id, exported.events, exported.folder, at),
-        notice=deleted_notice(session_id, exported.folder),
+def _no_session(session_id: str) -> Failure:
+    return Failure(
+        kind="invalid_input",
+        effect="none",
+        message=f"There is no session {session_id}.",
+        source="store delete",
     )
 
 
@@ -4948,7 +5026,7 @@ async def _connector_states(
     # None when no server is set up, so the Keychain is not read for nothing.
     # A file not named as a server is never read, so it sets none up.
     names = server_names(config.context.own_dir)
-    if not any(SERVER_NAME.fullmatch(name) for name in names):
+    if not any(is_account_id(name) for name in names):
         return None
     store = KeychainSecrets() if secrets is None else secrets
     # The report only reads each sign-in's end, and sends nothing, but the

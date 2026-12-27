@@ -5,11 +5,11 @@ import dataclasses
 from pathlib import Path
 
 from lamplighter.adapters import ScriptedReply
-from lamplighter.app.job_ticker import JOBS_FILE
 from lamplighter.app.link import LinkWiring, OwnParts, WireSources
 from lamplighter.app.service import RunningService, run_service
 from lamplighter.core import RunLimits
 from lamplighter.ports import ModelRequest
+from scripts.made_up_jobs import write_jobs
 from tests.model_by_request import assistant_turns
 from tests.service_kit import (
     USAGE,
@@ -61,7 +61,7 @@ def stopped_after_the_limit(folder: Path, job: bool) -> list[str]:
         )
         heard[0].run_limits.put(RunLimits(steps=1))
         if job:
-            (made.folder / JOBS_FILE).write_text(JOBS)
+            write_jobs(made.folder, JOBS)
         else:
             made.api.message("And now?")
         await until_in_time(

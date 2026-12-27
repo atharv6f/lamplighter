@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 10
+LAYOUT_VERSION = 15
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -247,6 +247,215 @@ PUT_OFF_LAYOUT = (
   until     TEXT    NOT NULL,
   v         INTEGER NOT NULL CHECK (v >= 1)
 ) STRICT""",
+)
+
+# What layout version 11 added to version 10: the links between saved things.
+# A link's how-word is not in a CHECK, as for an effect's states. The last
+# statement fills the table from the folders the chats are in already: each
+# side log's newest `session_named` that has a `folder` key names the chat's
+# folder, or takes it out of one with a null.
+LINKS_LAYOUT = (
+    """CREATE TABLE links (
+  link_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_kind  TEXT    NOT NULL,
+  from_id    TEXT    NOT NULL,
+  from_part  TEXT,
+  how        TEXT    NOT NULL,
+  to_kind    TEXT    NOT NULL,
+  to_id      TEXT    NOT NULL,
+  to_part    TEXT,
+  to_at      INTEGER,
+  saved_at   TEXT    NOT NULL
+) STRICT""",
+    "CREATE INDEX links_from ON links (from_kind, from_id, how)",
+    "CREATE INDEX links_to ON links (to_kind, to_id)",
+    """INSERT INTO links (from_kind, from_id, how, to_kind, to_id, saved_at)
+SELECT 'chat', json_extract(e.payload, '$.session'), 'in',
+  'folder', json_extract(e.payload, '$.folder'), e.at
+FROM events AS e
+WHERE e.type = 'session_named' AND json_type(e.payload, '$.folder') = 'text'
+  AND json_type(e.payload, '$.session') = 'text'
+  AND e.seq = (
+    SELECT max(x.seq) FROM events AS x
+    WHERE x.session_id = e.session_id AND x.type = 'session_named'
+      AND json_type(x.payload, '$.folder') IS NOT NULL
+  )
+ORDER BY e.pos""",
+)
+
+# What layout version 12 added to version 11: what changed of each saved
+# thing, and who changed it.
+CHANGES_LAYOUT = (
+    """CREATE TABLE changes (
+  change_id  INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind       TEXT    NOT NULL,
+  thing_id   TEXT    NOT NULL,
+  what       TEXT    NOT NULL,
+  made_at    TEXT    NOT NULL,
+  made_by    TEXT    NOT NULL,
+  was        TEXT,
+  became     TEXT,
+  v          INTEGER NOT NULL CHECK (v >= 1)
+) STRICT""",
+    "CREATE INDEX changes_thing ON changes (kind, thing_id, change_id)",
+)
+
+# What layout version 13 added to version 12: the artifacts, and the version
+# of the thing that a change made, for a kind that counts them. A part's
+# layout, what it holds, and the artifact's look are each kept in rows that
+# hold from the version in `since` until the one in `until`, or still when
+# that is empty. `artifact_words` and `artifact_titles` are SQLite's word
+# indexes over the two columns they name, and keep no copy of the text.
+# Without `secure-delete` an index would keep a deleted word until it next
+# tidies up, and the setting is kept in the index itself. The parts'
+# contents are unique by part first, so a search by version never takes
+# that index in place of its own.
+ARTIFACTS_LAYOUT = (
+    "ALTER TABLE changes ADD COLUMN at_version INTEGER",
+    """CREATE INDEX changes_at_version ON changes
+  (kind, thing_id, at_version, change_id) WHERE at_version IS NOT NULL""",
+    """CREATE TABLE artifacts (
+  artifact_no  INTEGER PRIMARY KEY,
+  artifact_id  TEXT    NOT NULL UNIQUE,
+  type         TEXT    NOT NULL,
+  title        TEXT    NOT NULL,
+  private      INTEGER NOT NULL,
+  outside      INTEGER NOT NULL,
+  version      INTEGER NOT NULL CHECK (version >= 1),
+  made_at      TEXT    NOT NULL,
+  changed_at   TEXT    NOT NULL,
+  deleted_at   TEXT,
+  emptied_at   TEXT,
+  v            INTEGER NOT NULL CHECK (v >= 1)
+) STRICT""",
+    """CREATE INDEX artifacts_kept ON artifacts (changed_at)
+  WHERE deleted_at IS NULL""",
+    """CREATE TABLE artifact_layouts (
+  artifact_id  TEXT    NOT NULL,
+  part_id      TEXT    NOT NULL,
+  since        INTEGER NOT NULL,
+  until        INTEGER CHECK (until > since),
+  kind         TEXT    NOT NULL,
+  parent       TEXT,
+  place        TEXT    NOT NULL,
+  name         TEXT    NOT NULL,
+  settings     TEXT    NOT NULL,
+  went_with    TEXT,
+  PRIMARY KEY (artifact_id, part_id, since)
+) STRICT, WITHOUT ROWID""",
+    """CREATE UNIQUE INDEX artifact_layouts_now ON artifact_layouts
+  (artifact_id, part_id) WHERE until IS NULL""",
+    """CREATE INDEX artifact_layouts_order ON artifact_layouts
+  (artifact_id, parent, place) WHERE until IS NULL""",
+    """CREATE INDEX artifact_layouts_columns ON artifact_layouts
+  (artifact_id, parent, place) WHERE until IS NULL AND kind = 'column'""",
+    """CREATE INDEX artifact_layouts_since ON artifact_layouts
+  (artifact_id, since)""",
+    """CREATE INDEX artifact_layouts_until ON artifact_layouts
+  (artifact_id, until) WHERE until IS NOT NULL""",
+    """CREATE TABLE artifact_contents (
+  contents_id  INTEGER PRIMARY KEY,
+  artifact_id  TEXT    NOT NULL,
+  part_id      TEXT    NOT NULL,
+  since        INTEGER NOT NULL,
+  until        INTEGER CHECK (until > since),
+  body         TEXT    NOT NULL,
+  words        TEXT    NOT NULL,
+  UNIQUE (part_id, artifact_id, since)
+) STRICT""",
+    """CREATE UNIQUE INDEX artifact_contents_now ON artifact_contents
+  (artifact_id, part_id) WHERE until IS NULL""",
+    """CREATE INDEX artifact_contents_since ON artifact_contents
+  (artifact_id, since)""",
+    """CREATE INDEX artifact_contents_until ON artifact_contents
+  (artifact_id, until, part_id) WHERE until IS NOT NULL""",
+    """CREATE TABLE artifact_looks (
+  artifact_id  TEXT    NOT NULL,
+  since        INTEGER NOT NULL,
+  until        INTEGER CHECK (until > since),
+  look         TEXT    NOT NULL,
+  PRIMARY KEY (artifact_id, since)
+) STRICT, WITHOUT ROWID""",
+    """CREATE TABLE artifact_saves (
+  artifact_id    TEXT    NOT NULL,
+  change_id      TEXT    NOT NULL,
+  change_hash    TEXT    NOT NULL,
+  version        INTEGER NOT NULL,
+  made_version   INTEGER NOT NULL,
+  title_changed  INTEGER NOT NULL,
+  line           TEXT    NOT NULL,
+  PRIMARY KEY (artifact_id, change_id)
+) STRICT, WITHOUT ROWID""",
+    """CREATE UNIQUE INDEX artifact_saves_version ON artifact_saves
+  (artifact_id, version) WHERE made_version = 1""",
+    """CREATE TABLE artifact_comments (
+  comment_id   TEXT    PRIMARY KEY,
+  artifact_id  TEXT    NOT NULL,
+  part_id      TEXT,
+  at_version   INTEGER NOT NULL,
+  marked       TEXT,
+  session_id   TEXT
+) STRICT""",
+    """CREATE INDEX artifact_comments_on ON artifact_comments (artifact_id)""",
+    """CREATE TABLE artifact_comment_lines (
+  comment_id  TEXT    NOT NULL,
+  number      INTEGER NOT NULL CHECK (number >= 1),
+  at          TEXT    NOT NULL,
+  made_by     TEXT    NOT NULL,
+  state       TEXT    NOT NULL,
+  text        TEXT    NOT NULL,
+  landed_in   INTEGER,
+  PRIMARY KEY (comment_id, number)
+) STRICT, WITHOUT ROWID""",
+    """CREATE VIRTUAL TABLE artifact_words USING fts5 (
+  words, content='artifact_contents', content_rowid='contents_id',
+  prefix='1 2 3', tokenize='unicode61 remove_diacritics 2'
+)""",
+    "INSERT INTO artifact_words (artifact_words, rank) VALUES ('secure-delete', 1)",
+    """CREATE VIRTUAL TABLE artifact_titles USING fts5 (
+  title, content='artifacts', content_rowid='artifact_no',
+  prefix='1 2 3', tokenize='unicode61 remove_diacritics 2'
+)""",
+    "INSERT INTO artifact_titles (artifact_titles, rank) VALUES ('secure-delete', 1)",
+)
+
+# What layout version 14 added to version 13: your jobs, each with its setup
+# and where it stands. A row of the run ledger no longer holds the hash of
+# the file jobs were once kept in.
+SAVED_JOBS_LAYOUT = (
+    """CREATE TABLE jobs (
+  job_id    TEXT    PRIMARY KEY,
+  made_at   TEXT    NOT NULL,
+  setup     TEXT    NOT NULL,
+  standing  TEXT,
+  v         INTEGER NOT NULL CHECK (v >= 1)
+) STRICT""",
+    "ALTER TABLE occurrences DROP COLUMN jobs_hash",
+)
+
+# What layout version 15 added to version 14: the things you deleted, and
+# the rows each one had, so it can be brought back. The first table keeps its
+# row once the thing is emptied, so an id deleted once is known for good.
+DELETED_LAYOUT = (
+    """CREATE TABLE deleted_things (
+  kind        TEXT    NOT NULL,
+  thing_id    TEXT    NOT NULL,
+  title       TEXT,
+  private     INTEGER NOT NULL,
+  deleted_at  TEXT    NOT NULL,
+  emptied_at  TEXT,
+  kept        TEXT    NOT NULL,
+  v           INTEGER NOT NULL CHECK (v >= 1),
+  PRIMARY KEY (kind, thing_id)
+) STRICT""",
+    """CREATE TABLE deleted_rows (
+  row_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind        TEXT    NOT NULL,
+  thing_id    TEXT    NOT NULL,
+  from_table  TEXT    NOT NULL,
+  row         TEXT    NOT NULL
+) STRICT""",
+    "CREATE INDEX deleted_rows_thing ON deleted_rows (kind, thing_id)",
 )
 
 # Each setting, the value it is set to, and what reading it back must give.
@@ -495,6 +704,11 @@ _STEPS = (
     RUN_LOOKUP_LAYOUT,
     BY_HAND_PLACE_LAYOUT,
     PUT_OFF_LAYOUT,
+    LINKS_LAYOUT,
+    CHANGES_LAYOUT,
+    ARTIFACTS_LAYOUT,
+    SAVED_JOBS_LAYOUT,
+    DELETED_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 

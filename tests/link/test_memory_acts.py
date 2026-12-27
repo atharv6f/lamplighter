@@ -10,10 +10,11 @@ from typing import Any, cast
 from lamplighter.adapters.in_memory.memory_store import InMemoryMemoryStore
 from lamplighter.app.link import ActRunner
 from lamplighter.core.link import fact_of
-from lamplighter.ports import Failure, JsonObject, MemoryItem, in_use
+from lamplighter.ports import ByYou, ChangedBy, Failure, JsonObject, MemoryItem, in_use
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     MemoryAddParams,
+    MemoryBringBackParams,
     MemoryConfirmParams,
     MemoryDecideParams,
     MemoryForgetParams,
@@ -25,7 +26,7 @@ from tests.link.memory_link import (
     memory_bench,
     runner_on,
 )
-from tests.memory_kit import item
+from tests.memory_kit import changes_of, item, moves_of
 
 CLIENT = "Made-up Mac app"
 # The fake clock's time, as a fact saves it.
@@ -109,9 +110,9 @@ def test_a_fact_you_add_is_in_use_at_once_and_recorded(tmp_path: Path) -> None:
         False,
     )
     assert fact["status"] == "active" and fact["said_by"] == "you"
-    assert [(line["command"], line["to"]) for line in desk.bench.recorded] == [
-        ("memory.add", "active")
-    ]
+    assert moves_of(desk.bench.store) == [(saved.id, None, "active")]
+    (change,) = changes_of(run(desk.bench.store.changes(saved.id)))
+    assert change.by == ByYou(CLIENT)
 
 
 def test_a_private_fact_is_saved_private(tmp_path: Path) -> None:
@@ -140,7 +141,7 @@ def test_an_empty_long_or_secret_looking_fact_is_refused_and_not_saved(
     desk = _desk(tmp_path, looks_secret=rule)
     for text in ("   ", "x" * 301, "My made-up key is sk-made-up-0000."):
         _refused(_add(desk, text), "bad_fact")
-    assert desk.bench.store.by_id == {} and desk.bench.recorded == []
+    assert desk.bench.store.by_id == {} and moves_of(desk.bench.store) == []
 
 
 def _add_again(desk: "Desk", text: str) -> object:
@@ -160,7 +161,10 @@ def test_an_add_cut_off_before_it_was_noted_gives_the_same_fact_again(
     again = _fact(_add_again(desk, "Sam's made-up dog is called Pip."))
     assert list(desk.bench.store.by_id) == [again["id"]]
     # Later, it is the same fact added again, which confirms the one saved.
-    assert [line["reason"] for line in desk.bench.recorded] == ["command", "confirmed"]
+    assert moves_of(desk.bench.store) == [
+        (again["id"], None, "active"),
+        (again["id"], None, None),
+    ]
 
 
 def test_an_add_repeated_at_the_same_moment_records_its_fact_once(
@@ -173,7 +177,7 @@ def test_an_add_repeated_at_the_same_moment_records_its_fact_once(
     again = _fact(_add_again(desk, "Sam's made-up dog is called Pip."))
     assert list(desk.bench.store.by_id) == [again["id"]]
     # The same moment makes the same fact, found saved: nothing is recorded twice.
-    assert [line["reason"] for line in desk.bench.recorded] == ["command"]
+    assert moves_of(desk.bench.store) == [(again["id"], None, "active")]
 
 
 def test_a_repeat_of_an_add_gives_its_first_answer_and_saves_nothing(
@@ -189,7 +193,7 @@ def test_a_repeat_of_an_add_gives_its_first_answer_and_saves_nothing(
         memory_type="user",
         private=False,
     )
-    assert _fact(again) == first and len(desk.bench.recorded) == 1
+    assert _fact(again) == first and len(moves_of(desk.bench.store)) == 1
 
 
 # Changing a fact's words.
@@ -226,12 +230,11 @@ def test_a_fact_changed_only_in_its_capitals_and_full_stop_is_kept_as_changed(
 def test_a_changed_fact_takes_the_old_one_s_place_in_one_act(tmp_path: Path) -> None:
     old = _numbered(1)
     desk = _desk(tmp_path, old, _numbered(2))
-    _fact(_change(desk, old, "Sam's made-up dog is called Pip."))
+    new = _fact(_change(desk, old, "Sam's made-up dog is called Pip."))
     assert _in_use(desk) == [_numbered(2).text, "Sam's made-up dog is called Pip."]
-    assert [(line["from"], line["to"]) for line in desk.bench.recorded] == [
-        (None, "active"),
-        ("active", "replaced"),
-    ]
+    assert sorted(moves_of(desk.bench.store), key=str) == sorted(
+        [(new["id"], None, "active"), (old.id, "active", "replaced")], key=str
+    )
 
 
 def test_a_change_to_what_another_fact_says_leaves_that_one_in_use(
@@ -365,7 +368,9 @@ def test_a_decision_on_a_fact_that_changed_since_you_saw_it_is_refused(
 class ChangedBetween(InMemoryMemoryStore):
     """A store where a run changes each item between its read and its write."""
 
-    async def change(self, before: MemoryItem, after: MemoryItem) -> None | Failure:
+    async def change(
+        self, before: MemoryItem, after: MemoryItem, by: ChangedBy
+    ) -> None | Failure:
         return Failure(kind="conflict", effect="none", message="made up", source="t")
 
 
@@ -407,7 +412,7 @@ def test_a_fact_you_confirm_is_confirmed_now(tmp_path: Path) -> None:
     desk = _desk(tmp_path, old)
     _answer(desk.act("memory.confirm", MemoryConfirmParams, memory=old.id))
     assert desk.saved(old.id).confirmed_at == NOW
-    assert desk.bench.recorded[-1]["reason"] == "confirmed"
+    assert moves_of(desk.bench.store) == [(old.id, None, None)]
 
 
 def test_a_fact_you_forget_stays_marked_forgotten(tmp_path: Path) -> None:
@@ -435,7 +440,7 @@ def test_a_forget_cut_off_before_it_was_noted_names_the_fact_again(
     assert _answer(again)["forgotten"] == [fact.id]
     # Found forgotten, so left as it was, with no second line recorded.
     assert desk.saved(fact.id) == gone
-    assert len(desk.bench.recorded) == 1
+    assert moves_of(desk.bench.store) == [(fact.id, "active", "forgotten")]
 
 
 def test_forgetting_a_session_forgets_its_facts_in_use_or_held_and_no_other(
@@ -462,3 +467,103 @@ def test_a_forget_names_one_fact_or_one_session_and_a_real_fact(
     _refused(both, "bad_request")
     missing = desk.act("memory.forget", MemoryForgetParams, memory=_numbered(9).id)
     _refused(missing, "no_such")
+
+
+# Undoing a forget.
+
+
+def _forget(desk: Desk, fact: MemoryItem) -> None:
+    _answer(desk.act("memory.forget", MemoryForgetParams, memory=fact.id))
+
+
+def _bring_back(desk: Desk, fact: MemoryItem) -> object:
+    return desk.act("memory.bring_back", MemoryBringBackParams, memory=fact.id)
+
+
+def test_a_fact_you_forgot_by_mistake_is_in_use_again(tmp_path: Path) -> None:
+    fact = _numbered(1, tainted=True, reason="approved")
+    desk = _desk(tmp_path, fact)
+    _forget(desk, fact)
+    assert _in_use(desk) == []
+    assert _fact(_bring_back(desk, fact))["status"] == "active"
+    assert _in_use(desk) == [fact.text]
+    assert desk.saved(fact.id).tainted
+    assert moves_of(desk.bench.store)[-1] == (fact.id, "forgotten", "active")
+    assert changes_of(run(desk.bench.store.changes(fact.id)))[-1].by == ByYou(CLIENT)
+
+
+def test_a_held_fact_you_forgot_comes_back_held_and_not_in_use(tmp_path: Path) -> None:
+    held = _numbered(1, status="quarantined", tainted=True)
+    desk = _desk(tmp_path, held)
+    _forget(desk, held)
+    # A confirm in between moves no status, and hides none.
+    desk.act("memory.confirm", MemoryConfirmParams, memory=held.id)
+    assert _fact(_bring_back(desk, held))["status"] == "quarantined"
+    assert _in_use(desk) == []
+
+
+def test_a_forgotten_fact_with_no_word_of_how_it_was_comes_back_held(
+    tmp_path: Path,
+) -> None:
+    gone = _numbered(1, status="forgotten", reason="forgotten: no")
+    desk = _desk(tmp_path, gone)
+    assert _fact(_bring_back(desk, gone))["status"] == "quarantined"
+
+
+def test_a_fact_brought_back_held_waits_thirty_days_from_then(tmp_path: Path) -> None:
+    gone = _numbered(1, status="forgotten", reason="forgotten: no")
+    old = "2026-09-01T10:00:00.000Z"
+    gone = dataclasses.replace(gone, created_at=old, changed_at=old)
+    desk = _desk(tmp_path, gone)
+    back = _fact(_bring_back(desk, gone))
+    assert back["discard_at"] == "2026-12-26T07:35:12.345Z"
+
+
+def test_a_fact_said_again_since_you_forgot_it_is_not_brought_back_twice(
+    tmp_path: Path,
+) -> None:
+    fact = _numbered(1)
+    desk = _desk(tmp_path, fact)
+    _forget(desk, fact)
+    again = _fact(_add(desk, fact.text))
+    assert _fact(_bring_back(desk, fact))["id"] == again["id"]
+    assert _in_use(desk) == [fact.text]
+
+
+def test_a_private_fact_never_stands_in_for_a_shared_one(tmp_path: Path) -> None:
+    fact = _numbered(1)
+    desk = _desk(tmp_path, fact)
+    _forget(desk, fact)
+    _add(desk, fact.text, private=True)
+    assert _fact(_bring_back(desk, fact))["id"] == fact.id
+
+
+def test_a_fact_from_outside_text_never_stands_in_for_one_of_yours(
+    tmp_path: Path,
+) -> None:
+    gone = _numbered(1, status="forgotten", reason="forgotten: no")
+    outside = item("m-0000000000ff", gone.text, tainted=True)
+    desk = _desk(tmp_path, gone, outside)
+    assert _fact(_bring_back(desk, gone))["id"] == gone.id
+
+
+def test_only_a_forgotten_fact_is_brought_back(tmp_path: Path) -> None:
+    refused = _numbered(1, status="rejected", reason="rejected")
+    desk = _desk(tmp_path, refused)
+    _refused(_bring_back(desk, refused), "changed_since_shown")
+    _refused(_bring_back(desk, _numbered(9)), "no_such")
+    assert desk.saved(refused.id) == refused
+
+
+def test_an_undo_cut_off_before_it_was_noted_gives_the_fact_again(
+    tmp_path: Path,
+) -> None:
+    fact = _numbered(1)
+    desk = _desk(tmp_path, fact)
+    _forget(desk, fact)
+    desk.acts.fail_next = True
+    first = _bring_back(desk, fact)
+    assert isinstance(first, Failure) and first.effect == "done"
+    again = desk.again("memory.bring_back", MemoryBringBackParams, memory=fact.id)
+    assert _fact(again)["status"] == "active"
+    assert len(moves_of(desk.bench.store)) == 2

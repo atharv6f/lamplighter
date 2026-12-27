@@ -7,11 +7,14 @@ from collections.abc import Sequence
 
 import pytest
 
+from lamplighter.app.policy_settings import SHIPPED_RULES
 from lamplighter.core.policy import (
     FROZEN_PATH,
     MODE_ASK,
     MODE_READ_ONLY,
     NO_RULE,
+    OTHERS_SEE,
+    OTHERS_SKILL,
     PRIVATE_DETAIL,
     PROTECTED_PATH,
     READER_CHANGE,
@@ -361,20 +364,28 @@ def test_a_job_whose_marks_are_not_the_session_s_is_denied() -> None:
 def test_the_session_s_marks_go_over_any_a_call_holds() -> None:
     given: JsonObject = {"id": "made-up-job", "private": False, "outside": "no"}
     for private, tainted in ((True, True), (True, False), (False, True)):
-        assert with_marks("change_job", given, "chat-1", private, tainted) == {
+        assert with_marks(
+            "propose_skill", given, ("chat-1", "run-1"), 7, private, tainted
+        ) == {
             "id": "made-up-job",
             "private": private,
             "outside": tainted,
         }
 
 
-def test_only_a_new_job_keeps_the_chat_it_was_asked_in() -> None:
-    given: JsonObject = {"id": "made-up-job", "from_chat": "chat-of-the-model"}
-    marked = with_marks("propose_job", given, "chat-1", False, False)
-    assert marked["from_chat"] == "chat-1"
-    for name in ("change_job", "propose_skill"):
-        marked = with_marks(name, {"id": "made-up-job"}, "chat-1", False, False)
-        assert "from_chat" not in marked
+@pytest.mark.parametrize("name", ["propose_job", "change_job"])
+def test_a_job_s_words_keep_the_chat_and_the_message_they_came_from(name: str) -> None:
+    given: JsonObject = {
+        "from_chat": "chat-of-the-model",
+        "from_run": "run-of-the-model",
+        "message": 99,
+    }
+    marked = with_marks(name, given, ("chat-1", "run-1"), 7, False, False)
+    came_from = (marked["from_chat"], marked["from_run"], marked["message"])
+    assert came_from == ("chat-1", "run-1", 7)
+    # With no message known, a number the model gave is not kept either.
+    unknown = with_marks(name, given, ("chat-1", "run-1"), None, False, False)
+    assert "message" not in unknown
 
 
 def test_a_job_the_table_allows_or_asks_about_always_asks() -> None:
@@ -615,7 +626,34 @@ def test_another_kind_of_sub_run_gets_neither_step() -> None:
     pressed = browser("browser_press", "external_message")
     clean_other = dataclasses.replace(CLEAN, sub_run_kind="made_up_kind")
     allowed = decide(pressed, clean_other, every_tool_allowed("browser_press"))
-    assert allowed.decision == "allow"
+    assert allowed.rule_id == OTHERS_SEE
+
+
+@pytest.mark.parametrize("action_class", [each for each in CLASSES if each != "read"])
+def test_a_change_others_see_asks_whatever_the_table_allows(
+    action_class: ActionClass,
+) -> None:
+    sent = dataclasses.replace(post(), action_class=action_class)
+    assert decide(sent, CLEAN, ALLOW_ALL) == Decision(
+        "ask", OTHERS_SEE, "others can see it, so it always asks"
+    )
+    # The same change seen by nobody else follows the table.
+    own = dataclasses.replace(sent, seen_by_others=False)
+    assert decide(own, CLEAN, ALLOW_ALL).decision == "allow"
+
+
+def test_a_change_others_see_keeps_a_no_and_a_question_of_the_table() -> None:
+    for decision in ("deny", "ask"):
+        rules = (Rule("posts", decision, tool=post().tool),)
+        assert decide(post(), CLEAN, rules).rule_id == "posts"
+
+
+def test_a_change_an_undo_takes_back_runs_under_the_shipped_table() -> None:
+    star = dataclasses.replace(post(seen_by_others=False), action_class="compensable")
+    for context in (CLEAN, TAINTED):
+        assert decide(star, context, SHIPPED_RULES).decision == "allow"
+    seen = dataclasses.replace(star, seen_by_others=True)
+    assert decide(seen, CLEAN, SHIPPED_RULES).rule_id == OTHERS_SEE
 
 
 def test_no_rule_means_ask() -> None:
@@ -1053,3 +1091,37 @@ def test_a_protected_path_comes_before_a_frozen_one() -> None:
 
 def test_frozen_path_is_a_reserved_id() -> None:
     assert FROZEN_PATH in RESERVED_IDS
+
+
+# A skill someone else wrote.
+
+
+@pytest.mark.parametrize("mode", PERMISSION_MODE_VALUES)
+@pytest.mark.parametrize("tool", ["web_fetch", "web_search", "mail_search"])
+def test_every_read_that_leaves_asks_once_someone_elses_skill_is_used(
+    tool: str, mode: PermissionMode
+) -> None:
+    context = dataclasses.replace(CLEAN, others_skill=True, mode=mode)
+    read = action(tool, "read", "made-up", outward=True, seen_by_others=False)
+    found = decide(read, context, SHIPPED)
+    assert (found.decision, found.rule_id) == ("ask", OTHERS_SKILL)
+
+
+def test_a_web_read_spared_in_a_tainted_chat_asks_with_someone_elses_skill() -> None:
+    read = action("web_fetch", "read", "made-up", outward=True)
+    assert decide(read, TAINTED, SHIPPED).decision == "allow"
+    context = dataclasses.replace(TAINTED, others_skill=True)
+    assert decide(read, context, SHIPPED).rule_id == OTHERS_SKILL
+
+
+def test_what_stays_on_this_mac_does_not_ask_for_someone_elses_skill() -> None:
+    context = dataclasses.replace(CLEAN, others_skill=True)
+    assert decide(action("read_file", "read"), context, SHIPPED).decision == "allow"
+    assert decide(action(), context, SHIPPED).decision == "allow"
+
+
+def test_a_deny_of_the_table_stands_over_someone_elses_skill() -> None:
+    context = dataclasses.replace(CLEAN, others_skill=True)
+    deny = Rule(id="no-web", decision="deny", tool="web_fetch")
+    read = action("web_fetch", "read", "made-up", outward=True)
+    assert decide(read, context, (*SHIPPED, deny)).rule_id == "no-web"

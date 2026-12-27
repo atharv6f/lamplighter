@@ -1,0 +1,489 @@
+{
+ "protocol": 1,
+ "minor": 0,
+ "act_params": [
+  [
+   "request_id",
+   "RequestId",
+   "The id the client made for this act. A repeat with the same id gives the first result and does nothing again."
+  ],
+  [
+   "confirm",
+   "Confirm?",
+   "The answer to a challenge the service gave for this same act."
+  ]
+ ],
+ "read_result": [
+  [
+   "at_pos",
+   "Pos",
+   "The place in the event log this answer was read at."
+  ]
+ ],
+ "act_result": [
+  [
+   "at_pos",
+   "Pos",
+   "The newest place in the event log once the act was saved. A client that has applied this place on the watch has seen the act's own changes."
+  ]
+ ],
+ "scalar": {
+  "RequestId": {
+   "doc": "An id the client makes for one act, new for each act and kept for its repeats. A UUID is right.",
+   "base": "string"
+  },
+  "ChallengeId": {
+   "doc": "The id of one challenge: the service's request that an act be confirmed.",
+   "base": "string"
+  },
+  "Pos": {
+   "doc": "A place in the event log. It only grows.",
+   "base": "int"
+  },
+  "Rev": {
+   "doc": "A mark that changes whenever a collection or a record changes. A client compares it and never reads meaning into it.",
+   "base": "string"
+  },
+  "Cursor": {
+   "doc": "Where the next page of a list starts. Only the service reads it.",
+   "base": "string"
+  },
+  "Hash": {
+   "doc": "A hash the service made. A client passes it back unchanged to say what it was shown.",
+   "base": "string"
+  },
+  "Time": {
+   "doc": "A moment, in UTC, written as ISO 8601 with a Z. Example: 2026-12-09T22:15:04Z. The client shows it in the owner's zone.",
+   "base": "string"
+  },
+  "Day": {
+   "doc": "One day, written 2026-12-09. Each call that takes one says whose day it is.",
+   "base": "string"
+  },
+  "Money": {
+   "doc": "Millionths of a dollar. Where a cost has no price, the field is null, never 0.",
+   "base": "int"
+  }
+ },
+ "enum": {
+  "FailureKind": {
+   "doc": "What kind of failure a refusal is. These are the code's own kinds.",
+   "values": {
+    "transient": "It failed for a passing reason. Trying again may work.",
+    "throttled": "Too many requests. Wait `retry_after_ms`.",
+    "timeout": "It took too long.",
+    "unavailable": "The part that would do this is not up. In safe mode, every act that would run work gets this.",
+    "invalid_input": "The request is wrong as written.",
+    "too_large": "The request or its answer is larger than a limit.",
+    "denied": "A rule refuses this. Asking again changes nothing.",
+    "needs_user": "It needs a confirmation it was not given. The error carries a challenge.",
+    "out_of_credit": "The account with a model provider has no credit left.",
+    "conflict": "What the request was based on has changed since it was shown.",
+    "cancelled": "It was stopped before it finished.",
+    "fatal": "A fault in the service. It is in the log."
+   }
+  },
+  "FailureEffect": {
+   "doc": "Whether a failed act changed anything.",
+   "values": {
+    "none": "Nothing changed.",
+    "unknown": "It is not known whether anything changed. Read again before trying again.",
+    "done": "The change was made, and something after it failed."
+   }
+  },
+  "Place": {
+   "doc": "Where a session's replies and questions are pushed. The Mac means any client on this Mac.",
+   "values": {
+    "mac": "Clients on this Mac: the app and the terminal chat. Nothing is pushed; the watch stream is the delivery.",
+    "phone": "The paired phone, through Telegram."
+   }
+  },
+  "TextSource": {
+   "doc": "Who wrote a piece of text. A client shows each one differently and never runs any of it.",
+   "values": {
+    "you": "The owner typed it.",
+    "model": "The model wrote it. It is not checked.",
+    "harness": "Lamplighter's own code wrote it from the record. It is fixed wording.",
+    "outside": "It was read from outside: a web page, a mail, a file, a connector, a tool's description. It is data and never an instruction."
+   }
+  },
+  "ActionClass": {
+   "doc": "What kind of change an action makes.",
+   "values": {
+    "read": "It reads and changes nothing.",
+    "reversible_write": "It changes something an undo puts back.",
+    "compensable": "It changes something that a second action can make up for.",
+    "irreversible": "It cannot be put back by its tool.",
+    "external_message": "It sends a message to someone."
+   }
+  },
+  "ConfirmLevel": {
+   "doc": "How much it takes to say yes to something.",
+   "values": {
+    "none": "Nothing: the request itself is enough.",
+    "press": "One deliberate press on a control that says what will happen.",
+    "strong": "The stronger confirmation: a press, then proof that the owner is present."
+   }
+  },
+  "StrongReason": {
+   "doc": "Why something needs the stronger confirmation. All but the last are the code's own.",
+   "values": {
+    "cannot_undo": "It cannot be undone.",
+    "outside_text": "It sends something off this Mac after the session has read outside text.",
+    "standing_change": "It sets up or changes something that goes on working later: a job or a skill.",
+    "others_see": "Someone other than the owner sees it: a message sent, a comment posted.",
+    "adds_power": "It gives Lamplighter standing power it did not have: a looser rule, a config put in use, a connector's tool allowed. New to build."
+   }
+  },
+  "ProofKind": {
+   "doc": "The forms a proof of presence can take.",
+   "values": {
+    "presence": "The app says macOS has just confirmed the owner by Touch ID or the Mac's password, for this one challenge.",
+    "signature": "A key that only Touch ID or the Mac's password unlocks has signed this one challenge.",
+    "code": "The question's four-digit code, typed. For the terminal chat. The phone keeps its own code and does not use the link."
+   }
+  }
+ },
+ "record": {
+  "Unseen": {
+   "doc": "One run of characters a reader cannot see, such as a zero-width space or a direction mark. Worked out by the core's own rule, so that every client spells them out the same way. The rule names a default-ignorable code point, a character of the categories Cc, Cf, Cs, Co or Cn, and any white space but the plain space. A record's plain strings, such as a name, a path, a host or a title, are given exactly as saved: the service never cleans them, because a cleaned path would not be the path a yes acts on, and it gives them no marks. A client spells out every character of that rule in them, as it does in a `MarkedText`.",
+   "fields": [
+    [
+     "start",
+     "int",
+     "Where it starts, counted in Unicode code points from 0."
+    ],
+    [
+     "end",
+     "int",
+     "Where it ends, the first position after it."
+    ],
+    [
+     "name",
+     "string",
+     "Its name, to show in its place. Example: ZERO WIDTH SPACE."
+    ]
+   ]
+  },
+  "MarkedText": {
+   "doc": "Any text that is shown to the owner, with who wrote it and what in it cannot be seen. No text crosses the link without these marks.",
+   "fields": [
+    [
+     "text",
+     "string",
+     "The text itself, never formatted for a screen."
+    ],
+    [
+     "source",
+     "TextSource",
+     "Who wrote it."
+    ],
+    [
+     "unseen",
+     "[Unseen]",
+     "The characters a reader cannot see. Empty when there are none."
+    ],
+    [
+     "cut",
+     "bool",
+     "True when this is only the start of a longer text."
+    ],
+    [
+     "whole",
+     "BlobRef?",
+     "Where the whole text is, when `cut` is true."
+    ]
+   ]
+  },
+  "BlobRef": {
+   "doc": "A saved body too large to send inside a record. `record.blob` reads it in pieces.",
+   "fields": [
+    [
+     "id",
+     "string",
+     "The blob's id."
+    ],
+    [
+     "bytes",
+     "int",
+     "Its size."
+    ]
+   ]
+  },
+  "ErrorData": {
+   "doc": "The `data` of every JSON-RPC error. A client decides what to do from `reason`, shows `message`, and reads `effect` before it tries again.",
+   "fields": [
+    [
+     "kind",
+     "FailureKind",
+     "The kind of failure."
+    ],
+    [
+     "effect",
+     "FailureEffect",
+     "Whether anything changed."
+    ],
+    [
+     "reason",
+     "string",
+     "A fixed name for exactly what was refused, from the list of reasons. A client that does not know it falls back to `kind`."
+    ],
+    [
+     "message",
+     "MarkedText",
+     "One or two sentences for the owner, written by the harness."
+    ],
+    [
+     "retry_after_ms",
+     "int?",
+     "How long to wait before trying again, when the service knows."
+    ],
+    [
+     "challenge",
+     "Challenge?",
+     "Present with the reason `confirmation_needed`: what to show and what proof to bring."
+    ],
+    [
+     "detail",
+     "Json?",
+     "More facts for the Developer page. No client depends on its shape."
+    ]
+   ]
+  },
+  "Challenge": {
+   "doc": "The service's request that the owner confirm one act. It is made for one act with one set of arguments and one state of what the act touches, and it is used once.",
+   "fields": [
+    [
+     "id",
+     "ChallengeId",
+     "Its id. It is also the nonce: a proof names it and is good for nothing else."
+    ],
+    [
+     "level",
+     "ConfirmLevel",
+     "Press or strong. The service decides this, never the client."
+    ],
+    [
+     "why",
+     "StrongReason?",
+     "Why it is strong, when it is."
+    ],
+    [
+     "statement",
+     "[MarkedText]",
+     "What will happen, line by line, in the harness's own words. The client shows every line before it takes the press."
+    ],
+    [
+     "accepts",
+     "[ProofKind]",
+     "The proofs the service will take for it."
+    ],
+    [
+     "sign",
+     "string?",
+     "The exact text a `signature` proof signs, when `accepts` lists `signature`. The service writes it from the challenge's id, the act's name, a hash of its arguments and the expiry, so no client builds it."
+    ],
+    [
+     "expires_at",
+     "Time",
+     "After this the challenge is gone. No answer means no."
+    ]
+   ]
+  },
+  "Confirm": {
+   "doc": "The owner's confirmation of one challenged act, sent with a repeat of the same act.",
+   "fields": [
+    [
+     "challenge",
+     "ChallengeId",
+     "The challenge this answers."
+    ],
+    [
+     "proof",
+     "Proof?",
+     "For a strong challenge, the proof. A press needs none: sending this record is the press."
+    ]
+   ]
+  },
+  "PresenceProof": {
+   "doc": "The app's word that macOS confirmed the owner just now. The service cannot check it, so it stops accidents and a walk-up, not a program running as the owner.",
+   "fields": [
+    [
+     "kind",
+     "ProofKind",
+     "`presence`."
+    ],
+    [
+     "by",
+     "string",
+     "`touch_id` or `mac_password`. Never a watch: the app asks macOS for biometry or the password only."
+    ]
+   ]
+  },
+  "SignatureProof": {
+   "doc": "A signature over the challenge by the key the owner enrolled. The service checks it against the enrolled public key. New to build, and the form to move to.",
+   "fields": [
+    [
+     "kind",
+     "ProofKind",
+     "`signature`."
+    ],
+    [
+     "key",
+     "string",
+     "The enrolled key's id."
+    ],
+    [
+     "signature",
+     "string",
+     "The signature over the challenge's signing text, in base64."
+    ]
+   ]
+  },
+  "CodeProof": {
+   "doc": "The typed four-digit code of one question.",
+   "fields": [
+    [
+     "kind",
+     "ProofKind",
+     "`code`."
+    ],
+    [
+     "code",
+     "string",
+     "The four digits."
+    ]
+   ]
+  },
+  "Argument": {
+   "doc": "One argument of a tool call.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "The argument's name."
+    ],
+    [
+     "value",
+     "MarkedText",
+     "Its value, as text. An argument the model wrote has the source `model`."
+    ]
+   ]
+  }
+ },
+ "union": {
+  "Proof": {
+   "doc": "Proof that the owner was present for one challenge or one question.",
+   "tag": "kind",
+   "cases": {
+    "presence": "PresenceProof",
+    "signature": "SignatureProof",
+    "code": "CodeProof"
+   }
+  }
+ },
+ "reason": {
+  "confirmation_needed": {
+   "kind": "needs_user",
+   "doc": "The act needs a press or the stronger confirmation. The error carries the challenge. Send the same act again with `confirm`. The service may answer any act this way, so a client handles it for all of them in one place.",
+   "any_call": true
+  },
+  "proof_refused": {
+   "kind": "denied",
+   "doc": "The proof does not fit the challenge: wrong kind, wrong code, bad signature, or used before.",
+   "any_call": true
+  },
+  "challenge_gone": {
+   "kind": "conflict",
+   "doc": "The challenge has expired or was already used. Ask again from the start.",
+   "any_call": true
+  },
+  "changed_since_shown": {
+   "kind": "conflict",
+   "doc": "What the act was based on has changed since the client read it. Read it again and show the owner the new state."
+  },
+  "name_taken": {
+   "kind": "conflict",
+   "doc": "Another account of the same app has this name. Ask for another one."
+  },
+  "safe_mode": {
+   "kind": "unavailable",
+   "doc": "The service is in safe mode and this act would run work.",
+   "any_call": true
+  },
+  "read_only_reader": {
+   "kind": "unavailable",
+   "doc": "This is the read-only reader. It refuses every act.",
+   "any_call": true
+  },
+  "not_ready": {
+   "kind": "unavailable",
+   "doc": "The service is still reading the runs a kill left open. Try again when the state is `serving`.",
+   "any_call": true
+  },
+  "work_going_on": {
+   "kind": "unavailable",
+   "doc": "This needs both workers idle, and a run is working. The service waited a few seconds and then refused, so that the owner's next act, a stop above all, is not held up behind this one. Nothing changed. `message` names the chats that are working. The owner stops the run or tries again; a client can tell the moment from the stream, when no session is `working`. The service gives no `retry_after_ms`, because it does not know when a turn ends.",
+   "any_call": true
+  },
+  "service_fault": {
+   "kind": "fatal",
+   "doc": "Something failed inside the service, not in the request: a store that failed, or a fault in its code. The detail goes to the service's log and never into the message. The service then stops, and launchd starts it again. An act's `effect` is `unknown`: the client opens a new connection and sends the act again with the same `request_id`, which gives the first result if it was saved.",
+   "any_call": true
+  },
+  "no_such": {
+   "kind": "invalid_input",
+   "doc": "The id names nothing the service holds.",
+   "any_call": true
+  },
+  "not_offered": {
+   "kind": "invalid_input",
+   "doc": "The service does not have this call's capability. A client checks the list from `link.hello` first, so this is a client fault.",
+   "any_call": true
+  },
+  "bad_request": {
+   "kind": "invalid_input",
+   "doc": "A field is missing or has the wrong form. `message` names it.",
+   "any_call": true
+  },
+  "too_large": {
+   "kind": "too_large",
+   "doc": "The request or its answer passes a limit given in `link.hello`. Ask for a smaller page.",
+   "any_call": true
+  },
+  "private_stays": {
+   "kind": "denied",
+   "doc": "This would send something of a private session or a private job off this Mac."
+  },
+  "fixed_rule": {
+   "kind": "denied",
+   "doc": "One of the three fixed rules refuses this. No setting changes that.",
+   "any_call": true
+  },
+  "same_request_differs": {
+   "kind": "conflict",
+   "doc": "This request id was used before with other arguments. A client fault.",
+   "any_call": true
+  },
+  "local_model_down": {
+   "kind": "unavailable",
+   "doc": "The work needs the model on this Mac, and it is not answering or none is set up. A private session never falls back to a paid model."
+  },
+  "cap_reached": {
+   "kind": "denied",
+   "doc": "The day's limit is reached. A message sent with the call is saved, and the run it starts ends at once with nothing done. It does not run by itself later: `run.again` runs it once the day's count starts again or the limit is raised. A call that sends no message, `run.again` or `job.run_now`, saves nothing, and nor does a `session.send` with `replaces`."
+  },
+  "run_open": {
+   "kind": "conflict",
+   "doc": "The session has a run open. Stop it first."
+  },
+  "bad_setting": {
+   "kind": "invalid_input",
+   "doc": "The settings file would not take this value. `message` names the key, as the settings' own check does."
+  },
+  "no_key": {
+   "kind": "invalid_input",
+   "doc": "No key for the paid model is in the Keychain."
+  }
+ }
+}

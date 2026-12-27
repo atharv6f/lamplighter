@@ -31,6 +31,12 @@ private func shelf(_ skills: [Skill], candidates: [Candidate] = []) throws -> Sk
     #expect(shelf.tiles.map(\.standing) == [nil, nil])
 }
 
+@Test func aSkillTurnedOffKeepsItsTileAndSaysSo() throws {
+    let shelf = try shelf([madeUpSkill("weekly-summary", author: .you, on: false)])
+    #expect(shelf.tiles.first?.standing == .words("Off"))
+    #expect(shelf.tiles.first?.opens == .skill(SkillName(rawValue: "weekly-summary")))
+}
+
 @Test func aSkillBeingTriedIsATileThatSaysSoAndOpensItsTrial() throws {
     let shelf = try shelf(
         [madeUpSkill("release-notes", state: .onTrial, candidate: "cfg-release-notes")])

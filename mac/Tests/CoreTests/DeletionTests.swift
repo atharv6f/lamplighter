@@ -1,4 +1,4 @@
-// Deleting a job, a draft, a folder, a skill or a fact: one yes sends the one act for
+// Deleting a job, a draft, a folder, a skill, a fact or a comment: one yes sends the one act for
 // it, and the page of what is gone gives way to the page that listed it. The
 // window holds one question at a time, only over the source it was asked in.
 
@@ -24,7 +24,9 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 @MainActor private func sent(
     _ make: (ActRunner) -> any Deletion
 ) async -> (method: Json?, params: [String: Json]) {
-    let rig = ActRig(capabilities: ["link", "jobs", "job_edit", "folders", "skills", "memory"])
+    let rig = ActRig(capabilities: [
+        "link", "jobs", "job_edit", "folders", "skills", "memory", "artifacts",
+    ])
     let farEnd = await rig.link.connect()
     let deletion = make(rig.runner)
     async let pressed: Void = deletion.delete()
@@ -63,6 +65,11 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     }
     #expect(fact.method == .string("memory.forget"))
     #expect(fact.params["memory"] == .string("mem_1"))
+    let comment = await sent {
+        deletion(ofComment: CommentId(rawValue: "c-1"), saying: tea, acts: $0)
+    }
+    #expect(comment.method == .string("artifact.comment_delete"))
+    #expect(comment.params["comment"] == .string("c-1"))
 }
 
 @MainActor @Test func theQuestionNamesTheKindAndWhatStays() {
@@ -73,9 +80,24 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(Deletable.jobDraft("drf_1", isChange: false).question == "Delete this unsaved job?")
     #expect(Deletable.jobDraft("drf_1", isChange: true).question == "Delete this unsaved change?")
     let folder = { (chats: Int) in Deletable.folder(larkspur.id, chats: chats).consequence }
-    #expect(folder(0) == "It has no chats.")
-    #expect(folder(1) == "Its chat is kept and goes back to the list.")
-    #expect(folder(2) == "Its 2 chats are kept and go back to the list.")
+    let back = "You can bring it back for 30 days."
+    #expect(folder(0).text == back)
+    #expect(folder(1).text == "Its chat is kept and goes back to the list. " + back)
+    #expect(folder(2).text == "Its 2 chats are kept and go back to the list. " + back)
+}
+
+@MainActor @Test func onlyWhatIsKeptSaysThatItCanComeBack() {
+    let kept: [Deletable] = [
+        .chat(invoices), .folder(larkspur.id, chats: 1), .skill(SkillName(rawValue: "trip-plans")),
+        .fact(MemoryId(rawValue: "mem_1")), .job(watch), .comment(CommentId(rawValue: "c-1")),
+    ]
+    let gone: [Deletable] = [.jobDraft("drf_1", isChange: false), .everythingDeleted]
+    for thing in kept {
+        #expect(thing.consequence.text.hasSuffix("You can bring it back for 30 days."))
+    }
+    for thing in gone { #expect(thing.consequence.text.contains("This can't be undone.")) }
+    #expect(kept.allSatisfy { $0.yes == "Delete" })
+    #expect(Deletable.everythingDeleted.yes == "Empty")
 }
 
 @MainActor @Test func thePageOfWhatIsGoneGivesWayToThePageThatListedIt() {
@@ -173,7 +195,7 @@ func withNoAnswerTheQuestionStaysUntilTheOwnerClosesItOrLooks() async {
     let chat = MadeUp.session(invoices.rawValue)
     store.applyRead(SessionListReturns(sessions: [chat], atPos: 42))
     let window = DeletionAsked.of(Navigation(), local: [:])
-    window.ask(ChatDelete(of: chat, in: store, home: nil, acts: rig.runner), acts: rig.runner)
+    window.ask(ChatDelete(of: chat, in: store, acts: rig.runner), acts: rig.runner)
     #expect(window.shown(acts: rig.runner, in: store)?.thing == .chat(invoices))
     _ = store.applyChanges(
         WatchChangesParams(
@@ -187,14 +209,14 @@ func withNoAnswerTheQuestionStaysUntilTheOwnerClosesItOrLooks() async {
     let store = Store()
     let window = DeletionAsked.of(
         Navigation(), local: ["deleting.chat": .string("ses_made_up_1")])
-    window.askSeeded(home: nil, acts: rig.runner, in: store)
+    window.askSeeded(acts: rig.runner, in: store)
     #expect(window.shown(acts: rig.runner, in: store) == nil)
     store.applyRead(
         SessionListReturns(sessions: [MadeUp.session(invoices.rawValue)], atPos: 42))
-    window.askSeeded(home: nil, acts: rig.runner, in: store)
+    window.askSeeded(acts: rig.runner, in: store)
     #expect(window.shown(acts: rig.runner, in: store)?.thing == .chat(invoices))
     // Once closed it stays closed.
     window.cancel()
-    window.askSeeded(home: nil, acts: rig.runner, in: store)
+    window.askSeeded(acts: rig.runner, in: store)
     #expect(window.shown(acts: rig.runner, in: store) == nil)
 }

@@ -7,7 +7,7 @@ reads only the records, never a file. All of them are plain values.
 import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, cast
 
 from lamplighter.ports.effect_ledger import ActionClass
 from lamplighter.ports.json_text import saved_json
@@ -87,6 +87,33 @@ type SignIn = OAuthSignIn | StaticSignIn | NoSignIn
 
 
 @dataclass(frozen=True, slots=True)
+class SignedInAs:
+    """Who signed in to a service, as the service itself says.
+
+    `key` never changes and is what two sign-ins are compared by. `shown`
+    is what you know the account by, such as its address, and may change.
+    `company` says that an organization runs the account.
+    """
+
+    key: str
+    shown: str
+    company: bool
+
+
+def signed_in_as(plain: object) -> SignedInAs | None:
+    """Read who signed in from its saved form, or None for anything else."""
+    if not isinstance(plain, dict):
+        return None
+    table = cast(dict[str, object], plain)
+    key, shown, company = (table.get(name) for name in ("key", "shown", "company"))
+    if table.keys() != {"key", "shown", "company"} or not isinstance(company, bool):
+        return None
+    if not isinstance(key, str) or not isinstance(shown, str) or not key or not shown:
+        return None
+    return SignedInAs(key, shown, company)
+
+
+@dataclass(frozen=True, slots=True)
 class UndoRule:
     """How a row's change is put back: one call of another of the server's tools.
 
@@ -158,6 +185,7 @@ class ConnectorRow:
 class ConnectorServer:
     """One server whose file passed its checks against the copy you approved.
 
+    `name` is the id of one account, and `service` the app it is an account of.
     `timeout_seconds` is the most one call may take. `hashes` holds the
     hash of each approved definition by its tool's name, which the live
     tools must still have. `confirm` says how your yes answers the server
@@ -165,6 +193,7 @@ class ConnectorServer:
     """
 
     name: str
+    service: str
     transport: ServerTransport
     sign_in: SignIn
     timeout_seconds: int

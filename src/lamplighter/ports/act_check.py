@@ -19,10 +19,12 @@ from lamplighter.ports.conversations import check_conversation
 from lamplighter.ports.event_check import invalid
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.inbox_check import check_accept, proof_problem
+from lamplighter.ports.job_check import check_job_put
 from lamplighter.ports.job_ledger import OccurrenceRow, check_tick_rows
 from lamplighter.ports.json_text import saved_size
 from lamplighter.ports.operation_store import OperationStart
 from lamplighter.ports.outbox_check import check_enqueue, check_receipt
+from lamplighter.ports.thing_change import by_problem
 from lamplighter.ports.value_rules import (
     is_hash,
     is_id,
@@ -79,7 +81,7 @@ def check_change(
         refused = check_enqueue(out, max_record_bytes, source)
         if refused is not None:
             return refused
-    refused = _check_ledger_row(change.ledger_row, source) or _check_sizes(
+    refused = _check_jobs(change, source) or _check_sizes(
         change, max_record_bytes, source
     )
     if refused is not None:
@@ -96,6 +98,18 @@ def check_change(
     )
 
 
+def _check_jobs(change: ActChange, source: str) -> Failure | None:
+    if change.put_job is not None:
+        refused = check_job_put(change.put_job, source)
+        if refused is not None:
+            return refused
+    if change.remove_job is not None:
+        problem = by_problem(change.remove_job.by)
+        if problem is not None:
+            return invalid(problem, source)
+    return _check_ledger_row(change.ledger_row, source)
+
+
 def _check_ledger_row(row: OccurrenceRow | None, source: str) -> Failure | None:
     if row is None:
         return None
@@ -110,7 +124,14 @@ def _check_sizes(
 ) -> Failure | None:
     # Each row is measured as JSON, so text that cannot be written as UTF-8
     # is refused here and never reaches the file.
-    rows: list[object] = [*change.folders, *change.put_off, *change.operations]
+    rows: list[object] = [
+        *(() if change.delete is None else (change.delete.thing,)),
+        *change.set_aside,
+        *change.folders,
+        *change.changes,
+        *change.put_off,
+        *change.operations,
+    ]
     if change.ledger_row is not None:
         rows.append(change.ledger_row)
     for row in rows:
@@ -156,10 +177,8 @@ def _change_problem(change: ActChange) -> str | None:
     if change.mark_sent is not None and not is_hash(change.mark_sent.out_id):
         return "The out_id to mark sent must be a SHA-256 in hex."
     delete = change.delete
-    if delete is not None and not is_id(delete.session_id):
-        return "The session id to delete breaks the id rule."
-    if delete is not None and not all(map(is_hash, delete.export_sha256.values())):
-        return "Each file of the export must name a SHA-256 in hex."
+    if delete is not None and delete.thing.name.kind != "chat":
+        return "A delete of a session must name a chat."
     for hold in change.holds:
         problem = _hold_problem(hold)
         if problem is not None:
@@ -173,8 +192,11 @@ def _rows_problem(change: ActChange) -> str | None:
             return "A folder needs an id by the id rule and a name 1 to 256 long."
         if not is_time_text(folder.created_at) or folder.v < 1:
             return "A folder's time must be in the saved form, and v 1 or more."
-    if not all(map(is_id, (*change.remove_folders, *change.cancel_asked))):
-        return "A folder or long work to change must be named by the id rule."
+    if not all(map(is_id, change.cancel_asked)):
+        return "Long work to cancel must be named by the id rule."
+    problem = _set_aside_problem(change) or _changes_problem(change)
+    if problem is not None:
+        return problem
     for skip in change.skips:
         if not (is_job_id(skip.job_id) and is_time_text(skip.due_at)):
             return "A skip names a job id and a due time in the saved form."
@@ -182,6 +204,24 @@ def _rows_problem(change: ActChange) -> str | None:
     if problem is not None:
         return problem
     return next(filter(None, map(_start_problem, change.operations)), None)
+
+
+def _set_aside_problem(change: ActChange) -> str | None:
+    if any(thing.name.kind == "chat" for thing in change.set_aside):
+        return "A session is deleted by `delete`, which checks it first."
+    session = () if change.delete is None else (change.delete.thing,)
+    for thing in (*session, *change.set_aside):
+        if not is_time_text(thing.at):
+            return "The time of a delete must be in the saved form."
+        if thing.title is None or thing.emptied_at is not None:
+            return "A thing just deleted has a title and isn't emptied."
+    return None
+
+
+def _changes_problem(change: ActChange) -> str | None:
+    if not all(is_time_text(each.at) for each in change.changes):
+        return "A change's time must be in the saved form."
+    return next(filter(None, (by_problem(each.by) for each in change.changes)), None)
 
 
 def _put_off_problem(change: ActChange) -> str | None:

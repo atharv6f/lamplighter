@@ -9,32 +9,32 @@ An export writes a session's saved rows and the files they point at into
 a folder you chose on this Mac, in a folder of its own named from the
 request. A repeat finds that export whole and gives it again.
 
-A delete always exports first, the same way, then removes the session
-from every table in one transaction that also saves `session_deleted`
-and its notice. The transaction writes nothing unless the rows still
-match the export, so nothing added after the export is lost unseen.
+A delete puts the session's rows aside in one transaction that also saves
+`session_deleted`. They are kept for 30 days, and `deleted.bring_back`
+puts them back. The transaction writes nothing when the session moved on
+since you saw it.
 
 A reply no client on the Mac has shown yet goes with its session: you
 need not open a chat to delete it. A message on its way to the phone
 still holds it.
 """
 
-import logging
 import os
 from collections.abc import Awaitable, Callable, Mapping, Set
 from dataclasses import dataclass
 from pathlib import Path
 
+from lamplighter.app.chat_delete import (
+    ChatToDelete,
+    delete_change,
+    title_of,
+    was_private,
+)
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Written
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folders import folder_row
 from lamplighter.app.link.quiet_lanes import GOING_ON, THIS_CHAT
 from lamplighter.app.link.session_now import session_now
-from lamplighter.core.deleted_session import (
-    deleted_event,
-    deleted_notice,
-    service_session_started,
-)
 from lamplighter.core.link.names import name_given, name_refused_because
 from lamplighter.core.link.session_named import filed_event, renamed_event
 from lamplighter.ports import (
@@ -42,13 +42,11 @@ from lamplighter.ports import (
     Failure,
     FolderRow,
     NewEvent,
-    ServiceEvents,
-    SessionDelete,
     SideLogEvents,
+    thing_name,
     utc_text,
 )
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
     SessionDeleteParams,
@@ -60,8 +58,6 @@ from lamplighter.ports.owner_records import (
     SessionRenameParams,
     SessionRenameReturns,
 )
-
-_log = logging.getLogger(__name__)
 
 # The words for each check that keeps a session from being deleted, by the
 # name the store gives it, with the refusal's reason. An open run's words are
@@ -81,15 +77,10 @@ _CHANGED = "The chat changed since you saw it. Nothing was deleted."
 
 @dataclass(frozen=True)
 class Exported:
-    """What an export wrote: its folder, how many events it holds, its files.
-
-    `files_sha256` is the export's own list: each file of rows by its name
-    in the folder, with the SHA-256 of its text.
-    """
+    """What an export wrote: its folder, and how many events it holds."""
 
     folder: Path
     events: int
-    files_sha256: Mapping[str, str]
 
 
 @dataclass(frozen=True)
@@ -103,18 +94,12 @@ class ManageSessionsParts:
 
     `delete_refused` gives the store's refusal of a session's delete now,
     or None. It takes the out ids of the session's replies that only wait
-    for the Mac, which do not hold it. `clear_after_delete` clears what
-    still holds a deleted session's words outside its rows, and says
-    whether all of it went.
-    `files_left` is told the export's folder of a deleted session, whose
-    files are now removed from the store where nothing else uses them.
+    for the Mac, which do not hold it.
     """
 
     export: Callable[[str, Path], Awaitable[Exported | Failure]]
     folder_for: Callable[[str, str], str]
     delete_refused: Callable[[str, Set[str]], Failure | None]
-    clear_after_delete: Callable[[str], bool]
-    files_left: Callable[[Path], None]
 
 
 async def session_rename(
@@ -211,17 +196,21 @@ async def _export(
 async def session_delete(
     context: LinkContext, params: SessionDeleteParams, client: str
 ) -> Plan | Refusal | Failure:
-    """Plan a session's delete, after its export into the folder you chose.
+    """Plan a session's delete. It is kept, so you can bring it back.
 
     It refuses, with nothing written, a session that is not there, one
     the store would not delete now, and one whose newest place is not the
-    one you saw. The export is written before the plan is given, and a
-    repeat finds it whole.
+    one you saw.
     """
     del client
-    to = _writable(params.export_to)
-    if isinstance(to, Refusal):
-        return to
+    name = thing_name("chat", params.session)
+    if name is None:
+        return refusal("no_such", "No session has that id.")
+    # Read first: the save holds the log to this read, so nothing saved
+    # after it, such as a run that made the session private, is passed over.
+    events = await context.log.read(params.session, 0)
+    if isinstance(events, Failure):
+        return events
     session = await _session(context, params.session)
     if not isinstance(session, records.Session):
         return session
@@ -234,49 +223,17 @@ async def session_delete(
         return kept
     if session.newest_pos != params.expect:
         return refusal("changed_since_shown", _CHANGED)
-    folder = to / parts.folder_for(params.session, params.request_id)
-    exported = await parts.export(params.session, folder)
-    if not isinstance(exported, Exported):
-        return exported
     at = utc_text(context.clock.now())
-    result = SessionDeleteReturns(
-        path=str(exported.folder),
-        events=exported.events,
-        bytes=_bytes_of_rows(exported),
-        at_pos=0,
+    chat = ChatToDelete(
+        name=name,
+        title=title_of(session),
+        private=was_private(session, events),
+        folder=session.folder,
+        events=len(events),
     )
-    change = _deleted(params.session, exported, unshown, at)
+    result = SessionDeleteReturns(events=len(events), at_pos=0)
     clash = refusal("changed_since_shown", _CHANGED)
-    return Plan(Saved(change, result, clash=clash), state="")
-
-
-async def clear_deleted(
-    context: LinkContext, params: SessionDeleteParams, answer: JsonObject
-) -> JsonObject:
-    """Clear what a deleted session left outside its rows, then answer.
-
-    A delete saves no refusal, so this runs only after a delete was saved.
-    """
-    parts = context.own.get(ManageSessionsParts)
-    if not parts.clear_after_delete(params.session):
-        # The rows are gone, so this is told in the log, not undone.
-        _log.warning("A deleted session's audit packets could not be removed.")
-    parts.files_left(Path(str(answer["path"])))
-    return answer
-
-
-async def delete_again(
-    context: LinkContext, params: SessionDeleteParams, saved: JsonObject
-) -> JsonObject | Failure:
-    """Answer a repeat of a saved delete, and clear what the first left.
-
-    A kill between the save and its clearing leaves the clearing undone,
-    so the repeat does it.
-    """
-    pos = await context.log.head()
-    if isinstance(pos, Failure):
-        return pos
-    return await clear_deleted(context, params, {**saved, "at_pos": pos})
+    return Plan(Saved(delete_change(chat, unshown, at), result, clash=clash), state="")
 
 
 def _kept_by(
@@ -330,28 +287,6 @@ async def _unshown_on_mac(
     return frozenset(unshown)
 
 
-def _deleted(
-    session_id: str, exported: Exported, unshown: frozenset[str], at: str
-) -> ActChange:
-    # The delete, and the record that it happened, which is its own notice.
-    folder = str(exported.folder)
-    event = deleted_event(session_id, exported.events, folder, at)
-    return ActChange(
-        delete=SessionDelete(session_id, exported.files_sha256, unshown),
-        service=ServiceEvents(started=service_session_started(at), events=(event,)),
-        enqueue=(deleted_notice(session_id, folder),),
-    )
-
-
-def _bytes_of_rows(exported: Exported) -> int:
-    # The space the rows took, as their export's files measure it. The
-    # files the rows point at are not counted: another session may use one,
-    # and a sweep after the delete, with no command at work, says which.
-    return sum(
-        (exported.folder / name).stat().st_size for name in exported.files_sha256
-    )
-
-
 def _writable(to_text: str) -> Path | Refusal:
     # A folder on this Mac that the service may write in. A folder not
     # there yet is taken when the folder it would sit in is one: the export
@@ -394,11 +329,6 @@ ACTS: Mapping[str, ActRow] = {
     "session.file": ActRow(handler=session_file),
     "session.export": ActRow(handler=session_export),
     # A turn writes the session's rows as it goes, so a delete waits for
-    # both lanes to be quiet and holds them until its rows are gone.
-    "session.delete": ActRow(
-        handler=session_delete,
-        after_save=clear_deleted,
-        on_repeat=delete_again,
-        quiet_lanes=True,
-    ),
+    # every lane to be quiet and holds them until its rows are gone.
+    "session.delete": ActRow(handler=session_delete, quiet_lanes=True),
 }

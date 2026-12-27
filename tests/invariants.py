@@ -137,14 +137,6 @@ class Seen:
     quiet_at: str | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class Jobs:
-    """The jobs in force through the run, in their file's zone."""
-
-    zone: str
-    jobs: tuple[ScheduledJob, ...]
-
-
 def of(events: Sequence[Event], *kinds: str) -> list[Event]:
     """Give the events of these types, in their order."""
     return [event for event in events if event.type in kinds]
@@ -431,7 +423,7 @@ def _short(seqs: Sequence[int]) -> str:
     return ", ".join(str(seq) for seq in seqs[:12]) + (" ..." if len(seqs) > 12 else "")
 
 
-def jobs_once(saved: Saved, seen: Seen, jobs: Jobs) -> list[str]:
+def jobs_once(saved: Saved, seen: Seen, jobs: Sequence[ScheduledJob]) -> list[str]:
     """Each time a job was due has one row in an end state, and no row another time.
 
     A row of a run asked for by hand must end too, but is held to no time.
@@ -449,7 +441,7 @@ def jobs_once(saved: Saved, seen: Seen, jobs: Jobs) -> list[str]:
         # A run you asked for by hand is at no time of the job's schedule.
         if row.mode != "by_hand":
             by_job.setdefault(row.job_id, []).append(row)
-    for job in jobs.jobs:
+    for job in jobs:
         horizons = [
             tick.horizons[job.id] for tick in seen.ticks if job.id in tick.horizons
         ]
@@ -457,10 +449,10 @@ def jobs_once(saved: Saved, seen: Seen, jobs: Jobs) -> list[str]:
         if not horizons:
             wrong += [f"{row.key} has a row with no tick of its job" for row in rows]
             continue
-        due = due_times(job, jobs.zone, _instant(horizons[0]), _instant(horizons[-1]))
-        wrong += _rows_wrong(job.id, due if job.enabled else (), rows)
+        due = due_times(job, _instant(horizons[0]), _instant(horizons[-1]))
+        wrong += _rows_wrong(job.id, due if job.paused_at is None else (), rows)
     wrong += [
-        f"{row.key} is a row of no job in force"
+        f"{row.key} is a row of no job there is"
         for rows in by_job.values()
         for row in rows
     ]
@@ -1062,7 +1054,7 @@ def wakes_once(saved: Saved) -> list[str]:
 
 
 def questions_close(saved: Saved) -> list[str]:
-    """Each question closes once, and a yes is used once at most, after it came.
+    """Each question closes once, and a yes is used once a change, after it came.
 
     An answer is taken only if it came while its question was open: a yes
     that comes late answers nothing.
@@ -1082,8 +1074,9 @@ def questions_close(saved: Saved) -> list[str]:
                 events, "approval_answered", "approval_expired", "approval_superseded"
             )
         )
+        # One yes may be for several changes, each with a place of its own.
         used = Tally(
-            str(e.payload["approval_id"])
+            (str(e.payload["approval_id"]), e.payload.get("approval_place"))
             for e in of(events, "tool_intent")
             if "approval_id" in e.payload
         )
@@ -1093,10 +1086,11 @@ def questions_close(saved: Saved) -> list[str]:
                 wrong.append(
                     f"{session_id}: {approval_id} closed {closed[approval_id]} times"
                 )
-            if used[approval_id] > 1:
-                wrong.append(
-                    f"{session_id}: {approval_id} yes used {used[approval_id]} times"
-                )
+            wrong += [
+                f"{session_id}: {approval_id} yes used {times} times"
+                for (used_id, _), times in used.items()
+                if used_id == approval_id and times > 1
+            ]
         yes = _yes_for(events)
         for intent in of(events, "tool_intent"):
             approval_id = intent.payload.get("approval_id")
@@ -1177,11 +1171,10 @@ def side_logs_named(saved: Saved) -> list[str]:
 def deleted_gone(saved: Saved) -> list[str]:
     """No table holds a row of a session saved before its `session_deleted`.
 
-    The delete removes the session's rows in the one transaction that saves
-    the event, so a kill leaves either all of them or none. Its job ledger
-    rows stay, since each time a job was due keeps its row. A session may
-    start again under the same id, as a terminal's does, so only rows from
-    before the delete count, told by the log's position.
+    The delete puts the session's rows aside in the one transaction that
+    saves the event, so a kill leaves either all of them or none. Its job
+    ledger rows stay, since each time a job was due keeps its row. No
+    scenario brings a session back.
     """
     deletes = {
         str(e.payload["session"]): e
@@ -1240,7 +1233,7 @@ def _inbox_row_of(
 class Expected:
     """What the run was given that the checker needs: its jobs and its secret."""
 
-    jobs: Jobs | None = None
+    jobs: tuple[ScheduledJob, ...] | None = None
     secret: Secret | None = None
 
 
@@ -1249,8 +1242,7 @@ def notices_whole(saved: Saved) -> list[str]:
 
     A notice is told in one transaction: its `notice_saved` event, its row
     for the Mac, and its row for the phone when it went there. So a kill
-    leaves all of them or none. A deleted session's notice is its
-    `session_deleted` event, whose Mac row is saved with it.
+    leaves all of them or none.
     """
     events = saved.events.get(service_session_id(), ())
     wanted: dict[str, Place] = {}
@@ -1259,8 +1251,6 @@ def notices_whole(saved: Saved) -> list[str]:
         wanted[out_id] = "mac"
         if event.payload["to_phone"] is True:
             wanted[phone_copy_out_id(out_id)] = "phone"
-    for event in of(events, "session_deleted"):
-        wanted[str(event.payload["out_id"])] = "mac"
     rows = {
         row.out.out_id: row.out.place
         for row in saved.outbox

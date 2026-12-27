@@ -1,9 +1,10 @@
 """The tools that open an account: the answer describes its own tools. Pure.
 
-Each connected account has one, named after it and saying what the account
-is for. So a chat's first request holds a few dozen tokens for an account
-and none of its server's own text, and a model still sees where it can look.
-An account you add yourself is offered in the same way.
+Each connected app has one, named after it and saying what the app is for,
+and it opens every account of the app at once. So a chat's first request holds
+a few dozen tokens for an app and none of its server's own text, and a model
+still sees where it can look. A server you add yourself is offered in the same
+way.
 
 The tools that open an account stay listed once it is open, and its own are
 never added to the list, so every request of a chat starts with the same
@@ -24,17 +25,26 @@ from dataclasses import replace
 from lamplighter.core import harness_texts
 from lamplighter.core.account_calls import (
     USE_ACCOUNT_TOOL,
-    USE_ENTRY,
+    apps_with_more,
     described_tools,
     not_an_account_s,
+    use_entry,
+)
+from lamplighter.core.account_step import accounts_listed
+from lamplighter.core.accounts import (
+    Account,
+    full_name,
+    is_connector_name,
+    server_of,
+    tool_of,
 )
 from lamplighter.core.connector_grant import (
     GrantedSet,
-    is_connector_name,
+    accounts_in,
+    app_opened_by,
     loaded_sets,
     offered_entries,
     open_name,
-    server_opened_by,
 )
 from lamplighter.core.event_types import MODEL_REQUEST
 from lamplighter.core.policy import table_decision
@@ -66,9 +76,9 @@ from lamplighter.ports import (
 )
 
 # A model's prompt limit must be at least twice the front, so the history has
-# as much room as the front or more. The settings check asks the same of the
-# front at start. More than twice would refuse a window of 32,768 tokens, and
-# that is what a Mac with less memory can run and what many servers offer.
+# as much room as the front or more. More than twice would refuse a window of
+# 32,768 tokens, and that is what a Mac with less memory can run and what many
+# servers offer.
 FRONTS_PER_LIMIT = 2
 # The answer describes an account's tools, and it is the only place that does.
 # It is given only when the tools fit beside the front, so this cap, about
@@ -90,13 +100,13 @@ def run_entries(
     """
     shown = list(offered_entries(listed, spec.connector_sets, loaded))
     to_open = {
-        each.server
+        each.whose.service
         for each in spec.connector_sets
         if each.name not in spec.preloaded_sets
     }
-    shown.extend(open_entry(_of(server, spec), listed) for server in to_open)
+    shown.extend(open_entry(_of(app, spec), listed) for app in to_open)
     if to_open:
-        shown.append(USE_ENTRY)
+        shown.append(use_entry(accounts_in(spec.connector_sets)))
     return tuple(sorted(shown, key=lambda entry: entry.spec.name))
 
 
@@ -113,25 +123,43 @@ def request_tools(entries: Sequence[ToolEntry], spec: RunSpec) -> tuple[ToolSpec
         for tool in each.tools
     }
     return tuple(
-        entry.spec
+        _with_whose(entry.spec, spec)
         for entry in entries
         if not is_connector_name(entry.spec.name) or entry.spec.name in given
     )
 
 
-def open_entry(sets: Sequence[GrantedSet], listed: Sequence[ToolEntry]) -> ToolEntry:
-    """Give the entry of the tool that opens the account these sets are of.
+def _with_whose(tool: ToolSpec, spec: RunSpec) -> ToolSpec:
+    # A job given two accounts of one app has the tools of both, which nothing
+    # but their numbers would tell apart.
+    if not is_connector_name(tool.name):
+        return tool
+    accounts = accounts_in(spec.connector_sets)
+    whose = next(each for each in accounts if each.id == server_of(tool.name))
+    if whose.service not in apps_with_more(accounts):
+        return tool
+    about = f"In {accounts_listed([whose])}: {tool.description}"
+    return replace(tool, description=about)
 
-    It is a read, and one that asks the account's service when the account
-    has a read that names what it reaches.
+
+def open_entry(sets: Sequence[GrantedSet], listed: Sequence[ToolEntry]) -> ToolEntry:
+    """Give the entry of the tool that opens the app these sets are of.
+
+    One tool opens every account of the app. It is a read, and one that asks
+    the app's service when an account has a read that names what it reaches.
     """
-    account = sets[0].account
-    abouts = " ".join(each.about for each in sets)
+    account = sets[0].whose
+    abouts = " ".join(dict.fromkeys(each.about for each in sets))
+    whose = (
+        f"{account.title} account, so you can use its tools."
+        if len(accounts_in(sets)) == 1
+        else f"{account.title} accounts, so you can use their tools."
+    )
     return ToolEntry(
         spec=ToolSpec(
-            open_name(sets[0].server),
-            f"Open the user's {account} account, so you can use its tools. {abouts}"
-            f" Call it first when the answer may be in {account}.",
+            open_name(account.service),
+            f"Open the user's {whose} {abouts}"
+            f" Call it first when the answer may be in {account.title}.",
             {"type": "object", "properties": {}, "additionalProperties": False},
         ),
         action_class="read",
@@ -140,30 +168,30 @@ def open_entry(sets: Sequence[GrantedSet], listed: Sequence[ToolEntry]) -> ToolE
         # they are outside text. A refused opening taints too, which errs on
         # the safe side.
         taints=True,
-        outward=_reach_of(sets, listed) is not None,
+        outward=bool(_reaches_of(sets, listed)),
         outside=False,
         seen_by_others=False,
     )
 
 
 def open_answer(
-    server: str,
+    app: str,
     spec: RunSpec,
     events: Sequence[Event],
     listed: Sequence[ToolEntry],
 ) -> ToolResult:
-    """Open an account and describe its tools, unless the model has no room for them.
+    """Open an app and describe its tools, unless the model has no room for them.
 
-    `server` is one that `spec` grants sets of. `events` are the session's.
-    An account that is open is described again, since a summary may have
+    `app` is one that `spec` grants sets of. `events` are the session's.
+    An app that is open is described again, since a summary may have
     taken the place of the answer that described it first.
     The answer depends on nothing else, so a call run again after a kill
     gives the same one.
     """
-    sets = _of(server, spec)
-    account = sets[0].account
+    sets = _of(app, spec)
+    title = sets[0].whose.title
     names = {each.name for each in sets}
-    # An account opened before the newest summary takes no room now: the
+    # An app opened before the newest summary takes no room now: the
     # answer that described its tools is no longer sent.
     cut = reductions_in_force(events).cut
     sent = [event for event in events if event.seq >= cut]
@@ -175,10 +203,55 @@ def open_answer(
         )
         # Said only where it is so: a new chat has no other account open.
         again = " It can still be opened in a new chat." if alone is None else ""
-        return ToolResult(f"Not opened: with {account} {refused}{again}", True, "none")
+        return ToolResult(f"Not opened: with {title} {refused}{again}", True, "none")
+    accounts = accounts_in(sets)
+    told = [f"{title} is open.", *_whose_they_are(accounts)]
+    told.append(described_tools(_told_once(accounts, sets, listed)))
+    return ToolResult(" ".join(told), False, "none")
+
+
+def _whose_they_are(accounts: Sequence[Account]) -> tuple[str, ...]:
+    # Nothing is said of the one account there is, but when it may be used
+    # only as the person names it.
+    title = accounts[0].title
+    only = [each for each in accounts if each.use == "named"]
+    lines: list[str] = []
+    if len(accounts) > 1:
+        lines.append(harness_texts.which_accounts(title, accounts_listed(accounts)))
+    if only:
+        lines.append(harness_texts.used_only_when_named(accounts_listed(only)))
+    return tuple(lines)
+
+
+def _told_once(
+    accounts: Sequence[Account],
+    sets: Sequence[GrantedSet],
+    listed: Sequence[ToolEntry],
+) -> tuple[ToolSpec, ...]:
+    """Give each tool of the app once, by the app's name for it.
+
+    Each is as the first account that has it describes it, the main account
+    first. Where another account has one that is not the same, or that the main
+    account doesn't have, it is given too, and says whose it is.
+    """
     own = {tool for each in sets for tool in each.tools}
-    tools = [entry.spec for entry in listed if entry.spec.name in own]
-    return ToolResult(f"{account} is open. {described_tools(tools)}", False, "none")
+    specs = {entry.spec.name: entry.spec for entry in listed if entry.spec.name in own}
+    told: list[ToolSpec] = []
+    # The apps whose main account is told already.
+    mains: set[str] = set()
+    for account in accounts:
+        for name, spec in specs.items():
+            if server_of(name) != account.id:
+                continue
+            shared = replace(spec, name=full_name(account.service, tool_of(name)))
+            if shared in told:
+                continue
+            if account.service in mains:
+                about = f"In {account.name}: {shared.description}"
+                shared = replace(shared, description=about)
+            told.append(shared)
+        mains.add(account.service)
+    return tuple(told)
 
 
 class WithOpenings:
@@ -193,8 +266,14 @@ class WithOpenings:
         spec: RunSpec,
         events: Sequence[Event],
         listed: Sequence[ToolEntry],
+        given_back: str | None = None,
     ) -> None:
-        """Answer the openings from `spec` and `events`, and the rest from `tools`."""
+        """Answer the openings from `spec` and `events`, and the rest from `tools`.
+
+        `given_back` is the answer to a call that got no account, when the
+        call is one.
+        """
+        self._given_back = given_back
         self._tools = tools
         self._spec = spec
         self._events = tuple(events)
@@ -205,18 +284,16 @@ class WithOpenings:
 
         It is here for the ToolProvider protocol: no run lists through it.
         """
-        servers = {each.server for each in self._spec.connector_sets}
-        openings = (
-            open_entry(_of(server, self._spec), self._listed) for server in servers
-        )
+        apps = {each.whose.service for each in self._spec.connector_sets}
+        openings = (open_entry(_of(app, self._spec), self._listed) for app in apps)
         entries = (*self._tools.list_tools(), *openings)
         return tuple(sorted(entries, key=lambda entry: entry.spec.name))
 
     def target(self, name: str, arguments: JsonObject) -> str:
         """Give the account's name, the tool a call names wrongly, or the provider's."""
-        server = server_opened_by(name, self._spec.connector_sets)
-        if server is not None:
-            return _of(server, self._spec)[0].account
+        app = app_opened_by(name, self._spec.connector_sets)
+        if app is not None:
+            return _of(app, self._spec)[0].whose.title
         if name == USE_ACCOUNT_TOOL:
             return str(arguments["tool"])
         return self._tools.target(name, arguments)
@@ -225,32 +302,35 @@ class WithOpenings:
         self, name: str, arguments: JsonObject, confirmed: str | None = None
     ) -> ToolResult | ServerQuestion | Failure:
         """Open an account, say what a call names wrongly, or run the read."""
-        server = server_opened_by(name, self._spec.connector_sets)
-        if server is not None:
-            opened = open_answer(server, self._spec, self._events, self._listed)
-            return opened if opened.is_error else await self._with_reach(server, opened)
+        app = app_opened_by(name, self._spec.connector_sets)
+        if app is not None:
+            opened = open_answer(app, self._spec, self._events, self._listed)
+            return opened if opened.is_error else await self._with_reach(app, opened)
+        if name == USE_ACCOUNT_TOOL and self._given_back is not None:
+            return ToolResult(self._given_back, True, "none")
         if name == USE_ACCOUNT_TOOL:
             return not_an_account_s(arguments)
         return await self._tools.call(name, arguments, confirmed)
 
-    async def _with_reach(self, server: str, opened: ToolResult) -> ToolResult:
-        """Give the answer of an opening with what the account reaches.
+    async def _with_reach(self, app: str, opened: ToolResult) -> ToolResult:
+        """Give the answer of an opening with what each of its accounts reaches.
 
         The model then uses a name it was given and guesses none.
         """
-        reach = _reach_of(_of(server, self._spec), self._listed)
+        sets = _of(app, self._spec)
+        several = len(accounts_in(sets)) > 1
         parts = [opened.text]
-        # A rule of yours against the read holds here too.
-        if (
-            reach is not None
-            and table_decision(reach.spec.name, "read", {}, self._spec.rules).decision
-            == "allow"
-        ):
-            parts.append(await self._reached(server, reach))
+        for account, reach in _reaches_of(sets, self._listed):
+            # A rule of yours against the read holds here too. An account used
+            # only when you name it is not looked in before you do.
+            table = table_decision(reach.spec.name, "read", {}, self._spec.rules)
+            if table.decision == "allow" and account.use != "named":
+                reached = await self._reached(app, reach)
+                parts.append(f"{account.name}: {reached}" if several else reached)
         parts.append(harness_texts.NOT_FOUND_THERE)
         return replace(opened, text="\n\n".join(parts))
 
-    async def _reached(self, server: str, reach: ToolEntry) -> str:
+    async def _reached(self, app: str, reach: ToolEntry) -> str:
         answer = await self._tools.call(reach.spec.name, {})
         # A service that asks you something first is asked again when the
         # model calls a tool of it, where the question can be put to you.
@@ -260,7 +340,7 @@ class WithOpenings:
         shown = answer.text if cut is None else cut.shown
         # It is said to come from the opening: the read may be one the model
         # is not given, and a model calls a tool whose name it sees.
-        told = outside_text(open_name(server), shown, None)
+        told = outside_text(open_name(app), shown, None)
         return f"{harness_texts.REACH_LINE}\n{told}"
 
     async def plan(
@@ -280,16 +360,24 @@ class WithOpenings:
         return await self._tools.check(probe)
 
 
-def _reach_of(
+def _reaches_of(
     sets: Sequence[GrantedSet], listed: Sequence[ToolEntry]
-) -> ToolEntry | None:
-    """Give the read that names what the account reaches, if it is there to call."""
-    name = sets[0].reach
-    return next((entry for entry in listed if entry.spec.name == name), None)
+) -> tuple[tuple[Account, ToolEntry], ...]:
+    """Give the read that names what each account reaches, where it is there to call."""
+    entries = {entry.spec.name: entry for entry in listed}
+    reaches = {each.server: each.reach for each in sets}
+    return tuple(
+        (account, entries[name])
+        for account in accounts_in(sets)
+        if (name := reaches[account.id]) is not None and name in entries
+    )
 
 
-def _of(server: str, spec: RunSpec) -> list[GrantedSet]:
-    return [each for each in spec.connector_sets if each.server == server]
+def _of(app: str, spec: RunSpec) -> list[GrantedSet]:
+    # Those of the main account first.
+    sets = [each for each in spec.connector_sets if each.whose.service == app]
+    order = [account.id for account in accounts_in(sets)]
+    return sorted(sets, key=lambda each: order.index(each.server))
 
 
 def _refused(
@@ -304,8 +392,14 @@ def _refused(
     counted all the same, as they are in every request until a summary.
     """
     model = _asking(spec, events)
-    after = run_entries(listed, spec, loaded)
-    front = Front(tuple(entry.spec for entry in after), spec.system_texts)
+    given = request_tools(run_entries(listed, spec, loaded), spec)
+    opened = [
+        each
+        for each in spec.connector_sets
+        if each.name in loaded and each.name not in spec.preloaded_sets
+    ]
+    told = _told_once(accounts_in(opened), opened, listed)
+    front = Front((*given, *told), spec.system_texts)
     if spec.memory is not None:
         front = session_front(front, events)
     anchor = find_anchor(events, model.name, None)

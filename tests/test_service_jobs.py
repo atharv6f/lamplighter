@@ -9,6 +9,8 @@ import sqlite3
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 
+import pytest
+
 from lamplighter.adapters import (
     FakeCheck,
     FakeSecrets,
@@ -17,19 +19,19 @@ from lamplighter.adapters import (
     ScriptedTool,
     ScriptedTools,
 )
-from lamplighter.adapters.in_memory import InMemoryJobLedger
-from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, open_database
+from lamplighter.adapters.sqlite import (
+    SqliteEventLog,
+    SqliteJobLedger,
+    SqliteJobStore,
+    open_database,
+    open_read_only,
+)
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
-from lamplighter.app.job_ticker import (
-    JOBS_FILE,
-    LAST_GOOD_FILE,
-    PROBLEM_NOTICE,
-    code_repos,
-)
-from lamplighter.app.job_tools_parts import JobToolsParts, any_job
+from lamplighter.app.job_tools_parts import JobToolsParts
 from lamplighter.app.main import service_parts
 from lamplighter.app.model_keys import held_keys
+from lamplighter.app.read_chat import NO_SUCH_CHAT
 from lamplighter.app.service import (
     ServiceStores,
     run_service,
@@ -38,8 +40,8 @@ from lamplighter.app.service import (
 )
 from lamplighter.app.skill_changing import SkillChanges
 from lamplighter.app.tool_folders import make_tool_folders
-from lamplighter.core import UPCASTERS
-from lamplighter.core.event_types import READ_VERSION, REPLY_READY
+from lamplighter.core import UPCASTERS, GivesWay, GoesFirst, worker
+from lamplighter.core.event_types import READ_VERSION, REPLY_READY, SESSION_STARTED
 from lamplighter.ports import (
     NOTHING_NEW,
     RUN_END,
@@ -50,7 +52,7 @@ from lamplighter.ports import (
     CheckRef,
     Event,
     Failure,
-    JobLedger,
+    JobStore,
     JsonObject,
     ModelRequest,
     NewEvent,
@@ -61,30 +63,36 @@ from lamplighter.ports import (
     ToolResult,
     ToolSpec,
 )
+from scripts.made_up_jobs import write_jobs
 from tests.any_skill import any_skill
 from tests.fake_clock import FakeClock
 from tests.kill_kit import TOLD_TIME
 from tests.link.version_kit import version_stores
 from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
+from tests.saved_jobs_kit import jobs_saved
 from tests.service_kit import (
     USAGE,
     ZONE,
     Served,
     answers,
+    deps_given,
     ended,
     place_of,
     sent_starting,
     served,
     service_config,
     stop_politely,
+    until,
     until_in_time,
     wired_as_main,
 )
+from tests.sqlite.helpers import opened
+from tests.waiting_clock import settle
 
 # Every five minutes, so one is due within minutes of the clock's start.
 JOBS = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\nevery_minutes = 5\n'
+    'zone = "UTC"\n[[jobs]]\nid = "notes"\nevery_minutes = 5\n'
     'brief = "Read my made-up notes."\n'
 )
 
@@ -100,6 +108,21 @@ def ledger_rows(folder: Path) -> tuple[OccurrenceRow, ...]:
         connection.close()
     assert not isinstance(found, Failure), found
     return found
+
+
+def claimed(folder: Path) -> bool:
+    """Say whether the ledger has a row, read with SQL from inside a test's loop."""
+    connection = open_read_only(folder / "state.db", 5.0)
+    if isinstance(connection, Failure):
+        return False
+    try:
+        rows = connection.execute("SELECT 1 FROM occurrences").fetchall()
+    except sqlite3.OperationalError:
+        # The service has not made its tables yet.
+        return False
+    finally:
+        connection.close()
+    return bool(rows)
 
 
 def session_events(folder: Path, session_id: str) -> tuple[Event, ...]:
@@ -124,7 +147,7 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
         return answers(request)
 
     async def scene(made: Served) -> int:
-        (made.folder / JOBS_FILE).write_text(JOBS)
+        write_jobs(made.folder, JOBS)
         running = asyncio.ensure_future(run_service(made.config, made.parts))
 
         def settled() -> bool:
@@ -145,7 +168,8 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert all("change_skill" in names for names in offered)
     assert offered and all("propose_job" in names for names in offered)
     assert all("propose_skill" in names for names in offered)
-    assert all("search_chats" in names for names in offered)
+    assert all({"search_chats", "read_chat"} <= set(names) for names in offered)
+    assert all("make_artifact" in names for names in offered)
     # A job's run says how the job went, and what it said is kept with its end.
     assert all("end_job" in names for names in offered)
     # Chatham, the owner's zone, is 13 hours and 45 minutes ahead in summer.
@@ -168,6 +192,61 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert str(brief.payload["told_time"]).endswith(", 21:25, Pacific/Chatham")
     (end,) = [e for e in events if e.type == RUN_END]
     assert end.payload["job_ending"] == {"ending": "done", "headline": "Notes read"}
+
+
+def test_the_service_answers_a_chat_while_a_job_s_call_is_out(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = deps_given(monkeypatch)
+
+    async def scene(made: Served) -> int:
+        write_jobs(made.folder, JOBS)
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until_in_time(lambda: made.model.begun == 1, made.clock, "run the job")
+        made.api.message("Hello.")
+        # The chat's call goes out with the job's still held. The clock moves
+        # on, since it may have passed the end of a poll on the way to the
+        # job, and the next poll then waits on the clock.
+        await until_in_time(
+            lambda: made.model.begun == 2, made.clock, "call the model for the chat"
+        )
+        made.model.release()
+        await until_in_time(
+            lambda: len(sent_starting(made.api, "Answer 1.")) == 2, made.clock, "answer"
+        )
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene(served(short_tmp, held=True))) == 0
+    # Both change the one work folder, so both take their turns in it.
+    job, chat = given
+    assert job.folder_turns is not None and job.folder_turns is chat.folder_turns
+    # Both share the models of this Mac, where the chat goes first.
+    assert isinstance(job.way, GivesWay) and isinstance(chat.way, GoesFirst)
+    assert job.way.way is chat.way.way
+
+
+def test_a_job_waits_for_the_undos_a_kill_cut_off(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scene(made: Served) -> int:
+        finished = asyncio.Event()
+
+        async def undone(_: worker.Worker) -> None:
+            await finished.wait()
+
+        monkeypatch.setattr(worker.Worker, "undos_finished", undone)
+        write_jobs(made.folder, JOBS)
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until_in_time(lambda: claimed(made.folder), made.clock, "claim the job")
+        await settle()
+        assert made.model.begun == 0
+        finished.set()
+        await until(lambda: made.model.begun == 1, "run the job")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene(served(short_tmp))) == 0
 
 
 SCRIPT = b"#!/bin/sh\nexit 1\n"
@@ -207,7 +286,7 @@ def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
     async def scene() -> int:
         (made.folder / "checks").mkdir()
         (made.folder / "checks" / "notes-tidy.sh").write_bytes(SCRIPT)
-        (made.folder / JOBS_FILE).write_text(JOBS + 'check = "notes-tidy"\n')
+        write_jobs(made.folder, JOBS + 'check = "notes-tidy"\n')
         running = asyncio.ensure_future(run_service(made.config, parts))
         await until_in_time(
             lambda: bool(sent_starting(made.api, "Answer 3.")), made.clock, "run it"
@@ -245,7 +324,7 @@ def test_a_job_whose_check_fails_once_is_repaired_and_only_the_repair_is_sent(
     async def scene() -> int:
         (made.folder / "checks").mkdir()
         (made.folder / "checks" / "notes-tidy.sh").write_bytes(SCRIPT)
-        (made.folder / JOBS_FILE).write_text(JOBS + 'check = "notes-tidy"\n')
+        write_jobs(made.folder, JOBS + 'check = "notes-tidy"\n')
         running = asyncio.ensure_future(run_service(made.config, parts))
         await until_in_time(
             lambda: bool(sent_starting(made.api, "Answer 2.")), made.clock, "repair"
@@ -291,7 +370,7 @@ def test_a_job_whose_wake_test_finds_nothing_new_is_skipped_unseen(
     async def scene() -> int:
         (made.folder / "checks").mkdir()
         (made.folder / "checks" / "notes-new.sh").write_bytes(SCRIPT)
-        (made.folder / JOBS_FILE).write_text(JOBS + 'wake_test = "notes-new"\n')
+        write_jobs(made.folder, JOBS + 'wake_test = "notes-new"\n')
         running = asyncio.ensure_future(run_service(made.config, parts))
         await until_in_time(lambda: bool(check.wake_calls), made.clock, "test it")
         # A tick or two more, so the turn's end settles the occurrence.
@@ -344,7 +423,7 @@ def test_a_job_runs_when_its_page_is_new_and_not_again_for_the_same_page(
     parts = dataclasses.replace(made.parts, tooling=fetching)
 
     async def scene() -> int:
-        (made.folder / JOBS_FILE).write_text(JOBS + f'wake_on_change = ["{PAGE}"]\n')
+        write_jobs(made.folder, JOBS + f'wake_on_change = ["{PAGE}"]\n')
         running = asyncio.ensure_future(run_service(made.config, parts))
         # The first occurrence has no good run to compare with, so it runs;
         # the next, five minutes on, finds the same page and is skipped.
@@ -374,21 +453,17 @@ def test_a_job_runs_when_its_page_is_new_and_not_again_for_the_same_page(
 # Once a day at 03:00 UTC, which is 16:45 in the owner's zone, so it does
 # not come due while the test runs.
 PRIVATE = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "diary"\ntimes = ["03:00"]\n'
+    'zone = "UTC"\n[[jobs]]\nid = "diary"\ntimes = ["03:00"]\n'
     'brief = "Read my made-up diary."\nprivate = true\nchannel = "terminal"\n'
 )
 
 
-def test_at_start_the_last_good_jobs_are_in_force_and_telegram_names_none(
+def test_off_this_mac_the_status_does_not_name_a_private_job(
     short_tmp: Path,
 ) -> None:
     async def scene(made: Served) -> int:
-        (made.folder / JOBS_FILE).write_text("not toml [")
-        (made.folder / LAST_GOOD_FILE).write_text(PRIVATE)
+        write_jobs(made.folder, PRIVATE)
         running = asyncio.ensure_future(run_service(made.config, made.parts))
-        await until_in_time(
-            lambda: bool(sent_starting(made.api, PROBLEM_NOTICE)), made.clock, "tell"
-        )
         made.api.message("/status")
         await until_in_time(
             lambda: bool(sent_starting(made.api, "Up since")), made.clock, "say"
@@ -399,28 +474,25 @@ def test_at_start_the_last_good_jobs_are_in_force_and_telegram_names_none(
     made = served(short_tmp)
     assert asyncio.run(scene(made)) == 0
     status = sent_starting(made.api, "Up since")[0].splitlines()
-    # Off this Mac, neither the private job nor the file's problem is named.
-    assert status[2:4] == [
-        "Next: a private job at 4:45 PM Fri.",
-        "jobs.toml has a problem.",
-    ]
+    assert status[2] == "Next: a private job at 4:45 PM Fri."
+    assert "diary" not in "".join(sent_starting(made.api, ""))
 
 
-def _job_tool_given(folder: Path, paired: bool) -> tuple[JobLedger, str | None, bool]:
+def _job_tool_given(folder: Path, paired: bool) -> tuple[JobStore, str | None, bool]:
     """Start the service, and return what its job tool was built from."""
     made = served(folder, paired=paired)
-    given: list[tuple[JobLedger, str | None, bool]] = []
+    given: list[tuple[JobStore, str | None, bool]] = []
     build = made.parts.job_tools
 
     def recorded(
-        ledger: JobLedger,
+        saved: JobStore,
         zone: Callable[[], str | None],
         phone: Callable[[], bool],
-        accounts: Callable[[], Mapping[str, Sequence[str]]],
+        accounts: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
     ) -> ToolProvider:
-        given.append((ledger, zone(), phone()))
-        return build(ledger, zone, phone, accounts, skill_problem)
+        given.append((saved, zone(), phone()))
+        return build(saved, zone, phone, accounts, skill_problem)
 
     parts = dataclasses.replace(made.parts, job_tools=recorded)
 
@@ -435,13 +507,13 @@ def _job_tool_given(folder: Path, paired: bool) -> tuple[JobLedger, str | None, 
     return only
 
 
-def test_the_job_tool_gets_the_store_s_ledger_your_zone_and_your_phone(
+def test_the_job_tool_gets_the_store_s_jobs_your_zone_and_your_phone(
     short_tmp: Path,
 ) -> None:
-    ledger, zone, phone = _job_tool_given(short_tmp / "paired", paired=True)
-    assert isinstance(ledger, SqliteJobLedger) and (zone, phone) == (ZONE, True)
-    ledger, zone, phone = _job_tool_given(short_tmp / "alone", paired=False)
-    assert isinstance(ledger, SqliteJobLedger) and (zone, phone) == (None, False)
+    saved, zone, phone = _job_tool_given(short_tmp / "paired", paired=True)
+    assert isinstance(saved, SqliteJobStore) and (zone, phone) == (ZONE, True)
+    saved, zone, phone = _job_tool_given(short_tmp / "alone", paired=False)
+    assert isinstance(saved, SqliteJobStore) and (zone, phone) == (None, False)
 
 
 def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
@@ -459,15 +531,15 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
         FakeClock(),
         no_reader,
     )
-    jobs = built.job_tools(
-        InMemoryJobLedger(),
-        lambda: "Pacific/Auckland",
-        lambda: True,
-        lambda: {"mail": ("mail__find",)},
-        any_skill,
-    )
     store = Path(config.store.dir)
     store.mkdir(parents=True, exist_ok=True)
+    jobs = built.job_tools(
+        SqliteJobStore(opened(store / "state.db")),
+        lambda: "Pacific/Auckland",
+        lambda: True,
+        lambda private: {"mail": ("mail__find",)},
+        any_skill,
+    )
     arguments: JsonObject = {
         "id": "made-up",
         "once": "2030-01-01 09:00",
@@ -475,6 +547,8 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
         "accounts": ["mail"],
         "private": False,
         "outside": False,
+        "from_chat": "chat-1",
+        "from_run": "run-1",
     }
 
     async def proposed(fields: JsonObject) -> object:
@@ -488,39 +562,38 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
     assert isinstance(found, ToolResult) and "max_steps" in found.text
     found = asyncio.run(proposed(arguments))
     assert isinstance(found, ToolResult) and not found.is_error
-    assert (
-        (store / JOBS_FILE).read_text().startswith('v = 1\nzone = "Pacific/Auckland"\n')
-    )
+    (job,) = jobs_saved(store)
+    assert (job.id, job.zone) == ("made-up", "Pacific/Auckland")
 
 
 def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
     """Open the service's stores and give them, with both kinds of session's tools."""
     assert make_tool_folders(made.config.tools) is None
-    opened = made.parts.open_stores(made.folder)
-    assert not isinstance(opened, Failure), opened
+    stores = made.parts.open_stores(made.folder)
+    assert not isinstance(stores, Failure), stores
     on_jobs = JobToolsParts(
         folder=made.folder,
-        repos=code_repos(made.config),
-        ledger=opened.jobs,
-        log=opened.stores.log,
+        saved=stores.saved_jobs,
+        ledger=stores.jobs,
+        log=stores.stores.log,
         clock=made.parts.clock,
-        account_tools=dict,
+        account_tools=lambda private: {},
         skill_problem=any_skill,
-        may_see=any_job,
+        asker="private_run",
     )
     changes = SkillChanges(version_stores(made.folder), lambda: None)
     on_store = store_tools(
-        made.parts, opened, lambda: "UTC", lambda: True, on_jobs, (changes,)
+        made.parts, stores, lambda: "UTC", lambda: True, on_jobs, (changes,)
     )
-    blobs = opened.stores.blobs
-    return opened, *session_toolings(made.parts, made.config, blobs, on_store)
+    blobs = stores.stores.blobs
+    return stores, *session_toolings(made.parts, made.config, blobs, on_store)
 
 
 def test_only_an_ordinary_session_may_propose_or_change_a_skill(
     short_tmp: Path,
 ) -> None:
-    opened, ordinary, private = both_toolings(served(short_tmp))
-    opened.connection.close()
+    stores, ordinary, private = both_toolings(served(short_tmp))
+    stores.connection.close()
 
     def names(tooling: Tooling) -> set[str]:
         return {entry.spec.name for entry in tooling.tools.list_tools()}
@@ -535,7 +608,7 @@ def test_only_an_ordinary_session_may_propose_or_change_a_skill(
 def test_only_a_private_session_finds_what_a_private_chat_holds(
     short_tmp: Path,
 ) -> None:
-    opened, ordinary, private = both_toolings(served(short_tmp))
+    stores, ordinary, private = both_toolings(served(short_tmp))
     at = "2026-11-26T07:35:12.000Z"
 
     async def found(tooling: Tooling) -> str:
@@ -554,12 +627,40 @@ def test_only_a_private_session_finds_what_a_private_chat_holds(
                 NewEvent(REPLY_READY, READ_VERSION[REPLY_READY], reply, at),
                 NewEvent(RUN_STARTED, started, {"private": is_private}, at),
             )
-            saved = await opened.stores.log.append(session, batch, 0)
+            saved = await stores.stores.log.append(session, batch, 0)
             assert not isinstance(saved, Failure), saved
         return await found(ordinary), await found(private)
 
     seen_by_ordinary, seen_by_private = asyncio.run(scene())
-    opened.connection.close()
+    stores.connection.close()
     assert "in the hall" in seen_by_ordinary and "in the hall" in seen_by_private
     assert "made-up 40" not in seen_by_ordinary
     assert "made-up 40" in seen_by_private
+
+
+def test_only_a_private_session_reads_a_private_chat(short_tmp: Path) -> None:
+    opened, ordinary, private = both_toolings(served(short_tmp))
+    at = "2026-11-26T07:35:12.000Z"
+    place: JsonObject = {"channel": "mac", "conversation": "sess-b", "mode": "auto"}
+    begun = [
+        NewEvent(kind, READ_VERSION[kind], payload, at)
+        for kind, payload in (
+            (SESSION_STARTED, place),
+            (RUN_STARTED, {"private": True}),
+        )
+    ]
+
+    async def read(tooling: Tooling) -> str:
+        got = await tooling.tools.call("read_chat", {"chat": "sess-b"})
+        assert isinstance(got, ToolResult), got
+        return got.text
+
+    async def scene() -> tuple[str, str]:
+        saved = await opened.stores.log.append("sess-b", begun, 0)
+        assert not isinstance(saved, Failure), saved
+        return await read(ordinary), await read(private)
+
+    read_by_ordinary, read_by_private = asyncio.run(scene())
+    opened.connection.close()
+    assert read_by_ordinary == NO_SUCH_CHAT
+    assert read_by_private == "The chat has 0 finished turns."

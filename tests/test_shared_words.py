@@ -2,27 +2,31 @@
 
 import asyncio
 import dataclasses
+from dataclasses import replace
 
 import pytest
 
 from lamplighter.adapters import FakeNameFinder
+from lamplighter.core.answered_comment import AnsweredComment, answered_payload
 from lamplighter.core.private_detail import PrivateDetail
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import view_of
 from lamplighter.core.shared_words import Leaving, leaving
+from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
     AboutThing,
     BlobHandle,
     Failure,
     JsonObject,
     NameFinder,
+    SentLink,
     ToolCallPart,
     inbound_event_id,
     output_id,
     saved_json,
     to_plain,
 )
-from tests.run_history import SPEC, History, call
+from tests.run_history import SPEC, History, call, inbound
 from tests.test_file_messages import said, text_file
 
 EMAIL = "priya.raman@example.com"
@@ -74,6 +78,19 @@ def test_what_a_file_you_added_said_is_held() -> None:
     assert _leaving(history) == Leaving(FOUND)
 
 
+@pytest.mark.parametrize("field", ["title", "shown"])
+def test_what_a_chat_you_linked_said_is_held(field: str) -> None:
+    # A street counts only when something private the model has read holds it.
+    linked = SentLink("chat", "sess-b", "The trip", "Go?", outside=False, at=9)
+    linked = dataclasses.replace(linked, **{field: "At 742 Alder Court, Boise"})
+    asked = dataclasses.replace(inbound("m2", "Where is it?"), links=(linked,))
+    history = History().start("Look at this.")
+    history.add("user_message", user_message_payload(asked))
+    made = call("w1", "web_search", query="food near 742 Alder Court Boise")
+    street = PrivateDetail("street", "742 Alder Court")
+    assert _leaving(history, made).details == (street,)
+
+
 def test_what_a_page_gave_may_go_out() -> None:
     history = History().start("Find the shop.")
     page = call("f1", "web_fetch", url="https://example.com")
@@ -114,6 +131,25 @@ def test_a_street_in_the_fact_a_message_is_about_is_held() -> None:
     made = call("s1", "web_search", query="cafes near 1820 larkspur lane")
     street = PrivateDetail("street", "1820 Larkspur Lane")
     assert _leaving(history, made) == Leaving((street,))
+
+
+@pytest.mark.parametrize("private", ["title", "part", "answer"])
+def test_a_street_in_an_answered_comment_is_held_but_not_one_you_typed(
+    private: str,
+) -> None:
+    told = AnsweredComment(
+        "c-0123456789ab", 2, "Moving", None, "Is 7 Willow Bend Road far?", "No.", False,
+        False,
+    )  # fmt: skip
+    told = replace(told, **{private: "Home is 1820 Larkspur Lane."})
+    history = History().start("Find a cafe.")
+    payload = {**history.events[-1].payload, **answered_payload([told])}
+    history.add("user_message", payload, event_id=inbound_event_id("mac", "m2"))
+    street = PrivateDetail("street", "1820 Larkspur Lane")
+    made = call("s1", "web_search", query="cafes near 1820 larkspur lane")
+    assert _leaving(history, made) == Leaving((street,))
+    typed = call("s1", "web_search", query="cafes near 7 willow bend road")
+    assert _leaving(history, typed) == Leaving()
 
 
 @pytest.mark.parametrize(

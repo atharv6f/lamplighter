@@ -94,6 +94,39 @@ def test_a_deleted_sessions_uses_are_forgotten() -> None:
     assert [use.session for use in tallied(log.events).uses_of("trips")] == ["sess-b"]
 
 
+def test_the_reader_counts_a_chat_brought_back_and_no_helper_of_a_deleted_one() -> None:
+    made = MadeUpLog()
+    for session in ("sess-a", "sess-b"):
+        run = made.run(session, f"run-{session}")
+        run.start()
+        loads(run, "trips")
+    # Its helper's events stay in the log when the chat goes.
+    made.add("sess-c", None, "session_started", {"parent": {"session_id": "sess-b"}})
+    helper = made.run("sess-c", "run-helper")
+    helper.start()
+    loads(helper, "trips")
+    for kind, session in (
+        ("session_deleted", "sess-a"),
+        ("session_deleted", "sess-b"),
+        ("session_brought_back", "sess-a"),
+    ):
+        made.add("service", None, kind, {"session": session})
+    log = InMemoryEventLog({}, 200_000)
+
+    async def counted() -> list[str]:
+        places: dict[str, int] = {}
+        for event in made.events:
+            after = places.get(event.session_id, 0)
+            saved = await log.append(event.session_id, [saved_again(event)], after)
+            assert not isinstance(saved, Failure), saved
+            places[event.session_id] = after + 1
+        tally = await SkillUses(log).caught_up()
+        assert not isinstance(tally, Failure), tally
+        return [use.session for use in tally.uses_of("trips")]
+
+    assert asyncio.run(counted()) == ["sess-a"]
+
+
 def saved_again(event: Event) -> NewEvent:
     """Give the event as a store is asked to save it."""
     return NewEvent(
@@ -133,3 +166,22 @@ def test_the_reader_reads_on_from_where_it_was_to_the_logs_end() -> None:
         return await counted(first, 0), await counted(rest, len(first))
 
     assert asyncio.run(scenario()) == (1, 150)
+
+
+def test_a_chat_counts_once_and_a_jobs_run_not_at_all() -> None:
+    log = MadeUpLog()
+    log.add("sess-job", None, "session_started", {"job": "job-1"})
+    for session, run_id in (
+        ("sess-a", "run-1"),
+        ("sess-a", "run-2"),
+        ("sess-b", "run-3"),
+        ("sess-job", "run-4"),
+    ):
+        run = log.run(session, run_id)
+        run.start()
+        loads(run, "trips")
+        run.end()
+    tally = tallied(log.events)
+    assert len(tally.uses_of("trips")) == 4
+    assert tally.chats_of("trips") == 2
+    assert tally.chats_of("never-used") == 0

@@ -1,0 +1,564 @@
+{
+ "enum": {
+  "ConnectorState": {
+   "doc": "Whether a connector can be used.",
+   "values": {
+    "ready": "Its tools are approved and its sign-in works.",
+    "held_back": "Its tools changed since the owner approved them. Nothing of it is used until they have looked.",
+    "not_approved": "Its tools have never been approved.",
+    "sign_in_needed": "It is not signed in, or its sign-in has ended.",
+    "down": "Its server does not answer."
+   }
+  },
+  "SignInNeeds": {
+   "doc": "What the owner must give Lamplighter to sign in to an account.",
+   "values": {
+    "nothing": "Nothing: the sign-in opens in the browser.",
+    "client_id": "The id of an app the owner makes at the service.",
+    "client_id_and_secret": "The id and the secret of an app the owner makes at the service.",
+    "token": "An access token, and the day it ends."
+   }
+  },
+  "ToolChange": {
+   "doc": "How a tool differs from the copy the owner approved.",
+   "values": {
+    "same": "Unchanged.",
+    "changed": "Its description or its arguments changed.",
+    "new": "It was not there when the owner approved.",
+    "gone": "It was approved and is no longer offered."
+   }
+  },
+  "AccountUse": {
+   "doc": "When Lamplighter uses an account.",
+   "values": {
+    "fits": "When it fits what the owner asked for.",
+    "named": "Only when the owner names it.",
+    "private": "Only in private chats. In any other chat it isn't there."
+   }
+  },
+  "AccountAnswer": {
+   "doc": "Whether a run may use one tool of an account.",
+   "values": {
+    "allow": "Without asking.",
+    "ask": "After asking the owner each time.",
+    "never": "No run is given it."
+   }
+  }
+ },
+ "record": {
+  "Connector": {
+   "doc": "One account the owner connected: a Gmail address, a Slack workspace.",
+   "fields": [
+    [
+     "server",
+     "string",
+     "Its id, which never changes and is never given again. The first account of an app has the app's own name."
+    ],
+    [
+     "service",
+     "string",
+     "The app it is an account of, as `connector.list`'s `offered` names it. An account of a server the owner added is an app of its own."
+    ],
+    [
+     "title",
+     "string",
+     "What the app is called, such as Google Calendar."
+    ],
+    [
+     "name",
+     "string",
+     "What the owner calls the account, such as Work. Until they have named it, a name to offer them."
+    ],
+    [
+     "address",
+     "string?",
+     "Whose account it is, as the service says: an email address, a workspace or a login. Left out when it isn't known."
+    ],
+    [
+     "use",
+     "AccountUse",
+     "When it is used."
+    ],
+    [
+     "main",
+     "bool",
+     "Whether it is the app's main account, used when nothing else decides."
+    ],
+    [
+     "state",
+     "ConnectorState",
+     "Whether it can be used."
+    ],
+    [
+     "signed_in_since",
+     "Time?",
+     "Since when it is signed in."
+    ],
+    [
+     "sign_in_ends",
+     "Time?",
+     "When its sign-in ends, when that is known."
+    ],
+    [
+     "approved_at",
+     "Time?",
+     "When its tools were last approved."
+    ],
+    [
+     "tools",
+     "int",
+     "How many tools it has."
+    ],
+    [
+     "tools_hash",
+     "Hash",
+     "The hash of its tools as they are now. An approval passes it back."
+    ]
+   ]
+  },
+  "SetUpStep": {
+   "doc": "One step of connecting an account, done by the owner.",
+   "fields": [
+    [
+     "title",
+     "string",
+     "What the step is, in a few words."
+    ],
+    [
+     "say",
+     "string?",
+     "How it is done, in plain words. Left out when the title says it all."
+    ],
+    [
+     "page",
+     "string?",
+     "The web page to do it on, filled in where the service allows it."
+    ]
+   ]
+  },
+  "OfferedConnector": {
+   "doc": "One app Lamplighter knows how to connect to, whether or not an account of it is connected.",
+   "fields": [
+    [
+     "service",
+     "string",
+     "The app."
+    ],
+    [
+     "title",
+     "string",
+     "What the owner calls it, such as Google Calendar."
+    ],
+    [
+     "keys_of",
+     "[string]",
+     "The accounts whose key a new account of this app may use, by id. The sign-in must then be the same person's. Empty when no key is asked for."
+    ],
+    [
+     "needs",
+     "SignInNeeds",
+     "What the owner gives to sign in to one more account of it with no other account's key."
+    ],
+    [
+     "steps",
+     "[SetUpStep]",
+     "What the owner does, in order. The last is the sign-in. When `needs` is not `nothing`, the one before it is where the owner gives it."
+    ],
+    [
+     "again",
+     "[SetUpStep]",
+     "What the owner does to sign in with a key given before: again to an account they had, or with the key of one of `keys_of`."
+    ]
+   ]
+  },
+  "ConnectorTool": {
+   "doc": "One tool of a connector. What kind of action it is comes from Lamplighter's own mapping, never from the server's word.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "The name the model sees."
+    ],
+    [
+     "server_tool",
+     "string",
+     "The server's own name for it."
+    ],
+    [
+     "action_class",
+     "ActionClass",
+     "What kind of change it makes, from Lamplighter's mapping."
+    ],
+    [
+     "seen_by_others",
+     "bool",
+     "Whether someone else can see what it does."
+    ],
+    [
+     "can_undo",
+     "bool",
+     "Whether the mapping gives a way to put it back."
+    ],
+    [
+     "answer",
+     "AccountAnswer",
+     "Whether a run may use it, as the owner's answers and rules stand."
+    ],
+    [
+     "may_allow",
+     "bool",
+     "Whether the owner may allow it without asking. A change others can see, one with no way back and any change in an account an organization runs always ask."
+    ],
+    [
+     "change",
+     "ToolChange",
+     "How it differs from the approved copy."
+    ],
+    [
+     "allows",
+     "MarkedText?",
+     "What having it on allows, in the harness's own words. New to build."
+    ],
+    [
+     "description",
+     "MarkedText",
+     "The server's own words for it. Outside text."
+    ],
+    [
+     "approved_description",
+     "MarkedText?",
+     "The words the owner approved, when they differ."
+    ],
+    [
+     "other_changes",
+     "MarkedText?",
+     "What else the server changed in it since, such as its inputs, in the form git diff writes. Outside text."
+    ]
+   ]
+  },
+  "Site": {
+   "doc": "One web site the browser may read.",
+   "fields": [
+    [
+     "host",
+     "string",
+     "The site's host name."
+    ],
+    [
+     "signed_in",
+     "bool",
+     "Whether a sign-in is saved for it."
+    ],
+    [
+     "signed_in_since",
+     "Time?",
+     "Since when."
+    ],
+    [
+     "sign_in_ends",
+     "Time?",
+     "When the sign-in ends, when that is known."
+    ]
+   ]
+  },
+  "ToolAnswer": {
+   "doc": "The owner's answer for one tool of an account.",
+   "fields": [
+    [
+     "tool",
+     "string",
+     "Which tool, by the name the model sees."
+    ],
+    [
+     "answer",
+     "AccountAnswer",
+     "What a run may do."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "connectors": {
+   "doc": "Connector servers and their tools: read, review a change, approve, check, sign out.",
+   "after": [
+    "sessions"
+   ]
+  },
+  "sites": {
+   "doc": "The web sites the browser may read, and their sign-ins.",
+   "after": [
+    "sessions"
+   ]
+  }
+ },
+ "method": {
+  "connector.list": {
+   "kind": "read",
+   "needs": "connectors",
+   "doc": "The connector servers and whether each can be used.",
+   "result": [
+    [
+     "connectors",
+     "[Connector]",
+     "The connectors."
+    ],
+    [
+     "offered",
+     "[OfferedConnector]?",
+     "The accounts Lamplighter knows how to connect to, in the order to show them."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `connectors` collection."
+    ]
+   ]
+  },
+  "connector.get": {
+   "kind": "read",
+   "needs": "connectors",
+   "doc": "One connector tool by tool, with every line that is new or changed since the copy the owner approved.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "connector",
+     "Connector",
+     "The connector."
+    ],
+    [
+     "tools",
+     "[ConnectorTool]",
+     "Its tools."
+    ]
+   ]
+  },
+  "connector.add": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Add an account of an app Lamplighter offers. It is used by no run until the owner signs in and approves its tools. One added before that was never signed in to or approved is given again, so a repeat adds no second one.",
+   "params": [
+    [
+     "service",
+     "string",
+     "Which app, from `connector.list`'s `offered`."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "result": [
+    [
+     "server",
+     "string",
+     "The new account's id."
+    ]
+   ]
+  },
+  "connector.approve": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Approve a connector's tools exactly as they were shown. The connector is used from the next run, with no restart.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which."
+    ],
+    [
+     "tools_hash",
+     "Hash",
+     "The tools as the owner saw them."
+    ],
+    [
+     "answers",
+     "[ToolAnswer]?",
+     "The owner's answers. A tool that is left out stays as it is, and one that is new since an earlier approval is never used."
+    ],
+    [
+     "name",
+     "string?",
+     "What the owner calls the account. Left out, it keeps the name `connector.get` showed."
+    ]
+   ],
+   "confirm": "strong",
+   "safe_mode": "works",
+   "why": "Approving a connector's tools lets every later run use them, also a job's run with nobody watching, and what is approved is text the server wrote. That is adding standing power on outside text. The challenge names each tool that is new or changed and what it newly allows, and each tool this gives more to; a new tool is never used until the owner answers for it. Today's command takes a typed yes after showing the same. The owner agreed on 10 Dec 2026.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "name_taken"
+   ]
+  },
+  "connector.set_answers": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Say what a run may do with tools of an account: use them without asking, use them after asking, or never use them.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which account."
+    ],
+    [
+     "answers",
+     "[ToolAnswer]",
+     "The answers. A tool that is left out stays as it is."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "Giving a tool less is a press. Giving any of them more adds standing power and takes the stronger confirmation, once for all of them.",
+   "reasons": [
+    "confirmation_needed"
+   ]
+  },
+  "connector.change": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Change what an account is called, when it is used, or make it the app's main one. The main account is one that is used when it fits: when it stops being so, the oldest that is takes its place.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which account."
+    ],
+    [
+     "name",
+     "string?",
+     "What to call it. No two accounts of one app have the same name."
+    ],
+    [
+     "use",
+     "AccountUse?",
+     "When it is used."
+    ],
+    [
+     "main",
+     "bool?",
+     "True makes it the app's main account."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "Letting an account be used where it was not gives chats and jobs something they did not have, and takes the stronger confirmation. The rest is a press.",
+   "reasons": [
+    "confirmation_needed",
+    "name_taken"
+   ]
+  },
+  "connector.check": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Check that a connector's sign-in works, by one harmless call to its server. Also call it after the owner has signed in, so that the service reads the new sign-in from the Keychain.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "connector",
+     "Connector",
+     "The connector as it now stands."
+    ],
+    [
+     "line",
+     "MarkedText",
+     "What the check found."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "connector.sign_out": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Sign a connector out. Its sign-in is removed from the Keychain.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  },
+  "connector.remove": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Disconnect a connector: it is signed out, its approval is dropped, and it leaves the list. Its file is set aside, not deleted.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  },
+  "site.list": {
+   "kind": "read",
+   "needs": "sites",
+   "doc": "The web sites the browser may read, and which are signed in.",
+   "result": [
+    [
+     "sites",
+     "[Site]",
+     "The sites."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `sites` collection."
+    ]
+   ]
+  },
+  "site.sign_out": {
+   "kind": "act",
+   "needs": "sites",
+   "doc": "Remove a site's saved sign-in.",
+   "params": [
+    [
+     "host",
+     "string",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  },
+  "site.took_sign_in": {
+   "kind": "act",
+   "needs": "sites",
+   "doc": "Say that the owner has just signed in to a site in the sign-in window, so that the service reads the saved sign-in again.",
+   "params": [
+    [
+     "host",
+     "string",
+     "Which."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  }
+ },
+ "collection": {
+  "connectors": {
+   "doc": "Connector servers and their tools.",
+   "read": "connector.list"
+  },
+  "sites": {
+   "doc": "Web sites and their sign-ins.",
+   "read": "site.list"
+  }
+ }
+}

@@ -25,6 +25,7 @@ from lamplighter.ports.owner_records import (
     LinkHelloReturns,
     WatchCloseReturns,
 )
+from lamplighter.ports.value_rules import is_native_text
 
 # The one major version of the protocol this service speaks.
 PROTOCOL = 1
@@ -60,6 +61,9 @@ class LinkConnection:
         service = self._service
         if PROTOCOL not in params.protocols:
             return refusal("version_not_spoken", service.facts.other_version)
+        if not is_native_text(params.client.name):
+            # A change saves the name of the client it was made with.
+            return refusal("bad_request", "client.name: must be 1 to 256 long.")
         self._greeted = True
         self._client = params.client.name
         return service.hello()

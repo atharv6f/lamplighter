@@ -36,6 +36,7 @@ from lamplighter.app.session_kind import SessionKind, session_kind
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
+    ARTIFACT_KINDS,
     CLAIMS_REF,
     FIXED_TEXTS,
     DailyCaps,
@@ -50,21 +51,27 @@ from lamplighter.core import (
     TraceProjector,
     TurnParts,
     Wake,
+    asking_run_spec,
     config_id,
+    described_for_accounts,
     drive,
     front_texts,
     pass_to_the_end,
     project_while_open,
+    rules_with_accounts,
     run_config_id,
     run_intake,
     run_tools,
+    sets_for,
     take,
     unfinished_work,
     unsupported,
+    with_artifacts,
 )
 from lamplighter.ports import (
     JOBS_CHANNEL,
     BlobStore,
+    ChangesMade,
     Check,
     CheckRef,
     Clock,
@@ -72,6 +79,7 @@ from lamplighter.ports import (
     Compensator,
     ConfigStore,
     CredentialBroker,
+    DeletedStore,
     EffectLedger,
     Event,
     EventLog,
@@ -84,6 +92,7 @@ from lamplighter.ports import (
     NameFinder,
     Outbox,
     RolloutLedger,
+    ThingName,
     ToolEntry,
     ToolProvider,
     TraceCursor,
@@ -115,6 +124,13 @@ WAITING = (
     "Session {id} has unfinished work."
     " Carry it on with: lamplighter chat --session {id}"
 )
+# A deleted session takes no message, so one is refused before it is saved,
+# where it would wait for ever.
+DELETED = (
+    "Session {id} is deleted. Bring it back first, in the app's settings,"
+    " under Deleted things."
+)
+EMPTIED = "Session {id} was deleted for good."
 CODING_NEEDS_SERVICE = (
     "Session {id} is a coding session, and only the running service carries"
     " one on, in its copy. Start it with lamplighter service start, then"
@@ -150,7 +166,9 @@ class Stores:
     """The stores on one opened store file, and how to close that file.
 
     `looks_secret` is the rule that keeps a secret out of memory: a secret
-    in use, which the stores' scan knows, or the shape of one.
+    in use, which the stores' scan knows, or the shape of one. `changes_made`
+    reads what was changed in your accounts, and stores with none pick no
+    account by whom you wrote to.
     """
 
     log: EventLog
@@ -159,8 +177,10 @@ class Stores:
     ledger: EffectLedger
     blobs: BlobStore
     memory: MemoryStore
+    deleted: DeletedStore
     looks_secret: Callable[[str], str | None]
     close: Callable[[], None]
+    changes_made: ChangesMade | None = None
 
 
 async def _nothing_to_close() -> None:
@@ -321,9 +341,9 @@ def _open_and_serve(
         refused = make_tool_folders(config.tools)
         if refused is not None:
             return _refused(refused, parts)
-        not_a_root = asyncio.run(_not_a_root(stores, session_id))
-        if not_a_root is not None:
-            return _refused(not_a_root, parts)
+        not_carried = asyncio.run(_not_carried_on(stores, session_id))
+        if not_carried is not None:
+            return _refused(not_carried, parts)
         # Read before the tools are built, so a private session never gets
         # the web, even for a moment.
         kind = asyncio.run(_kind_of(stores, session_id))
@@ -341,11 +361,18 @@ def _open_and_serve(
         stores.close()
 
 
-async def _not_a_root(stores: Stores, session_id: str | None) -> str | None:
-    # A child runs only inside its root's pass, under its own spec, so a
-    # chat never carries one on by itself.
+async def _not_carried_on(stores: Stores, session_id: str | None) -> str | None:
+    """Give why a chat can't carry this session on, or None when it can."""
     if session_id is None:
         return None
+    gone = await stores.deleted.get(ThingName("chat", session_id))
+    if isinstance(gone, Failure):
+        return gone.message
+    if gone is not None:
+        words = DELETED if gone.emptied_at is None else EMPTIED
+        return words.format(id=session_id)
+    # A child runs only inside its root's pass, under its own spec, so a
+    # chat never carries one on by itself.
     root = await SessionRoots(stores.log).root_of(session_id)
     if isinstance(root, Failure):
         return root.message
@@ -589,8 +616,11 @@ class ChatConfigs:
             screen=models.screen,
             zone=self._told_zone,
             name_finder=parts.name_finder,
+            changes_made=stores.changes_made,
         )
-        spec = run_spec(config, tooling, parts.code_revision, self._private)
+        spec = asking_run_spec(
+            run_spec(config, tooling, parts.code_revision, self._private)
+        )
         # A chat carries on no coding session, so it makes no copy.
         return TurnParts(spec, deps, None)
 
@@ -797,8 +827,10 @@ async def _wall_is_down(config: Config, executor: Executor) -> Failure | None:
 def listed(tools: ToolProvider, config: Config) -> dict[str, ToolEntry]:
     """Give the entry of each tool a run on these settings lists, by its name.
 
-    Memory's tools and each offered sub-run's are with them. Raises
-    ValueError when two of them share a name.
+    Memory's tools, each offered sub-run's and the artifacts' are with them.
+    Only the service's runs have the last, but the same settings hold for all,
+    so a rule may name one everywhere. Raises ValueError when two of them
+    share a name.
     """
     offers = offers_of(config.sub_runs, config.browser, config.models)
     entries = run_tools(
@@ -808,6 +840,7 @@ def listed(tools: ToolProvider, config: Config) -> dict[str, ToolEntry]:
         config.tools.output_cap_chars,
         offers.site_names,
     )
+    entries = with_artifacts(entries, ARTIFACT_KINDS)
     return {entry.spec.name: entry for entry in entries}
 
 
@@ -850,6 +883,11 @@ def run_spec(
     `check` is the claim check but for a job's run, which names its own,
     and `max_repairs` is 0 but for a job's run, which may be repaired.
     """
+    # An account only for private chats is taken out here, before anything of
+    # the spec is made from the sets.
+    granted = sets_for(tooling.connectors.sets, private)
+    names = {each.name for each in granted}
+    preloaded = tuple(each for each in tooling.connectors.preloaded if each in names)
     run = config.run
     limits = config.service.run_limits
     wall = tooling.executor.wall()
@@ -876,8 +914,8 @@ def run_spec(
             config.sub_runs,
             offers.kinds,
             browser,
-            tooling.connectors.sets,
-            tooling.connectors.preloaded,
+            granted,
+            preloaded,
             check,
             max_repairs,
             FIXED_TEXTS,
@@ -904,20 +942,24 @@ def run_spec(
         cancel_bound_ms=run.cancel_bound_ms,
         ladder_share_permille=run.ladder_share_permille,
         wall=wall,
-        rules=config.policy.rules,
+        rules=rules_with_accounts(
+            config.policy.rules,
+            granted,
+            {entry.spec.name for entry in tools if entry.action_class != "read"},
+        ),
         approval_ms=config.policy.approval_minutes * 60_000,
         protected=config.protected,
         work_dir=os.path.realpath(config.tools.work_dir),
         kind="chat",
         memory=config.memory if config.memory.enabled else None,
-        tool_descriptions=own.tool_descriptions,
+        tool_descriptions=described_for_accounts(own.tool_descriptions, granted),
         max_record_bytes=config.store.max_record_bytes,
         sub_runs=offers.kinds,
         site_names=offers.site_names,
         sub_run_output_cap=config.tools.output_cap_chars,
         screen=config.screen if config.screen.enabled else None,
-        connector_sets=tooling.connectors.sets,
-        preloaded_sets=tooling.connectors.preloaded,
+        connector_sets=granted,
+        preloaded_sets=preloaded,
         check=check,
         max_repairs=max_repairs,
         wake=None,

@@ -1,0 +1,377 @@
+{
+ "record": {
+  "OwnerSettings": {
+   "doc": "The owner's own settings. Settings that belong to the app alone, such as its look, whether Developer is shown and whether it may check for updates, stay in the app and never cross the link.",
+   "fields": [
+    [
+     "zone",
+     "string?",
+     "The owner's time zone, as an IANA name. It needs no phone."
+    ],
+    [
+     "default_mode",
+     "PermissionMode",
+     "The permission mode a new chat starts in."
+    ],
+    [
+     "notices_to_phone",
+     "bool",
+     "Whether notices that need the owner are copied to a paired phone."
+    ],
+    [
+     "trace_port",
+     "int?",
+     "The port of the trace viewer on this Mac. Only the port can be set: the address is always 127.0.0.1. Null when traces are off."
+    ],
+    [
+     "trace_viewer_up",
+     "bool",
+     "Whether the trace viewer answers now."
+    ],
+    [
+     "day_follows_zone",
+     "bool",
+     "Whether the spending day starts at the owner's midnight. False unless set: it is then the UTC day."
+    ],
+    [
+     "stay_awake",
+     "bool?",
+     "Whether the Mac is kept from sleeping on power, so jobs run on time. Its display may still sleep. Null from a service older than this field."
+    ]
+   ]
+  },
+  "Rule": {
+   "doc": "One line of the owner's rule table. It follows the code's `Rule`. A rule is matched by tool, by kind of action, or by a command's first words; a rule for one web site cannot be written.",
+   "fields": [
+    [
+     "id",
+     "string",
+     "Its id."
+    ],
+    [
+     "decision",
+     "Decision",
+     "`allow`, `ask` or `deny`."
+    ],
+    [
+     "tool",
+     "string?",
+     "The tool it is for."
+    ],
+    [
+     "action_class",
+     "ActionClass?",
+     "Or: the kind of action it is for."
+    ],
+    [
+     "command",
+     "[string]?",
+     "Or: the first words of a command it is for."
+    ],
+    [
+     "shipped",
+     "bool",
+     "True for a rule Lamplighter ships with."
+    ]
+   ]
+  },
+  "FixedRule": {
+   "doc": "One of the two rules nobody can switch off. They are in the code. No call changes them.",
+   "fields": [
+    [
+     "id",
+     "string",
+     "The rule's id in the code."
+    ],
+    [
+     "line",
+     "MarkedText",
+     "The rule in plain words."
+    ]
+   ]
+  },
+  "RuleTrial": {
+   "doc": "What a rule would have done to past questions, had it been in force.",
+   "fields": [
+    [
+     "looked_at",
+     "int",
+     "Past questions it was tried against."
+    ],
+    [
+     "would_remove",
+     "int",
+     "Questions it would have removed, all of which the owner answered yes."
+    ],
+    [
+     "still_ask",
+     "int",
+     "Questions that would still have been asked, because a fixed rule or the stronger confirmation asks them."
+    ],
+    [
+     "against_a_no",
+     "int",
+     "Questions the owner answered no that it would have allowed."
+    ],
+    [
+     "examples",
+     "[QuestionId]",
+     "A few of each, to read."
+    ],
+    [
+     "refused",
+     "MarkedText?",
+     "Why this rule can never be added, when it cannot."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "settings": {
+   "doc": "The owner's own settings: time zone, default mode, which notices go to the phone, the trace viewer's port.",
+   "after": [
+    "sessions"
+   ]
+  },
+  "rules": {
+   "doc": "The owner's rules and standing instructions, the three fixed rules to read, and trying a rule against past decisions.",
+   "after": [
+    "settings"
+   ]
+  }
+ },
+ "method": {
+  "settings.get": {
+   "kind": "read",
+   "needs": "settings",
+   "doc": "The owner's settings.",
+   "result": [
+    [
+     "settings",
+     "OwnerSettings",
+     "The settings."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `settings` collection."
+    ]
+   ]
+  },
+  "settings.set": {
+   "kind": "act",
+   "needs": "settings",
+   "doc": "Change the owner's settings. Only the fields given change.",
+   "params": [
+    [
+     "zone",
+     "string?",
+     "The time zone."
+    ],
+    [
+     "default_mode",
+     "PermissionMode?",
+     "The mode a new chat starts in."
+    ],
+    [
+     "notices_to_phone",
+     "bool?",
+     "Copy notices that need the owner to the phone."
+    ],
+    [
+     "trace_port",
+     "int?",
+     "The trace viewer's port."
+    ],
+    [
+     "day_follows_zone",
+     "bool?",
+     "Whether the spending day starts at the owner's midnight."
+    ],
+    [
+     "stay_awake",
+     "bool?",
+     "Keep the Mac from sleeping on power."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The settings as the owner saw them."
+    ]
+   ],
+   "result": [
+    [
+     "settings",
+     "OwnerSettings",
+     "The settings as they now are."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "A looser default mode gives every new chat more than before, which the service treats as adding power. Every other field here is a press or less.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "bad_setting"
+   ]
+  },
+  "rule.list": {
+   "kind": "read",
+   "needs": "rules",
+   "doc": "The owner's rules in order, the three fixed rules, and how long a question stays open.",
+   "result": [
+    [
+     "rules",
+     "[Rule]",
+     "The owner's rules. The first that matches decides. A call no rule matches asks."
+    ],
+    [
+     "fixed",
+     "[FixedRule]",
+     "The three fixed rules."
+    ],
+    [
+     "question_minutes",
+     "int",
+     "How long a question stays open. The settings ship with 4320, three days."
+    ],
+    [
+     "suggested",
+     "[Rule]",
+     "Rules offered for a yes the owner keeps giving. Never one for a fixed rule, for an action that cannot be undone, or for anything after outside text. New to build."
+    ],
+    [
+     "draft_hash",
+     "Hash",
+     "The owner's draft as it stands. A change passes it back."
+    ]
+   ]
+  },
+  "rule.try": {
+   "kind": "read",
+   "needs": "rules",
+   "doc": "Try a rule against the owner's past questions before it applies. It changes nothing.",
+   "params": [
+    [
+     "rule",
+     "Rule",
+     "The rule to try."
+    ],
+    [
+     "last",
+     "int?",
+     "How many past questions to try it against."
+    ]
+   ],
+   "result": [
+    [
+     "trial",
+     "RuleTrial",
+     "What it would have done."
+    ]
+   ]
+  },
+  "rule.put": {
+   "kind": "act",
+   "needs": "rules",
+   "doc": "Add a rule or change one. It is a change to the config in use: the service changes the owner's draft and puts it in use in one step. If the draft already differed from the config in use, the challenge lists every difference, because all of it goes in use.",
+   "params": [
+    [
+     "rule",
+     "Rule",
+     "The rule as it should be."
+    ],
+    [
+     "before",
+     "string?",
+     "The id of the rule it goes before. Left out: last."
+    ],
+    [
+     "draft_hash",
+     "Hash",
+     "The draft as the owner saw it."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "A rule that allows adds standing power and takes the stronger confirmation. A rule that asks or denies takes power away and is a press. The service works out which from the difference it makes to the table.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "bad_setting"
+   ]
+  },
+  "rule.remove": {
+   "kind": "act",
+   "needs": "rules",
+   "doc": "Remove one of the owner's rules.",
+   "params": [
+    [
+     "id",
+     "string",
+     "The rule."
+    ],
+    [
+     "draft_hash",
+     "Hash",
+     "The draft as the owner saw it."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "Removing a rule that allows takes power away. Removing one that asks or denies may add it.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown"
+   ]
+  },
+  "instructions.get": {
+   "kind": "read",
+   "needs": "rules",
+   "doc": "The owner's standing instructions: words the model reads every time. A rule is enforced; these are not.",
+   "result": [
+    [
+     "text",
+     "MarkedText",
+     "The instructions, whole."
+    ],
+    [
+     "draft_hash",
+     "Hash",
+     "The owner's draft as it stands."
+    ]
+   ]
+  },
+  "instructions.save": {
+   "kind": "act",
+   "needs": "rules",
+   "doc": "Save the owner's standing instructions.",
+   "params": [
+    [
+     "text",
+     "string",
+     "The instructions."
+    ],
+    [
+     "draft_hash",
+     "Hash",
+     "The draft as the owner saw it."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "A press: they are the owner's own words and enforce nothing. As with a skill, the service answers with a challenge only when the draft holds other changes that are not in use yet.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "bad_setting"
+   ]
+  }
+ },
+ "collection": {
+  "settings": {
+   "doc": "The owner's settings, rules and instructions.",
+   "read": "settings.get"
+  }
+ }
+}

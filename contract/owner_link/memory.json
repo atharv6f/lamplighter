@@ -1,0 +1,501 @@
+{
+ "scalar": {
+  "MemoryId": {
+   "doc": "A fact's id. Example: m-0a1b2c3d4e5f.",
+   "base": "string"
+  }
+ },
+ "enum": {
+  "MemoryType": {
+   "doc": "What a fact is about.",
+   "values": {
+    "feedback": "How the owner wants things done.",
+    "user": "A fact about the owner.",
+    "project": "A fact about a piece of work.",
+    "reference": "Where something is."
+   }
+  },
+  "MemoryStatus": {
+   "doc": "Whether a fact is used.",
+   "values": {
+    "active": "It is used.",
+    "quarantined": "It is held: not used until the owner keeps it. Left for 30 days, it is discarded.",
+    "forgotten": "The owner forgot it.",
+    "rejected": "The owner discarded it while it was held.",
+    "replaced": "A newer fact replaced it.",
+    "emptied": "The owner forgot it, and nothing it said is left."
+   }
+  }
+ },
+ "record": {
+  "Fact": {
+   "doc": "One fact kept across sessions. It follows the code's `MemoryItem`.",
+   "fields": [
+    [
+     "id",
+     "MemoryId",
+     "Its id."
+    ],
+    [
+     "memory_type",
+     "MemoryType",
+     "What it is about."
+    ],
+    [
+     "status",
+     "MemoryStatus",
+     "Whether it is used."
+    ],
+    [
+     "text",
+     "MarkedText",
+     "The fact."
+    ],
+    [
+     "said_by",
+     "string",
+     "`you` when the owner said it, `agent` when the agent put it forward."
+    ],
+    [
+     "read_outside",
+     "bool",
+     "Whether outside text came before it. Such a fact stays marked for good: it is never given to a chat at its start, and reading it marks that chat."
+    ],
+    [
+     "private",
+     "bool",
+     "Whether it was made in a private chat. Only private chats see it."
+    ],
+    [
+     "session",
+     "SessionId?",
+     "The chat it came from."
+    ],
+    [
+     "quote",
+     "MarkedText?",
+     "The words it came from."
+    ],
+    [
+     "replaces",
+     "MemoryId?",
+     "The fact it replaced."
+    ],
+    [
+     "replaced_by",
+     "MemoryId?",
+     "The fact that replaced it."
+    ],
+    [
+     "created_at",
+     "Time",
+     "When it was made."
+    ],
+    [
+     "confirmed_at",
+     "Time",
+     "When the owner last confirmed it."
+    ],
+    [
+     "discard_at",
+     "Time?",
+     "For a held fact, when it will be discarded if left."
+    ],
+    [
+     "reason",
+     "MarkedText?",
+     "Why it is held, forgotten or replaced."
+    ],
+    [
+     "fact_rev",
+     "Rev",
+     "Changes whenever the fact does. A change to it passes this back."
+    ]
+   ]
+  },
+  "FactUse": {
+   "doc": "One run that had a fact.",
+   "fields": [
+    [
+     "session",
+     "SessionId",
+     "The session."
+    ],
+    [
+     "run",
+     "RunId",
+     "The run."
+    ],
+    [
+     "at",
+     "Time",
+     "When."
+    ],
+    [
+     "looked_up",
+     "bool",
+     "True when the run looked it up. False when it was given at the start."
+    ]
+   ]
+  },
+  "FactLookUp": {
+   "doc": "A fact in use, and where a run looked it up last.",
+   "fields": [
+    [
+     "fact",
+     "Fact",
+     "The fact."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The chat or the job's run that looked it up."
+    ],
+    [
+     "at",
+     "Time",
+     "When."
+    ]
+   ]
+  },
+  "MemoryTestResult": {
+   "doc": "What a memory test showed. The counts are kept only when the questions come from the owner's own facts.",
+   "fields": [
+    [
+     "questions",
+     "int",
+     "Questions asked."
+    ],
+    [
+     "right_with",
+     "int",
+     "Answered right with memory."
+    ],
+    [
+     "right_without",
+     "int",
+     "Answered right without it."
+    ],
+    [
+     "from_own_facts",
+     "bool",
+     "Whether the questions came from the owner's own facts."
+    ],
+    [
+     "model",
+     "string",
+     "The model that answered."
+    ],
+    [
+     "ran_at",
+     "Time",
+     "When it ran."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "memory": {
+   "doc": "Facts as records: list, read with where each came from, add, keep or discard a held one, forget.",
+   "after": [
+    "sessions"
+   ]
+  },
+  "memory_test": {
+   "doc": "The memory test: does memory help, measured in a throwaway store.",
+   "after": [
+    "memory",
+    "operations"
+   ]
+  }
+ },
+ "reason": {
+  "bad_fact": {
+   "kind": "invalid_input",
+   "doc": "The fact is empty, too long, or holds something that looks like a secret."
+  }
+ },
+ "method": {
+  "memory.list": {
+   "kind": "read",
+   "needs": "memory",
+   "doc": "The facts, held ones first.",
+   "params": [
+    [
+     "statuses",
+     "[MemoryStatus]?",
+     "Only these. Left out: active and held."
+    ],
+    [
+     "cursor",
+     "Cursor?",
+     "Where the page starts."
+    ],
+    [
+     "limit",
+     "int?",
+     "How many."
+    ]
+   ],
+   "result": [
+    [
+     "facts",
+     "[Fact]",
+     "The page."
+    ],
+    [
+     "look_again",
+     "[MemoryId]",
+     "Facts not confirmed for 90 days, offered for another look."
+    ],
+    [
+     "looked_up",
+     "[FactLookUp]",
+     "The facts in use that runs looked up last, the newest first, five at most. Every page gives the same."
+    ],
+    [
+     "unreadable",
+     "[string]",
+     "A line for each file in the memory folder that could not be read."
+    ],
+    [
+     "next",
+     "Cursor?",
+     "Where the next page starts, when there is one."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `memory` collection."
+    ]
+   ]
+  },
+  "memory.get": {
+   "kind": "read",
+   "needs": "memory",
+   "doc": "One fact, where it came from, and the runs that had it.",
+   "params": [
+    [
+     "memory",
+     "MemoryId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "fact",
+     "Fact",
+     "The fact."
+    ],
+    [
+     "said_in",
+     "ItemId?",
+     "The owner's message that holds the words the fact came from, in the chat it came from. Null when no message holds them, and for a fact the owner typed as one."
+    ],
+    [
+     "chat_deleted",
+     "bool",
+     "Whether the chat it came from is there no more."
+    ],
+    [
+     "source",
+     "MarkedText?",
+     "For a fact that came after outside text, the outside text it came from."
+    ],
+    [
+     "used_in",
+     "[FactUse]",
+     "Runs that were given it at their start or looked it up, newest first."
+    ]
+   ]
+  },
+  "memory.add": {
+   "kind": "act",
+   "needs": "memory",
+   "doc": "Add a fact in the owner's own words, or change the words of one. It is used at once.",
+   "params": [
+    [
+     "text",
+     "string",
+     "The fact."
+    ],
+    [
+     "memory_type",
+     "MemoryType",
+     "What it is about."
+    ],
+    [
+     "private",
+     "bool",
+     "Whether only private chats see it."
+    ],
+    [
+     "replaces",
+     "MemoryId?",
+     "The fact these are the new words of. It goes out of use in the same act."
+    ]
+   ],
+   "result": [
+    [
+     "fact",
+     "Fact",
+     "The new fact, or the one in use that says it already."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "bad_fact",
+    "changed_since_shown"
+   ]
+  },
+  "memory.decide": {
+   "kind": "act",
+   "needs": "memory",
+   "doc": "Keep or discard a held fact. One that is kept stays marked as having come after outside text.",
+   "params": [
+    [
+     "memory",
+     "MemoryId",
+     "Which."
+    ],
+    [
+     "keep",
+     "bool",
+     "True keeps it, false discards it."
+    ],
+    [
+     "fact_rev",
+     "Rev",
+     "The fact as the owner saw it."
+    ]
+   ],
+   "result": [
+    [
+     "fact",
+     "Fact",
+     "The fact as it now is."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
+  },
+  "memory.confirm": {
+   "kind": "act",
+   "needs": "memory",
+   "doc": "Say a fact is still true. It sets when the fact was last confirmed.",
+   "params": [
+    [
+     "memory",
+     "MemoryId",
+     "Which."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "memory.forget": {
+   "kind": "act",
+   "needs": "memory",
+   "doc": "Forget a fact, or every fact that came from one session. It is no longer used. It is kept for 30 days, and `deleted.bring_back` puts it back in use. Then its words go, and its row stays, so the record of what shaped past replies stays true.",
+   "params": [
+    [
+     "memory",
+     "MemoryId?",
+     "The fact."
+    ],
+    [
+     "session",
+     "SessionId?",
+     "Or: every fact from this session."
+    ]
+   ],
+   "result": [
+    [
+     "forgotten",
+     "[MemoryId]",
+     "The facts forgotten."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  },
+  "memory.bring_back": {
+   "kind": "act",
+   "needs": "memory",
+   "doc": "Undo a forget: the fact is again as it was before, in use or held. One forgotten so long ago that nothing says how it was comes back held.",
+   "params": [
+    [
+     "memory",
+     "MemoryId",
+     "The fact."
+    ]
+   ],
+   "result": [
+    [
+     "fact",
+     "Fact",
+     "The fact as it now is, or the one in use that says the same."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
+  },
+  "memory.test": {
+   "kind": "act",
+   "needs": "memory_test",
+   "doc": "Run the memory test. It works in a throwaway store, grades in code, and uses a model, so it counts towards the day's limits.",
+   "result": [
+    [
+     "operation",
+     "Operation",
+     "The test."
+    ]
+   ],
+   "gives": "MemoryTestResult",
+   "confirm": "press",
+   "safe_mode": "refused",
+   "reasons": [
+    "cap_reached",
+    "local_model_down"
+   ]
+  },
+  "memory.test_last": {
+   "kind": "read",
+   "needs": "memory_test",
+   "doc": "The last memory test's result.",
+   "result": [
+    [
+     "last",
+     "MemoryTestResult?",
+     "Null when none has run."
+    ]
+   ]
+  }
+ },
+ "event": {
+  "memory_snapshot": {
+   "doc": "The facts a run was given at its start.",
+   "only_in": "memory.get"
+  },
+  "memory_candidate": {
+   "doc": "A run put a fact forward.",
+   "gives": [
+    "item",
+    "fact"
+   ]
+  }
+ },
+ "collection": {
+  "memory": {
+   "doc": "The facts.",
+   "read": "memory.list"
+  }
+ }
+}

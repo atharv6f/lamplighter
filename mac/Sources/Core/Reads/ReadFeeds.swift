@@ -76,6 +76,7 @@ public let readFeedRows: [ReadFeedRow] = [
     .marks("copy.changes", ["copies"]),
     .marks("model.providers", ["models", "secrets"]),
     .marks("model.on_apps", ["models", "downloads"]),
+    .marks("session.comments", ["comments"]),
     .marks("rule.list", ["settings"]),
     .marks("instructions.get", ["settings"]),
     .marks("usage.get", ["settings"], statusSignal: true),
@@ -94,6 +95,16 @@ public let readFeedRows: [ReadFeedRow] = [
         case .run(let run): return run.id.rawValue == id
         case .item(_, let session): return store.runs[RunId(rawValue: id)]?.session == session
         case .marksMoved, .statusSignal, .notice: return false
+        }
+    },
+    ReadFeedRow(read: "link.list") { arrival, params, _ in
+        // A message with a link is an item of the chat it was sent in. What
+        // is linked can be named anew, turn private or go, which its own list
+        // tells, and a chat gains turns.
+        switch arrival {
+        case .marksMoved(let moved): return !moved.isDisjoint(with: ["sessions", "memory"])
+        case .item(_, let session): return params["session"] == .string(session.rawValue)
+        case .run, .statusSignal, .notice: return false
         }
     },
     .marks("record.day", [], anyRun: true),

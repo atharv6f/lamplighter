@@ -1,0 +1,117 @@
+{
+ "scalar": {
+  "FolderId": {
+   "doc": "The id of a folder of chats.",
+   "base": "string"
+  }
+ },
+ "record": {
+  "Folder": {
+   "doc": "A folder of chats.",
+   "fields": [
+    [
+     "id",
+     "FolderId",
+     "Its id."
+    ],
+    [
+     "name",
+     "string",
+     "Its name."
+    ],
+    [
+     "sessions",
+     "int",
+     "How many sessions are filed in it."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "folders": {
+   "doc": "Folders of chats. A folder only groups.",
+   "after": [
+    "sessions"
+   ]
+  }
+ },
+ "method": {
+  "folder.list": {
+   "kind": "read",
+   "needs": "folders",
+   "doc": "The folders, in the owner's order.",
+   "result": [
+    [
+     "folders",
+     "[Folder]",
+     "The folders."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `folders` collection."
+    ]
+   ]
+  },
+  "folder.create": {
+   "kind": "act",
+   "needs": "folders",
+   "doc": "Make a folder.",
+   "params": [
+    [
+     "name",
+     "string",
+     "Its name."
+    ]
+   ],
+   "result": [
+    [
+     "folder",
+     "Folder",
+     "The new folder."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "folder.rename": {
+   "kind": "act",
+   "needs": "folders",
+   "doc": "Rename a folder.",
+   "params": [
+    [
+     "folder",
+     "FolderId",
+     "Which."
+    ],
+    [
+     "name",
+     "string",
+     "The new name."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "folder.remove": {
+   "kind": "act",
+   "needs": "folders",
+   "doc": "Delete a folder. Its sessions are kept and no longer filed. It is kept for 30 days, and `deleted.bring_back` puts it back with the sessions it held.",
+   "params": [
+    [
+     "folder",
+     "FolderId",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  }
+ },
+ "collection": {
+  "folders": {
+   "doc": "Folders of chats.",
+   "read": "folder.list"
+  }
+ }
+}

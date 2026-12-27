@@ -6,12 +6,13 @@ from pathlib import Path
 
 from lamplighter.adapters import FakeSecrets, ScriptedReply, ScriptedTool, ScriptedTools
 from lamplighter.adapters.in_memory import InMemoryBlobStore
+from lamplighter.app.account_rows import rows_path
 from lamplighter.app.chat import Connectors, Tooling
 from lamplighter.app.config import Config
+from lamplighter.app.connector_file import mapping_path
 from lamplighter.app.held_back import HeldBackNotices
-from lamplighter.app.job_ticker import JOBS_FILE
 from lamplighter.app.joined_tools import JoinedTools
-from lamplighter.app.main import connector_rows, service_parts
+from lamplighter.app.main import service_parts
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.service import CLOSE_BOUND_S, run_service
 from lamplighter.core import GrantedSet
@@ -25,6 +26,7 @@ from lamplighter.ports import (
     ToolResultPart,
     ToolSpec,
 )
+from scripts.made_up_jobs import write_jobs
 from tests.fake_clock import FakeClock
 from tests.model_by_request import assistant_turns
 from tests.no_reader import no_reader
@@ -43,6 +45,7 @@ from tests.service_kit import (
 )
 from tests.test_chat_connectors import closed, with_folders
 from tests.test_connector_approval import copy_text
+from tests.test_connector_file import HTTP_FILE
 from tests.test_service_jobs import JOBS, ledger_rows
 
 NOTES = GrantedSet("notes", "Made-up notes.", ("notes__find",))
@@ -167,9 +170,6 @@ def test_main_gives_the_service_s_chats_your_reviewed_servers(tmp_path: Path) ->
     # A job's start asks the broker about the servers that need a sign-in.
     assert tooling.connectors.broker is not None
     assert tooling.connectors.signed_in == frozenset({"notes"})
-    # jobs check reads the same rows as the chats get.
-    names = {e.spec.name for e in tooling.tools.list_tools() if "__" in e.spec.name}
-    assert connector_rows(config) == names
     # Each later config's tools share the first's servers.
     later = built.tooling(config, blobs)
     assert later.connectors.compensator is tooling.connectors.compensator
@@ -187,7 +187,7 @@ def test_a_service_job_runs_with_the_tool_it_names_loaded_from_the_start(
 
     async def scene(made: Served) -> int:
         named = JOBS + 'connector_tools = ["notes__find"]\n'
-        (made.folder / JOBS_FILE).write_text(named)
+        write_jobs(made.folder, named)
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until_in_time(lambda: made.model.begun > 0, made.clock, "run the job")
         stop_politely()
@@ -237,3 +237,16 @@ def test_a_close_past_its_bound_kills_the_local_programs_and_still_exits_0(
     assert asyncio.run(scene(made)) == 0
     assert killed == ["killed"]
     assert made.clock.seconds - start < 60 + CLOSE_BOUND_S
+
+
+def test_a_start_puts_your_accounts_right(short_tmp: Path) -> None:
+    made = served(short_tmp, loads_then_finds)
+    own = short_tmp / "own"
+    mapping_path(str(own), "notes").parent.mkdir(parents=True)
+    mapping_path(str(own), "notes").write_text(HTTP_FILE)
+    context = dataclasses.replace(made.config.context, own_dir=str(own))
+    made.config = dataclasses.replace(made.config, context=context)
+    with_notes(made, HeldBackNotices(), [], "Find a made-up note.")
+    assert asyncio.run(answered_then_stopped(made)) == 0
+    # The file put there by hand has its row, so its id is never given again.
+    assert '"notes"' in rows_path(made.config.store.dir).read_text()

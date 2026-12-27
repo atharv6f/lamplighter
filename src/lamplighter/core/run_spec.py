@@ -12,6 +12,7 @@ from lamplighter.core.screen_settings import ScreenSettings
 from lamplighter.ports import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
+    ArtifactType,
     CheckRef,
     FrozenPath,
     JsonObject,
@@ -20,19 +21,20 @@ from lamplighter.ports import (
     WorkspaceHandle,
 )
 
-type RunKind = Literal["chat", "trial", "shadow"]
+type RunKind = Literal["chat", "trial", "shadow", "comment"]
 
 
 @dataclass(frozen=True, slots=True)
 class WakePages:
-    """The pages whose change wakes a job, in the order of its file.
+    """The pages whose change wakes a job, in the order you gave.
 
-    `job_hash` is the hash of the job as its occurrence was claimed. Only
-    a good run of the same job, unedited, gives pages to compare with.
+    `brief` and `skill` are what the job does with them. A job that is asked
+    for something else since its last good run wakes with no page changed.
     """
 
     urls: tuple[str, ...]
-    job_hash: str
+    brief: str
+    skill: str | None
 
 
 # The claim check, named as a check that is a file would be: it has no
@@ -105,7 +107,9 @@ class RunSpec:
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `kind` says whether you answer the
     questions at a chat, or the bench answers them in a trial, or the run
-    is a shadow rehearsal of a candidate config, which changes nothing.
+    is a shadow rehearsal of a candidate config, which changes nothing, or
+    it works on a comment of yours: its answer goes to the comment, so it
+    puts nothing in the outbox.
 
     In a coding session, `workspace` is the handle of the copy the run
     works in, `asked` the ask it was made from, `frozen` the paths of the
@@ -135,6 +139,14 @@ class RunSpec:
     chat's, with `leaves_job_briefs` True, so its turn starts no run of the
     job's. That one is not in the config id, as it says nothing of how a run
     behaves.
+
+    `artifact_types` are the types of artifact the run can make, read and
+    change, each written in its form, and none for a run without those tools.
+    A child has none: what it finds goes to the run that asked.
+
+    `asks_you` is True for a run you talk with, which has the tools that ask
+    you a question and hand you what only you can finish. A job's run, a
+    helper's and a trial's have no one to answer, so theirs is False.
 
     `sub_runs` are the kinds of sub-run this run may start, each through
     its tool, and a sub-run's report is cut to `sub_run_output_cap`
@@ -222,6 +234,8 @@ class RunSpec:
     shows_reply: bool = False
     for_job: bool = False
     leaves_job_briefs: bool = False
+    artifact_types: tuple[ArtifactType, ...] = ()
+    asks_you: bool = False
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
     screen: ScreenSettings | None = None

@@ -1,16 +1,19 @@
 """The port for memory: facts kept across sessions, and the rule of which are used."""
 
-import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from lamplighter.ports.failure import Failure
-from lamplighter.ports.value_rules import is_id, is_time_text
+from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.read_gate import may_know, run_asker
+from lamplighter.ports.thing_change import ChangedBy, ChangeWord, ThingChange
+from lamplighter.ports.thing_name import ThingName
+from lamplighter.ports.value_rules import is_id, is_item_id, is_time_text
 
 type MemoryType = Literal["feedback", "user", "project", "reference"]
 type MemoryStatus = Literal[
-    "active", "quarantined", "forgotten", "rejected", "replaced"
+    "active", "quarantined", "forgotten", "rejected", "replaced", "emptied"
 ]
 type MemorySource = Literal["you", "agent"]
 type MemoryVia = Literal["remember", "command"]
@@ -22,13 +25,22 @@ MEMORY_STATUSES: tuple[MemoryStatus, ...] = (
     "forgotten",
     "rejected",
     "replaced",
+    "emptied",
 )
+# A held fact waits for your yes, and it is there until you say no. One you
+# forgot or refused, or a newer one replaced, is gone, though its row stays.
+KEPT_STATUSES: frozenset[MemoryStatus] = frozenset({"active", "quarantined"})
+# The most changes kept of one fact. A fact in daily use is confirmed again and
+# again, and its list must not grow without end.
+MOST_CHANGES = 50
+# The fields a change of a fact names. Never its words, its quote or a reason
+# you typed, since the list stays when a fact is forgotten.
+_CHANGED_FIELDS = ("status", "replaced_by", "confirmed_at")
 # The most characters of a fact, of the quote it rests on, and of a reason.
 # A reason is a word, or `forgotten: ` and up to 200 characters of yours.
 MOST_TEXT_CHARS = 300
 MOST_QUOTE_CHARS = 500
 MOST_REASON_CHARS = 220
-_ITEM_ID = re.compile(r"m-[0-9a-f]{12}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +51,9 @@ class MemoryItem:
     source fields, `session_id`, `reply_seq` and `call_index`, are set
     exactly when `via` is `remember`. `replaced_by` is set exactly when
     `status` is `replaced`. Times are in the log's time form.
+
+    An `emptied` item is one you forgot 30 days ago or more. Its row stays, so
+    its id is never used again, but its `text` is empty and its `quote` is None.
     """
 
     v: int
@@ -94,6 +109,13 @@ class MemoryStore(Protocol):
       session whose private flag is `private`. An item another writer saved
       is found by the next call. The ranking is the adapter's own and is not
       promised to match another adapter's.
+    - Each `put` that saves and each `change` that changes adds one line to
+      the item's own list, which says `by` whom, in the same write as the
+      item. One that changes nothing adds none. A `by` that `by_problem`
+      finds fault with is `invalid_input`.
+    - `changes` gives an item's list, oldest first: the first one and the
+      newest, `MOST_CHANGES` at most. An id with no item is `invalid_input`.
+      A list never holds the item's words.
     - An item put or changed is seen by every later call of every method.
     - A store that cannot be read or written is `unavailable`. Its effect
       is `unknown` when the write may have landed, and `none` otherwise.
@@ -101,16 +123,22 @@ class MemoryStore(Protocol):
     - `recall` with `k` below 1 gives no item.
     """
 
-    async def put(self, item: MemoryItem) -> None | Failure:
+    async def put(self, item: MemoryItem, by: ChangedBy) -> None | Failure:
         """Save a new item, or change nothing when the same item is saved already."""
         ...
 
-    async def change(self, before: MemoryItem, after: MemoryItem) -> None | Failure:
+    async def change(
+        self, before: MemoryItem, after: MemoryItem, by: ChangedBy
+    ) -> None | Failure:
         """Replace the saved item with `after`, only when it is still `before`."""
         ...
 
     async def get(self, item_id: str) -> MemoryItem | Failure:
         """Give the saved item with this id, whatever its status."""
+        ...
+
+    async def changes(self, item_id: str) -> tuple[ThingChange, ...] | Failure:
+        """Give what changed of the saved item and by whom, oldest first."""
         ...
 
     async def items(self) -> StoredItems | Failure:
@@ -124,18 +152,13 @@ class MemoryStore(Protocol):
         ...
 
 
-def is_item_id(text: str) -> bool:
-    """Say whether the text is an item's id: `m-` and 12 small hex digits."""
-    return _ITEM_ID.fullmatch(text) is not None
-
-
 def visible(item: MemoryItem, private: bool) -> bool:
     """Say whether a session whose private flag is `private` may see the item.
 
     A private session sees every item. Any other sees only items that are
     not private.
     """
-    return private or not item.private
+    return may_know(run_asker(private), item.private)
 
 
 def in_use(item: MemoryItem, items: Sequence[MemoryItem], private: bool) -> bool:
@@ -171,6 +194,51 @@ def in_use_items(items: Sequence[MemoryItem], private: bool) -> tuple[MemoryItem
     )
 
 
+def fact_change(
+    before: MemoryItem | None, after: MemoryItem, by: ChangedBy
+) -> ThingChange:
+    """Give the change that a write of an item makes, for the item's own list.
+
+    `before` is None when the item is saved for the first time.
+    """
+    thing = ThingName("fact", after.id)
+    if before is None:
+        made: JsonObject = {"status": after.status}
+        return ThingChange(thing, "made", after.created_at, by, None, made)
+    changed = [
+        name
+        for name in _CHANGED_FIELDS
+        if getattr(before, name) != getattr(after, name)
+    ]
+    return ThingChange(
+        thing=thing,
+        what=_what_changed(before.status, after.status),
+        # A confirm moves no status, so it leaves `changed_at` as it was.
+        at=after.confirmed_at if "status" not in changed else after.changed_at,
+        by=by,
+        before={name: getattr(before, name) for name in changed},
+        after={name: getattr(after, name) for name in changed},
+    )
+
+
+def _what_changed(before: MemoryStatus, after: MemoryStatus) -> ChangeWord:
+    if after == "emptied":
+        return "emptied"
+    if after not in KEPT_STATUSES:
+        return "deleted"
+    return "changed" if before in KEPT_STATUSES else "brought_back"
+
+
+def with_change(
+    changes: tuple[ThingChange, ...], change: ThingChange
+) -> tuple[ThingChange, ...]:
+    """Give the list with one more change: the first is kept, and then the newest."""
+    longer = (*changes, change)
+    if len(longer) <= MOST_CHANGES:
+        return longer
+    return (longer[0], *longer[1 - MOST_CHANGES :])
+
+
 def change_problem(before: MemoryItem, after: MemoryItem) -> str | None:
     """Give the line that refuses a change, or None when the store may make it.
 
@@ -192,8 +260,9 @@ def change_problem(before: MemoryItem, after: MemoryItem) -> str | None:
 def item_problem(item: MemoryItem) -> str | None:
     """Name the first field of an item that breaks its rule, as `bad <field>`, or None.
 
-    The fact is one line of 1 to 300 characters. No text of the header
-    holds a line break, so the item can be written as a file and read back.
+    The fact is one line of 1 to 300 characters, or nothing once it is
+    emptied. No text of the header holds a line break, so the item can be
+    written as a file and read back.
     """
     for field, broken in _rules(item):
         if broken:
@@ -220,7 +289,7 @@ def _rules(item: MemoryItem) -> tuple[tuple[str, bool], ...]:
         ("confirmed_at", not is_time_text(item.confirmed_at)),
         ("changed_at", not is_time_text(item.changed_at)),
         ("reason", _line_bad(item.reason, MOST_REASON_CHARS)),
-        ("text", _line_bad(item.text, MOST_TEXT_CHARS)),
+        ("text", _text_bad(item)),
     )
 
 
@@ -249,6 +318,12 @@ def _index_bad(value: object) -> bool:
         or not isinstance(value, int)
         or not 0 <= value <= MOST_NUMBER
     )
+
+
+def _text_bad(item: MemoryItem) -> bool:
+    if item.status == "emptied":
+        return item.text != ""
+    return _line_bad(item.text, MOST_TEXT_CHARS)
 
 
 def _replaced_by_bad(item: MemoryItem) -> bool:

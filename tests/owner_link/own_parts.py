@@ -16,6 +16,7 @@ from lamplighter.adapters import (
     FakeImagePreparer,
     FakePdfReader,
     FakeSecrets,
+    FakeSkillSource,
 )
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
@@ -43,6 +44,7 @@ from lamplighter.app.link.run_attention import IdleFolds
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.session_shelf import SessionShelf
 from lamplighter.app.link.shown_plans import ShownPlans
+from lamplighter.app.link.skill_adding import FoundSkills
 from lamplighter.app.link.undo_parts import UndoParts
 from lamplighter.app.link.wire_connectors import (
     ConnectorParts,
@@ -68,14 +70,13 @@ from lamplighter.app.model_downloads import DownloadParts, ModelDownloads, Model
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.secret_change import SECRET_NAMES
-from lamplighter.core import DEFAULT_SCREEN, NO_JOBS, Held, NoCoding
+from lamplighter.core import DEFAULT_SCREEN, Held, NoCoding, Rule
 from lamplighter.core.day_tally import DailyCaps, DayCaps
 from lamplighter.core.link import FactUses
 from lamplighter.ports import (
     Check,
     ConfirmRule,
     Failure,
-    JsonObject,
     Secret,
     ServerTransport,
     SignIn,
@@ -91,13 +92,17 @@ from tests.link.version_kit import (
     version_on,
 )
 from tests.loop_kit import Loop
+from tests.owner_link.no_artifacts import artifact_parts, no_things
+from tests.owner_link.no_deleted import kept_things
 from tests.owner_link.no_exports import manage_sessions_parts
 from tests.owner_link.no_folders import folder_parts
 from tests.owner_link.no_phone import reply_place_parts
 from tests.owner_link.no_search import search_parts
 from tests.owner_link.not_safe import safe_mode_parts
 from tests.run_history import MAX_RECORD_BYTES
+from tests.saved_jobs_kit import NoJobs
 from tests.schedule_kit import NO_REPOS
+from tests.skill_sources import MADE_UP_SKILL
 
 
 def _chat_parts(loop: Loop) -> ChatParts:
@@ -206,6 +211,12 @@ def file_parts(loop: Loop) -> FileParts:
     return FileParts(FakePdfReader(), loop.blobs)
 
 
+def found_skills(loop: Loop) -> FoundSkills:
+    """Give the parts that add a skill, where every link leads to one made-up skill."""
+    del loop
+    return FoundSkills(FakeSkillSource({}, otherwise=MADE_UP_SKILL))
+
+
 def site_parts(loop: Loop) -> SiteParts:
     """Give the sites' parts on settings with no sites, and an empty Keychain.
 
@@ -233,6 +244,7 @@ def connector_parts(loop: Loop) -> ConnectorParts:
         _nothing_kept,
         _nothing_built,
         lambda: None,
+        _no_rules,
     )
 
 
@@ -261,16 +273,16 @@ def _nothing_kept(server: str, read: LiveRead | None) -> None:
     del server, read
 
 
+async def _no_rules() -> tuple[Rule, ...]:
+    return ()
+
+
 async def _nothing_built() -> None:
     return None
 
 
 def _memory(loop: Loop) -> MemoryParts:
-    # The laws read what the store holds; the record of changes has its
-    # own tests (`tests/link/test_memory_acts.py`), so here it keeps nothing.
-    return MemoryParts(
-        loop.memory, _kept_nowhere, lambda _text: None, FactUses(loop.log)
-    )
+    return MemoryParts(loop.memory, lambda _text: None, FactUses(loop.log))
 
 
 def _memory_test(loop: Loop) -> MemoryTestParts:
@@ -297,14 +309,11 @@ def _secrets(loop: Loop) -> SecretsParts:
     )
 
 
-def _kept_nowhere(line: JsonObject) -> None | Failure:
-    return None
-
-
 TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     _chat_parts,
     lambda loop: SessionShelf(),
     folder_parts,
+    kept_things,
     # No work folder on the tests' link, so no path of a change is known.
     lambda loop: RunRecordParts(
         effects=loop.ledger, blobs=loop.blobs, undoer=None, summarized_by=frozenset()
@@ -330,10 +339,10 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     lambda loop: ChecksParts(Path("made-up-store/checks"), InMemoryLedger()),
     check_trying,
     job_drafting,
-    # No jobs file, and a store folder with no checks in it.
+    # No jobs, and a store folder with no checks in it.
     lambda loop: JobsParts(
         ledger=loop.jobs,
-        reading=lambda: NO_JOBS,
+        saved=NoJobs(),
         folder=Path("made-up-store"),
         repos=NO_REPOS,
         rollout=InMemoryRolloutLedger(),
@@ -343,6 +352,7 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     site_parts,
     image_parts,
     file_parts,
+    found_skills,
     version_on,
     models_on,
     usage_on,
@@ -351,6 +361,8 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     reply_place_parts,
     safe_mode_parts,
     search_parts,
+    no_things,
+    artifact_parts,
     manage_sessions_parts,
     _memory,
     _memory_test,

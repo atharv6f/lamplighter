@@ -19,6 +19,65 @@ from lamplighter.ports.act_store import (
     SessionDelete,
     SideLogEvents,
 )
+from lamplighter.ports.artifact_check import (
+    check_artifact_change,
+    check_comment,
+    check_comment_line,
+    check_nesting,
+    check_new_artifact,
+    check_search,
+    look_problem,
+)
+from lamplighter.ports.artifact_comments import (
+    ArtifactComment,
+    ArtifactComments,
+    CommentLine,
+    CommentState,
+    MarkedWords,
+    NewComment,
+    NewCommentLine,
+)
+from lamplighter.ports.artifact_form import (
+    ArtifactForm,
+    NewPartId,
+    PartDraft,
+    Place,
+    Unreadable,
+    added,
+)
+from lamplighter.ports.artifact_library import (
+    ArtifactAt,
+    ArtifactHead,
+    ArtifactLibrary,
+    ArtifactPart,
+    ArtifactVersion,
+    FoundArtifact,
+)
+from lamplighter.ports.artifact_store import (
+    COLUMN,
+    FIRST,
+    LAST,
+    ROW,
+    AddPart,
+    ArtifactChange,
+    ArtifactEdit,
+    ArtifactStore,
+    ArtifactType,
+    GoBack,
+    GoBackLayout,
+    Look,
+    MovePart,
+    NewArtifact,
+    SavedVersion,
+    SetLook,
+    SetTitle,
+    ShapePart,
+    Spacing,
+    TakeBack,
+    TakeOutPart,
+    WriteCells,
+    WritePart,
+)
 from lamplighter.ports.attached_file import (
     MOST_FILE_BYTES,
     MOST_FILE_CHARS,
@@ -48,6 +107,7 @@ from lamplighter.ports.blob_check import (
     is_blob_damage,
 )
 from lamplighter.ports.blob_store import ANY_BYTES, BlobHandle, BlobStore
+from lamplighter.ports.changes_made import ChangesMade, MadeChange
 from lamplighter.ports.channel import Capabilities, Channel
 from lamplighter.ports.check import (
     MOST_SCRIPT_BYTES,
@@ -77,11 +137,13 @@ from lamplighter.ports.connector_server import (
     NoSignIn,
     OAuthSignIn,
     ServerTransport,
+    SignedInAs,
     SignIn,
     StaticSignIn,
     StdioServer,
     UndoRule,
     definition_hash,
+    signed_in_as,
 )
 from lamplighter.ports.conversations import Conversations, check_conversation
 from lamplighter.ports.copy_wall import CopyWall
@@ -91,12 +153,15 @@ from lamplighter.ports.credential_broker import (
     FreshnessReport,
     where_to_sign_in,
 )
+from lamplighter.ports.deleted_store import DELETED_KEPT, DeletedStore, DeletedThing
 from lamplighter.ports.derived_ids import (
     approval_code,
+    artifact_id_for,
+    artifact_part_id_for,
     automatic_answer_id,
     closed_answer_out_id,
     closed_out_id,
-    deleted_notice_id,
+    comment_session_id,
     effect_key,
     event_id_for,
     inbound_event_id,
@@ -213,12 +278,14 @@ from lamplighter.ports.image_preparer import (
     image_squares,
 )
 from lamplighter.ports.inbound import (
+    COMMENT_CHANNEL,
     JOBS_CHANNEL,
     MOST_MESSAGE_IMAGES,
     SHADOW_CHANNEL,
     SUB_RUN_CHANNEL,
     AboutKind,
     AboutThing,
+    CommentedText,
     Inbound,
     PullAsk,
     RepairOf,
@@ -232,6 +299,17 @@ from lamplighter.ports.inbox_check import (
     check_accept,
     check_mark_routed,
     unknown_inbox_row,
+)
+from lamplighter.ports.job_check import check_job_put
+from lamplighter.ports.job_fields import (
+    MOST_NAME_CHARS,
+    job_fields,
+    job_from_fields,
+    job_from_json,
+    job_hash,
+    job_json,
+    micro_dollars,
+    name_from_id,
 )
 from lamplighter.ports.job_ledger import (
     CHECKED_ROW_VERSION,
@@ -251,20 +329,25 @@ from lamplighter.ports.job_ledger import (
     sign_in_wait_reason,
 )
 from lamplighter.ports.job_result import Change, JobResult, ToolReads, group_of
-from lamplighter.ports.jobs_file import (
-    DEFAULT_WAIT_HOURS,
+from lamplighter.ports.job_starts import (
+    START_FIELDS,
     WEEKDAYS,
-    CodeRepos,
-    DeliverTo,
-    JobsFile,
-    ScheduledJob,
+    AtTimes,
+    Every,
+    Once,
+    Start,
     Weekday,
-    file_hash,
-    is_zone,
-    job_from_json,
-    job_hash,
-    job_json,
-    read_jobs_file,
+    is_date,
+    start_asked,
+    start_fields,
+    start_from_fields,
+)
+from lamplighter.ports.job_store import (
+    JobPut,
+    JobRemoval,
+    JobStore,
+    SavedJob,
+    job_with_id,
 )
 from lamplighter.ports.json_text import (
     as_saved,
@@ -288,8 +371,10 @@ from lamplighter.ports.ledger_check import (
     row_text,
 )
 from lamplighter.ports.memory_store import (
+    KEPT_STATUSES,
     MEMORY_STATUSES,
     MEMORY_TYPES,
+    MOST_CHANGES,
     MOST_QUOTE_CHARS,
     MOST_REASON_CHARS,
     MOST_TEXT_CHARS,
@@ -301,11 +386,12 @@ from lamplighter.ports.memory_store import (
     MemoryVia,
     StoredItems,
     change_problem,
+    fact_change,
     in_use,
     in_use_items,
-    is_item_id,
     item_problem,
     visible,
+    with_change,
 )
 from lamplighter.ports.missed_run_search import FoundMissed, MissedRunSearch
 from lamplighter.ports.model import (
@@ -377,6 +463,7 @@ from lamplighter.ports.pdf_reader import (
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.proof_check import ProofCheck
 from lamplighter.ports.put_off_store import PutOffRow, PutOffStore
+from lamplighter.ports.read_gate import Asker, may_know, run_asker
 from lamplighter.ports.repo_host import HostedRepo, RepoHost
 from lamplighter.ports.repo_names import (
     MOST_TOGETHER,
@@ -454,6 +541,16 @@ from lamplighter.ports.rollout_state import (
     waits_for_a_trial,
     withdrawn_untried,
 )
+from lamplighter.ports.scheduled_job import (
+    DEFAULT_WAIT_HOURS,
+    DeliverTo,
+    NextStep,
+    ScheduledJob,
+    Standing,
+    ToldLine,
+    Until,
+    told_text,
+)
 from lamplighter.ports.screen import (
     MOST_PROMPT_BYTES,
     MOST_SCORE_PPM,
@@ -486,11 +583,23 @@ from lamplighter.ports.secret_store import (
     SecretStore,
     is_missing,
 )
+from lamplighter.ports.sent_link import (
+    MOST_MESSAGE_LINKS,
+    LinkedKind,
+    NewerTurns,
+    SentLink,
+)
 from lamplighter.ports.session_search import (
     FoundName,
     FoundSource,
     FoundText,
     SessionSearch,
+)
+from lamplighter.ports.skill_source import SkillFolder, SkillSource, SourceFile
+from lamplighter.ports.standing_fields import (
+    standing_from_json,
+    standing_json,
+    standing_problem,
 )
 from lamplighter.ports.test_rules import RepoEnv, TestRules, review_rules
 from lamplighter.ports.test_runner import (
@@ -512,7 +621,28 @@ from lamplighter.ports.tests_verdict import (
     verdict_before_tests,
     verdict_on_tests,
 )
-from lamplighter.ports.toml_text import toml_string, toml_value
+from lamplighter.ports.thing_change import (
+    ByLamplighter,
+    ByRun,
+    ByYou,
+    ChangedBy,
+    ChangeStore,
+    ChangeWord,
+    ThingChange,
+    by_from_json,
+    by_json,
+    by_problem,
+    run_that_calls,
+)
+from lamplighter.ports.thing_link import HowLinked, LinksSet, LinkStore, ThingLink
+from lamplighter.ports.thing_name import (
+    THING_KINDS,
+    ThingKind,
+    ThingName,
+    read_thing_link,
+    thing_link,
+    thing_name,
+)
 from lamplighter.ports.tool_provider import (
     Plan,
     ServerQuestion,
@@ -550,10 +680,15 @@ from lamplighter.ports.undoer import (
 )
 from lamplighter.ports.upcast import upcast
 from lamplighter.ports.value_rules import (
+    is_account_id,
+    is_artifact_id,
     is_branch_name,
+    is_comment_id,
     is_hash,
     is_id,
+    is_item_id,
     is_job_id,
+    is_part_id,
     is_skill_name,
     is_time_text,
 )
@@ -609,8 +744,70 @@ from lamplighter.ports.workspace_rules import (
     protected_paths,
     tree_problem,
 )
+from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "MadeChange",
+    "SentLink",
+    "NewerTurns",
+    "LinkedKind",
+    "MOST_MESSAGE_LINKS",
+    "ByLamplighter",
+    "DELETED_KEPT",
+    "DeletedStore",
+    "DeletedThing",
+    "check_artifact_change",
+    "check_comment",
+    "check_comment_line",
+    "check_nesting",
+    "check_new_artifact",
+    "look_problem",
+    "check_search",
+    "ArtifactComment",
+    "ArtifactComments",
+    "CommentLine",
+    "CommentState",
+    "MarkedWords",
+    "NewComment",
+    "NewCommentLine",
+    "ArtifactForm",
+    "NewPartId",
+    "PartDraft",
+    "Place",
+    "Unreadable",
+    "added",
+    "ArtifactAt",
+    "ArtifactHead",
+    "ArtifactLibrary",
+    "ArtifactPart",
+    "ArtifactVersion",
+    "FoundArtifact",
+    "COLUMN",
+    "FIRST",
+    "LAST",
+    "ROW",
+    "AddPart",
+    "ArtifactChange",
+    "ArtifactEdit",
+    "ArtifactStore",
+    "ArtifactType",
+    "GoBack",
+    "GoBackLayout",
+    "Look",
+    "MovePart",
+    "NewArtifact",
+    "SavedVersion",
+    "SetLook",
+    "SetTitle",
+    "ShapePart",
+    "Spacing",
+    "TakeBack",
+    "TakeOutPart",
+    "WriteCells",
+    "WritePart",
+    "is_artifact_id",
+    "is_comment_id",
+    "is_part_id",
     "MODEL_LABEL_ATTRIBUTE",
     "SESSION_ATTRIBUTE",
     "FolderRow",
@@ -662,8 +859,6 @@ __all__ = [
     "screen_test_fault",
     "screen_decision_fault",
     "TESTS_PREFIX",
-    "toml_string",
-    "toml_value",
     "verdict_before_tests",
     "verdict_on_tests",
     "check_id_of_tests",
@@ -742,8 +937,10 @@ __all__ = [
     "HttpServer",
     "NoSignIn",
     "OAuthSignIn",
+    "signed_in_as",
     "ServerTransport",
     "SignIn",
+    "SignedInAs",
     "StaticSignIn",
     "StdioServer",
     "UndoRule",
@@ -823,13 +1020,39 @@ __all__ = [
     "Measured",
     "Strength",
     "is_check_name",
+    "is_account_id",
     "is_job_id",
+    "THING_KINDS",
+    "ThingKind",
+    "ThingName",
+    "read_thing_link",
+    "thing_link",
+    "ByRun",
+    "ByYou",
+    "ChangedBy",
+    "ChangesMade",
+    "ChangeStore",
+    "ChangeWord",
+    "ThingChange",
+    "by_from_json",
+    "by_json",
+    "by_problem",
+    "KEPT_STATUSES",
+    "MOST_CHANGES",
+    "fact_change",
+    "with_change",
+    "HowLinked",
+    "LinksSet",
+    "LinkStore",
+    "ThingLink",
+    "thing_name",
+    "Asker",
+    "may_know",
+    "run_asker",
     "is_skill_name",
     "is_branch_name",
     "verdict_problems",
     "JobLedger",
-    "CodeRepos",
-    "JobsFile",
     "OccurrenceMode",
     "JobSkip",
     "RowsQuery",
@@ -838,12 +1061,41 @@ __all__ = [
     "ScheduledJob",
     "Weekday",
     "job_from_json",
+    "check_job_put",
+    "MOST_NAME_CHARS",
+    "job_fields",
+    "job_from_fields",
+    "micro_dollars",
+    "name_from_id",
+    "START_FIELDS",
+    "AtTimes",
+    "Every",
+    "Once",
+    "Start",
+    "is_date",
+    "start_asked",
+    "start_fields",
+    "start_from_fields",
+    "JobPut",
+    "JobRemoval",
+    "run_that_calls",
+    "JobStore",
+    "SavedJob",
+    "job_with_id",
+    "NextStep",
+    "Standing",
+    "ToldLine",
+    "Until",
+    "told_text",
+    "standing_from_json",
+    "standing_json",
+    "standing_problem",
+    "zone_names",
     "job_hash",
     "job_json",
     "job_notice_out_id",
     "phone_copy_out_id",
     "notice_out_id",
-    "deleted_notice_id",
     "service_session_id",
     "side_log_id",
     "job_session_id",
@@ -858,9 +1110,9 @@ __all__ = [
     "turned_away_out_id",
     "sub_session_id",
     "approval_code",
-    "read_jobs_file",
+    "artifact_id_for",
+    "artifact_part_id_for",
     "is_zone",
-    "file_hash",
     "WEEKDAYS",
     "DEFAULT_WAIT_HOURS",
     "DeliverTo",
@@ -980,6 +1232,9 @@ __all__ = [
     "is_missing",
     "Secret",
     "SecretStore",
+    "SkillFolder",
+    "SkillSource",
+    "SourceFile",
     "CacheHint",
     "KeptFor",
     "ChildStart",
@@ -1017,6 +1272,8 @@ __all__ = [
     "AboutKind",
     "AboutThing",
     "Inbound",
+    "COMMENT_CHANNEL",
+    "CommentedText",
     "SavedProof",
     "JOBS_CHANNEL",
     "MOST_MESSAGE_IMAGES",
@@ -1085,6 +1342,7 @@ __all__ = [
     "check_undone",
     "check_tail",
     "automatic_answer_id",
+    "comment_session_id",
     "closed_answer_out_id",
     "closed_out_id",
     "effect_key",

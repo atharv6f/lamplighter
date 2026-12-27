@@ -1,0 +1,889 @@
+{
+ "scalar": {
+  "OperationId": {
+   "doc": "The id of one long piece of work the service does for the app, such as a memory test.",
+   "base": "string"
+  }
+ },
+ "enum": {
+  "ServiceState": {
+   "doc": "The five states the app can always tell apart. The link reports three; the app works out the other two with Mac steps.",
+   "values": {
+    "not_running": "No service process. Known from launchd and the heartbeat file. The read-only reader gives it as its own state.",
+    "starting": "launchd runs the process and the socket is not open yet. Known from launchd, never from the link.",
+    "reading": "The service is open and still reading the runs a kill left open. Reads work. A message is saved and runs after. Any other act that would run work is refused with `not_ready`.",
+    "serving": "It is up and doing work.",
+    "safe_mode": "It is up, takes messages and runs nothing."
+   }
+  },
+  "LinkRole": {
+   "doc": "What is at the other end of the socket.",
+   "values": {
+    "service": "The running service.",
+    "reader": "The read-only reader, started while the service is not running. Every act is refused.",
+    "trial": "A trial copy of the service with its own store. It says so, so that the app can never mistake it for the real one."
+   }
+  },
+  "CollectionName": {
+   "doc": "A set of records kept outside the event log. Each has a `Rev` that changes when anything in it does.",
+   "values": {
+    "attention": "What needs the owner.",
+    "jobs": "The jobs in force.",
+    "job_runs": "The run ledger: every occurrence of every job.",
+    "memory": "The facts kept across sessions.",
+    "skills": "The skills in the config in use, and the owner's drafts.",
+    "improvement": "Candidates, their moves and reports, and the active config.",
+    "experiments": "The book of experiments.",
+    "connectors": "Connector servers and their tools.",
+    "sites": "The web sites the browser may read signed in.",
+    "copies": "Working copies.",
+    "models": "The models, the routes and whether each local server is up.",
+    "downloads": "The models on their way to this Mac.",
+    "model_tests": "The tests of the models on this Mac.",
+    "settings": "The owner's settings, rules and instructions.",
+    "secrets": "Which secrets are set. Never their values.",
+    "phone": "The phone's pairing.",
+    "folders": "Folders of chats.",
+    "operations": "Long pieces of work the service does for a client.",
+    "artifacts": "The documents, slides, sheets, pages and whiteboards.",
+    "comments": "The comments on them.",
+    "deleted": "What the owner deleted and can bring back."
+   }
+  },
+  "OperationState": {
+   "doc": "Where a piece of work stands.",
+   "values": {
+    "running": "It is going.",
+    "done": "It finished and has a result.",
+    "failed": "It ended with a failure.",
+    "cancelled": "It was stopped."
+   }
+  }
+ },
+ "record": {
+  "ClientInfo": {
+   "doc": "Who is at the client's end. It is for the log and the Developer page. It gives no rights: every client on the Mac is the owner.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "`app`, `terminal` or `test`."
+    ],
+    [
+     "version",
+     "string",
+     "The client's own version."
+    ]
+   ]
+  },
+  "LinkLimits": {
+   "doc": "The sizes a client must keep to on this connection.",
+   "fields": [
+    [
+     "frame_bytes",
+     "int",
+     "The longest line either side may send. The service never sends a longer one: it gives a shorter page or cuts a text. Today's first-frame wire has 65,536; this framing is new and can allow more."
+    ],
+    [
+     "page",
+     "int",
+     "The most records one list call gives."
+    ],
+    [
+     "text_chars",
+     "int",
+     "The longest text sent inside a record. A longer one is cut and carries a `BlobRef`."
+    ]
+   ]
+  },
+  "OwnerFacts": {
+   "doc": "What the service knows of the owner.",
+   "fields": [
+    [
+     "zone",
+     "string?",
+     "The owner's time zone, as an IANA name. Null until it is set; times are then shown in UTC."
+    ],
+    [
+     "phone_paired",
+     "bool",
+     "Whether a phone is paired."
+    ]
+   ]
+  },
+  "Status": {
+   "doc": "Everything the status says, gathered at one moment. It follows the code's `StatusFacts`.",
+   "fields": [
+    [
+     "state",
+     "ServiceState",
+     "Over the link: `reading`, `serving` or `safe_mode`, and `not_running` from the reader."
+    ],
+    [
+     "now",
+     "Time",
+     "When this was gathered."
+    ],
+    [
+     "up_since",
+     "Time",
+     "When this service process started."
+    ],
+    [
+     "safe_mode",
+     "SafeModeFacts?",
+     "Present only in safe mode."
+    ],
+    [
+     "working",
+     "[Working]",
+     "The sessions being worked on now."
+    ],
+    [
+     "asking",
+     "[Asking]",
+     "The questions waiting for the owner."
+    ],
+    [
+     "today",
+     "DayUse",
+     "The day's spend and runs, against the day's limits when any are set."
+    ],
+    [
+     "phone",
+     "PhoneFacts",
+     "How the phone's channel stands."
+    ],
+    [
+     "heartbeat",
+     "HeartbeatFacts",
+     "The outside heartbeat."
+    ],
+    [
+     "programs",
+     "[Program]",
+     "Each program the service watches."
+    ],
+    [
+     "next_jobs",
+     "[NextJob]",
+     "The next few occurrences of jobs."
+    ],
+    [
+     "unused_copies",
+     "int?",
+     "Working copies no open run works in. Null when they have not been counted since the start."
+    ],
+    [
+     "results_waiting",
+     "int",
+     "Messages to the owner that no client has shown yet."
+    ],
+    [
+     "keep_here",
+     "bool",
+     "Whether \"Keep all work on this Mac\" is on. New to build."
+    ],
+    [
+     "paused_since",
+     "Time?",
+     "Since when the owner has all work but the chats paused. Null while it is not."
+    ],
+    [
+     "log",
+     "string?",
+     "Where the service writes its log, with `~` for your home folder. Null from a service older than this field."
+    ]
+   ]
+  },
+  "SafeModeFacts": {
+   "doc": "Safe mode: the service is up, takes messages and runs nothing.",
+   "fields": [
+    [
+     "since",
+     "Time",
+     "When it went into safe mode."
+    ],
+    [
+     "kept_messages",
+     "int",
+     "Messages taken and kept for later."
+    ]
+   ]
+  },
+  "Working": {
+   "doc": "One session a worker carries on.",
+   "fields": [
+    [
+     "session",
+     "SessionId",
+     "The session."
+    ],
+    [
+     "step",
+     "int",
+     "The step its run is on."
+    ],
+    [
+     "since",
+     "Time",
+     "When the run began."
+    ],
+    [
+     "job",
+     "JobName?",
+     "The job, when a job started it."
+    ]
+   ]
+  },
+  "Asking": {
+   "doc": "One question waiting for the owner.",
+   "fields": [
+    [
+     "question",
+     "QuestionId",
+     "The question."
+    ],
+    [
+     "session",
+     "SessionId",
+     "Its session."
+    ],
+    [
+     "tool",
+     "string",
+     "The tool whose call asks."
+    ],
+    [
+     "closes_at",
+     "Time",
+     "When it closes. No answer means no."
+    ],
+    [
+     "job",
+     "JobName?",
+     "The job, when a job's run asks."
+    ]
+   ]
+  },
+  "PhoneFacts": {
+   "doc": "How the phone's channel stands.",
+   "fields": [
+    [
+     "set_up",
+     "bool",
+     "Whether Telegram is set up."
+    ],
+    [
+     "stopped",
+     "MarkedText?",
+     "Why the channel stopped, when it did."
+    ],
+    [
+     "taken_since",
+     "Time?",
+     "Since when another program has been taking the bot's messages, when one is."
+    ],
+    [
+     "from_others",
+     "int",
+     "Messages from accounts that are not the owner's, which were dropped."
+    ]
+   ]
+  },
+  "HeartbeatFacts": {
+   "doc": "The outside heartbeat: a ping to a service the owner chose, which tells them when the Mac goes quiet.",
+   "fields": [
+    [
+     "set_up",
+     "bool",
+     "Whether it is set up."
+    ],
+    [
+     "last_ping",
+     "Time?",
+     "The last ping that got through."
+    ]
+   ]
+  },
+  "Program": {
+   "doc": "A program the service watches.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "Its name."
+    ],
+    [
+     "down_since",
+     "Time?",
+     "Since when it has not answered. Null while it answers."
+    ]
+   ]
+  },
+  "NextJob": {
+   "doc": "A job's next occurrence.",
+   "fields": [
+    [
+     "job",
+     "JobName",
+     "The job."
+    ],
+    [
+     "at",
+     "Time",
+     "When it is due."
+    ]
+   ]
+  },
+  "SessionChange": {
+   "doc": "A session began, or its summary changed: its name, folder, mode, reply place, privacy or state.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`session`."
+    ],
+    [
+     "session",
+     "Session",
+     "The session as it now is."
+    ]
+   ]
+  },
+  "RunChange": {
+   "doc": "A run began, moved on or ended.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`run`."
+    ],
+    [
+     "run",
+     "Run",
+     "The run as it now is."
+    ]
+   ]
+  },
+  "ItemChange": {
+   "doc": "One thing in a session's timeline is new or has changed.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`item`."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The session it is in."
+    ],
+    [
+     "item",
+     "Item",
+     "The item as it now is."
+    ]
+   ]
+  },
+  "NoticeChange": {
+   "doc": "The service saved a notice.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`notice`."
+    ],
+    [
+     "notice",
+     "Notice",
+     "The notice."
+    ]
+   ]
+  },
+  "SessionDeleted": {
+   "doc": "A session was deleted. A client drops everything it holds of it.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`session_deleted`."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The session that is gone."
+    ]
+   ]
+  },
+  "StatusSignal": {
+   "doc": "The status changed.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`status`."
+    ],
+    [
+     "status",
+     "Status",
+     "The status now."
+    ]
+   ]
+  },
+  "CollectionSignal": {
+   "doc": "Something in a collection changed. The client reads again what it shows of it.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`collection`."
+    ],
+    [
+     "name",
+     "CollectionName",
+     "The collection."
+    ],
+    [
+     "rev",
+     "Rev",
+     "Its new mark."
+    ]
+   ]
+  },
+  "QueueSignal": {
+   "doc": "A session's place in the line for a worker changed.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`queue`."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The session waiting."
+    ],
+    [
+     "ahead",
+     "int",
+     "How many sessions are ahead of it. 0 means a worker has it."
+    ]
+   ]
+  },
+  "WaitingSignal": {
+   "doc": "The set of messages that are saved and have not started a run changed. It carries the whole set, so a client replaces what it holds.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`waiting`."
+    ],
+    [
+     "messages",
+     "[WaitingMessage]",
+     "Every waiting message now."
+    ]
+   ]
+  },
+  "WritingSignal": {
+   "doc": "The model is writing a reply in a session's run, as it writes it. Nothing of it is saved: once the run's steps or its reply item are saved, they take its place. A client that does not know it shows the reply when it is saved.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`writing`."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The session."
+    ],
+    [
+     "run",
+     "RunId",
+     "The run."
+    ],
+    [
+     "step",
+     "int",
+     "The model call, counted as a step item's `step` is. A client shows the text only while the run has no step item of this call or a later one, and no reply item."
+    ],
+    [
+     "text",
+     "MarkedText",
+     "All the model has written in this call so far, cut like any long text. Empty while it has written nothing, as while it thinks. Each signal carries the whole text, so a client replaces what it holds."
+    ]
+   ]
+  },
+  "OperationSignal": {
+   "doc": "A long piece of work moved on or ended.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`operation`."
+    ],
+    [
+     "operation",
+     "Operation",
+     "The operation as it now is."
+    ]
+   ]
+  },
+  "DroppedSignal": {
+   "doc": "The client read too slowly and some signals were dropped. Saved changes are never dropped. The client calls `status.get` and compares every mark.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`dropped`."
+    ]
+   ]
+  },
+  "Operation": {
+   "doc": "One long piece of work. The call that starts one answers at once with this record; the work goes on in the service and survives the app closing. Its row is saved, so its result can be read later. A kill of the service ends the work: after the restart the row says `failed`, with the failure kind `cancelled`. An ended row is kept for at least 24 hours.",
+   "fields": [
+    [
+     "id",
+     "OperationId",
+     "Its id."
+    ],
+    [
+     "started_by",
+     "string",
+     "The call that started it. Example: `memory.test`."
+    ],
+    [
+     "state",
+     "OperationState",
+     "Where it stands."
+    ],
+    [
+     "started_at",
+     "Time",
+     "When it began."
+    ],
+    [
+     "ended_at",
+     "Time?",
+     "When it ended."
+    ],
+    [
+     "done",
+     "int?",
+     "How many parts are done, when it counts parts."
+    ],
+    [
+     "of",
+     "int?",
+     "How many parts there are."
+    ],
+    [
+     "line",
+     "MarkedText?",
+     "What it is doing now."
+    ],
+    [
+     "failure",
+     "ErrorData?",
+     "Why it failed, when it did."
+    ],
+    [
+     "result",
+     "Json?",
+     "The result, once done. Its shape is the record the starting call names."
+    ]
+   ]
+  }
+ },
+ "union": {
+  "Change": {
+   "doc": "One thing a saved event changed. A client replaces what it holds under the same id. A client that does not know a value of `kind` skips that change.",
+   "tag": "kind",
+   "cases": {
+    "session": "SessionChange",
+    "run": "RunChange",
+    "item": "ItemChange",
+    "notice": "NoticeChange",
+    "session_deleted": "SessionDeleted"
+   }
+  },
+  "Signal": {
+   "doc": "A live signal. A client that does not know a value of `kind` skips it.",
+   "tag": "kind",
+   "cases": {
+    "status": "StatusSignal",
+    "collection": "CollectionSignal",
+    "queue": "QueueSignal",
+    "waiting": "WaitingSignal",
+    "writing": "WritingSignal",
+    "operation": "OperationSignal",
+    "dropped": "DroppedSignal"
+   }
+  }
+ },
+ "capability": {
+  "link": {
+   "doc": "The first call, the status as a record, refusals with reasons, and challenges."
+  },
+  "watch": {
+   "doc": "The one stream: a snapshot, then every saved change after the client's place, then live signals. Also receipts and the list of what needs the owner.",
+   "after": [
+    "link"
+   ]
+  },
+  "operations": {
+   "doc": "Long pieces of work the service does for a client, each with progress, an end and a way to stop it.",
+   "after": [
+    "watch"
+   ]
+  }
+ },
+ "reason": {
+  "version_not_spoken": {
+   "kind": "invalid_input",
+   "doc": "The service speaks none of the client's versions. `message` says what to run, as today's refusal does."
+  },
+  "already_watching": {
+   "kind": "conflict",
+   "doc": "This connection already has its stream."
+  }
+ },
+ "method": {
+  "link.hello": {
+   "kind": "hello",
+   "needs": "link",
+   "doc": "The first call on every connection. Nothing else is answered before it. It settles the protocol version and says what this service can do.",
+   "params": [
+    [
+     "protocols",
+     "[int]",
+     "The major versions of the protocol the client speaks, newest first."
+    ],
+    [
+     "client",
+     "ClientInfo",
+     "Who is calling."
+    ]
+   ],
+   "result": [
+    [
+     "protocol",
+     "int",
+     "The major version both sides will speak."
+    ],
+    [
+     "minor",
+     "int",
+     "The service's minor version. A higher one only adds."
+    ],
+    [
+     "role",
+     "LinkRole",
+     "The running service, the read-only reader, or a trial copy."
+    ],
+    [
+     "capabilities",
+     "[string]",
+     "The capabilities this service has. A client offers a feature only when its capability is listed."
+    ],
+    [
+     "limits",
+     "LinkLimits",
+     "Sizes the client must keep to."
+    ],
+    [
+     "owner",
+     "OwnerFacts",
+     "The owner's own settings that every screen needs."
+    ],
+    [
+     "proofs",
+     "[ProofKind]",
+     "The proofs of presence this service takes. Once a key is enrolled, `presence` is no longer listed."
+    ],
+    [
+     "code_revision",
+     "string",
+     "The revision of the service's code, as `run_started` saves it."
+    ]
+   ],
+   "reasons": [
+    "version_not_spoken"
+   ]
+  },
+  "status.get": {
+   "kind": "read",
+   "needs": "link",
+   "doc": "The service's status at one moment, and the mark of every collection.",
+   "result": [
+    [
+     "status",
+     "Status",
+     "The status."
+    ],
+    [
+     "revs",
+     "{Rev}",
+     "The mark of each collection, by its name."
+    ]
+   ]
+  },
+  "watch.open": {
+   "kind": "watch",
+   "needs": "watch",
+   "doc": "Start this connection's one stream. The answer is a snapshot. After it the service sends `watch.changes` for every saved change after the client's place, then `watch.caught_up`, then goes on with changes and signals as they happen.",
+   "params": [
+    [
+     "after_pos",
+     "Pos?",
+     "The last place the client has. Left out, the stream starts from now."
+    ]
+   ],
+   "result": [
+    [
+     "head_pos",
+     "Pos",
+     "The newest place in the log as the snapshot was taken."
+    ],
+    [
+     "start_over",
+     "bool",
+     "True when the service will not replay from `after_pos`. The client drops what it holds and reads again."
+    ],
+    [
+     "status",
+     "Status",
+     "The status now."
+    ],
+    [
+     "questions",
+     "[Question]",
+     "Every question open now."
+    ],
+    [
+     "attention",
+     "[AttentionEntry]",
+     "Everything that needs the owner now."
+    ],
+    [
+     "waiting",
+     "[WaitingMessage]",
+     "Every message that is saved and has not started a run."
+    ],
+    [
+     "revs",
+     "{Rev}",
+     "The mark of each collection, by its name."
+    ]
+   ],
+   "reasons": [
+    "already_watching"
+   ]
+  },
+  "watch.close": {
+   "kind": "watch",
+   "needs": "watch",
+   "doc": "Stop the stream on this connection. Calls go on working."
+  },
+  "operation.list": {
+   "kind": "read",
+   "needs": "operations",
+   "doc": "The long pieces of work running now, and the ones that ended lately.",
+   "result": [
+    [
+     "operations",
+     "[Operation]",
+     "Newest first."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `operations` collection."
+    ]
+   ]
+  },
+  "operation.get": {
+   "kind": "read",
+   "needs": "operations",
+   "doc": "One piece of work, with its result once it has ended.",
+   "params": [
+    [
+     "operation",
+     "OperationId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "operation",
+     "Operation",
+     "The operation."
+    ]
+   ]
+  },
+  "operation.cancel": {
+   "kind": "act",
+   "needs": "operations",
+   "doc": "Stop a piece of work. What it has saved so far stays.",
+   "params": [
+    [
+     "operation",
+     "OperationId",
+     "Which."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  }
+ },
+ "message": {
+  "watch.changes": {
+   "doc": "What one saved event changed. Sent in `pos` order, never skipped and never repeated on one stream. A client keeps `pos` and never counts messages: a later service may send one message for several events, with the newest place of them.",
+   "params": [
+    [
+     "pos",
+     "Pos",
+     "The event's place. The client keeps the newest one it has applied."
+    ],
+    [
+     "at",
+     "Time",
+     "When the event was saved."
+    ],
+    [
+     "changes",
+     "[Change]",
+     "What a client must replace in what it holds. One event may change several things."
+    ]
+   ]
+  },
+  "watch.caught_up": {
+   "doc": "The stream has reached the newest saved event. What the client now holds is current.",
+   "params": [
+    [
+     "pos",
+     "Pos",
+     "The place reached."
+    ]
+   ]
+  },
+  "watch.signal": {
+   "doc": "Something changed that is not in the event log. A signal is not saved and may be missed. It says only: read this again.",
+   "params": [
+    [
+     "signal",
+     "Signal",
+     "What changed."
+    ]
+   ]
+  }
+ },
+ "collection": {
+  "operations": {
+   "doc": "Long pieces of work.",
+   "read": "operation.list"
+  }
+ }
+}

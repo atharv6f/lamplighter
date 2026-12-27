@@ -23,6 +23,7 @@ from lamplighter.core import (
     escaped,
     expired,
     forgotten,
+    held_since,
     normal,
     refused,
     retired,
@@ -43,7 +44,7 @@ MOST_UPKEEP = 20
 
 async def review(parts: MemoryParts, items: Sequence[MemoryItem]) -> int:
     """Finish what was decided, refuse what waited too long, then ask about the rest."""
-    done = await _finish(parts, items, "review")
+    done = await _finish(parts, items)
     after_finish = await _read_again(parts)
     if after_finish is None:
         return 1
@@ -76,12 +77,10 @@ async def upkeep(parts: MemoryParts, items: Sequence[MemoryItem], days: int) -> 
         parts.say(item_line(item))
         said = answer(parts, "Keep? yes / no / skip ")
         if said == "yes":
-            done &= await write_change(
-                parts, item, confirmed(item, parts.now()), "upkeep"
-            )
+            done &= await write_change(parts, item, confirmed(item, parts.now()))
         elif said == "no":
             after = forgotten(item, "upkeep", parts.now())
-            done &= await write_change(parts, item, after, "upkeep")
+            done &= await write_change(parts, item, after)
     return 0 if done else 1
 
 
@@ -97,17 +96,15 @@ async def check(parts: MemoryParts, stored: StoredItems) -> int:
         parts.say(f"The same fact is in use twice: {first.id} and {second.id}.")
     counts = Counter(item.status for item in items)
     parts.say("Items: " + ", ".join(f"{s} {counts[s]}" for s in MEMORY_STATUSES))
-    done = await _finish(parts, items, "check")
+    done = await _finish(parts, items)
     return 1 if stored.skipped or not done else 0
 
 
-async def _finish(
-    parts: MemoryParts, items: Sequence[MemoryItem], command: str
-) -> bool:
+async def _finish(parts: MemoryParts, items: Sequence[MemoryItem]) -> bool:
     # Each was decided already, by your yes or by the gate, so none is asked.
     done = True
     for before, after in unfinished_moves(items, parts.now()):
-        if await write_change(parts, before, after, command):
+        if await write_change(parts, before, after):
             parts.say(f"Finished: {before.id} is replaced by {after.replaced_by}.")
         else:
             done = False
@@ -119,11 +116,10 @@ async def _expire(parts: MemoryParts, items: Sequence[MemoryItem]) -> bool:
     waited = [
         item
         for item in items
-        if item.status == "quarantined" and item.created_at < before
+        if item.status == "quarantined" and held_since(item) < before
     ]
     written = [
-        await write_change(parts, item, expired(item, parts.now()), "review")
-        for item in waited
+        await write_change(parts, item, expired(item, parts.now())) for item in waited
     ]
     parts.say(f"Refused as waiting more than {HELD_DAYS} days: {sum(written)}.")
     return all(written)
@@ -139,16 +135,16 @@ async def _ask_about(
         parts.say(f"Yes also retires {named.id}: {escaped(named.text)}")
     said = answer(parts, "Approve? yes / no / skip ")
     if said == "no":
-        return await write_change(parts, item, refused(item, parts.now()), "review")
+        return await write_change(parts, item, refused(item, parts.now()))
     if said != "yes":
         return True
-    if not await write_change(parts, item, approved(item, parts.now()), "review"):
+    if not await write_change(parts, item, approved(item, parts.now())):
         return False
     # The second write of a yes. A kill before it leaves a move that the
     # next review or check finishes, and the old item is out of use already.
     if named is not None:
         after = retired(named, item.id, parts.now())
-        return await write_change(parts, named, after, "review")
+        return await write_change(parts, named, after)
     return True
 
 

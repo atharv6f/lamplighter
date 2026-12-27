@@ -2,13 +2,22 @@
 
 import sqlite3
 from collections.abc import Sequence
+from functools import partial
 
+from lamplighter.adapters.sqlite.change_store import insert_changes
 from lamplighter.adapters.sqlite.conversations import put_current
+from lamplighter.adapters.sqlite.deleted_things import (
+    empty,
+    is_deleted,
+    restore,
+    set_aside,
+)
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.event_log import head_pos, insert_events, last_seq
 from lamplighter.adapters.sqlite.folder_store import save_folders
 from lamplighter.adapters.sqlite.inbox import insert_inbound
 from lamplighter.adapters.sqlite.job_ledger import insert_occurrences
+from lamplighter.adapters.sqlite.job_store import put_job, remove_job
 from lamplighter.adapters.sqlite.operation_store import ask_cancel, start_operations
 from lamplighter.adapters.sqlite.outbox import insert_outbound, mark_open_row_sent
 from lamplighter.adapters.sqlite.put_off_store import save_put_off
@@ -28,6 +37,7 @@ from lamplighter.ports import (
     RunOpen,
     SavedAct,
     SavedProof,
+    ThingName,
     check_act,
     check_append,
     check_change,
@@ -142,13 +152,9 @@ class SqliteActStore:
         broken = _broken_hold(c, change.holds)
         if broken is not None:
             return broken
-        if change.delete is not None:
-            delete = change.delete
-            removed = remove_session(
-                c, delete.session_id, delete.export_sha256, delete.unshown
-            )
-            if isinstance(removed, Failure):
-                return removed
+        refused = _write_deleted(c, change, at)
+        if refused is not None:
+            return refused
         refused = self._write_events(c, change)
         if refused is not None:
             return refused
@@ -166,6 +172,8 @@ class SqliteActStore:
 
     def _write_events(self, c: sqlite3.Connection, change: ActChange) -> Failure | None:
         for part in change.side_logs:
+            if is_deleted(c, ThingName("chat", part.session_id)):
+                return _conflict("deleted", "The session was deleted.")
             refused = self._append(c, side_log_id(part.session_id), part.events)
             if refused is not None:
                 return refused
@@ -203,12 +211,23 @@ class SqliteActStore:
         return _write_rows(c, change, at)
 
 
+def _write_deleted(c: sqlite3.Connection, change: ActChange, at: str) -> Failure | None:
+    if change.delete is not None:
+        refused = remove_session(c, change.delete)
+        if refused is not None:
+            return refused
+    for thing in change.set_aside:
+        set_aside(c, thing)
+    steps = (
+        *(partial(restore, c, name) for name in change.restore),
+        *(partial(empty, c, name, at) for name in change.empty),
+    )
+    return next(filter(None, (step() for step in steps)), None)
+
+
 def _write_rows(c: sqlite3.Connection, change: ActChange, at: str) -> Failure | None:
     save_folders(c, change.folders)
-    for folder_id in change.remove_folders:
-        gone = c.execute("DELETE FROM folders WHERE folder_id = ?", (folder_id,))
-        if gone.rowcount == 0:
-            return _unknown(f"No folder has the id {folder_id}.")
+    insert_changes(c, change.changes)
     save_put_off(c, change.put_off, change.bring_back, at)
     # A due time skipped twice is skipped once.
     c.executemany(
@@ -216,6 +235,9 @@ def _write_rows(c: sqlite3.Connection, change: ActChange, at: str) -> Failure | 
         " ON CONFLICT (job_id, due_at) DO NOTHING",
         [(skip.job_id, skip.due_at, at) for skip in change.skips],
     )
+    refused = _change_jobs(c, change, at)
+    if refused is not None:
+        return refused
     if change.ledger_row is not None:
         insert_occurrences(c, (change.ledger_row,))
     start_operations(c, change.operations)
@@ -224,6 +246,14 @@ def _write_rows(c: sqlite3.Connection, change: ActChange, at: str) -> Failure | 
         if refused is not None:
             return refused
     return None
+
+
+def _change_jobs(c: sqlite3.Connection, change: ActChange, at: str) -> Failure | None:
+    if change.put_job is not None:
+        refused = put_job(c, change.put_job, at)
+        if refused is not None:
+            return refused
+    return None if change.remove_job is None else remove_job(c, change.remove_job, at)
 
 
 def _seen_before(c: sqlite3.Connection, act: SavedAct) -> int | Failure | None:

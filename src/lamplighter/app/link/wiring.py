@@ -9,12 +9,16 @@ imports.
 
 from lamplighter.app.link.own_parts import Wire
 from lamplighter.app.link.wire_app_models import wire_app_models
+from lamplighter.app.link.wire_artifacts import wire_artifacts
 from lamplighter.app.link.wire_audit import wire_audit, wire_label_giving
 from lamplighter.app.link.wire_bench import wire_bench
+from lamplighter.app.link.wire_chat_links import wire_chat_links
 from lamplighter.app.link.wire_checks import wire_check_trying, wire_checks
 from lamplighter.app.link.wire_coding import wire_coding
+from lamplighter.app.link.wire_comments import wire_comments
 from lamplighter.app.link.wire_compare import wire_compare
 from lamplighter.app.link.wire_connectors import wire_connectors
+from lamplighter.app.link.wire_deleted import wire_deleted
 from lamplighter.app.link.wire_developer import wire_developer
 from lamplighter.app.link.wire_files import wire_files
 from lamplighter.app.link.wire_folders import wire_folders
@@ -29,6 +33,7 @@ from lamplighter.app.link.wire_memory_test import wire_memory_test
 from lamplighter.app.link.wire_model_hub import wire_model_hub
 from lamplighter.app.link.wire_model_tests import wire_model_tests
 from lamplighter.app.link.wire_models import wire_models
+from lamplighter.app.link.wire_pause_work import wire_pause_work
 from lamplighter.app.link.wire_phone import wire_phone
 from lamplighter.app.link.wire_privacy import wire_privacy
 from lamplighter.app.link.wire_protections import wire_protections
@@ -44,7 +49,9 @@ from lamplighter.app.link.wire_self_tests import wire_self_tests
 from lamplighter.app.link.wire_sessions import wire_session_shelf, wire_sessions
 from lamplighter.app.link.wire_signed_confirmation import wire_signed_confirmation
 from lamplighter.app.link.wire_sites import wire_sites
+from lamplighter.app.link.wire_skill_adding import wire_skill_adding
 from lamplighter.app.link.wire_skills import wire_skill_uses
+from lamplighter.app.link.wire_things import wire_things
 from lamplighter.app.link.wire_undo import wire_undo
 from lamplighter.app.link.wire_usage import wire_usage
 from lamplighter.app.link.wire_version import wire_version
@@ -74,12 +81,14 @@ WIRES: tuple[Wire, ...] = (
     wire_search,
     wire_version,
     wire_skill_uses,
+    wire_skill_adding,
     wire_models,
     wire_app_models,
     wire_model_hub,
     wire_model_tests,
     wire_usage,
     wire_privacy,
+    wire_pause_work,
     wire_bench,
     wire_compare,
     wire_memory,
@@ -94,4 +103,9 @@ WIRES: tuple[Wire, ...] = (
     wire_protections,
     wire_reruns,
     wire_self_tests,
+    wire_deleted,
+    wire_things,
+    wire_chat_links,
+    wire_artifacts,
+    wire_comments,
 )

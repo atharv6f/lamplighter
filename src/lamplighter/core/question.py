@@ -6,9 +6,17 @@ ASCII on one line: nothing in it can move the cursor, hide text, reorder
 it, or pass one letter for another.
 """
 
+from collections.abc import Sequence
+
+from lamplighter.core.account_picks import SavedPick
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
+from lamplighter.core.pick_account import PickRule
 from lamplighter.core.policy import (
+    ACCOUNT_ANSWER,
+    ALWAYS_ASKS,
+    COMPANY_ACCOUNT,
     NO_RULE,
+    OTHERS_SKILL,
     PRIVATE_DETAIL,
     READER_CHANGE,
     REPEATED_CHANGE,
@@ -42,8 +50,32 @@ CLASS_WORDS: dict[ActionClass, str] = {
     "irreversible": "a change that cannot be undone",
     "external_message": "a message to someone",
 }
+# Why a call goes to its account, said after the account's name.
+_PICKED_FOR: dict[PickRule, str] = {
+    "named": "since you named it",
+    "there": "since that is where the thing is",
+    "chat": "since this chat last used it",
+    "people": "since you last wrote to them from it",
+    "main": "since it is your main one",
+}
 _OUTWARD_READ = "a read that sends something off this Mac"
 _NAMED = {"\\": "\\\\", "\n": "\\n", "\t": "\\t", "\r": "\\r"}
+# Why a rule of the policy's own asks, where the rule alone says it.
+_FIXED_WHYS = {
+    TAINTED_OUTWARD: "This session has read text from outside.",
+    OTHERS_SKILL: "This session uses a skill someone else wrote.",
+    TAINTED_STANDING: (
+        "This session has read text from outside, and this sets up or changes"
+        " a job or a skill."
+    ),
+    STANDING_CHANGE: "A job or a skill outlasts this session, so it always asks.",
+    READER_CHANGE: "A reader asks before each step that can act as you.",
+    REPEATED_CHANGE: "An earlier try of this job already did this.",
+    ACCOUNT_ANSWER: "You said to ask first in this account.",
+    ALWAYS_ASKS: "Others see this change, or nothing can put it back.",
+    COMPANY_ACCOUNT: "An organization runs this account, so every change in it asks.",
+    NO_RULE: "No rule allows it.",
+}
 
 
 def escaped(text: str) -> str:
@@ -74,14 +106,35 @@ def summary_of(
     outward: bool,
     arguments: JsonObject,
     decision: Decision,
+    pick: SavedPick | None,
 ) -> str:
-    """Give the summary of a call that asks: what it is, why, and every argument."""
+    """Give the summary of a call that asks: what it is, why, and every argument.
+
+    `pick` is the account it goes to, or None for a call of no account. It is
+    said when there was another to choose.
+    """
     words = _OUTWARD_READ if action_class == "read" and outward else None
     first = f"{tool} asks for your yes: {words or CLASS_WORDS[action_class]}."
     lines = [f"{first} {_why(decision)}"]
+    if pick is not None and pick.several:
+        lines.append(_account_line(pick))
     for name in sorted(arguments):
         lines.append(f"  {escaped(name)}: {value_text(arguments[name])}")
     return "\n".join(lines)
+
+
+def several_text(summaries: Sequence[str]) -> str:
+    """Give the summary of one question for several calls, each with its own."""
+    first = f"{len(summaries)} changes, and one yes runs them all."
+    numbered = (f"{place}. {text}" for place, text in enumerate(summaries, 1))
+    return "\n".join((first, *numbered))
+
+
+def _account_line(pick: SavedPick) -> str:
+    whose = "" if pick.address is None else f" ({escaped(pick.address)})"
+    why = _PICKED_FOR.get(pick.rule)
+    reason = "" if why is None else f", {why}"
+    return f"In {escaped(pick.app)}: {escaped(pick.name)}{whose}{reason}."
 
 
 def server_asks_decision(policy: Decision) -> Decision:
@@ -158,23 +211,11 @@ def stays_open_text(expires_at: str) -> str:
 
 
 def _why(decision: Decision) -> str:
-    if decision.rule_id == TAINTED_OUTWARD:
-        return "This session has read text from outside."
-    if decision.rule_id == TAINTED_STANDING:
-        return (
-            "This session has read text from outside, and this sets up or changes"
-            " a job or a skill."
-        )
-    if decision.rule_id == STANDING_CHANGE:
-        return "A job or a skill outlasts this session, so it always asks."
-    if decision.rule_id == READER_CHANGE:
-        return "A reader asks before each step that can act as you."
-    if decision.rule_id == REPEATED_CHANGE:
-        return "An earlier try of this job already did this."
+    said = _FIXED_WHYS.get(decision.rule_id)
+    if said is not None:
+        return said
     if decision.rule_id == PRIVATE_DETAIL:
         return escaped(f"I{decision.reason[1:]}.")
-    if decision.rule_id == NO_RULE:
-        return "No rule allows it."
     if decision.rule_id == SERVER_ASKS:
         return decision.reason
     if decision.reason == not_plain_reason(decision.rule_id):

@@ -325,7 +325,8 @@
           "cut": false,
           "unseen": []
         },
-        "connector": "made-up-connector"
+        "connector": "made-up-connector",
+        "account": "Made up connector"
       }
     ],
     "runs": [
@@ -1230,7 +1231,8 @@
               "not_measured": false,
               "read_outside": true,
               "skill_rev": "rev_made_up_release-notes",
-              "candidate": "cfg_made_up_release_notes"
+              "candidate": "cfg_made_up_release_notes",
+              "on": true
             },
             {
               "name": "invoice-names",
@@ -1252,7 +1254,8 @@
                 "session": "ses_made_up_1",
                 "at": "2026-12-08T10:12:00Z",
                 "asked": false
-              }
+              },
+              "on": true
             },
             {
               "name": "weekly-summary",
@@ -1267,7 +1270,8 @@
               "not_measured": false,
               "read_outside": false,
               "skill_rev": "rev_made_up_weekly-summary",
-              "in_use_since": "2026-11-23T09:00:00Z"
+              "in_use_since": "2026-11-23T09:00:00Z",
+              "on": true
             },
             {
               "name": "meeting-notes",
@@ -1282,7 +1286,8 @@
               "not_measured": false,
               "read_outside": false,
               "skill_rev": "rev_made_up_meeting-notes",
-              "in_use_since": "2026-11-23T09:00:00Z"
+              "in_use_since": "2026-11-23T09:00:00Z",
+              "on": true
             },
             {
               "name": "commit-messages",
@@ -1297,7 +1302,8 @@
               "not_measured": false,
               "read_outside": false,
               "skill_rev": "rev_made_up_commit-messages",
-              "in_use_since": "2026-11-23T09:00:00Z"
+              "in_use_since": "2026-11-23T09:00:00Z",
+              "on": true
             }
           ],
           "rev": "rev_made_up_skills",

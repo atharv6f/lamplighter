@@ -3,7 +3,7 @@
 A try runs the check on each planted case, as `lamplighter checks plant`
 does, and keeps what it caught in the bench's book and the measured file
 beside the check. That changes what every later verdict of the check is
-worth, so a try holds both lanes while it runs: no turn is judged by the
+worth, so a try holds every lane while it runs: no turn is judged by the
 check halfway through. It waits for a turn going on, and its line says so.
 """
 
@@ -27,6 +27,7 @@ from lamplighter.app.link.checks_parts import ChecksParts, CheckTrying
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.long_work import Progress
+from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core.link import check_record
 from lamplighter.ports import (
     ExperimentLedger,
@@ -78,8 +79,9 @@ async def check_now(
 ) -> records.Check | Refusal | Failure:
     """Give the check as its files and the book hold it now, or `no_such`."""
     parts = context.own.get(ChecksParts)
-    reading = context.own.get(JobsParts).reading()
-    jobs = () if reading.in_force is None else reading.in_force.jobs
+    jobs = await set_up_jobs(context.own.get(JobsParts).saved)
+    if isinstance(jobs, Failure):
+        return jobs
     return await check_in(parts.checks_dir, parts.ledger, name, jobs)
 
 
@@ -89,8 +91,8 @@ async def check_in(
     """Give the check `name` of this checks folder, or `no_such`.
 
     The cases shown are those of the book's row its measured file names,
-    so a try of older bytes shows none. `jobs` are the jobs in force,
-    whose checks are named in it.
+    so a try of older bytes shows none. `jobs` are your jobs, and
+    those the check judges are named in it.
     """
     if not is_check_name(name):
         return refusal("no_such", NO_CHECK)

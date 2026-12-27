@@ -27,7 +27,7 @@ from lamplighter.app.own_files import (
 )
 from lamplighter.app.run_offers import Offers
 from lamplighter.core import (
-    FRONTS_PER_LIMIT,
+    ARTIFACT_KINDS,
     ContextSettings,
     MemorySettings,
     Rate,
@@ -43,6 +43,7 @@ from lamplighter.core import (
     run_tools,
     skills_index,
     tokens_at,
+    with_artifacts,
 )
 from lamplighter.ports import ModelProfile, ToolEntry, ToolSpec
 
@@ -57,6 +58,7 @@ _WARNING = "\n\n" + harness_texts.REPEAT_WARNING
 class OwnContext:
     """Your standing instructions and your skills, as every run of the config uses them.
 
+    `skills` holds the ones you turned off too, which no run is offered.
     `refused` holds one line for each skill or tool description left out.
     `files` are pairs of a path relative to your own folder and the SHA-256
     of that file, for each file read and kept, sorted by path, for the
@@ -71,12 +73,12 @@ class OwnContext:
     tool_descriptions: tuple[tuple[str, str], ...]
 
     def loadable(self) -> tuple[LoadableSkill, ...]:
-        """Give the skills as the load_skill tool serves them."""
+        """Give the skills that are on as the load_skill tool serves them."""
         return loadable(self.skills)
 
     def index(self) -> tuple[SkillEntry, ...]:
-        """Give the skills as the index in the front lists them."""
-        return tuple(SkillEntry(skill.name, skill.description) for skill in self.skills)
+        """Give the skills that are on as the index in the front lists them."""
+        return _index(self.skills)
 
 
 # What a run on made-up words is given, so that it holds nothing of yours.
@@ -120,7 +122,7 @@ def checked_own(
     `folder` is what your own folder holds, read from the folder or from a
     stored config. `profiles` are the models of every ladder, by name.
     Raises ValueError when the front breaks a check across the settings:
-    each model's limit at least twice the front, the skills index
+    each model's limit at least one and a half fronts, the skills index
     under its cap, and a share of each model's room for one result of at
     least 1,000 tokens. With memory on, the front is counted with memory's
     tools, and with the memory index at its whole budget, since a session's
@@ -210,10 +212,19 @@ def _tool_of(path: str) -> str:
 
 
 def loadable(skills: Sequence[ReadSkill]) -> tuple[LoadableSkill, ...]:
-    """Give each skill as the load_skill tool serves it."""
+    """Give each skill that is on as the load_skill tool serves it."""
+    return tuple(_loadable(skill) for skill in skills if skill.on)
+
+
+def _loadable(skill: ReadSkill) -> LoadableSkill:
+    return LoadableSkill(
+        skill.name, skill.body, skill.references, skill.outside, skill.by_others
+    )
+
+
+def _index(skills: Sequence[ReadSkill]) -> tuple[SkillEntry, ...]:
     return tuple(
-        LoadableSkill(skill.name, skill.body, skill.references, skill.outside)
-        for skill in skills
+        SkillEntry(skill.name, skill.description) for skill in skills if skill.on
     )
 
 
@@ -246,9 +257,8 @@ def _front(
 ) -> tuple[tuple[ToolSpec, ...], tuple[str, ...]]:
     listed = _listed(tools, memory, offers, skills)
     entries = described(listed, dict(descriptions))
-    index = tuple(SkillEntry(skill.name, skill.description) for skill in skills)
     return tuple(entry.spec for entry in entries), front_texts(
-        run.system, instructions, index
+        run.system, instructions, _index(skills)
     )
 
 
@@ -258,14 +268,16 @@ def _listed(
     offers: Offers,
     skills: Sequence[ReadSkill],
 ) -> tuple[ToolEntry, ...]:
-    # The tools a run of these settings lists, as `run_turn` lists them.
-    return run_tools(
+    # The tools a run of these settings lists, as `run_turn` lists them. The
+    # artifacts' are among them for the service's runs, which list the most.
+    listed = run_tools(
         builtin_entries(tools, loadable(skills), offers.sees_images),
         memory,
         offers.kinds,
         tools.output_cap_chars,
         offers.site_names,
     )
+    return with_artifacts(listed, ARTIFACT_KINDS)
 
 
 def _memory_note(memory: MemorySettings) -> str:
@@ -283,7 +295,7 @@ def _limit(profile: ModelProfile, run: RunSettings, context: ContextSettings) ->
 def _too_long(
     skill: ReadSkill, most_chars: int, most_tokens: int, fixed: Rate
 ) -> str | None:
-    results = [("its body", body_text(loadable((skill,))[0]))]
+    results = [("its body", body_text(_loadable(skill)))]
     results += [
         (f"its reference {file}", reference_text(skill.name, file, text))
         for file, text in skill.references
@@ -337,7 +349,12 @@ def _check_front(
     )
     for name, profile in profiles.items():
         limit = _limit(profile, run, context)
-        least = FRONTS_PER_LIMIT * front
+        # The front here is an estimate at the fewest bytes a token covers, so it
+        # comes out larger than it is, and half as much again leaves the history
+        # more than that. Opening an account asks for twice the front, by then
+        # at the rate the model has shown. Asking for twice here would refuse a
+        # window of 32,768 tokens, which is what a Mac with less memory can run.
+        least = front + front // 2
         if limit < least:
             # The Mac app shows this to someone who has only picked a model.
             raise ValueError(
@@ -345,7 +362,7 @@ def _check_front(
                 f" {least} for its instructions, tools and memory. Pick a model"
                 " with a larger context window, or shorten your AGENTS.md or skills"
             )
-    if own.skills:
+    if own.index():
         index = tokens_at(fixed, len(skills_index(own.index()).encode("utf-8")))
         if index > context.max_skills_index_tokens:
             raise ValueError(

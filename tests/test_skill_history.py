@@ -2,6 +2,7 @@
 
 import dataclasses
 
+from lamplighter.app.skill_header import turned_off
 from lamplighter.app.skill_history import (
     PutInUse,
     SkillText,
@@ -151,3 +152,17 @@ def test_the_rows_that_make_a_config_active_are_the_ones_the_state_counts() -> N
     ]
     assert puts[-1].config == rollout_state(rows).active
     assert [each.candidate for each in puts] == [None, made.body, None, made.body]
+
+
+def test_the_switch_of_a_skill_makes_no_earlier_text() -> None:
+    found = skill_history(
+        [
+            (put(1, "a"), {"tidy": FIRST}),
+            (put(2, "b"), {"tidy": turned_off(FIRST)}),
+        ]
+    )
+    held = found["tidy"]
+    assert held.current is not None
+    assert (held.current.rev, held.current.text) == (skill_rev(FIRST), FIRST)
+    assert (held.current.on, held.current.since) == (False, at(1))
+    assert held.earlier == ()

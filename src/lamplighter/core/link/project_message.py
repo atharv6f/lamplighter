@@ -7,10 +7,13 @@ its `user_message` will have, so a client that holds it finds it again.
 from collections.abc import Sequence
 from dataclasses import replace
 
+from lamplighter.core.asking import ASKED, Asked, asked_text
 from lamplighter.core.job_runs import brief_alone
 from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.project_choice import after_message
 from lamplighter.core.link.project_session import (
     first_words,
+    names_added,
     place_of_channel,
     typed_text,
     waiting_session,
@@ -19,8 +22,10 @@ from lamplighter.core.link.session_fold import Folded, SessionFold
 from lamplighter.core.reply_footer import above_footer
 from lamplighter.core.session_files import files_of
 from lamplighter.core.session_images import own_images
+from lamplighter.core.session_links import links_of
 from lamplighter.core.user_message import about_of
 from lamplighter.ports import (
+    COMMENT_CHANNEL,
     AboutThing,
     AttachedFile,
     Event,
@@ -28,6 +33,7 @@ from lamplighter.ports import (
     Inbound,
     InboxEntry,
     SentFile,
+    SentLink,
     inbound_event_id,
     out_id_for,
 )
@@ -51,12 +57,15 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         return None
     if skill is not None and not isinstance(skill, str):
         return None
-    replaces = event.payload.get("replaces")
+    replaces, answers = event.payload.get("replaces"), event.payload.get("answers")
     if replaces is not None and not isinstance(replaces, str):
+        return None
+    if answers is not None and not isinstance(answers, str):
         return None
     try:
         images = own_images(event.payload)
         files = files_of(event.payload)
+        links = links_of(event.payload)
         about = about_of(event.payload)
     except ValueError:
         return None
@@ -74,8 +83,10 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         skill=skill,
         images=image_records(images),
         files=file_records(files),
+        links=link_records(links),
         about=None if _its_own_job(session, about) else about_record(about),
         replaces=replaces,
+        answers=answers,
     )
     changes: list[records.Change] = [
         records.ItemChange(session=session.id, item=message)
@@ -83,10 +94,11 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     if session.first_words is None:
         received = event.payload.get("received_at")
         began = received if isinstance(received, str) else session.started_at
-        words = first_words(text, outside, images, files)
+        words = first_words(text, outside, images, names_added(files, links))
         session = replace(session, first_words=words, started_at=began)
         changes.append(records.SessionChange(session=session))
-    return Folded(replace(fold, session=session), tuple(changes), True)
+    moved = Folded(replace(fold, session=session), tuple(changes), True)
+    return after_message(moved, event)
 
 
 def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
@@ -106,11 +118,14 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
         return None
     if kind not in records.REPLY_KIND_VALUES:
         return None
-    rehearsal = run is not None and run.trigger == "shadow"
-    unsent = held or session.parent is not None or rehearsal
+    # A rehearsal's reply is sent to nobody, and a comment's is put under it.
+    kept = run is not None and run.trigger in ("shadow", "comment")
+    unsent = held or session.parent is not None or kept
     # The footer is the harness's lines, built from the saved verdict and
     # changes, so it never passes as the model's words.
     words = above_footer(text, footer)
+    if event.payload.get("run_detail") == ASKED and fold.choice is not None:
+        words = _above_question(words, fold.choice)
     reply = records.ReplyItem(
         id=event.event_id,
         run=event.run_id,
@@ -140,6 +155,17 @@ def model_reply(event: Event) -> records.MarkedText | None:
         return None
     text, footer = str(event.payload["text"]), event.payload["footer"]
     return marked(above_footer(text, None if footer is None else str(footer)), "model")
+
+
+def _above_question(words: str, choice: records.ChoiceItem) -> str:
+    # The question ends the reply's text, for a phone or a terminal. Here it
+    # is an item of its own, so it is not shown twice.
+    asked = Asked(
+        choice.question.text,
+        tuple(answer.text for answer in choice.answers),
+        "you_do_it",
+    )
+    return words.removesuffix(asked_text(asked)).rstrip()
 
 
 def _after_steps(text: str, said: Sequence[str]) -> records.MarkedText | None:
@@ -192,6 +218,15 @@ def file_records(files: Sequence[SentFile]) -> tuple[records.MessageFile, ...] |
     return tuple(message_file(sent.file, sent.pictured) for sent in files) or None
 
 
+def link_records(links: Sequence[SentLink]) -> tuple[records.MessageLink, ...] | None:
+    """Give the records of what a message links, or None for nothing."""
+    made = (
+        records.MessageLink(thing_kind=link.kind, id=link.id, title=link.title)
+        for link in links
+    )
+    return tuple(made) or None
+
+
 def message_file(file: AttachedFile, pictures: int) -> records.MessageFile:
     """Give the record of a file, `pictures` of whose pages a message shows."""
     return records.MessageFile(
@@ -207,9 +242,12 @@ def is_waiting(entry: InboxEntry) -> bool:
     """Say whether an inbox row is a message that waits for a run.
 
     A row taken back waits for nothing, and a command or a typed answer
-    is not a message: an answer leaves its session asking.
+    is not a message: an answer leaves its session asking. A comment waits
+    itself, and is shown so, and not the message its helper gets.
     """
-    return entry.inbound.kind == "message" and not entry.taken_back
+    inbound = entry.inbound
+    a_comments = inbound.channel == COMMENT_CHANNEL
+    return inbound.kind == "message" and not entry.taken_back and not a_comments
 
 
 def waiting_message(
@@ -233,7 +271,9 @@ def waiting_message(
         skill=row.skill,
         images=image_records(row.images),
         files=file_records(row.files),
+        links=link_records(row.links),
         about=about_record(row.about),
         replaces=row.replaces,
+        answers=row.answers,
     )
     return records.WaitingMessage(session=session, message=message)

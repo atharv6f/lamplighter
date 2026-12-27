@@ -7,10 +7,14 @@ from typing import Any, cast
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
-from lamplighter.adapters.sqlite import SqliteJobLedger
+from lamplighter.adapters.sqlite import (
+    SqliteChangeStore,
+    SqliteDeletedStore,
+    SqliteJobLedger,
+)
 from lamplighter.app.link import ACTS, JobsParts, OwnParts
 from lamplighter.app.link.wire_memory import MemoryParts
-from lamplighter.core import NO_JOBS, JobsReading
+from lamplighter.app.readers import FactReader, JobReader
 from lamplighter.ports import (
     AboutThing,
     Failure,
@@ -25,7 +29,9 @@ from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.memory_link import memory_bench
 from tests.memory_kit import by_command
-from tests.schedule_kit import NO_REPOS, job, jobs_file
+from tests.saved_jobs_kit import store_of
+from tests.schedule_kit import NO_REPOS, job
+from tests.things_kit import things_with
 
 NOTES = job("notes", every_minutes=60)
 FACT_ID = "m-0123456789ab"
@@ -37,15 +43,22 @@ def _with(bench: ChatBench, *parts: object) -> None:
     bench.context = replace(bench.context, own=own)
 
 
-def _jobs(bench: ChatBench, *in_force: ScheduledJob) -> None:
-    reading = JobsReading(jobs_file(*in_force), None, None) if in_force else NO_JOBS
+def _jobs(bench: ChatBench, *jobs: ScheduledJob) -> None:
     ledger = SqliteJobLedger(bench.connection)
-    rollout = InMemoryRolloutLedger()
-    _with(bench, JobsParts(ledger, lambda: reading, Path(), NO_REPOS, rollout))
+    saved = store_of(*jobs)
+    reader = JobReader(
+        saved,
+        SqliteDeletedStore(bench.connection),
+        ledger,
+        SqliteChangeStore(bench.connection),
+    )
+    parts = JobsParts(ledger, saved, Path(), NO_REPOS, InMemoryRolloutLedger())
+    _with(bench, parts, things_with({"job": reader}))
 
 
 def _facts(bench: ChatBench, *items: MemoryItem) -> None:
-    _with(bench, memory_bench(*items).context.own.get(MemoryParts))
+    memory = memory_bench(*items).context.own.get(MemoryParts)
+    _with(bench, memory, things_with({"fact": FactReader(memory.store)}))
 
 
 def _start(
@@ -77,7 +90,7 @@ def test_a_chat_on_a_job_names_the_job(bench: ChatBench) -> None:
 
 
 def test_a_chat_on_a_private_job_is_private(bench: ChatBench) -> None:
-    _jobs(bench, replace(NOTES, private=True))
+    _jobs(bench, replace(NOTES, private=True, channel="terminal"))
     answer = _start(bench, "job", "notes")
     assert isinstance(answer, dict), answer
     session = cast(JsonObject, cast(JsonObject, answer)["session"])

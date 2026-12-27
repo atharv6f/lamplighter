@@ -19,7 +19,10 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
 @MainActor private func chat(_ screen: String, version: String? = nil) throws -> ChatState {
     let fixture = try Fixture(contentsOf: screensFolder.appendingPathComponent(screen + ".json"))
     let frame = fixture.pictureFrame()
-    guard case .chat(let session) = frame.navigation.current else {
+    let session: SessionId
+    switch frame.navigation.current {
+    case .chat(let shown), .artifact(let shown, _): session = shown
+    default:
         Issue.record("\(screen) is not a chat")
         throw FixtureNotAChat()
     }
@@ -375,17 +378,42 @@ private struct FixtureNotAChat: Error {}
     #expect(state.stretch?.found == "message:itm_made_up_o1")
 }
 
-@MainActor @Test func aChatOpensAtTheTitleOfAQuestionThatWaits() throws {
+@MainActor @Test func aQuestionThatWaitsStandsOverTheMessageBox() throws {
     let asking = try chat("ChatAsk")
     // A message sent now closes the question, and the box says so.
     #expect(asking.composer.prompt == "Send a message instead of answering")
     #expect(asking.composer.stops != nil)
-    let question = asking.rows.first { row in
-        if case .question = row { true } else { false }
+    let (source, session) = try chatSource("ChatAsk")
+    guard case .question = questionsNeed(of: session, store: source.store) else {
+        Issue.record("The question is not over the message box")
+        return
     }
-    #expect(question != nil)
-    #expect(asking.openQuestion == question?.id)
-    #expect(try chat("Chat").openQuestion == nil)
+    let (quiet, other) = try chatSource("Chat")
+    #expect(questionsNeed(of: other, store: quiet.store) == nil)
+}
+
+@MainActor @Test func eachThingAChatAsksHasItsCard() throws {
+    func need(_ screen: String) throws -> QuestionsNeed? {
+        let (source, session) = try chatSource(screen)
+        return questionsNeed(of: session, store: source.store)
+    }
+    guard case .question(let several) = try need("ChatAsk.several"),
+        case .choice(let choice) = try need("ChatAsk.choice")
+    else {
+        Issue.record("A card is missing")
+        return
+    }
+    #expect(several.changes.count == 3)
+    #expect(choice.answers.count == 2)
+    #expect(try need("Chat.handed") == nil)
+    let handed = try chat("Chat.handed").rows.contains { row in
+        if case .handed = row { true } else { false }
+    }
+    #expect(handed)
+    let lines = try chat("Chat.undoEach").rows.compactMap { row in
+        if case .runLine(let line) = row { line } else { nil }
+    }
+    #expect(lines.map(\.listsUndo) == [true])
 }
 
 /// The source a fixture's screen is drawn from, and its chat.
@@ -492,4 +520,13 @@ private struct FixtureNotAChat: Error {}
         return
     }
     #expect(line.tookOver.map(atWork.loader.modelName) == RecordText("Qwen4 35B"))
+}
+
+@MainActor @Test func aCommentsRowsStandAmongTheChatsWithTheirAnswers() throws {
+    let rows = try chat("Chat.manyComments").rows.compactMap { row -> CommentRow? in
+        if case .comment(let comment) = row { comment } else { nil }
+    }
+    #expect(rows.count == 4)
+    #expect(rows.filter { $0.answer == nil }.count == 1)
+    #expect(rows.first?.label == RecordText("What to ask"))
 }
