@@ -1,6 +1,6 @@
 // The connections pages' presses and sign-ins: an approval carries the
-// tools' hash as they were shown and the ones left off, a first sign-in
-// makes the connector first, a site's
+// tools' hash as they were shown and the owner's answers, adding an account
+// makes it before its sign-in, a site's
 // sign-in takes its host from `site.list` only, and after a sign-in the
 // service is told, or the page says it has not been told yet.
 
@@ -18,18 +18,30 @@ private let capabilities = ["link", "sessions", "connectors", "sites"]
         server: "Notion", loader: rig.link.loader, acts: rig.runner, steps: steps, source: .main)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func anApprovalCarriesTheToolsAsShownAndTheOnesLeftOff()
+private let twoAnswers = [
+    ToolAnswer(tool: "a", answer: .never), ToolAnswer(tool: "b", answer: .ask),
+]
+
+/// The same as they go to the service.
+private let sentAnswers = Json.array([
+    .object(["tool": .string("a"), "answer": .string("never")]),
+    .object(["tool": .string("b"), "answer": .string("ask")]),
+])
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anApprovalCarriesTheToolsAsShownAndTheAnswers()
     async throws
 {
     let rig = ActRig(capabilities: capabilities)
     let farEnd = await rig.link.connect()
     let acts = connectorActs(rig)
-    async let approved: Void = acts.allow(shown: Hash(rawValue: "tools-shown"), off: ["b", "a"])
+    async let approved: Void = acts.allow(
+        shown: Hash(rawValue: "tools-shown"), answers: twoAnswers, name: "Work")
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("connector.approve"))
     #expect(memoryParams(line)["server"] == .string("Notion"))
     #expect(memoryParams(line)["tools_hash"] == .string("tools-shown"))
-    #expect(memoryParams(line)["off"] == .array([.string("a"), .string("b")]))
+    #expect(memoryParams(line)["answers"] == sentAnswers)
+    #expect(memoryParams(line)["name"] == .string("Work"))
     await farEnd.write(resultLine(callNumber(line), ConnectorApproveReturns(atPos: 4)))
     await approved
     #expect(acts.approve?.state == .done)
@@ -50,7 +62,8 @@ func anApprovalTheServiceChallengesGoesOnceTheOwnerConfirms()
         capabilities: capabilities, presence: ScriptedPresence(answers: [.confirmedByTouchID]))
     let farEnd = await rig.link.connect()
     let acts = connectorActs(rig)
-    async let approved: Void = acts.allow(shown: Hash(rawValue: "tools-shown"), off: ["b", "a"])
+    async let approved: Void = acts.allow(
+        shown: Hash(rawValue: "tools-shown"), answers: twoAnswers, name: "Work")
     let first = await sentCall(farEnd)
     await farEnd.write(
         refusalLine(
@@ -81,90 +94,113 @@ func anApprovalTheServiceChallengesGoesOnceTheOwnerConfirms()
     #expect(approve.card == nil)
 }
 
-/// The page of a made-up connected account with the tools given.
-private func connectedPage(_ tools: [ConnectorTool]) throws -> ConnectedPage {
-    let connector = madeUpConnector("Notion", hash: "tools-shown")
-    guard
-        case .connected(let page) = connectorPageState(
-            "Notion", listed: accountList([connector]), got: connectorRead(connector, tools),
-            zone: memoryZone)
-    else {
-        Issue.record("A ready connector shows as connected")
-        throw CancellationError()
-    }
-    return page
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func switchingARowOffTurnsItsToolOffAtOnce() async throws
+@MainActor @Test(.timeLimit(.minutes(1))) func anAnswerIsSentForEveryToolBehindItsRowAtOnce()
+    async throws
 {
     let rig = ActRig(capabilities: capabilities)
     let farEnd = await rig.link.connect()
     let acts = connectorActs(rig)
-    let page = try connectedPage([
-        madeUpTool("notion_search"), madeUpTool("notion_share", .irreversible),
-    ])
-    async let switched: Void = acts.setLine(page.tools.changes[0], on: false, page: page)
+    let row = accountTools(
+        [madeUpTool("notion__search"), madeUpTool("notion__fetch")],
+        of: AccountHead(madeUpConnector("notion"))
+    ).lookUps[0]
+    // The answer it has already asks for nothing.
+    await acts.answer(.allow, for: row)
+    async let answered: Void = acts.answer(.never, for: row)
     let line = await sentCall(farEnd)
-    #expect(line["method"] == .string("connector.set_tool"))
-    #expect(memoryParams(line)["tool"] == .string("notion_share"))
-    #expect(memoryParams(line)["on"] == .bool(false))
-    await farEnd.write(resultLine(callNumber(line), ConnectorSetToolReturns(atPos: 4)))
-    await switched
-    #expect(acts.switches["notion_share"]?.state == .done)
+    #expect(line["method"] == .string("connector.set_answers"))
+    #expect(
+        memoryParams(line)["answers"]
+            == .array([
+                .object(["tool": .string("notion__search"), "answer": .string("never")]),
+                .object(["tool": .string("notion__fetch"), "answer": .string("never")]),
+            ]))
+    await farEnd.write(resultLine(callNumber(line), ConnectorSetAnswersReturns(atPos: 4)))
+    await answered
+    #expect(acts.setAnswers?.state == .done)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1)))
-func switchingARowOnIsOneApprovalThatKeepsTheOtherRowsOff() async throws {
+@MainActor @Test(.timeLimit(.minutes(1))) func anAccountsNameUseAndMainAreEachChangedAlone()
+    async throws
+{
     let rig = ActRig(capabilities: capabilities)
     let farEnd = await rig.link.connect()
     let acts = connectorActs(rig)
-    let page = try connectedPage([
-        madeUpTool("notion_search", on: false),
-        madeUpTool("notion_share", .irreversible, on: false),
-        madeUpTool("notion_fetch"),
-    ])
-    async let switched: Void = acts.setLine(page.tools.lookUps[0], on: true, page: page)
-    let line = await sentCall(farEnd)
-    #expect(line["method"] == .string("connector.approve"))
-    #expect(memoryParams(line)["tools_hash"] == .string("tools-shown"))
-    #expect(memoryParams(line)["off"] == .array([.string("notion_share")]))
-    await farEnd.write(resultLine(callNumber(line), ConnectorApproveReturns(atPos: 4)))
-    await switched
+    func answered() async -> [String: Json] {
+        let line = await sentCall(farEnd)
+        #expect(line["method"] == .string("connector.change"))
+        await farEnd.write(resultLine(callNumber(line), ConnectorChangeReturns(atPos: 4)))
+        return memoryParams(line).filter { $0.key != "request_id" }
+    }
+    // Nothing typed, or the same name, is no change.
+    #expect(await acts.rename(to: "  ", from: "Work"))
+    #expect(await acts.rename(to: "Work ", from: "Work"))
+    async let renamed = acts.rename(to: " Office ", from: "Work")
+    #expect(await answered() == ["server": .string("Notion"), "name": .string("Office")])
+    #expect(await renamed)
+    async let used: Void = acts.use(.private)
+    #expect(await answered() == ["server": .string("Notion"), "use": .string("private")])
+    await used
+    async let main: Void = acts.makeMain()
+    #expect(await answered() == ["server": .string("Notion"), "main": .bool(true)])
+    await main
 }
 
-/// The sign-in page of a made-up account on offer, added or not.
-private func offeredPage(added: Bool) throws -> SignInPage {
-    let connectors =
-        added ? [madeUpConnector("Notion", .signInNeeded, approved: nil, signedIn: nil)] : []
-    guard
-        case .signIn(let page) = connectorPageState(
-            "Notion",
-            listed: accountList(connectors, offered: [madeUpOffer("Notion", added: added)]),
-            got: .notAsked, zone: memoryZone)
-    else {
-        Issue.record("An account on offer shows how to sign in")
-        throw CancellationError()
-    }
-    return page
+/// The app on offer, and the way to sign in to it with this account's key.
+private let notionApp = AppHead(service: "notion", title: "Notion")
+private func way(keyOf: String? = nil) -> NewAccountWay {
+    NewAccountWay(
+        keyOf: keyOf, person: nil,
+        page: signInPage(notionApp, ended: nil, needs: .nothing, steps: []))
+}
+
+@MainActor private func addActs(_ rig: ActRig, steps: StepRunner?) -> AddAccountActs {
+    AddAccountActs(acts: rig.runner, steps: steps, source: .main)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
-func aFirstSignInMakesTheConnectorThenSignsInThenAsksForItsTools() async throws {
+func addingMakesTheAccountThenSignsInWithTheKeyThenAsksForItsTools() async throws {
     let rig = ActRig(capabilities: capabilities)
     let farEnd = await rig.link.connect()
     let (steps, commands) = madeUpSteps(
         .exits(code: 0, output: signedInOutput, errorBytes: 0), clock: rig.clock)
-    let acts = connectorActs(rig, steps: steps)
-    let page = try offeredPage(added: false)
-    #expect(acts.standing == .asking)
-    async let connected: Void = acts.connect(page, typed: nil, listed: ["Notion"])
+    let acts = addActs(rig, steps: steps)
+    #expect(acts.signIn.standing == .asking)
+    async let connected: Void = acts.connect(
+        notionApp, way(keyOf: "notion"), typed: nil, listed: ["notion"])
     let add = await sentCall(farEnd)
     #expect(add["method"] == .string("connector.add"))
-    #expect(await commands.starts.isEmpty, "nothing runs before the connector is there")
-    await farEnd.write(resultLine(callNumber(add), ConnectorAddReturns(atPos: 4)))
+    #expect(memoryParams(add)["service"] == .string("notion"))
+    #expect(await commands.starts.isEmpty, "nothing runs before the account is there")
+    await farEnd.write(
+        resultLine(callNumber(add), ConnectorAddReturns(server: "notion2", atPos: 4)))
     let check = await sentCall(farEnd)
     #expect(check["method"] == .string("connector.check"))
-    #expect(acts.standing == .reading)
+    #expect(memoryParams(check)["server"] == .string("notion2"))
+    #expect(
+        await commands.starts.map(\.command.arguments) == [
+            ["connectors", "sign-in", "notion2", "--json", "--key-of", "notion"]
+        ])
+    #expect(acts.signIn.standing == .reading && !acts.signIn.wasTaken)
+    await farEnd.write(
+        resultLine(
+            callNumber(check),
+            ConnectorCheckReturns(
+                connector: madeUpConnector("notion2", .notApproved, of: "notion"),
+                line: memoryWords("It works.", source: .harness), atPos: 5)))
+    await connected
+    #expect(acts.signIn.wasTaken && acts.server == "notion2")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aSignInTheServiceDoesNotTakeSaysWhyUntilAPageAsksAgain() async throws {
+    let rig = ActRig(capabilities: capabilities)
+    let farEnd = await rig.link.connect()
+    let (steps, _) = madeUpSteps(
+        .exits(code: 0, output: signedInOutput, errorBytes: 0), clock: rig.clock)
+    let acts = connectorActs(rig, steps: steps)
+    async let connected: Void = acts.connect(typed: nil, listed: ["Notion"])
+    let check = await sentCall(farEnd)
     await farEnd.write(
         resultLine(
             callNumber(check),
@@ -172,11 +208,21 @@ func aFirstSignInMakesTheConnectorThenSignsInThenAsksForItsTools() async throws 
                 connector: madeUpConnector("Notion", .signInNeeded),
                 line: memoryWords("Notion refused it.", source: .harness), atPos: 5)))
     await connected
-    #expect(acts.standing == .notWorking(memoryWords("Notion refused it.", source: .harness)))
-    #expect(!acts.tookSignIn)
+    let refused = memoryWords("Notion refused it.", source: .harness)
+    #expect(acts.signIn.standing == .notWorking(refused))
+    #expect(!acts.signIn.wasTaken)
     // A page that asks again starts clean of how this one ended.
-    acts.pageAsks()
-    #expect(acts.standing == .asking)
+    acts.signIn.pageAsks()
+    #expect(acts.signIn.standing == .asking)
+}
+
+@MainActor @Test func aPageThatHasDoneItsWorkGivesItsPlaceToTheNext() {
+    let navigation = Navigation(top: .connections)
+    navigation.open(.addAccount(service: "gmail"))
+    navigation.openInstead(.connector(server: "gmail"))
+    #expect(navigation.current == .connector(server: "gmail"))
+    navigation.back()
+    #expect(navigation.current == .connections)
 }
 
 @MainActor @Test func anExampleOpensTheHomePageWithItsWordsInTheBoxOnce() {
@@ -192,50 +238,55 @@ func aFirstSignInMakesTheConnectorThenSignsInThenAsksForItsTools() async throws 
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
-func aRefusedConnectorStartsNoSignInAndLetsGoOfWhatWasTyped() async throws {
+func aRefusedAccountStartsNoSignInAndLetsGoOfWhatWasTyped() async throws {
     let rig = ActRig(capabilities: capabilities)
     let farEnd = await rig.link.connect()
     let (steps, commands) = madeUpSteps(
         .exits(code: 0, output: signedInOutput, errorBytes: 0), clock: rig.clock)
-    let acts = connectorActs(rig, steps: steps)
-    let page = try offeredPage(added: false)
+    let acts = addActs(rig, steps: steps)
     let typed = SecretHolder(Array("made up".utf8))
-    async let connected: Void = acts.connect(page, typed: typed, listed: ["Notion"])
+    async let connected: Void = acts.connect(
+        notionApp, way(), typed: typed, listed: [])
     let add = await sentCall(farEnd)
     await farEnd.write(refusalLine(callNumber(add), madeUpRefusal("no_such", kind: .invalidInput)))
     await connected
     #expect(await commands.starts.isEmpty)
     #expect(typed.isEmpty)
-    #expect(acts.standing == .asking)
+    #expect(acts.signIn.standing == .asking && acts.server == nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
 func aSignInThatFailedSaysWhyAndOneTheOwnerStoppedSaysNothing() async throws {
     let rig = ActRig(capabilities: capabilities)
-    let page = try offeredPage(added: true)
     let said =
         "{\"ok\": false, \"reason\": \"not_signed_in\", \"message\": \"A made-up reason.\"}\n"
     let (failing, _) = madeUpSteps(
         .exits(code: 1, output: Array(said.utf8), errorBytes: 0), clock: rig.clock)
     let failed = connectorActs(rig, steps: failing)
-    await failed.connect(page, typed: nil, listed: ["Notion"])
-    #expect(failed.standing == .failed(.message(RecordText("A made-up reason."))))
+    await failed.connect(typed: nil, listed: ["Notion"])
+    #expect(failed.signIn.standing == .failed(.message(RecordText("A made-up reason."))))
     let (hanging, _) = madeUpSteps(.hangs, clock: rig.clock)
     let stopped = connectorActs(rig, steps: hanging)
-    async let waited: Void = stopped.connect(page, typed: nil, listed: ["Notion"])
-    while stopped.standing != .waiting, !Task.isCancelled { await Task.yield() }
-    await stopped.signIn.stopWaiting()
+    async let waited: Void = stopped.connect(typed: nil, listed: ["Notion"])
+    while stopped.signIn.standing != .waiting, !Task.isCancelled { await Task.yield() }
+    await stopped.signIn.step.stopWaiting()
     await waited
-    #expect(stopped.standing == .asking)
+    #expect(stopped.signIn.standing == .asking)
 }
 
 @MainActor @Test func aSignInWhereNoStepCanRunSaysSo() async throws {
     let rig = ActRig(capabilities: capabilities)
     let acts = connectorActs(rig, steps: nil)
     let typed = SecretHolder(Array("made up".utf8))
-    await acts.connect(try offeredPage(added: true), typed: typed, listed: ["Notion"])
+    await acts.connect(typed: typed, listed: ["Notion"])
     #expect(typed.isEmpty)
-    #expect(acts.standing == .failed(.words(AccountWords.notInTrial)))
+    #expect(acts.signIn.standing == .failed(.words(AccountWords.notInTrial)))
+    // A new account is not even made there.
+    let adding = addActs(rig, steps: nil)
+    let secret = SecretHolder(Array("made up".utf8))
+    await adding.connect(notionApp, way(), typed: secret, listed: [])
+    #expect(secret.isEmpty && adding.add?.state == .ready)
+    #expect(adding.signIn.standing == .failed(.words(AccountWords.notInTrial)))
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func disconnectingSaysWhetherItIsDone() async {
@@ -269,7 +320,8 @@ func aSignInThatFailedSaysWhyAndOneTheOwnerStoppedSaysNothing() async throws {
             ConnectorGetReturns(
                 connector: madeUpConnector("Notion", .heldBack), tools: [], atPos: 3)))
     await opened
-    async let approved: Void = acts.allow(shown: Hash(rawValue: "tools-shown"), off: ["b", "a"])
+    async let approved: Void = acts.allow(
+        shown: Hash(rawValue: "tools-shown"), answers: twoAnswers, name: "Work")
     let line = await sentCall(farEnd)
     await farEnd.write(
         refusalLine(callNumber(line), madeUpRefusal("changed_since_shown", kind: .conflict)))
@@ -328,11 +380,11 @@ func aSignInThatFailedSaysWhyAndOneTheOwnerStoppedSaysNothing() async throws {
         .exits(code: 0, output: signedInOutput, errorBytes: 0), clock: rig.clock)
     let acts = connectorActs(rig, steps: steps)
     rig.sendSwitch.mayBeSent = false
-    await acts.signInAgain(listed: ["Notion"])
-    #expect(acts.signIn.telling?.notToldYet == true)
+    await acts.connect(typed: nil, listed: ["Notion"])
+    #expect(acts.signIn.step.telling?.notToldYet == true)
     rig.sendSwitch.mayBeSent = true
     #expect(await rig.link.nextIsOnlyARead(farEnd), "nothing is told by itself")
-    async let told: Void = acts.signIn.telling!.tellNow()
+    async let told: Void = acts.signIn.step.telling!.tellNow()
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("connector.check"))
     #expect(memoryParams(line)["server"] == .string("Notion"))
@@ -343,7 +395,7 @@ func aSignInThatFailedSaysWhyAndOneTheOwnerStoppedSaysNothing() async throws {
                 connector: madeUpConnector("Notion"),
                 line: memoryWords("It works.", source: .harness), atPos: 4)))
     await told
-    #expect(acts.signIn.telling?.notToldYet == false)
+    #expect(acts.signIn.step.telling?.notToldYet == false)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aSignInThatFailedTellsNothing() async {
@@ -355,12 +407,12 @@ func aSignInThatFailedSaysWhyAndOneTheOwnerStoppedSaysNothing() async throws {
             errorBytes: 0),
         clock: rig.clock)
     let acts = connectorActs(rig, steps: steps)
-    await acts.signInAgain(listed: ["Notion"])
-    guard case .ended(.failed) = acts.signIn.stage else {
+    await acts.connect(typed: nil, listed: ["Notion"])
+    guard case .ended(.failed) = acts.signIn.step.stage else {
         Issue.record("The sign-in ended as failed")
         return
     }
-    #expect(acts.signIn.telling?.act.state == .ready)
+    #expect(acts.signIn.step.telling?.act.state == .ready)
     #expect(await rig.link.nextIsOnlyARead(farEnd), "a failed sign-in tells nothing")
 }
 
@@ -368,16 +420,16 @@ func aSignInThatFailedSaysWhyAndOneTheOwnerStoppedSaysNothing() async throws {
     let rig = ActRig(capabilities: capabilities)
     let (steps, _) = madeUpSteps(.hangs, clock: rig.clock)
     let acts = connectorActs(rig, steps: steps)
-    async let signedIn: Void = acts.signInAgain(listed: ["Notion"])
-    while acts.signIn.stage != .waiting, !Task.isCancelled { await Task.yield() }
-    await acts.signIn.stopWaiting()
+    async let signedIn: Void = acts.connect(typed: nil, listed: ["Notion"])
+    while acts.signIn.step.stage != .waiting, !Task.isCancelled { await Task.yield() }
+    await acts.signIn.step.stopWaiting()
     await signedIn
-    guard case .ended(.failed(let failure)) = acts.signIn.stage else {
+    guard case .ended(.failed(let failure)) = acts.signIn.step.stage else {
         Issue.record("A stopped sign-in ends as failed")
         return
     }
     #expect(failure.ending == .stopped)
-    #expect(acts.signIn.telling?.act.state == .ready)
+    #expect(acts.signIn.step.telling?.act.state == .ready)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
@@ -385,23 +437,34 @@ func whatIsTypedIsClearedAlsoWhenThePressStartsNothing() async {
     let rig = ActRig(capabilities: capabilities)
     let acts = connectorActs(rig, steps: nil)
     let holder = SecretHolder(Array("made up".utf8))
-    await acts.signIn.signIn(
-        .connectorSignIn, .name("Notion", from: ["Notion"]), typed: holder,
+    await acts.signIn.step.signIn(
+        .connectorSignIn, [.name("Notion", from: ["Notion"])], typed: holder,
         tell: ConnectorCheckParams(server: "Notion"))
     #expect(holder.isEmpty)
-    #expect(acts.signIn.stage == .idle)
+    #expect(acts.signIn.step.stage == .idle)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func twoPressesAtOnceStartOneSignIn() async {
     let rig = ActRig(capabilities: capabilities)
     let (steps, commands) = madeUpSteps(.hangs, clock: rig.clock)
     let acts = connectorActs(rig, steps: steps)
-    async let first: Void = acts.signInAgain(listed: ["Notion"])
-    async let second: Void = acts.signInAgain(listed: ["Notion"])
-    while acts.signIn.stage != .waiting, !Task.isCancelled { await Task.yield() }
+    async let first: Void = acts.connect(typed: nil, listed: ["Notion"])
+    async let second: Void = acts.connect(typed: nil, listed: ["Notion"])
+    while acts.signIn.step.stage != .waiting, !Task.isCancelled { await Task.yield() }
     // Lets a second start, if there is one, reach the made-up runner.
     for _ in 0..<50 { await Task.yield() }
     #expect(await commands.starts.count == 1)
-    await acts.signIn.stopWaiting()
+    await acts.signIn.step.stopWaiting()
     _ = await (first, second)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aSignInTheServiceCouldNotBeToldOfSaysThatItHasNotBeenToldYet() async {
+    let rig = ActRig(capabilities: capabilities)
+    let (steps, _) = madeUpSteps(
+        .exits(code: 0, output: signedInOutput, errorBytes: 0), clock: rig.clock)
+    // The link is down, so the check of the new sign-in can't be sent.
+    let acts = connectorActs(rig, steps: steps)
+    await acts.connect(typed: nil, listed: ["Notion"])
+    #expect(acts.signIn.standing == .notTold)
 }

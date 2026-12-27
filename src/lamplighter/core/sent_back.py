@@ -12,9 +12,10 @@ import json
 from collections.abc import Sequence
 
 from lamplighter.core import harness_texts
+from lamplighter.core.accounts import is_connector_name
 from lamplighter.core.asking_checks import Heard, wrong_days
 from lamplighter.core.claimed_change import reply_differs
-from lamplighter.core.connector_grant import is_connector_name, server_opened_by
+from lamplighter.core.connector_grant import app_opened_by
 from lamplighter.core.day_words import day_names, days_dated, days_named, wrong_weekdays
 from lamplighter.core.job_ending import job_ending
 from lamplighter.core.limits import near_a_limit
@@ -104,7 +105,7 @@ def opened_and_not_used(view: RunView, spec: RunSpec) -> tuple[str, ...]:
         call.key[0]
         for call in view.calls
         if not call.is_error
-        and server_opened_by(call.key[0], spec.connector_sets) is not None
+        and app_opened_by(call.key[0], spec.connector_sets) is not None
     ]
     return tuple(dict.fromkeys(opened))
 

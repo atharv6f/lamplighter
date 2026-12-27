@@ -1,0 +1,58 @@
+"""The calls of a session that were answered, each with its answer. Pure."""
+
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+
+from lamplighter.core.event_types import MODEL_RESPONSE, TOOL_RESULT
+from lamplighter.core.reply import Reply
+from lamplighter.core.reply_shape import is_whole, tool_calls
+from lamplighter.ports import Event, JsonObject, ToolCallPart, from_stored
+
+
+@dataclass(frozen=True, slots=True)
+class AnsweredCall:
+    """One call with a result: its tool, what it held, and what came back.
+
+    `seq` is the result's. `is_error` is True for anything but a call that
+    worked.
+    """
+
+    seq: int
+    name: str
+    arguments: JsonObject
+    text: str
+    is_error: bool
+
+
+def answered_calls(events: Sequence[Event]) -> Iterator[AnsweredCall]:
+    """Give each answered call of the events, oldest first.
+
+    A result belongs to the first call of the newest whole reply that has
+    its id and no result yet, as the run's view has it, since two calls of
+    one reply may share an id.
+    """
+    waiting: list[ToolCallPart] = []
+    for event in events:
+        if event.type == MODEL_RESPONSE:
+            reply = from_stored(Reply, event.payload)
+            # A reply that is not whole is never answered: its results
+            # are the earlier whole reply's.
+            if is_whole(reply):
+                waiting = list(tool_calls(reply))
+        elif event.type == TOOL_RESULT:
+            call = _taken(waiting, str(event.payload.get("call_id")))
+            if call is not None:
+                yield AnsweredCall(
+                    event.seq,
+                    call.name,
+                    call.arguments or {},
+                    str(event.payload.get("text", "")),
+                    event.payload.get("is_error") is not False,
+                )
+
+
+def _taken(waiting: list[ToolCallPart], call_id: str) -> ToolCallPart | None:
+    for place, call in enumerate(waiting):
+        if call.id == call_id:
+            return waiting.pop(place)
+    return None

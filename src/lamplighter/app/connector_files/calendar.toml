@@ -3,6 +3,7 @@
 v = 1
 
 [server]
+service = "calendar"
 transport = "http"
 # The address that leaves out every tool that always asks you first,
 # `delete_event` among them. Another call may still ask: see the confirm
@@ -24,7 +25,10 @@ authorization_endpoint = "https://accounts.google.com/o/oauth2/v2/auth"
 token_endpoint = "https://oauth2.googleapis.com/token"
 revocation_endpoint = "https://oauth2.googleapis.com/revoke"
 resource = "https://calendarmcp.googleapis.com/mcp/v1self"
+# The first two let Google say whose account you signed in to.
 scopes = [
+  "openid",
+  "email",
   "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
   "https://www.googleapis.com/auth/calendar.events.freebusy",
   "https://www.googleapis.com/auth/calendar.events",
@@ -34,7 +38,7 @@ client_secret = true
 redirect_port = 0
 # Google gives a refresh token only for offline access, and asks again so
 # a second sign-in gets one too.
-extra_authorization = { access_type = "offline", prompt = "consent" }
+extra_authorization = { access_type = "offline", prompt = "select_account consent" }
 
 [[set]]
 name = "calendar"

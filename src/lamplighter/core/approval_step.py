@@ -789,7 +789,7 @@ async def ask(
     # `shown` is what you are shown, the server's question when it asked.
     shown = _shown(decision, action, view)
     summary = summary_of(
-        action.tool, action.action_class, action.outward, action.args, shown
+        action.tool, action.action_class, action.outward, action.args, shown, call.pick
     )
     saved = _saved_for(entry, view, spec)
     if saved is not None:

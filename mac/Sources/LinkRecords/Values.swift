@@ -494,6 +494,52 @@ public struct ToolChange: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ToolChange] = [ToolChange.same, ToolChange.changed, ToolChange.new, ToolChange.gone]
 }
 
+/// When Lamplighter uses an account.
+public struct AccountUse: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// When it fits what the owner asked for.
+    public static let fits = AccountUse(rawValue: "fits")
+
+    /// Only when the owner names it.
+    public static let named = AccountUse(rawValue: "named")
+
+    /// Only in private chats. In any other chat it isn't there.
+    public static let `private` = AccountUse(rawValue: "private")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AccountUse] = [AccountUse.fits, AccountUse.named, AccountUse.`private`]
+}
+
+/// Whether a run may use one tool of an account.
+public struct AccountAnswer: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Without asking.
+    public static let allow = AccountAnswer(rawValue: "allow")
+
+    /// After asking the owner each time.
+    public static let ask = AccountAnswer(rawValue: "ask")
+
+    /// No run is given it.
+    public static let never = AccountAnswer(rawValue: "never")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AccountAnswer] = [AccountAnswer.allow, AccountAnswer.ask, AccountAnswer.never]
+}
+
 /// What kind of thing was deleted. It names the thing together with its id.
 public struct DeletedKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -1420,6 +1466,35 @@ public struct Answer: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [Answer] = [Answer.yes, Answer.no, Answer.unexpected]
+}
+
+/// Why a call goes to the account it goes to.
+public struct AccountWhy: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The owner named it.
+    public static let named = AccountWhy(rawValue: "named")
+
+    /// What the call is about is in it.
+    public static let there = AccountWhy(rawValue: "there")
+
+    /// The chat used it for its last change in this app.
+    public static let chat = AccountWhy(rawValue: "chat")
+
+    /// It is the one the owner last wrote to these people from.
+    public static let people = AccountWhy(rawValue: "people")
+
+    /// It is the app's main account.
+    public static let main = AccountWhy(rawValue: "main")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AccountWhy] = [AccountWhy.named, AccountWhy.there, AccountWhy.chat, AccountWhy.people, AccountWhy.main]
 }
 
 /// What started a run. These are the values `_trigger` in `core/routing.py` saves on `run_started`.

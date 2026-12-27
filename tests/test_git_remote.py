@@ -97,7 +97,7 @@ UNREACHABLE = Failure(
 def remote(
     tmp_path: Path,
     stand_in: StandIn,
-    token: Callable[[], Awaitable[Secret | Failure]],
+    token: Callable[[str], Awaitable[Secret | Failure]],
 ) -> GitRemote:
     return GitRemote(
         str(tmp_path / "copies"),

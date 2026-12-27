@@ -46,6 +46,7 @@ from lamplighter.app.chat import Connectors, run_spec
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import MODEL_RESPONSE, GrantedSet, Reply, TurnEnd
+from lamplighter.core import Account as Connected
 from lamplighter.core.connector_grant import open_name
 from lamplighter.core.event_types import REPLY_READY, REPLY_SENT_BACK
 from lamplighter.ports import (
@@ -104,10 +105,15 @@ images = false
 """
 
 
+def whose(each: Account) -> Connected:
+    """Give a made-up account as the app holds one of yours."""
+    return Connected(each.server, each.server, each.title, each.title)
+
+
 def sets_of(given: Sequence[Account]) -> tuple[GrantedSet, ...]:
     """Give every set of the accounts, as the app grants them."""
     return tuple(
-        GrantedSet(name, about, tuple(sorted(tools)), each.title)
+        GrantedSet(name, about, tuple(sorted(tools)), whose(each))
         for each in given
         for name, about, tools in each.sets
     )
