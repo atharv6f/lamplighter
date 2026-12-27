@@ -761,14 +761,15 @@ SAVED_FROM_A_DRAFT = ServiceScenario(
     reaches=frozenset({"acts.save"}),
 )
 
-# You ask for a job in a chat and say yes to it on the phone. Its time is
-# late in the day, so no run of it comes meanwhile.
+# You ask for a job in a chat and say yes to it in the app, signed with your
+# key, since a new job takes your touch on the Mac. Its time is late in the day,
+# so no run of it comes meanwhile.
 ASKED_FOR_A_JOB = "Read my made-up notes every night at 23:00."
 SET_UP_IN_A_CHAT = ServiceScenario(
     name="a job set up in a chat, with your yes",
     action_class=None,
     said=(Said(ASKED_FOR_A_JOB),),
-    choose=_code_as_yes(
+    choose=answers(
         {
             ASKED_FOR_A_JOB: (
                 calls(
@@ -786,10 +787,9 @@ SET_UP_IN_A_CHAT = ServiceScenario(
                 ),
                 text("It is set up."),
             ),
-            "yes": (text("There was nothing to say yes to."),),
         }
     ),
-    answer="yes",
+    signs=True,
     asks_for_job="night-notes",
     reaches=frozenset({"saved_jobs.put"}),
 )

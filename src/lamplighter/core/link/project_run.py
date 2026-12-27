@@ -3,6 +3,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
+from lamplighter.core.asking import ASKED
 from lamplighter.core.copy_footer import tests_said
 from lamplighter.core.event_types import TOOL_RESULT
 from lamplighter.core.job_ending import JobEnding
@@ -265,6 +266,8 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
         second_look=_second_looks(event.payload.get("second_look"), run.attempt),
         can_undo=can_undo(fold, run.id),
         job_ending=_job_ending(event.payload.get("job_ending")),
+        # It ended to ask you something, so there was no work to check yet.
+        verdict=None if detail == ASKED else run.verdict,
     )
     ended = replace(fold, run=run)
     changes: list[records.Change] = [records.RunChange(run=run)]

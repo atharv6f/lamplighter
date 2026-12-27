@@ -51,7 +51,7 @@ Only the account in `owner.toml` is answered. Messages from anyone else are drop
 
 A question for your yes comes with the buttons `Yes` and `No`. Pressing a button answers it. A typed `yes` or `no` answers nothing: you are told to use the buttons, since a typed word is easy to send by mistake. Any other message sets the question aside, and the run carries on with your message.
 
-Some questions need their four-digit code, not a press: an action that cannot be undone, a send off the Mac from a session that has read text from outside, and every proposed job. Such a question has only the `No` button and shows the code. Type the code as a message to say yes once. A forwarded code is outside text and never counts.
+Some questions need their four-digit code, not a press: an action that cannot be undone, and anything others can see. One question may be for several changes of a reply: it lists each, and one yes runs them all. Such a question has only the `No` button and shows the code. Type the code as a message to say yes once. A forwarded code is outside text and never counts. A question that sets up a job, or gives Lamplighter more power in another way, is answered yes only in the app on the Mac: here it has the `No` button and no code.
 
 ## Jobs
 
@@ -78,7 +78,7 @@ A job's runs may call only the connector tools it was given, and those tools are
 
 ### Asking for a job
 
-In a chat you can ask Lamplighter to set up a job, and it may propose one with its `propose_job` tool. That always asks for your yes, whatever the rules in `lamplighter.toml` say, and on Telegram the yes needs the question's code. A job can do things later with nobody watching, so it is never left to a rule or a slip of the thumb.
+In a chat you can ask Lamplighter to set up a job, and it may propose one with its `propose_job` tool. That always asks for your yes, whatever the rules in `lamplighter.toml` say, and the yes is given in the app on the Mac. A job can do things later with nobody watching, so it is never left to a rule or a slip of the thumb.
 
 - The job carries the session's marks, which the service puts in and the model is never asked for. A job from a private session is private, and one from a session that has read text from outside starts its runs as having read outside text, so its questions ask as that session's would. The job also keeps which chat set it up, so its page in the app can open that chat.
 - The proposal may name one skill for the job, and a chat can change a job's skill or take it away. The skill must be in use, and a job that gets another one always takes your yes.

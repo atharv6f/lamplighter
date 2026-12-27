@@ -185,7 +185,7 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "kept",
-            reasons: ["local_model_down", "cap_reached", "changed_since_shown", "session_gone", "private_thing"]))
+            reasons: ["local_model_down", "cap_reached", "changed_since_shown", "session_gone", "not_open", "private_thing"]))
 
     /// Add an image, in pieces small enough for one line each. The last piece opens it and makes
     /// the picture the model will see. Nothing else is changed: the image is part of a chat only

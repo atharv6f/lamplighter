@@ -85,6 +85,11 @@
      "Why it needs the stronger confirmation, when it does."
     ],
     [
+     "only_on_mac",
+     "bool?",
+     "Whether its yes is given on the Mac and nowhere else, because it gives Lamplighter more power. A no is taken from anywhere. Null from a service older than this field."
+    ],
+    [
      "accepts",
      "[ProofKind]",
      "The proofs the service takes for a yes, when it is strong."
@@ -118,6 +123,11 @@
      "arguments",
      "[Argument]",
      "Every argument, each with its marks."
+    ],
+    [
+     "also",
+     "[AlsoAsked]?",
+     "The other changes the same question is put for, in the order they would run, after the one the fields above name. One answer is for all of them, and `shown` covers them all. Null for a question about one change."
     ],
     [
      "can_undo",
@@ -218,6 +228,51 @@
      "ended_on",
      "Place?",
      "Where the answer came from."
+    ]
+   ]
+  },
+  "AlsoAsked": {
+   "doc": "One more change that a question is put for, beside its first.",
+   "fields": [
+    [
+     "step",
+     "ItemId",
+     "The step that asks."
+    ],
+    [
+     "tool",
+     "string",
+     "The tool."
+    ],
+    [
+     "label",
+     "string?",
+     "A fixed name for what the call would do, as in `Question`."
+    ],
+    [
+     "target",
+     "MarkedText?",
+     "What the call would touch, as in `Question`."
+    ],
+    [
+     "action_class",
+     "ActionClass",
+     "What kind of change it is."
+    ],
+    [
+     "arguments",
+     "[Argument]",
+     "Every argument, each with its marks."
+    ],
+    [
+     "can_undo",
+     "bool",
+     "Whether an undo would put it back."
+    ],
+    [
+     "outward",
+     "bool",
+     "Whether it sends something off this Mac."
     ]
    ]
   },
