@@ -452,6 +452,11 @@ def test_a_follow_up_waits_past_the_time_its_job_had_to_catch_up() -> None:
     assert follow_up_spec(spec).hold_lapses_at is None
 
 
+def test_a_follow_up_of_a_run_that_new_email_started_still_counts_as_one() -> None:
+    by_mail = dataclasses.replace(SPEC, started_by_mail=True)
+    assert follow_up_spec(by_mail).started_by_mail
+
+
 @pytest.mark.parametrize(
     ("harness", "left"),
     [

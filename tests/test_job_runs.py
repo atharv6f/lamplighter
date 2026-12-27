@@ -126,8 +126,7 @@ def test_a_run_that_new_email_started_is_told_the_ids_and_no_word_of_it() -> Non
         " m1, m2. Read each by its id with that account's tools. New messages in"
         " gmail2, oldest first, by id: n1. Read each by its id with that account's"
         " tools. About 12 more came before these: find them with a search if the"
-        " brief is about every new one. Nobody is watching. A question for a yes"
-        " waits up to 72 hours.]",
+        " brief is about every new one. Nobody is watching.]",
         "Read my made-up notes.",
     ]
     # You are still shown the brief alone.
