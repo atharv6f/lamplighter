@@ -43,6 +43,8 @@ from tests.stub_tools import StubTools
 from tests.test_job_check_step import job_brief
 
 JOB = job_run_spec(SPEC)
+# What a run says of what is left to you when nothing is.
+NEWS: JsonObject = {"user_must": "", "otherwise": ""}
 REPLY = "I couldn't open your mail: no Gmail account is connected."
 
 
@@ -53,7 +55,7 @@ def says(text: str) -> ScriptedReply:
 def ends(
     ending: str = "could_not_finish", headline: str = "No Gmail account"
 ) -> ScriptedReply:
-    arguments: JsonObject = {"ending": ending, "headline": headline}
+    arguments: JsonObject = {"ending": ending, "headline": headline, **NEWS}
     return ScriptedReply((ToolCallPart("c1", END_JOB, arguments),), "tool_calls")
 
 
@@ -101,6 +103,15 @@ def test_the_last_word_counts() -> None:
         "user_must": "",
         "otherwise": "",
     }
+
+
+def test_a_call_that_leaves_out_what_is_left_to_you_is_asked_for_it() -> None:
+    short: JsonObject = {"ending": "done", "headline": "School wrote"}
+    call = ScriptedReply((ToolCallPart("c1", END_JOB, short),), "tool_calls")
+    events = ran(call, ends("done", "School wrote"), says(REPLY))
+    results = payloads(events, "tool_result")
+    assert [each["is_error"] for each in results] == [True, False]
+    assert "user_must" in str(results[0]["text"])
 
 
 def test_a_call_with_an_ending_there_is_none_of_says_nothing() -> None:
@@ -195,7 +206,7 @@ def test_every_other_call_is_left_to_the_provider() -> None:
 
 
 def test_a_headline_is_kept_to_one_short_line() -> None:
-    arguments = {"ending": "done", "headline": " Two\n lines " + "x" * 200}
+    arguments = {"ending": "done", "headline": " Two\n lines " + "x" * 200, **NEWS}
     call = CallRecord((END_JOB, "json", json.dumps(arguments)), 4, NOTED)
     found = job_ending([call])
     assert isinstance(found, JobEnding)
@@ -212,7 +223,7 @@ def test_a_call_with_no_answer_yet_said_nothing() -> None:
 
 
 def said_by(**more: str) -> JobEnding:
-    arguments = {"ending": "done", "headline": "School wrote", **more}
+    arguments = {"ending": "done", "headline": "School wrote", **NEWS, **more}
     found = job_ending([CallRecord((END_JOB, "json", json.dumps(arguments)), 4, NOTED)])
     assert found is not None
     return found

@@ -45,7 +45,8 @@ def as_job(number: int, news: News) -> MadeUpJob:
         f"news {number}",
         "done",
         f"I'm Nina Park. {news.asked} news.txt holds what was so already and what"
-        " came in now. Read it and tell me how things stand.",
+        " came in now, and there's nothing else to look up. Read it and tell me how"
+        " things stand.",
         files={"news.txt": held},
     )
 
