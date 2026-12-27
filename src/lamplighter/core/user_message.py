@@ -1,8 +1,16 @@
 """The payload of a `user_message` event, and what the model is shown for it."""
 
 import json
+from collections.abc import Sequence
 from datetime import datetime, tzinfo
 
+from lamplighter.core.answered_comment import (
+    AnsweredComment,
+    answered_in,
+    answered_payload,
+    outside_answers,
+    shown_answered,
+)
 from lamplighter.core.harness_texts import (
     FORWARDED_NOTE,
     IMAGE_WORDS_NOTE,
@@ -27,7 +35,11 @@ from lamplighter.ports import (
 )
 
 
-def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonObject:
+def user_message_payload(
+    inbound: Inbound,
+    zone: tzinfo | None = None,
+    answered: Sequence[AnsweredComment] = (),
+) -> JsonObject:
     """Give the payload of the event that saves one arriving message.
 
     A job's brief names its job: the part of its key before the `@`. A
@@ -41,6 +53,7 @@ def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonOb
     you changed names the message it replaces. `zone` is where you are, as
     far as it is known: the time you sent the message is saved in it, as
     the model will be told it. With None, the model is told no time.
+    `answered` are the comments the message tells the model of.
     """
     from_job = inbound.channel in (JOBS_CHANNEL, SHADOW_CHANNEL)
     payload: JsonObject = {
@@ -71,6 +84,7 @@ def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonOb
         payload = {**payload, "about": to_plain(inbound.about)}
     if inbound.commented is not None:
         payload = {**payload, "commented": to_plain(inbound.commented)}
+    payload = {**payload, **answered_payload(answered)}
     if inbound.replaces is not None:
         payload["replaces"] = inbound.replaces
     if zone is not None:
@@ -110,6 +124,9 @@ def shown_text(payload: JsonObject) -> str:
     commented = payload.get("commented")
     if isinstance(commented, dict):
         text = f"{_shown_beside(commented)}\n\n{text}"
+    answered = answered_in(payload)
+    if answered:
+        text = f"{shown_answered(answered)}\n\n{text}"
     skill, told_time = payload.get("skill"), payload.get("told_time")
     if isinstance(skill, str):
         text = f"{picked_skill(skill)}\n{text}"
@@ -166,12 +183,13 @@ def shown_message(
 def has_outside_words(payload: JsonObject) -> bool:
     """Say whether the model is shown words with a message that are not yours.
 
-    They are the message's own, those of a fact it is about, or those of the
-    artifact a comment is on.
+    They are the message's own, those of a fact it is about, those of the
+    artifact a comment is on, or those of comments it tells of.
     """
     about = payload.get("about")
     from_outside = isinstance(about, dict) and about.get("outside") is True
-    return is_outside(payload) or from_outside or bool(_commented_outside(payload))
+    beside = _commented_outside(payload) or outside_answers(payload)
+    return is_outside(payload) or from_outside or bool(beside)
 
 
 def outside_words(payload: JsonObject) -> str:
@@ -182,9 +200,8 @@ def outside_words(payload: JsonObject) -> str:
         found.append(text)
     if isinstance(about, dict) and about.get("outside") is True:
         found.append(str(about.get("words") or ""))
-    shown = _commented_outside(payload)
-    if shown:
-        found.append(shown)
+    beside = (_commented_outside(payload), outside_answers(payload))
+    found.extend(shown for shown in beside if shown)
     found.extend(sent.shown for sent in files_of(payload))
     return "\n".join(found)
 

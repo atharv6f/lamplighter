@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from lamplighter.app.link.act_runner import ActRow, Plan, Written
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.core import ArtifactParts, Deleted, Things
+from lamplighter.core.comment_label import comment_label
 from lamplighter.core.comment_undo import left_to_take_back, undo_edits
 from lamplighter.ports import (
     ArtifactAt,
@@ -405,31 +406,11 @@ async def _shown_all(
             if isinstance(at, Failure):
                 return at
             now[comment.artifact_id] = at
-        label = await _label(artifacts, comment, now[comment.artifact_id])
+        label = await comment_label(artifacts, comment, now[comment.artifact_id])
         if isinstance(label, Failure):
             return label
         shown.append(_shown(comment, label))
     return tuple(shown)
-
-
-async def _label(
-    artifacts: ArtifactParts, comment: ArtifactComment, now: ArtifactAt | None
-) -> str | None | Failure:
-    # As the part reads now, or as it read when you wrote if it has gone.
-    part_id = comment.part_id
-    if now is None or part_id is None or now.head.type not in artifacts.forms:
-        return None
-    form = artifacts.forms[now.head.type]
-    if not _has(now, part_id):
-        then = await artifacts.library.get_at(comment.artifact_id, comment.at_version)
-        if then is None or isinstance(then, Failure):
-            return then
-        now = then
-    return form.label(now, part_id) if _has(now, part_id) else None
-
-
-def _has(at: ArtifactAt, part_id: str) -> bool:
-    return any(part.part_id == part_id for part in at.parts)
 
 
 def _shown(comment: ArtifactComment, label: str | None) -> records.Comment:

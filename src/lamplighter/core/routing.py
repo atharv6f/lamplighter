@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import replace
 
+from lamplighter.core.comments_to_tell import comments_to_tell
 from lamplighter.core.event_types import MEMORY_SNAPSHOT, READ_VERSION, SESSION_STARTED
 from lamplighter.core.harness_texts import MEMORY_UNREAD_NOTICE
 from lamplighter.core.memory_snapshot import snapshot_payload
@@ -23,6 +24,7 @@ from lamplighter.ports import (
     Failure,
     Inbound,
     InboxEntry,
+    JsonObject,
     JsonValue,
     NewEvent,
     Outbound,
@@ -133,11 +135,6 @@ async def start_run(
     message is about that job.
     """
     first = messages[0].inbound
-    from_job = first.channel == JOBS_CHANNEL
-    # The spec's check judges only a run its job's own brief starts: any
-    # other run in a job's session, such as your reply, gets the claim
-    # check, so a job's script never judges what you asked yourself.
-    check = spec.check if from_job else CLAIMS_REF
     trigger = _trigger(first, spec)
     run_id = deps.ids.new_id()
     at = utc_text(deps.clock.now())
@@ -153,33 +150,17 @@ async def start_run(
         if failed is not None:
             return failed
         messages = [_about_the_job(row, view.session_job) for row in messages]
+    told = await comments_to_tell(session_id, messages, spec.private, deps)
+    if isinstance(told, Failure):
+        return told
     snapshot = await _snapshot(view, spec, deps, run_id, at)
     if snapshot is not None:
         batch.append(snapshot)
-    started: dict[str, JsonValue] = {
-        "config_id": spec.config_id,
-        "portable_config_id": spec.portable_config_id,
-        "code_revision": spec.code_revision,
-        "trigger": trigger,
-        "attempt": 0 if first.repair is None else first.repair.attempt,
-        "check": {"name": check.name, "hash": check.hash},
-        "wall": spec.wall,
-        "private": spec.private,
-        **_run_workspace(first, spec),
-    }
-    if spec.preloaded_sets:
-        # Their servers' own descriptions are in the run's first request,
-        # so the start itself brings outside text in, as a load would.
-        started["preloaded_sets"] = [name for name in spec.preloaded_sets]
-    if any(row.inbound.on_this_mac for row in messages):
-        # Saved only when asked, so a run saved before the key existed, or
-        # by code that does not know it, reads as an ordinary one.
-        started["on_this_mac"] = True
     batch.append(
         NewEvent(
             type=RUN_STARTED,
             v=READ_VERSION[RUN_STARTED],
-            payload=started,
+            payload=_run_started(messages, spec),
             at=at,
             run_id=run_id,
             cause=_event_id(first),
@@ -189,7 +170,9 @@ async def start_run(
         NewEvent(
             type=USER_MESSAGE,
             v=READ_VERSION[USER_MESSAGE],
-            payload=user_message_payload(row.inbound, deps.zone()),
+            payload=user_message_payload(
+                row.inbound, deps.zone(), told.get(row.inbox_id, ())
+            ),
             at=at,
             run_id=run_id,
             event_id=_event_id(row.inbound),
@@ -211,6 +194,34 @@ async def start_run(
     )
     queued = await deps.outbox.enqueue(notice)
     return queued if isinstance(queued, Failure) else None
+
+
+def _run_started(messages: Sequence[InboxEntry], spec: RunSpec) -> JsonObject:
+    first = messages[0].inbound
+    # The spec's check judges only a run its job's own brief starts: any
+    # other run in a job's session, such as your reply, gets the claim
+    # check, so a job's script never judges what you asked yourself.
+    check = spec.check if first.channel == JOBS_CHANNEL else CLAIMS_REF
+    started: dict[str, JsonValue] = {
+        "config_id": spec.config_id,
+        "portable_config_id": spec.portable_config_id,
+        "code_revision": spec.code_revision,
+        "trigger": _trigger(first, spec),
+        "attempt": 0 if first.repair is None else first.repair.attempt,
+        "check": {"name": check.name, "hash": check.hash},
+        "wall": spec.wall,
+        "private": spec.private,
+        **_run_workspace(first, spec),
+    }
+    if spec.preloaded_sets:
+        # Their servers' own descriptions are in the run's first request,
+        # so the start itself brings outside text in, as a load would.
+        started["preloaded_sets"] = [name for name in spec.preloaded_sets]
+    if any(row.inbound.on_this_mac for row in messages):
+        # Saved only when asked, so a run saved before the key existed, or
+        # by code that does not know it, reads as an ordinary one.
+        started["on_this_mac"] = True
+    return started
 
 
 def _about_the_job(row: InboxEntry, job_id: str) -> InboxEntry:
@@ -247,13 +258,16 @@ async def take_messages(
     session_id: str, view: RunView, messages: Sequence[InboxEntry], deps: Deps
 ) -> Failure | None:
     """Add messages that arrived during the open run, before its next model call."""
+    told = await comments_to_tell(session_id, messages, view.private, deps)
+    if isinstance(told, Failure):
+        return told
     at = utc_text(deps.clock.now())
     batch = [
         in_run(
             view,
             at,
             USER_MESSAGE,
-            user_message_payload(row.inbound, deps.zone()),
+            user_message_payload(row.inbound, deps.zone(), told.get(row.inbox_id, ())),
             event_id=_event_id(row.inbound),
         )
         for row in messages
