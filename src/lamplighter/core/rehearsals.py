@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import cast
 
+from lamplighter.core.artifact_tools import SAVING_ARTIFACT_TOOLS
 from lamplighter.core.event_types import (
     MODEL_RESPONSE,
     TOOL_RESULT,
@@ -107,14 +108,16 @@ def _on_shadow_channel(
 def rehearsal_tools(entries: Sequence[ToolEntry]) -> tuple[ToolEntry, ...]:
     """Give the tools a rehearsal lists: all but those that write your store.
 
-    Memory's `remember` and `forget` are reads to the policy, and a
-    standing tool sets up work of its own, so neither would be skipped as
-    a change is. Left out, a call to one is a call to a tool not listed.
+    Memory's `remember` and `forget`, and the tools that make and change an
+    artifact, are reads to the policy, and a standing tool sets up work of
+    its own, so none would be skipped as a change is. Left out, a call to
+    one is a call to a tool not listed.
     """
+    saving = {REMEMBER, FORGET, *SAVING_ARTIFACT_TOOLS}
     return tuple(
         entry
         for entry in entries
-        if not entry.standing and entry.spec.name not in (REMEMBER, FORGET)
+        if not entry.standing and entry.spec.name not in saving
     )
 
 
