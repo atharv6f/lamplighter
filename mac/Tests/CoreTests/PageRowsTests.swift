@@ -294,7 +294,7 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
     @Test func aMarkThatNamesNoRowsOpensNothing() async {
         let rig = await Rig()
         let numbers = PageNumbers(page, loader: rig.acts.link.loader)
-        for mark in ["", "{}", #"{\"table\":1,\"rows\":[]}"#] {
+        for mark in ["", "{}", #"{\"table\":\"Log\"}"#, #"{\"table\":1,\"rows\":[]}"#] {
             await numbers.hear(
                 #"{"behind": "\#(mark)", "words": "87%", "left": 1, "bottom": 2}"#)
             #expect(numbers.card == nil)

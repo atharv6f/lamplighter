@@ -56,7 +56,7 @@ _FAULTS: dict[PageFaultKind, str] = {
     "stopped": "the script stopped when {when} ({error}).",
     "refused": (
         "asking for rows, or saving one, failed when {when}. Check the names of the"
-        " table and the columns."
+        " table and the columns. ask works only after a press."
     ),
     "blocked": "something from an address was blocked. Put it in the page.",
     "stuck": (
