@@ -7,7 +7,7 @@ exactly. What can't come along is told, so nobody has to find it out.
 
 import json
 import re
-from collections import defaultdict
+from collections import ChainMap, defaultdict
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
@@ -47,6 +47,10 @@ from lamplighter.ports import (
 # More rows with a formula under a table are rows of it, and no totals.
 _MOST_UNDER = 20
 _MOST_PLACES_TOLD = 5
+# A summary holds a few sums. More than these are a table of formulas.
+_MOST_SUMS = 50
+# How many ways the formulas of one column may be written and still say the same.
+_MOST_WAYS = 20
 # A file of more is a form or a drawing made of cells, and no tables.
 _MOST_TABLES = 50
 NO_TABLE = "There is no table in it that code can copy. Read it, and write the sheet."
@@ -123,7 +127,8 @@ def sheet_from_workbook(book: ReadWorkbook, name: str) -> SheetText | str:
         # A file's only tab is mostly called Sheet1, which says nothing.
         called = one_line(tab.name if len(tabs) > 1 else _own(tab.name, name)) or name
         where = f"{called} " if len(tabs) > 1 else ""
-        makers = [_TableMaker(tab, found, told, where, notes) for found in tables_found]
+        held = _tab_cells(tab)
+        makers = [_TableMaker(held, each, told, where, notes) for each in tables_found]
         main = max(makers, key=lambda maker: len(maker.cells))
         makers = [maker for maker in makers if not main.takes(maker)]
         for maker in makers:
@@ -138,7 +143,9 @@ def sheet_from_workbook(book: ReadWorkbook, name: str) -> SheetText | str:
         )
     left_out = list(told.lines())
     if notes:
-        left_out.append("The notes on cells are in a table of their own.")
+        left_out.append(
+            "The notes on cells, and texts round a table, are in a table of their own."
+        )
     if book.not_cells:
         left_out.append(f"Not brought along: {', '.join(book.not_cells)}.")
     text = json.dumps({"tables": tables}, ensure_ascii=False)
@@ -166,11 +173,34 @@ def _notes(tab: ReadTab, where: str) -> list[JsonValue]:
     ]
 
 
+@dataclass(frozen=True, slots=True)
+class _TabCells:
+    """A tab, with what every formula of it is looked up in, worked out once.
+
+    `filled` has each column's rows that hold something, and `numbers` each
+    typed number, such as a rate at the top that every row's formula uses.
+    """
+
+    tab: ReadTab
+    filled: Mapping[int, Sequence[int]]
+    numbers: dict[Place, str]
+
+
+def _tab_cells(tab: ReadTab) -> _TabCells:
+    filled: dict[int, list[int]] = defaultdict(list)
+    numbers: dict[Place, str] = {}
+    for cell in sorted(tab.cells, key=lambda each: each.row):
+        filled[cell.column].append(cell.row)
+        if _is_typed_number(cell):
+            numbers[cell.row, cell.column] = _in_formula(repr(cell.value))
+    return _TabCells(tab, filled, numbers)
+
+
 @dataclass(slots=True)
 class _TableMaker:
     """Makes one table of a sheet from the cells it was found in."""
 
-    tab: ReadTab
+    held: _TabCells
     found: FoundTable
     told: _Told
     where: str
@@ -192,7 +222,7 @@ class _TableMaker:
         places = {*found.above, *found.rows, found.header}
         self.cells = [
             cell
-            for cell in self.tab.cells
+            for cell in self.held.tab.cells
             if cell.column in found.names and cell.row in places
         ]
         self.rows, self.under, self.area = self._split()
@@ -202,12 +232,14 @@ class _TableMaker:
         if other is self or len(other.found.names) > _MOST_WIDE_SUMMARY:
             return False
         texts = {
-            (cell.row, cell.column): one_line(cell.value)
+            (cell.row, cell.column): _shown(cell)
             for cell in other.cells
-            if cell.formula is None and isinstance(cell.value, str)
+            if _is_typed_text(cell)
         }
         sums = [cell for cell in other.cells if cell.formula is not None]
-        if not sums or len(sums) + len(texts) != len(other.cells):
+        if not 1 <= len(sums) <= _MOST_SUMS or len(sums) + len(texts) != len(
+            other.cells
+        ):
             return False
         if any(self._said(cell, self.area, None) is None for cell in sums):
             return False
@@ -224,6 +256,12 @@ class _TableMaker:
     def table(self, name: str) -> JsonObject:
         """Give the table as a model writes one."""
         rows, under, area = self.rows, self.under, self.area
+        # A name is cut at the length a column's may have, and kept whole here.
+        self.notes += [
+            {"Where": self._place(cell), "Note": _shown(cell)}
+            for cell in self.cells
+            if cell.row == self.found.header and len(_shown(cell)) > MOST_NAME_CHARS
+        ]
         numbers = self._numbers_above(area)
         totals = self._totals(under, area, numbers)
         formulas = self._formulas(rows, area)
@@ -271,7 +309,7 @@ class _TableMaker:
                 continue
             known = self._worked_out(under, area)
             if known is not None:
-                return above, under, replace(area, known={**area.known, **known})
+                return above, under, replace(area, known=self._and(known))
             break
         self._set_forms(rows)
         return rows, {}, self._area(rows)
@@ -283,29 +321,27 @@ class _TableMaker:
             self.forms[at] = column_form(held, worked_out)
 
     def _area(self, rows: Rows) -> Area:
-        filled: dict[int, set[int]] = defaultdict(set)
-        known: dict[Place, str] = {}
-        texts_only = True
-        for cell in self.tab.cells:
-            filled[cell.column].add(cell.row)
-            ours = cell.column in self.found.names
-            if ours and cell.row == self.found.header:
-                texts_only = texts_only and isinstance(cell.value, str)
-            elif not (ours and cell.row in rows) and _is_typed_number(cell):
-                # Such as a rate at the top, which every row's formula uses.
-                known[cell.row, cell.column] = _in_formula(repr(cell.value))
+        header = self.found.header
+        texts_only = all(
+            isinstance(cell.value, str) for cell in self.cells if cell.row == header
+        )
         return Area(
             columns=self.found.names,
             rows=tuple(rows),
-            header=self.found.header if texts_only else None,
-            filled={at: frozenset(places) for at, places in filled.items()},
-            tables=self.tab.tables,
-            known=known,
+            header=header if texts_only else None,
+            filled=self.held.filled,
+            tables=self.held.tab.tables,
+            known=self.held.numbers,
         )
 
     def _is_over_rows(self, cell: ReadCell, area: Area) -> bool:
         said = self._said(cell, area, None)
         return said is not None and "[" in said.text
+
+    def _and(self, found: dict[Place, str]) -> Mapping[Place, str]:
+        """Give what stands for the cells in `found`, and for the typed numbers."""
+        # A chain copies nothing, and a tab can hold half a million numbers.
+        return ChainMap(found, self.held.numbers)
 
     def _worked_out(self, under: Rows, area: Area) -> dict[Place, str] | None:
         """Give each formula under the rows in names, or None when one can't be.
@@ -313,6 +349,7 @@ class _TableMaker:
         One may use those before it, as a total uses the tax over it.
         """
         found: dict[Place, str] = {}
+        with_found = replace(area, known=self._and(found))
         for cells in under.values():
             texts = [cell for cell in cells.values() if _is_typed_text(cell)]
             numbers = [cell for cell in cells.values() if _is_typed_number(cell)]
@@ -321,9 +358,7 @@ class _TableMaker:
             if not plain or len(texts) > 1 or (numbers and len(cells) > 2):
                 return None
             for cell in formulas:
-                said = self._said(
-                    cell, replace(area, known={**area.known, **found}), None
-                )
+                said = self._said(cell, with_found, None)
                 if said is None:
                     return None
                 found[cell.row, cell.column] = _in_formula(said.text[1:])
@@ -361,7 +396,7 @@ class _TableMaker:
             if cell.formula is not None
         ]
         for label, cell in (*above, *self.beside):
-            said = self._said(cell, area, None)
+            said = self._said(cell, area, None) if len(numbers) < _MOST_SUMS else None
             if said is None:
                 self.told.as_values.append(self._place(cell))
                 continue
@@ -379,7 +414,10 @@ class _TableMaker:
             label = _label(cells)
             if all(map(_is_typed_text, cells.values())):
                 self.notes.append(
-                    {"Where": f"{self.where}under the table", "Note": label}
+                    {
+                        "Where": f"{self.where}under the table",
+                        "Note": " ".join(map(_shown, cells.values())),
+                    }
                 )
             for at, cell in cells.items():
                 if _is_typed_text(cell):
@@ -414,13 +452,10 @@ class _TableMaker:
         numbers.append({"name": called, **form, "formula": formula})
 
     def _used(self, said: InNames) -> None:
-        typed = {
-            (cell.row, cell.column): cell
-            for cell in self.tab.cells
-            if cell.formula is None
-        }
         self.told.written_in += [
-            self._place(typed[place]) for place in said.used if place in typed
+            f"{self.where}{column_letters(column)}{row}"
+            for row, column in said.used
+            if (row, column) in self.held.numbers
         ]
 
     def _note(self) -> str:
@@ -477,6 +512,8 @@ class _TableMaker:
             if mark in marks:
                 continue
             marks.add(mark)
+            if len(marks) > _MOST_WAYS:
+                return None
             said = self._said(cell, area, row)
             if said is None or (first is not None and said.text != first.text):
                 return None

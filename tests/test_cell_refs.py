@@ -2,7 +2,13 @@
 
 import pytest
 
-from lamplighter.core.cell_refs import Area, column_letters, column_number, in_names
+from lamplighter.core.cell_refs import (
+    Area,
+    column_letters,
+    column_number,
+    in_names,
+    same_in_each_row,
+)
 from lamplighter.ports import NamedTable
 
 # Rows 2 to 4 under names in row 1, a total in row 5, and a rate in H1.
@@ -11,10 +17,10 @@ AREA = Area(
     rows=(2, 3, 4),
     header=1,
     filled={
-        1: frozenset({1, 2, 3, 4}),
-        2: frozenset({1, 2, 3, 4}),
-        3: frozenset({1, 2, 3, 4}),
-        4: frozenset({1, 2, 3, 4, 5}),
+        1: (1, 2, 3, 4),
+        2: (1, 2, 3, 4),
+        3: (1, 2, 3, 4),
+        4: (1, 2, 3, 4, 5),
     },
     tables=(NamedTable("Teas", 2, 4, 1, ("Tea", "Price", "Cups")),),
     known={(1, 8): "0.2", (5, 4): "SUM([Sum])"},
@@ -113,3 +119,23 @@ def test_the_places_whose_values_were_put_in_are_told() -> None:
 def test_columns_have_excel_s_letters(number: int, letters: str) -> None:
     assert (column_letters(number), column_number(letters)) == (letters, number)
     assert column_letters(16_384) == "XFD"
+
+
+@pytest.mark.parametrize(
+    ("formula", "said"),
+    [
+        ('=SUMIF(A2:A4,"a",B2:B4)', '=SUMIF([Tea],"a",[Price])'),
+        ('=SUMIF(A1:A4,"a",B2:B4)', None),
+        ('=SUMIF(A2:A4,"a",B1:B4)', None),
+        ("=SUM(A2:A4)+SUM(B1:B4)", "=SUM([Tea])+SUM([Price])"),
+    ],
+)
+def test_areas_taken_row_by_row_start_at_the_same_row(
+    formula: str, said: str | None
+) -> None:
+    assert named(formula, None) == said
+
+
+def test_only_a_place_outside_of_quotes_is_the_formula_s_own_row() -> None:
+    assert same_in_each_row('="B2"&B2', 2) == '="B2"&B#'
+    assert same_in_each_row('="a ""B2"" b"&B2', 2) == '="a ""B2"" b"&B#'

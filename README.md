@@ -104,7 +104,7 @@ Whether a model sees images is `images` in its `[[models]]` entry. Left out, it 
 
 ### Files in a message
 
-A message can hold up to 10 files, of up to 50 MB each: PDFs, Excel files (`.xlsx`), and text files of any kind, such as notes, tables, LaTeX and code. The Mac app sends one in pieces with `file.add`, and names it when it sends the message. What a file is goes by its bytes and never by its name. An archive, a program or another Office document is refused with a line that says so.
+A message can hold up to 10 files, of up to 50 MB each: PDFs, Excel files (`.xlsx`), and text files of any kind, such as notes, tables, LaTeX and code. The Mac app sends one in pieces with `file.add`, and names it when it sends the message. What a file is goes by its bytes. Only for an Excel file its name counts too, since other files are zips like it. An archive, a program or another Office document is refused with a line that says so.
 
 Each file is read once, before the message is saved. PDFium opens a PDF in a small program behind the sandbox's wall, and gives the text of each page and what is filled in on a form. A page that shows something but holds next to no text, such as a scan, is drawn as an image, for the first 10 such pages. The message's images and these pages together are at most 10.
 

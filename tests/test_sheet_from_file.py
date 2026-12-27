@@ -3,6 +3,8 @@
 import json
 from typing import Any, cast
 
+import pytest
+
 from lamplighter.core.csv_tab import csv_tab
 from lamplighter.core.sheet_from_file import (
     NO_TABLE,
@@ -280,7 +282,7 @@ def test_notes_have_a_table_and_what_is_no_cell_is_named() -> None:
     assert notes["name"] == "Notes 2"
     assert notes["rows"] == [{"Where": "Notes B2", "Note": "Goes up in May"}]
     assert found.left_out[-2:] == (
-        "The notes on cells are in a table of their own.",
+        "The notes on cells, and texts round a table, are in a table of their own.",
         "Not brought along: charts, macros.",
     )
 
@@ -368,3 +370,50 @@ def test_a_long_table_takes_no_longer_than_its_length() -> None:
     table, _ = one((HEAD, *rows))
     assert len(table["rows"]) == 5_000
     assert formulas(table) == {"First year": "=[Each time]*[Times]"}
+
+
+def test_a_place_in_quotes_is_a_text_and_no_place() -> None:
+    table, left_out = one(
+        (
+            ("Tea", "Cups", "Code"),
+            ("a", 1, ('="A2 "&B2', "A2 1")),
+            ("b", 2, ('="A3 "&B3', "A3 2")),
+        )
+    )
+    # In names both would say "A2 ", so what the file showed is kept.
+    assert [row["Code"] for row in table["rows"]] == ["A2 1", "A3 2"]
+    assert "the column Code" in left_out[0]
+
+
+def test_a_long_text_near_a_table_is_kept_whole() -> None:
+    long = "counted by hand " * 20
+    rows: Rows = (*FLAT, ("Total", None, None, ("=SUM(D2:D3)", 1)), (long,))
+    beside = (ReadCell(1, 6, long), ReadCell(2, 6, 1, "=MAX(D2:D3)", "General"))
+    more = (ReadCell(3, 6, long), ReadCell(4, 6, 1, "=MIN(D2:D3)", "General"))
+    found = made(ReadTab("Costs", (*cells(rows), *beside, *more)))
+    notes = json.loads(found.text)["tables"][-1]["rows"]
+    assert {"Where": "under the table", "Note": long.strip()} in notes
+
+
+def test_a_long_name_of_a_column_is_kept_whole_with_the_notes() -> None:
+    long = "cups in the first week " * 10
+    table, notes = tables(ReadTab("Costs", cells((("Tea", long), ("Oolong", 3)))))
+    assert len(table["columns"][1]["name"]) <= 120
+    assert notes["rows"] == [{"Where": "B1", "Note": long.strip()}]
+
+
+@pytest.mark.parametrize(("ways", "said"), [(20, {"Sum": "=SUM([Cups])"}), (21, {})])
+def test_a_column_written_in_too_many_ways_comes_as_its_values(
+    ways: int, said: dict[str, str]
+) -> None:
+    # Each way is looked at on its own, so a file made to do harm could
+    # otherwise hold as many as it has rows.
+    rows = [(1, (f"=SUM(A$2:A${ways + 1 + at})", ways)) for at in range(ways)]
+    table, _ = one((("Cups", "Sum"), *rows))
+    assert formulas(table) == said
+
+
+def test_only_a_few_formulas_above_a_table_become_numbers() -> None:
+    above: Rows = tuple(((f"=1+{at}", 1 + at),) for at in range(60))
+    table, *_ = tables(ReadTab("Costs", cells((*above, *FLAT))))
+    assert len(table["numbers"]) == 50

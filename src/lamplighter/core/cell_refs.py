@@ -7,6 +7,7 @@ formula is left alone, since one that is nearly the same gives a wrong number.
 """
 
 import re
+from bisect import bisect_left, bisect_right
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -68,6 +69,13 @@ _TAKES_COLUMNS = _PASS_OVER_EMPTY | frozenset(
 )
 
 
+# These take one column by the place of another, and Excel lets the two start at
+# different rows. Columns' names always stand for the same rows.
+_ROW_BY_ROW = frozenset(
+    ["SUMIF", "SUMIFS", "AVERAGEIF", "AVERAGEIFS", "MAXIFS", "MINIFS", "COUNTIFS"]
+)
+
+
 class _NotSaid(Exception):
     """Ends the rewriting of a formula. It never leaves this file."""
 
@@ -76,20 +84,19 @@ class _NotSaid(Exception):
 class Area:
     """Where a table's rows are in its tab, and what its columns are called.
 
-    `rows` are the rows that hold something, in order, and `filled` every place
-    of the tab that does. `known` holds what stands for a cell outside the
-    rows: a number, or a formula in columns' names. `header` is the row their
-    names stand in, when they are texts, which no sum counts.
+    `rows` are the rows that hold something, in order. `filled` has, for each
+    column of the tab, every row with something in it, in order. `known` holds
+    what stands for a cell outside the rows: a number, or a formula in columns'
+    names. `header` is the row their names stand in, when they are texts, which
+    no sum counts.
     """
 
     columns: Mapping[int, str]
     rows: Sequence[int]
     header: int | None
-    filled: Mapping[int, frozenset[int]]
+    filled: Mapping[int, Sequence[int]]
     tables: Sequence[NamedTable] = ()
-    known: Mapping[tuple[int, int], str] = field(
-        default_factory=dict[tuple[int, int], str]
-    )
+    known: Mapping[Place, str] = field(default_factory=dict[Place, str])
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,23 +111,28 @@ class InNames:
 class _Said:
     """What a rewritten formula names: columns in order, each whole or one cell.
 
-    `used` are the places outside the rows that something was put in for.
+    `used` are the places outside the rows that something was put in for, and
+    `spans` the first and last row of each area that was named.
     """
 
     whole: list[bool] = field(default_factory=list[bool])
     used: list[Place] = field(default_factory=list[Place])
+    spans: set[tuple[int, int]] = field(default_factory=set[tuple[int, int]])
 
 
 def same_in_each_row(formula: str, row: int) -> str:
     """Write a formula with # for its own row, so equal ones can be told fast.
 
-    `=B2*C2` in row 2 and `=B3*C3` in row 3 are both `=B#*C#`.
+    `=B2*C2` in row 2 and `=B3*C3` in row 3 are both `=B#*C#`. A text in quotes
+    stays as it is, since "B2" there is no place.
     """
 
     def marked(place: re.Match[str]) -> str:
         return f"{place[1]}#" if int(place[2]) == row else place[0]
 
-    return _FREE_ROW.sub(marked, formula)
+    parts = formula.split('"')
+    parts[::2] = [_FREE_ROW.sub(marked, part) for part in parts[::2]]
+    return '"'.join(parts)
 
 
 def column_number(letters: str) -> int:
@@ -206,6 +218,8 @@ def _rewritten(formula: str, area: Area, row: int | None, said: _Said) -> str:
                 raise _NotSaid
             case _:
                 out.append(text)
+    if functions & _ROW_BY_ROW and len(said.spans) > 1:
+        raise _NotSaid
     return "".join(out)
 
 
@@ -225,7 +239,12 @@ def _cell(place: str, area: Area, row: int | None, said: _Said) -> str:
     if at_row == row and column in area.columns:
         said.whole.append(False)
         return f"[@{area.columns[column]}]"
-    known = area.known.get((at_row, column))
+    in_rows = (
+        column in area.columns
+        and bool(area.rows)
+        and area.rows[0] <= at_row <= area.rows[-1]
+    )
+    known = None if in_rows else area.known.get((at_row, column))
     if known is None:
         raise _NotSaid
     # A formula put in place of a cell names whole columns only.
@@ -258,10 +277,13 @@ def _whole(
         raise _NotSaid
     if exact and ((top, bottom) != (start, end) or len(area.rows) != end - start + 1):
         raise _NotSaid
-    inside = {at for at in area.filled.get(column, frozenset()) if top <= at <= bottom}
     # Something else in the area, such as the total itself, would be left out.
-    if inside - set(area.rows) - {area.header}:
+    filled = area.filled.get(column, ())
+    first, over = bisect_left(filled, top), bisect_left(filled, start)
+    names_only = over == first or (over == first + 1 and filled[first] == area.header)
+    if bisect_right(filled, bottom) > bisect_right(filled, end) or not names_only:
         raise _NotSaid
+    said.spans.add((top, bottom))
     said.whole.append(True)
     return f"[{area.columns[column]}]"
 
