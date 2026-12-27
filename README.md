@@ -55,7 +55,7 @@ security add-generic-password -U -s lamplighter -a anthropic -w
 
 ```
 uv run lamplighter secrets check   # says each key was found, and how long the read took
-uv run lamplighter secrets scan    # looks for every key in the event log, inbox, ledger and blobs, and names each place
+uv run lamplighter secrets scan    # looks for every key in the event log, inbox, ledger, deleted things and blobs, and names each place
 ```
 
 Any other provider's key is added with its address, since the service must know where to send it. About 300 are known by name, in `src/lamplighter/app/other_providers.json`, and any other server that takes chat completions goes by its address. The key is read from standard input:
@@ -247,12 +247,14 @@ Four commands look after it. None of them makes a new store.
 uv run lamplighter store sessions                         # every session and its unfinished actions
 uv run lamplighter store sizes                            # how large the store is, and its largest sessions
 uv run lamplighter store export SESSION FOLDER            # copy one session into a new folder
-uv run lamplighter store delete SESSION --export-to FOLDER  # export it, check the copy, then delete it
+uv run lamplighter store delete SESSION                   # delete one session, which is kept for 30 days
 ```
 
-`delete` always exports first. It refuses a session whose last run did not end or that has an action not yet settled, and one that names a stored file by its hash alone, because the export could not copy that file.
+`delete` refuses a session whose last run did not end or that has an action not yet settled.
 
-The service removes the files in `blobs/` that no chat uses: once a day, and within a minute of a chat's delete in the app. An image or a file you added and never sent goes after a day, and a file put there within the last hour stays until a later removal. It waits while a command is at work.
+A deleted chat, folder, skill or fact is kept for 30 days. The app lists them in its settings, under "Deleted things", where each can be brought back, or all of them emptied at once. After 30 days the service empties what is left, once a day. An id that was deleted is never used again.
+
+The service removes the files in `blobs/` that no chat uses: once a day, and within a minute of emptying a deleted chat. A deleted chat keeps its files until it is emptied. An image or a file you added and never sent goes after a day, and a file put there within the last hour stays until a later removal. It waits while a command is at work.
 
 ## Crash tests
 

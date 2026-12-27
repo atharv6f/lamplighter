@@ -27,6 +27,7 @@ extension PhoneGetReturns: MarkedAnswer {}
 extension ArtifactGetReturns: MarkedAnswer {}
 extension ArtifactCommentsReturns: MarkedAnswer {}
 extension FolderListReturns: MarkedAnswer {}
+extension DeletedListReturns: MarkedAnswer {}
 extension OperationListReturns: MarkedAnswer {}
 
 extension ReadEntry {

@@ -307,3 +307,28 @@ def test_the_mark_differs_after_each_change_and_only_then(world: World) -> None:
     assert all(isinstance(mark, str) for mark in marks), marks
     assert all(one != next_one for one, next_one in pairwise(marks))
     assert run(world.library.mark()) == marks[-1]
+
+
+def test_the_deleted_ones_are_given_until_each_is_emptied(world: World) -> None:
+    make(world, ARTIFACT, "Picnic plan")
+    make(world, OTHER, "Gift ideas")
+    done(
+        run(
+            world.store.make(
+                replace(new(artifact_id=THIRD), asker="private_run", by=RUN)
+            )
+        )
+    )
+    assert run(world.library.deleted()) == ()
+    for each in (THIRD, ARTIFACT, OTHER):
+        world.clock.wall += timedelta(seconds=1)
+        run(world.store.delete(each, YOU, "you"))
+    deleted = run(world.library.deleted())
+    assert isinstance(deleted, tuple)
+    assert [each.artifact_id for each in deleted] == [OTHER, ARTIFACT, THIRD]
+    assert deleted[0] == run(world.library.head(OTHER))
+    run(world.store.bring_back(OTHER, YOU, "you"))
+    run(world.store.empty(ARTIFACT, YOU))
+    left = run(world.library.deleted())
+    assert isinstance(left, tuple)
+    assert [each.artifact_id for each in left] == [THIRD]

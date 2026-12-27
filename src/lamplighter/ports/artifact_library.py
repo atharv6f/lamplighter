@@ -99,6 +99,8 @@ class ArtifactLibrary(Protocol):
     - `private` says whether the asker may know of private artifacts.
       Without it, `all` and `find` give what they would give if there were
       none, the `limit` included. Neither gives a deleted one.
+    - `deleted` gives the deleted ones, private ones too, until each is
+      emptied. It is for the owner alone.
     - `find` takes what was typed. Every word must be in the title, or in
       one part, and the last one may be half typed. A title that holds the
       whole words comes first, then a title with the last one half typed,
@@ -143,6 +145,10 @@ class ArtifactLibrary(Protocol):
 
     async def mark(self) -> str | Failure:
         """Give the mark of all artifacts together, as they are now."""
+        ...
+
+    async def deleted(self) -> tuple[ArtifactHead, ...] | Failure:
+        """Give every deleted artifact not emptied yet, the newest delete first."""
         ...
 
     async def find(

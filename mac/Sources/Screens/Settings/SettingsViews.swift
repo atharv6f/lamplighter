@@ -10,7 +10,8 @@ import SwiftUI
 enum SettingsViews {
     /// Its view lines.
     @MainActor static let lines = [
-        SetGeneralPage.line, SetModelsPage.line, ModelTestPage.line, SetPermissionsPage.line,
+        SetGeneralPage.line, DeletedPage.line, SetModelsPage.line, ModelTestPage.line,
+        SetPermissionsPage.line,
         RuleTryPage.line, SetUsagePage.line, LimitsPage.line, SetPrivacyPage.line,
         PrivacyLeftPage.line, ProtectionsPage.line, SetSecretsPage.line, SecretAddPage.line,
         SetPhonePage.line, SetDeveloperPage.line,

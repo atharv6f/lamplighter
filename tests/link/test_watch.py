@@ -257,6 +257,7 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
         "artifacts",
         "attention",
         "comments",
+        "deleted",
         "connectors",
         "copies",
         "downloads",

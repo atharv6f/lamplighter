@@ -1223,14 +1223,6 @@ report: what you found, the addresses you read it on, and what you could
 not do. The report is all the other run receives."""
 
 
-def session_deleted(exported_to: str) -> str:
-    """Tell you that a session was deleted, naming only where its export went.
-
-    It holds no name and no word of the session, which is gone.
-    """
-    return f"A session was deleted. Its export is in {exported_to}."
-
-
 def moved_to(place: str) -> str:
     """Say in a session's timeline that you moved its replies to a place."""
     where = "your phone" if place == "phone" else "this Mac"

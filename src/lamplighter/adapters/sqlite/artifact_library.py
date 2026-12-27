@@ -170,6 +170,19 @@ class SqliteArtifactLibrary:
             )
         )
 
+    async def deleted(self) -> tuple[ArtifactHead, ...] | Failure:
+        """Give every deleted artifact not emptied yet, the newest delete first."""
+        return self._read(
+            lambda c: tuple(
+                _head_of(row)
+                for row in c.execute(
+                    f"SELECT {_HEAD} FROM artifacts AS a"
+                    " WHERE a.deleted_at IS NOT NULL AND a.emptied_at IS NULL"
+                    " ORDER BY a.deleted_at DESC, a.artifact_no DESC"
+                )
+            )
+        )
+
     async def find(
         self, typed: str, limit: int, private: bool
     ) -> tuple[FoundArtifact, ...] | Failure:

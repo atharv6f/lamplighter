@@ -1,5 +1,6 @@
 // The general page: this Mac's part of Lamplighter, the app's two switches,
-// the time zone, the version, and the two Mac steps behind their cards,
+// the time zone, the version, the way to what was deleted, and the two Mac
+// steps behind their cards,
 // "Check now" and "Uninstall". "Keep Lamplighter running" is drawn on and
 // cannot be pressed: no step installs from this page.
 
@@ -260,6 +261,9 @@ private struct SetGeneralLamplighter: View {
                     .labelsHidden()
                     .disabled(true)
                 })
+            if context.opens(.settings(.deleted)) {
+                SetGeneralDeleted(context: context)
+            }
             SettingsRow(
                 title: { Phrase(SetGeneralWords.uninstall, .itemTitle) },
                 detail: { Phrase(SetGeneralWords.uninstallDetail, .itemDetail) },
@@ -294,6 +298,27 @@ private struct SetGeneralLamplighter: View {
             )
             .id(SetGeneralCard.uninstall)
         }
+    }
+}
+
+/// "Deleted things", with how many there are, which opens their page.
+private struct SetGeneralDeleted: View {
+    let context: ScreenContext
+
+    var body: some View {
+        let loader = context.source.loader
+        SettingsLinkRow(
+            title: { Phrase(DeletedWords.row, .itemTitle) },
+            control: {
+                if case .loaded(let answer) = loader.state(
+                    Calls.deletedList, DeletedListParams())
+                {
+                    Phrase(countWords(answer.things.count), .itemDetail)
+                }
+            },
+            action: { context.navigation.open(.settings(.deleted)) }
+        )
+        .holdingRead(Calls.deletedList, DeletedListParams(), in: loader)
     }
 }
 

@@ -4,12 +4,14 @@ import sqlite3
 from typing import cast
 
 from lamplighter.adapters.sqlite.change_store import insert_changes
+from lamplighter.adapters.sqlite.deleted_things import set_aside
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.link_store import set_links
 from lamplighter.adapters.sqlite.transaction import read, write
-from lamplighter.core.links_in_jobs import links_of_job, no_links_of_job
+from lamplighter.core.links_in_jobs import links_of_job
 from lamplighter.ports import (
     ChangeWord,
+    DeletedThing,
     Failure,
     JobPut,
     JobRemoval,
@@ -147,19 +149,19 @@ def put_job(c: sqlite3.Connection, put: JobPut, at: str) -> Failure | None:
 
 
 def remove_job(c: sqlite3.Connection, removal: JobRemoval, at: str) -> Failure | None:
-    """Take a job away inside a transaction the caller holds.
+    """Put a job aside inside a transaction the caller holds, so it can come back.
 
-    Its links go with it, and all its changes said of it.
+    Its links go with it. Its changes stay as they are until it is emptied.
     """
     job_id = removal.job_id
     going_on = c.execute(_RUN_GOING_ON, (job_id, f"{SIGN_IN_NEEDED}:%")).fetchone()
     if going_on is not None:
         return _conflict("job_run_ended", f"A run of the job {job_id} is going on.")
-    if c.execute("DELETE FROM jobs WHERE job_id = ?", (job_id,)).rowcount == 0:
+    setup = _setup_of(c, job_id)
+    if setup is None:
         return None
-    for links in no_links_of_job(job_id, at):
-        set_links(c, links)
-    name = ThingName("job", job_id)
+    job, name = job_from_json(setup), ThingName("job", job_id)
+    set_aside(c, DeletedThing(name, job.name, job.private, at))
     insert_changes(c, (ThingChange(name, "deleted", at, removal.by, None, None),))
     return None
 

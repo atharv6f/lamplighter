@@ -4,7 +4,8 @@ It runs beside the service: it reads the store only, through SQLite in
 read-only mode, and writes only the packets, which are files in the
 store's `audit` folder, and the bench's ledger. Each packet is written
 before the session is read again, so a delete of the session that runs at
-the same moment either removes the packet or is seen here, in every order.
+the same moment is seen here, and the packet removed. A delete that comes
+later leaves the packet until the session is emptied.
 A kill between the two leaves a packet that no label names, and the next
 audit removes it before it shows anything.
 
