@@ -507,7 +507,8 @@ run)
 exec)
     shift
     case "$2 $4" in
-    pgrep*) ;;
+    # Its desktop is up once it has the folder, as `run` goes on beside this.
+    pgrep*) test -s "$HOME/shared" ;;
     *launchctl*) ;;
     *xcresulttool*) cat "$HOME/summary" ;;
     *)
