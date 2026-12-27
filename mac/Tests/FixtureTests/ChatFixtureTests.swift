@@ -415,7 +415,7 @@ private struct FixtureNotAChat: Error {}
         Issue.record("The card of a send is missing")
         return
     }
-    #expect(sent.whyStrong == .othersSee)
+    #expect(sent.seenByOthers == true)
     #expect(choice.answers.count == 2)
     #expect(try need("Chat.handed") == nil)
     let handed = try chat("Chat.handed").rows.contains { row in

@@ -5,58 +5,91 @@
 import Foundation
 import LinkRecords
 
-/// The people or the channel the changes of a question go to.
+/// The people and channels that the changes of a question go to, for the changes
+/// that somebody else would see.
 public struct WhoGetsIt: Sendable, Equatable {
-    /// The first of them, each as the call names it.
-    public let names: [MarkedText]
+    /// One of them, as the call names it.
+    public struct Name: Sendable, Equatable {
+        /// The name, with its marks.
+        public let text: MarkedText
+        /// Whether it is a channel's id, which does not tell the owner which
+        /// channel it is.
+        public let isChannelID: Bool
+    }
+
+    /// The first of them. Those a change is for stand before those who get a copy.
+    public let names: [Name]
     /// How many more there are. They stand in the box with every other field.
     public let more: Int
+    /// Whether others would also see something whose fields do not say who, or
+    /// say it at too great a length. The card must say so: a line that is only
+    /// missing would read as "nobody".
+    public let leavesSomeOut: Bool
 
     /// More lines than this would push the answers out of sight.
     private static let mostNames = 3
+    /// The longest name that takes one or two lines in large letters.
+    private static let mostCharacters = 80
 
-    /// Nil when no field of the changes says who gets them.
+    /// Nil when nobody else would see any of the changes.
     init?(_ changes: [AskedChange]) {
-        var all: [MarkedText] = []
-        for argument in changes.flatMap(\.arguments) where saysWhoGetsIt(argument.name) {
-            for name in eachName(in: argument.value) where !all.contains(name) {
-                all.append(name)
+        let seen = changes.filter(\.isSeenByOthers)
+        guard !seen.isEmpty else { return nil }
+        var found: [Name] = []
+        var saysAll = seen.allSatisfy { change in
+            change.arguments.contains { !eachName(in: $0).isEmpty }
+        }
+        // By what the field is for, since the service sends the fields in the
+        // order of the alphabet: "cc" before "to".
+        for field in fieldsThatName {
+            for argument in seen.flatMap(\.arguments) where argument.name.lowercased() == field {
+                for name in eachName(in: argument) where !found.contains(name) {
+                    if name.text.text.count > Self.mostCharacters {
+                        saysAll = false
+                    } else {
+                        found.append(name)
+                    }
+                }
             }
         }
-        guard !all.isEmpty else { return nil }
-        names = Array(all.prefix(Self.mostNames))
-        more = all.count - names.count
+        names = Array(found.prefix(Self.mostNames))
+        more = found.count - names.count
+        leavesSomeOut = !saysAll
     }
 }
 
 extension QuestionCard {
     /// Who gets what the yes would send. Nil when nobody else would see it, such
-    /// as a draft with an address in it, and when the fields do not say.
-    public var whoGetsIt: WhoGetsIt? {
-        switch question.whyStrong {
-        case .othersSee, .outsideText: WhoGetsIt(changes)
-        default: nil
-        }
-    }
+    /// as a draft with an address in it.
+    public var whoGetsIt: WhoGetsIt? { WhoGetsIt(changes) }
 }
 
-/// Whether a field of this name holds people or a channel. The service finds the
-/// people a change writes to by the same names.
-private func saysWhoGetsIt(_ field: String) -> Bool {
-    let field = field.lowercased()
-    return ["to", "cc", "bcc", "channel", "channel_id"].contains(field)
-        || ["attendee", "guest", "recipient"].contains { field.contains($0) }
-}
+private let channelIDField = "channel_id"
 
-/// The names in a field, one by one when it holds a list. A value that is cut,
-/// or that hides characters, is given just as it came: read as a list, it would
-/// lose the marks that show what is hidden.
-private func eachName(in value: MarkedText) -> [MarkedText] {
-    guard !value.text.isEmpty, value.text != "[]" else { return [] }
+/// The fields that hold people or a channel, those a change is for first. Only
+/// these: a field such as "guestPermissions" holds nobody. A field inside
+/// another is not looked into, and the card then says that some are left out.
+private let fieldsThatName = [
+    "to", "recipient", "recipients", "channel", channelIDField, "attendee", "attendees", "guest",
+    "guests", "cc", "bcc",
+]
+
+/// The names in a field, one by one when it holds a list, and none for a field
+/// of another kind. A value that is cut, or that hides characters, is given just
+/// as it came: read as a list, it would lose the marks that show what is hidden.
+private func eachName(in argument: Argument) -> [WhoGetsIt.Name] {
+    let field = argument.name.lowercased()
+    let value = argument.value
+    guard fieldsThatName.contains(field), !["", "null"].contains(value.text) else { return [] }
+    let isID = field == channelIDField
     guard !value.cut, value.unseen.isEmpty, !value.text.contains("\\"),
         let names = listed(in: Data(value.text.utf8))
-    else { return [value] }
-    return names.map { MarkedText(text: $0, source: value.source, unseen: [], cut: false) }
+    else { return [WhoGetsIt.Name(text: value, isChannelID: isID)] }
+    return names.filter { !$0.isEmpty }.map {
+        WhoGetsIt.Name(
+            text: MarkedText(text: $0, source: value.source, unseen: [], cut: false),
+            isChannelID: isID)
+    }
 }
 
 /// A list of addresses, or of guests as a calendar names them.

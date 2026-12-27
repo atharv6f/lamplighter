@@ -490,7 +490,8 @@
           "answered_key": null,
           "ended_at": null,
           "ended_on": null,
-          "only_on_mac": false
+          "only_on_mac": false,
+          "seen_by_others": true
         }
       ]
     },
@@ -577,7 +578,8 @@
         "answered_key": null,
         "ended_at": null,
         "ended_on": null,
-        "only_on_mac": false
+        "only_on_mac": false,
+        "seen_by_others": true
       }
     ]
   },
@@ -672,7 +674,8 @@
             "answered_key": null,
             "ended_at": "2026-12-09T14:15:10Z",
             "ended_on": "mac",
-            "only_on_mac": false
+            "only_on_mac": false,
+            "seen_by_others": true
           },
           "at_pos": 2
         }
@@ -769,7 +772,8 @@
                   "answered_key": null,
                   "ended_at": "2026-12-09T14:15:10Z",
                   "ended_on": "mac",
-                  "only_on_mac": false
+                  "only_on_mac": false,
+                  "seen_by_others": true
                 }
               },
               {

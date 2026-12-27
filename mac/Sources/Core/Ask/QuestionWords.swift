@@ -204,10 +204,19 @@ public enum QuestionWords {
     public static let touchTheKey: AppWords = "Touch the key"
     /// Over the names of who gets what the yes would send.
     public static let goesTo: AppWords = "Goes to"
-    /// Under the first names, when there are more than the card says in large letters.
+    /// Under the first names, as large as they are, when there are more.
     public static func andMore(_ count: Int) -> AppWords {
         "and \(count) more, in the box below"
     }
+    /// Under a channel's id: a wrong one looks just like the right one.
+    public static let onlyChannelID: AppWords =
+        "This is a channel's id. Lamplighter doesn't know the channel's name."
+    /// In place of the names, when the change does not say them in a field for it.
+    public static let othersWillSee: AppWords =
+        "Others will see this. Read the box below for where it goes."
+    /// Under the names, when others would see something else as well.
+    public static let othersWillSeeMore: AppWords =
+        "Others will see more than this. Read the box below for where it goes."
     /// In its place on a card that waits only after a click, as after a touch
     /// for the card before.
     public static let clickFirst: AppWords = "Click here first"

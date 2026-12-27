@@ -178,6 +178,7 @@ def _also(
                 arguments=_arguments(call),
                 can_undo=action_class not in CANNOT_UNDO,
                 outward=outward,
+                seen_by_others=_seen_by_others(own),
             )
         )
     return tuple(also)
@@ -251,6 +252,7 @@ def _question(
         arguments=_arguments(call),
         can_undo=action_class not in CANNOT_UNDO,
         outward=outward,
+        seen_by_others=_seen_by_others(payload),
         rule=rule,
         rule_reason=marked(rule_reason, "harness"),
         shown=shown,
@@ -319,6 +321,12 @@ def _kind_of(
     if outward is not None and not isinstance(outward, bool):
         return None
     return action_class, True if outward is None else outward, reason
+
+
+def _seen_by_others(payload: JsonObject) -> bool | None:
+    # None for a question saved before it said so. The card then names nobody.
+    seen = payload.get("seen_by_others")
+    return seen if isinstance(seen, bool) else None
 
 
 def _arguments(call: ToolCallPart) -> tuple[records.Argument, ...]:

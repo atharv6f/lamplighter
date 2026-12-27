@@ -262,6 +262,7 @@
   "can_undo": true,
   "label": "made-up text",
   "outward": true,
+  "seen_by_others": true,
   "step": "made-up ItemId",
   "target": {
    "cut": true,
@@ -6919,6 +6920,7 @@
     "can_undo": true,
     "label": "made-up text",
     "outward": true,
+    "seen_by_others": true,
     "step": "made-up ItemId",
     "target": {
      "cut": true,
@@ -7287,6 +7289,7 @@
    }
   },
   "run": "made-up RunId",
+  "seen_by_others": true,
   "session": "made-up SessionId",
   "shown": "made-up Hash",
   "sign": "made-up text",
@@ -7365,6 +7368,7 @@
      "can_undo": true,
      "label": "made-up text",
      "outward": true,
+     "seen_by_others": true,
      "step": "made-up ItemId",
      "target": {
       "cut": true,
@@ -7625,6 +7629,7 @@
     }
    },
    "run": "made-up RunId",
+   "seen_by_others": true,
    "session": "made-up SessionId",
    "shown": "made-up Hash",
    "sign": "made-up text",
@@ -7850,6 +7855,7 @@
      }
     },
     "run": "made-up RunId",
+    "seen_by_others": true,
     "session": "made-up SessionId",
     "shown": "made-up Hash",
     "sign": "made-up text",
@@ -13728,6 +13734,7 @@
      }
     },
     "run": "made-up RunId",
+    "seen_by_others": true,
     "session": "made-up SessionId",
     "shown": "made-up Hash",
     "sign": "made-up text",

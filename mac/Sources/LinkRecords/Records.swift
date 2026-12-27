@@ -5527,6 +5527,10 @@ public struct Question: Codable, Sendable, Equatable {
     /// Whether it sends something off this Mac.
     public let outward: Bool
 
+    /// Whether other people would see it, such as an email that is sent and not one that is only
+    /// drafted. Null from a service older than this field.
+    public let seenByOthers: Bool?
+
     /// The id of the rule that asked.
     public let rule: String
 
@@ -5599,7 +5603,7 @@ public struct Question: Codable, Sendable, Equatable {
     public let endedOn: Place?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, always: [String]? = nil, opens: DiskFolderAsked? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, signAlways: String? = nil, signReadOnly: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, always: [String]? = nil, opens: DiskFolderAsked? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, signAlways: String? = nil, signReadOnly: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -5622,6 +5626,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.also = also
         self.canUndo = canUndo
         self.outward = outward
+        self.seenByOthers = seenByOthers
         self.rule = rule
         self.ruleReason = ruleReason
         self.shown = shown
@@ -5668,6 +5673,7 @@ public struct Question: Codable, Sendable, Equatable {
         case also
         case canUndo = "can_undo"
         case outward
+        case seenByOthers = "seen_by_others"
         case rule
         case ruleReason = "rule_reason"
         case shown
@@ -5715,6 +5721,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.also = try container.decodeIfPresent([AlsoAsked].self, forKey: .also)
         self.canUndo = try container.decode(Bool.self, forKey: .canUndo)
         self.outward = try container.decode(Bool.self, forKey: .outward)
+        self.seenByOthers = try container.decodeIfPresent(Bool.self, forKey: .seenByOthers)
         self.rule = try container.decode(String.self, forKey: .rule)
         self.ruleReason = try container.decode(MarkedText.self, forKey: .ruleReason)
         self.shown = try container.decode(Hash.self, forKey: .shown)
@@ -5763,6 +5770,7 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encodeIfPresent(also, forKey: .also)
         try container.encode(canUndo, forKey: .canUndo)
         try container.encode(outward, forKey: .outward)
+        try container.encodeIfPresent(seenByOthers, forKey: .seenByOthers)
         try container.encode(rule, forKey: .rule)
         try container.encode(ruleReason, forKey: .ruleReason)
         try container.encode(shown, forKey: .shown)
@@ -5815,8 +5823,11 @@ public struct AlsoAsked: Codable, Sendable, Equatable {
     /// Whether it sends something off this Mac.
     public let outward: Bool
 
+    /// Whether other people would see it, as in `Question`.
+    public let seenByOthers: Bool?
+
     /// Makes the record from its fields.
-    public init(step: ItemId, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool) {
+    public init(step: ItemId, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil) {
         self.step = step
         self.tool = tool
         self.label = label
@@ -5826,6 +5837,7 @@ public struct AlsoAsked: Codable, Sendable, Equatable {
         self.arguments = arguments
         self.canUndo = canUndo
         self.outward = outward
+        self.seenByOthers = seenByOthers
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -5838,6 +5850,7 @@ public struct AlsoAsked: Codable, Sendable, Equatable {
         case arguments
         case canUndo = "can_undo"
         case outward
+        case seenByOthers = "seen_by_others"
     }
 }
 

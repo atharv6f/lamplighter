@@ -122,11 +122,18 @@ struct AskCardView: View {
     /// the card, since a touch is quicker than reading all of it.
     private func goesTo(_ who: WhoGetsIt) -> some View {
         VStack(alignment: .leading, spacing: Space.inControl) {
-            Phrase(QuestionWords.goesTo, .note)
+            if !who.names.isEmpty { Phrase(QuestionWords.goesTo, .note) }
             ForEach(Array(who.names.enumerated()), id: \.offset) { _, name in
-                MarkedTextView(name, role: .pageTitle, outsideLabel: ShellWords.fromOutside)
+                MarkedTextView(name.text, role: .pageTitle, outsideLabel: ShellWords.fromOutside)
+                if name.isChannelID { Phrase(QuestionWords.onlyChannelID, .note) }
             }
-            if who.more > 0 { Phrase(QuestionWords.andMore(who.more), .note) }
+            if who.more > 0 { Phrase(QuestionWords.andMore(who.more), .pageTitle) }
+            if who.leavesSomeOut {
+                Phrase(
+                    who.names.isEmpty
+                        ? QuestionWords.othersWillSee : QuestionWords.othersWillSeeMore,
+                    .itemTitle)
+            }
         }
     }
 

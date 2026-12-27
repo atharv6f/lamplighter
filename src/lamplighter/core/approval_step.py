@@ -757,6 +757,7 @@ def _told(action: Action, shown: Decision) -> JsonObject:
         "reason": shown.reason,
         "action_class": action.action_class,
         "outward": action.outward,
+        "seen_by_others": action.seen_by_others,
         # What the call would touch, as the rules read it, so a client can
         # title the question without the summary's argument lines.
         "target": action.target,

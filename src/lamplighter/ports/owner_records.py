@@ -4118,6 +4118,10 @@ class Question:
     # Whether it sends something off this Mac.
     outward: bool
 
+    # Whether other people would see it, such as an email that is sent and not one that
+    # is only drafted. Null from a service older than this field.
+    seen_by_others: bool | None = None
+
     # The id of the rule that asked.
     rule: str
 
@@ -4223,6 +4227,9 @@ class AlsoAsked:
 
     # Whether it sends something off this Mac.
     outward: bool
+
+    # Whether other people would see it, as in `Question`.
+    seen_by_others: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
