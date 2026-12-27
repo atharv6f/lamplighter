@@ -15,23 +15,23 @@ import WebKit
     let rows: PageRows
     let breaks = PageBreaks()
 
-    /// A page with no `acts` can't save. `timeLimit` is how long the app's own
-    /// script in it may take to answer.
+    /// A page with no `acts` can't save. `beside` is another script of the
+    /// app's own for it, and `timeLimit` is how long such a script may take to
+    /// answer.
     init(
         _ html: String, of artifact: ArtifactId, version: Int, loader: ReadLoader,
-        acts: ActRunner?, timeLimit: Duration = .seconds(10)
+        acts: ActRunner?, beside other: PageScript? = nil, timeLimit: Duration = .seconds(10)
     ) {
         self.html = html
         self.version = version
         let rows = PageRows(artifact, loader: loader, acts: acts)
         self.rows = rows
         let door = PageDoor()
+        let watch = PageScript(
+            name: PageScripting.watch, source: PageScripting.inTheAppsWorld
+        ) { [weak rows] _ in rows?.pressed() }
         walled = WalledPage(
-            scripts: [
-                PageScript(name: PageScripting.watch, source: PageScripting.inTheAppsWorld) {
-                    [weak rows] _ in rows?.pressed()
-                }
-            ], door: door, timeLimit: timeLimit)
+            scripts: [watch] + (other.map { [$0] } ?? []), door: door, timeLimit: timeLimit)
         door.heard = { [weak breaks, weak rows] text in
             guard let breaks, let rows else { return .refused("") }
             return breaks.hear(text) ? .done("null") : await rows.answer(text)

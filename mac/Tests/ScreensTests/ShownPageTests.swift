@@ -239,6 +239,24 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
         #expect(kept.page?.version == 4 && kept.failing == nil)
     }
 
+    @Test(.timeLimit(.minutes(1))) func everyVersionOfAPageCanBeMarked() async throws {
+        let rig = try await Rig()
+        let script = PageScript(name: CommentScript.name, source: CommentScript.source)
+        let kept = ShownPage(loader: rig.loader, acts: rig.acts, beside: script)
+        for version in 1...2 {
+            let html = "<p data-part='p-000000000001'>Version \(version)</p>"
+            await kept.show(shown(html, version: version))
+            let now = try #require(kept.page)
+            await now.walled.open(html)
+            #expect(await now.walled.opened())
+            _ = try await now.walled.call(
+                "mark", of: CommentScript.name,
+                with: #"{"working":[],"changed":["p-000000000001"]}"#)
+            let marked = "return document.querySelector('[data-lamplighter]')?.textContent ?? ''"
+            #expect(await ask(now.walled.view, marked) == "Version \(version)")
+        }
+    }
+
     @Test(.timeLimit(.minutes(1))) func fixItTellsTheServiceAndAsksTheChatOnce() async throws {
         let rig = try await Rig()
         let kept = ShownPage(loader: rig.loader, acts: rig.acts)
