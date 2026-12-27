@@ -173,4 +173,58 @@ TABLES = (
     Table("folders", json=(), plain=("folder_id", "name", "created_at"), of_chat=None),
     Table("job_skips", json=(), plain=("job_id", "due_at", "saved_at"), of_chat=None),
     Table("put_off", json=(), plain=("entry_id", "since", "until"), of_chat=None),
+    # An artifact outlives the chat it was made in, and so does a comment.
+    Table(
+        "artifacts",
+        json=(),
+        plain=(
+            "artifact_id",
+            "type",
+            "title",
+            "made_at",
+            "changed_at",
+            "deleted_at",
+            "emptied_at",
+        ),
+        of_chat=None,
+    ),
+    Table(
+        "artifact_layouts",
+        json=("settings",),
+        plain=(
+            "artifact_id",
+            "part_id",
+            "kind",
+            "parent",
+            "place",
+            "name",
+            "went_with",
+        ),
+        of_chat=None,
+    ),
+    Table(
+        "artifact_contents",
+        json=("body",),
+        plain=("artifact_id", "part_id", "words"),
+        of_chat=None,
+    ),
+    Table("artifact_looks", json=("look",), plain=("artifact_id",), of_chat=None),
+    Table(
+        "artifact_saves",
+        json=(),
+        plain=("artifact_id", "change_id", "change_hash", "line"),
+        of_chat=None,
+    ),
+    Table(
+        "artifact_comments",
+        json=("marked",),
+        plain=("comment_id", "artifact_id", "part_id", "session_id"),
+        of_chat=None,
+    ),
+    Table(
+        "artifact_comment_lines",
+        json=("made_by",),
+        plain=("comment_id", "at", "state", "text"),
+        of_chat=None,
+    ),
 )

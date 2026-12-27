@@ -202,8 +202,12 @@ def test_the_service_answers_a_chat_while_a_job_s_call_is_out(
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until_in_time(lambda: made.model.begun == 1, made.clock, "run the job")
         made.api.message("Hello.")
-        # The chat's call goes out with the job's still held.
-        await until(lambda: made.model.begun == 2, "call the model for the chat")
+        # The chat's call goes out with the job's still held. The clock moves
+        # on, since it may have passed the end of a poll on the way to the
+        # job, and the next poll then waits on the clock.
+        await until_in_time(
+            lambda: made.model.begun == 2, made.clock, "call the model for the chat"
+        )
         made.model.release()
         await until_in_time(
             lambda: len(sent_starting(made.api, "Answer 1.")) == 2, made.clock, "answer"

@@ -8,6 +8,9 @@ from pathlib import Path
 from lamplighter.ports import (
     ActStore,
     Anchor,
+    ArtifactComments,
+    ArtifactLibrary,
+    ArtifactStore,
     BenchJobs,
     BlobStore,
     ChangeStore,
@@ -89,6 +92,15 @@ POINTS: tuple[Point, ...] = (
     # Your service's anchor. The trial copy takes `StoreKeyFolder` instead.
     Point(Anchor, ("AdminKeyFolder",), ("test_key_anchor.py",)),
     Point(ActStore, ("SqliteActStore",), ("test_act_store.py",)),
+    Point(
+        ArtifactComments, ("SqliteArtifactComments",), ("test_artifact_comments.py",)
+    ),
+    Point(ArtifactLibrary, ("SqliteArtifactLibrary",), ("test_artifact_library.py",)),
+    Point(
+        ArtifactStore,
+        ("SqliteArtifactStore",),
+        ("test_artifact_store.py", "test_artifact_going_back.py"),
+    ),
     Point(BenchJobs, ("HarborJobs",), ("test_bench_jobs.py",)),
     Point(BlobStore, ("FileBlobStore",), ("test_blob_store.py",)),
     Point(Channel, ("TelegramChannel",), ("test_channel.py",)),

@@ -1,6 +1,7 @@
 """The rules for text that names something, shared by every store's input check."""
 
 import re
+import unicodedata
 from datetime import datetime
 
 # A letter or digit first, so an id never reads as an option on a command
@@ -18,11 +19,19 @@ _LONGEST_SKILL_NAME = 64
 # Small letters and digits, a letter first: a connected account's id, which
 # also begins the names its tools have for the model.
 _ACCOUNT_ID = re.compile(r"[a-z][a-z0-9]{0,15}")
+_ARTIFACT_ID = re.compile(r"a-[0-9a-f]{12}")
+_PART_ID = re.compile(r"p-[0-9a-f]{12}")
+_COMMENT_ID = re.compile(r"c-[0-9a-f]{12}")
 _ITEM_ID = re.compile(r"m-[0-9a-f]{12}")
 _HASH = re.compile(r"[0-9a-f]{64}")
 _TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z")
 
 LONGEST_NATIVE_TEXT = 256
+# Controls, half characters, and what ends a line or a paragraph.
+_NOT_ON_A_LINE = {"Cc", "Cs", "Zl", "Zp"}
+# What turns the order of the text after it. The joiners and marks that some
+# scripts and emoji need are not among them.
+_TURNS_TEXT = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
 
 
 def is_id(text: str) -> bool:
@@ -50,6 +59,21 @@ def is_item_id(text: str) -> bool:
     return _ITEM_ID.fullmatch(text) is not None
 
 
+def is_artifact_id(text: str) -> bool:
+    """Say whether the text is an artifact's id: `a-` and 12 small hex digits."""
+    return _ARTIFACT_ID.fullmatch(text) is not None
+
+
+def is_part_id(text: str) -> bool:
+    """Say whether the text is a part's id: `p-` and 12 small hex digits."""
+    return _PART_ID.fullmatch(text) is not None
+
+
+def is_comment_id(text: str) -> bool:
+    """Say whether the text is a comment's id: `c-` and 12 small hex digits."""
+    return _COMMENT_ID.fullmatch(text) is not None
+
+
 def is_event_type(text: str) -> bool:
     """Say whether the text is a valid event type."""
     return _EVENT_TYPE.fullmatch(text) is not None
@@ -63,6 +87,14 @@ def is_channel(text: str) -> bool:
 def is_native_text(text: str) -> bool:
     """Say whether the text is a valid id from a channel: 1 to 256 characters."""
     return 1 <= len(text) <= LONGEST_NATIVE_TEXT
+
+
+def is_one_line(text: str) -> bool:
+    """Say whether the text shows as one line of a list, in the order it is written."""
+    return not any(
+        char in _TURNS_TEXT or unicodedata.category(char) in _NOT_ON_A_LINE
+        for char in text
+    )
 
 
 def is_hash(text: str) -> bool:
