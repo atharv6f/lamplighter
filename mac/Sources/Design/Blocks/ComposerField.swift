@@ -84,6 +84,8 @@ struct ComposerField: NSViewRepresentable {
         /// Whether the screen is writing the draft, which moves the cursor
         /// with nobody having moved it.
         private var writes = false
+        /// The field's own, so what is forgotten here is no other field's.
+        private let undo = UndoManager()
 
         init(text: Binding<String>) {
             self.text = text
@@ -103,12 +105,17 @@ struct ComposerField: NSViewRepresentable {
             cursor?.moved(view.afterCursor)
         }
 
+        func undoManager(for view: NSTextView) -> UndoManager? { undo }
+
         /// The screen changed the draft: the field shows it, with the cursor
-        /// where the screen says it is.
+        /// where the screen says it is. Undo knows what was typed by its place
+        /// in the draft before, so it would take out other words of this one.
         func write(_ draft: String, in view: PlainTextView) {
             writes = true
             defer { writes = false }
+            view.breakUndoCoalescing()
             view.string = draft
+            undo.removeAllActions()
             if let cursor { view.putCursor(leaving: cursor.after) }
         }
     }

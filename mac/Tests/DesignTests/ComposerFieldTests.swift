@@ -175,6 +175,20 @@ import Testing
     #expect(told.moved.isEmpty)
 }
 
+@Test @MainActor func undoLeavesADraftTheScreenWroteAlone() throws {
+    let view = composerField()
+    let teller = ComposerField.Coordinator(text: .constant(""))
+    view.delegate = teller
+    let undo = try #require(view.undoManager)
+    view.insertText("Ask @tr now please", replacementRange: NSRange(location: 0, length: 0))
+    #expect(undo.canUndo)
+    teller.write("Ask now please", in: view)
+    #expect(!undo.canUndo)
+    view.insertText("Do ", replacementRange: NSRange(location: 0, length: 0))
+    undo.undo()
+    #expect(view.string == "Ask now please")
+}
+
 @Test @MainActor func pastedWordsAreNotTakenForAFile() {
     var taken = 0
     let view = fieldForFiles(false) { taken += 1 }
