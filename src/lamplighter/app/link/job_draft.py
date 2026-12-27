@@ -252,7 +252,7 @@ async def _skill_refused(
     config = await _config_in_use(drafting, refusal("bad_job", NO_SKILL.format(skill)))
     if not isinstance(config, Config):
         return config
-    if any(each.name == skill for each in config.own.skills):
+    if any(each.name == skill for each in config.own.index()):
         return None
     return refusal("bad_job", NO_SKILL.format(skill))
 

@@ -1960,8 +1960,8 @@ public enum Calls {
             reasons: []))
 
     /// Save a skill the owner wrote or edited by hand. It is in use at once, and its earlier text
-    /// is kept. The text is the owner's own words; a skill pasted in from someone else is not
-    /// supported, and the app says so.
+    /// is kept. The text is the owner's own words; one from someone else comes in by `skill.add`.
+    /// An edit keeps the marks of who wrote the skill, and keeps one turned off as it is.
     public static let skillSave =
         Call<SkillSaveParams, SkillSaveReturns>(
         row: CallRow(
@@ -1983,6 +1983,17 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed"]))
 
+    /// Turn a skill on or off. One turned off is kept, and no chat or job uses it.
+    public static let skillSwitch =
+        Call<SkillSwitchParams, SkillSwitchReturns>(
+        row: CallRow(
+            name: "skill.switch",
+            kind: CallKind.act,
+            capability: "skills",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "bad_skill"]))
+
     /// Remove a skill from use. It takes power away, so it is a press. Its texts are kept.
     public static let skillRemove =
         Call<SkillRemoveParams, SkillRemoveReturns>(
@@ -1993,6 +2004,44 @@ public enum Calls {
             confirm: "service",
             safeMode: "works",
             reasons: ["confirmation_needed"]))
+
+    /// Read the skill a link leads to, from GitHub or any public site, and say what it is. Nothing
+    /// in it is run, and nothing is added. The service holds what it read for a while, so that
+    /// `skill.add` adds the same.
+    public static let skillLookLink =
+        Call<SkillLookLinkParams, SkillLookLinkReturns>(
+        row: CallRow(
+            name: "skill.look_link",
+            kind: CallKind.read,
+            capability: "skill_adding",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["no_skill_there"]))
+
+    /// Read the skill in a file, given in pieces small enough for one line each: a SKILL.md, or a
+    /// zip or .skill file that holds one. The last piece reads it, as `skill.look_link` reads a
+    /// link.
+    public static let skillLookFile =
+        Call<SkillLookFileParams, SkillLookFileReturns>(
+        row: CallRow(
+            name: "skill.look_file",
+            kind: CallKind.read,
+            capability: "skill_adding",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["no_skill_there"]))
+
+    /// Add a skill that was looked at, and put it in use at once. Refused with `no_such` when the
+    /// service no longer holds it: look again.
+    public static let skillAdd =
+        Call<SkillAddParams, SkillAddReturns>(
+        row: CallRow(
+            name: "skill.add",
+            kind: CallKind.act,
+            capability: "skill_adding",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "bad_skill", "no_such"]))
 
     /// Cost and runs by day, and the owner's limits.
     public static let usageGet =
@@ -2184,7 +2233,11 @@ public enum Calls {
         skillGet.row,
         skillSave.row,
         skillGoBack.row,
+        skillSwitch.row,
         skillRemove.row,
+        skillLookLink.row,
+        skillLookFile.row,
+        skillAdd.row,
         usageGet.row,
         usageSetLimits.row,
     ]

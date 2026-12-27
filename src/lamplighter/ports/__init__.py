@@ -573,6 +573,7 @@ from lamplighter.ports.session_search import (
     FoundText,
     SessionSearch,
 )
+from lamplighter.ports.skill_source import SkillFolder, SkillSource, SourceFile
 from lamplighter.ports.standing_fields import (
     standing_from_json,
     standing_json,
@@ -1189,6 +1190,9 @@ __all__ = [
     "is_missing",
     "Secret",
     "SecretStore",
+    "SkillFolder",
+    "SkillSource",
+    "SourceFile",
     "CacheHint",
     "KeptFor",
     "ChildStart",
