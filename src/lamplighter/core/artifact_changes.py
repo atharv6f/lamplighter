@@ -184,6 +184,9 @@ async def _replace(asked: _Asked) -> _Done:
     # Words that are there exactly once can't land in the wrong place, so it
     # doesn't matter that the part has changed since it was read.
     old, new = asked.said("old"), asked.said("new")
+    if new is None:
+        # A model often gives the new words as `text`, as the other changes take them.
+        new = asked.said("text")
     if old is None or new is None:
         return Refused("replace needs old and new.")
     scope = asked.form.scope(asked.at, asked.said("part"))

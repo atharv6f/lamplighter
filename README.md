@@ -141,7 +141,7 @@ A run started under some texts is never carried on under others. The texts that 
 
 In the service, a chat or a job can make a document or slides and change them later, with `make_artifact`, `read_artifact`, `change_artifact` and `find_artifacts`. None of them asks you: each version is kept, and nothing leaves this Mac. The model writes a document as Markdown. The code keeps it in parts, a paragraph, a list item or a table each by itself, so a change touches only the parts it is about.
 
-A model that writes a document before it was told how gets the rules back, and nothing is made. After a long document is saved, it is asked once to read it again, with the numbers that code found in nothing the model was given.
+A model that writes a document before it was told how gets the rules with the answer. What it wrote is kept if it can be read, and it puts right what breaks a rule. After a long document is saved, it is asked once to read it again, with the numbers that code found in nothing the model was given.
 
 You can type into a document in the app, and what you type is saved as an edit of its parts. The Word file is made by code from the same parts, in `src/lamplighter/adapters/word_documents/`, with its charts as Word's own. The PDF is the page, printed by the Mac to a file. No model writes either one.
 
