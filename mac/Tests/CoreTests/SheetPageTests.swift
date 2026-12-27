@@ -171,7 +171,7 @@ private func shownSheet(version: Int) -> ShownArtifact {
 
     init() async { farEnd = await rig.link.connect() }
 
-    func type(_ text: String) async -> SheetOnPage.Told? {
+    func type(_ text: String) async -> ToldPage? {
         await sheet.hear(
             #"{"part":"p-000000000021.p-00000000000e","typed":"\#(text)"}"#)
     }

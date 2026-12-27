@@ -403,6 +403,15 @@ DELETED_KIND_VALUES: tuple[DeletedKind, ...] = (
     "skill",
 )
 
+# What was typed into a document.
+type DocumentTypedKind = Literal["write", "tick", "add", "remove"]
+DOCUMENT_TYPED_KIND_VALUES: tuple[DocumentTypedKind, ...] = (
+    "write",
+    "tick",
+    "add",
+    "remove",
+)
+
 # What kind of thing a candidate changes.
 type Surface = Literal["skill", "tool_description", "instructions", "settings"]
 SURFACE_VALUES: tuple[Surface, ...] = (
@@ -578,10 +587,11 @@ OPERATION_STATE_VALUES: tuple[OperationState, ...] = (
 )
 
 # What a message can link.
-type LinkedKind = Literal["chat", "fact", "job"]
+type LinkedKind = Literal["chat", "fact", "artifact", "job"]
 LINKED_KIND_VALUES: tuple[LinkedKind, ...] = (
     "chat",
     "fact",
+    "artifact",
     "job",
 )
 
@@ -1019,8 +1029,9 @@ PROOF_KIND_VALUES: tuple[ProofKind, ...] = (
 )
 
 # What a file made from an artifact is.
-type ArtifactFile = Literal["excel", "csv", "powerpoint", "web_page"]
+type ArtifactFile = Literal["word", "excel", "csv", "powerpoint", "web_page"]
 ARTIFACT_FILE_VALUES: tuple[ArtifactFile, ...] = (
+    "word",
     "excel",
     "csv",
     "powerpoint",
@@ -2210,6 +2221,57 @@ class ConnectionPoint:
 
     # How many tests the point has.
     tests: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DocumentRun:
+    """A piece of a document's text with its marks. A line end in the text is a new
+    line in the same part."""
+
+    # The words.
+    text: str
+
+    # Whether they are bold.
+    bold: bool | None = None
+
+    # Whether they are in italics.
+    italic: bool | None = None
+
+    # Whether they are struck through.
+    strike: bool | None = None
+
+    # Whether they are code.
+    code: bool | None = None
+
+    # The web page or mail address they lead to. Any other address is left out.
+    link: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DocumentTyped:
+    """One thing typed into a document."""
+
+    # What it is.
+    kind: DocumentTypedKind
+
+    # The id of the part. For `add`, the part to go after, and first without one. Parts
+    # added after the same one stand in the order given.
+    part: str | None = None
+
+    # For `write` and `add`: all the words there are now.
+    runs: tuple[DocumentRun, ...] | None = None
+
+    # For `write` in a table: the cell's row. The names of the columns are row 0.
+    row: int | None = None
+
+    # For `write` in a table: the cell's column, from 0.
+    column: int | None = None
+
+    # For `add`: the id of the part it is the same kind as. A paragraph without one.
+    like: str | None = None
+
+    # For `tick`: whether the box has its tick.
+    done: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -3600,7 +3662,7 @@ class MessageLink:
     id: str
 
     # A chat's name then, or the start of its first message, or the start of the fact,
-    # or the job's name.
+    # or an artifact's title or a job's name then.
     title: str
 
 
@@ -7735,6 +7797,44 @@ class SelftestPartReturns:
 
     # The run.
     operation: Operation
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DocumentTypeParams:
+    """Save what was typed into a document in the app as its next version, all of it
+    or none."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The version it was typed into. Changes to other parts since then don't matter.
+    version: int
+
+    # What was typed, at most once for each part or cell.
+    typed: tuple[DocumentTyped, ...]
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DocumentTypeReturns:
+    """Save what was typed into a document in the app as its next version, all of it
+    or none."""
+
+    # The version that holds it. The one it was typed into, when it changes nothing.
+    version: int
+
+    # The ids of the new parts, one for each `add`, in the order given.
+    added: tuple[str, ...]
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -12418,6 +12518,19 @@ CALLS = {
         safe_mode="refused",
         reasons=("no_trial_copy",),
     ),
+    "document.type": CallRow(
+        name="document.type",
+        kind="act",
+        capability="artifacts",
+        params=DocumentTypeParams,
+        returns=DocumentTypeReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(
+            "bad_change",
+            "changed_since_shown",
+        ),
+    ),
     "folder.list": CallRow(
         name="folder.list",
         kind="read",
@@ -13854,6 +13967,7 @@ CAPABILITIES = {
             "artifact.comment_keep",
             "artifact.comment_undo",
             "artifact.comment_delete",
+            "document.type",
             "page.rows",
             "page.save",
             "page.broke",
@@ -14176,6 +14290,7 @@ CAPABILITIES = {
             "sessions",
             "manage_sessions",
             "memory",
+            "artifacts",
         ),
     ),
     "memory": CapabilityRow(

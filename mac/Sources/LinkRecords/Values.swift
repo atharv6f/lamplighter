@@ -627,6 +627,32 @@ public struct DeletedKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [DeletedKind] = [DeletedKind.artifact, DeletedKind.chat, DeletedKind.comment, DeletedKind.fact, DeletedKind.folder, DeletedKind.job, DeletedKind.skill]
 }
 
+/// What was typed into a document.
+public struct DocumentTypedKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The words of a part or of one cell of a table are now `runs`.
+    public static let write = DocumentTypedKind(rawValue: "write")
+
+    /// A box was ticked or its tick taken away, as `done` says.
+    public static let tick = DocumentTypedKind(rawValue: "tick")
+
+    /// A new part, with `runs` as its words, right after `part` or first.
+    public static let add = DocumentTypedKind(rawValue: "add")
+
+    /// The part was deleted. A heading goes alone, and its section stays.
+    public static let remove = DocumentTypedKind(rawValue: "remove")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [DocumentTypedKind] = [DocumentTypedKind.write, DocumentTypedKind.tick, DocumentTypedKind.add, DocumentTypedKind.remove]
+}
+
 /// What kind of thing a candidate changes.
 public struct Surface: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -1042,11 +1068,14 @@ public struct LinkedKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A saved fact.
     public static let fact = LinkedKind(rawValue: "fact")
 
+    /// An artifact, such as a document or a sheet.
+    public static let artifact = LinkedKind(rawValue: "artifact")
+
     /// A job.
     public static let job = LinkedKind(rawValue: "job")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [LinkedKind] = [LinkedKind.chat, LinkedKind.fact, LinkedKind.job]
+    public static let known: [LinkedKind] = [LinkedKind.chat, LinkedKind.fact, LinkedKind.artifact, LinkedKind.job]
 }
 
 /// Whether a linked thing can still be shown.
@@ -2164,6 +2193,9 @@ public struct ArtifactFile: RawRepresentable, Codable, Sendable, Hashable {
         self.rawValue = rawValue
     }
 
+    /// A Word file of a document, with its look.
+    public static let word = ArtifactFile(rawValue: "word")
+
     /// An Excel file of a sheet, with its formulas and what they come to.
     public static let excel = ArtifactFile(rawValue: "excel")
 
@@ -2178,7 +2210,7 @@ public struct ArtifactFile: RawRepresentable, Codable, Sendable, Hashable {
     public static let webPage = ArtifactFile(rawValue: "web_page")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [ArtifactFile] = [ArtifactFile.excel, ArtifactFile.csv, ArtifactFile.powerpoint, ArtifactFile.webPage]
+    public static let known: [ArtifactFile] = [ArtifactFile.word, ArtifactFile.excel, ArtifactFile.csv, ArtifactFile.powerpoint, ArtifactFile.webPage]
 }
 
 /// What a row of a sheet came from.

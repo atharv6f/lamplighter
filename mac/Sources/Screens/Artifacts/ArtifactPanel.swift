@@ -15,9 +15,11 @@ struct ArtifactPanel: View {
     let close: () -> Void
     @State private var open: OpenArtifact
     @State private var beside: CommentedArtifact
+    /// The page of any other artifact. One that can be typed in brings its own.
     @State private var document: WalledPage
     @State private var slides = SlidesShown()
     @State private var page: ShownPage
+    private let commentScript: PageScript
     private let ask: (@MainActor (AppWords) async -> Void)?
     private let context: ScreenContext
     private let loader: ReadLoader
@@ -45,6 +47,7 @@ struct ArtifactPanel: View {
         let script = PageScript(name: CommentScript.name, source: CommentScript.source) {
             [weak beside] in beside?.heard($0)
         }
+        commentScript = script
         _document = State(initialValue: WalledPage(scripts: [script]))
     }
 
@@ -114,10 +117,7 @@ struct ArtifactPanel: View {
             Spacer(minLength: 0)
             if let html = slidesText { SlidesHead(html: html, shown: slides) }
             if case .shown(let shown) = open.state {
-                SaveAsMenu(
-                    files: pageFiles(shown)
-                        + ArtifactFileKind.fromService(shown, loader: loader)
-                        + BoardFiles.kinds(shown))
+                SaveAsMenu(files: files(of: shown))
             }
             IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
         }
@@ -125,6 +125,20 @@ struct ArtifactPanel: View {
         .padding(.leading, Space.parts)
         .padding(.trailing, Space.cards)
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
+    }
+
+    private func files(of shown: ShownArtifact) -> [ArtifactFileKind] {
+        let fromService =
+            pageFiles(shown) + ArtifactFileKind.fromService(shown, loader: loader)
+            + BoardFiles.kinds(shown)
+        guard shown.artifact.type == .document else { return fromService }
+        let paper = ArtifactFileKind("PDF", of: shown.artifact, ending: "pdf") {
+            let html = DocumentPage.text(
+                of: shown.parts, look: shown.look, version: shown.version)
+            return await PaperFile.pdf(
+                of: PageFonts.added(to: html, look: shown.look), on: shown.look.pageColor)
+        }
+        return fromService + [paper]
     }
 
     @ViewBuilder private var content: some View {
@@ -138,11 +152,22 @@ struct ArtifactPanel: View {
             }
         case .shown(let shown):
             if shown.artifact.type == .sheet {
-                SheetView(
+                ScriptedPageView(
                     shown: shown,
-                    sheet: SheetOnPage(shown, loader: loader, acts: acts) { [open] in
+                    onPage: SheetOnPage(shown, loader: loader, acts: acts) { [open] in
                         await open.tryAgain()
-                    })
+                    }, beside: commentScript, appears: { document = $0 }
+                )
+                .overlay { CommentCardsView(beside: beside, context: context) }
+            } else if shown.artifact.type == .document, let acts {
+                ScriptedPageView(
+                    shown: shown,
+                    onPage: DocumentOnPage(shown, acts: acts) { [open] in
+                        await open.tryAgain()
+                        return if case .shown(let now) = open.state { now } else { nil }
+                    }, beside: commentScript, appears: { document = $0 }
+                )
+                .overlay { CommentCardsView(beside: beside, context: context) }
             } else if let html = slidesText {
                 SlidesView(html: html, shown: slides)
             } else if shown.artifact.type == .page, ArtifactPages.text(of: shown) != nil {
@@ -152,7 +177,7 @@ struct ArtifactPanel: View {
                     shown: shown,
                     board: BoardOnPage(shown, acts: acts) { [open] in await open.tryAgain() })
             } else if let html = ArtifactPages.text(of: shown) {
-                WalledPageView(html: html, page: document)
+                WalledPageView(html: PageFonts.added(to: html, look: shown.look), page: document)
                     .overlay { CommentCardsView(beside: beside, context: context) }
             } else {
                 Phrase(ArtifactWords.cannotShowYet, .chatDetailText)

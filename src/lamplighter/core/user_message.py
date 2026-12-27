@@ -221,7 +221,8 @@ def outside_words(payload: JsonObject) -> str:
     beside = (_commented_outside(payload), outside_answers(payload))
     found.extend(shown for shown in beside if shown)
     found.extend(sent.shown for sent in files_of(payload))
-    found.extend(link.shown for link in links_of(payload) if link.outside)
+    # An artifact is linked by its title alone, with nothing of it shown.
+    found.extend(link.shown or link.title for link in links_of(payload) if link.outside)
     return "\n".join(found)
 
 

@@ -60,6 +60,7 @@ from lamplighter.adapters import (
     SystemClock,
     SystemIds,
     TerminalChannel,
+    WordDocuments,
     XlsxWorkbooks,
     local_address,
 )
@@ -364,6 +365,7 @@ from lamplighter.app.link.bench_book import BenchBook
 from lamplighter.app.link.checks_parts import CheckRunning
 from lamplighter.app.link.skill_adding import LinkReader
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.link.wire_artifact_files import WordSource
 from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_developer import TraceParts
 from lamplighter.app.link.wire_files import FileSource
@@ -2006,6 +2008,7 @@ def link_wired(
             ImageSource(image_preparer(config)),
             FileSource(FileReaders(pdf_reader(config), workbook_reader(config))),
             sheet_source(config),
+            WordSource(WordDocuments()),
             _link_reader(),
             _app_models(hub),
             *(() if hub is None else (hub,)),
@@ -4670,6 +4673,7 @@ async def _read_until_closed(
             book,
             # A sheet can be read while the service is down too.
             sheet_source(config),
+            WordSource(WordDocuments()),
         ]
     )
     sources = WireSources(

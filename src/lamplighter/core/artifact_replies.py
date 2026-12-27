@@ -4,13 +4,15 @@ What kept a save from happening always starts with the words that nothing was
 saved, so a model never tells you of a change that isn't there.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
+from itertools import pairwise
 
 from lamplighter.core.run_view import CallRecord
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactForm,
     ArtifactHead,
+    ArtifactType,
     FoundArtifact,
 )
 
@@ -29,6 +31,10 @@ LOOK_CHANGED = (
     "Somebody changed the look's {name} since version {version}. Leave it as it is,"
     " unless the user asks you again."
 )
+READ_HOW_FIRST = (
+    "You were not told yet how to write one. Read this, then make it again, written"
+    " this way."
+)
 SAYS_THAT_ALREADY = "It already says that."
 NONE_FOUND = "None found. Every word has to be there, so try fewer words."
 NONE_YET = "None has been made yet."
@@ -39,6 +45,21 @@ _MOST_ROUNDS = 2
 _MEND = "Put these right with change_artifact."
 _LEAVE = "Don't change it again for these. Tell the user which of them are left."
 _NOT_CHECKED = "It could not be checked for mistakes ({kind}). Don't say it was."
+# The types made of sentences, which code can't check.
+READ_TWICE: frozenset[ArtifactType] = frozenset({"document"})
+# Measured with a model on this Mac. Change it only with a new measurement.
+_READ_AGAIN = """\
+Before you answer, read it once more against what the user, your tools and what you \
+read say. Take every sentence, list item and note, and the names of a table's \
+columns: a name such as "Found by" is a claim about everything under it. For each, \
+find the fact it rests on. It is wrong when no fact says it, when it says more or \
+less than the fact, when it joins two things that no fact joins (because of, depends \
+on, so), when it gives a person a task or a role nobody gave them, and when it \
+praises. Count, add and compare again, step by step. A view the user asked for may \
+stay. Put right what is wrong with change_artifact, and take out what no fact can \
+put right. Then answer."""
+_NUMBERS = "Code found these numbers in nothing you were given: {numbers}."
+_MOST_NUMBERS = 20
 _RESULTS = "It comes to this now. Work out no other totals yourself:"
 _FROM_FILE = "Every row of {name} is in it. The file itself is as it was."
 _ADD_THE_REST = (
@@ -84,13 +105,29 @@ def _named(
     there = [part for part in at.parts if part.part_id in wanted]
     if not there:
         return []
+    places = _places(at, form, wanted)
     lines = [
         f"- {part.part_id} {form.word(part)}: {form.label(at, part.part_id)}"
+        f"{places.get(part.part_id, '')}"
         for part in there[:_MOST_NAMED]
     ]
     if len(there) > _MOST_NAMED:
         lines.append(f"- and {len(there) - _MOST_NAMED} more. Read it for their ids.")
     return [title, *lines]
+
+
+def _places(
+    at: ArtifactAt, form: ArtifactForm, wanted: Collection[str]
+) -> dict[str, str]:
+    """Say what each new or moved part stands after now.
+
+    A model that named the wrong part to put it after can see so.
+    """
+    return {
+        part.part_id: f', now after "{form.label(at, before.part_id)}"'
+        for before, part in pairwise(at.parts)
+        if part.layout_since == at.version and before.part_id not in wanted
+    }
 
 
 def results_text(results: Sequence[str]) -> str:
@@ -121,6 +158,24 @@ def faults_text(faults: Sequence[str], rounds: int) -> str:
         return ""
     todo = _MEND if rounds < _MOST_ROUNDS else _LEAVE
     return "\n".join([_FAULTS, *(f"- {fault}" for fault in faults), todo])
+
+
+def read_again_text(strange: Sequence[str]) -> str:
+    """Ask for a second reading. `strange` are numbers found in nothing it was given."""
+    if not strange:
+        return _READ_AGAIN
+    named = ", ".join(strange[:_MOST_NUMBERS])
+    return f"{_READ_AGAIN}\n{_NUMBERS.format(numbers=named)}"
+
+
+def was_read_again(calls: Sequence[CallRecord], artifact_id: str) -> bool:
+    """Say whether this run was already asked for a second reading of the artifact."""
+    return any(
+        call.result is not None
+        and _READ_AGAIN in call.result
+        and artifact_id in call.result
+        for call in calls
+    )
 
 
 def not_checked_text(kind: str) -> str:

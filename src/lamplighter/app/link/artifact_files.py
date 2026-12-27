@@ -20,6 +20,7 @@ from lamplighter.ports.owner_records import (
 MOST_PIECE_BYTES = 600_000
 _MOST_NAME_CHARS = 100
 _ENDINGS: Mapping[ArtifactFile, str] = {
+    "word": ".docx",
     "excel": ".xlsx",
     "csv": ".csv",
     "powerpoint": ".pptx",
