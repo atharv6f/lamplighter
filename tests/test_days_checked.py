@@ -104,6 +104,20 @@ def test_a_change_only_you_see_is_not_held_up() -> None:
     assert WRONG_DAY_AGAIN not in str(results(events))
 
 
+@pytest.mark.parametrize(
+    ("text", "held"),
+    [("Lunch, Thursday 16 July 2027.", True), ("Lunch on Monday.", False)],
+)
+def test_a_change_only_you_see_off_this_mac_is_held_for_a_date_alone(
+    text: str, held: bool
+) -> None:
+    # Nobody is asked before it, so a day the calendar says is wrong goes back.
+    scene = scene_of(asks(post(text)), says("Saved."))
+    scene.tools.unseen = {"post"}
+    events = ran(scene)
+    assert (WRONG_DAY_AGAIN in str(results(events))) is held
+
+
 # The closing words.
 
 
@@ -156,6 +170,6 @@ def test_the_day_is_the_one_where_you_are() -> None:
 
 def test_the_refusal_says_how_to_go_on() -> None:
     assert harness_texts.wrong_day("post", "Why.") == (
-        "post was not run: Why. Others would see it, so make the call again with the"
-        " right day. If the day is right as it is, send the same call again."
+        "post was not run: Why. Make the call again with the right day. If the day"
+        " is right as it is, send the same call again."
     )
