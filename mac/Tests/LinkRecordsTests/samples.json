@@ -312,6 +312,9 @@
     "words": "made-up text"
    },
    "part": "made-up PartId",
+   "parts": [
+    "made-up PartId"
+   ],
    "session": "made-up SessionId"
   }
  },
@@ -356,6 +359,9 @@
     "words": "made-up text"
    },
    "part": "made-up PartId",
+   "parts": [
+    "made-up PartId"
+   ],
    "session": "made-up SessionId"
   }
  },
@@ -382,6 +388,9 @@
     "words": "made-up text"
    },
    "part": "made-up PartId",
+   "parts": [
+    "made-up PartId"
+   ],
    "session": "made-up SessionId"
   }
  },
@@ -414,6 +423,9 @@
     "words": "made-up text"
    },
    "part": "made-up PartId",
+   "parts": [
+    "made-up PartId"
+   ],
    "session": "made-up SessionId"
   }
  },
@@ -443,6 +455,9 @@
      "words": "made-up text"
     },
     "part": "made-up PartId",
+    "parts": [
+     "made-up PartId"
+    ],
     "session": "made-up SessionId"
    }
   ],
@@ -1693,6 +1708,9 @@
    "words": "made-up text"
   },
   "part": "made-up PartId",
+  "parts": [
+   "made-up PartId"
+  ],
   "session": "made-up SessionId"
  },
  "CommentLine": {
@@ -8931,6 +8949,9 @@
      "words": "made-up text"
     },
     "part": "made-up PartId",
+    "parts": [
+     "made-up PartId"
+    ],
     "session": "made-up SessionId"
    }
   ],

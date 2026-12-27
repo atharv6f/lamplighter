@@ -240,6 +240,11 @@
      "Whether what it changed is still in the artifact, so an Undo has something to take back."
     ],
     [
+     "parts",
+     "[PartId]",
+     "The parts that still read as it left them, for the app to mark."
+    ],
+    [
      "lines",
      "[CommentLine]",
      "Its lines, oldest first. The newest one's `state` is the comment's."

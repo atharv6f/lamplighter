@@ -1054,6 +1054,9 @@ class Comment:
     # back.
     changed: bool
 
+    # The parts that still read as it left them, for the app to mark.
+    parts: tuple[PartId, ...]
+
     # Its lines, oldest first. The newest one's `state` is the comment's.
     lines: tuple[CommentLine, ...]
 

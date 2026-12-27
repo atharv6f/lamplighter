@@ -409,12 +409,16 @@ async def _shown_all(
         label = await comment_label(artifacts, comment, now[comment.artifact_id])
         if isinstance(label, Failure):
             return label
-        shown.append(_shown(comment, label))
+        shown.append(_shown(comment, label, now[comment.artifact_id]))
     return tuple(shown)
 
 
-def _shown(comment: ArtifactComment, label: str | None) -> records.Comment:
+def _shown(
+    comment: ArtifactComment, label: str | None, now: ArtifactAt | None
+) -> records.Comment:
     marked = comment.marked
+    versions = left_to_take_back(comment)
+    parts = () if now is None else now.parts
     return records.Comment(
         id=comment.comment_id,
         artifact=comment.artifact_id,
@@ -428,7 +432,8 @@ def _shown(comment: ArtifactComment, label: str | None) -> records.Comment:
             )
         ),
         session=comment.session_id,
-        changed=bool(left_to_take_back(comment)),
+        changed=bool(versions),
+        parts=tuple(part.part_id for part in parts if part.contents_since in versions),
         lines=tuple(
             records.CommentLine(
                 number=line.number,
@@ -445,8 +450,14 @@ def _shown(comment: ArtifactComment, label: str | None) -> records.Comment:
 
 async def _comments_rev(context: LinkContext) -> Rev | Failure:
     # A link with no artifacts, such as a test's, has no comments.
+    # A comment is shown with its part's name and what is left of its change,
+    # so it moves with the artifacts too.
+    artifacts = await _artifacts_rev(context)
     link = context.own.find(CommentsLink)
-    return "" if link is None else await link.artifacts.comments.mark()
+    if link is None or isinstance(artifacts, Failure):
+        return artifacts
+    comments = await link.artifacts.comments.mark()
+    return comments if isinstance(comments, Failure) else f"{comments}/{artifacts}"
 
 
 async def _artifacts_rev(context: LinkContext) -> Rev | Failure:

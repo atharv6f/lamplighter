@@ -201,11 +201,14 @@ public struct Comment: Codable, Sendable, Equatable {
     /// Whether what it changed is still in the artifact, so an Undo has something to take back.
     public let changed: Bool
 
+    /// The parts that still read as it left them, for the app to mark.
+    public let parts: [PartId]
+
     /// Its lines, oldest first. The newest one's `state` is the comment's.
     public let lines: [CommentLine]
 
     /// Makes the record from its fields.
-    public init(id: CommentId, artifact: ArtifactId, part: PartId? = nil, label: String? = nil, marked: MarkedWords? = nil, session: SessionId? = nil, changed: Bool, lines: [CommentLine]) {
+    public init(id: CommentId, artifact: ArtifactId, part: PartId? = nil, label: String? = nil, marked: MarkedWords? = nil, session: SessionId? = nil, changed: Bool, parts: [PartId], lines: [CommentLine]) {
         self.id = id
         self.artifact = artifact
         self.part = part
@@ -213,6 +216,7 @@ public struct Comment: Codable, Sendable, Equatable {
         self.marked = marked
         self.session = session
         self.changed = changed
+        self.parts = parts
         self.lines = lines
     }
 
@@ -224,6 +228,7 @@ public struct Comment: Codable, Sendable, Equatable {
         case marked
         case session
         case changed
+        case parts
         case lines
     }
 }

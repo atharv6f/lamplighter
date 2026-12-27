@@ -293,6 +293,19 @@ def test_undo_asks_first_when_something_there_changed_later(bench: Bench) -> Non
     assert bench.texts()[1] == "Bread."
 
 
+def test_a_comment_names_the_parts_that_read_as_it_left_them(bench: Bench) -> None:
+    assert comment_of(bench.said())["parts"] == []
+    bench.helper_changes("Rolls.")
+    assert comment_of(bench.keep(2))["parts"] == [TWO]
+    mark = bench.link.mark("comments")
+    bench.type(TWO, "Rolls, warm.")
+    assert bench.link.mark("comments") != mark
+    context = bench.link.context
+    on = run(artifact_comments(context, ArtifactCommentsParams(artifact=ARTIFACT)))
+    assert isinstance(on, ArtifactCommentsReturns)
+    assert on.comments[0].parts == ()
+
+
 def test_a_press_sent_twice_is_one_press(bench: Bench) -> None:
     bench.said()
     bench.helper_changes("Rolls.")
