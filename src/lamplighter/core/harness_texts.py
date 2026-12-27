@@ -768,10 +768,8 @@ def no_key_notice(models: int) -> str:
 
 
 def private_no_model_notice(models: int) -> str:
-    """Tell you that none of a private run's models on this Mac is answering."""
-    return (
-        f"{_silent(models, ' on this Mac')} Private is on, so no other model was used."
-    )
+    """Tell you that no model on this Mac answers a run that is kept here."""
+    return f"{_silent(models, ' on this Mac')} No other model was asked."
 
 
 def kept_here_no_model_notice(models: int) -> str:
@@ -873,9 +871,9 @@ ABOUT_LAMPLIGHTER = "\n".join(
         "- Chats: the user talks to you in a terminal chat or on Telegram. A"
         " service on the Mac answers both all day and runs scheduled jobs.",
         f"- Models: {MODEL_IN_USE} The user picks one in the app or settings, at a"
-        " provider or on this Mac. A private session uses only this Mac's, but"
-        " still searches the web; `Keep all work on this Mac` in the app stops"
-        " that.",
+        " provider or on this Mac. What a model on this Mac reads and says goes to"
+        " no other model without their yes, but it may search the web; `Keep all"
+        " work on this Mac` in the app stops that.",
         "- Approvals: rules decide whether a tool call runs, waits for the"
         " user's yes, or is refused. Changes to the settings, code, store and"
         " the user's own folder are refused. After outside text is read, a call"
@@ -1377,11 +1375,6 @@ def moved_to(place: str) -> str:
 MOVED_WHEN_UNPAIRED = (
     "Your phone was unpaired, so replies and questions now go to this Mac."
 )
-
-
-# A chat's timeline, when you turned Private on or off.
-PRIVATE_ON = "Private turned on. Replies come from a model on this Mac."
-PRIVATE_OFF = "Private turned off."
 
 
 # How a session's timeline names each permission mode.

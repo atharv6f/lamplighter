@@ -44,6 +44,7 @@ from lamplighter.core import (
     settle,
     tick,
 )
+from lamplighter.core.job_kept import row_kept_here
 from lamplighter.core.job_settings import CodeRepos, model_problem, repo_problem
 from lamplighter.core.job_state import job_state
 from lamplighter.core.session_model import with_chat_model
@@ -88,8 +89,8 @@ USUAL_JOB_SECONDS = 3_600
 NEEDS_SIGN_IN = "needs you to sign in again"
 HELD_BACK = "is held back until you review it"
 ONLY_PRIVATE = (
-    "you use {account} only in private chats now. Give the job another account, or"
-    " use that one in more chats"
+    "you use {account} only with a model on this Mac now. Give the job another"
+    " account, or use that one in more chats"
 )
 CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be read"
 SKILL_MISSING = "its skill {skill} is not in use. Put it back, or change the job"
@@ -120,6 +121,11 @@ def _never_paused() -> bool:
     return False
 
 
+async def _never_here(own_model: str | None) -> bool:
+    del own_model
+    return False
+
+
 @dataclass(frozen=True)
 class JobParts:
     """What the jobs are read from, written to and started through.
@@ -137,6 +143,8 @@ class JobParts:
     tools are built. `workspaces()` lists every copy, discarded ones too,
     none while coding is off, for the copy a coding job asks for. `paused()`
     says whether you have all work paused, read at each tick.
+    `starts_here(model)` says whether a job with this model of its own, or
+    None for your main one, starts on a model on this Mac now.
     """
 
     folder: Path
@@ -157,6 +165,7 @@ class JobParts:
         _no_workspaces
     )
     paused: Callable[[], bool] = _never_paused
+    starts_here: Callable[[str | None], Awaitable[bool | Failure]] = _never_here
 
 
 class JobTicker:
@@ -229,7 +238,16 @@ class JobTicker:
             check_hashes(self._parts.folder, jobs, self._read),
             {(skip.job_id, skip.due_at) for skip in skips},
         )
-        return await ledger.record_tick(plan.rows, plan.horizons, plan.removed)
+        rows = [await self._kept_or_not(row) for row in plan.rows]
+        failed = next((row for row in rows if isinstance(row, Failure)), None)
+        if failed is not None:
+            return failed
+        kept = [row for row in rows if isinstance(row, OccurrenceRow)]
+        return await ledger.record_tick(kept, plan.horizons, plan.removed)
+
+    async def _kept_or_not(self, row: OccurrenceRow) -> OccurrenceRow | Failure:
+        here = await self._parts.starts_here(job_of(row).model)
+        return here if isinstance(here, Failure) else row_kept_here(row, here)
 
     async def rehearsal_row(self, key: str) -> OccurrenceRow | None | Failure:
         """Give the row of a rehearsal you asked for, of the job as it is now.
@@ -240,7 +258,8 @@ class JobTicker:
         if isinstance(jobs, Failure):
             return jobs
         hashes = check_hashes(self._parts.folder, jobs, file_bytes)
-        return rehearsal_row(key, jobs, hashes)
+        row = rehearsal_row(key, jobs, hashes)
+        return None if row is None else await self._kept_or_not(row)
 
     async def _open_jobs(self) -> set[str] | Failure:
         unsettled = await self._parts.ledger.unsettled()
@@ -327,6 +346,12 @@ class JobTicker:
 
     async def _put_in(self, row: OccurrenceRow, job: ScheduledJob) -> Failure | None:
         parts = self._parts
+        if job.private:
+            # Before the run can write anything. A kill here does it again at the
+            # next tick.
+            kept = await parts.saved.keep_here(job.id, row.claimed_at)
+            if kept is not None:
+                return kept
         # The rehearsal goes in before the brief, so a kill between them
         # puts it again with the brief at the next tick.
         rehearsed = await parts.rehearse(row)
@@ -435,7 +460,9 @@ class JobTicker:
     async def _model_refusal(
         self, job: ScheduledJob
     ) -> tuple[str, str] | Failure | None:
-        if not job.private:
+        if not job.private or job.model is not None:
+            # A model of the job's own may be one these checks do not ask. Its
+            # run finds out, and says so.
             return None
         answers = await self._local_model_answers()
         if answers is None:
@@ -451,7 +478,7 @@ class JobTicker:
         if not job.connector_tools:
             return None
         connectors = self._parts.connectors()
-        # An account you since made only for private chats is not there for
+        # An account you since made only for a model on this Mac is not there for
         # any other job.
         sets = sets_for(connectors.sets, job.private)
         offered = {tool for each in sets for tool in each.tools}

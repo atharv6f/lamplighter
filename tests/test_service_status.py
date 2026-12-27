@@ -76,7 +76,7 @@ def test_the_status_names_the_run_working_in_each_lane() -> None:
         unused_copies=2,
         paused_since=None,
     )
-    text = asyncio.run(status_of(parts, safe_mode=False, leaves_mac=False))
+    text = asyncio.run(status_of(parts, safe_mode=False))
     assert (
         "At the start, no open run was working in 2 workspaces."
         " lamplighter code list shows them."
@@ -129,8 +129,8 @@ def test_safe_mode_counts_the_messages_it_keeps_for_later() -> None:
             accepted = await parts.inbox.accept(inbound(native_id))
             assert not isinstance(accepted, Failure), accepted
         return (
-            await facts_of(parts, safe_mode=True, leaves_mac=False),
-            await facts_of(parts, safe_mode=False, leaves_mac=False),
+            await facts_of(parts, safe_mode=True),
+            await facts_of(parts, safe_mode=False),
         )
 
     safe, serving = asyncio.run(scene())
@@ -149,7 +149,7 @@ def test_a_message_you_took_back_is_no_longer_counted_kept() -> None:
         for native_id in ("m1", "m2"):
             accepted = await parts.inbox.accept(inbound(native_id))
             assert not isinstance(accepted, Failure), accepted
-        return await facts_of(parts, safe_mode=True, leaves_mac=False)
+        return await facts_of(parts, safe_mode=True)
 
     safe = asyncio.run(scene())
     assert isinstance(safe, StatusFacts) and safe.kept_messages == 1
@@ -158,17 +158,17 @@ def test_a_message_you_took_back_is_no_longer_counted_kept() -> None:
 def test_the_status_reads_your_zone_each_time_it_is_given() -> None:
     zones = [ZoneInfo("UTC")]
     parts = dataclasses.replace(_parts(), zone=lambda: zones[0])
-    first = asyncio.run(status_of(parts, safe_mode=False, leaves_mac=False))
+    first = asyncio.run(status_of(parts, safe_mode=False))
     zones[0] = ZoneInfo("Asia/Tokyo")
-    second = asyncio.run(status_of(parts, safe_mode=False, leaves_mac=False))
+    second = asyncio.run(status_of(parts, safe_mode=False))
     assert "Nov 26, 7:00 AM" in first and "Nov 26, 4:00 PM" in second
 
 
 def test_a_failed_read_is_given_back_and_the_text_says_so() -> None:
     parts = _parts(FailingTail({}, 200_000))
-    found = asyncio.run(facts_of(parts, safe_mode=False, leaves_mac=False))
+    found = asyncio.run(facts_of(parts, safe_mode=False))
     assert isinstance(found, Failure)
-    text = asyncio.run(status_of(parts, safe_mode=False, leaves_mac=False))
+    text = asyncio.run(status_of(parts, safe_mode=False))
     assert text == "The status could not be read: made up"
 
 

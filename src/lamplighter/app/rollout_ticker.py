@@ -30,7 +30,6 @@ from lamplighter.core import (
     Rehearsal,
     RolloutRule,
     StageVerdict,
-    job_of,
     rehearsal_of,
     rollout_rule_hash,
     shadow_inbound,
@@ -139,11 +138,12 @@ class RolloutTicker:
         Called as the occurrence's run starts, before its brief is put, so
         a kill between the two puts the rehearsal again with the brief,
         and the inbox keeps it once. Only an occurrence due since the
-        shadow began, of a job that is not private, is rehearsed, and only
-        while the counted and open rehearsals are fewer than the rule's.
+        shadow began is rehearsed, and only while the counted and open
+        rehearsals are fewer than the rule's. One of a job kept on this Mac is
+        kept here too, as its brief says so.
         """
         rule = self._parts.rule
-        if isinstance(rule, Failure) or job_of(row).private:
+        if isinstance(rule, Failure):
             return None
         rows = await self._parts.rollout.rows()
         if isinstance(rows, Failure):

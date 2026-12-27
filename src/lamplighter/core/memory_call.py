@@ -39,6 +39,7 @@ from lamplighter.ports import (
     FailureKind,
     JsonObject,
     JsonValue,
+    LeftOut,
     MemoryItem,
     NewEvent,
     ToolEntry,
@@ -46,6 +47,7 @@ from lamplighter.ports import (
     event_id_for,
     from_stored,
     in_use,
+    to_plain,
     utc_text,
     visible,
 )
@@ -62,6 +64,8 @@ class _Done:
     `memory` is the result's own field for the tool. `tainted` marks a
     result that shows outside text. `candidate` is the `memory_candidate`
     payload of a `remember` the gate decided, saved before the result.
+    `left_out` are the facts kept on this Mac that a search passed over. They
+    are shown to you alone.
     """
 
     text: str
@@ -69,6 +73,7 @@ class _Done:
     memory: JsonObject
     tainted: bool = False
     candidate: JsonObject | None = None
+    left_out: tuple[LeftOut, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,6 +194,8 @@ def _payload(view: RunView, call: OpenCall, done: _Done) -> JsonObject:
         "text": warned_if_repeated(view, call, done.text),
         "memory": done.memory,
     }
+    if done.left_out:
+        payload["left_out"] = [to_plain(fact) for fact in done.left_out]
     if done.tainted:
         # The text is in the wrapper for outside text, as a tool's outside
         # result is, so the trace marks it the same way.
@@ -349,7 +356,23 @@ async def _recall(work: _Call) -> _Done:
         return _Done(text, True, {"item_ids": []})
     memory: JsonObject = {"item_ids": [item.id for item in found]}
     tainted = any(item.tainted for item in found)
-    return _Done(recall_text(found), False, memory, tainted=tainted)
+    left_out = await _passed_over(query, wanted, work)
+    if isinstance(left_out, Failure):
+        text = f"Memory could not be searched ({left_out.kind})."
+        return _Done(text, True, {"item_ids": []})
+    return _Done(recall_text(found), False, memory, tainted=tainted, left_out=left_out)
+
+
+async def _passed_over(
+    query: str, wanted: int, work: _Call
+) -> tuple[LeftOut, ...] | Failure:
+    # The facts kept on this Mac that the same search finds for a run kept here.
+    if work.private:
+        return ()
+    found = await work.deps.memory.recall(query, wanted, True)
+    if isinstance(found, Failure):
+        return found
+    return tuple(LeftOut("fact", item.id, item.text) for item in found if item.private)
 
 
 async def _forget(work: _Call) -> _Done:

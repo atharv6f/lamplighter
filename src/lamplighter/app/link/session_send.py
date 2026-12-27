@@ -9,7 +9,8 @@ from lamplighter.app.link.changed_message import send_changed
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
-from lamplighter.app.link.linked import newer_turns, not_linkable
+from lamplighter.app.link.kept_here import reach_in
+from lamplighter.app.link.linked import links_itself, newer_turns
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
 from lamplighter.app.link.pressed_answer import why_not_pressed
 from lamplighter.app.link.session_now import session_now
@@ -41,10 +42,10 @@ async def session_send(
     Expected refusals: `no_such` for a session that never was,
     `session_gone` for one deleted, `bad_request` for a session you do not
     talk to or a message the inbox would refuse, `no_such` for an image
-    or a file that is not here or a linked thing that is gone, `private_thing`
-    for a private one linked in a session that isn't, `too_large` for one over
-    the inbox's bound. At the cap, or in a private session with the model
-    on this Mac down, the message is saved and the answer says so. In safe
+    or a file that is not here or a linked thing that is gone, `goes_out`
+    for one kept on this Mac that needs your yes, `too_large` for one over
+    the inbox's bound. At the cap, or in a session kept on this Mac with the
+    model there down, the message is saved and the answer says so. In safe
     mode it is saved and kept, and nothing is refused for what holds now.
     A pressed answer is refused as `not_open` once its question is closed.
     A message you changed is planned by `send_changed`, with its refusals.
@@ -77,23 +78,26 @@ async def _send_new(
     session: records.Session,
     head: int,
 ) -> Plan | Refusal | Failure:
-    added = await attached(context, params.images, params.files, params.links)
-    if isinstance(added, Refusal | Failure):
-        return added
-    unlinkable = not_linkable(added.links, added.private, session)
-    if unlinkable is not None:
-        return unlinkable
     events = await context.log.read(session.id, 0)
     if isinstance(events, Failure):
         return events
-    newer = await newer_turns(context, live_path(events), session.private, added.links)
+    reach = await reach_in(context, session, events, params.send_out)
+    if isinstance(reach, Failure):
+        return reach
+    added = await attached(context, params.images, params.files, params.links, reach)
+    if isinstance(added, Refusal | Failure):
+        return added
+    unlinkable = links_itself(added.links, session)
+    if unlinkable is not None:
+        return unlinkable
+    newer = await newer_turns(context, live_path(events), reach.kept, added.links)
     if isinstance(newer, Failure):
         return newer
     now = utc_text(context.clock.now())
     row = mac_message(
         params.request_id,
         session.id,
-        session.private,
+        reach.kept,
         params.text,
         params.skill,
         now,
@@ -119,7 +123,7 @@ async def _send_new(
     why = (
         None
         if service.safe
-        else await why_it_ends(context, session.private, session.model, starts_run)
+        else await why_it_ends(context, reach.kept, session.model, starts_run)
     )
     if isinstance(why, Failure):
         return why

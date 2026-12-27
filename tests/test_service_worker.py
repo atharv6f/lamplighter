@@ -90,8 +90,8 @@ from tests.test_job_runs import SESSION as JOB_SESSION
 from tests.test_job_runs import row_of as job_row
 from tests.waiting_clock import JumpingClock, settle
 
-PHONE = Capabilities(buttons=True, edits=True, leaves_mac=True)
-SCREEN = Capabilities(buttons=False, edits=False, leaves_mac=False)
+PHONE = Capabilities(buttons=True, edits=True)
+SCREEN = Capabilities(buttons=False, edits=False)
 # A made-up channel the service pushes to, besides the phone.
 SCREEN_CHANNEL = "screen"
 UTC = ZoneInfo("UTC")

@@ -123,13 +123,15 @@ class AboutThing:
     `id` is the job's or the fact's id. `words` is what the fact said then,
     and None for a job, which the model looks up. `outside` is set for a
     fact that came after text from outside this Mac: its words are read as
-    that text is.
+    that text is. `sent_out` is the version of a thing kept on this Mac that
+    you said to send to this session's model, and None when none was needed.
     """
 
     kind: AboutKind
     id: str
     words: str | None = None
     outside: bool = False
+    sent_out: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

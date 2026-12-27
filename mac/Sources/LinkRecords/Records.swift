@@ -82,7 +82,8 @@ public struct Artifact: Codable, Sendable, Equatable {
     /// Its title.
     public let title: String
 
-    /// Whether it was made in a private chat or job, or from something private.
+    /// Whether it is kept on this Mac: only a model on this Mac has worked on it, and no other
+    /// model is given it without the owner's yes.
     public let `private`: Bool
 
     /// Whether some of its words came from outside this Mac.
@@ -295,12 +296,12 @@ public struct Session: Codable, Sendable, Equatable {
     /// Where its replies and questions are pushed now.
     public let replyPlace: Place
 
-    /// Whether it is private. A private session uses only the model on this Mac and never has the
-    /// phone as its reply place.
+    /// Whether it is kept on this Mac: a model on this Mac was set to answer it, and the owner
+    /// hasn't sent it to another one since. Only a model on this Mac answers it then.
     public let `private`: Bool
 
     /// The name of the model the owner set for this chat, in place of the main one. Null when the
-    /// main model answers. A private chat uses it only when it is on this Mac.
+    /// main model answers. A session kept on this Mac uses it only when it is on this Mac.
     public let model: String?
 
     /// Whether it has read outside text. From then on every outward action asks, but for a web page
@@ -685,8 +686,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
     /// that draws these from the run record leaves it out.
     public let footer: MarkedText?
 
-    /// True when the reply was held back and not sent on, for example because it is private and its
-    /// place leaves the Mac.
+    /// True when the reply was held back and not sent on, because of a rule about its place.
     public let held: Bool
 
     /// Its outbox row, for the receipt.
@@ -1130,7 +1130,8 @@ public struct Copy: Codable, Sendable, Equatable {
     /// Marked for good once a session that read outside text has written in it.
     public let readOutside: Bool
 
-    /// Marked for good once a private session has written in it.
+    /// Whether it is kept on this Mac: a session on a model on this Mac has written in it, and the
+    /// owner hasn't sent it to another one.
     public let `private`: Bool
 
     /// The job it belongs to, when it is a job's.
@@ -2434,13 +2435,13 @@ public struct ChangedTask: Codable, Sendable, Equatable {
     }
 }
 
-/// The job a session runs. A private job's id is shown only on this Mac, which the link never
-/// leaves.
+/// The job a session runs.
 public struct JobName: Codable, Sendable, Equatable {
     /// The job.
     public let job: JobId
 
-    /// Whether it is private.
+    /// Whether it is kept on this Mac: only a model on this Mac has worked on it, and no other
+    /// model is given it without the owner's yes.
     public let `private`: Bool
 
     /// Whether this is a rehearsal, which does nothing in the world.
@@ -2754,7 +2755,7 @@ public struct JobStanding: Codable, Sendable, Equatable {
     /// The session of that run.
     public let session: SessionId
 
-    /// Whether that run was private.
+    /// Whether that run was kept on this Mac.
     public let `private`: Bool
 
     /// Makes the record from its fields.
@@ -2812,10 +2813,11 @@ public struct Job: Codable, Sendable, Equatable {
     /// The zone its times and dates are in.
     public let zone: String
 
-    /// Where its result goes. A private job may use only `mac`.
+    /// Where its result goes.
     public let replyPlace: Place
 
-    /// Whether it is private.
+    /// Whether it is kept on this Mac: only a model on this Mac has worked on it, and no other
+    /// model is given it without the owner's yes.
     public let `private`: Bool
 
     /// Whether each run starts as having read outside text, because the job was set up after its
@@ -3085,9 +3087,6 @@ public struct JobForm: Codable, Sendable, Equatable {
     /// Where the result goes.
     public let replyPlace: Place
 
-    /// Whether it is private.
-    public let `private`: Bool
-
     /// How late an occurrence may still run.
     public let catchUpHours: Int?
 
@@ -3129,8 +3128,12 @@ public struct JobForm: Codable, Sendable, Equatable {
     /// change that leaves the job's words alone keeps its check, and any other job has none.
     public let draftCheck: Bool?
 
+    /// The owner's yes to send what the job has read and written so far to a model that isn't on
+    /// this Mac. Left out, a change that needs it is refused as `goes_out`.
+    public let sendOut: Bool?
+
     /// Makes the record from its fields.
-    public init(id: JobId? = nil, name: String? = nil, brief: String, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, replyPlace: Place, `private`: Bool, catchUpHours: Int? = nil, waitHours: Int? = nil, limits: JobLimits? = nil, mode: PermissionMode, telling: Telling? = nil, skill: String? = nil, until: JobUntil? = nil, model: String? = nil, connectorTools: [String]? = nil, repo: String? = nil, base: String? = nil, firstLookAddresses: [String]? = nil, draftCheck: Bool? = nil) {
+    public init(id: JobId? = nil, name: String? = nil, brief: String, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, replyPlace: Place, catchUpHours: Int? = nil, waitHours: Int? = nil, limits: JobLimits? = nil, mode: PermissionMode, telling: Telling? = nil, skill: String? = nil, until: JobUntil? = nil, model: String? = nil, connectorTools: [String]? = nil, repo: String? = nil, base: String? = nil, firstLookAddresses: [String]? = nil, draftCheck: Bool? = nil, sendOut: Bool? = nil) {
         self.id = id
         self.name = name
         self.brief = brief
@@ -3139,7 +3142,6 @@ public struct JobForm: Codable, Sendable, Equatable {
         self.everyMinutes = everyMinutes
         self.once = once
         self.replyPlace = replyPlace
-        self.`private` = `private`
         self.catchUpHours = catchUpHours
         self.waitHours = waitHours
         self.limits = limits
@@ -3153,6 +3155,7 @@ public struct JobForm: Codable, Sendable, Equatable {
         self.base = base
         self.firstLookAddresses = firstLookAddresses
         self.draftCheck = draftCheck
+        self.sendOut = sendOut
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -3164,7 +3167,6 @@ public struct JobForm: Codable, Sendable, Equatable {
         case everyMinutes = "every_minutes"
         case once
         case replyPlace = "reply_place"
-        case `private`
         case catchUpHours = "catch_up_hours"
         case waitHours = "wait_hours"
         case limits
@@ -3178,6 +3180,7 @@ public struct JobForm: Codable, Sendable, Equatable {
         case base
         case firstLookAddresses = "first_look_addresses"
         case draftCheck = "draft_check"
+        case sendOut = "send_out"
     }
 }
 
@@ -3244,6 +3247,9 @@ public struct JobDraft: Codable, Sendable, Equatable {
     /// The chat it was proposed in, when it came from one.
     public let fromChat: SessionId?
 
+    /// True when saving it sends words that are kept on this Mac to another model.
+    public let sendsOut: Bool?
+
     /// What saving it will take: a press when it only takes power away, else the stronger
     /// confirmation.
     public let level: ConfirmLevel
@@ -3252,7 +3258,7 @@ public struct JobDraft: Codable, Sendable, Equatable {
     public let madeAt: Time
 
     /// Makes the record from its fields.
-    public init(draft: String, draftHash: Hash, job: Job, replaces: Hash? = nil, changed: [String], before: Job? = nil, checkText: MarkedText? = nil, firstLookScript: MarkedText? = nil, planted: [PlantedCase], strength: CheckStrength? = nil, fromChat: SessionId? = nil, level: ConfirmLevel, madeAt: Time) {
+    public init(draft: String, draftHash: Hash, job: Job, replaces: Hash? = nil, changed: [String], before: Job? = nil, checkText: MarkedText? = nil, firstLookScript: MarkedText? = nil, planted: [PlantedCase], strength: CheckStrength? = nil, fromChat: SessionId? = nil, sendsOut: Bool? = nil, level: ConfirmLevel, madeAt: Time) {
         self.draft = draft
         self.draftHash = draftHash
         self.job = job
@@ -3264,6 +3270,7 @@ public struct JobDraft: Codable, Sendable, Equatable {
         self.planted = planted
         self.strength = strength
         self.fromChat = fromChat
+        self.sendsOut = sendsOut
         self.level = level
         self.madeAt = madeAt
     }
@@ -3280,6 +3287,7 @@ public struct JobDraft: Codable, Sendable, Equatable {
         case planted
         case strength
         case fromChat = "from_chat"
+        case sendsOut = "sends_out"
         case level
         case madeAt = "made_at"
     }
@@ -4433,7 +4441,8 @@ public struct LinkChoice: Codable, Sendable, Equatable {
     /// When it last changed, or when a job was set up.
     public let at: Time
 
-    /// Whether it is private, or was once: linked in a new session, it makes that private.
+    /// Whether it is kept on this Mac. Linked in a session whose model isn't on this Mac, it needs
+    /// `send_out`.
     public let `private`: Bool
 
     /// Makes the record from its fields.
@@ -4518,7 +4527,7 @@ public struct Fact: Codable, Sendable, Equatable {
     /// a chat at its start, and reading it marks that chat.
     public let readOutside: Bool
 
-    /// Whether it was made in a private chat. Only private chats see it.
+    /// Whether only models on this Mac use it.
     public let `private`: Bool
 
     /// The chat it came from.
@@ -6102,7 +6111,7 @@ public struct Run: Codable, Sendable, Equatable {
     /// False says only that no such claim was found, not that the reply is right.
     public let differs: Bool
 
-    /// Whether it was private.
+    /// Whether it was kept on this Mac.
     public let `private`: Bool
 
     /// The permission mode it ran under.
@@ -6390,8 +6399,11 @@ public struct StepItem: Codable, Sendable, Equatable {
     /// model wrote nothing.
     public let said: MarkedText?
 
+    /// What the call passed over. Shown to the owner alone. Null when it passed over nothing.
+    public let leftOut: [LeftOutThing]?
+
     /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil, said: MarkedText? = nil) {
+    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil, said: MarkedText? = nil, leftOut: [LeftOutThing]? = nil) {
         self.id = id
         self.run = run
         self.at = at
@@ -6412,6 +6424,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.flagged = flagged
         self.helper = helper
         self.said = said
+        self.leftOut = leftOut
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -6436,6 +6449,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         case flagged
         case helper
         case said
+        case leftOut = "left_out"
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -6461,6 +6475,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.flagged = try container.decode(Bool.self, forKey: .flagged)
         self.helper = try container.decodeIfPresent(SessionId.self, forKey: .helper)
         self.said = try container.decodeIfPresent(MarkedText.self, forKey: .said)
+        self.leftOut = try container.decodeIfPresent([LeftOutThing].self, forKey: .leftOut)
     }
 
     /// Writes the record with its fixed tag.
@@ -6487,6 +6502,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         try container.encode(flagged, forKey: .flagged)
         try container.encodeIfPresent(helper, forKey: .helper)
         try container.encodeIfPresent(said, forKey: .said)
+        try container.encodeIfPresent(leftOut, forKey: .leftOut)
     }
 }
 
@@ -6639,6 +6655,32 @@ public struct UndoPlan: Codable, Sendable, Equatable {
     }
 }
 
+/// A thing a call passed over, since it is kept on this Mac and the call's result goes to another
+/// model. The model is not told.
+public struct LeftOutThing: Codable, Sendable, Equatable {
+    /// What it is.
+    public let kind: LinkedKind
+
+    /// Its id.
+    public let id: String
+
+    /// A chat's or a job's name, or a fact's words.
+    public let title: MarkedText
+
+    /// Makes the record from its fields.
+    public init(kind: LinkedKind, id: String, title: MarkedText) {
+        self.kind = kind
+        self.id = id
+        self.title = title
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case title
+    }
+}
+
 /// One place the words were found.
 public struct SearchHit: Codable, Sendable, Equatable {
     /// `session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job was due
@@ -6658,7 +6700,7 @@ public struct SearchHit: Codable, Sendable, Equatable {
     /// When it was saved. For an `occurrence`, when it was due.
     public let at: Time?
 
-    /// Whether it is from a private session or job.
+    /// Whether it is from a session or a job kept on this Mac.
     public let `private`: Bool
 
     /// True when the words are in an earlier version of the session: the owner has changed a

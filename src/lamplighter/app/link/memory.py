@@ -1,6 +1,6 @@
 """The capability `memory`: your facts as records, read and changed from the app.
 
-You see every fact, private ones too, as each `lamplighter memory`
+You see every fact, those kept on this Mac too, as each `lamplighter memory`
 command at your terminal does: you own every one of them.
 """
 
@@ -20,6 +20,7 @@ from lamplighter.core import (
     approved,
     brought_back,
     confirmed,
+    for_every_chat,
     forgotten,
     gate,
     outside_text,
@@ -70,6 +71,8 @@ from lamplighter.ports.owner_records import (
     MemoryGetReturns,
     MemoryListParams,
     MemoryListReturns,
+    MemoryUseInEveryChatParams,
+    MemoryUseInEveryChatReturns,
 )
 
 _NO_SUCH = "No fact has that id."
@@ -184,9 +187,10 @@ async def memory_add(
         if isinstance(stored, Failure):
             return stored
         at = _now(context)
-        made = your_fact(
-            params.text, params.memory_type, params.private, at, params.replaces
-        )
+        old = next((i for i in stored.items if i.id == params.replaces), None)
+        if params.replaces is not None and old is None:
+            return refusal("changed_since_shown", _FACT_CHANGED)
+        made = your_fact(params.text, params.memory_type, at, old)
         decision = gate(made, stored.items, parts.looks_secret)
         refused = _bad_fact(decision)
         if refused is not None:
@@ -265,6 +269,40 @@ async def memory_confirm(
         return MemoryConfirmReturns(at_pos=0)
 
     return Plan(way=Written(write), state=fact_of(item).fact_rev)
+
+
+async def memory_use_in_every_chat(
+    context: LinkContext, params: MemoryUseInEveryChatParams, client: str
+) -> Plan | Refusal | Failure:
+    """Plan to let every chat use a fact kept on this Mac, whatever its model.
+
+    The shared fact it corrects, which the other chats went by until now, goes
+    out of use in the same act. A fact that every chat may use already, as a
+    repeat after a kill finds it, is given back once that is done.
+    """
+    by = ByYou(client)
+    parts = context.own.get(MemoryParts)
+    item = await _item(parts, params.memory)
+    if isinstance(item, Refusal | Failure):
+        return item
+    if item.status != "active":
+        return refusal("changed_since_shown", _FACT_CHANGED)
+
+    async def write() -> MemoryUseInEveryChatReturns | Refusal | Failure:
+        at, now = _now(context), item
+        if item.private:
+            now = for_every_chat(item, at)
+            changed = await parts.store.change(item, now, by)
+            if isinstance(changed, Failure):
+                return _changed_or(changed)
+        retiring = await _retire_named(parts, now, at, by)
+        if retiring is not None:
+            return _changed_or(retiring)
+        return MemoryUseInEveryChatReturns(fact=fact_of(now), at_pos=0)
+
+    # One that every chat uses already has nothing left to be stale about.
+    shown = params.fact_rev if item.private else None
+    return Plan(way=Written(write), state=fact_of(item).fact_rev, shown=shown)
 
 
 async def memory_forget(
@@ -479,6 +517,7 @@ ACTS: Mapping[str, ActRow] = {
     "memory.add": ActRow(handler=memory_add),
     "memory.decide": ActRow(handler=memory_decide),
     "memory.confirm": ActRow(handler=memory_confirm),
+    "memory.use_in_every_chat": ActRow(handler=memory_use_in_every_chat),
     "memory.forget": ActRow(handler=memory_forget),
     "memory.bring_back": ActRow(handler=memory_bring_back),
 }

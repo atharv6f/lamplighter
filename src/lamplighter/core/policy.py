@@ -264,7 +264,7 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     if leaving is not None:
         return leaving
     if context.standing:
-        return _standing_ask(context)
+        return _standing_ask(action.tool, context)
     if action.action_class == "read":
         return found
     return _change_after_the_table(action, reader, table, found)
@@ -394,13 +394,18 @@ def _marks_match(action: Action, context: PolicyContext) -> bool:
     )
 
 
-def _standing_ask(context: PolicyContext) -> Decision:
+def _standing_ask(tool: str, context: PolicyContext) -> Decision:
     if context.tainted:
         return Decision(
             "ask",
             TAINTED_STANDING,
             "this session has read text from outside, and this call sets up or changes"
             " a job or a skill",
+        )
+    if context.private and tool not in _JOB_WORDS:
+        # The words come from a run kept on this Mac, and the yes lets them out.
+        return Decision(
+            "ask", STANDING_CHANGE, "every chat can use this skill, on any model"
         )
     return Decision(
         "ask",

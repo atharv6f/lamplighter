@@ -111,7 +111,7 @@ def _entry(
 
 
 def _choice_entry(choice: records.ChoiceItem) -> records.AttentionEntry:
-    # The question is not said: a private chat's would reach the menu bar.
+    # The question is not said: a chat's words would reach the menu bar.
     return records.AttentionEntry(
         id=f"choice:{choice.id}",
         kind="choice",

@@ -393,7 +393,7 @@
   "record.sent": {
    "kind": "read",
    "needs": "developer",
-   "doc": "The exact text a model was sent at one step, built from the event log as saved, with what trimming removed. A private chat's text is shown too: it never left this Mac, and neither does this page.",
+   "doc": "The exact text a model was sent at one step, built from the event log as saved, with what trimming removed. The text of a chat kept on this Mac is shown too: this page never leaves the Mac.",
    "params": [
     [
      "run",
@@ -704,7 +704,7 @@
     "confirmation_needed",
     "cap_reached",
     "local_model_down",
-    "private_stays"
+    "goes_out"
    ]
   },
   "rerun.from_step": {

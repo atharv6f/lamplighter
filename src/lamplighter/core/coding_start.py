@@ -37,6 +37,7 @@ from lamplighter.core.session_copy import (
     review_stopped,
     session_copy,
 )
+from lamplighter.core.session_privacy import sent_out_at
 from lamplighter.core.turned import PAUSED, Paused
 from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.ports import (
@@ -159,7 +160,9 @@ class CodingStarts:
       is not changed.
     - A coding session's turn runs in its copy, on the coding spec, with
       the ports `CodingParts` gives for that copy: the private ones when
-      the chat or the copy is private. A coding job's turn, whose brief
+      the run or the copy is kept on this Mac. The copy of a kept run is marked
+      so before the turn, and your yes to send the chat out takes the mark off,
+      unless a kept run worked in the copy after it. A coding job's turn, whose brief
       asked for the copy, runs on the job's coding spec, judged by the
       repository's tests. A review's turn runs on the review spec, under
       the review's test rules, and its repository must still name its
@@ -361,6 +364,10 @@ class CodingStarts:
             now,
         )
         if isinstance(copy, WorkspaceHandle):
+            marked = await _marked_for(asked, parts.workspace, copy, now)
+            if isinstance(marked, Failure):
+                return await self._failed(asked, marked)
+            copy = marked
             # The copy was made from this ask, which its first run keeps.
             ask = asked_workspace(asked.events, asked.rows)
             spec = replace(asked.spec, asked=ask)
@@ -455,6 +462,22 @@ class CodingStarts:
     def _dropped(self, session_id: str) -> HeldBack:
         self._ready.drop(session_id)
         return HeldBack()
+
+
+async def _marked_for(
+    asked: _Asked, workspace: Workspace, copy: WorkspaceHandle, now: str
+) -> WorkspaceHandle | Failure:
+    # The copy with its private mark as this turn needs it, before the turn can
+    # read or write the copy. A yes that sent the chat out is for its copy too.
+    if asked.spec.private:
+        failed = await workspace.mark_private(copy.workspace_id, now)
+        return failed or replace(copy, private=True)
+    if not copy.private:
+        return copy
+    said_at = await sent_out_at(asked.session_id, asked.deps.log)
+    if said_at is None or isinstance(said_at, Failure):
+        return said_at or copy
+    return await workspace.send_out(copy.workspace_id, said_at)
 
 
 def _turn_in(

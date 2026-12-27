@@ -4,10 +4,13 @@ import json
 import sqlite3
 from collections.abc import Sequence
 
-from lamplighter.adapters.sqlite.private_sessions import EVER_PRIVATE, PRIVATE_NOW, SET
+from lamplighter.adapters.sqlite.private_sessions import (
+    YOUR_ACTS,
+    ever_private,
+    private_now,
+)
 from lamplighter.adapters.sqlite.transaction import read
-from lamplighter.core.event_types import PRIVACY_CHANGED
-from lamplighter.ports import RUN_STARTED, Failure, MadeChange
+from lamplighter.ports import Failure, MadeChange
 
 _SOURCE = "ChangesMade/sqlite"
 
@@ -42,14 +45,13 @@ class SqliteChangesMade:
         self, accounts: Sequence[str], private: bool, limit: int
     ) -> tuple[MadeChange, ...] | Failure:
         """Give the newest changes made in these accounts."""
-        names = {"session": "x.session_id", "run": RUN_STARTED}
         seen = (
             ""
             if private
-            else f"AND NOT {PRIVATE_NOW.format(**names)}"
-            f" AND NOT {EVER_PRIVATE.format(**names)}"
+            else f"AND NOT {private_now('x.session_id')}"
+            f" AND NOT {ever_private('x.session_id')}"
         )
-        sql = SET.format(changed=PRIVACY_CHANGED) + _NEWEST.format(
+        sql = YOUR_ACTS + _NEWEST.format(
             accounts=", ".join("?" for _ in accounts), seen=seen
         )
         rows = read(

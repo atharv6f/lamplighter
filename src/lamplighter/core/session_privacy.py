@@ -43,6 +43,15 @@ async def private_now(
     )
 
 
+async def sent_out_at(session_id: str, log: EventLog) -> str | None | Failure:
+    """Give when you last said yes to send all of this chat elsewhere, or None."""
+    side = await log.read(side_log_id(session_id), 0)
+    if isinstance(side, Failure):
+        return side
+    said = [event.at for event in side if is_sent_out(event, session_id)]
+    return said[-1] if said else None
+
+
 def open_run_is_private(events: Sequence[Event]) -> bool | None:
     """Say whether the session's open run is kept, or None with none open.
 

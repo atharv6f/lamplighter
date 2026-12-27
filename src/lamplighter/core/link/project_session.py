@@ -1,4 +1,4 @@
-"""The fold's cases for a session itself: its start, its mode, Private, outside text.
+"""The fold's cases for a session itself: its start, its mode, its model, outside text.
 
 A session waiting for its first event, which has only an inbox row and a
 side log, is built here too, so the two kinds of `Session` agree.
@@ -22,7 +22,7 @@ from lamplighter.core.link.session_fold import (
 )
 from lamplighter.core.mode_in_force import as_mode, looser, mode_change
 from lamplighter.core.session_model import chat_model
-from lamplighter.core.session_privacy import privacy_change
+from lamplighter.core.session_privacy import is_sent_out, privacy_change
 from lamplighter.core.sign_in_wait import ENDS_THE_NEED, servers_of
 from lamplighter.core.status_text import job_name_of
 from lamplighter.core.taint import holds_outside_text
@@ -127,27 +127,31 @@ def _mode_line(
 
 
 def privacy_changed(fold: SessionFold, event: Event) -> Folded | None:
-    """Turn Private on or off for the session, and mark it in its timeline.
+    """Keep the session on this Mac once the old switch for it was turned on.
 
-    You change it only once the session has begun, so one before that
-    cannot be placed.
+    Turning it off again was no yes to send the chat anywhere, so it changes
+    nothing. The switch worked only once a session had begun, so one before
+    that cannot be placed.
     """
     to = privacy_change(event.payload, fold.session_id)
     if to is None or fold.session is None:
         return None
-    session = replace(fold.session, private=to)
-    line = harness_texts.PRIVATE_ON if to else harness_texts.PRIVATE_OFF
-    marker = records.MarkerItem(
-        id=event.event_id,
-        at=event.at,
-        marker="privacy_changed",
-        line=marked(line, "harness"),
-    )
-    changes = (
-        records.SessionChange(session=session),
-        records.ItemChange(session=session.id, item=marker),
-    )
-    return Folded(replace(fold, session=session), changes, True)
+    if not to:
+        return Folded(fold, (), True)
+    return _kept(fold, fold.session, True)
+
+
+def chat_sent_out(fold: SessionFold, event: Event) -> Folded | None:
+    """Stop keeping the session on this Mac, since you said to send it elsewhere."""
+    if fold.session is None or not is_sent_out(event, fold.session_id):
+        return None
+    return _kept(fold, fold.session, False)
+
+
+def _kept(fold: SessionFold, session: records.Session, private: bool) -> Folded:
+    changed = replace(session, private=private)
+    change = records.SessionChange(session=changed)
+    return Folded(replace(fold, session=changed), (change,), True)
 
 
 def chat_model_set(fold: SessionFold, event: Event) -> Folded | None:

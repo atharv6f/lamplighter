@@ -418,9 +418,6 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     /// The first message.
     public let text: String
 
-    /// Whether the session is private. `session.set_private` changes it later.
-    public let `private`: Bool
-
     /// Its permission mode. Left out: the owner's default.
     public let mode: PermissionMode?
 
@@ -440,22 +437,26 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
 
     /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a
     /// saved fact or a job. The model is told what each says now. One that is not there any more is
-    /// `no_such`. A private one makes the chat private.
+    /// `no_such`. One that is kept on this Mac, in a session whose model isn't on it, needs
+    /// `send_out`.
     public let links: [String]?
 
     /// The name in the settings of the model that answers it, as `session.set_model` sets one. Left
     /// out: the main model.
     public let model: String?
 
-    /// What was open where the owner typed the message. The model is told it, and a private job or
-    /// fact makes the chat private. One that is not there any more is `no_such`, and no chat is
-    /// made.
+    /// What was open where the owner typed the message. The model is told it. One that is not there
+    /// any more is `no_such`, and no chat is made. One that is kept on this Mac needs `send_out`
+    /// when the chat's model isn't on it.
     public let about: OpenThing?
 
+    /// The owner's yes to send what the message links or is about to a model that isn't on this
+    /// Mac. Left out, one that needs it is refused as `goes_out`.
+    public let sendOut: Bool?
+
     /// Makes the record from its fields.
-    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, about: OpenThing? = nil) {
+    public init(text: String, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, about: OpenThing? = nil, sendOut: Bool? = nil) {
         self.text = text
-        self.`private` = `private`
         self.mode = mode
         self.folder = folder
         self.skill = skill
@@ -464,11 +465,11 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         self.links = links
         self.model = model
         self.about = about
+        self.sendOut = sendOut
     }
 
     private enum CodingKeys: String, CodingKey {
         case text
-        case `private`
         case mode
         case folder
         case skill
@@ -477,6 +478,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         case links
         case model
         case about
+        case sendOut = "send_out"
     }
 }
 
@@ -535,14 +537,15 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
 
     /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a
     /// saved fact or a job. The model is told what each says now. One that is not there any more is
-    /// `no_such`. A private one in a session that is not private is `private_thing`.
+    /// `no_such`. One that is kept on this Mac, in a session whose model isn't on it, needs
+    /// `send_out`.
     public let links: [String]?
 
     /// The message this one is sent in place of, when the owner changed it: one that started a run
     /// and is not in an earlier version. A run that is open is stopped, and all from that message
     /// on becomes an earlier version. It stays about the same thing. `images` and `files` may name
-    /// that message's own. Refused with nothing saved at the day's limit, or when a private
-    /// session's model is not answering.
+    /// that message's own. Refused with nothing saved at the day's limit, or when a session kept on
+    /// this Mac has no model there that answers.
     public let replaces: ItemId?
 
     /// The choice this message answers by a press. `text` is then one of its answers, or "Skip this
@@ -550,8 +553,12 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// when a press for it already waits.
     public let answers: ItemId?
 
+    /// The owner's yes to send what the message links to a model that isn't on this Mac. Left out,
+    /// one that needs it is refused as `goes_out`.
+    public let sendOut: Bool?
+
     /// Makes the record from its fields.
-    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil, answers: ItemId? = nil) {
+    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil, answers: ItemId? = nil, sendOut: Bool? = nil) {
         self.session = session
         self.text = text
         self.skill = skill
@@ -560,6 +567,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         self.links = links
         self.replaces = replaces
         self.answers = answers
+        self.sendOut = sendOut
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -571,6 +579,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         case links
         case replaces
         case answers
+        case sendOut = "send_out"
     }
 }
 
@@ -921,53 +930,8 @@ public struct SessionMoveReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Turn Private on or off for a chat, from its next message on. Once it is off, the next message
-/// sends the whole chat to the main model, which may be a paid one, so a control that turns it off
-/// says so first.
-public struct SessionSetPrivateParams: Codable, Sendable, Equatable {
-    /// Which. Only a chat: a job and a coding session keep what they began with.
-    public let session: SessionId
-
-    /// True to use only a model on this Mac.
-    public let `private`: Bool
-
-    /// Makes the record from its fields.
-    public init(session: SessionId, `private`: Bool) {
-        self.session = session
-        self.`private` = `private`
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case session
-        case `private`
-    }
-}
-
-/// Turn Private on or off for a chat, from its next message on. Once it is off, the next message
-/// sends the whole chat to the main model, which may be a paid one, so a control that turns it off
-/// says so first.
-public struct SessionSetPrivateReturns: Codable, Sendable, Equatable {
-    /// The session as it now is.
-    public let session: Session
-
-    /// The newest place in the event log once the act was saved. A client that has applied this
-    /// place on the watch has seen the act's own changes.
-    public let atPos: Pos
-
-    /// Makes the record from its fields.
-    public init(session: Session, atPos: Pos) {
-        self.session = session
-        self.atPos = atPos
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case session
-        case atPos = "at_pos"
-    }
-}
-
 /// Set the model that answers a chat, from its next message on. The backup model still takes over
-/// when it cannot finish.
+/// when it cannot finish, but never from a model on this Mac to one that isn't.
 public struct SessionSetModelParams: Codable, Sendable, Equatable {
     /// Which. Only a chat.
     public let session: SessionId
@@ -975,20 +939,26 @@ public struct SessionSetModelParams: Codable, Sendable, Equatable {
     /// The model's name in the settings. Null for the main model.
     public let model: String?
 
+    /// The owner's yes to send the whole chat to a model that isn't on this Mac. Left out, one that
+    /// needs it is refused as `goes_out`.
+    public let sendOut: Bool?
+
     /// Makes the record from its fields.
-    public init(session: SessionId, model: String? = nil) {
+    public init(session: SessionId, model: String? = nil, sendOut: Bool? = nil) {
         self.session = session
         self.model = model
+        self.sendOut = sendOut
     }
 
     private enum CodingKeys: String, CodingKey {
         case session
         case model
+        case sendOut = "send_out"
     }
 }
 
 /// Set the model that answers a chat, from its next message on. The backup model still takes over
-/// when it cannot finish.
+/// when it cannot finish, but never from a model on this Mac to one that isn't.
 public struct SessionSetModelReturns: Codable, Sendable, Equatable {
     /// The session as it now is.
     public let session: Session
@@ -1227,10 +1197,6 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
     /// several always start from.
     public let base: String?
 
-    /// Whether it is private: only a model on this Mac reads it. One that is not private cannot be
-    /// made private later.
-    public let `private`: Bool
-
     /// The first message.
     public let text: String
 
@@ -1250,18 +1216,22 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
 
     /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a
     /// saved fact or a job. The model is told what each says now. One that is not there any more is
-    /// `no_such`. A private one in a session that is not private is `private_thing`.
+    /// `no_such`. One that is kept on this Mac, in a session whose model isn't on it, needs
+    /// `send_out`.
     public let links: [String]?
 
     /// The name in the settings of the model that answers it, as `session.set_model` sets one. Left
     /// out: the main model.
     public let model: String?
 
+    /// The owner's yes to send what the message links to a model that isn't on this Mac. Left out,
+    /// one that needs it is refused as `goes_out`.
+    public let sendOut: Bool?
+
     /// Makes the record from its fields.
-    public init(repos: [String], base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil) {
+    public init(repos: [String], base: String? = nil, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, sendOut: Bool? = nil) {
         self.repos = repos
         self.base = base
-        self.`private` = `private`
         self.text = text
         self.mode = mode
         self.skill = skill
@@ -1269,12 +1239,12 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         self.files = files
         self.links = links
         self.model = model
+        self.sendOut = sendOut
     }
 
     private enum CodingKeys: String, CodingKey {
         case repos
         case base
-        case `private`
         case text
         case mode
         case skill
@@ -1282,6 +1252,7 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         case files
         case links
         case model
+        case sendOut = "send_out"
     }
 }
 
@@ -1362,23 +1333,24 @@ public struct CodeCarryOnParams: Codable, Sendable, Equatable {
     /// The copy.
     public let workspace: WorkspaceId
 
-    /// Whether the session is private. A private copy can be carried on only in a private session.
-    public let `private`: Bool
-
     /// The first message.
     public let text: String
 
+    /// The owner's yes to send all that is in the copy to a model that isn't on this Mac. Left out,
+    /// one that needs it is refused as `goes_out`.
+    public let sendOut: Bool?
+
     /// Makes the record from its fields.
-    public init(workspace: WorkspaceId, `private`: Bool, text: String) {
+    public init(workspace: WorkspaceId, text: String, sendOut: Bool? = nil) {
         self.workspace = workspace
-        self.`private` = `private`
         self.text = text
+        self.sendOut = sendOut
     }
 
     private enum CodingKeys: String, CodingKey {
         case workspace
-        case `private`
         case text
+        case sendOut = "send_out"
     }
 }
 
@@ -2223,8 +2195,8 @@ public struct RecordEventsReturns: Codable, Sendable, Equatable {
 }
 
 /// The exact text a model was sent at one step, built from the event log as saved, with what
-/// trimming removed. A private chat's text is shown too: it never left this Mac, and neither does
-/// this page.
+/// trimming removed. The text of a chat kept on this Mac is shown too: this page never leaves the
+/// Mac.
 public struct RecordSentParams: Codable, Sendable, Equatable {
     /// The run.
     public let run: RunId
@@ -2245,8 +2217,8 @@ public struct RecordSentParams: Codable, Sendable, Equatable {
 }
 
 /// The exact text a model was sent at one step, built from the event log as saved, with what
-/// trimming removed. A private chat's text is shown too: it never left this Mac, and neither does
-/// this page.
+/// trimming removed. The text of a chat kept on this Mac is shown too: this page never leaves the
+/// Mac.
 public struct RecordSentReturns: Codable, Sendable, Equatable {
     /// The model it was sent to.
     public let model: String
@@ -4929,8 +4901,7 @@ public struct LinkFindParams: Codable, Sendable, Equatable {
     /// names.
     public let words: String
 
-    /// The session the message goes to. Private things are left out when it is not private, and so
-    /// is the session itself. Left out for a new one.
+    /// The session the message goes to, which is left out itself. Left out for a new one.
     public let session: SessionId?
 
     /// How many. Left out: 8.
@@ -4970,8 +4941,7 @@ public struct LinkFindReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// What a session uses, and the sessions it is used in. A private session is left out of what one
-/// that is not private is used in, and is not counted.
+/// What a session uses, and the sessions it is used in.
 public struct LinkListParams: Codable, Sendable, Equatable {
     /// Which.
     public let session: SessionId
@@ -4986,8 +4956,7 @@ public struct LinkListParams: Codable, Sendable, Equatable {
     }
 }
 
-/// What a session uses, and the sessions it is used in. A private session is left out of what one
-/// that is not private is used in, and is not counted.
+/// What a session uses, and the sessions it is used in.
 public struct LinkListReturns: Codable, Sendable, Equatable {
     /// What its messages link, each thing once, the newest first. Messages of an earlier version
     /// are left out.
@@ -5148,24 +5117,19 @@ public struct MemoryAddParams: Codable, Sendable, Equatable {
     /// What it is about.
     public let memoryType: MemoryType
 
-    /// Whether only private chats see it.
-    public let `private`: Bool
-
     /// The fact these are the new words of. It goes out of use in the same act.
     public let replaces: MemoryId?
 
     /// Makes the record from its fields.
-    public init(text: String, memoryType: MemoryType, `private`: Bool, replaces: MemoryId? = nil) {
+    public init(text: String, memoryType: MemoryType, replaces: MemoryId? = nil) {
         self.text = text
         self.memoryType = memoryType
-        self.`private` = `private`
         self.replaces = replaces
     }
 
     private enum CodingKeys: String, CodingKey {
         case text
         case memoryType = "memory_type"
-        case `private`
         case replaces
     }
 }
@@ -5264,6 +5228,49 @@ public struct MemoryConfirmReturns: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Let every chat use a fact that is kept on this Mac, whatever its model. A shared fact it
+/// corrects goes out of use in the same act.
+public struct MemoryUseInEveryChatParams: Codable, Sendable, Equatable {
+    /// The fact.
+    public let memory: MemoryId
+
+    /// The mark of the fact as shown.
+    public let factRev: Rev
+
+    /// Makes the record from its fields.
+    public init(memory: MemoryId, factRev: Rev) {
+        self.memory = memory
+        self.factRev = factRev
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case memory
+        case factRev = "fact_rev"
+    }
+}
+
+/// Let every chat use a fact that is kept on this Mac, whatever its model. A shared fact it
+/// corrects goes out of use in the same act.
+public struct MemoryUseInEveryChatReturns: Codable, Sendable, Equatable {
+    /// The fact as it now is.
+    public let fact: Fact
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(fact: Fact, atPos: Pos) {
+        self.fact = fact
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case fact
         case atPos = "at_pos"
     }
 }
@@ -5433,7 +5440,7 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
     /// The name of the model that takes over when the main one cannot finish, if any.
     public let backup: String?
 
-    /// The name of the model on this Mac that answers private chats, if any.
+    /// The name of the model that answers what is kept on this Mac, if any.
     public let `private`: String?
 
     /// Runs that moved up to the paid model in the last 7 days.
@@ -5471,7 +5478,7 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Choose which model does the work that is not private. It is a change to the config in use.
+/// Choose which model does the work. It is a change to the config in use.
 public struct ModelChooseParams: Codable, Sendable, Equatable {
     /// The choice.
     public let choice: RouteChoice
@@ -5491,7 +5498,7 @@ public struct ModelChooseParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Choose which model does the work that is not private. It is a change to the config in use.
+/// Choose which model does the work. It is a change to the config in use.
 public struct ModelChooseReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.

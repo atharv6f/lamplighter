@@ -113,6 +113,7 @@ def job_fields(job: ScheduledJob) -> JsonObject:
             paused_at=job.paused_at,
             paused_until=job.paused_until,
             ended_at=job.ended_at,
+            sent_out_at=job.sent_out_at,
         )
     )
     return fields
@@ -258,12 +259,11 @@ def _filled(fields: Mapping[str, object]) -> ScheduledJob:
         paused_at=values.get("paused_at"),
         paused_until=values.get("paused_until"),
         ended_at=values.get("ended_at"),
+        sent_out_at=values.get("sent_out_at"),
     )
 
 
 def _between_fields(job: ScheduledJob) -> str | None:
-    if job.private and job.channel != "terminal":
-        return "a private job replies only on this Mac, so its channel is terminal"
     if job.wake_test is not None and job.wake_on_change is not None:
         return "wake_test and wake_on_change cannot both be set"
     if job.base is not None and job.code is None:
@@ -514,6 +514,7 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("paused_at", _where(_text(is_time_text), f"paused_at {_A_TIME}")),
     ("paused_until", _where(is_date, "paused_until must be a date YYYY-MM-DD")),
     ("ended_at", _where(_text(is_time_text), f"ended_at {_A_TIME}")),
+    ("sent_out_at", _where(_text(is_time_text), f"sent_out_at {_A_TIME}")),
 )
 _KEYS = frozenset(key for key, _ in _CHECKS)
 _REQUIRED = frozenset({"id", "name", "zone", "starts", "told"})

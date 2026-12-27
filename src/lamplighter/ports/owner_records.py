@@ -257,7 +257,6 @@ REPLY_KIND_VALUES: tuple[ReplyKind, ...] = (
 type MarkerKind = Literal[
     "moved",
     "mode_changed",
-    "privacy_changed",
     "context_shortened",
     "context_too_large",
     "carried_on",
@@ -268,7 +267,6 @@ type MarkerKind = Literal[
 MARKER_KIND_VALUES: tuple[MarkerKind, ...] = (
     "moved",
     "mode_changed",
-    "privacy_changed",
     "context_shortened",
     "context_too_large",
     "carried_on",
@@ -536,11 +534,10 @@ LINKED_KIND_VALUES: tuple[LinkedKind, ...] = (
 )
 
 # Whether a linked thing can still be shown.
-type LinkedState = Literal["there", "deleted", "hidden"]
+type LinkedState = Literal["there", "deleted"]
 LINKED_STATE_VALUES: tuple[LinkedState, ...] = (
     "there",
     "deleted",
-    "hidden",
 )
 
 # What a fact is about.
@@ -565,8 +562,7 @@ MEMORY_STATUS_VALUES: tuple[MemoryStatus, ...] = (
     "emptied",
 )
 
-# Which model does the work that is not private. Private work always uses only the model
-# on this Mac.
+# Which model does the work. Work kept on this Mac always uses only the model there.
 type RouteChoice = Literal["this_mac_only", "this_mac_first", "paid_only"]
 ROUTE_CHOICE_VALUES: tuple[RouteChoice, ...] = (
     "this_mac_only",
@@ -575,11 +571,10 @@ ROUTE_CHOICE_VALUES: tuple[RouteChoice, ...] = (
 )
 
 # What a model is used for.
-type ModelUse = Literal["main", "backup", "private"]
+type ModelUse = Literal["main", "backup"]
 MODEL_USE_VALUES: tuple[ModelUse, ...] = (
     "main",
     "backup",
-    "private",
 )
 
 # What runs a model on this Mac. The owner starts and stops their own apps.
@@ -1031,7 +1026,8 @@ class Artifact:
     # Its title.
     title: str
 
-    # Whether it was made in a private chat or job, or from something private.
+    # Whether it is kept on this Mac: only a model on this Mac has worked on it, and no
+    # other model is given it without the owner's yes.
     private: bool
 
     # Whether some of its words came from outside this Mac.
@@ -1164,12 +1160,14 @@ class Session:
     # Where its replies and questions are pushed now.
     reply_place: Place
 
-    # Whether it is private. A private session uses only the model on this Mac and never
-    # has the phone as its reply place.
+    # Whether it is kept on this Mac: a model on this Mac was set to answer it, and the
+    # owner hasn't sent it to another one since. Only a model on this Mac answers it
+    # then.
     private: bool
 
     # The name of the model the owner set for this chat, in place of the main one. Null
-    # when the main model answers. A private chat uses it only when it is on this Mac.
+    # when the main model answers. A session kept on this Mac uses it only when it is on
+    # this Mac.
     model: str | None = None
 
     # Whether it has read outside text. From then on every outward action asks, but for
@@ -1385,8 +1383,8 @@ class ReplyItem:
     # is `harness`. A client that draws these from the run record leaves it out.
     footer: MarkedText | None = None
 
-    # True when the reply was held back and not sent on, for example because it is
-    # private and its place leaves the Mac.
+    # True when the reply was held back and not sent on, because of a rule about its
+    # place.
     held: bool
 
     # Its outbox row, for the receipt.
@@ -1572,7 +1570,8 @@ class Copy:
     # Marked for good once a session that read outside text has written in it.
     read_outside: bool
 
-    # Marked for good once a private session has written in it.
+    # Whether it is kept on this Mac: a session on a model on this Mac has written in
+    # it, and the owner hasn't sent it to another one.
     private: bool
 
     # The job it belongs to, when it is a job's.
@@ -2326,13 +2325,13 @@ class ChangedTask:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobName:
-    """The job a session runs. A private job's id is shown only on this Mac, which
-    the link never leaves."""
+    """The job a session runs."""
 
     # The job.
     job: JobId
 
-    # Whether it is private.
+    # Whether it is kept on this Mac: only a model on this Mac has worked on it, and no
+    # other model is given it without the owner's yes.
     private: bool
 
     # Whether this is a rehearsal, which does nothing in the world.
@@ -2497,7 +2496,7 @@ class JobStanding:
     # The session of that run.
     session: SessionId
 
-    # Whether that run was private.
+    # Whether that run was kept on this Mac.
     private: bool
 
 
@@ -2540,10 +2539,11 @@ class Job:
     # The zone its times and dates are in.
     zone: str
 
-    # Where its result goes. A private job may use only `mac`.
+    # Where its result goes.
     reply_place: Place
 
-    # Whether it is private.
+    # Whether it is kept on this Mac: only a model on this Mac has worked on it, and no
+    # other model is given it without the owner's yes.
     private: bool
 
     # Whether each run starts as having read outside text, because the job was set up
@@ -2707,9 +2707,6 @@ class JobForm:
     # Where the result goes.
     reply_place: Place
 
-    # Whether it is private.
-    private: bool
-
     # How late an occurrence may still run.
     catch_up_hours: int | None = None
 
@@ -2753,6 +2750,10 @@ class JobForm:
     # out, a change that leaves the job's words alone keeps its check, and any other job
     # has none.
     draft_check: bool | None = None
+
+    # The owner's yes to send what the job has read and written so far to a model that
+    # isn't on this Mac. Left out, a change that needs it is refused as `goes_out`.
+    send_out: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -2809,6 +2810,9 @@ class JobDraft:
 
     # The chat it was proposed in, when it came from one.
     from_chat: SessionId | None = None
+
+    # True when saving it sends words that are kept on this Mac to another model.
+    sends_out: bool | None = None
 
     # What saving it will take: a press when it only takes power away, else the stronger
     # confirmation.
@@ -3432,8 +3436,8 @@ class LinkChoice:
     # When it last changed, or when a job was set up.
     at: Time
 
-    # Whether it is private, or was once: linked in a new session, it makes that
-    # private.
+    # Whether it is kept on this Mac. Linked in a session whose model isn't on this Mac,
+    # it needs `send_out`.
     private: bool
 
 
@@ -3484,7 +3488,7 @@ class Fact:
     # never given to a chat at its start, and reading it marks that chat.
     read_outside: bool
 
-    # Whether it was made in a private chat. Only private chats see it.
+    # Whether only models on this Mac use it.
     private: bool
 
     # The chat it came from.
@@ -4401,7 +4405,7 @@ class Run:
     # change. False says only that no such claim was found, not that the reply is right.
     differs: bool
 
-    # Whether it was private.
+    # Whether it was kept on this Mac.
     private: bool
 
     # The permission mode it ran under.
@@ -4582,6 +4586,10 @@ class StepItem:
     # Null when the model wrote nothing.
     said: MarkedText | None = None
 
+    # What the call passed over. Shown to the owner alone. Null when it passed over
+    # nothing.
+    left_out: tuple[LeftOutThing, ...] | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class UndoItem:
@@ -4661,6 +4669,21 @@ class UndoPlan:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class LeftOutThing:
+    """A thing a call passed over, since it is kept on this Mac and the call's result
+    goes to another model. The model is not told."""
+
+    # What it is.
+    kind: LinkedKind
+
+    # Its id.
+    id: str
+
+    # A chat's or a job's name, or a fact's words.
+    title: MarkedText
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SearchHit:
     """One place the words were found."""
 
@@ -4682,7 +4705,7 @@ class SearchHit:
     # When it was saved. For an `occurrence`, when it was due.
     at: Time | None = None
 
-    # Whether it is from a private session or job.
+    # Whether it is from a session or a job kept on this Mac.
     private: bool
 
     # True when the words are in an earlier version of the session: the owner has
@@ -5543,9 +5566,6 @@ class SessionStartParams:
     # The first message.
     text: str
 
-    # Whether the session is private. `session.set_private` changes it later.
-    private: bool
-
     # Its permission mode. Left out: the owner's default.
     mode: PermissionMode | None = None
 
@@ -5565,17 +5585,22 @@ class SessionStartParams:
 
     # The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`:
     # a chat, a saved fact or a job. The model is told what each says now. One that is
-    # not there any more is `no_such`. A private one makes the chat private.
+    # not there any more is `no_such`. One that is kept on this Mac, in a session whose
+    # model isn't on it, needs `send_out`.
     links: tuple[str, ...] | None = None
 
     # The name in the settings of the model that answers it, as `session.set_model` sets
     # one. Left out: the main model.
     model: str | None = None
 
-    # What was open where the owner typed the message. The model is told it, and a
-    # private job or fact makes the chat private. One that is not there any more is
-    # `no_such`, and no chat is made.
+    # What was open where the owner typed the message. The model is told it. One that is
+    # not there any more is `no_such`, and no chat is made. One that is kept on this Mac
+    # needs `send_out` when the chat's model isn't on it.
     about: OpenThing | None = None
+
+    # The owner's yes to send what the message links or is about to a model that isn't
+    # on this Mac. Left out, one that needs it is refused as `goes_out`.
+    send_out: bool | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -5629,21 +5654,26 @@ class SessionSendParams:
 
     # The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`:
     # a chat, a saved fact or a job. The model is told what each says now. One that is
-    # not there any more is `no_such`. A private one in a session that is not private is
-    # `private_thing`.
+    # not there any more is `no_such`. One that is kept on this Mac, in a session whose
+    # model isn't on it, needs `send_out`.
     links: tuple[str, ...] | None = None
 
     # The message this one is sent in place of, when the owner changed it: one that
     # started a run and is not in an earlier version. A run that is open is stopped, and
     # all from that message on becomes an earlier version. It stays about the same
     # thing. `images` and `files` may name that message's own. Refused with nothing
-    # saved at the day's limit, or when a private session's model is not answering.
+    # saved at the day's limit, or when a session kept on this Mac has no model there
+    # that answers.
     replaces: ItemId | None = None
 
     # The choice this message answers by a press. `text` is then one of its answers, or
     # "Skip this one.", and nothing is attached. Refused with nothing saved when the
     # choice is closed, or when a press for it already waits.
     answers: ItemId | None = None
+
+    # The owner's yes to send what the message links to a model that isn't on this Mac.
+    # Left out, one that needs it is refused as `goes_out`.
+    send_out: bool | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -5900,49 +5930,20 @@ class SessionMoveReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SessionSetPrivateParams:
-    """Turn Private on or off for a chat, from its next message on. Once it is off,
-    the next message sends the whole chat to the main model, which may be a paid one,
-    so a control that turns it off says so first."""
-
-    # Which. Only a chat: a job and a coding session keep what they began with.
-    session: SessionId
-
-    # True to use only a model on this Mac.
-    private: bool
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SessionSetPrivateReturns:
-    """Turn Private on or off for a chat, from its next message on. Once it is off,
-    the next message sends the whole chat to the main model, which may be a paid one,
-    so a control that turns it off says so first."""
-
-    # The session as it now is.
-    session: Session
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class SessionSetModelParams:
     """Set the model that answers a chat, from its next message on. The backup model
-    still takes over when it cannot finish."""
+    still takes over when it cannot finish, but never from a model on this Mac to one
+    that isn't."""
 
     # Which. Only a chat.
     session: SessionId
 
     # The model's name in the settings. Null for the main model.
     model: str | None = None
+
+    # The owner's yes to send the whole chat to a model that isn't on this Mac. Left
+    # out, one that needs it is refused as `goes_out`.
+    send_out: bool | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -5955,7 +5956,8 @@ class SessionSetModelParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SessionSetModelReturns:
     """Set the model that answers a chat, from its next message on. The backup model
-    still takes over when it cannot finish."""
+    still takes over when it cannot finish, but never from a model on this Mac to one
+    that isn't."""
 
     # The session as it now is.
     session: Session
@@ -6135,10 +6137,6 @@ class CodeStartParams:
     # branch, which several always start from.
     base: str | None = None
 
-    # Whether it is private: only a model on this Mac reads it. One that is not private
-    # cannot be made private later.
-    private: bool
-
     # The first message.
     text: str
 
@@ -6158,13 +6156,17 @@ class CodeStartParams:
 
     # The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`:
     # a chat, a saved fact or a job. The model is told what each says now. One that is
-    # not there any more is `no_such`. A private one in a session that is not private is
-    # `private_thing`.
+    # not there any more is `no_such`. One that is kept on this Mac, in a session whose
+    # model isn't on it, needs `send_out`.
     links: tuple[str, ...] | None = None
 
     # The name in the settings of the model that answers it, as `session.set_model` sets
     # one. Left out: the main model.
     model: str | None = None
+
+    # The owner's yes to send what the message links to a model that isn't on this Mac.
+    # Left out, one that needs it is refused as `goes_out`.
+    send_out: bool | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -6232,12 +6234,12 @@ class CodeCarryOnParams:
     # The copy.
     workspace: WorkspaceId
 
-    # Whether the session is private. A private copy can be carried on only in a private
-    # session.
-    private: bool
-
     # The first message.
     text: str
+
+    # The owner's yes to send all that is in the copy to a model that isn't on this Mac.
+    # Left out, one that needs it is refused as `goes_out`.
+    send_out: bool | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -6843,8 +6845,8 @@ class RecordEventsReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RecordSentParams:
     """The exact text a model was sent at one step, built from the event log as
-    saved, with what trimming removed. A private chat's text is shown too: it never
-    left this Mac, and neither does this page."""
+    saved, with what trimming removed. The text of a chat kept on this Mac is shown
+    too: this page never leaves the Mac."""
 
     # The run.
     run: RunId
@@ -6856,8 +6858,8 @@ class RecordSentParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RecordSentReturns:
     """The exact text a model was sent at one step, built from the event log as
-    saved, with what trimming removed. A private chat's text is shown too: it never
-    left this Mac, and neither does this page."""
+    saved, with what trimming removed. The text of a chat kept on this Mac is shown
+    too: this page never leaves the Mac."""
 
     # The model it was sent to.
     model: str
@@ -8699,8 +8701,7 @@ class LinkFindParams:
     # thing it names.
     words: str
 
-    # The session the message goes to. Private things are left out when it is not
-    # private, and so is the session itself. Left out for a new one.
+    # The session the message goes to, which is left out itself. Left out for a new one.
     session: SessionId | None = None
 
     # How many. Left out: 8.
@@ -8721,8 +8722,7 @@ class LinkFindReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LinkListParams:
-    """What a session uses, and the sessions it is used in. A private session is left
-    out of what one that is not private is used in, and is not counted."""
+    """What a session uses, and the sessions it is used in."""
 
     # Which.
     session: SessionId
@@ -8730,8 +8730,7 @@ class LinkListParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LinkListReturns:
-    """What a session uses, and the sessions it is used in. A private session is left
-    out of what one that is not private is used in, and is not counted."""
+    """What a session uses, and the sessions it is used in."""
 
     # What its messages link, each thing once, the newest first. Messages of an earlier
     # version are left out.
@@ -8828,9 +8827,6 @@ class MemoryAddParams:
     # What it is about.
     memory_type: MemoryType
 
-    # Whether only private chats see it.
-    private: bool
-
     # The fact these are the new words of. It goes out of use in the same act.
     replaces: MemoryId | None = None
 
@@ -8908,6 +8904,38 @@ class MemoryConfirmParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryConfirmReturns:
     """Say a fact is still true. It sets when the fact was last confirmed."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MemoryUseInEveryChatParams:
+    """Let every chat use a fact that is kept on this Mac, whatever its model. A
+    shared fact it corrects goes out of use in the same act."""
+
+    # The fact.
+    memory: MemoryId
+
+    # The mark of the fact as shown.
+    fact_rev: Rev
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MemoryUseInEveryChatReturns:
+    """Let every chat use a fact that is kept on this Mac, whatever its model. A
+    shared fact it corrects goes out of use in the same act."""
+
+    # The fact as it now is.
+    fact: Fact
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -9051,7 +9079,7 @@ class ModelListReturns:
     # The name of the model that takes over when the main one cannot finish, if any.
     backup: str | None = None
 
-    # The name of the model on this Mac that answers private chats, if any.
+    # The name of the model that answers what is kept on this Mac, if any.
     private: str | None = None
 
     # Runs that moved up to the paid model in the last 7 days.
@@ -9066,8 +9094,7 @@ class ModelListReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ModelChooseParams:
-    """Choose which model does the work that is not private. It is a change to the
-    config in use."""
+    """Choose which model does the work. It is a change to the config in use."""
 
     # The choice.
     choice: RouteChoice
@@ -9085,8 +9112,7 @@ class ModelChooseParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ModelChooseReturns:
-    """Choose which model does the work that is not private. It is a change to the
-    config in use."""
+    """Choose which model does the work. It is a change to the config in use."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -10944,6 +10970,7 @@ CALLS = {
             "local_model_down",
             "cap_reached",
             "no_key",
+            "goes_out",
         ),
     ),
     "session.send": CallRow(
@@ -10960,7 +10987,7 @@ CALLS = {
             "changed_since_shown",
             "session_gone",
             "not_open",
-            "private_thing",
+            "goes_out",
         ),
     ),
     "image.add": CallRow(
@@ -11031,23 +11058,7 @@ CALLS = {
         returns=SessionMoveReturns,
         confirm="press",
         safe_mode="works",
-        reasons=(
-            "private_stays",
-            "phone_not_paired",
-        ),
-    ),
-    "session.set_private": CallRow(
-        name="session.set_private",
-        kind="act",
-        capability="chat_privacy",
-        params=SessionSetPrivateParams,
-        returns=SessionSetPrivateReturns,
-        confirm="press",
-        safe_mode="works",
-        reasons=(
-            "run_open",
-            "private_stays",
-        ),
+        reasons=("phone_not_paired",),
     ),
     "session.set_model": CallRow(
         name="session.set_model",
@@ -11060,6 +11071,7 @@ CALLS = {
         reasons=(
             "run_open",
             "no_key",
+            "goes_out",
         ),
     ),
     "session.rename": CallRow(
@@ -11133,7 +11145,7 @@ CALLS = {
             "local_model_down",
             "copy_problem",
             "no_key",
-            "private_thing",
+            "goes_out",
         ),
     ),
     "code.review": CallRow(
@@ -11162,7 +11174,7 @@ CALLS = {
         safe_mode="refused",
         reasons=(
             "copy_held",
-            "private_stays",
+            "goes_out",
             "copy_problem",
         ),
     ),
@@ -11462,7 +11474,7 @@ CALLS = {
             "confirmation_needed",
             "cap_reached",
             "local_model_down",
-            "private_stays",
+            "goes_out",
         ),
     ),
     "rerun.from_step": CallRow(
@@ -11835,7 +11847,7 @@ CALLS = {
         safe_mode="refused",
         reasons=(
             "bad_job",
-            "private_stays",
+            "goes_out",
             "cap_reached",
             "local_model_down",
         ),
@@ -12133,6 +12145,16 @@ CALLS = {
         confirm="none",
         safe_mode="works",
         reasons=(),
+    ),
+    "memory.use_in_every_chat": CallRow(
+        name="memory.use_in_every_chat",
+        kind="act",
+        capability="memory",
+        params=MemoryUseInEveryChatParams,
+        returns=MemoryUseInEveryChatReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
     ),
     "memory.forget": CallRow(
         name="memory.forget",
@@ -12899,9 +12921,6 @@ CAPABILITIES = {
         ("sessions",),
     ),
     "modes": CapabilityRow("modes", ("session.set_mode",), ("sessions",)),
-    "chat_privacy": CapabilityRow(
-        "chat_privacy", ("session.set_private",), ("sessions",)
-    ),
     "chat_model": CapabilityRow(
         "chat_model",
         ("session.set_model",),
@@ -13174,6 +13193,7 @@ CAPABILITIES = {
             "memory.add",
             "memory.decide",
             "memory.confirm",
+            "memory.use_in_every_chat",
             "memory.forget",
             "memory.bring_back",
         ),
@@ -13350,7 +13370,6 @@ REASONS = {
     "not_anchored": ReasonRow("not_anchored", "denied", False),
     "version_not_spoken": ReasonRow("version_not_spoken", "invalid_input", False),
     "already_watching": ReasonRow("already_watching", "conflict", False),
-    "private_thing": ReasonRow("private_thing", "invalid_input", False),
     "bad_fact": ReasonRow("bad_fact", "invalid_input", False),
     "no_local_model": ReasonRow("no_local_model", "invalid_input", False),
     "hugging_face_down": ReasonRow("hugging_face_down", "unavailable", False),
@@ -13372,7 +13391,7 @@ REASONS = {
     "not_offered": ReasonRow("not_offered", "invalid_input", True),
     "bad_request": ReasonRow("bad_request", "invalid_input", True),
     "too_large": ReasonRow("too_large", "too_large", True),
-    "private_stays": ReasonRow("private_stays", "denied", False),
+    "goes_out": ReasonRow("goes_out", "denied", False),
     "fixed_rule": ReasonRow("fixed_rule", "denied", True),
     "same_request_differs": ReasonRow("same_request_differs", "conflict", True),
     "local_model_down": ReasonRow("local_model_down", "unavailable", False),

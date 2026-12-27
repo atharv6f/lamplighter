@@ -631,6 +631,7 @@ from lamplighter.ports.thing_name import (
     thing_name,
 )
 from lamplighter.ports.tool_provider import (
+    LeftOut,
     Plan,
     ServerQuestion,
     TestsOnTree,
@@ -737,6 +738,7 @@ __all__ = [
     "MadeChange",
     "SentLink",
     "NewerTurns",
+    "LeftOut",
     "LinkedKind",
     "MOST_MESSAGE_LINKS",
     "ByLamplighter",

@@ -662,7 +662,8 @@ class Worker:
         )
         if isinstance(private, Failure):
             return private
-        private = private or any(row.private for row in rows)
+        if open_one is None:
+            private = private or any(row.private for row in rows)
         yours = job is not None and is_your_run(events, [row.inbound for row in own])
         if isinstance(yours, Failure):
             return yours

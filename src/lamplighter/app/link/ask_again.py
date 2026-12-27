@@ -56,8 +56,8 @@ from lamplighter.ports.owner_wire import to_wire
 BY = "rerun.ask_again"
 GONE = "This step's model, {name}, is not in the settings the service runs on."
 STAYS = (
-    "This run was private, or you keep all work on this Mac, and this step's"
-    " model is paid: it is asked again only on a model on this Mac."
+    "This run is kept on this Mac, or you keep all work there, and this step's"
+    " model isn't on it, so it can't be asked again."
 )
 DOWN = "The model on this Mac, {name}, has not answered for a while."
 CAP = "Today's limit is reached, so no paid model is asked."
@@ -137,7 +137,7 @@ async def _has_client(asker: Asker, entry: ModelEntry) -> bool:
 async def _held(
     asker: Asker, entry: ModelEntry, here: bool, private: bool
 ) -> Refusal | Failure | None:
-    # What keeps the call from being made now: a private run's step goes
+    # What keeps the call from being made now: the step of a run kept here goes
     # only to this Mac, a model on this Mac must be up, a paid one must
     # be within today's caps.
     if here:
@@ -145,7 +145,7 @@ async def _held(
             return refusal("local_model_down", DOWN.format(name=entry.name))
         return None
     if private or asker.keep_here():
-        return refusal("private_stays", STAYS)
+        return refusal("goes_out", STAYS)
     reached = await asker.caps()
     if isinstance(reached, Failure):
         return reached

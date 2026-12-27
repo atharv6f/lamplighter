@@ -620,7 +620,7 @@ _UPDATE = "bring the service, and the app built on this Mac, to the newest code"
 _JSON_HELP = "print one JSON line, for the app"
 _PULL_NUMBER = re.compile(r"[1-9][0-9]*")
 _ON_COPY_ALONE = (
-    "lamplighter code --workspace takes only --private: the workspace names"
+    "lamplighter code --workspace takes nothing else: the workspace names"
     " its repository and its base."
 )
 _NOTHING_NAMED = (
@@ -1037,11 +1037,6 @@ def _parser() -> argparse.ArgumentParser:
         "--session",
         help="carry on this session; with the service down, a new id starts it",
     )
-    talk.add_argument(
-        "--private",
-        action="store_true",
-        help="use only models on this Mac, from now on",
-    )
     coding = commands.add_parser(
         "code", help="change a repository of yours, in a copy, through the service"
     )
@@ -1065,11 +1060,6 @@ def _parser() -> argparse.ArgumentParser:
         dest="on_copy",
         metavar="ID",
         help="work on in this existing workspace, in place of a repository",
-    )
-    coding.add_argument(
-        "--private",
-        action="store_true",
-        help="use only models on this Mac",
     )
     reviewing = commands.add_parser(
         "review", help="review a pull request of a repository of yours"
@@ -1522,7 +1512,6 @@ def _chat(
     config: Config,
     place: Place,
     session_id: str | None,
-    private: bool,
     secrets: SecretStore,
     key_in_shell: bool,
 ) -> int:
@@ -1554,7 +1543,7 @@ def _chat(
         config_readers(browsers),
         redaction,
     )
-    return chat(config, session_id, parts, private)
+    return chat(config, session_id, parts)
 
 
 def _without_draft(
@@ -1596,7 +1585,7 @@ def _code(args: argparse.Namespace, config: Config) -> int:
         if args.repo is not None or args.base is not None:
             print(_ON_COPY_ALONE, file=sys.stderr)
             return 2
-        return asyncio.run(code_on_copy(args.on_copy, args.private, parts))
+        return asyncio.run(code_on_copy(args.on_copy, parts))
     if args.repo is None:
         print(_NOTHING_NAMED, file=sys.stderr)
         return 2
@@ -1606,7 +1595,7 @@ def _code(args: argparse.Namespace, config: Config) -> int:
                 f"lamplighter code {args.repo} takes no workspace id.", file=sys.stderr
             )
             return 2
-        return asyncio.run(start_coding(args.repo, args.base, args.private, parts))
+        return asyncio.run(start_coding(args.repo, args.base, parts))
     refused = _refused_words(args)
     if refused is not None:
         print(refused, file=sys.stderr)
@@ -1624,8 +1613,8 @@ def _code(args: argparse.Namespace, config: Config) -> int:
 
 def _refused_words(args: argparse.Namespace) -> str | None:
     # Why the words given do not fit `code list`, `diff` or `discard`, or None.
-    if args.base is not None or args.private:
-        return f"lamplighter code {args.repo} takes no --base or --private."
+    if args.base is not None:
+        return f"lamplighter code {args.repo} takes no --base."
     if args.repo == "list" and args.workspace is not None:
         return "lamplighter code list takes no workspace id."
     if args.repo != "list" and args.workspace is None:
@@ -2219,7 +2208,7 @@ def service_parts(
 
     Each config's models ask with the key in `keys`, or with the one you add later.
     The clients are not closed: the process ends as the service does, as a
-    chat's does. Its chats that are not private get
+    chat's does. Its chats that are not kept on this Mac get
     your reviewed connectors too, whose sign-ins the broker reads from
     `secrets`. `readers` builds each config's reader tools, and gives
     None for a config with no browser.
@@ -2241,6 +2230,7 @@ def service_parts(
         # for the waiting set and the attention list.
         signals = SignalHub()
         inbox = NotifyingInbox(stores.inbox, signals.inbox_changed)
+        title_of = ChatReader(stores.log, stores.deleted).title
         return ServiceStores(
             dataclasses.replace(stores, log=log, inbox=inbox),
             SqliteConversations(connection),
@@ -2252,8 +2242,8 @@ def service_parts(
             feed_flag,
             signals,
             connection,
-            ChatSearch(SqliteSessionSearch(connection), "run"),
-            ChatSearch(SqliteSessionSearch(connection), "private_run"),
+            ChatSearch(SqliteSessionSearch(connection), "run", title_of),
+            ChatSearch(SqliteSessionSearch(connection), "private_run", title_of),
         )
 
     def telegram(
@@ -2377,7 +2367,7 @@ def _keyed(
         return _browser(args, config, store)
     if args.command == "chat":
         place = read_place(args.config)
-        return _chat(config, place, args.session, args.private, store, key_in_shell)
+        return _chat(config, place, args.session, store, key_in_shell)
     if args.command == "memory":
         return _memory(args, config, store, key_in_shell)
     if args.command == "telegram":
@@ -4288,7 +4278,7 @@ def measure_parts(
 
 
 def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
-    """Give the config ids a chat with no connector sets saves, private and not.
+    """Give the config ids a chat with no connector sets saves, kept on this Mac or not.
 
     The tools are built as `chat` builds them, with blobs in memory, only
     to be listed and hashed. A chat granted connector sets saves another

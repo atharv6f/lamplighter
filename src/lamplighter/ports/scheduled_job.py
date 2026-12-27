@@ -63,6 +63,11 @@ class ScheduledJob:
     pushed to you. `skill` is the name of the skill its runs work by, or None.
     `from_chat` is the session of the chat that set it up, or None. That chat
     may be deleted since.
+
+    `private` says that it is kept on this Mac: a kept chat set it up, or it
+    ran or is to run on a model on this Mac. `sent_out_at` is when you last said
+    to send what it had read and written to a model elsewhere, or None. Its
+    runs may then read its own runs up to that time.
     """
 
     id: str
@@ -93,6 +98,7 @@ class ScheduledJob:
     paused_at: str | None = None
     paused_until: str | None = None
     ended_at: str | None = None
+    sent_out_at: str | None = None
 
 
 def told_text(job: ScheduledJob) -> str:

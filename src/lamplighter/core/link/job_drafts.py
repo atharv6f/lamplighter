@@ -16,9 +16,10 @@ from lamplighter.ports.owner_wire import to_wire
 
 # A job's fields that say nothing it does: which it is, where it was set up,
 # where it stands and when it is due. What it was told is compared as its
-# brief, which is all of it.
+# brief, which is all of it. Whether it is kept on this Mac follows from the
+# rest, and what a save would send out is said by `sends_out`.
 _NOT_COMPARED = frozenset(
-    {"id", "job_hash", "from_chat", "next_due", "told", "standing"}
+    {"id", "job_hash", "from_chat", "next_due", "told", "standing", "private"}
 )
 # The fields whose value is words of the job's own. A line in the harness's
 # words can't hold them, so they get a line of their own.
@@ -27,6 +28,7 @@ _OWN_WORDS = {
     "brief": "What each run of it does changes to:",
     "until.words": "It is over when this holds:",
 }
+SENDS_OUT = "What this job has done on this Mac goes to that model."
 _LABELS = {
     "times": "Its times",
     "days": "Its days",
@@ -35,7 +37,6 @@ _LABELS = {
     "starts": "What starts it",
     "zone": "The zone of its times",
     "reply_place": "Where its result goes",
-    "private": "Private",
     "read_outside": "Starts as having read outside text",
     "catch_up_hours": "Hours an occurrence may still run late",
     "wait_hours": "Hours a run waits on a question",
@@ -82,9 +83,16 @@ def changed_names(differences: Sequence[Difference]) -> tuple[str, ...]:
 
 
 def save_lines(
-    before: records.Job | None, after: records.Job, differences: Sequence[Difference]
+    before: records.Job | None,
+    after: records.Job,
+    differences: Sequence[Difference],
+    sends_out: bool,
 ) -> tuple[records.MarkedText, ...]:
-    """Give the lines a save's challenge says: the job set up, or what changes in it."""
+    """Give the lines a save's challenge says: the job set up, or what changes in it.
+
+    With `sends_out`, the last line says that words kept on this Mac go to the
+    job's model.
+    """
     if before is None:
         lines = [
             marked(
@@ -104,6 +112,8 @@ def save_lines(
     for difference in differences:
         lines.append(_difference_line(difference))
         lines.extend(_own_words(difference.field, after)[1:])
+    if sends_out:
+        lines.append(marked(SENDS_OUT, "harness"))
     return tuple(lines)
 
 
@@ -112,6 +122,7 @@ def job_draft_record(
     drafted: tuple[records.Job, str | None],
     before: records.Job | None,
     check: records.Check | None,
+    sends_out: bool,
 ) -> records.JobDraft:
     """Give the draft as the link shows it, with what saving it will take.
 
@@ -121,7 +132,8 @@ def job_draft_record(
     compared with: when that is not the one it replaces, a save is refused.
     `check` is its drafted check, None until it is drafted and for a
     coding job. Its strength is given only once its planted cases were
-    tried.
+    tried. `sends_out` says that a save sends words kept on this Mac to another
+    model.
     """
     draft_id, draft_hash, made_at = shown
     job, replaces = drafted
@@ -139,6 +151,7 @@ def job_draft_record(
         planted=() if check is None else check.planted,
         strength=check.strength if tried and check is not None else None,
         from_chat=None,
+        sends_out=sends_out or None,
         level=level,
         made_at=made_at,
     )

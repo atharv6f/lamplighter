@@ -209,7 +209,7 @@ def test_a_job_s_session_is_named_by_its_job_and_a_private_one_not_off_the_mac()
         "Working: job notes, step 1, for 5 min.",
         "Waiting for your answer: shell in job diary, closes 9:30 PM.",
     ]
-    off_mac = status_text(dataclasses.replace(facts, leaves_mac=True)).splitlines()
+    off_mac = status_text(dataclasses.replace(facts)).splitlines()
     assert off_mac[1:3] == [
         "Working: job notes, step 1, for 5 min.",
         f"Waiting for your answer: shell in {PRIVATE_JOB}, closes 9:30 PM.",
@@ -225,7 +225,7 @@ def test_the_next_line_comes_before_the_day_s_spend() -> None:
         "Next: job notes at 9:30 PM Thu, job diary at 9:20 PM Fri.",
         "Today (UTC): $1.23 of $3.00, 7 of 100 runs.",
     ]
-    off_mac = status_text(dataclasses.replace(facts, leaves_mac=True)).splitlines()
+    off_mac = status_text(dataclasses.replace(facts)).splitlines()
     assert off_mac[2:4] == [
         f"Next: job notes at 9:30 PM Thu, {PRIVATE_JOB} at 9:20 PM Fri.",
         "Today (UTC): $1.23 of $3.00, 7 of 100 runs.",

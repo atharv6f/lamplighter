@@ -31,7 +31,7 @@
     [
      "private",
      "bool",
-     "Whether it is from a private session or job."
+     "Whether it is from a session or a job kept on this Mac."
     ],
     [
      "replaced",

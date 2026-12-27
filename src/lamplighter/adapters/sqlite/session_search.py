@@ -4,10 +4,13 @@ import sqlite3
 from collections.abc import Sequence
 
 from lamplighter.adapters.sqlite.casefold import add_casefold, holds_every
-from lamplighter.adapters.sqlite.private_sessions import EVER_PRIVATE, PRIVATE_NOW, SET
+from lamplighter.adapters.sqlite.private_sessions import (
+    YOUR_ACTS,
+    ever_private,
+    private_now,
+)
 from lamplighter.adapters.sqlite.transaction import read
 from lamplighter.core.event_types import (
-    PRIVACY_CHANGED,
     REPLY_READY,
     SESSION_NAMED,
     TOOL_RESULT,
@@ -70,7 +73,7 @@ _REPLACED = """EXISTS (
 # Each side log's newest `session_named` that has a `name` key, the side
 # log's own rows naming their session in the payload.
 _NAMES = (
-    SET
+    YOUR_ACTS
     + """
 SELECT json_extract(e.payload, '$.session'), json_extract(e.payload, '$.name'), e.at,
   {private}
@@ -88,7 +91,7 @@ LIMIT ?
 )
 
 _TEXTS = (
-    SET
+    YOUR_ACTS
     + """
 SELECT e.session_id, e.event_id, e.at, json_extract(e.payload, '$.text'), e.type,
   json_extract(e.payload, '$.outside'), json_extract(e.payload, '$.kind'),
@@ -116,11 +119,8 @@ class SqliteSessionSearch:
     ) -> tuple[FoundName, ...] | Failure:
         """Give the sessions whose name holds every word, newest name first."""
         sql = _NAMES.format(
-            private=PRIVATE_NOW.format(
-                session="json_extract(e.payload, '$.session')", run=RUN_STARTED
-            ),
+            private=private_now("json_extract(e.payload, '$.session')"),
             named=SESSION_NAMED,
-            changed=PRIVACY_CHANGED,
             holds=holds_every("json_extract(e.payload, '$.name')", len(words)),
         )
         rows = read(
@@ -140,8 +140,8 @@ class SqliteSessionSearch:
     ) -> tuple[FoundText, ...] | Failure:
         """Give the messages and replies that hold every word, newest first."""
         sql = _TEXTS.format(
-            private=PRIVATE_NOW.format(session="e.session_id", run=RUN_STARTED),
-            once=EVER_PRIVATE.format(session="e.session_id", run=RUN_STARTED),
+            private=private_now("e.session_id"),
+            once=ever_private("e.session_id"),
             may_hold_outside=_MAY_HOLD_OUTSIDE.format(
                 own=_outside("e"),
                 reply=REPLY_READY,
@@ -150,7 +150,6 @@ class SqliteSessionSearch:
             ),
             pressed=_PRESSED,
             replaced=_REPLACED.format(message=USER_MESSAGE),
-            changed=PRIVACY_CHANGED,
             message=USER_MESSAGE,
             reply=REPLY_READY,
             holds=holds_every("json_extract(e.payload, '$.text')", len(words)),

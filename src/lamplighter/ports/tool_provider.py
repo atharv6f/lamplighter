@@ -9,6 +9,7 @@ from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import canonical_json
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.model import ImagePart, ToolSpec
+from lamplighter.ports.sent_link import LinkedKind
 from lamplighter.ports.verdict import CheckOutcome
 
 type ToolEffect = Literal["none", "done"]
@@ -114,6 +115,18 @@ class TestsOnTree:
 
 
 @dataclass(frozen=True, slots=True)
+class LeftOut:
+    """A thing a call would have given, but for being kept on this Mac.
+
+    `title` is what you call it: a chat's or a job's name, or a fact's words.
+    """
+
+    kind: LinkedKind
+    id: str
+    title: str
+
+
+@dataclass(frozen=True, slots=True)
 class ToolResult:
     """What a tool gave back: a text, whether it says something went wrong, and
     whether the call changed anything.
@@ -127,7 +140,9 @@ class ToolResult:
     the text and the images. `clean` is for a tool whose entry says that
     its results hold text from outside: it says that this one does not, so
     it is not marked or wrapped as such. `others_skill` says it holds the
-    instructions of a skill someone else wrote.
+    instructions of a skill someone else wrote. `left_out` are the things kept
+    on this Mac that the call passed over. You are shown them, and the model
+    is never told of them.
     """
 
     text: str
@@ -138,6 +153,7 @@ class ToolResult:
     images: tuple[ImagePart, ...] = ()
     clean: bool = False
     others_skill: bool = False
+    left_out: tuple[LeftOut, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

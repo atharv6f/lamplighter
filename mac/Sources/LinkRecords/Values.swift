@@ -282,9 +282,6 @@ public struct MarkerKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The permission mode changed.
     public static let modeChanged = MarkerKind(rawValue: "mode_changed")
 
-    /// Private was turned on or off.
-    public static let privacyChanged = MarkerKind(rawValue: "privacy_changed")
-
     /// Older parts of the conversation were summarised or dropped to fit the model.
     public static let contextShortened = MarkerKind(rawValue: "context_shortened")
 
@@ -294,7 +291,7 @@ public struct MarkerKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The service carried this run on after a restart.
     public static let carriedOn = MarkerKind(rawValue: "carried_on")
 
-    /// The working copy was marked private.
+    /// The working copy was marked as kept on this Mac.
     public static let markedPrivate = MarkerKind(rawValue: "marked_private")
 
     /// The session read outside text for the first time.
@@ -305,7 +302,7 @@ public struct MarkerKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let answerNotTaken = MarkerKind(rawValue: "answer_not_taken")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [MarkerKind] = [MarkerKind.moved, MarkerKind.modeChanged, MarkerKind.privacyChanged, MarkerKind.contextShortened, MarkerKind.contextTooLarge, MarkerKind.carriedOn, MarkerKind.markedPrivate, MarkerKind.readOutside, MarkerKind.answerNotTaken]
+    public static let known: [MarkerKind] = [MarkerKind.moved, MarkerKind.modeChanged, MarkerKind.contextShortened, MarkerKind.contextTooLarge, MarkerKind.carriedOn, MarkerKind.markedPrivate, MarkerKind.readOutside, MarkerKind.answerNotTaken]
 }
 
 /// What a file of a message is.
@@ -478,7 +475,7 @@ public struct AccountUse: RawRepresentable, Codable, Sendable, Hashable {
     /// Only when the owner names it.
     public static let named = AccountUse(rawValue: "named")
 
-    /// Only in private chats. In any other chat it isn't there.
+    /// Only in chats on a model on this Mac. In any other chat it isn't there.
     public static let `private` = AccountUse(rawValue: "private")
 
     /// Every value this app knows, in the contract's order.
@@ -969,11 +966,8 @@ public struct LinkedState: RawRepresentable, Codable, Sendable, Hashable {
     /// The owner deleted it, or a newer fact replaced it.
     public static let deleted = LinkedState(rawValue: "deleted")
 
-    /// It is private and the session is not, so it is not named here.
-    public static let hidden = LinkedState(rawValue: "hidden")
-
     /// Every value this app knows, in the contract's order.
-    public static let known: [LinkedState] = [LinkedState.there, LinkedState.deleted, LinkedState.hidden]
+    public static let known: [LinkedState] = [LinkedState.there, LinkedState.deleted]
 }
 
 /// What a fact is about.
@@ -1034,8 +1028,7 @@ public struct MemoryStatus: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [MemoryStatus] = [MemoryStatus.active, MemoryStatus.quarantined, MemoryStatus.forgotten, MemoryStatus.rejected, MemoryStatus.replaced, MemoryStatus.emptied]
 }
 
-/// Which model does the work that is not private. Private work always uses only the model on this
-/// Mac.
+/// Which model does the work. Work kept on this Mac always uses only the model there.
 public struct RouteChoice: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
     public let rawValue: String
@@ -1071,15 +1064,12 @@ public struct ModelUse: RawRepresentable, Codable, Sendable, Hashable {
     /// Chats and jobs. Each run starts on it.
     public static let main = ModelUse(rawValue: "main")
 
-    /// Takes over a run that the main model cannot finish.
+    /// Takes over a run that the main model cannot finish. When the main model is on this Mac and
+    /// this one isn't, the owner is asked first.
     public static let backup = ModelUse(rawValue: "backup")
 
-    /// Private chats. Only a model on this Mac. A main or backup model on this Mac takes this use
-    /// too when it is set.
-    public static let `private` = ModelUse(rawValue: "private")
-
     /// Every value this app knows, in the contract's order.
-    public static let known: [ModelUse] = [ModelUse.main, ModelUse.backup, ModelUse.`private`]
+    public static let known: [ModelUse] = [ModelUse.main, ModelUse.backup]
 }
 
 /// What runs a model on this Mac. The owner starts and stops their own apps.

@@ -39,8 +39,9 @@ SECRETS = Guard(
 PRIVATE = Guard(
     "private",
     True,
-    "Only a model on this Mac reads a private chat. Its tools work as in any"
-    " chat, so a search or a page read still goes out.",
+    "What a model on this Mac reads and writes goes to no other model without"
+    " your yes. Its tools work as in any chat, so a search or a page read still"
+    " goes out.",
 )
 TAINTED_OUTWARD = Guard(
     "tainted_outward",
@@ -134,9 +135,9 @@ NOT_STOPPED = (
     " into the work folder with `--no-hardlinks`.",
     "Text you paste. It does not taint, so an injection in a pasted email can"
     " choose the address of the first fetch.",
-    "A private session's files in the shared work folder. A later ordinary"
-    " session reads them with no question, and its model is not local. Closing"
-    " it needs a record of which session wrote each file.",
+    "The files a chat on this Mac's own model wrote in the shared work folder. A"
+    " later chat on another model reads them with no question. Closing it needs"
+    " a record of which session wrote each file.",
     "A process that starts its own session. It outlives the call, though it"
     " stays inside the wall.",
     "A false fact you say yourself, or a held one you approve without reading."

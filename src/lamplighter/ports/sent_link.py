@@ -17,7 +17,9 @@ class SentLink:
     `title` is a chat's name then, and `shown` the part of it the message
     shows, or a fact's words, or a job's name. They are saved with the
     message, so it reads the same in every later request. `outside` says that
-    some of the thing came from outside this Mac.
+    some of the thing came from outside this Mac. `sent_out` is the version of
+    a thing kept on this Mac that you said to send to this session's model, and
+    None when no such yes was needed.
 
     The rest is for a chat only: `at` is the number of its last event then,
     `turns` how many turns it had, and `full_from` the first of the newest
@@ -32,6 +34,7 @@ class SentLink:
     at: int | None = None
     turns: int = 0
     full_from: int | None = None
+    sent_out: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

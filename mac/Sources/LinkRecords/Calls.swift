@@ -160,7 +160,7 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "kept",
-            reasons: ["local_model_down", "cap_reached", "no_key"]))
+            reasons: ["local_model_down", "cap_reached", "no_key", "goes_out"]))
 
     /// Send a message to a session. It is saved before the call returns. Sent while a run is open,
     /// it joins that run or starts the next, as today. Sent while a question is open, it sets the
@@ -173,7 +173,7 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "kept",
-            reasons: ["local_model_down", "cap_reached", "changed_since_shown", "session_gone", "not_open", "private_thing"]))
+            reasons: ["local_model_down", "cap_reached", "changed_since_shown", "session_gone", "not_open", "goes_out"]))
 
     /// Add an image, in pieces small enough for one line each. The last piece opens it and makes
     /// the picture the model will see. Nothing else is changed: the image is part of a chat only
@@ -260,23 +260,10 @@ public enum Calls {
             capability: "reply_place",
             confirm: "press",
             safeMode: "works",
-            reasons: ["private_stays", "phone_not_paired"]))
-
-    /// Turn Private on or off for a chat, from its next message on. Once it is off, the next
-    /// message sends the whole chat to the main model, which may be a paid one, so a control that
-    /// turns it off says so first.
-    public static let sessionSetPrivate =
-        Call<SessionSetPrivateParams, SessionSetPrivateReturns>(
-        row: CallRow(
-            name: "session.set_private",
-            kind: CallKind.act,
-            capability: "chat_privacy",
-            confirm: "press",
-            safeMode: "works",
-            reasons: ["run_open", "private_stays"]))
+            reasons: ["phone_not_paired"]))
 
     /// Set the model that answers a chat, from its next message on. The backup model still takes
-    /// over when it cannot finish.
+    /// over when it cannot finish, but never from a model on this Mac to one that isn't.
     public static let sessionSetModel =
         Call<SessionSetModelParams, SessionSetModelReturns>(
         row: CallRow(
@@ -285,7 +272,7 @@ public enum Calls {
             capability: "chat_model",
             confirm: "press",
             safeMode: "works",
-            reasons: ["run_open", "no_key"]))
+            reasons: ["run_open", "no_key", "goes_out"]))
 
     /// Give a session a name, or take its name away.
     public static let sessionRename =
@@ -354,7 +341,7 @@ public enum Calls {
             capability: "coding",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["no_such_repo", "cap_reached", "local_model_down", "copy_problem", "no_key", "private_thing"]))
+            reasons: ["no_such_repo", "cap_reached", "local_model_down", "copy_problem", "no_key", "goes_out"]))
 
     /// Start a review of one pull request, or of a branch against a base. It needs no message.
     public static let codeReview =
@@ -376,7 +363,7 @@ public enum Calls {
             capability: "coding",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["copy_held", "private_stays", "copy_problem"]))
+            reasons: ["copy_held", "goes_out", "copy_problem"]))
 
     /// The working copies, each with the session that holds it.
     public static let copyList =
@@ -616,8 +603,8 @@ public enum Calls {
             reasons: []))
 
     /// The exact text a model was sent at one step, built from the event log as saved, with what
-    /// trimming removed. A private chat's text is shown too: it never left this Mac, and neither
-    /// does this page.
+    /// trimming removed. The text of a chat kept on this Mac is shown too: this page never leaves
+    /// the Mac.
     public static let recordSent =
         Call<RecordSentParams, RecordSentReturns>(
         row: CallRow(
@@ -707,7 +694,7 @@ public enum Calls {
             capability: "reruns",
             confirm: "service",
             safeMode: "refused",
-            reasons: ["confirmation_needed", "cap_reached", "local_model_down", "private_stays"]))
+            reasons: ["confirmation_needed", "cap_reached", "local_model_down", "goes_out"]))
 
     /// Run again from one step, as a rehearsal: it reads the web and accounts, and every change is
     /// refused. It never runs on the trial copy, which would move data between stores.
@@ -1100,7 +1087,7 @@ public enum Calls {
             capability: "job_edit",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["bad_job", "private_stays", "cap_reached", "local_model_down"]))
+            reasons: ["bad_job", "goes_out", "cap_reached", "local_model_down"]))
 
     /// Put a draft in force, exactly as it was shown. A job cannot be saved without a check.
     public static let jobSave =
@@ -1362,8 +1349,7 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// What a session uses, and the sessions it is used in. A private session is left out of what
-    /// one that is not private is used in, and is not counted.
+    /// What a session uses, and the sessions it is used in.
     public static let linkList =
         Call<LinkListParams, LinkListReturns>(
         row: CallRow(
@@ -1430,6 +1416,18 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// Let every chat use a fact that is kept on this Mac, whatever its model. A shared fact it
+    /// corrects goes out of use in the same act.
+    public static let memoryUseInEveryChat =
+        Call<MemoryUseInEveryChatParams, MemoryUseInEveryChatReturns>(
+        row: CallRow(
+            name: "memory.use_in_every_chat",
+            kind: CallKind.act,
+            capability: "memory",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
     /// Forget a fact, or every fact that came from one session. It is no longer used. It is kept
     /// for 30 days, and `deleted.bring_back` puts it back in use. Then its words go, and its row
     /// stays, so the record of what shaped past replies stays true.
@@ -1489,7 +1487,7 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Choose which model does the work that is not private. It is a change to the config in use.
+    /// Choose which model does the work. It is a change to the config in use.
     public static let modelChoose =
         Call<ModelChooseParams, ModelChooseReturns>(
         row: CallRow(
@@ -2214,7 +2212,6 @@ public enum Calls {
         sessionTakeBack.row,
         sessionSetMode.row,
         sessionMove.row,
-        sessionSetPrivate.row,
         sessionSetModel.row,
         sessionRename.row,
         sessionFile.row,
@@ -2314,6 +2311,7 @@ public enum Calls {
         memoryAdd.row,
         memoryDecide.row,
         memoryConfirm.row,
+        memoryUseInEveryChat.row,
         memoryForget.row,
         memoryBringBack.row,
         memoryTest.row,

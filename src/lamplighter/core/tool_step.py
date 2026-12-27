@@ -37,6 +37,7 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import elapsed_ms, in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
+from lamplighter.core.sent_out_things import with_your_yes
 from lamplighter.core.session_images import with_named_file
 from lamplighter.ports import (
     Failure,
@@ -184,7 +185,11 @@ async def _raced(
     raced = await interruptible(
         deps.tools.call(
             part.name,
-            with_named_file(part.name, _arguments(part), view.images, view.files),
+            with_your_yes(
+                part.name,
+                with_named_file(part.name, _arguments(part), view.images, view.files),
+                view.sent_out,
+            ),
             confirmed_of(read.decision),
         ),
         deps.running.signal_for(session_id),
@@ -342,6 +347,9 @@ def _kept_beside(result: ToolResult) -> dict[str, JsonValue]:
         fields["tainted"] = True
     if result.others_skill:
         fields["others_skill"] = True
+    if result.left_out:
+        # For your eyes only: a request to the model is made from the text.
+        fields["left_out"] = [to_plain(thing) for thing in result.left_out]
     return fields
 
 

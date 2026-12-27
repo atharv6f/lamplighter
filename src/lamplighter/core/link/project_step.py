@@ -23,7 +23,7 @@ from lamplighter.core.link.project_choice import asked_or_handed
 from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import Folded, NewestReply, SessionFold
 from lamplighter.core.progress_text import steps_in
-from lamplighter.ports import Event
+from lamplighter.ports import Event, LeftOut, from_stored
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonValue
 
@@ -246,6 +246,7 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
         label=_label_once_done(step, payload.get("memory")),
         ended_at=event.at,
         read_outside=payload.get("outside") is True or payload.get("tainted") is True,
+        left_out=_left_out(payload.get("left_out")),
     )
     moved = _with_step(fold, place, step)
     moved = replace(moved, changed=_with_changed(moved.changed, step))
@@ -258,6 +259,21 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
         moved = closed.fold
         changes.extend(closed.changes)
     return asked_or_handed(Folded(moved, tuple(changes), True), event)
+
+
+def _left_out(saved: JsonValue) -> tuple[records.LeftOutThing, ...] | None:
+    if not isinstance(saved, list):
+        return None
+    things = (from_stored(LeftOut, each) for each in saved)
+    return tuple(
+        records.LeftOutThing(
+            kind=thing.kind,
+            id=thing.id,
+            # A name may have come from outside, whoever gave it.
+            title=marked(thing.title, "outside"),
+        )
+        for thing in things
+    )
 
 
 def screen_result(fold: SessionFold, event: Event) -> Folded | None:

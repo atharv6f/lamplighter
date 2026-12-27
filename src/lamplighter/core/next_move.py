@@ -830,8 +830,6 @@ def _in_copy(
     # session that starts on it later knows what may have written it.
     if view.tainted and not handle.tainted and "tainted" not in view.workspace_marks:
         return MarkWorkspace("tainted")
-    if spec.private and not handle.private and "private" not in view.workspace_marks:
-        return MarkWorkspace("private")
     # Each run ends with a save of the copy as its last call left it, so a
     # stop or a failure still leaves a snapshot to look at. An end the
     # model step makes on its own saves first there, so every end batch

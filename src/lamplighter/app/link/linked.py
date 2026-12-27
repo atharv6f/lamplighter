@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.kept_here import Reach
 from lamplighter.core import Thing, Things
 from lamplighter.core.chat_turns import ChatTurn, shown_chat, turns_of
 from lamplighter.core.link.link_uses import told_of
@@ -25,7 +26,10 @@ from lamplighter.ports.owner_link import Refusal, refusal
 
 NOT_A_LINK = "That isn't a link to a chat, a saved fact or a job."
 GONE = "What you linked is not there any more, so nothing was sent."
-PRIVATE_THING = "What you linked is private and this session isn't. Nothing was sent."
+GOES_OUT = (
+    "What you linked was only read by the model on this Mac, and this session's"
+    " model isn't on it. Nothing was sent."
+)
 ITSELF = "A chat can't be linked in itself."
 # How much of a fact names it, as the start of its first message names a chat.
 _FACT_TITLE = 80
@@ -36,13 +40,14 @@ class FoundLink:
     """A linked thing, with the turns of a chat, which are yet to be fitted in.
 
     `size` is how many characters it would show with room for all of it.
-    `private` says whether only a private session may link it.
+    `kept` is its version when it is kept on this Mac, and None for one that
+    any model may be shown.
     """
 
     link: SentLink
     turns: tuple[ChatTurn, ...]
     size: int
-    private: bool
+    kept: str | None
 
 
 async def links_named(
@@ -71,7 +76,7 @@ async def links_named(
         if now is None and before is None:
             return refusal("no_such", GONE)
         if now is None and before is not None:
-            now = FoundLink(before, (), len(before.shown), private=False)
+            now = FoundLink(before, (), len(before.shown), kept=None)
         if now is not None:
             found.append(now)
     return tuple(found)
@@ -85,17 +90,22 @@ def shown_in(found: FoundLink, level: int) -> SentLink:
     return replace(found.link, shown=shown.text, full_from=shown.full_from)
 
 
-def not_linkable(
-    links: Sequence[SentLink], private: bool, session: records.Session
-) -> Refusal | None:
-    """Say why a message to this session can't have these links, or None.
+def with_your_yes(found: FoundLink, reach: Reach) -> FoundLink | None:
+    """Give the link with your yes to send its thing out, where it needs one.
 
-    `private` says that one of them is to something private.
+    None when it needs one and you gave none.
     """
+    if found.kept is None or reach.kept:
+        return found
+    if not reach.send_out:
+        return None
+    return replace(found, link=replace(found.link, sent_out=found.kept))
+
+
+def links_itself(links: Sequence[SentLink], session: records.Session) -> Refusal | None:
+    """Refuse a message that links the chat it is sent in."""
     if any(link.kind == "chat" and link.id == session.id for link in links):
         return refusal("bad_request", ITSELF)
-    if private and not session.private:
-        return refusal("private_thing", PRIVATE_THING)
     return None
 
 
@@ -142,10 +152,10 @@ async def _found(context: LinkContext, name: ThingName) -> FoundLink | None | Fa
         link = SentLink(
             "fact", name.id, words[:_FACT_TITLE], thing.title, thing.outside
         )
-        return FoundLink(link, (), len(thing.title), thing.private)
+        return FoundLink(link, (), len(thing.title), _kept(thing))
     if name.kind == "job":
         link = SentLink("job", name.id, thing.title, thing.title, thing.outside)
-        return FoundLink(link, (), len(thing.title), thing.private)
+        return FoundLink(link, (), len(thing.title), _kept(thing))
     events = await context.log.read(name.id, 0)
     if isinstance(events, Failure):
         return events
@@ -160,7 +170,11 @@ async def _found(context: LinkContext, name: ThingName) -> FoundLink | None | Fa
         turns=len(turns),
     )
     size = len(shown_chat(turns, _ALL).text) if turns else 0
-    return FoundLink(link, turns, size, thing.private)
+    return FoundLink(link, turns, size, _kept(thing))
+
+
+def _kept(thing: Thing) -> str | None:
+    return (thing.version or "") if thing.private else None
 
 
 # Room for every turn there could be.

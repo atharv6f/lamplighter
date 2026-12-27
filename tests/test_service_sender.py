@@ -42,8 +42,8 @@ from lamplighter.ports import (
 from tests.fake_clock import START, FakeClock
 from tests.loop_kit import MAX_RECORD_BYTES
 
-PHONE = Capabilities(buttons=True, edits=True, leaves_mac=True)
-SCREEN = Capabilities(buttons=False, edits=False, leaves_mac=False)
+PHONE = Capabilities(buttons=True, edits=True)
+SCREEN = Capabilities(buttons=False, edits=False)
 TG = "sess-telegram"
 # A made-up channel the service pushes to, besides the phone.
 SCREEN_CHANNEL = "screen"

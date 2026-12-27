@@ -668,9 +668,9 @@ def store_tools(
     """Give the tools on the store, which are the same whatever the config.
 
     `on_jobs` is what the tools on the jobs set up already are built from,
-    with every job in sight: an ordinary session's are kept to the jobs that
-    are not private. `skill_changes` is the tool that changes a skill, or
-    nothing in a service that has no settings file.
+    with every job in sight: a session that may use any model gets only the
+    jobs that are not kept on this Mac. `skill_changes` is the tool that
+    changes a skill, or nothing in a service that has no settings file.
     """
     jobs = parts.job_tools(
         opened.saved_jobs,
@@ -681,11 +681,12 @@ def store_tools(
     )
     ordinary = tools_on_jobs(replace(on_jobs, asker="run"))
     log, gone = opened.stores.log, opened.stores.deleted
+    skills = (parts.skill_tools, *skill_changes)
     chats = (opened.chat_search, ReadChat(log, gone, "run"))
     private_chats = (opened.private_chat_search, ReadChat(log, gone, "private_run"))
     return StoreTools(
-        (jobs, *ordinary, *chats, parts.skill_tools, *skill_changes),
-        (jobs, *tools_on_jobs(on_jobs), *private_chats),
+        (jobs, *ordinary, *chats, *skills),
+        (jobs, *tools_on_jobs(on_jobs), *private_chats, *skills),
     )
 
 
@@ -773,6 +774,9 @@ class _Service:
             parts.configs,
             parts.place,
             parts.servers_now,
+        )
+        self._config_of = BuiltConfigs[Config](
+            lambda each: each, parts.configs, parts.place, parts.servers_now
         )
         self._profiles_of = BuiltConfigs[Mapping[str, ModelProfile]](
             lambda each: {entry.name: entry.profile for entry in each.models},
@@ -935,6 +939,7 @@ class _Service:
             rehearse=self._rollout.rehearse,
             workspaces=self._all_workspaces,
             paused=self._paused,
+            starts_here=self._starts_here,
         )
 
     async def run(self, safe: bool, off_since: datetime | None) -> int:
@@ -1557,6 +1562,13 @@ class _Service:
         active = rollout_state(rows).active
         return None if active is None else await of(active)
 
+    async def _starts_here(self, own_model: str | None) -> bool | Failure:
+        # With no config in use, no run can start anywhere yet.
+        config = await self._of_active(self._config_of)
+        if isinstance(config, Failure):
+            return config
+        return config is not None and config.starts_here(own_model)
+
     def _models_of(self, config: Config) -> ModelSet:
         # Built again only where the settings differ, as once a server moved.
         held = self._model_sets.get(config.stored_as)
@@ -1925,6 +1937,7 @@ class _Service:
                 ),
                 skill_problem=self._skill_problem,
                 asker="private_run",
+                starts_here=self._starts_here,
             ),
             self._skill_changes(),
         )
@@ -2008,8 +2021,7 @@ class _Service:
         self._wake_worker()
 
     async def _status(self, safe: bool) -> str:
-        # Only the phone asks for the status as text, and it is off this Mac.
-        return await status_of(self._status_parts(), safe, leaves_mac=True)
+        return await status_of(self._status_parts(), safe)
 
     def _status_parts(self) -> StatusParts:
         return StatusParts(

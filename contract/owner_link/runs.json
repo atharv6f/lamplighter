@@ -399,7 +399,7 @@
     [
      "private",
      "bool",
-     "Whether it was private."
+     "Whether it was kept on this Mac."
     ],
     [
      "mode",
@@ -665,6 +665,11 @@
      "said",
      "MarkedText?",
      "What the model wrote before the calls of this step's model call. Only the first of those calls to become a step has it, so a client draws it once, above that step. Null when the model wrote nothing."
+    ],
+    [
+     "left_out",
+     "[LeftOutThing]?",
+     "What the call passed over. Shown to the owner alone. Null when it passed over nothing."
     ]
    ]
   },
@@ -780,6 +785,26 @@
      "lines",
      "[UndoLine]",
      "One line an action."
+    ]
+   ]
+  },
+  "LeftOutThing": {
+   "doc": "A thing a call passed over, since it is kept on this Mac and the call's result goes to another model. The model is not told.",
+   "fields": [
+    [
+     "kind",
+     "LinkedKind",
+     "What it is."
+    ],
+    [
+     "id",
+     "string",
+     "Its id."
+    ],
+    [
+     "title",
+     "MarkedText",
+     "A chat's or a job's name, or a fact's words."
     ]
    ]
   }

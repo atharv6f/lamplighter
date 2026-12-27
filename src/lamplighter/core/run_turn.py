@@ -239,7 +239,7 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
     listed = _listed(spec, deps)
     events: list[Event] = []
     while True:
-        read = await _read_pass(session_id, events, deps)
+        read = await _read_pass(session_id, events, spec.private, deps)
         if isinstance(read, Failure):
             return read
         view, rows, now, read_limits = read
@@ -297,11 +297,12 @@ def _let_the_folder_go(session_id: str, move: Move, deps: Deps) -> None:
 
 
 async def _read_pass(
-    session_id: str, events: list[Event], deps: Deps
+    session_id: str, events: list[Event], kept: bool, deps: Deps
 ) -> tuple[RunView, list[InboxEntry], str, "_Limits"] | Failure:
     """Read what one pass decides on: the view, the rows, the time and the limits.
 
     New events are added to `events`, which the loop keeps across passes.
+    `kept` says that the turn's run is kept on this Mac.
     """
     # Cleared before the inbox is read: a stop saved before this finds
     # its row in the read, and one saved after sets the flag again.
@@ -314,7 +315,14 @@ async def _read_pass(
     pending = await deps.inbox.pending()
     if isinstance(pending, Failure):
         return pending
-    rows = [row for row in pending if row.inbound.conversation == session_id]
+    # A message kept on this Mac is left for a run that is kept here too. It
+    # can meet another one only when you change the model in the moment that
+    # one starts.
+    rows = [
+        row
+        for row in pending
+        if row.inbound.conversation == session_id and (kept or not row.inbound.private)
+    ]
     view = view_of(events)
     if isinstance(view, Failure):
         return view
