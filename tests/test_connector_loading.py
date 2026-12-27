@@ -183,6 +183,21 @@ def test_an_account_s_tools_are_those_of_all_its_sets() -> None:
     }
 
 
+def test_two_accounts_of_an_app_are_given_to_a_job_by_the_names_you_see() -> None:
+    work = replace(MINE, name="Work")
+    home = Account("notes2", "notes", "Notes", "Home", use="private", main=False)
+    both = (
+        replace(NOTES, account=work),
+        GrantedSet("notes2.read", "Read made-up notes.", ("notes2__find",), home),
+    )
+    assert account_tools(both, private=True) == {
+        "Notes: Work": ("notes__find",),
+        "Notes: Home": ("notes2__find",),
+    }
+    # The one for private chats isn't there in the others, not even by a name.
+    assert account_tools(both, private=False) == {"notes": ("notes__find",)}
+
+
 def test_a_closed_account_s_tool_is_unknown_and_a_tool_to_open_it_is_listed() -> None:
     async def scenario() -> None:
         model = ModelByRequest(calls_then_ends((find("call_1"),)))

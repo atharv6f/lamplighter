@@ -23,7 +23,7 @@ from lamplighter.adapters import (
 )
 from lamplighter.adapters.builtin_tools import WebAccess, write_file
 from lamplighter.adapters.builtin_tools.work_paths import WorkFolder
-from lamplighter.adapters.in_memory import InMemoryBlobStore
+from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryRepoHost
 from lamplighter.app import main
 from lamplighter.app.chat import Tooling
 from lamplighter.app.code_settings import CodeRepo, CodeSettings, rules_of_repo
@@ -31,17 +31,24 @@ from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.connector_approval import copy_path as reviewed_path
 from lamplighter.app.connector_file import mapping_path
+from lamplighter.app.connector_servers import ReadyServers
+from lamplighter.app.github_accounts import GitHubAccounts
 from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.core import NO_CODE_SETTINGS, SCREEN_PORTS, NoCoding
+from lamplighter.core.accounts import Account, AccountUse
 from lamplighter.ports import (
     BlobStore,
     Clock,
     Command,
+    ConnectorServer,
     CopyWall,
     Failure,
+    HttpServer,
     JsonObject,
     Plan,
+    Secret,
+    StaticSignIn,
     ToolResult,
     WorkspaceHandle,
 )
@@ -301,6 +308,57 @@ def test_the_shown_tools_in_a_copy_have_the_process_s_connectors(
     assert notes(shown) == notes(first) != set()
     # The same links as every config's, so one server never runs twice.
     assert shown.connectors.compensator is first.connectors.compensator
+
+
+def test_only_githubs_own_accounts_reach_a_repository_the_main_one_first() -> None:
+    def server(name: str, url: str = main.GITHUB_SERVER) -> ConnectorServer:
+        signed = StaticSignIn("static")
+        return ConnectorServer(
+            name, "github", HttpServer("http", url), signed, 30, (), (), {}, None
+        )
+
+    def account(name: str, use: AccountUse = "fits", main: bool = False) -> Account:
+        return Account(name, "github", "GitHub", name, use=use, main=main)
+
+    ready = ReadyServers(
+        (
+            server("github"),
+            server("github10"),
+            server("github2"),
+            server("github3"),
+            server("github4", "https://not-github.example/mcp"),
+        ),
+        (),
+        {
+            "github": account("github"),
+            "github10": account("github10"),
+            "github2": account("github2", main=True),
+            "github3": account("github3", "private"),
+            "github4": account("github4"),
+        },
+    )
+    assert main.github_ids(ready) == ("github2", "github", "github10")
+
+
+def test_a_copy_s_pushes_sign_in_with_the_account_it_was_fetched_with(
+    tmp_path: Path,
+) -> None:
+    code = coded(tmp_path, "2.57.0").code
+    assert code is not None
+
+    async def token(account: str) -> Secret | Failure:
+        return Secret("github", f"made-up-token-of-{account}")
+
+    both = GitHubAccounts(
+        lambda: ("github", "github2"), lambda _: InMemoryRepoHost(()), token
+    )
+    remote = main.remote_with(code, both, {"shop": "github2"})
+    signs_in = vars(remote)["_token_now"]
+    given = [asyncio.run(signs_in(repo)) for repo in ("shop", "garden")]
+    assert [secret.reveal() for secret in given] == [
+        "made-up-token-of-github2",
+        "made-up-token-of-github",
+    ]
 
 
 def ran_in(tooling: Tooling, cwd: str) -> Failure:

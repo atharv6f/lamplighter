@@ -5,21 +5,27 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
+import pytest
+
 from lamplighter.adapters import ScriptedReply
 from lamplighter.core import Account
 from lamplighter.core.account_calls import USE_ACCOUNT_TOOL
 from lamplighter.core.account_picks import SavedPick, pick_of
+from lamplighter.core.account_step import PlacedReply, in_their_accounts
 from lamplighter.core.connector_grant import GrantedSet
 from lamplighter.core.event_types import ACCOUNT_PICKED, MODEL_RESPONSE, TOOL_RESULT
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import tool_calls
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
+    USER_MESSAGE,
     Event,
     Failure,
     JsonObject,
     MadeChange,
+    Message,
     Plan,
+    StopEvent,
     ToolCallPart,
     ToolEntry,
     ToolResult,
@@ -236,6 +242,53 @@ def test_what_a_mail_says_never_names_an_account() -> None:
     call = asks("draft", {"to": LEE}, account="Work")
     chat = Chat().said("Answer Lee.", OPEN, call, spec=BOTH)
     assert chat.why() == [("gmail", "main")]
+
+
+def test_each_message_that_names_an_account_is_asked_back_for() -> None:
+    first = asks("draft", {"to": LEE})
+    chat = Chat().said("Draft it from my Work account.", OPEN, first, spec=BOTH)
+    again = asks("draft", {"to": LEE}, call_id="c2")
+    chat.said("Now one from my Personal account.", again, spec=BOTH)
+    assert chat.why() == [(None, "asked_back"), (None, "asked_back")]
+    assert chat.tools.done == []
+
+
+def test_a_chat_goes_on_with_the_account_you_looked_in_by_name() -> None:
+    look = asks("find", {}, account="Work")
+    chat = Chat().said("What's new in my Work account?", OPEN, look, spec=BOTH)
+    draft = asks("draft", {"to": LEE}, call_id="c2")
+    chat.said("Write to Lee.", draft, spec=BOTH)
+    assert chat.why() == [("gmail2", "named"), ("gmail2", "chat")]
+
+
+def test_a_call_of_an_app_not_opened_yet_gets_no_account() -> None:
+    call = asks("draft", {"to": LEE})
+    chat = Chat().said("Write to Lee.", call, spec=BOTH)
+    assert chat.picks() == [] and chat.tools.done == []
+    assert "open_gmail" in chat.answers()[0]
+
+
+@pytest.mark.parametrize("not_yours", [{"outside": True}, {"channel": None}])
+def test_a_text_you_did_not_type_never_names_an_account(not_yours: JsonObject) -> None:
+    # It is forwarded, or the brief of a run: a model that fills in the
+    # account the text names is not believed.
+    chat = Chat().said("Draft it from my Work account.", OPEN, spec=BOTH)
+    assert chat.loop is not None
+    events = [
+        replace(each, payload={**each.payload, **not_yours})
+        if each.type == USER_MESSAGE
+        else each
+        for each in chat.events()
+    ]
+    call = asks("draft", {"to": LEE}, account="Work")
+    reply = Reply(
+        Message("assistant", (call,)),
+        None,
+        StopEvent("tool_calls", "tool_calls", None, 0),
+    )
+    placed = asyncio.run(in_their_accounts(reply, events, BOTH, chat.loop.deps))
+    assert isinstance(placed, PlacedReply)
+    assert [each["rule"] for each in placed.picks] == ["main"]
 
 
 def test_an_account_that_is_not_here_is_answered_with_those_that_are() -> None:

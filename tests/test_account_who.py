@@ -14,6 +14,7 @@ from lamplighter.adapters.broker.item import (
     item_name,
 )
 from lamplighter.adapters.github_account import TokenOwner
+from lamplighter.app.account_rows import account_rows, rows_path, write_rows
 from lamplighter.app.account_who import read_who, who_path, write_who
 from lamplighter.app.connector_commands import (
     ConnectorParts,
@@ -181,3 +182,33 @@ def test_a_copy_that_does_not_read_says_nobody(
     path = who_path(str(tmp_path), "notes")
     path.unlink() if saved is None else path.write_bytes(saved)
     assert read_who(str(tmp_path), "notes") is None
+
+
+def test_with_the_list_of_accounts_unread_nobody_is_signed_in(tmp_path: Path) -> None:
+    accounts = Accounts(tmp_path)
+    parts = accounts.both()
+    rows_path(str(accounts.store)).parent.mkdir(parents=True, exist_ok=True)
+    rows_path(str(accounts.store)).write_text("not a list of accounts")
+    accounts.owner = TokenOwner(JO, None)
+    assert asyncio.run(sign_in_command("notes", False, parts)) == 1
+    assert accounts.said[-1].endswith(" Nothing was saved.")
+    assert accounts.secrets.saved == {}
+
+
+def test_an_account_you_disconnected_does_not_hold_its_person(tmp_path: Path) -> None:
+    accounts = Accounts(tmp_path)
+    assert accounts.signs_in("notes", JO) == 0
+    rows = account_rows(
+        str(accounts.own), str(accounts.store), limits(accounts.tmp_path)
+    )
+    assert not isinstance(rows, str), rows
+    # A kill between the row and the file leaves a file that counts for nothing.
+    write_rows(
+        str(accounts.store),
+        [replace(row, removed=True) if row.id == "notes" else row for row in rows],
+    )
+    assert accounts.signs_in("notes2", JO) == 0
+    assert accounts.signs_in("notes", WORK) == 1
+    assert accounts.said[-1] == (
+        "notes was disconnected meanwhile, so nothing was saved."
+    )

@@ -1,11 +1,13 @@
 """The connectors' acts: an approval of what was shown, a tool switched, a sign-out."""
 
+import asyncio
 import dataclasses
 from pathlib import Path
 from typing import cast
 
 import pytest
 
+from lamplighter.adapters.sqlite import SqliteChangeStore
 from lamplighter.app.account_rows import account_rows, rows_path
 from lamplighter.app.account_who import write_who
 from lamplighter.app.connector_approval import copy_path, read_connector, read_copy
@@ -18,7 +20,7 @@ from lamplighter.app.connector_switches import (
     switches_path,
     write_answers,
 )
-from lamplighter.ports import Failure, SignedInAs
+from lamplighter.ports import ByYou, Failure, SignedInAs, ThingName
 from lamplighter.ports.owner_records import (
     AccountAnswer,
     AccountUse,
@@ -33,6 +35,7 @@ from lamplighter.ports.owner_records import (
 )
 from tests.link.act_kit import asked, present, refused
 from tests.link.test_connectors import Bench, changed_tool, made_bench, restarted
+from tests.sqlite.helpers import opened
 from tests.test_connector_approval import TOOLS
 from tests.test_connector_file import HTTP_FILE
 
@@ -554,6 +557,14 @@ def _two_notions(bench: Bench) -> Acts:
     return acts
 
 
+def _changes_of(bench: Bench, server: str) -> list[tuple[object, ...]]:
+    connection = opened(bench.review.store.with_name("link") / "acts.db")
+    found = asyncio.run(SqliteChangeStore(connection).of(ThingName("account", server)))
+    assert not isinstance(found, Failure), found
+    assert all(isinstance(each.by, ByYou) for each in found)
+    return [(each.what, each.before, each.after) for each in found]
+
+
 def _shown(bench: Bench) -> dict[str, tuple[str, str, bool]]:
     return {each.server: (each.name, each.use, each.main) for each in bench.listed()}
 
@@ -643,3 +654,22 @@ def test_an_approval_names_the_account(bench: Bench) -> None:
 def _server(found: object) -> object:
     assert isinstance(found, dict), found
     return cast(dict[str, object], found)["server"]
+
+
+def test_what_you_change_of_an_account_is_kept_beside_it(bench: Bench) -> None:
+    acts = _two_notions(bench)
+    acts.change("notion2", name="Home")
+    acts.change("notion2", name="Home")
+    acts.change("notion2", main=True)
+    assert _changes_of(bench, "notion2") == [
+        ("changed", {"name": "Personal"}, {"name": "Home"}),
+        ("changed", {"main": False}, {"main": True}),
+    ]
+    assert _changes_of(bench, "notion") == []
+    # A disconnected account leaves only what was done, and none of its names.
+    acts.remove("notion2")
+    assert _changes_of(bench, "notion2") == [
+        ("changed", None, None),
+        ("changed", None, None),
+        ("deleted", None, None),
+    ]

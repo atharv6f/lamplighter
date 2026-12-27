@@ -4,6 +4,7 @@ import dataclasses
 
 import pytest
 
+from lamplighter.core.accounts import Account
 from lamplighter.core.child_spec import child_spec
 from lamplighter.core.coding_spec import (
     ReviewOf,
@@ -365,6 +366,28 @@ def test_a_review_s_config_id_changes_with_its_github_name() -> None:
     first = review_spec(spec, REVIEW_HANDLE, REVIEW, WALL)
     second = review_spec(spec, REVIEW_HANDLE, other, WALL)
     assert first.config_id != second.config_id
+
+
+def test_a_review_is_read_with_the_account_its_repository_came_from() -> None:
+    work = Account("github2", "github", "GitHub", "Work", main=False)
+    home = Account("github", "github", "GitHub", "Home")
+    (first, *_) = GITHUB_SETS
+    second = GrantedSet(
+        "github2.review",
+        first.about,
+        tuple(tool.replace("github__", "github2__") for tool in first.tools),
+        work,
+    )
+    both = (dataclasses.replace(first, account=home), second)
+    spec = dataclasses.replace(SPEC, connector_sets=both)
+    theirs = dataclasses.replace(REVIEW_HANDLE, accounts={"shop": "github2"})
+
+    found = review_spec(spec, theirs, REVIEW, WALL)
+    assert found.preloaded_sets == ("github2.review",)
+    assert found.rules[:2] == asking_rules("github2")
+    # A repository of your settings names no account, so it's the main one's.
+    found = review_spec(spec, REVIEW_HANDLE, REVIEW, WALL)
+    assert found.preloaded_sets == ("github.review",)
 
 
 def test_a_coding_job_s_run_is_judged_by_its_tests_within_its_own_budgets() -> None:
