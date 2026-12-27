@@ -16,11 +16,13 @@ from lamplighter.adapters.sqlite import (
     SqliteEventLog,
     SqliteSessionSearch,
 )
+from lamplighter.core.answered_comment import AnsweredComment, answered_payload
 from lamplighter.core.event_types import (
     PRIVACY_CHANGED,
     READ_VERSION,
     REPLY_READY,
     SESSION_NAMED,
+    SESSION_STARTED,
     TOOL_RESULT,
 )
 from lamplighter.core.live_path import live_path
@@ -198,6 +200,21 @@ def test_a_hit_carries_its_session_time_and_whole_text(world: World) -> None:
     )
 
 
+def told_of(*outside: bool) -> JsonObject:
+    """Give what a message holds that tells of one answered comment for each."""
+    first = AnsweredComment(
+        comment="c-000000000001",
+        line=2,
+        title="Picnic",
+        part=None,
+        words="Why?",
+        answer="Rain.",
+        undone=False,
+        outside=False,
+    )
+    return answered_payload([replace(first, outside=each) for each in outside])
+
+
 def linking(outside: bool) -> JsonObject:
     fact = SentLink("fact", "m-0123456789ab", "Tea", "Tea is green.", False)
     links = [fact, replace(fact, outside=outside)]
@@ -220,6 +237,16 @@ MARKING: tuple[tuple[str, JsonObject, JsonObject], ...] = (
     (TOOL_RESULT, {"tainted": True}, {"tainted": False}),
     (TOOL_RESULT, {"tainted": True}, {}),
     (USER_MESSAGE, {"text": "tide", "outside": True}, {"text": "tide"}),
+    (
+        USER_MESSAGE,
+        {"text": "tide", **told_of(False, True)},
+        {"text": "tide", **told_of(False, False)},
+    ),
+    (
+        USER_MESSAGE,
+        {"text": "tide", "commented": {"version": 1, "shown": "Bun", "outside": True}},
+        {"text": "tide", "commented": {"version": 1, "shown": "Bun", "outside": False}},
+    ),
     (USER_MESSAGE, {"text": "tide", "repair": 1}, {"text": "tide", "repair": None}),
     (USER_MESSAGE, {"text": "tide", "images": [{}]}, {"text": "tide", "images": []}),
     (USER_MESSAGE, {"text": "tide", "files": [{}]}, {"text": "tide", "files": []}),
@@ -296,6 +323,15 @@ def test_a_text_is_replaced_when_its_chat_no_longer_goes_on_from_it(
     still_said = {event.event_id for event in live_path(held)}
     found = {hit.event_id for hit in world.texts("note") if hit.replaced}
     assert found == said - still_said
+
+
+def test_the_helper_of_a_comment_is_left_out(world: World) -> None:
+    begun: JsonObject = {"channel": "comment", "conversation": "sess-b"}
+    world.save("sess-b", SESSION_STARTED, begun)
+    world.said("sess-b", "Shorten the picnic list")
+    world.replied("sess-b", "The picnic list is shorter now.")
+    kept = world.said("sess-a", "Plan the picnic")
+    assert [found.event_id for found in world.texts("picnic")] == [kept]
 
 
 def test_a_session_with_a_private_run_is_private(world: World) -> None:

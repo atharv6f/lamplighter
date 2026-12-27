@@ -20,6 +20,7 @@ RUN_SPANS = {
     "follow_up": "job's follow-up",
     "sub_run": "sub-run",
     "shadow": "rehearsal",
+    "comment": "comment",
 }
 RUN_SPAN = "run"
 STEP_SPAN = "step"

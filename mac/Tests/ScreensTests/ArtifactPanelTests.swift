@@ -38,7 +38,8 @@ private func answer() -> Json {
             "text_font": .string("Georgia"), "heading_size": .int(22), "text_size": .int(12),
             "spacing": .string("normal"), "corners": .int(6),
         ]),
-        "parts": .string(parts), "next_offset": .null, "at_pos": .int(1),
+        "parts": .string(parts), "next_offset": .null, "rev": .string("1"),
+        "at_pos": .int(1),
     ])
 }
 
@@ -60,6 +61,11 @@ private func answer() -> Json {
     frame.source.loader.holdAnswers([
         HeldAnswer(method: "artifact.get", params: [:], answer: .result(answer()))
     ])
+    return window(of: frame)
+}
+
+/// A window off every screen that shows the frame.
+@MainActor private func window(of frame: ShellFrame) -> NSWindow {
     let window = NSWindow(
         contentRect: NSRect(x: -9000, y: -9000, width: 1440, height: 900),
         styleMask: [.borderless], backing: .buffered, defer: false)
@@ -115,6 +121,21 @@ private func answer() -> Json {
         try await Task.sleep(for: .milliseconds(500))
         #expect(try await comesTrue(in: window) { page(in: content)?.window != nil })
         #expect(await ask(page(in: content), "return price.value") == "420")
+    }
+
+    @Test(.timeLimit(.minutes(2)))
+    func whatACommentChangedIsMarkedInThePage() async throws {
+        let commented = chatFixture.deletingLastPathComponent()
+            .appendingPathComponent("Chat.commented.json")
+        let window = window(of: try Fixture(contentsOf: commented).pictureFrame())
+        defer { window.close() }
+        #expect(
+            try await comesTrue(in: window) {
+                await ask(
+                    page(in: window.contentView),
+                    "return document.querySelector('[data-lamplighter]')?.textContent ?? ''"
+                )?.hasPrefix("What to ask") == true
+            })
     }
 
     @Test(.timeLimit(.minutes(1))) func theSameTextIsNotLoadedAnew() async throws {

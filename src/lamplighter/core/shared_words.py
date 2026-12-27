@@ -15,6 +15,7 @@ from typing import cast
 from urllib.parse import unquote_plus
 
 from lamplighter.core import event_types
+from lamplighter.core.answered_comment import answered_in
 from lamplighter.core.policy import PRIVATE_DETAIL, WEB_READS
 from lamplighter.core.private_detail import PrivateDetail, unshared_details
 from lamplighter.core.private_names import may_be_names
@@ -143,6 +144,11 @@ class SessionWords:
         if about is not None and about.words is not None:
             # A saved fact's words, which you did not type here.
             self._put(False, {"text": about.words})
+        for told in answered_in(payload):
+            # Your comment you typed. The rest a model wrote or read.
+            self._put(True, {"text": told.words})
+            names = (told.title, told.part or "", told.answer)
+            self._put(False, {"text": "\n".join(names)})
         for sent in files_of(payload):
             # What more a tool reads of it is a result of its own.
             self._put(False, {"text": f"{sent.file.name}\n{sent.shown}"})

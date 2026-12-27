@@ -108,11 +108,11 @@ class Deps:
     no account by that.
     `folder_turns` lets one change at a time into the work folder. A caller
     whose runs share their folder with no other run leaves it out, as a run
-    in a copy of its own does. `artifacts` keeps the artifacts and holds the
-    forms they are written in. A caller whose runs make none, such as a trial
-    of the bench, leaves it out. `way` says whether the run goes first on the
+    in a copy of its own does. `way` says whether the run goes first on the
     models of this Mac or gives way to a chat there. A caller that runs one
-    session at a time leaves it out.
+    session at a time leaves it out. `artifacts` keeps the artifacts and holds
+    the forms they are written in. A caller whose runs make none, such as a
+    trial of the bench, leaves it out.
     """
 
     log: EventLog
@@ -149,5 +149,5 @@ class Deps:
     zone: Callable[[], tzinfo | None] = no_zone
     name_finder: NameFinder | None = None
     folder_turns: FolderTurns | None = None
-    artifacts: ArtifactParts | None = None
     way: Way = None
+    artifacts: ArtifactParts | None = None

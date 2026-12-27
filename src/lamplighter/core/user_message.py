@@ -1,8 +1,16 @@
 """The payload of a `user_message` event, and what the model is shown for it."""
 
 import json
+from collections.abc import Sequence
 from datetime import datetime, tzinfo
 
+from lamplighter.core.answered_comment import (
+    AnsweredComment,
+    answered_in,
+    answered_payload,
+    outside_answers,
+    shown_answered,
+)
 from lamplighter.core.harness_texts import (
     CAME_BEFORE,
     FORWARDED_NOTE,
@@ -20,6 +28,7 @@ from lamplighter.ports import (
     SHADOW_CHANNEL,
     AboutThing,
     CameBefore,
+    CommentedText,
     ImagePart,
     Inbound,
     JsonObject,
@@ -30,7 +39,11 @@ from lamplighter.ports import (
 )
 
 
-def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonObject:
+def user_message_payload(
+    inbound: Inbound,
+    zone: tzinfo | None = None,
+    answered: Sequence[AnsweredComment] = (),
+) -> JsonObject:
     """Give the payload of the event that saves one arriving message.
 
     A job's brief names its job: the part of its key before the `@`. A
@@ -48,6 +61,7 @@ def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonOb
     the changes it is about. `zone` is where you are, as
     far as it is known: the time you sent the message is saved in it, as
     the model will be told it. With None, the model is told no time.
+    `answered` are the comments the message tells the model of.
     """
     from_job = inbound.channel in (JOBS_CHANNEL, SHADOW_CHANNEL)
     payload: JsonObject = {
@@ -69,29 +83,40 @@ def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonOb
         # A shadow session is told apart, and its occurrence found again
         # after a restart, by this alone.
         payload["occurrence"] = inbound.native_id
-    if inbound.images:
-        images = [to_plain(image) for image in inbound.images]
-        payload = {**payload, "images": images}
-    if inbound.files:
-        payload = {**payload, "files": [to_plain(file) for file in inbound.files]}
-    if inbound.links:
-        payload = {**payload, "links": [to_plain(link) for link in inbound.links]}
-    if inbound.newer:
-        payload = {**payload, "newer": [to_plain(each) for each in inbound.newer]}
-    named = {
-        "about": inbound.about,
-        "before": inbound.before,
-        "replaces": inbound.replaces,
-        "answers": inbound.answers,
-        "follow_up": inbound.follow_up,
-    }
-    given = {key: to_plain(one) for key, one in named.items() if one is not None}
-    payload = {**payload, **given}
+    payload = {**payload, **_beside_the_text(inbound)}
+    payload = {**payload, **answered_payload(answered)}
+    if inbound.replaces is not None:
+        payload["replaces"] = inbound.replaces
+    if inbound.answers is not None:
+        payload["answers"] = inbound.answers
     if zone is not None:
         # Saved as words, and never worked out again, so the message reads
         # the same in every later request, wherever you are by then. A word
         # that changed would break the provider's cache from there on.
         payload["told_time"] = _told_time(inbound.sent_at, zone)
+    return payload
+
+
+def _beside_the_text(inbound: Inbound) -> JsonObject:
+    # What a message carries beside its text, each only where there is some.
+    many: dict[str, Sequence[object]] = {
+        "images": inbound.images,
+        "files": inbound.files,
+        "links": inbound.links,
+        "newer": inbound.newer,
+    }
+    payload: JsonObject = {}
+    for name, held in many.items():
+        if held:
+            payload[name] = [to_plain(each) for each in held]
+    if inbound.about is not None:
+        payload["about"] = to_plain(inbound.about)
+    if inbound.before is not None:
+        payload["before"] = to_plain(inbound.before)
+    if inbound.follow_up is not None:
+        payload["follow_up"] = to_plain(inbound.follow_up)
+    if inbound.commented is not None:
+        payload["commented"] = to_plain(inbound.commented)
     return payload
 
 
@@ -121,10 +146,24 @@ def shown_text(payload: JsonObject) -> str:
     about = about_of(payload)
     if about is not None:
         text = f"{_about_line(about)}\n{text}"
+    commented = payload.get("commented")
+    if isinstance(commented, dict):
+        text = f"{_shown_beside(commented)}\n\n{text}"
+    answered = answered_in(payload)
+    if answered:
+        text = f"{shown_answered(answered)}\n\n{text}"
     skill, told_time = payload.get("skill"), payload.get("told_time")
     if isinstance(skill, str):
         text = f"{picked_skill(skill)}\n{text}"
     return f"[{told_time}]\n{text}" if isinstance(told_time, str) else text
+
+
+def _shown_beside(commented: JsonObject) -> str:
+    found = from_stored(CommentedText, commented)
+    if not found.outside:
+        return found.shown
+    wrapper = {"from": "artifact", "outside_text": found.shown}
+    return json.dumps(wrapper, ensure_ascii=False)
 
 
 def about_of(payload: JsonObject) -> AboutThing | None:
@@ -208,14 +247,17 @@ def has_outside_words(payload: JsonObject) -> bool:
     """Say whether the model is shown words with a message that are not yours.
 
     They are the message's own, those of a fact it is about, those of a thing
-    it links, or those that a job's earlier run wrote after it had read some.
+    it links, those that a job's earlier run wrote after it had read some, those
+    of the artifact a comment is on, or those of comments it tells of.
     """
     about = payload.get("about")
     about_outside = isinstance(about, dict) and about.get("outside") is True
     linked = any(link.outside for link in links_of(payload))
     before = before_of(payload)
     past_outside = before is not None and before.outside
-    return is_outside(payload) or about_outside or linked or past_outside
+    beside = _commented_outside(payload) or outside_answers(payload)
+    yours = not (is_outside(payload) or about_outside or linked or past_outside)
+    return not yours or bool(beside)
 
 
 def outside_words(payload: JsonObject) -> str:
@@ -226,12 +268,21 @@ def outside_words(payload: JsonObject) -> str:
         found.append(text)
     if isinstance(about, dict) and about.get("outside") is True:
         found.append(str(about.get("words") or ""))
+    beside = (_commented_outside(payload), outside_answers(payload))
+    found.extend(shown for shown in beside if shown)
     found.extend(sent.shown for sent in files_of(payload))
     found.extend(link.shown for link in links_of(payload) if link.outside)
     before = before_of(payload)
     if before is not None and before.outside:
         found.append(before.told)
     return "\n".join(found)
+
+
+def _commented_outside(payload: JsonObject) -> str:
+    commented = payload.get("commented")
+    if not isinstance(commented, dict) or commented.get("outside") is not True:
+        return ""
+    return str(commented.get("shown") or "")
 
 
 def is_outside(payload: JsonObject) -> bool:

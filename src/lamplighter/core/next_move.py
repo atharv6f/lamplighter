@@ -1288,8 +1288,10 @@ def _before_the_call(
     if spec.kind == "shadow":
         return CallModel(spent=spent)
     # What you said yes to was done before the first request of a follow-up, and
-    # its reply tells you so.
-    if caps.runs is not None and view.step == 0 and view.trigger != FOLLOW_UP:
+    # its reply tells you so. A comment is held to none either: it isn't counted,
+    # as a few of them would else use up the runs of your chats.
+    held = view.trigger != FOLLOW_UP and spec.kind != "comment"
+    if caps.runs is not None and view.step == 0 and held:
         notice = daily_runs_notice(caps.runs, caps.zone)
         return EndRun("limit", "daily_cap", "notice", notice)
     if spec.screen is not None and view.unscreened:

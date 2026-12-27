@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import replace
 
+from lamplighter.core.comments_to_tell import comments_to_tell
 from lamplighter.core.connector_grant import accounts_in
 from lamplighter.core.event_types import (
     ACCOUNT_PICKED,
@@ -23,6 +24,7 @@ from lamplighter.core.session_copy import kept_handle
 from lamplighter.core.starting_mode import starting_mode
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
+    COMMENT_CHANNEL,
     JOBS_CHANNEL,
     RUN_STARTED,
     USER_MESSAGE,
@@ -31,6 +33,7 @@ from lamplighter.ports import (
     FollowUp,
     Inbound,
     InboxEntry,
+    JsonObject,
     JsonValue,
     NewEvent,
     Outbound,
@@ -108,13 +111,16 @@ def _saved_at(view: RunView, inbound: Inbound, otherwise: int) -> int:
 
 def _trigger(first: Inbound, spec: RunSpec) -> str:
     # What started the run: a rehearsal of a job, what a job's run put aside,
-    # a job, a repair of a job's run, a parent run's call, or your message.
+    # a job, a repair of a job's run, a comment, a parent run's call, or your
+    # message.
     if spec.kind == "shadow":
         return "shadow"
     if first.follow_up is not None:
         return FOLLOW_UP
     if first.channel == JOBS_CHANNEL:
         return "job" if first.repair is None else "repair"
+    if first.channel == COMMENT_CHANNEL:
+        return "comment"
     if first.sub_run is not None:
         return "sub_run"
     return "message"
@@ -142,13 +148,7 @@ async def start_run(
     those calls, in the same batch, so a kill never leaves it without them.
     """
     first = messages[0].inbound
-    from_job = first.channel == JOBS_CHANNEL
-    # The spec's check judges only a run its job's own brief starts: any
-    # other run in a job's session, such as your reply or what the job put
-    # aside, gets the claim check, so a job's script never judges what you
-    # asked yourself, nor the same result again.
     trigger = _trigger(first, spec)
-    check = spec.check if from_job and trigger != FOLLOW_UP else CLAIMS_REF
     run_id = deps.ids.new_id()
     at = utc_text(deps.clock.now())
     opening = await _opening(session_id, view, first, new_session, trigger, at, deps)
@@ -157,33 +157,17 @@ async def start_run(
     batch = opening
     if view.session_job is not None:
         messages = [_about_the_job(row, view.session_job) for row in messages]
+    told = await comments_to_tell(session_id, messages, spec.private, deps)
+    if isinstance(told, Failure):
+        return told
     snapshot = await _snapshot(view, spec, deps, run_id, at)
     if snapshot is not None:
         batch.append(snapshot)
-    started: dict[str, JsonValue] = {
-        "config_id": spec.config_id,
-        "portable_config_id": spec.portable_config_id,
-        "code_revision": spec.code_revision,
-        "trigger": trigger,
-        "attempt": 0 if first.repair is None else first.repair.attempt,
-        "check": {"name": check.name, "hash": check.hash},
-        "wall": spec.wall,
-        "private": spec.private,
-        **_run_workspace(first, spec),
-    }
-    if spec.preloaded_sets:
-        # Their servers' own descriptions are in the run's first request,
-        # so the start itself brings outside text in, as a load would.
-        started["preloaded_sets"] = [name for name in spec.preloaded_sets]
-    if any(row.inbound.on_this_mac for row in messages):
-        # Saved only when asked, so a run saved before the key existed, or
-        # by code that does not know it, reads as an ordinary one.
-        started["on_this_mac"] = True
     batch.append(
         NewEvent(
             type=RUN_STARTED,
             v=READ_VERSION[RUN_STARTED],
-            payload=started,
+            payload=_run_started(messages, spec),
             at=at,
             run_id=run_id,
             cause=_event_id(first),
@@ -193,7 +177,9 @@ async def start_run(
         NewEvent(
             type=USER_MESSAGE,
             v=READ_VERSION[USER_MESSAGE],
-            payload=user_message_payload(row.inbound, deps.zone()),
+            payload=user_message_payload(
+                row.inbound, deps.zone(), told.get(row.inbox_id, ())
+            ),
             at=at,
             run_id=run_id,
             event_id=_event_id(row.inbound),
@@ -219,6 +205,37 @@ async def start_run(
     )
     queued = await deps.outbox.enqueue(notice)
     return queued if isinstance(queued, Failure) else None
+
+
+def _run_started(messages: Sequence[InboxEntry], spec: RunSpec) -> JsonObject:
+    first = messages[0].inbound
+    # The spec's check judges only a run its job's own brief starts: any
+    # other run in a job's session, such as your reply or what the job put
+    # aside, gets the claim check, so a job's script never judges what you
+    # asked yourself, nor the same result again.
+    trigger = _trigger(first, spec)
+    from_job = first.channel == JOBS_CHANNEL
+    check = spec.check if from_job and trigger != FOLLOW_UP else CLAIMS_REF
+    started: dict[str, JsonValue] = {
+        "config_id": spec.config_id,
+        "portable_config_id": spec.portable_config_id,
+        "code_revision": spec.code_revision,
+        "trigger": trigger,
+        "attempt": 0 if first.repair is None else first.repair.attempt,
+        "check": {"name": check.name, "hash": check.hash},
+        "wall": spec.wall,
+        "private": spec.private,
+        **_run_workspace(first, spec),
+    }
+    if spec.preloaded_sets:
+        # Their servers' own descriptions are in the run's first request,
+        # so the start itself brings outside text in, as a load would.
+        started["preloaded_sets"] = [name for name in spec.preloaded_sets]
+    if any(row.inbound.on_this_mac for row in messages):
+        # Saved only when asked, so a run saved before the key existed, or
+        # by code that does not know it, reads as an ordinary one.
+        started["on_this_mac"] = True
+    return started
 
 
 async def _opening(
@@ -303,13 +320,16 @@ async def take_messages(
     session_id: str, view: RunView, messages: Sequence[InboxEntry], deps: Deps
 ) -> Failure | None:
     """Add messages that arrived during the open run, before its next model call."""
+    told = await comments_to_tell(session_id, messages, view.private, deps)
+    if isinstance(told, Failure):
+        return told
     at = utc_text(deps.clock.now())
     batch = [
         in_run(
             view,
             at,
             USER_MESSAGE,
-            user_message_payload(row.inbound, deps.zone()),
+            user_message_payload(row.inbound, deps.zone(), told.get(row.inbox_id, ())),
             event_id=_event_id(row.inbound),
         )
         for row in messages

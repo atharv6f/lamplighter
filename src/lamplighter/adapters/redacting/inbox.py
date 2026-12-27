@@ -17,10 +17,15 @@ class RedactingInbox:
         self._redaction = redaction
 
     async def accept(self, inbound: Inbound) -> Accepted | Failure:
-        """Save the message, its text scrubbed."""
+        """Save the message, its text and what it shows of an artifact scrubbed."""
         text = self._redaction.text(_STORE, inbound.text)
         if text is not inbound.text:
             inbound = dataclasses.replace(inbound, text=text)
+        commented = inbound.commented
+        if commented is not None:
+            shown = self._redaction.text(_STORE, commented.shown)
+            commented = dataclasses.replace(commented, shown=shown)
+            inbound = dataclasses.replace(inbound, commented=commented)
         return await self._inner.accept(inbound)
 
     async def pending(self) -> tuple[InboxEntry, ...] | Failure:

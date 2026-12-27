@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from lamplighter.app.artifact_stores import ArtifactStores
+from lamplighter.app.comment_delete import ON_ARTIFACT, CommentDelete
 from lamplighter.core import emptied, sessions_emptied
 from lamplighter.ports import (
     DELETED_KEPT,
@@ -24,14 +25,17 @@ from lamplighter.ports import (
     ThingChange,
     ThingKind,
     ThingName,
+    comment_session_id,
     utc_text,
 )
 
 # The kinds whose changes are in the store's own list. A chat's are its
 # events, and a skill's are the configs that held it.
-_WITH_CHANGES: frozenset[ThingKind] = frozenset({"folder", "job"})
+_WITH_CHANGES: frozenset[ThingKind] = frozenset({"folder", "job", "comment"})
 # The kinds kept in a store of their own, which is emptied by itself.
 _BY_THEMSELVES: frozenset[ThingKind] = frozenset({"fact", "artifact"})
+# The kinds kept with a session: a chat is one, and a comment's helper has one.
+_WITH_SESSION: frozenset[ThingKind] = frozenset({"chat", "comment"})
 
 
 _log = logging.getLogger(__name__)
@@ -42,10 +46,11 @@ class KeptThings:
     """Everything deleted that can come back, from the places that keep it.
 
     `memory` keeps the facts you forgot, `artifacts` the artifacts you
-    deleted, and `store` every other kind.
+    deleted, and `store` every other kind. `comments` deletes those an
+    artifact still has before the artifact is emptied.
     `files_unused` is told which files a thing used once it is emptied, so
     they can go too where nothing else uses them. `remove_packets` removes a
-    chat's audit packets, a copy of its words outside the store, and says
+    session's audit packets, a copy of its words outside the store, and says
     whether they are gone. `clear_log` empties the
     store's log file, which holds the rows an emptying removed until then.
     """
@@ -53,6 +58,7 @@ class KeptThings:
     store: DeletedStore
     memory: MemoryStore
     artifacts: ArtifactStores
+    comments: CommentDelete
     files_unused: Callable[[Set[str]], None]
     remove_packets: Callable[[str], bool]
     clear_log: Callable[[], bool]
@@ -111,21 +117,33 @@ class KeptThings:
             failed = await self._empty_by_itself(thing.name, by, at)
             if failed is not None:
                 return failed
-        names = tuple(
-            each.name for each in things if each.name.kind not in _BY_THEMSELVES
-        )
+        names: list[ThingName] = []
+        for thing in things:
+            if thing.name.kind in _BY_THEMSELVES:
+                continue
+            kept = await self.store.get(thing.name)
+            if isinstance(kept, Failure):
+                return kept
+            # A comment has gone already when its artifact was emptied above.
+            if kept is not None and kept.emptied_at is None:
+                names.append(thing.name)
+        return await self._emptying_all(names, by, at)
+
+    async def _emptying_all(
+        self, names: Sequence[ThingName], by: ChangedBy, at: str
+    ) -> ActChange | Failure:
         for name in names:
             blobs = await self.store.blobs_of(name)
             if isinstance(blobs, Failure):
                 return blobs
             self.files_unused(blobs)
-        chats = [name.id for name in names if name.kind == "chat"]
-        for chat in chats:
-            if not self.remove_packets(chat):
-                _log.warning("A chat's audit packets could not be removed.")
+        sessions = [_session_of(name) for name in names if name.kind in _WITH_SESSION]
+        for session_id in sessions:
+            if not self.remove_packets(session_id):
+                _log.warning("A session's audit packets could not be removed.")
         return ActChange(
-            empty=names,
-            service=sessions_emptied(chats, at),
+            empty=tuple(names),
+            service=sessions_emptied(sessions, at),
             changes=tuple(
                 ThingChange(name, "emptied", at, by, None, None)
                 for name in names
@@ -144,7 +162,39 @@ class KeptThings:
         # One brought back since the list was read isn't deleted any more.
         if head is None or head.deleted_at is None:
             return None
+        failed = await self._empty_comments(head, by, at)
+        if failed is not None:
+            return failed
         return await self.artifacts.store.empty(name.id, by)
+
+    async def _empty_comments(
+        self, head: ArtifactHead, by: ChangedBy, at: str
+    ) -> Failure | None:
+        # Each comment's helper has the artifact's text in its session. They
+        # are emptied first: once the artifact is, nothing leads to them.
+        on = await self.artifacts.comments.on(head.artifact_id)
+        if isinstance(on, Failure):
+            return on
+        for comment in on:
+            failed = await self.comments.save(comment, head.private, by, at)
+            if failed is not None:
+                return failed
+        kept = await self.store.kept()
+        if isinstance(kept, Failure):
+            return kept
+        names = [
+            each.name
+            for each in kept
+            if each.name.kind == "comment"
+            and each.kept[ON_ARTIFACT] == head.artifact_id
+        ]
+        if not names:
+            return None
+        change = await self._emptying_all(names, by, at)
+        if isinstance(change, Failure):
+            return change
+        saved = await self.comments.acts.save(None, change)
+        return saved if isinstance(saved, Failure) else None
 
     async def _empty_fact(self, item_id: str, by: ChangedBy, at: str) -> Failure | None:
         item = await self.memory.get(item_id)
@@ -157,6 +207,10 @@ class KeptThings:
         if isinstance(changed, Failure) and changed.kind != "conflict":
             return changed
         return None
+
+
+def _session_of(name: ThingName) -> str:
+    return comment_session_id(name.id) if name.kind == "comment" else name.id
 
 
 def _deleted_fact(item: MemoryItem) -> DeletedThing:
