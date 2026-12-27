@@ -41,7 +41,7 @@ def test_a_name_that_breaks_the_rule_cannot_be_made(
         ThingName("chat", thing_id, part, at)
 
 
-def test_only_a_chat_has_a_part_or_a_version() -> None:
+def test_a_kind_with_no_parts_or_versions_refuses_one() -> None:
     with pytest.raises(ValueError, match="job"):
         ThingName("job", "morning-bills", part="3")
     with pytest.raises(ValueError, match="job"):

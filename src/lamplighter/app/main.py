@@ -153,6 +153,8 @@ from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink, PhoenixView
 from lamplighter.adapters.pillow_images import CHILD, PillowImagePreparer
 from lamplighter.adapters.redacting import (
     RedactingActStore,
+    RedactingArtifactComments,
+    RedactingArtifactStore,
     RedactingBlobStore,
     RedactingEffectLedger,
     RedactingEventLog,
@@ -183,6 +185,9 @@ from lamplighter.adapters.sqlite import (
     DeletedNotice,
     ExportReport,
     SqliteActStore,
+    SqliteArtifactComments,
+    SqliteArtifactLibrary,
+    SqliteArtifactStore,
     SqliteConversations,
     SqliteEffectLedger,
     SqliteEventLog,
@@ -211,6 +216,7 @@ from lamplighter.app.app_models import (
     file_called,
     none_downloaded,
 )
+from lamplighter.app.artifact_stores import ArtifactStores
 from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
 from lamplighter.app.audit_label import LabelParts, label_runs
 from lamplighter.app.bakeoff import BakeoffParts, rule_in
@@ -3564,6 +3570,22 @@ def operation_store_on(
     """Build the store of long work's rows, which scrubs out `redaction`."""
     operations = SqliteOperationStore(connection, config.store.max_record_bytes)
     return RedactingOperationStore(operations, redaction)
+
+
+def artifact_stores_on(
+    connection: sqlite3.Connection, config: Config, clock: Clock, redaction: Redaction
+) -> ArtifactStores:
+    """Build the stores of the artifacts, which scrub out `redaction`."""
+    largest = config.store.max_record_bytes
+    return ArtifactStores(
+        store=RedactingArtifactStore(
+            SqliteArtifactStore(connection, clock, largest), redaction
+        ),
+        library=SqliteArtifactLibrary(connection),
+        comments=RedactingArtifactComments(
+            SqliteArtifactComments(connection, clock, largest), redaction
+        ),
+    )
 
 
 def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:
