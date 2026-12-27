@@ -17,19 +17,20 @@ private func list(_ connectors: [Connector], offered: [OfferedConnector]? = nil)
 }
 
 /// The "May use" lines of a job's card, as they read.
-private func mayUse(_ tools: [String]) -> [String] {
+private func mayUse(_ tools: [String], accounts: [Connector] = []) -> [String] {
     let draft = JobsMadeUp.draft(
         "draft_1", job: "inbox-digest", checkDrafted: true,
         jobFields: ["connector_tools": .array(tools.map(Json.string))])
-    return jobsCardLines(draft, zone: london).filter { $0.name == "May use" }.map { line in
-        guard case .line(let said) = line.value else { return "not a line" }
-        return said.pieces.map { piece in
-            switch piece {
-            case .words(let words): words.text
-            case .record(let text): text.plain
-            }
-        }.joined()
-    }
+    return jobsCardLines(draft, accounts: accounts, zone: london).filter { $0.name == "May use" }
+        .map { line in
+            guard case .line(let said) = line.value else { return "not a line" }
+            return said.pieces.map { piece in
+                switch piece {
+                case .words(let words): words.text
+                case .record(let text): text.plain
+                }
+            }.joined()
+        }
 }
 
 extension RecordText {
@@ -49,10 +50,10 @@ private func problems(_ accounts: [JobAccount]) -> [String] {
 @Test func theFormShowsTheAccountsThatWorkNow() {
     let listed = list(
         [madeUpConnector("gmail"), madeUpConnector("slack", .notApproved, approved: nil)],
-        offered: [madeUpOffer("gmail", added: true), madeUpOffer("notion")])
-    let accounts = jobAccounts(listed, chosen: [], zone: london)
+        offered: [madeUpOffer("gmail"), madeUpOffer("notion")])
+    let accounts = jobAccounts(listed, chosen: [], isPrivate: false, zone: london)
     #expect(problems(accounts) == ["gmail: works"])
-    #expect(accounts.map(\.head.title.plain) == ["Made-up gmail"])
+    #expect(accounts.map(\.title.plain) == ["Made-up gmail"])
     #expect(accounts.map(\.isOn) == [false])
 }
 
@@ -61,7 +62,7 @@ private func problems(_ accounts: [JobAccount]) -> [String] {
         madeUpConnector("notion", .heldBack), madeUpConnector("slack", .signInNeeded),
         madeUpConnector("github", .down), madeUpConnector("gmail"),
     ])
-    let accounts = jobAccounts(listed, chosen: ["notion__search"], zone: london)
+    let accounts = jobAccounts(listed, chosen: ["notion__search"], isPrivate: false, zone: london)
     #expect(
         problems(accounts) == [
             "gmail: works", "notion: Its tools have changed", "slack: Signed out",
@@ -74,7 +75,8 @@ private func problems(_ accounts: [JobAccount]) -> [String] {
     let listed = list([
         madeUpConnector("gmail"), madeUpConnector("slack", .notApproved, approved: nil),
     ])
-    let accounts = jobAccounts(listed, chosen: ["slack__search", "gone__look"], zone: london)
+    let accounts = jobAccounts(
+        listed, chosen: ["slack__search", "gone__look"], isPrivate: false, zone: london)
     #expect(
         problems(accounts) == [
             "gmail: works", "slack: Setup isn't finished", "gone: Not connected",
@@ -82,9 +84,27 @@ private func problems(_ accounts: [JobAccount]) -> [String] {
     #expect(accounts.map(\.isOn) == [false, true, true])
 }
 
-@Test func aJobGetsTheToolsTheOwnerHasOn() {
+private let twoOfOneApp = [
+    madeUpConnector("gmail"),
+    madeUpConnector("gmail2", of: "gmail", name: "Work", use: .private, main: false),
+]
+
+@Test func twoAccountsOfOneAppEachGoByTheirName() {
+    let accounts = jobAccounts(
+        list(twoOfOneApp), chosen: ["gmail2__star"], isPrivate: true, zone: london)
+    #expect(accounts.map(\.title.plain) == ["Made-up gmail: Personal", "Made-up gmail: Work"])
+    #expect(problems(accounts) == ["gmail: works", "gmail2: works"])
+    #expect(accounts.map(\.isOn) == [false, true])
+}
+
+@Test func anAccountForPrivateChatsWorksOnlyInAPrivateJob() {
+    let accounts = jobAccounts(list(twoOfOneApp), chosen: [], isPrivate: false, zone: london)
+    #expect(problems(accounts) == ["gmail: works", "gmail2: Only in private chats"])
+}
+
+@Test func aJobGetsTheToolsTheOwnerDidNotSayNeverTo() {
     let tools = [
-        madeUpTool("gmail__get_thread"), madeUpTool("gmail__star", on: false),
+        madeUpTool("gmail__get_thread"), madeUpTool("gmail__star", answer: .never),
         madeUpTool("gmail__old", change: .gone),
     ]
     #expect(jobAccountTools(tools) == ["gmail__get_thread"])
@@ -110,6 +130,16 @@ private func problems(_ accounts: [JobAccount]) -> [String] {
         "notion__fetch", "notion__search", "gmail__create_draft", "gmail__star",
     ])
     #expect(said == ["Gmail: Write drafts, Star messages", "Notion: Read your pages"])
+}
+
+@Test func aCardSaysWhichOfTwoAccountsTheJobMayUse() {
+    let tools = ["gmail2__star", "gmail__star"]
+    #expect(
+        mayUse(tools, accounts: twoOfOneApp) == [
+            "Gmail (Personal): Star messages", "Gmail (Work): Star messages",
+        ])
+    // Until the accounts are read, the second goes by its id, never as the first.
+    #expect(mayUse(tools) == ["Gmail: Star messages", "Gmail (gmail2): Star messages"])
 }
 
 @Test func aCardNamesAToolItHasNoWordsFor() {

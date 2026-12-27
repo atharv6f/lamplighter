@@ -1,5 +1,5 @@
-// The words of connecting an account: signing in, choosing what Lamplighter
-// may do there, and the page of an account that is connected. The steps of a
+// The words of connecting an account: signing in, saying what Lamplighter may
+// do there, and the page of an account that is connected. The steps of a
 // sign-in are the service's own words, since they depend on what each
 // company asks for.
 
@@ -7,15 +7,31 @@ import Words
 
 /// The words of connecting an account.
 public enum AccountWords {
-    // The two steps at the top while an account is being connected.
-    /// The first step.
-    public static let signInStep: AppWords = "Sign in"
-    /// The start of the title while an account is being connected.
-    public static let connecting: AppWords = "Connect "
-    /// The second step.
-    public static let chooseStep: AppWords = "Choose what it can do"
+    // Adding an account.
+    /// The page's title.
+    public static let add: AppWords = "Add an account"
+    /// Over the choice of whose account it is, where a key is kept already.
+    public static let whose: AppWords = "Whose account is it?"
+    /// Somebody's whose key is not kept.
+    public static let someoneElses: AppWords = "Another person or account"
+    /// An app that isn't on offer.
+    public static let notOffered: AppWords = "Lamplighter can't connect to this app"
+    /// Goes back with nothing added.
+    public static let cancel: AppWords = "Cancel"
 
     // Signing in.
+    /// The title of a sign-in that is one press.
+    static let signInTitle: AppWords = "Sign in"
+    /// Who asks for the password.
+    static func browserOpens(_ company: AppWords?) -> AppWords {
+        let page: AppWords = company.map { "\($0)'s own page" } ?? "the sign-in page"
+        return "Your browser opens " + page + ". Lamplighter never sees your password."
+    }
+    /// Before the steps that make a key, which are asked for once.
+    static func firstTime(_ company: AppWords) -> AppWords {
+        "The first time, " + company
+            + " also asks you to make a key of your own. It takes about five minutes."
+    }
     /// Opens the page a step is done on.
     public static func openPage(_ company: AppWords?) -> AppWords {
         company.map { "Open \($0)" } ?? "Open the page"
@@ -60,20 +76,21 @@ public enum AccountWords {
     /// Tells it, or asks an account that did not answer once more.
     public static let tryAgain: AppWords = "Try again"
 
-    // Choosing.
+    // Saying what it may do.
+    /// The page's title, for an account signed in to for the first time.
+    public static let whatMayItDo: AppWords = "What may it do?"
+    /// Before the name's field.
+    public static let callIt: AppWords = "Call it"
     /// Over what only reads.
     public static let lookUps: AppWords = "Look things up"
     /// Over what changes something.
     public static let changes: AppWords = "Make changes"
-    /// Under the changes, when it holds for all of them.
-    public static let asksFirst: AppWords =
-        "You'll be asked each time, unless a rule allows it"
-    /// Leaves the choice for later.
-    public static let notNow: AppWords = "Not now"
-    /// Approves what is switched on.
+    /// Approves the answers as they are picked.
     public static let allow: AppWords = "Allow"
-    /// Approves with everything switched off, which would allow nothing.
-    public static let nothingOn: AppWords = "Turn on at least one"
+    /// Why that can't be pressed with every answer at Never.
+    public static let nothingAllowed: AppWords = "Pick Allow or Ask for at least one"
+    /// The same with no name.
+    public static let noName: AppWords = "Give it a name"
     /// How many tools a row has.
     public static func tools(_ count: Int) -> AppWords {
         count == 1 ? "1 tool" : "\(count) tools"
@@ -87,6 +104,12 @@ public enum AccountWords {
     public static let notAnswering: AppWords = "It isn't responding"
 
     // A connected account.
+    /// Over when it is used.
+    public static let usesIt: AppWords = "Lamplighter uses it"
+    /// Opens the field for its name.
+    public static let rename: AppWords = "Rename"
+    /// What VoiceOver says of that field.
+    public static let accountName: AppWords = "Account name"
     /// Over the example.
     public static let tryIt: AppWords = "Try asking"
     /// Starts a chat with the example in its box.
@@ -104,15 +127,9 @@ public enum AccountWords {
     /// An account that is not there any more.
     public static let notHere: AppWords = "This account isn't connected"
 
-    // A change to an account's tools.
-    /// The title of the page that shows one.
-    public static let review: AppWords = "Review "
-
     // Disconnecting.
     /// Opens the question.
     public static let disconnect: AppWords = "Disconnect"
-    /// Takes the question back.
-    public static let keep: AppWords = "Cancel"
     /// What disconnecting does.
     public static let disconnectDoes: AppWords =
         "This signs you out and clears what you allowed."
@@ -122,4 +139,10 @@ public enum AccountWords {
     public static let signedOut: AppWords = "You need to sign in again"
     /// The same on the account's row, in a list.
     static let signedOutRow: AppWords = "Signed out"
+    /// A server of the owner's own that was never signed in to.
+    static let neverSignedIn: AppWords = "Not signed in"
+
+    // An account's row in a list.
+    /// Adds one more account of the app.
+    public static let addOne: AppWords = "Add"
 }

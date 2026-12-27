@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 
 from lamplighter.core import comment_texts as words
+from lamplighter.core.artifact_tools import artifact_run_spec
+from lamplighter.core.asking import asking_run_spec
 from lamplighter.core.comment_change import CommentChange, CommentTools
 from lamplighter.core.comment_end import CommentEnd
 from lamplighter.core.comment_landing import Landing, land
@@ -185,7 +187,10 @@ def test_a_helper_has_one_tool_and_nothing_of_the_chat(tmp_path: Path) -> None:
     at = section(open_world(tmp_path))
     entries = CommentTools(CommentChange(FORM, at, (TWO,), "m")).list_tools()
     assert [entry.spec.name for entry in entries] == ["change"]
-    spec = comment_spec(SPEC, FORM)
+    # The chat can ask you things, and make artifacts.
+    chat = artifact_run_spec(asking_run_spec(SPEC), {"document": FORM})
+    spec = comment_spec(chat, FORM)
+    assert (spec.asks_you, spec.artifact_types) == (False, ())
     assert spec.kind == "comment"
     assert [(rule.decision, rule.tool) for rule in spec.rules] == [("allow", "change")]
     assert spec.memory is None

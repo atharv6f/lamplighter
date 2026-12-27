@@ -25,9 +25,8 @@ struct ChatView: View {
     @State private var sentOnScreen: SentRowsOnScreen
 
     /// How many times the page was told to go to the talk's end, besides for
-    /// a message sent: for a question that began to wait, and when the owner
-    /// went from a stretch to the newest items, which keeps the page and its
-    /// place in the talk.
+    /// a message sent: when the owner went from a stretch to the newest items,
+    /// which keeps the page and its place in the talk.
     @State private var toldToEnd = 0
     /// The first row made at once, kept from when the page, or its stretch,
     /// opened: a row that moved from one stack to the other would be made
@@ -168,14 +167,6 @@ struct ChatView: View {
                     case .row(let row): proxy.scrollTo(row, anchor: .top)
                     case nil: break
                     }
-                }
-                // A question that waits closes by itself, so its answers are
-                // brought into view wherever the owner was: they are at the
-                // talk's end, which then stays in view as the card grows. A
-                // card that fits shows from its title too; a taller one keeps
-                // its answers, with "Read all of it" above them.
-                .onChange(of: state.openQuestion) { _, question in
-                    if question != nil, state.stretch == nil { toldToEnd += 1 }
                 }
                 // An older page goes in above the rows the owner was
                 // reading, so the page stays on them rather than jumping to

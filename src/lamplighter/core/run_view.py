@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
+from lamplighter.core.account_picks import SavedPick, pick_of
 from lamplighter.core.attempts import (
     Attempt,
     attempt_of,
@@ -13,6 +14,7 @@ from lamplighter.core.attempts import (
     earlier_events,
 )
 from lamplighter.core.event_types import (
+    ACCOUNT_PICKED,
     APPROVAL_ANSWERED,
     APPROVAL_ASKED,
     APPROVAL_EXPIRED,
@@ -38,7 +40,7 @@ from lamplighter.core.event_types import (
     WORKSPACE_SAVED,
 )
 from lamplighter.core.harness_texts import without_repeat_warning
-from lamplighter.core.late_yes import LateYes, late_yeses
+from lamplighter.core.late_yes import LateYes, late_yeses, question_named
 from lamplighter.core.live_path import live_path
 from lamplighter.core.memory_snapshot import saved_indexes
 from lamplighter.core.model_choice import LastChoice, Signal
@@ -62,7 +64,7 @@ from lamplighter.core.sign_in_wait import SignInNeed, sign_in_need
 from lamplighter.core.taint import holds_others_skill, holds_outside_text
 from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
-from lamplighter.core.user_message import is_outside
+from lamplighter.core.user_message import is_typed
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -102,7 +104,7 @@ _KINDS: tuple[MessageKind, ...] = ("reply", "notice")
 _MARKS: tuple[WorkspaceMark, ...] = ("tainted", "private")
 _ANSWERS: tuple[Answer, ...] = ("yes", "no")
 _CLOSINGS = (APPROVAL_ANSWERED, APPROVAL_EXPIRED, APPROVAL_SUPERSEDED)
-_CODE_REASONS = ("cannot_undo", "outside_text", "standing_change")
+_CODE_REASONS = ("cannot_undo", "outside_text", "standing_change", "others_see")
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,6 +162,28 @@ class Request:
         return _field(self.payload, "action_hash")
 
     @property
+    def shown(self) -> str:
+        """Give the hash your yes is bound to: the action's, or that of all it shows."""
+        return _field(self.payload, "card_hash" if self.shared else "action_hash")
+
+    @property
+    def shared(self) -> bool:
+        """Say whether the question was put for other calls of the reply too."""
+        return "card_hash" in self.payload
+
+    @property
+    def named(self) -> JsonObject:
+        """Give the fields that name the question in what its call saves.
+
+        Calls that share a question are told apart by their place, so that a
+        yes used by one is not used up for the rest.
+        """
+        if not self.shared:
+            return {"approval_id": self.approval_id}
+        place = self.payload["call_index"]
+        return {"approval_id": self.approval_id, "approval_place": place}
+
+    @property
     def expires_at(self) -> str:
         """Give the time the question closes, in the log's time form."""
         return _field(self.payload, "expires_at")
@@ -197,6 +221,14 @@ class Request:
             raise ValueError(f"approval_asked has no code reason {value}")
         return value
 
+    @property
+    def only_on_mac(self) -> bool:
+        """Say whether its yes is given on the Mac and nowhere else.
+
+        A question saved before this was kept takes its code from anywhere.
+        """
+        return self.payload.get("only_on_mac") is True
+
 
 @dataclass(frozen=True, slots=True)
 class OpenCall:
@@ -204,14 +236,16 @@ class OpenCall:
 
     `index` is its place among the run's calls, and `place` its place among
     the calls of its reply, whose event is at `reply_seq` and was saved at
-    `reply_at`. `intents` are the
+    `reply_at`. `asked_place` is its place among those the model made, where
+    one look made in several accounts counts once. `intents` are the
     intents saved for it, oldest first: a call with one was started. `cut`
     says it is the last part of a reply that stopped at the output limit, so
     its arguments may be cut too. `request` is the question put for it, if
     one was: bound by the reply's seq and the call's place, never by the
     call id alone, since a later reply may use the same id. `held_at` is
     when it was held because you keep all work on this Mac, bound the
-    same way, or None when it never was.
+    same way, or None when it never was. `pick` is the account it was given,
+    or None for a call of no account.
     """
 
     call: ToolCallPart
@@ -220,10 +254,12 @@ class OpenCall:
     reply_seq: int
     reply_at: str
     place: int
+    asked_place: int
     intents: tuple[SavedIntent, ...]
     cut: bool
     request: Request | None = None
     held_at: str | None = None
+    pick: SavedPick | None = None
 
     @property
     def intent_id(self) -> str | None:
@@ -517,6 +553,10 @@ class _Tally:
     bad_streak: int = 0
     cut_streak: int = 0
     first_call: int = 0
+    # The accounts given to the calls of the newest whole reply, by the call's id.
+    picks: dict[str, SavedPick] = dataclasses.field(
+        default_factory=dict[str, SavedPick]
+    )
     ending: Ending | None = None
     route: RouteFact | None = None
     after_route: int = 0
@@ -570,7 +610,9 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             workspace_marks=_workspace_marks(events),
             tests=_newest_tests(events),
             your_words=_your_words(live),
-            open_requests=sum(not request.closed for request in requests.values()),
+            open_requests=len(
+                {each.approval_id for each in requests.values() if not each.closed}
+            ),
             memory_indexes=saved_indexes(events),
             session_size=_session_size(*_outside_repairs(live)),
             had_run=any(event.type == RUN_STARTED for event in events),
@@ -745,9 +787,9 @@ def _late_yeses(
     newest = {request.action_hash: request for request in requests.values()}
     unused = late_yeses(run)
     return {
-        asked_hash: (request, unused[request.approval_id])
+        asked_hash: (request, unused[question_named(request.named)])
         for asked_hash, request in newest.items()
-        if request.approval_id in unused
+        if question_named(request.named) in unused
     }
 
 
@@ -846,6 +888,9 @@ def _count(
             intents.setdefault(place, []).append(_saved_intent(event))
     elif event.type == TOOL_RESULT:
         _count_result(tally, calls, event)
+    elif event.type == ACCOUNT_PICKED:
+        pick = pick_of(event)
+        tally.picks[pick.call_id] = pick
     else:
         _count_mark(tally, event)
 
@@ -955,6 +1000,7 @@ def _count_reply(
     tally.whole, tally.whole_id, tally.whole_seq = reply, event.event_id, event.seq
     tally.whole_at = event.at
     tally.first_call = len(calls)
+    tally.picks = {}
     # Call ids are only unique inside one reply, so the intents of an
     # earlier reply are forgotten.
     intents.clear()
@@ -1009,8 +1055,12 @@ def _open_calls(
         "other",
     )
     found: list[OpenCall] = []
+    split = 0
     for offset, call in enumerate(tool_calls(tally.whole)):
         place = tally.first_call + offset
+        pick = tally.picks.get(call.id)
+        # One look in several accounts is one call of the model's.
+        split += pick is not None and pick.asked_as != call.id
         if calls[place].result is not None:
             continue
         request = requests.get((tally.whole_seq, offset))
@@ -1024,10 +1074,12 @@ def _open_calls(
                 reply_seq=tally.whole_seq,
                 reply_at=tally.whole_at,
                 place=offset,
+                asked_place=offset - split,
                 intents=tuple(intents.get(place, ())),
                 cut=cut_reply and parts[-1] == call,
                 request=request,
                 held_at=holds.get((tally.whole_seq, offset)),
+                pick=pick,
             )
         )
     return tuple(found)
@@ -1055,46 +1107,68 @@ def _session_job(events: Sequence[Event]) -> str | None:
 
 def _your_words(events: Sequence[Event]) -> tuple[tuple[int, str], ...]:
     # A message that came from outside this Mac is not your words, whoever
-    # it says it is from.
+    # it says it is from. Nor is an answer you pressed: the model wrote it.
     return tuple(
         (event.seq, _text(event, "text"))
         for event in events
-        if event.type == USER_MESSAGE and not is_outside(event.payload)
+        if event.type == USER_MESSAGE and is_typed(event.payload)
     )
 
 
 def _requests(events: Sequence[Event]) -> dict[tuple[int, int], Request]:
     """Give each question of the session, by the reply's seq and the call's place.
 
+    A question put for several calls is found at the place of each.
     A closing event that names no question, a second closing event for one
     question, and a second question for one call can only come from a bug,
     so each is a broken log.
     """
     by_place: dict[tuple[int, int], Request] = {}
-    by_id: dict[str, tuple[int, int]] = {}
+    by_id: dict[str, tuple[tuple[int, int], ...]] = {}
     for event in events:
         if event.type == APPROVAL_ASKED:
-            place = (_whole(event, "reply_seq"), _whole(event, "call_index"))
+            put = _requests_put(event)
             approval_id = _text(event, "approval_id")
-            if place in by_place or approval_id in by_id:
+            if by_place.keys() & put.keys() or approval_id in by_id:
                 raise ValueError("approval_asked for a call that has a question")
-            for name in ("call_id", "action_hash", "summary", "expires_at", "rule_id"):
-                _text(event, name)
-            by_place[place] = Request(event.payload, event.at, event.seq, None, False)
-            by_id[approval_id] = place
+            by_place.update(put)
+            by_id[approval_id] = tuple(put)
         elif event.type in _CLOSINGS:
-            place = by_id.get(_text(event, "approval_id"))
-            if place is None or by_place[place].closed:
+            places = by_id.get(_text(event, "approval_id"))
+            if places is None or by_place[places[0]].closed:
                 raise ValueError(f"{event.type} names no open question")
             answer = (
                 _one_of(_ANSWERS, event, "answer")
                 if event.type == APPROVAL_ANSWERED
                 else None
             )
-            by_place[place] = dataclasses.replace(
-                by_place[place], answer=answer, closed=True
-            )
+            for place in places:
+                by_place[place] = dataclasses.replace(
+                    by_place[place], answer=answer, closed=True
+                )
     return by_place
+
+
+def _requests_put(event: Event) -> dict[tuple[int, int], Request]:
+    # One for each call the question shows. Those after the first have what
+    # is theirs in `also`, and share the rest.
+    reply_seq = _whole(event, "reply_seq")
+    also = event.payload.get("also", [])
+    if not isinstance(also, list):
+        raise ValueError("approval_asked has a list of calls that is no list")
+    put: dict[tuple[int, int], Request] = {}
+    own_fields: list[JsonValue] = [{}, *also]
+    for own in own_fields:
+        if not isinstance(own, dict):
+            raise ValueError("approval_asked names a call that is no object")
+        asked = dataclasses.replace(event, payload={**event.payload, **own})
+        for name in ("call_id", "action_hash", "summary", "expires_at", "rule_id"):
+            _text(asked, name)
+        place = (reply_seq, _whole(asked, "call_index"))
+        if place in put:
+            raise ValueError("approval_asked names one call twice")
+        put[place] = Request(asked.payload, event.at, event.seq, None, False)
+    return put
 
 
 def _holds(run: Sequence[Event]) -> dict[tuple[int, int], str]:

@@ -10,7 +10,7 @@ is shown on its own step, in the state `undone`.
 from dataclasses import replace
 from typing import TypeGuard
 
-from lamplighter.core.button_answers import CANNOT_UNDO
+from lamplighter.core.kind_of_yes import CANNOT_UNDO
 from lamplighter.core.link.session_fold import Folded, SessionFold
 from lamplighter.ports import Event, event_id_for
 from lamplighter.ports import owner_records as records

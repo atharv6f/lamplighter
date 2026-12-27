@@ -41,4 +41,6 @@ def comment_spec(chat: RunSpec, form: ArtifactForm) -> RunSpec:
         screen=None,
         tool_descriptions=(),
         artifact_types=(),
+        # You answer it under the comment, and it waits for nothing.
+        asks_you=False,
     )

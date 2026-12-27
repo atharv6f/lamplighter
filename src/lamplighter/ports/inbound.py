@@ -175,14 +175,16 @@ class Inbound:
     you typed it with a job or a fact open. `on_this_mac` asks for the run a
     message starts to use only the model on this Mac. `replaces` is set on a
     message you changed: the event id of the message it is sent in place of,
-    which started a run on the session's live path. `links` are the saved
+    which started a run on the session's live path. `answers` is set on an
+    answer you pressed to what a run asked you: the choice's id. Its words
+    are the model's, which you chose. `links` are the saved
     things you linked in a message, at most `MOST_MESSAGE_LINKS`, and `newer`
     says which chats the session's messages linked before have gone on since.
     `commented` is set on a message to the helper of a comment. A row saved
     before these existed reads as your own words, answering nothing, not
     private, no child's, no coding session's, no images or files, no repair,
     no proof, no skill, about nothing open, not kept on this Mac, replacing
-    nothing, linking nothing and to no comment's helper.
+    nothing, no pressed answer, linking nothing and to no comment's helper.
     """
 
     channel: str
@@ -210,6 +212,7 @@ class Inbound:
     on_this_mac: bool = False
     about: AboutThing | None = None
     replaces: str | None = None
+    answers: str | None = None
     links: tuple[SentLink, ...] = ()
     newer: tuple[NewerTurns, ...] = ()
     commented: CommentedText | None = None

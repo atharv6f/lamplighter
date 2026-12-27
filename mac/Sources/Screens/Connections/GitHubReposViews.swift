@@ -47,7 +47,8 @@ struct NoGitHubRepos: View {
                 AccountTile(.github)
                 Phrase(GitHubReposWords.gitHub, .itemTitle)
                 Spacer(minLength: 0)
-                if let connect = questionsOpener(.connector(server: gitHubServer), context: context)
+                if let connect = questionsOpener(
+                    .addAccount(service: gitHubService), context: context)
                 {
                     Button(action: connect) { Text(verbatim: AccountWords.connect.text) }
                         .buttonStyle(.canvas(.ink, height: .small))

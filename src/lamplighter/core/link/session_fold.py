@@ -3,6 +3,7 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
+from lamplighter.core.account_picks import SavedPick
 from lamplighter.core.mode_in_force import in_force
 from lamplighter.ports import Event, ToolCallPart, side_log_id
 from lamplighter.ports import owner_records as records
@@ -31,12 +32,14 @@ class NewestReply:
     """The model's newest reply in the session: its seq and its calls, in order.
 
     A question names its call by the reply's seq and the call's place.
-    `said` is what the model wrote beside the calls, or empty.
+    `said` is what the model wrote beside the calls, or empty. `picks` is the
+    account each call of a connected app was given, by the call's id.
     """
 
     seq: int
     calls: tuple[ToolCallPart, ...]
     said: str
+    picks: Mapping[str, SavedPick] = field(default_factory=dict[str, SavedPick])
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +77,9 @@ class SessionFold:
     `waiting_press` is the event id the lane gives the press of an answer
     that is saved and waits, while the open question waits on it.
 
+    `choice` is what a run asked you and nothing has answered yet, and
+    `after_choice` the messages you sent since that left it open.
+
     `once_private` says that a run of it was private, whatever Private is
     set to now.
     """
@@ -104,6 +110,8 @@ class SessionFold:
         default_factory=dict[records.RunId, records.Run]
     )
     waiting_press: str | None = None
+    choice: records.ChoiceItem | None = None
+    after_choice: tuple[records.ItemId, ...] = ()
     once_private: bool = False
 
 

@@ -15,36 +15,26 @@ from lamplighter.ports import (
     ToolSpec,
 )
 
-LIST_REPOSITORIES = "github__list_repositories"
+LIST_REPOSITORIES = "list_repositories"
 # About 1,000 tokens of names. A person who has more finds the one they mean
 # among those they work on now.
 _MOST_NAMES = 100
-_ENTRY = ToolEntry(
-    spec=ToolSpec(
-        LIST_REPOSITORIES,
-        "List the repositories this connection reaches.",
-        {"type": "object", "properties": {}, "additionalProperties": False},
-    ),
-    action_class="read",
-    output_cap=20_000,
-    # A repository someone shared with you has a name they chose.
-    taints=True,
-    outward=True,
-    outside=True,
-    seen_by_others=False,
-)
 
 
 class RepoListing:
-    """The one read, on the repositories `host` gives. Satisfies ToolProvider."""
+    """The one read of one account, on the repositories `host` gives.
 
-    def __init__(self, host: RepoHost) -> None:
-        """List what `host` gives at each call."""
+    Satisfies ToolProvider.
+    """
+
+    def __init__(self, account: str, host: RepoHost) -> None:
+        """List what `host` gives at each call, as a tool of the account."""
+        self._name = f"{account}__{LIST_REPOSITORIES}"
         self._host = host
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         """Give the one read."""
-        return (_ENTRY,)
+        return (_entry(self._name),)
 
     def target(self, name: str, arguments: JsonObject) -> str:
         """Name the tool: the read touches no one repository."""
@@ -56,7 +46,7 @@ class RepoListing:
     ) -> ToolResult | Failure:
         """Give the names, those changed last first."""
         del confirmed
-        if name != LIST_REPOSITORIES:
+        if name != self._name:
             return _unknown(name)
         if arguments:
             return ToolResult(f"{name} takes no arguments.", True, "none")
@@ -83,6 +73,23 @@ class RepoListing:
         """Say it cannot tell: no probe is this provider's."""
         del probe
         return None
+
+
+def _entry(name: str) -> ToolEntry:
+    return ToolEntry(
+        spec=ToolSpec(
+            name,
+            "List the repositories this connection reaches.",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+        ),
+        action_class="read",
+        output_cap=20_000,
+        # A repository someone shared with you has a name they chose.
+        taints=True,
+        outward=True,
+        outside=True,
+        seen_by_others=False,
+    )
 
 
 def _told(names: list[str]) -> str:

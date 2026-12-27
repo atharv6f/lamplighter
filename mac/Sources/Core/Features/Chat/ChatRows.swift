@@ -29,8 +29,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     /// One line for a question that ended and whose step the chat does not
     /// hold. Any other says how it ended on its step's line.
     case asked(AskedRow)
-    /// A question open now, drawn with the ask card.
-    case question(Question)
+    /// Something the owner alone can finish, such as a payment.
+    case handed(HandedItem)
     /// An item another area draws, such as a saved copy.
     case handedOn(Item)
 
@@ -46,7 +46,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .working(let working): "working:" + working.run.rawValue
         case .divider(let id, _), .undone(let id, _): "line:" + id.rawValue
         case .asked(let row): "asked:" + row.id.rawValue
-        case .question(let question): "question:" + question.id.rawValue
+        case .handed(let item): "handed:" + item.id.rawValue
         case .handedOn(let item): "item:" + (item.idText ?? "")
         }
     }
@@ -59,7 +59,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .notice(let row): row.id == item.rawValue
         case .divider(let id, _), .undone(let id, _): id == item
         case .asked(let row): row.id == item
-        case .question(let question): question.id.rawValue == item.rawValue
+        case .handed(let shown): shown.id == item
         case .handedOn(let shown): shown.idText == item.rawValue
         case .work(let row): row.holds(item)
         case .runLine, .working, .comment: false
@@ -130,6 +130,18 @@ public struct ReplyRow: Sendable, Equatable {
         held = reply.held
         outId = reply.outId
         run = reply.run
+        beforeStep = false
+    }
+
+    /// What the model asked the owner with ready answers, once that is over:
+    /// it then reads as any other words of it do.
+    init(asked choice: ChoiceItem) {
+        id = choice.id
+        text = asChatText(choice.question)
+        maybeRepeat = false
+        held = false
+        outId = nil
+        run = choice.run
         beforeStep = false
     }
 
@@ -298,6 +310,8 @@ private func add(_ reply: ReplyItem, to rows: inout [ChatRow], from first: Int) 
         rows.append(.reply(ReplyRow(reply, words: reply.text)))
         return
     }
+    // A run that ended with only a question has no words of its own.
+    guard !(reply.answer ?? reply.text).text.isEmpty else { return }
     rows.append(.reply(ReplyRow(reply, words: reply.answer ?? reply.text)))
 }
 
@@ -317,7 +331,8 @@ private func endingsOnSteps(_ items: [Item], steps: [ItemId: StepItem])
         if case .question(let question) = item, let ending = question.ending,
             steps[question.step] != nil
         {
-            endings[question.step] = ending
+            // One answer was for every change of the question.
+            for change in question.changes { endings[change.step] = ending }
         }
     }
     return endings
@@ -363,7 +378,8 @@ private func itemRows(_ item: Item, ahead: WorkAhead?) -> [ChatRow] {
                 NoticeRow(id: reply.id.rawValue, text: reply.text, ending: nil, outId: reply.outId))
         ]
     case .question(let question):
-        guard let ending = question.ending else { return [.question(question)] }
+        // An open one stands over the message box.
+        guard let ending = question.ending else { return [] }
         return [
             .asked(
                 AskedRow(
@@ -377,6 +393,10 @@ private func itemRows(_ item: Item, ahead: WorkAhead?) -> [ChatRow] {
         return [.divider(marker.id, marker.line)]
     case .copySaved, .fact:
         return [.handedOn(item)]
+    case .choice(let choice):
+        return choice.ending == nil ? [] : [.reply(ReplyRow(asked: choice))]
+    case .handed(let handed):
+        return [.handed(handed)]
     case .step, .unknown:
         return []
     }
@@ -400,6 +420,8 @@ extension Item {
         case .copySaved(let item): item.run
         case .fact(let item): item.run
         case .marker(let item): item.run
+        case .choice(let item): item.run
+        case .handed(let item): item.run
         case .undo, .unknown: nil
         }
     }

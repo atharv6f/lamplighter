@@ -27,7 +27,7 @@ from lamplighter.core.rebuilt_request import NotRebuilt, rebuilt_request
 from lamplighter.core.reply import Reply
 from lamplighter.core.sent_request import SentRequest
 from lamplighter.core.token_estimate import front_bytes, part_bytes
-from lamplighter.core.user_message import has_outside_words, shown_text
+from lamplighter.core.user_message import has_outside_words, is_typed, shown_text
 from lamplighter.ports import (
     RUN_STARTED,
     USER_MESSAGE,
@@ -214,7 +214,7 @@ def _system_source(place: int, text: str) -> records.TextSource:
     # memory index hold texts others wrote, so they are shown as outside.
     if (
         place == 0
-        or text == harness_texts.AUTHORITY_ORDER
+        or text in (harness_texts.AUTHORITY_ORDER, harness_texts.ASKING_RULE)
         or text.startswith(("<about_lamplighter>\n", "The model answering now is "))
     ):
         return "harness"
@@ -227,7 +227,11 @@ def _your_texts(before: Sequence[Event]) -> frozenset[str]:
     # The texts of your own messages, as the model is shown them.
     found: set[str] = set()
     for event in before:
-        if event.type != USER_MESSAGE or has_outside_words(event.payload):
+        payload = event.payload
+        if event.type != USER_MESSAGE or has_outside_words(payload):
+            continue
+        if not is_typed(payload):
+            # The words of an answer you pressed are the model's, not yours.
             continue
         try:
             found.add(shown_text(event.payload))

@@ -52,13 +52,13 @@ public final class SignInStep<
     /// `typed` holds what the owner typed for the sign-in, such as a key made
     /// at the service, and is cleared whether the step ran or not.
     public func signIn(
-        _ step: Step, _ argument: StepArgument, typed: SecretHolder? = nil,
+        _ step: Step, _ arguments: [StepArgument], typed: SecretHolder? = nil,
         tell params: Params
     ) async {
         defer { typed?.clear() }
         guard stage != .waiting, !starting, let steps else { return }
         starting = true
-        let start = await steps.start(step, [argument], secret: typed, from: source)
+        let start = await steps.start(step, arguments, secret: typed, from: source)
         starting = false
         switch start {
         case .notRun(let refusal):

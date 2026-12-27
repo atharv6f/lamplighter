@@ -4,12 +4,16 @@ from dataclasses import replace
 
 import pytest
 
+from lamplighter.core import Account
+from lamplighter.core.account_picks import saved_pick
 from lamplighter.core.event_types import (
+    ACCOUNT_PICKED,
     ANSWER_SAVED,
     APPROVAL_EXPIRED,
     APPROVAL_SUPERSEDED,
 )
 from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
+from lamplighter.core.pick_account import PickRule
 from lamplighter.ports import (
     ANSWER_NOT_TAKEN,
     APPROVAL_ANSWERED,
@@ -154,6 +158,56 @@ def test_a_question_s_step_shows_what_it_would_touch_while_it_asks() -> None:
         if isinstance(change, ItemChange) and isinstance(change.item, StepItem)
     ]
     assert step.target is not None and step.target.text == "notes/plan.txt"
+
+
+def test_a_question_for_two_calls_shows_both_and_both_steps_ask() -> None:
+    also: list[JsonValue] = [
+        {
+            "call_index": 1,
+            "call_id": "call-2",
+            "action_hash": "b" * 64,
+            "action_class": "irreversible",
+            "outward": True,
+            "target": "one second",
+            "rule_id": "ask_wait",
+            "reason": "It waits.",
+        }
+    ]
+    folded = _asked(Log(), also=also, card_hash="c" * 64)
+    question = _question(folded)
+    assert question.shown == "c" * 64
+    assert question.also is not None
+    [other] = question.also
+    assert (other.step, other.tool) == (f"{SESSION}/4/1", "wait")
+    assert (other.can_undo, other.outward) == (False, True)
+    assert other.target is not None and other.target.text == "one second"
+    assert [(a.name, a.value.text) for a in other.arguments] == [("seconds", "1")]
+    steps = [
+        change.item
+        for change in folded.changes
+        if isinstance(change, ItemChange) and isinstance(change.item, StepItem)
+    ]
+    assert [(step.id, step.state) for step in steps] == [
+        (f"{SESSION}/4/0", "asking"),
+        (f"{SESSION}/4/1", "asking"),
+    ]
+    # Each says the rule that asked about it, and not the first one's.
+    first, second = steps
+    assert (second.rule, second.rule_reason.text) == ("ask_wait", "It waits.")
+    assert first.rule == question.rule != second.rule
+
+
+@pytest.mark.parametrize(
+    "also",
+    ["none", ["none"], [{"call_index": 1, "call_id": "another"}]],
+)
+def test_a_question_whose_other_call_does_not_read_is_not_placed(
+    also: JsonValue,
+) -> None:
+    state, seq = _asking(Log())
+    event = Log().question(seq)
+    payload = {**event.payload, "also": also, "card_hash": "c" * 64}
+    assert fold(state, replace(event, payload=payload)).placed is False
 
 
 def test_a_question_makes_its_run_ask_and_names_it_in_the_session() -> None:
@@ -587,3 +641,49 @@ def test_another_message_used_up_leaves_the_wait() -> None:
     folded = fold(waiting.fold, _not_taken(log, "another-press"))
     assert folded.changes == ()
     assert _open(folded).answer_waiting == WaitingAnswer(answer="yes", at=at(6))
+
+
+def _picked(log: Log, rule: PickRule, account: str | None, *, several: bool) -> Event:
+    whose = Account("gmail2", "gmail", "Gmail", "Work", "sam@halyard.example")
+    pick = saved_pick(CALL.id, whose, rule, several=several, asked_as=CALL.id)
+    return log.in_run(ACCOUNT_PICKED, {**pick, "account": account})
+
+
+@pytest.mark.parametrize(
+    ("rule", "several", "why"),
+    [
+        ("people", True, "people"),
+        ("named", True, "named"),
+        # There is nothing to say of the one account there is, nor of a tool
+        # a job was given by name.
+        ("main", False, None),
+        ("given", True, None),
+    ],
+)
+def test_a_question_names_the_account_its_call_goes_to_and_why(
+    rule: PickRule, several: bool, why: str | None
+) -> None:
+    log = Log()
+    state, seq = _asking(log)
+    state = fold(state, _picked(log, rule, "gmail2", several=several)).fold
+    account = _question(fold(state, log.question(seq))).account
+    assert account is not None
+    assert (account.id, account.app, account.name, account.address) == (
+        "gmail2",
+        "Gmail",
+        "Work",
+        "sam@halyard.example",
+    )
+    assert account.why == why
+
+
+def test_a_question_about_no_account_names_none() -> None:
+    assert _question(_asked(Log())).account is None
+    log = Log()
+    state, seq = _asking(log)
+    # The other call's account is not this one's, nor is one of an older reply.
+    other = _picked(log, "main", "gmail2", several=True)
+    state = fold(
+        state, replace(other, payload={**other.payload, "call_id": OTHER.id})
+    ).fold
+    assert _question(fold(state, log.question(seq))).account is None

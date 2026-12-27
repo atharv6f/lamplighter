@@ -52,7 +52,8 @@ def user_message_payload(
     you picked for it, or a brief the one its job works by, when there is
     one, and what it is about, when you typed it with something open. It holds
     what you linked in it, and which linked chats have gone on since. One you
-    changed names the message it replaces. `zone` is where you are, as
+    changed names the message it replaces, and an answer you pressed names what
+    it answers. `zone` is where you are, as
     far as it is known: the time you sent the message is saved in it, as
     the model will be told it. With None, the model is told no time.
     `answered` are the comments the message tells the model of.
@@ -77,27 +78,36 @@ def user_message_payload(
         # A shadow session is told apart, and its occurrence found again
         # after a restart, by this alone.
         payload["occurrence"] = inbound.native_id
-    if inbound.images:
-        images = [to_plain(image) for image in inbound.images]
-        payload = {**payload, "images": images}
-    if inbound.files:
-        payload = {**payload, "files": [to_plain(file) for file in inbound.files]}
-    if inbound.links:
-        payload = {**payload, "links": [to_plain(link) for link in inbound.links]}
-    if inbound.newer:
-        payload = {**payload, "newer": [to_plain(each) for each in inbound.newer]}
-    if inbound.about is not None:
-        payload = {**payload, "about": to_plain(inbound.about)}
-    if inbound.commented is not None:
-        payload = {**payload, "commented": to_plain(inbound.commented)}
+    payload = {**payload, **_beside_the_text(inbound)}
     payload = {**payload, **answered_payload(answered)}
     if inbound.replaces is not None:
         payload["replaces"] = inbound.replaces
+    if inbound.answers is not None:
+        payload["answers"] = inbound.answers
     if zone is not None:
         # Saved as words, and never worked out again, so the message reads
         # the same in every later request, wherever you are by then. A word
         # that changed would break the provider's cache from there on.
         payload["told_time"] = _told_time(inbound.sent_at, zone)
+    return payload
+
+
+def _beside_the_text(inbound: Inbound) -> JsonObject:
+    # What a message carries beside its text, each only where there is some.
+    many: dict[str, Sequence[object]] = {
+        "images": inbound.images,
+        "files": inbound.files,
+        "links": inbound.links,
+        "newer": inbound.newer,
+    }
+    payload: JsonObject = {}
+    for name, held in many.items():
+        if held:
+            payload[name] = [to_plain(each) for each in held]
+    if inbound.about is not None:
+        payload["about"] = to_plain(inbound.about)
+    if inbound.commented is not None:
+        payload["commented"] = to_plain(inbound.commented)
     return payload
 
 
@@ -225,6 +235,11 @@ def _commented_outside(payload: JsonObject) -> str:
 def is_outside(payload: JsonObject) -> bool:
     """Say whether a message's text is not your own words."""
     return payload.get("outside") is True
+
+
+def is_typed(payload: JsonObject) -> bool:
+    """Say whether you wrote a message's text, and did not only press it."""
+    return not is_outside(payload) and payload.get("answers") is None
 
 
 def is_forwarded(payload: JsonObject) -> bool:

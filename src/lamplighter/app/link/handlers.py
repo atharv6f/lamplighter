@@ -7,6 +7,7 @@ from this table and the contract's own rows, never kept by hand.
 from collections.abc import Mapping
 
 from lamplighter.app.link import (
+    account_acts,
     app_models,
     artifacts,
     attention,
@@ -148,6 +149,7 @@ ACTS: Mapping[str, ActRow] = {
     **comments.ACTS,
     **compare_act.ACTS,
     **configs.ACTS,
+    **account_acts.ACTS,
     **connector_acts.ACTS,
     **deleted.ACTS,
     **delivery.ACTS,

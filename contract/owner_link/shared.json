@@ -126,11 +126,12 @@
    }
   },
   "StrongReason": {
-   "doc": "Why something needs the stronger confirmation. The first three are the code's own.",
+   "doc": "Why something needs the stronger confirmation. All but the last are the code's own.",
    "values": {
     "cannot_undo": "It cannot be undone.",
     "outside_text": "It sends something off this Mac after the session has read outside text.",
     "standing_change": "It sets up or changes something that goes on working later: a job or a skill.",
+    "others_see": "Someone other than the owner sees it: a message sent, a comment posted.",
     "adds_power": "It gives Lamplighter standing power it did not have: a looser rule, a config put in use, a connector's tool allowed. New to build."
    }
   },
@@ -400,6 +401,10 @@
   "changed_since_shown": {
    "kind": "conflict",
    "doc": "What the act was based on has changed since the client read it. Read it again and show the owner the new state."
+  },
+  "name_taken": {
+   "kind": "conflict",
+   "doc": "Another account of the same app has this name. Ask for another one."
   },
   "safe_mode": {
    "kind": "unavailable",

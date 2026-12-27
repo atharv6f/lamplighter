@@ -25,11 +25,13 @@ class SessionNow:
     `mode` is the mode in force: for a session whose message still waits,
     the one the lane will save when it routes the message. `begun` says
     the session has events of its own: false while its first message waits.
+    `choice` is what a run of it asked you and nothing has answered.
     """
 
     session: records.Session
     mode: records.PermissionMode
     begun: bool
+    choice: records.ChoiceItem | None = None
 
 
 async def session_now(
@@ -89,4 +91,4 @@ async def _as_sent(
     if isinstance(service, Failure):
         return service
     shown = session_as_sent(session, now_of(service, (fold,)))
-    return SessionNow(shown, mode, begun=fold.session is not None)
+    return SessionNow(shown, mode, fold.session is not None, fold.choice)

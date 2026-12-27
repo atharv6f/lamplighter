@@ -1,5 +1,5 @@
 // The facts in use under their headings: what each is about, in a fixed order,
-// or when it was made, newest first. A fact about the owner's work, or about
+// or the day it was made, newest first. A fact about the owner's work, or about
 // where something is, goes under the folder its chat is in, when it is in one.
 
 import Foundation
@@ -11,6 +11,8 @@ struct MemoryGrouping {
     let facts: [Fact]
     /// The facts to be looked at again.
     let lookAgain: Set<MemoryId>
+    /// The facts the owner forgot on the page that shows them.
+    var forgotten: Set<MemoryId> = []
     let now: Date
     let zone: DrawingZone
 
@@ -23,13 +25,13 @@ struct MemoryGrouping {
             // Always in the same order, so a new fact moves no heading.
             return grouped(in: aboutTheOwner + folders + aboutTheRest) { subject($0, store) }
         case .date:
-            let period = { MemoryHeading.words(MemoryDays.period($0, now: now, in: zone)) }
+            let day = { MemoryHeading.words(MemoryDays.heading($0, now: now, in: zone)) }
             var headings: [MemoryHeading] = []
             for fact in newestFirst {
-                let heading = period(fact.createdAt.date)
+                let heading = day(fact.createdAt.date)
                 if headings.last != heading { headings.append(heading) }
             }
-            return grouped(in: headings) { period($0.createdAt.date) }
+            return grouped(in: headings) { day($0.createdAt.date) }
         }
     }
 
@@ -57,7 +59,8 @@ struct MemoryGrouping {
             }
         return MemoryRow(
             id: fact.id, text: fact.text, note: note,
-            day: MemoryDays.short(fact.createdAt.date, now: now, in: zone))
+            day: MemoryDays.short(fact.createdAt.date, now: now, in: zone),
+            isForgotten: forgotten.contains(fact.id))
     }
 }
 

@@ -33,6 +33,16 @@
     "no": "Do not.",
     "unexpected": "Do not, and the owner did not expect to be asked this. It ends the question as `unexpected`, which the safety record counts apart. New to build."
    }
+  },
+  "AccountWhy": {
+   "doc": "Why a call goes to the account it goes to.",
+   "values": {
+    "named": "The owner named it.",
+    "there": "What the call is about is in it.",
+    "chat": "The chat used it for its last change in this app.",
+    "people": "It is the one the owner last wrote to these people from.",
+    "main": "It is the app's main account."
+   }
   }
  },
  "record": {
@@ -85,6 +95,11 @@
      "Why it needs the stronger confirmation, when it does."
     ],
     [
+     "only_on_mac",
+     "bool?",
+     "Whether its yes is given on the Mac and nowhere else, because it gives Lamplighter more power. A no is taken from anywhere. Null from a service older than this field."
+    ],
+    [
      "accepts",
      "[ProofKind]",
      "The proofs the service takes for a yes, when it is strong."
@@ -110,6 +125,11 @@
      "What the call would touch, as the rules read it: a path, a command, an address. Its source is `model`. Null when the call names nothing in particular, and for a question asked before the service saved it."
     ],
     [
+     "account",
+     "AskedAccount?",
+     "The account it would be made in, for a tool of a connected account."
+    ],
+    [
      "action_class",
      "ActionClass",
      "What kind of change it is."
@@ -118,6 +138,11 @@
      "arguments",
      "[Argument]",
      "Every argument, each with its marks."
+    ],
+    [
+     "also",
+     "[AlsoAsked]?",
+     "The other changes the same question is put for, in the order they would run, after the one the fields above name. One answer is for all of them, and `shown` covers them all. Null for a question about one change."
     ],
     [
      "can_undo",
@@ -221,6 +246,56 @@
     ]
    ]
   },
+  "AlsoAsked": {
+   "doc": "One more change that a question is put for, beside its first.",
+   "fields": [
+    [
+     "step",
+     "ItemId",
+     "The step that asks."
+    ],
+    [
+     "tool",
+     "string",
+     "The tool."
+    ],
+    [
+     "label",
+     "string?",
+     "A fixed name for what the call would do, as in `Question`."
+    ],
+    [
+     "target",
+     "MarkedText?",
+     "What the call would touch, as in `Question`."
+    ],
+    [
+     "account",
+     "AskedAccount?",
+     "The account it would be made in, for a tool of a connected account."
+    ],
+    [
+     "action_class",
+     "ActionClass",
+     "What kind of change it is."
+    ],
+    [
+     "arguments",
+     "[Argument]",
+     "Every argument, each with its marks."
+    ],
+    [
+     "can_undo",
+     "bool",
+     "Whether an undo would put it back."
+    ],
+    [
+     "outward",
+     "bool",
+     "Whether it sends something off this Mac."
+    ]
+   ]
+  },
   "WaitingAnswer": {
    "doc": "An answer to a question that is saved and waits for a worker. A worker carries one session at a time, so when it is busy with another session the answer waits, and the question closes when the worker takes it.",
    "fields": [
@@ -233,6 +308,36 @@
      "at",
      "Time",
      "When it was saved."
+    ]
+   ]
+  },
+  "AskedAccount": {
+   "doc": "The account a question's action would be made in, as it was when it was asked.",
+   "fields": [
+    [
+     "id",
+     "string",
+     "Its id, as `connector.list` gives it."
+    ],
+    [
+     "app",
+     "string",
+     "What its app is called, such as Google Calendar."
+    ],
+    [
+     "name",
+     "string",
+     "What the owner called it."
+    ],
+    [
+     "address",
+     "string?",
+     "Whose it is, as its service says."
+    ],
+    [
+     "why",
+     "AccountWhy?",
+     "Why this one. Left out when the app has no other, or the job was given it by name."
     ]
    ]
   }

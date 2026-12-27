@@ -109,7 +109,7 @@ private struct ChatUndoGroupView: View {
 
 /// The yes past its press: the service's challenge in its card, and the
 /// lines after the act with what they offer.
-private struct ChatUndoAfter: View {
+struct ChatUndoAfter: View {
     let undo: ChatUndo
     let apply: ActControl<UndoApplyParams, UndoApplyReturns>
     let zone: DrawingZone

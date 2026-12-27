@@ -27,6 +27,9 @@ public struct RunLine: Sendable, Equatable {
     /// Whether "Undo" is offered: the ledger holds a change that can be put
     /// back. The gate still decides whether the undo's page can open.
     public let canUndo: Bool
+    /// Whether each of its changes may have a line with an Undo of its own:
+    /// under the chat's newest run, once it ended.
+    public let listsUndo: Bool
     /// The run's last reply, which "Copy" on the line copies, or nil when
     /// the run gave none.
     public let reply: ReplyRow?
@@ -108,7 +111,7 @@ func afterRun(
     rows.append(
         .runLine(
             runLine(
-                run, result: saysItStopped ? nil : runResult(run), steps: steps,
+                run, of: input.session, result: saysItStopped ? nil : runResult(run), steps: steps,
                 undoInEnding: undoInEnding,
                 reply: lastReply(of: run.id, in: rows[first...]))))
 }
@@ -147,7 +150,8 @@ private func lastReply(of run: RunId, in rows: ArraySlice<ChatRow>) -> ReplyRow?
 /// it changed, "Undo" unless the run's ending choices above it offer the undo,
 /// and the reply its "Copy" copies.
 private func runLine(
-    _ run: Run, result: RunResult?, steps: [StepItem], undoInEnding: Bool, reply: ReplyRow?
+    _ run: Run, of session: Session, result: RunResult?, steps: [StepItem], undoInEnding: Bool,
+    reply: ReplyRow?
 ) -> RunLine {
     let undone = steps.filter { $0.actionClass != .read && $0.state == .undone }.count
     return RunLine(
@@ -155,6 +159,8 @@ private func runLine(
         undone: undone > 0 ? ChatWords.undone(undone, of: run.changes) : nil,
         tookOver: run.totals?.tookOver,
         skills: run.totals?.skills ?? [], canUndo: runOffersUndo(run) && !undoInEnding,
+        listsUndo: runOffersUndo(run) && !undoInEnding && run.changes <= RunUndo.mostLines
+            && session.run == run.id,
         reply: reply)
 }
 
