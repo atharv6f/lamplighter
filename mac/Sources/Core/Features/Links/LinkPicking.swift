@@ -18,15 +18,37 @@ import LinkRecords
 extension LinkPicking {
     /// What the owner typed after the "@", while the list is open for it.
     public var typedAfterAt: String? {
-        linkPickQuery(draft).flatMap { links.isClosed(at: $0) ? nil : $0 }
+        let before = beforeCursor
+        guard !links.cursorMoved, !links.isClosed(at: before) else { return nil }
+        return linkPickQuery(before)
+    }
+
+    /// The draft up to the cursor.
+    private var beforeCursor: String { String(draft.dropLast(links.afterCursor)) }
+
+    /// Writes in the draft where the cursor is, which then stands after it.
+    public func write(_ text: String) {
+        let after = draft.suffix(links.afterCursor)
+        draft = beforeCursor + text + after
+        links.typed(leaving: after.count)
     }
 
     /// The owner picked one from the list: the "@" and what was typed after
     /// it leave the draft, and the thing goes with the message. Nothing is
     /// sent.
     public func pick(_ choice: LinkChoice) {
-        if let typed = linkPickQuery(draft) { draft.removeLast(typed.count + 1) }
+        if let typed = linkPickQuery(beforeCursor) { takeOut(typed) }
         links.add(DraftLink(choice))
+    }
+
+    /// Takes the "@" and what was typed after it out of the draft, and the
+    /// space after it: the "@" started a word, so there is one before it too.
+    private func takeOut(_ typed: String) {
+        let before = beforeCursor.dropLast(typed.count + 1)
+        var after = draft.suffix(links.afterCursor)
+        if after.first == " " { after.removeFirst() }
+        draft = String(before + after)
+        links.typed(leaving: after.count)
     }
 
     /// Whether Return is the list's: until the service answered, and then while
@@ -47,14 +69,13 @@ extension LinkPicking {
 
     /// The owner closed the list, and goes on writing.
     public func closeLinkList() {
-        if let typed = linkPickQuery(draft) { links.close(at: typed) }
+        links.close(at: beforeCursor)
     }
 
-    /// The owner asked for the list by the "+": an "@" at the end of the
-    /// draft opens it.
+    /// The owner asked for the list by the "+": an "@" at the cursor opens it.
     public func openLinkList() {
-        let parted = draft.last.map(\.isWhitespace) ?? true
-        draft += parted ? "@" : " @"
+        let parted = beforeCursor.last.map(\.isWhitespace) ?? true
+        write(parted ? "@" : " @")
     }
 
     /// Links what a copied link names, as the service says what that is.
@@ -93,13 +114,14 @@ public func linksOffered(_ read: ReadState<LinkFindReturns>) -> [LinkChoice]? {
 /// a sentence.
 private let mostWordsOfAName = 5
 
-/// What the owner typed after an "@" at the end of the draft, which is when
-/// the list opens. The "@" starts a word, so an email address opens none. The
-/// name may be of several words. Nil when nothing of it is being typed.
-public func linkPickQuery(_ draft: String) -> String? {
-    guard let at = draft.lastIndex(of: "@") else { return nil }
-    if at > draft.startIndex, !draft[draft.index(before: at)].isWhitespace { return nil }
-    let typed = draft[draft.index(after: at)...]
+/// What the owner typed after an "@" just before the cursor, which is when the
+/// list opens. The "@" starts a word, so an email address opens none. The name
+/// may be of several words. Nil when nothing of it is being typed.
+public func linkPickQuery(_ beforeCursor: String) -> String? {
+    guard let at = beforeCursor.lastIndex(of: "@") else { return nil }
+    let start = beforeCursor[..<at]
+    if start.last?.isWhitespace == false { return nil }
+    let typed = beforeCursor[beforeCursor.index(after: at)...]
     guard typed.first?.isWhitespace != true, !typed.contains(where: \.isNewline),
         typed.split(separator: " ").count <= mostWordsOfAName
     else { return nil }
