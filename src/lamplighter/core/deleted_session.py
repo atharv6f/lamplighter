@@ -1,15 +1,18 @@
-"""What the service's own session saves when a session is deleted."""
+"""What the service's own session saves when a session goes, or comes back."""
 
-from collections.abc import Iterable
+from collections.abc import Sequence
 
-from lamplighter.core.event_types import READ_VERSION, SESSION_DELETED, SESSION_STARTED
-from lamplighter.core.harness_texts import session_deleted
+from lamplighter.core.event_types import (
+    READ_VERSION,
+    SESSION_BROUGHT_BACK,
+    SESSION_DELETED,
+    SESSION_EMPTIED,
+    SESSION_STARTED,
+)
 from lamplighter.ports import (
-    Event,
+    JsonObject,
     NewEvent,
-    Outbound,
-    deleted_notice_id,
-    notice_out_id,
+    ServiceEvents,
     service_session_id,
 )
 
@@ -35,44 +38,30 @@ def service_session_started(at: str) -> NewEvent:
     )
 
 
-def deleted_notice(session_id: str, exported_to: str) -> Outbound:
-    """Give the Mac's row of the notice that a session was deleted.
+def session_deleted(session_id: str, events: int, at: str) -> ServiceEvents:
+    """Say that a session was deleted, with how many events it held.
 
-    Its out id comes from the session's id and the export's folder, as
-    `deleted_notice_id` says. Its place is the Mac, so the app's receipt
-    marks it, as it marks any other notice.
+    It never holds a name or a word of the session.
     """
-    return Outbound(
-        out_id=notice_out_id(deleted_notice_id(session_id, exported_to)),
-        session_id=service_session_id(),
-        kind="notice",
-        text=session_deleted(exported_to),
-        place="mac",
+    return _saved(SESSION_DELETED, {"session": session_id, "events": events}, at)
+
+
+def session_brought_back(session_id: str, at: str) -> ServiceEvents:
+    """Say that a deleted session is back, with every event it held."""
+    return _saved(SESSION_BROUGHT_BACK, {"session": session_id}, at)
+
+
+def sessions_emptied(session_ids: Sequence[str], at: str) -> ServiceEvents | None:
+    """Say of each deleted session that nothing is left of it. None for no session."""
+    events = tuple(
+        _event(SESSION_EMPTIED, {"session": each}, at) for each in session_ids
     )
+    return ServiceEvents(service_session_started(at), events) if events else None
 
 
-def deleted_event(session_id: str, events: int, exported_to: str, at: str) -> NewEvent:
-    """Give the `session_deleted` event: the session, its count and its export.
-
-    It never holds a name or a word of the session. It is its own notice,
-    so it names the notice's row.
-    """
-    return NewEvent(
-        type=SESSION_DELETED,
-        v=READ_VERSION[SESSION_DELETED],
-        payload={
-            "session": session_id,
-            "events": events,
-            "exported_to": exported_to,
-            "out_id": deleted_notice(session_id, exported_to).out_id,
-        },
-        at=at,
-    )
+def _saved(kind: str, payload: JsonObject, at: str) -> ServiceEvents:
+    return ServiceEvents(service_session_started(at), (_event(kind, payload, at),))
 
 
-def is_deleted_in(events: Iterable[Event], session_id: str) -> bool:
-    """Say whether the service's own events say that the session was deleted."""
-    return any(
-        event.type == SESSION_DELETED and event.payload.get("session") == session_id
-        for event in events
-    )
+def _event(kind: str, payload: JsonObject, at: str) -> NewEvent:
+    return NewEvent(type=kind, v=READ_VERSION[kind], payload=payload, at=at)

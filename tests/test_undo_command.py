@@ -6,6 +6,7 @@ import contextlib
 import io
 import os
 import signal
+import sqlite3
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,6 +23,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryMemoryStore,
     InMemoryOutbox,
 )
+from lamplighter.adapters.sqlite import SqliteDeletedStore
 from lamplighter.app import undo as undo_module
 from lamplighter.app.chat import LOCK_HELD, Connectors, Stores
 from lamplighter.app.config import load_config
@@ -109,6 +111,7 @@ class Command:
             ledger=loop.ledger,
             blobs=loop.blobs,
             memory=InMemoryMemoryStore(),
+            deleted=SqliteDeletedStore(sqlite3.connect(":memory:")),
             disk_folders=self.folders,
             looks_secret=secret_shape,
             close=self.close,

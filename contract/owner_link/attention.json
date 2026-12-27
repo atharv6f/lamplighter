@@ -24,7 +24,6 @@
     "improvement": "A step of the improvement loop: a trial began, ended, or a wait started.",
     "was_off": "The service was off for more than a day.",
     "phone": "The phone's channel stopped, or another program is taking its messages.",
-    "session_deleted": "A session was deleted.",
     "key_enrolled": "A key for the stronger confirmation was enrolled. New to build.",
     "key_removed": "A key for the stronger confirmation was dropped, because it left the anchor. New to build."
    }

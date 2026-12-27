@@ -1083,9 +1083,7 @@
       "method": "session.delete",
       "answer": {
         "result": {
-          "path": "/Users/made-up/Lamplighter exports/ses_made_up_1-made-up",
           "events": 42,
-          "bytes": 40960,
           "at_pos": 43
         }
       },

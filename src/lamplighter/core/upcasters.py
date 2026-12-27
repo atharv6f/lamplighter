@@ -7,6 +7,7 @@ from lamplighter.core.event_types import (
     MODEL_REQUEST,
     MODEL_RESPONSE,
     REPLY_READY,
+    SESSION_DELETED,
     SESSION_STARTED,
 )
 from lamplighter.ports import (
@@ -162,7 +163,19 @@ def _reply_from_1(payload: JsonObject, at: str) -> JsonObject:
     return {**payload, "usage": {**usage, "cache_write_hour": 0}}
 
 
+def _session_deleted_from_1(payload: JsonObject, at: str) -> JsonObject:
+    # Before a deleted session was kept for 30 days, it was exported first,
+    # and the event was its own notice of where. Nothing of it was kept.
+    del at
+    return {
+        "session": payload["session"],
+        "events": payload["events"],
+        "for_good": True,
+    }
+
+
 UPCASTERS: Upcasters = {
+    (SESSION_DELETED, 1): _session_deleted_from_1,
     (SESSION_STARTED, 1): _session_started_from_1,
     (RUN_STARTED, 1): _run_started_from_1,
     (RUN_STARTED, 2): _run_started_from_2,
