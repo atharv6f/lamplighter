@@ -18,6 +18,9 @@ public enum ArtifactWords {
     public static let gone: AppWords = "This isn't here any more."
     /// The artifact couldn't be read.
     public static let couldNotRead: AppWords = "Couldn't open this."
+    /// A box dragged on a whiteboard couldn't be saved in its new place.
+    public static let boxNotSaved: AppWords =
+        "Couldn't save where you put that box, so it's back where it was."
     /// Loads the page again.
     public static let openAgain: AppWords = "Open again"
 }
