@@ -31,7 +31,7 @@ struct ArtifactPanel: View {
         .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: 1) }
         .accessibilityElement(children: .contain)
         .holdingRead(Calls.artifactGet, open.read, in: loader)
-        .task(id: open.firstPiece) { await open.readTheRest() }
+        .task(id: open.moment) { await open.follow() }
     }
 
     private var head: some View {

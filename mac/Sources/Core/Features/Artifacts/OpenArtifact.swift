@@ -20,11 +20,26 @@ import Observation
         case shown(ShownArtifact)
     }
 
+    /// What came of the read of the first piece. The screen calls `follow`
+    /// each time it moves.
+    public struct Moment: Sendable, Equatable {
+        let answer: Int
+        let saysGone: Bool
+    }
+
+    /// The most pieces of one artifact the app reads: far more than any page
+    /// it could draw. A broken service that never ends is not followed.
+    static let mostPieces = 100
+
     /// The read of its first piece, which its screen holds.
     public let read: ArtifactGetParams
     /// The artifact, once every piece is in.
     private var whole: ShownArtifact?
     private var couldNotJoin = false
+    /// Whether it was gone when last asked about. Only an answer that has it
+    /// again changes that, so a deleted page doesn't come back on the screen
+    /// while a later read is on its way, or when that one fails.
+    private var isGone = false
 
     @ObservationIgnored private let loader: ReadLoader
 
@@ -38,60 +53,82 @@ import Observation
     /// later read of it fails, so what was typed into its page is not lost
     /// over a short break in the connection.
     public var state: State {
-        let now = loader.state(Calls.artifactGet, read)
-        if case .failed(.refused(let error)) = now, error.reason == "no_such" { return .gone }
+        if isGone || saysGone { return .gone }
         if let whole { return .shown(whole) }
-        if case .failed = now { return .couldNotRead }
+        if case .failed = loader.state(Calls.artifactGet, read) { return .couldNotRead }
         return couldNotJoin ? .couldNotRead : .reading
     }
 
-    /// The first piece as it was read last. Each time it changes, the screen
-    /// asks for the rest.
-    public var firstPiece: ArtifactGetReturns? {
-        guard case .loaded(let answer) = loader.state(Calls.artifactGet, read) else { return nil }
-        return answer
+    /// Where the read of the first piece is now.
+    public var moment: Moment {
+        Moment(answer: loader.answerNumber(Calls.artifactGet, read), saysGone: saysGone)
     }
 
-    /// Reads the pieces after the first, and shows the artifact.
-    public func readTheRest() async {
+    private var saysGone: Bool {
+        guard case .failed(.refused(let error)) = loader.state(Calls.artifactGet, read)
+        else { return false }
+        return error.reason == Self.gone
+    }
+
+    private static let gone = "no_such"
+
+    /// Takes in what came of the read of the first piece: shows the artifact
+    /// once the pieces after it are read too, or drops one that is gone.
+    public func follow() async {
+        if saysGone { return drop() }
+        guard case .loaded(let first) = loader.state(Calls.artifactGet, read) else { return }
+        isGone = false
         // A version never changes, so one that is shown is not read again.
-        guard let first = firstPiece, first.version != whole?.version else { return }
+        guard first.version != whole?.version else { return }
         couldNotJoin = false
-        let parts = await parts(startingWith: first)
-        // A newer version came in meanwhile, and is being read.
-        guard !Task.isCancelled, firstPiece?.version == first.version else { return }
-        guard let parts else {
-            couldNotJoin = true
-            return
+        let joined = await join(startingWith: first)
+        // The screen went, or asks anew for a later answer.
+        guard !Task.isCancelled else { return }
+        switch joined {
+        case .parts(let parts):
+            whole = ShownArtifact(
+                artifact: first.artifact, version: first.version, look: first.look, parts: parts)
+        case .gone: drop()
+        case .failed: couldNotJoin = true
         }
-        whole = ShownArtifact(
-            artifact: first.artifact, version: first.version, look: first.look, parts: parts)
+    }
+
+    private func drop() {
+        isGone = true
+        whole = nil
     }
 
     /// The owner pressed "Try again".
     public func tryAgain() async {
         await loader.tryAgain(Calls.artifactGet, read)
-        await readTheRest()
     }
 
-    /// Every part, or nil when a piece couldn't be read. The later pieces are
-    /// asked for at the first one's version, since the artifact may be
-    /// changed meanwhile.
-    private func parts(startingWith first: ArtifactGetReturns) async -> [ArtifactPart]? {
+    private enum Joined {
+        case parts([ArtifactPart])
+        case gone
+        case failed
+    }
+
+    /// Reads the later pieces at the first one's version, since the artifact
+    /// may be changed meanwhile, and joins them.
+    private func join(startingWith first: ArtifactGetReturns) async -> Joined {
         var text = first.parts
-        var offset = 0
         var next = first.nextOffset
-        while let start = next {
-            // A service that sends the same piece for ever is not followed.
-            guard start > offset else { return nil }
-            offset = start
+        var pieces = 1
+        while let start = next, !Task.isCancelled {
+            guard pieces < Self.mostPieces else { return .failed }
             let params = ArtifactGetParams(
                 artifact: read.artifact, version: first.version, offset: start)
-            let answer = await loader.client.read(Calls.artifactGet, params) { _ in }
-            guard case .answered(let piece) = answer else { return nil }
-            text += piece.parts
-            next = piece.nextOffset
+            switch await loader.client.read(Calls.artifactGet, params, apply: { _ in }) {
+            case .answered(let piece):
+                text += piece.parts
+                next = piece.nextOffset
+                pieces += 1
+            case .refused(let error) where error.reason == Self.gone: return .gone
+            default: return .failed
+            }
         }
-        return try? JSONDecoder().decode([ArtifactPart].self, from: Data(text.utf8))
+        let parts = try? JSONDecoder().decode([ArtifactPart].self, from: Data(text.utf8))
+        return parts.map(Joined.parts) ?? .failed
     }
 }
