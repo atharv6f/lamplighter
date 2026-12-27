@@ -168,8 +168,8 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert all("change_skill" in names for names in offered)
     assert offered and all("propose_job" in names for names in offered)
     assert all("propose_skill" in names for names in offered)
-    assert all("make_artifact" in names for names in offered)
     assert all({"search_chats", "read_chat"} <= set(names) for names in offered)
+    assert all("make_artifact" in names for names in offered)
     # A job's run says how the job went, and what it said is kept with its end.
     assert all("end_job" in names for names in offered)
     # Chatham, the owner's zone, is 13 hours and 45 minutes ahead in summer.
