@@ -90,7 +90,9 @@ private let notes = NeedsYouPlace.job(JobId(rawValue: "morning-notes"))
                         ])
                     ]),
                 ]),
-        ]) == ["ended", "holds"])
+            // With no end said, it may have ended already.
+            entry("no-end", .signInEnding, since: 11, ["connector": .string("notion")]),
+        ]) == ["ended", "holds", "no-end"])
 }
 
 @MainActor @Test func aKindThisAppDoesNotKnowIsListedWithTheServicesWords() {
