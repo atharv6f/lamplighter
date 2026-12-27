@@ -1,4 +1,4 @@
-"""The real wall around the programs that open images and PDFs on macOS.
+"""The real wall round the programs that open images and PDFs or work out sheets.
 
 These run under the `sandbox` marker, on a Mac and in the macOS job. Each
 probe is run without the wall too, where it must succeed, so a probe that
@@ -16,6 +16,10 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.ironcalc_calculator import CHILD as FORMULA_CHILD
+from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
+from lamplighter.adapters.openpyxl_workbooks import CHILD as WORKBOOK_CHILD
+from lamplighter.adapters.openpyxl_workbooks import OpenpyxlReader
 from lamplighter.adapters.pdfium_reader import CHILD as PDF_CHILD
 from lamplighter.adapters.pdfium_reader import PdfiumReader
 from lamplighter.adapters.pillow_images import CHILD, PillowImagePreparer
@@ -23,9 +27,10 @@ from lamplighter.adapters.seatbelt import opener_wall
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import load_config
 from lamplighter.app.main import image_preparer
-from lamplighter.ports import PdfPages, PreparedImage
+from lamplighter.ports import CellError, Formula, PdfPages, PreparedImage, ReadWorkbook
 from tests.made_pdf import SCAN, drawn_pdf, made_pdf
 from tests.made_up_images import png, two_halves, written
+from tests.made_workbook import flat_costs
 
 pytestmark = pytest.mark.sandbox
 
@@ -87,9 +92,26 @@ def test_a_pdf_is_read_the_same_with_and_without_the_wall(
     assert walled == asyncio.run(PdfiumReader(()).read(data))
 
 
+def test_a_sheet_is_worked_out_behind_the_wall(home_folder: Path) -> None:
+    calculator = IronCalcCalculator(wall_for(home_folder, FORMULA_CHILD))
+    grid = ((2, 3, Formula("=A1*B1")), ("tea", None, Formula("=1/0")))
+    worked = asyncio.run(calculator.work_out(grid))
+    assert worked == ((2, 3, 6), ("tea", None, CellError("#DIV/0!")))
+
+
+def test_an_excel_file_is_read_behind_the_wall(home_folder: Path) -> None:
+    data = flat_costs()
+    reader = OpenpyxlReader(wall_for(home_folder, WORKBOOK_CHILD))
+    walled = asyncio.run(reader.read(data))
+    assert isinstance(walled, ReadWorkbook), walled
+    assert walled == asyncio.run(OpenpyxlReader(()).read(data))
+
+
 def test_python_itself_starts_behind_the_wall(home_folder: Path) -> None:
     # Without this, every refusal below could be Python failing to start.
-    assert ends_well(wall_for(home_folder), "import PIL.Image, pypdfium2")
+    assert ends_well(
+        wall_for(home_folder), "import PIL.Image, pypdfium2, ironcalc, openpyxl"
+    )
 
 
 def test_the_image_program_reads_no_file_of_yours(home_folder: Path) -> None:

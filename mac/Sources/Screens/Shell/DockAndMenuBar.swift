@@ -60,6 +60,8 @@ import SwiftUI
             Task { await app.followFront() }
             Task { await app.followSetUp() }
             Task { await app.offerModels() }
+            // A job may make slides with the window closed.
+            Task { await layPagesOut(for: app) }
         }
         lampSwitched(on: showsLamp, app: app)
     }

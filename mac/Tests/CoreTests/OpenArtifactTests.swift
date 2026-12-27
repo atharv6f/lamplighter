@@ -138,7 +138,7 @@ func aLongArtifactsPiecesAreJoinedAtTheVersionOfTheFirst() async {
     let opened = await Opened()
     await opened.answerFirst(piece("[", next: 1))
     async let rest: Void = opened.open.follow()
-    for start in 2...OpenArtifact.mostPieces {
+    for start in 2...ArtifactPieces.most {
         _ = await opened.answerNext(piece("", next: start))
     }
     await rest
@@ -233,7 +233,7 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
     }
     // What is no page has none yet, and neither has a type this app
     // doesn't know.
-    for type in [ArtifactType.document, .sheet, ArtifactType(rawValue: "made_up")] {
+    for type in [ArtifactType.sheet, ArtifactType(rawValue: "made_up")] {
         #expect(ArtifactPages.text(of: try shown(type, page)) == nil, "\(type)")
     }
 }
@@ -252,4 +252,34 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
     navigation.openChatPanel(.artifact(chat, id))
     navigation.closeChatPanel(of: chat)
     #expect(navigation.trail == [.chat(chat)])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aSheetsTablesAreReadAndJoinedInPlaceOfItsParts()
+    async
+{
+    let opened = await Opened()
+    await opened.answerFirst(
+        ArtifactGetReturns(
+            artifact: artifact(.sheet, version: 3), version: 3, look: look, parts: "[",
+            nextOffset: 1, rev: Rev(rawValue: "r3"), atPos: 1))
+    async let rest: Void = opened.open.follow()
+    for (start, text, next) in [
+        (0, String(tripJSON.prefix(40)), 40), (40, String(tripJSON.dropFirst(40)), nil as Int?),
+    ] {
+        let call = await sentCall(opened.farEnd)
+        #expect(call["method"] == .string("sheet.values"))
+        #expect(params(call)["version"] == .int(3))
+        #expect(params(call)["offset"] == .int(start))
+        await opened.farEnd.write(
+            resultLine(
+                callNumber(call),
+                SheetValuesReturns(version: 3, tables: text, nextOffset: next, atPos: 1)))
+    }
+    await rest
+    guard case .shown(let shown) = opened.open.state else {
+        Issue.record("The sheet is not shown.")
+        return
+    }
+    #expect(shown.tables == shownTrip)
+    #expect(shown.parts.isEmpty)
 }
