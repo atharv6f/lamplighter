@@ -160,7 +160,10 @@ def chat_wrong(world: World, messages: int) -> list[str]:
 
 
 def requests_wrong(events: Sequence[Event]) -> list[str]:
-    """Each question closes once, and its yes is used at most once and only after it."""
+    """Each question closes once, and its yes is used at most once and only after it.
+
+    A yes to several calls is used at most once by each.
+    """
     wrong: list[str] = []
     closed = Tally(
         str(e.payload["approval_id"])
@@ -169,7 +172,7 @@ def requests_wrong(events: Sequence[Event]) -> list[str]:
         )
     )
     used = Tally(
-        str(e.payload["approval_id"])
+        (str(e.payload["approval_id"]), e.payload.get("approval_place"))
         for e in of(events, "tool_intent")
         if "approval_id" in e.payload
     )
@@ -177,8 +180,9 @@ def requests_wrong(events: Sequence[Event]) -> list[str]:
         approval_id = str(asked.payload["approval_id"])
         if closed[approval_id] != 1:
             wrong.append(f"question {approval_id} closed {closed[approval_id]} times")
-        if used[approval_id] > 1:
-            wrong.append(f"the yes to {approval_id} was used {used[approval_id]} times")
+    wrong += [
+        f"the yes to {name} was used {n} times" for name, n in used.items() if n > 1
+    ]
     yes = {
         str(e.payload["approval_id"]): e.seq
         for e in of(events, "approval_answered")

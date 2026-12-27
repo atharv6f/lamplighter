@@ -23,7 +23,7 @@ from lamplighter.app.link.deleted_skill import bring_back_skill, skills_in_use
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.session_now import session_now
 from lamplighter.app.link.wire_memory import MemoryParts
-from lamplighter.core import brought_back, session_brought_back
+from lamplighter.core import brought_back, session_brought_back, status_before
 from lamplighter.core.link.session_named import filed_event
 from lamplighter.ports import (
     ActChange,
@@ -31,7 +31,6 @@ from lamplighter.ports import (
     DeletedThing,
     Failure,
     JsonObject,
-    MemoryStatus,
     SideLogEvents,
     ThingChange,
     ThingName,
@@ -189,7 +188,7 @@ async def _bring_back_fact(
     changes = await store.changes(item.id)
     if isinstance(changes, Failure):
         return changes
-    back = brought_back(item, _status_before(changes), utc_text(context.clock.now()))
+    back = brought_back(item, status_before(changes), utc_text(context.clock.now()))
 
     async def write() -> records.DeletedBringBackReturns | Refusal | Failure:
         changed = await store.change(item, back, by)
@@ -215,17 +214,6 @@ def _bring_back_artifact(context: LinkContext, name: ThingName, by: ByYou) -> Pl
         return refusal("no_such", _NOT_THERE) if gone else failed
 
     return Plan(Written(write), state="")
-
-
-def _status_before(changes: tuple[ThingChange, ...]) -> MemoryStatus:
-    # What the fact was when you forgot it. A fact that was held is held
-    # again, so bringing one back never says yes to it. A list that doesn't
-    # say, as a file changed by hand may not, holds it too.
-    for change in reversed(changes):
-        if change.what == "deleted" and change.before is not None:
-            was = change.before.get("status")
-            return "active" if was == "active" else "quarantined"
-    return "quarantined"
 
 
 def _saved(change: ActChange) -> Plan:

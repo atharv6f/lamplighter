@@ -112,6 +112,7 @@ def test_an_http_file_gives_its_server_its_sign_in_its_sets_and_its_rows(
     found = read(HTTP_FILE, tmp_path)
     assert found == MappingFile(
         server="notes",
+        service="notes",
         transport=HttpServer("http", URL),
         sign_in=OAuthSignIn(
             kind="oauth",
@@ -554,6 +555,12 @@ def test_no_sign_in_is_refused_for_any_program_but_the_bench_s_server(
             'class = "compensable"',
             'class = "irreversible"',
             "tool add_note.undo: is for class compensable only",
+        ),
+        (
+            'undo = { tool = "delete_note", from_result = { id = "/id" },'
+            ' note = "Made-up." }',
+            "",
+            "tool add_note.undo: is needed for class compensable",
         ),
         (
             'tool = "delete_note"',

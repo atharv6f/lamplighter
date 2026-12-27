@@ -108,6 +108,12 @@ public enum Palette {
     /// The tile under GitHub's mark, which is black.
     public static let githubTile = rgb(0xE8EAED)
 
+    /// The grounds of the round stamps that tell one account from another,
+    /// under a white letter.
+    public static let stamps = [
+        rgb(0x596B2F), rgb(0x7B5877), rgb(0x86581C), rgb(0x2F6B66), rgb(0x4C6E91), rgb(0x994A35),
+    ]
+
     // The colours of code, by what each part is. Each reads at 4.5 to 1 or
     // more on a code block's ground: the first ones on the side's colour,
     // the night ones on night2.

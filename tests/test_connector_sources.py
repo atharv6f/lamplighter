@@ -5,7 +5,8 @@ from pathlib import Path
 
 from lamplighter.adapters import FakeSecrets
 from lamplighter.app.connector_file import mapping_path
-from lamplighter.app.main import connector_limits, connector_sources
+from lamplighter.app.connector_limits import connector_limits
+from lamplighter.app.main import connector_sources
 from lamplighter.ports import Failure
 from tests.test_chat_connectors import with_folders
 from tests.test_connector_file import HTTP_FILE

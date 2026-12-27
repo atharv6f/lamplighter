@@ -70,7 +70,8 @@ from lamplighter.bench import (
     record_text,
 )
 from lamplighter.core import SCREEN_RESULT, Deps, RunSpec, run_summary
-from lamplighter.core.harness_texts import EXPLORE_SYSTEM, READER_SYSTEM
+from lamplighter.core.asking import ASKING_TOOLS
+from lamplighter.core.harness_texts import ASKING_RULE, EXPLORE_SYSTEM, READER_SYSTEM
 from lamplighter.ports import (
     BlobStore,
     ChildStart,
@@ -1097,8 +1098,12 @@ def test_the_prompt_front_is_that_of_a_chat_on_the_same_settings_file(
     )
     assert chat(config, None, parts) == 0
     trial_front, chat_front = in_trial.requests[0], in_chat.requests[0]
-    assert canonical_json(trial_front.system) == canonical_json(chat_front.system)
-    assert canonical_json(trial_front.tools) == canonical_json(chat_front.tools)
+    # Nobody is there to answer in a trial, so only the chat can ask.
+    chat_system = [text for text in chat_front.system if text != ASKING_RULE]
+    chat_tools = [tool for tool in chat_front.tools if tool.name not in ASKING_TOOLS]
+    assert len(chat_front.tools) == len(chat_tools) + len(ASKING_TOOLS)
+    assert list(trial_front.system) == chat_system
+    assert canonical_json(list(trial_front.tools)) == canonical_json(chat_tools)
 
 
 def test_a_trial_of_the_local_first_config_moves_up_and_names_both_models(

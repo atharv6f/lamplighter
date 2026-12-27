@@ -14,6 +14,7 @@ from lamplighter.ports import (
     ArtifactStore,
     BenchJobs,
     BlobStore,
+    ChangesMade,
     ChangeStore,
     Channel,
     Check,
@@ -137,6 +138,7 @@ POINTS: tuple[Point, ...] = (
     Point(KeyFile, ("JsonKeyFile",), ("test_key_file.py",)),
     Point(LinkStore, ("SqliteLinkStore",), ("test_link_store.py",)),
     Point(MemoryStore, ("FileMemoryStore",), ("test_memory_store.py",)),
+    Point(ChangesMade, ("SqliteChangesMade",), ("test_changes_made.py",)),
     Point(MissedRunSearch, ("SqliteMissedRunSearch",), ("test_missed_run_search.py",)),
     Point(
         ModelClient,

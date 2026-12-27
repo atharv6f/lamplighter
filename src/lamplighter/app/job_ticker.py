@@ -33,12 +33,14 @@ from lamplighter.core import (
     job_inbound,
     job_of,
     job_run_spec,
+    named_account,
     narrowed_sets,
     refusal_notice,
     rehearsal_row,
     repair_inbound,
     run_is_open,
     server_of,
+    sets_for,
     settle,
     tick,
 )
@@ -85,6 +87,10 @@ SIGN_IN_WAIT_HOURS = 12
 USUAL_JOB_SECONDS = 3_600
 NEEDS_SIGN_IN = "needs you to sign in again"
 HELD_BACK = "is held back until you review it"
+ONLY_PRIVATE = (
+    "you use {account} only in private chats now. Give the job another account, or"
+    " use that one in more chats"
+)
 CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be read"
 SKILL_MISSING = "its skill {skill} is not in use. Put it back, or change the job"
 CHANGE_THE_JOB = "{problem}. Put it back, or change the job"
@@ -445,12 +451,22 @@ class JobTicker:
         if not job.connector_tools:
             return None
         connectors = self._parts.connectors()
-        offered = {tool for each in connectors.sets for tool in each.tools}
+        # An account you since made only for private chats is not there for
+        # any other job.
+        sets = sets_for(connectors.sets, job.private)
+        offered = {tool for each in sets for tool in each.tools}
         # One you switched off since the job was saved is left out of its
         # runs, as it is out of your chats. A server that offers none of
         # those named is not connected, so its part of the job can't be done.
         there = {server_of(tool) for tool in job.connector_tools if tool in offered}
         missing = [each for each in job.connector_tools if server_of(each) not in there]
+        only_private = {each.server for each in connectors.sets} - {
+            each.server for each in sets
+        }
+        gone = [each for each in missing if server_of(each) in only_private]
+        if gone:
+            account = named_account(connectors.sets, server_of(gone[0]))
+            return "connector_missing", ONLY_PRIVATE.format(account=account)
         if missing:
             return "connector_missing", f"it names {', '.join(missing)}, {NOT_OFFERED}"
         # A server whose tools changed refuses every call until you review
@@ -459,7 +475,8 @@ class JobTicker:
         held = sorted(named & connectors.held_back.servers())
         if held:
             review = f"lamplighter connectors review {held[0]}"
-            return "connector_held_back", f"{held[0]} {HELD_BACK}: {review}"
+            account = named_account(connectors.sets, held[0])
+            return "connector_held_back", f"{account} {HELD_BACK}: {review}"
         return await self._sign_in_refusal(job, connectors, awaited)
 
     async def _sign_in_refusal(
@@ -490,8 +507,9 @@ class JobTicker:
                 holds = await self._sign_in_holds(broker, server, made_at, wait)
             if holds:
                 continue
+            account = named_account(connectors.sets, server)
             return sign_in_wait_reason(server), (
-                f"{server} {NEEDS_SIGN_IN} {where_to_sign_in(server)}"
+                f"{account} {NEEDS_SIGN_IN} {where_to_sign_in(server)}"
             )
         return None
 

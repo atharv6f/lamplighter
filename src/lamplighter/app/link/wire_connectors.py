@@ -9,16 +9,26 @@ from typing import Protocol
 
 from lamplighter.adapters.broker import SavedSignIn, SignInWritten
 from lamplighter.app.connector_changed import LiveRead, keep_changed, read_changed
-from lamplighter.app.connector_file import FileLimits, server_names
+from lamplighter.app.connector_file import FileLimits, MappingFile, server_names
 from lamplighter.app.connector_review import LinkFor, NotListed
+from lamplighter.app.link.account_files import ServerFiles, folder_files, named_files
 from lamplighter.app.link.connector_shown import (
-    ServerFiles,
     copy_definitions,
     same_as_approved,
+    tool_records,
 )
 from lamplighter.app.link.own_parts import WireSources
-from lamplighter.ports import CredentialBroker, Failure, JsonObject, is_account_id
-from lamplighter.ports.owner_records import ConnectorState
+from lamplighter.app.policy_settings import read_policy
+from lamplighter.core import Rule, escaped
+from lamplighter.ports import (
+    CredentialBroker,
+    Failure,
+    JsonObject,
+    is_account_id,
+    rollout_state,
+)
+from lamplighter.ports.owner_link import Refusal, refusal
+from lamplighter.ports.owner_records import ConnectorState, ConnectorTool
 
 
 class FolderBroker(CredentialBroker, Protocol):
@@ -122,7 +132,8 @@ class ConnectorParts:
     `down`, or `sign_in_needed`. `changed()` builds the service's
     connectors again after an act changed one, for the runs that start
     from then on. `sign_in_seen()` has the runs that wait for a sign-in look
-    for it at once.
+    for it at once. `rules()` gives your rules as the config in use has them,
+    since they and your answers together say what asks.
     """
 
     own_dir: str
@@ -134,6 +145,24 @@ class ConnectorParts:
     keep: Callable[[str, LiveRead | None], None]
     changed: Callable[[], Awaitable[None]]
     sign_in_seen: Callable[[], None]
+    rules: Callable[[], Awaitable[tuple[Rule, ...] | Failure]]
+
+    def accounts(self) -> tuple[ServerFiles, ...]:
+        """Read the files of each account you have."""
+        return folder_files(self.own_dir, self.store_dir, self.sources.limits)
+
+    def files_of(self, server: str) -> ServerFiles | Refusal:
+        """Read the files of the account a call names, or refuse one you don't have."""
+        return named_files(self.own_dir, self.store_dir, server, self.sources.limits)
+
+    async def tools(
+        self, files: ServerFiles, live: Mapping[str, JsonObject] | None
+    ) -> tuple[ConnectorTool, ...] | Failure:
+        """Give an account's tools as shown, told against its live list, if any."""
+        rules = await self.rules()
+        if isinstance(rules, Failure):
+            return rules
+        return tool_records(files, live, self.sources.limits, rules)
 
     def hold(self, files: ServerFiles, found: LiveRead | NotListed | None) -> None:
         """Hold what the last call to a server found, in place of what was held.
@@ -159,6 +188,24 @@ class ConnectorParts:
         self.live.pop(server, None)
         self.called.pop(server, None)
         self.sign_ins.forget(server)
+
+    async def sign_out(self, files: ServerFiles) -> Refusal | None:
+        """Remove an account's sign-in from the Keychain, or say why it is still there.
+
+        One whose file does not read is signed out too.
+        """
+        async with self.sources.brokers() as broker:
+            if isinstance(files.mapping, MappingFile):
+                written = await broker.sign_out(files.server)
+            else:
+                written = await broker.sign_out_unread(files.server)
+        # Read again whatever the removal gave, so the list shows what is
+        # kept. A server found down before is now first of all signed out.
+        self.sign_ins.forget(files.server)
+        self.called.pop(files.server, None)
+        if isinstance(written, Failure):
+            return refusal("bad_request", escaped(written.message))
+        return None
 
     def definitions(self, files: ServerFiles) -> Mapping[str, JsonObject]:
         """Give the definitions the tools are shown with: last read, else approved."""
@@ -200,7 +247,24 @@ def wire_connectors(sources: WireSources) -> ConnectorParts | None:
         else functools.partial(keep_changed, store_dir),
         _nothing_built if service is None else service.connectors_changed,
         _nothing_waits if service is None else service.sign_in_seen,
+        functools.partial(_rules_in_use, sources),
     )
+
+
+async def _rules_in_use(sources: WireSources) -> tuple[Rule, ...] | Failure:
+    # Before any config was put in use, a chat runs on the settings read at start.
+    rows = await sources.rollout.rows()
+    if isinstance(rows, Failure):
+        return rows
+    active = rollout_state(rows).active
+    if active is None:
+        return tuple(sources.config.policy.rules)
+    record = await sources.configs.get(active)
+    if isinstance(record, Failure):
+        return record
+    settings = record["settings"]
+    assert isinstance(settings, dict), "a stored config was read when it was saved"
+    return tuple(read_policy(settings["policy"]).rules)
 
 
 def changed_before(own_dir: str, store_dir: str) -> dict[str, LiveRead]:

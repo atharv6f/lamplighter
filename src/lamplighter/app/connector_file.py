@@ -49,6 +49,7 @@ _CLASSES: tuple[str, ...] = get_args(ActionClass.__value__)
 _TOP_KEYS = frozenset({"v", "server", "set", "tool"})
 _SERVER_KEYS = frozenset(
     {
+        "service",
         "transport",
         "url",
         "command",
@@ -165,9 +166,15 @@ class MappedRow:
 
 @dataclass(frozen=True, slots=True)
 class MappingFile:
-    """A mapping file that passed its first three checks."""
+    """A mapping file that passed its first three checks.
+
+    `server` is the id of one account, as `gmail2`. `service` is the app it
+    is an account of, as `gmail`, and is the id itself in a file that names
+    none.
+    """
 
     server: str
+    service: str
     transport: ServerTransport
     sign_in: SignIn
     timeout_seconds: int
@@ -199,10 +206,13 @@ def set_mapping_aside(own_dir: str, server: str) -> None:
     flush_folder(path.parent)
 
 
-def is_set_aside(own_dir: str, server: str) -> bool:
-    """Say whether `set_mapping_aside` kept a file of this server."""
-    path = mapping_path(own_dir, server)
-    return path.with_name(f"{path.name}.removed").is_file()
+def ids_with_a_file(own_dir: str) -> frozenset[str]:
+    """Give each name a file has or had: one in use, or one set aside."""
+    aside = Path(own_dir) / "connectors"
+    removed = (
+        path.name.removesuffix(".toml.removed") for path in aside.glob("*.toml.removed")
+    )
+    return frozenset((*server_names(own_dir), *removed))
 
 
 def server_names(own_dir: str) -> list[str]:
@@ -229,6 +239,16 @@ def mapping_bytes(own_dir: str, server: str) -> bytes | str:
     return path.read_bytes()
 
 
+def service_of_file(own_dir: str, server: str, limits: FileLimits) -> str:
+    """Give the app a file's account is of: the file's name when it can't be read."""
+    try:
+        text = mapping_bytes(own_dir, server)
+    except OSError:
+        return server
+    mapping = text if isinstance(text, str) else read_mapping(server, text, limits)
+    return server if isinstance(mapping, str) else mapping.service
+
+
 def read_mapping(server: str, text: bytes, limits: FileLimits) -> MappingFile | str:
     """Run the first three checks on a file's bytes.
 
@@ -249,15 +269,18 @@ def _mapping(server: str, text: bytes, limits: FileLimits) -> MappingFile:
     top = _parsed(text)
     _known_keys(top)
     table = _table(top.get("server"), "server")
+    service = _service(server, table)
     transport = _transport(table, limits)
     sign_in = _sign_in(_table(table.get("sign_in"), "server.sign_in"), transport)
     _check_token_env(transport, sign_in, limits)
     timeout = _whole(table, "timeout_seconds", "server", 1, _MOST_TIMEOUT_S)
-    rows = _rows(server, top.get("tool"), limits)
-    sets = _sets(server, top.get("set"), rows)
+    names = _SetNames(server, service)
+    rows = _rows(names, top.get("tool"), limits)
+    sets = _sets(names, top.get("set"), rows)
     confirm = None if "confirm" not in table else _confirm(table["confirm"])
     return MappingFile(
         server=server,
+        service=service,
         transport=transport,
         sign_in=sign_in,
         timeout_seconds=_DEFAULT_TIMEOUT_S if timeout is None else timeout,
@@ -265,6 +288,28 @@ def _mapping(server: str, text: bytes, limits: FileLimits) -> MappingFile:
         rows=rows,
         confirm=confirm,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class _SetNames:
+    """Gives the full name of each set of an account.
+
+    The set named after the app is the account's own, so its full name is
+    the account's id, as `gmail2`, and any other is `github2.review`.
+    """
+
+    server: str
+    service: str
+
+    def full(self, name: str) -> str:
+        return self.server if name == self.service else f"{self.server}.{name}"
+
+
+def _service(server: str, table: dict[str, Any]) -> str:
+    service = table.get("service", server)
+    if not isinstance(service, str) or not is_account_id(service):
+        raise _Refused("server.service", "must be a-z and 0-9, up to 16")
+    return service
 
 
 # Check 1: the TOML, its version, and its keys.
@@ -502,13 +547,13 @@ def _check_token_env(
 # Check 3: the sets and the rows.
 
 
-def _rows(server: str, given: object, limits: FileLimits) -> tuple[MappedRow, ...]:
+def _rows(names: _SetNames, given: object, limits: FileLimits) -> tuple[MappedRow, ...]:
     tables = _tables(given if given is not None else [], "tool")
     if not tables:
         raise _Refused("the file", "it has no [[tool]]")
     rows: list[MappedRow] = []
     for place, table in enumerate(tables, 1):
-        row = _row(server, place, table, limits)
+        row = _row(names, place, table, limits)
         if any(found.model_name == row.model_name for found in rows):
             raise _Refused(f"tool {place}", f"the name of {row.model_name} is taken")
         rows.append(row)
@@ -521,7 +566,7 @@ _JOINED_BY = "__"
 
 
 def _row(
-    server: str, place: int, table: dict[str, Any], limits: FileLimits
+    names: _SetNames, place: int, table: dict[str, Any], limits: FileLimits
 ) -> MappedRow:
     name = table.get("name")
     if (
@@ -530,7 +575,7 @@ def _row(
         or _JOINED_BY in name
     ):
         raise _Refused(f"tool {place}.name", "must be a-z, 0-9 and _, with no __")
-    model_name = f"{server}{_JOINED_BY}{name}"
+    model_name = f"{names.server}{_JOINED_BY}{name}"
     if len(model_name) > _MOST_MODEL_NAME:
         raise _Refused(f"tool {name}", f"{model_name} is over 64 characters")
     where = f"tool {name}"
@@ -550,7 +595,7 @@ def _row(
     return MappedRow(
         model_name=model_name,
         server_tool=_server_tool(table, name, where),
-        set_name=_set_of(server, table, where),
+        set_name=_set_of(names, table, where),
         action_class=cast(ActionClass, action_class),
         seen_by_others=True if seen is None else seen,
         fixed=fixed,
@@ -587,17 +632,11 @@ def _is_tool_name(name: object) -> bool:
     return isinstance(name, str) and 1 <= len(name) <= 128 and name.isprintable()
 
 
-def _set_of(server: str, table: dict[str, Any], where: str) -> str:
-    name = table.get("set", server)
+def _set_of(names: _SetNames, table: dict[str, Any], where: str) -> str:
+    name = table.get("set", names.service)
     if not isinstance(name, str) or _SET_NAME.fullmatch(name) is None:
         raise _Refused(f"{where}.set", "must be the name of a set")
-    return _full_name(server, name)
-
-
-def _full_name(server: str, name: str) -> str:
-    # The set named as its server is the server's own, so its full name is
-    # the server's, as `calendar`, and any other is `github.review`.
-    return server if name == server else f"{server}.{name}"
+    return names.full(name)
 
 
 def _apart(
@@ -615,6 +654,9 @@ def _undo_of(
     table: dict[str, Any], action_class: ActionClass, where: str
 ) -> UndoRule | None:
     if "undo" not in table:
+        # Such a change runs without a question, since you can undo it.
+        if action_class == "compensable":
+            raise _Refused(f"{where}.undo", "is needed for class compensable")
         return None
     if action_class != "compensable":
         raise _Refused(f"{where}.undo", "is for class compensable only")
@@ -666,7 +708,7 @@ def _is_pointer(pointer: str) -> bool:
 
 
 def _sets(
-    server: str, given: object, rows: Sequence[MappedRow]
+    names: _SetNames, given: object, rows: Sequence[MappedRow]
 ) -> tuple[ConnectorSet, ...]:
     declared: dict[str, str] = {}
     for place, table in enumerate(
@@ -675,7 +717,7 @@ def _sets(
         name = table.get("name")
         if not isinstance(name, str) or _SET_NAME.fullmatch(name) is None:
             raise _Refused(f"set {place}.name", "must be a-z and 0-9, up to 16")
-        full_name = _full_name(server, name)
+        full_name = names.full(name)
         if full_name in declared:
             raise _Refused(f"set {name}", "is named twice")
         about = table.get("about")
@@ -684,9 +726,9 @@ def _sets(
         declared[full_name] = about
     used = {row.set_name for row in rows}
     for full_name in used - declared.keys():
-        if full_name != server:
+        if full_name != names.server:
             raise _Refused("the file", f"no [[set]] is named for {full_name}")
-        declared[full_name] = f"Tools of {server}."
+        declared[full_name] = f"Tools of {names.server}."
     empty = sorted(declared.keys() - used)
     if empty:
         raise _Refused(f"set {empty[0]}", "no tool is in it")

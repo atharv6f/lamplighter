@@ -26,7 +26,7 @@ from lamplighter.ports import (
 from tests.contract.made_up_git import GIT, MADE_UP, UV
 from tests.contract.workspaces import made_up_source
 from tests.direct_executor import DirectExecutor
-from tests.github_sign_in import signed_in
+from tests.github_sign_in import fetched_with_no_account, signed_in
 from tests.workspace_kit import CODE_RULES
 
 SITE, CATALOGUE = "made-up/site", "made-up/catalogue"
@@ -82,7 +82,7 @@ def _git(root: Path) -> Several:
         MADE_UP["PATH"],
         walls,
         FakeWallProcesses(),
-        remote.fetch_for_copy,
+        fetched_with_no_account(remote.fetch_for_copy),
     )
     return Several(workspace, remote)
 

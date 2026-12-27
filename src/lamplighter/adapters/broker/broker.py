@@ -32,6 +32,7 @@ from lamplighter.ports import (
     Secret,
     SecretStore,
     ServerTransport,
+    SignedInAs,
     SignIn,
     is_missing,
     utc_text,
@@ -68,10 +69,14 @@ class SignInWritten:
 
 @dataclass(frozen=True, slots=True)
 class SavedSignIn:
-    """When a saved sign-in was made, and when it ends: None when it has no end."""
+    """When a saved sign-in was made, when it ends, and whose account it is.
+
+    `ends` is None when it has no end, and `who` when its service did not say.
+    """
 
     since: datetime
     ends: datetime | None
+    who: SignedInAs | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,27 +197,32 @@ class OAuthBroker:
             return FreshnessReport("refreshed", ends, f"{server} was refreshed.")
         return FreshnessReport("fresh", ends, f"{server} is signed in.")
 
-    async def known_client(self, server: str) -> KnownClient | None:
+    async def known_client(
+        self, server: str, key_of: str | None = None
+    ) -> KnownClient | None:
         """Give the client a new sign-in to the server may use again, if any.
 
-        It is the one of the server's own saved sign-in, or for a client you
-        typed that of another server it is good for. Only an item made for
-        what its file pins now is read, so a client made for one issuer is
-        never sent to another.
+        It is the one of the server's own saved sign-in. With none, it is that
+        of `key_of`, a server you chose, when a client you typed for one is
+        good for the other. It is never taken from another server unasked: a
+        Google client works only for the account that made it. Only an item
+        made for what its file pins now is read, so a client made for one
+        issuer is never sent to another.
         """
-        record = self._servers.get(server)
-        if record is None:
-            return None
-        sharing = [
-            other
-            for other, held in self._servers.items()
-            if other != server and same_typed_client(record.sign_in, held.sign_in)
-        ]
-        for each in (server, *sharing):
-            item = await self._old_item(each, self._servers[each])
+        for each in (server, key_of):
+            record = None if each is None else self._servers.get(each)
+            if each is None or record is None or not self._shares(server, each):
+                continue
+            item = await self._old_item(each, record)
             if isinstance(item, OAuthItem):
                 return KnownClient(item.client_id, item.client_secret)
         return None
+
+    def _shares(self, server: str, other: str) -> bool:
+        if server == other:
+            return True
+        mine, theirs = self._servers.get(server), self._servers[other]
+        return mine is not None and same_typed_client(mine.sign_in, theirs.sign_in)
 
     async def saved_sign_in(self, server: str) -> SavedSignIn | Failure:
         """Give when the saved sign-in was made and when it ends.
@@ -231,7 +241,8 @@ class OAuthBroker:
         if isinstance(item, _Unused):
             return _failed("needs_user", f"{server} has no sign-in for its file now.")
         ends = _static_end(item) if isinstance(item, StaticItem) else _held_end(item)
-        return SavedSignIn(datetime.fromisoformat(item.signed_in_at), ends)
+        since = datetime.fromisoformat(item.signed_in_at)
+        return SavedSignIn(since, ends, item.who)
 
     async def signed_in_at(self, server: str) -> datetime | Failure:
         """Give when the saved sign-in was made, as `saved_sign_in` reads it."""

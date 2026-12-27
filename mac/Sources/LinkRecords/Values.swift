@@ -98,6 +98,9 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A question is open.
     public static let question = AttentionKind(rawValue: "question")
 
+    /// Lamplighter asked the owner something only they know. It stays until they answer or skip it.
+    public static let choice = AttentionKind(rawValue: "choice")
+
     /// A run failed, or its check failed.
     public static let failedRun = AttentionKind(rawValue: "failed_run")
 
@@ -125,7 +128,7 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let keptMessage = AttentionKind(rawValue: "kept_message")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
+    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.choice, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
 }
 
 /// What a notice is about.
@@ -354,6 +357,35 @@ public struct AttachedFileKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [AttachedFileKind] = [AttachedFileKind.pdf, AttachedFileKind.text]
 }
 
+/// How a choice ended.
+public struct ChoiceEnding: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The owner pressed one of its answers.
+    public static let answered = ChoiceEnding(rawValue: "answered")
+
+    /// The owner pressed Skip.
+    public static let skipped = ChoiceEnding(rawValue: "skipped")
+
+    /// The owner typed something else, which was no question.
+    public static let typed = ChoiceEnding(rawValue: "typed")
+
+    /// Lamplighter asked something newer.
+    public static let newer = ChoiceEnding(rawValue: "newer")
+
+    /// The owner changed an earlier message, and it fell away with the rest.
+    public static let replaced = ChoiceEnding(rawValue: "replaced")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ChoiceEnding] = [ChoiceEnding.answered, ChoiceEnding.skipped, ChoiceEnding.typed, ChoiceEnding.newer, ChoiceEnding.replaced]
+}
+
 /// Where a working copy stands.
 public struct CopyState: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -457,6 +489,52 @@ public struct ToolChange: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [ToolChange] = [ToolChange.same, ToolChange.changed, ToolChange.new, ToolChange.gone]
+}
+
+/// When Lamplighter uses an account.
+public struct AccountUse: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// When it fits what the owner asked for.
+    public static let fits = AccountUse(rawValue: "fits")
+
+    /// Only when the owner names it.
+    public static let named = AccountUse(rawValue: "named")
+
+    /// Only in private chats. In any other chat it isn't there.
+    public static let `private` = AccountUse(rawValue: "private")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AccountUse] = [AccountUse.fits, AccountUse.named, AccountUse.`private`]
+}
+
+/// Whether a run may use one tool of an account.
+public struct AccountAnswer: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Without asking.
+    public static let allow = AccountAnswer(rawValue: "allow")
+
+    /// After asking the owner each time.
+    public static let ask = AccountAnswer(rawValue: "ask")
+
+    /// No run is given it.
+    public static let never = AccountAnswer(rawValue: "never")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AccountAnswer] = [AccountAnswer.allow, AccountAnswer.ask, AccountAnswer.never]
 }
 
 /// What kind of thing was deleted. It names the thing together with its id.
@@ -1387,6 +1465,35 @@ public struct Answer: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [Answer] = [Answer.yes, Answer.no, Answer.unexpected]
 }
 
+/// Why a call goes to the account it goes to.
+public struct AccountWhy: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The owner named it.
+    public static let named = AccountWhy(rawValue: "named")
+
+    /// What the call is about is in it.
+    public static let there = AccountWhy(rawValue: "there")
+
+    /// The chat used it for its last change in this app.
+    public static let chat = AccountWhy(rawValue: "chat")
+
+    /// It is the one the owner last wrote to these people from.
+    public static let people = AccountWhy(rawValue: "people")
+
+    /// It is the app's main account.
+    public static let main = AccountWhy(rawValue: "main")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AccountWhy] = [AccountWhy.named, AccountWhy.there, AccountWhy.chat, AccountWhy.people, AccountWhy.main]
+}
+
 /// What started a run. These are the values `_trigger` in `core/routing.py` saves on `run_started`.
 public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -1876,7 +1983,7 @@ public struct ConfirmLevel: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ConfirmLevel] = [ConfirmLevel.none, ConfirmLevel.press, ConfirmLevel.strong]
 }
 
-/// Why something needs the stronger confirmation. The first three are the code's own.
+/// Why something needs the stronger confirmation. All but the last are the code's own.
 public struct StrongReason: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
     public let rawValue: String
@@ -1895,12 +2002,15 @@ public struct StrongReason: RawRepresentable, Codable, Sendable, Hashable {
     /// It sets up or changes something that goes on working later: a job or a skill.
     public static let standingChange = StrongReason(rawValue: "standing_change")
 
+    /// Someone other than the owner sees it: a message sent, a comment posted.
+    public static let othersSee = StrongReason(rawValue: "others_see")
+
     /// It gives Lamplighter standing power it did not have: a looser rule, a config put in use, a
     /// connector's tool allowed. New to build.
     public static let addsPower = StrongReason(rawValue: "adds_power")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [StrongReason] = [StrongReason.cannotUndo, StrongReason.outsideText, StrongReason.standingChange, StrongReason.addsPower]
+    public static let known: [StrongReason] = [StrongReason.cannotUndo, StrongReason.outsideText, StrongReason.standingChange, StrongReason.othersSee, StrongReason.addsPower]
 }
 
 /// The forms a proof of presence can take.
