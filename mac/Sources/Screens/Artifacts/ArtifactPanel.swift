@@ -214,7 +214,10 @@ struct ArtifactPanel: View {
             } else if shown.artifact.type == .whiteboard {
                 BoardView(
                     shown: shown,
-                    board: BoardOnPage(shown, acts: acts) { [open] in await open.tryAgain() })
+                    board: BoardOnPage(shown, acts: acts) { [open] in await open.tryAgain() },
+                    beside: [commentScript], appears: { document = $0 }
+                )
+                .overlay { CommentCardsView(beside: beside, context: context) }
             } else if let html = ArtifactPages.text(of: shown) {
                 WalledPageView(html: PageFonts.added(to: html, look: shown.look), page: document)
                     .overlay { CommentCardsView(beside: beside, context: context) }

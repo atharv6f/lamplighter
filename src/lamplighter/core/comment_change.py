@@ -26,6 +26,7 @@ from lamplighter.ports import (
     JsonObject,
     Plan,
     ServerQuestion,
+    TakeOutPart,
     ToolEntry,
     ToolResult,
     ToolSpec,
@@ -62,6 +63,7 @@ _ENTRY = ToolEntry(
 class CommentChange:
     """What one message lets its helper change: these parts, as they then read.
 
+    `part_id` is the part the comment is on, or None for one on everything.
     `message_id` is the message's. The ids of new parts are worked out from
     it, so the same text gives the same edits each time.
     """
@@ -69,10 +71,22 @@ class CommentChange:
     form: ArtifactForm
     at: ArtifactAt
     scope: tuple[str, ...]
+    part_id: str | None
     message_id: str
 
     async def edits(self, text: str) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
-        """Give the edits that make the parts say `text`."""
+        """Give the edits that make the parts say `text`, or take the part out."""
+        if self.part_id is not None and not text.strip():
+            # An empty row of a sheet or an empty whiteboard can't be read. What
+            # goes with a part is also less than its scope: a box alone, and
+            # not the board it is on.
+            gone = set(self.form.carried(self.at, self.part_id))
+            if gone:
+                return tuple(
+                    TakeOutPart(part.part_id, self.at.version)
+                    for part in self.at.parts
+                    if part.part_id in gone and part.parent not in gone
+                )
         numbers = count(1)
         return await self.form.rewrite(
             self.at,

@@ -145,6 +145,42 @@ private func answers() -> [HeldAnswer] {
         #expect(try await comesTrue { await ask(page, card) == "" })
     }
 
+    @Test(.timeLimit(.minutes(2))) func aPressChoosesARowOrANumberToWriteAbout() async throws {
+        let window = try windowShown()
+        defer { window.close() }
+        let page = try await drawn(in: window)
+        let marked = """
+            return [...document.querySelectorAll('[data-lamplighter~=pressed]')]
+                .map(each => each.dataset.part).join()
+            """
+        func shows(_ parts: String) async throws -> Bool {
+            try await comesTrue {
+                window.contentView?.layoutSubtreeIfNeeded()
+                return await ask(page, marked) == parts
+            }
+        }
+        // A cell belongs to its row.
+        try await press("td[data-part=\"p-000000000021.p-00000000000b\"]", in: page)
+        #expect(try await shows("p-000000000021"))
+        // A number shows what is behind it, and is chosen too.
+        try await press(".number", in: page)
+        #expect(try await shows("p-00000000000c"))
+        #expect(
+            try await comesTrue {
+                await ask(page, "return document.querySelector('.card h2')?.textContent")
+                    == "Meals, $46.50"
+            })
+        // Who types in a cell writes about nothing.
+        try await press("td[data-part=\"p-000000000022.p-00000000000a\"]", in: page, clicks: 2)
+        #expect(
+            try await comesTrue {
+                await ask(page, "return document.querySelector('td input')?.value") == "City Taxi"
+            })
+        #expect(try await shows(""))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(await ask(page, marked) == "")
+    }
+
     @Test(.timeLimit(.minutes(2))) func aCellIsTypedInAndSaysWhenItIsNotSaved() async throws {
         let window = try windowShown()
         defer { window.close() }

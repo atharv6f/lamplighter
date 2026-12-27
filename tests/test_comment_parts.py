@@ -157,7 +157,7 @@ def test_which_go_now(
 
 
 def called(at: ArtifactAt, new: str) -> ToolResult:
-    tools = CommentTools(CommentChange(FORM, at, (TWO,), "m"))
+    tools = CommentTools(CommentChange(FORM, at, (TWO,), TWO, "m"))
     result = asyncio.run(tools.call("change", {"text": new}))
     assert isinstance(result, ToolResult), result
     return result
@@ -185,7 +185,7 @@ def test_the_tool_tells_what_a_text_makes_wrong_and_no_id(tmp_path: Path) -> Non
 
 def test_a_helper_has_one_tool_and_nothing_of_the_chat(tmp_path: Path) -> None:
     at = section(open_world(tmp_path))
-    entries = CommentTools(CommentChange(FORM, at, (TWO,), "m")).list_tools()
+    entries = CommentTools(CommentChange(FORM, at, (TWO,), TWO, "m")).list_tools()
     assert [entry.spec.name for entry in entries] == ["change"]
     # The chat can ask you things, and make artifacts.
     chat = artifact_run_spec(asking_run_spec(SPEC), {"document": FORM})
@@ -224,7 +224,7 @@ def landed(
         on = await kit.comment(await kit.add(1, "Make it shorter", ONE))
         at = await kit.world.library.get(on.artifact_id)
         assert isinstance(at, ArtifactAt)
-        change = CommentChange(form, at, (ONE,), "m")
+        change = CommentChange(form, at, (ONE,), ONE, "m")
         landing = Landing(on, change, end, attempt, RUN, "run")
         came = await land(landing, kit.world.store, kit.world.comments)
         # Again, as after a kill: nothing more is written.

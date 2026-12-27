@@ -70,8 +70,8 @@ enum BoardScript {
             held.box.setAttribute('transform', `translate(${held.shift.x + x} ${held.shift.y + y})`)
             for (const {arrow, isFrom, other} of held.arrows) {
                 const [start, end] = isFrom ? [rect, other] : [other, rect]
-                arrow.querySelector('path').setAttribute(
-                    'd', `M${edge(start, end)}L${edge(end, start)}`)
+                const line = `M${edge(start, end)}L${edge(end, start)}`
+                for (const path of arrow.querySelectorAll('path')) path.setAttribute('d', line)
                 for (const words of arrow.querySelectorAll('rect, text')) words.remove()
             }
         }

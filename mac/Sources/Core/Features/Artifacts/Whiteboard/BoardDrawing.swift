@@ -90,7 +90,10 @@ public struct BoardDrawing: Sendable {
             .group text { text-anchor: start }
             .arrow path, #tip path { fill: none; stroke: \(style.quiet.css); stroke-width: 1.5 }
             .arrow path { marker-end: url(#tip) }
+            .arrow .near { stroke: transparent; stroke-width: 14; marker-end: none; \
+            pointer-events: stroke }
             .arrow.about path { marker-end: none; stroke-dasharray: 3 4 }
+            .arrow.about .near { stroke-dasharray: none }
             .arrow rect { fill: \(style.page.css) }
             .arrow.inside rect { fill: \(panel) }
             .box rect { fill: \(Self.boxFill(on: style.page, text: style.text)); \
@@ -141,11 +144,13 @@ public struct BoardDrawing: Sendable {
         let words = placed.words.map {
             Self.rect($0, round: 4) + lines(placed.lines, in: $0, layout.small)
         }
+        // The line is thin. A wider one that nobody sees takes the presses near it.
+        let path = Self.path(placed.points)
         return """
             <g class="arrow\(isAbout ? " about" : "")\(isInside ? " inside" : "")" \
             data-part="\(Self.escaped(placed.arrow.part))" data-from="\(Self.escaped(placed.arrow.from))" \
             data-to="\(Self.escaped(placed.arrow.to))" role="img" aria-label="\(label)">\
-            <path d="\(Self.path(placed.points))"/>\(words ?? "")</g>
+            <path d="\(path)"/><path class="near" d="\(path)"/>\(words ?? "")</g>
             """
     }
 
