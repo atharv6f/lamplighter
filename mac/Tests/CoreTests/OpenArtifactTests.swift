@@ -69,6 +69,19 @@ private func params(_ line: [String: Json]) -> [String: Json] {
         await farEnd.write(resultLine(callNumber(call), answer))
         return params(call)
     }
+
+    /// Refuses the next call.
+    func refuseNext(_ reason: String, kind: String = "internal") async {
+        let call = await sentCall(farEnd)
+        await farEnd.write(refusalLine(callNumber(call), kind: kind, reason: reason))
+    }
+
+    /// Has the first piece read again, answered as `answering` says.
+    func readAgain(_ answering: @MainActor () async -> Void) async {
+        async let read: Void = open.tryAgain()
+        await answering()
+        await read
+    }
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func anArtifactInOnePieceIsShownOnceItIsRead() async {
@@ -76,7 +89,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(opened.open.state == .reading)
     await opened.answerFirst(piece(onePage("<p>Où?</p>")))
     #expect(opened.open.state == .reading)
-    await opened.open.readTheRest()
+    await opened.open.follow()
     #expect(shownText(opened.open) == "<p>Où?</p>")
     // Nothing more was asked for.
     #expect(await opened.rig.nextIsOnlyARead(opened.farEnd))
@@ -89,7 +102,7 @@ func aLongArtifactsPiecesAreJoinedAtTheVersionOfTheFirst() async {
     let cut = [whole.prefix(30), whole.dropFirst(30).prefix(50), whole.dropFirst(80)].map(
         String.init)
     await opened.answerFirst(piece(cut[0], version: 4, next: 30))
-    async let rest: Void = opened.open.readTheRest()
+    async let rest: Void = opened.open.follow()
     let second = await opened.answerNext(piece(cut[1], version: 4, next: 80))
     #expect(second["artifact"] == .string(id.rawValue))
     #expect(second["version"] == .int(4))
@@ -104,25 +117,30 @@ func aLongArtifactsPiecesAreJoinedAtTheVersionOfTheFirst() async {
 @MainActor @Test(.timeLimit(.minutes(1))) func aPieceThatCannotBeReadIsSaidAndTriedAgain() async {
     let opened = await Opened()
     let whole = onePage("<p>Lunch</p>")
-    await opened.answerFirst(piece(String(whole.prefix(30)), next: 30))
-    async let rest: Void = opened.open.readTheRest()
-    let call = await sentCall(opened.farEnd)
-    await opened.farEnd.write(
-        refusalLine(callNumber(call), kind: "internal", reason: "made_up"))
+    let start = piece(String(whole.prefix(30)), next: 30)
+    await opened.answerFirst(start)
+    async let rest: Void = opened.open.follow()
+    await opened.refuseNext("made_up")
     await rest
     #expect(opened.open.state == .couldNotRead)
-    async let again: Void = opened.open.tryAgain()
-    _ = await opened.answerNext(piece(String(whole.prefix(30)), next: 30))
+    // The same answer comes once more, as after a reconnect. The screen has
+    // to see that it came, or it would never ask for the rest.
+    let before = opened.open.moment
+    await opened.readAgain { _ = await opened.answerNext(start) }
+    #expect(opened.open.moment != before)
+    async let again: Void = opened.open.follow()
     _ = await opened.answerNext(piece(String(whole.dropFirst(30))))
     await again
     #expect(shownText(opened.open) == "<p>Lunch</p>")
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aPieceThatLeadsNowhereIsNotFollowed() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func anArtifactThatNeverEndsIsNotFollowed() async {
     let opened = await Opened()
     await opened.answerFirst(piece("[", next: 1))
-    async let rest: Void = opened.open.readTheRest()
-    _ = await opened.answerNext(piece("", next: 1))
+    async let rest: Void = opened.open.follow()
+    for start in 2...OpenArtifact.mostPieces {
+        _ = await opened.answerNext(piece("", next: start))
+    }
     await rest
     #expect(opened.open.state == .couldNotRead)
 }
@@ -130,19 +148,43 @@ func aLongArtifactsPiecesAreJoinedAtTheVersionOfTheFirst() async {
 @MainActor @Test(.timeLimit(.minutes(1))) func partsThatDoNotReadAreSaid() async {
     let opened = await Opened()
     await opened.answerFirst(piece("[{}]"))
-    await opened.open.readTheRest()
+    await opened.open.follow()
     #expect(opened.open.state == .couldNotRead)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aDeletedArtifactIsGoneAlsoAfterItWasShown() async {
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aDeletedArtifactStaysGoneUntilAnAnswerHasItAgain() async {
     let opened = await Opened()
-    await opened.answerFirst(piece(onePage("<p>Lunch</p>")))
-    await opened.open.readTheRest()
-    async let again: Void = opened.rig.loader.tryAgain(Calls.artifactGet, opened.open.read)
-    let call = await sentCall(opened.farEnd)
-    await opened.farEnd.write(
-        refusalLine(callNumber(call), kind: "not_found", reason: "no_such"))
-    await again
+    let first = piece(onePage("<p>Lunch</p>"))
+    await opened.answerFirst(first)
+    await opened.open.follow()
+    let before = opened.open.moment
+    await opened.readAgain { await opened.refuseNext("no_such", kind: "not_found") }
+    #expect(opened.open.state == .gone)
+    #expect(opened.open.moment != before)
+    await opened.open.follow()
+    // A later read is on its way, then fails: the page doesn't come back.
+    await opened.readAgain {
+        let call = await sentCall(opened.farEnd)
+        #expect(opened.open.state == .gone)
+        await opened.open.follow()
+        #expect(opened.open.state == .gone)
+        await opened.farEnd.write(
+            refusalLine(callNumber(call), kind: "internal", reason: "made_up"))
+    }
+    await opened.open.follow()
+    #expect(opened.open.state == .gone)
+    await opened.readAgain { _ = await opened.answerNext(first) }
+    await opened.open.follow()
+    #expect(shownText(opened.open) == "<p>Lunch</p>")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anArtifactDeletedBetweenItsPiecesIsGone() async {
+    let opened = await Opened()
+    await opened.answerFirst(piece("[", next: 1))
+    async let rest: Void = opened.open.follow()
+    await opened.refuseNext("no_such", kind: "not_found")
+    await rest
     #expect(opened.open.state == .gone)
 }
 
@@ -150,18 +192,35 @@ func aLongArtifactsPiecesAreJoinedAtTheVersionOfTheFirst() async {
 func aShownArtifactStaysWhenALaterReadFailsAndGivesWayToANewerVersion() async {
     let opened = await Opened()
     await opened.answerFirst(piece(onePage("<p>One</p>")))
-    await opened.open.readTheRest()
-    async let failing: Void = opened.rig.loader.tryAgain(Calls.artifactGet, opened.open.read)
-    let call = await sentCall(opened.farEnd)
-    await opened.farEnd.write(
-        refusalLine(callNumber(call), kind: "internal", reason: "made_up"))
-    await failing
-    await opened.open.readTheRest()
+    await opened.open.follow()
+    await opened.readAgain { await opened.refuseNext("made_up") }
+    await opened.open.follow()
     #expect(shownText(opened.open) == "<p>One</p>")
-    async let newer: Void = opened.open.tryAgain()
-    _ = await opened.answerNext(piece(onePage("<p>Two</p>"), version: 2))
-    await newer
+    await opened.readAgain {
+        _ = await opened.answerNext(piece(onePage("<p>Two</p>"), version: 2))
+    }
+    await opened.open.follow()
     #expect(shownText(opened.open) == "<p>Two</p>")
+}
+
+/// As when the screen goes, or asks anew for a newer version.
+@MainActor @Test(.timeLimit(.minutes(1))) func aJoinThatWasCancelledChangesNothing() async {
+    let opened = await Opened()
+    let whole = onePage("<p>One</p>")
+    await opened.answerFirst(piece(String(whole.prefix(30)), next: 30))
+    let old = Task { await opened.open.follow() }
+    let call = await sentCall(opened.farEnd)
+    await opened.readAgain {
+        _ = await opened.answerNext(piece(onePage("<p>Two</p>"), version: 2))
+    }
+    old.cancel()
+    await opened.open.follow()
+    await opened.farEnd.write(
+        resultLine(callNumber(call), piece(String(whole.dropFirst(30)), next: 40)))
+    await old.value
+    #expect(shownText(opened.open) == "<p>Two</p>")
+    // It asked for no more pieces.
+    #expect(await opened.rig.nextIsOnlyARead(opened.farEnd))
 }
 
 private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifact {
