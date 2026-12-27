@@ -95,7 +95,7 @@ def test_a_pause_and_a_resume_each_move_the_position_once() -> None:
 def test_a_resume_of_a_job_you_saw_otherwise_is_refused() -> None:
     service = FakeService()
     answer(service, "job.pause", JobPauseParams(job="page-watch", request_id="r1"))
-    shown = job_hash(job_json(made_up_jobs().jobs[1], "UTC"))
+    shown = job_hash(job_json(made_up_jobs()[1]))
     resume = JobResumeParams(job="page-watch", job_hash=shown, request_id="r2")
     refused = answer(service, "job.resume", resume)
     assert isinstance(refused, Refusal) and refused.reason == "changed_since_shown"
@@ -139,7 +139,7 @@ def test_a_job_s_use_is_three_made_up_runs() -> None:
     )
 
 
-def test_a_job_that_is_not_in_force_is_not_found() -> None:
+def test_a_job_that_is_not_there_is_not_found() -> None:
     service = FakeService()
     for call, params in [
         ("job.get", JobGetParams(job="tea")),

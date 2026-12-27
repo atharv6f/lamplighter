@@ -343,6 +343,8 @@ def _kept_beside(result: ToolResult) -> dict[str, JsonValue]:
         fields["images"] = [to_plain(image) for image in result.images]
         # An image from anywhere may hold words that nobody has read.
         fields["tainted"] = True
+    if result.others_skill:
+        fields["others_skill"] = True
     return fields
 
 

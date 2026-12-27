@@ -115,7 +115,7 @@ class RunConfigs:
         is not to start: no candidate is in shadow.
         """
         origin: RunOrigin = "rehearsal" if is_rehearsal_key(row.key) else "shadow"
-        private = job_of(row)[0].private
+        private = job_of(row).private
         run = RunFrom(origin, row.key, private=private, first_config=None)
         config_id = await _config_id(self._rollout, events, run)
         if config_id is None or isinstance(config_id, Failure):
@@ -180,7 +180,7 @@ def _run_from(events: Sequence[Event], job: OccurrenceRow | None) -> RunFrom:
     return RunFrom(
         "job",
         job.key,
-        private=job_of(job)[0].private,
+        private=job_of(job).private,
         first_config=_first_config(events),
     )
 

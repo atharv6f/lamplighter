@@ -27,7 +27,7 @@ private func week(
 private func list(_ jobs: [Job]) -> ReadState<JobListReturns> {
     .loaded(
         JobListReturns(
-            jobs: jobs, drafts: [], problem: nil, rev: Rev(rawValue: "made-up"), atPos: 1))
+            jobs: jobs, drafts: [], rev: Rev(rawValue: "made-up"), atPos: 1))
 }
 
 /// A row's days in one string: x done, ! needs the owner, > at work, o to

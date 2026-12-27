@@ -82,13 +82,15 @@ async def run_change(
     it to the tool.
 
     A change in the work folder waits for its turn there first, before its
-    plan reads the folder, and keeps it until its result is saved. A stop
-    while it waits saves nothing: the next pass finds the stop.
+    plan reads the folder, and keeps it until its result is saved. One that
+    had to wait saves nothing and runs nothing: the next pass decides it
+    again, so a stop, a pause or a change of mode made meanwhile holds.
     """
     turns = deps.folder_turns if entry.in_work_folder else None
     if turns is None:
         return await _change(session_id, view, call, entry, spec, deps, decision)
-    if not await turns.take(deps.running.signal_for(session_id), deps.clock):
+    stop = deps.running.signal_for(session_id)
+    if await turns.take(session_id, stop, deps.clock) == "after_a_wait":
         return None
     try:
         return await _change(session_id, view, call, entry, spec, deps, decision)
@@ -205,11 +207,8 @@ async def settle_effect(
 ) -> Failure | None:
     """Answer a change whose intent is saved and whose result is not, from its row.
 
-    The class, the target and the two flags come from the saved intent,
-    not from today's tools, so this works after the settings changed. An
-    intent saved before intents held `outward` was never outward, and one
-    saved before they held `seen_by_others` has it equal to `outward`, as
-    its ledger row does. The tool's `apply` is never called here.
+    All of it comes from the row, not from today's tools, so this works after
+    the settings changed. The tool's `apply` is never called here.
     """
     row = await _row_of(session_id, call, deps)
     if isinstance(row, Failure):
@@ -246,26 +245,23 @@ async def settle_unchecked(
 
 
 async def _row_of(session_id: str, call: OpenCall, deps: Deps) -> Effect | Failure:
-    # The ledger row of a change whose intent is saved, from the intent.
+    # The ledger row of a change whose intent is saved, by the id the intent
+    # names. The action is not built again to find it: a call that sets up a
+    # job was given its session's marks after the reply that holds it, so what
+    # the reply says is not what was run.
     intent = call.intents[0]
-    target = intent.payload.get("target")
-    outward = intent.payload.get("outward", False)
-    seen_by_others = intent.payload.get("seen_by_others", outward)
-    if intent.action_class not in _CHANGE_CLASSES or not isinstance(target, str):
-        raise ValueError("the intent of a change has a class and a target")
-    if not isinstance(outward, bool) or not isinstance(seen_by_others, bool):
-        raise ValueError("the intent of a change says who sees what it sends")
-    action = action_for(
-        session_id, call, intent.action_class, target, outward, seen_by_others
-    )
-    # The row is saved before its intent, so `begin` gives it back and
-    # writes nothing. A new row means the store lost one: a bug, not a case.
-    begun = await deps.ledger.begin(action, None, None)
-    if isinstance(begun, Failure):
-        return begun
-    if begun.is_new:
-        raise ValueError(f"the intent of {target} has no row in the ledger")
-    return begun.effect
+    effect_id = intent.payload.get("effect_id")
+    if intent.action_class not in _CHANGE_CLASSES or not isinstance(effect_id, int):
+        raise ValueError("the intent of a change has a class and names its row")
+    row = await deps.ledger.effect(effect_id)
+    if isinstance(row, Failure):
+        return row
+    # The row is saved before its intent, so one that is not there, or is
+    # another call's, means the store lost one: a bug, not a case.
+    key = effect_key(session_id, call.reply_seq, call.place, 0)
+    if row is None or row.effect_key != key:
+        raise ValueError(f"the intent of {call.call.name} has no row in the ledger")
+    return row
 
 
 async def settle_row(

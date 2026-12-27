@@ -45,4 +45,6 @@ def share_used(view: RunView, spec: RunSpec) -> bool:
         else spec.max_seconds * 1_000 - route.used_ms
     )
     ms = max(1, left_ms * share // 1_000)
-    return view.step - route.step >= steps or view.used_ms - route.used_ms >= ms
+    return (
+        view.counted_steps - route.step >= steps or view.used_ms - route.used_ms >= ms
+    )

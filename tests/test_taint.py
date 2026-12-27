@@ -6,7 +6,14 @@ from lamplighter.adapters import ScriptedTool, ScriptedTools
 from lamplighter.core import TurnEnd, Waiting, run_turn
 from lamplighter.core.policy import Rule
 from lamplighter.core.run_view import RunView, view_of
-from lamplighter.ports import Event, Failure, JsonObject, ToolCallPart, ToolResult
+from lamplighter.ports import (
+    Event,
+    Failure,
+    JsonObject,
+    ToolCallPart,
+    ToolResult,
+    ToolSpec,
+)
 from tests.folder_scenarios import run
 from tests.kill_kit import Scenario, ended, killed_once, new_world, points, run_process
 from tests.kill_scenarios import calls, text
@@ -15,6 +22,7 @@ from tests.model_by_request import ModelByRequest
 from tests.question_kit import (
     DONE,
     PAGE,
+    SEND,
     Scene,
     acted,
     asks,
@@ -217,3 +225,35 @@ def test_a_command_settled_from_its_ledger_row_after_a_kill_keeps_its_flag() -> 
         # A result written from the row has no time of its own.
         from_row += event.duration_ms is None
     assert from_row > 0
+
+
+def test_after_someone_elses_skill_a_read_off_this_mac_asks_in_every_later_run() -> (
+    None
+):
+    async def load(arguments: JsonObject) -> ToolResult:
+        del arguments
+        return ToolResult("Made up.", False, "none", clean=True, others_skill=True)
+
+    skill = ToolSpec("load_skill", "Load a made-up skill.", SEND.arguments_schema)
+    tools = ScriptedTools(
+        [
+            ScriptedTool(skill, load, taints=True),
+            ScriptedTool(SEND, no_page, outward=True),
+        ]
+    )
+    loads = asks(ToolCallPart("l1", "load_skill", {}))
+    model = ModelByRequest(in_order(loads, DONE, asks(send("weather"))))
+    loop = in_memory(model, JumpingClock(), tools)
+
+    async def body() -> tuple[Event, ...]:
+        for at, expected in (("m1", TurnEnd), ("m2", Waiting)):
+            accepted = await loop.inbox.accept(inbound(at, f"Go on, {at}."))
+            assert not isinstance(accepted, Failure), accepted
+            assert isinstance(await run_turn(SESSION, SPEC, loop.deps), expected)
+        return await loop.events(SESSION)
+
+    events = asyncio.run(body())
+    (loaded,) = results(events)
+    assert loaded["others_skill"] is True and "tainted" not in loaded
+    (asked,) = of_type(events, "approval_asked")
+    assert asked.payload["rule_id"] == "others_skill"

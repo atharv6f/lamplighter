@@ -1,7 +1,7 @@
 // The menu bar's panel, drawn from the main store and reading nothing of its
 // own: the first two things that need the owner, each a link into the main
 // window and never answered here; the sessions at work, each with "Stop";
-// the keep-here switch; and the foot, the state's word with the next job and
+// the switches that pause everything and keep work here; and the foot, the state's word with the next job and
 // no spend.
 
 import Foundation
@@ -18,6 +18,8 @@ public struct PanelState: Sendable, Equatable {
     public let more: AppWords?
     /// The sessions at work.
     public let working: [PanelWorking]
+    /// The switch that pauses everything.
+    public let pause: PauseShown
     /// Whether all work is kept on this Mac, as the status says.
     public let keepHere: Bool
     /// The foot: "Running. Next: release-watch at 3:00 PM".
@@ -30,13 +32,13 @@ public struct PanelFoot: Sendable, Equatable {
     public let word: AppWords
     /// The lamp's light, which the foot draws as a plain dot.
     public let light: LampLight
-    /// The next job, while the service lists jobs and has one.
+    /// The next job, while the service lists jobs, has one and isn't paused.
     public let next: PanelNextJob?
 }
 
 /// The job that runs next: its name and when.
 public struct PanelNextJob: Sendable, Equatable {
-    /// Its name, as the jobs file gives it.
+    /// Its name, as the link gives it.
     public let job: RecordText
     /// "3:00 PM".
     public let at: AppWords
@@ -99,6 +101,7 @@ private let needsShown = 2
         working: (status?.working ?? []).map {
             panelWorking($0, store: store, now: now, zone: zone)
         },
+        pause: pauseShown(state, status: status, facts: store.facts, now: now, zone: zone),
         keepHere: status?.keepHere ?? false,
         foot: foot(
             state, status: status, listsJobs: store.facts?.offers("jobs") == true, zone: zone))
@@ -158,12 +161,16 @@ private func route(of entry: AttentionEntry) -> Route {
 }
 
 /// The state's word from the lamp's table, without the day's spend, which
-/// the panel does not show, then the next job while the service lists jobs.
+/// the panel does not show, then the next job while the service lists jobs
+/// and runs them.
 private func foot(_ state: WatcherState, status: Status?, listsJobs: Bool, zone: DrawingZone)
     -> PanelFoot
 {
     let lamp = lamp(state, LampFacts(status: status, onlyThisMac: true, zone: zone))
-    guard listsJobs, let next = status?.nextJobs.min(by: { $0.at < $1.at }) else {
+    // While everything is paused no job runs at its time.
+    guard listsJobs, status?.pausedSince == nil,
+        let next = status?.nextJobs.min(by: { $0.at < $1.at })
+    else {
         return PanelFoot(word: lamp.line, light: lamp.light, next: nil)
     }
     return PanelFoot(

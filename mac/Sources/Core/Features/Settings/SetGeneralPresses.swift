@@ -1,5 +1,5 @@
 // What the owner presses on the general settings page: the app's two
-// switches, the one choice of time zone, and the two steps behind their
+// switches, the one that keeps this Mac awake, the one choice of time zone, and the two steps behind their
 // cards. The page's state is built from these and from the reads.
 
 import LinkRecords
@@ -14,6 +14,8 @@ import Ports
     public private(set) var askingMacOS = false
     /// The act that sets the zone. None on a source that takes no act.
     public let zone: ActControl<SettingsSetParams, SettingsSetReturns>?
+    /// The act that keeps this Mac from sleeping on power, or lets it.
+    public let stayAwake: ActControl<SettingsSetParams, SettingsSetReturns>?
     /// "Check now": the update, after its card.
     public let update: SettingsStepPress
     /// "Uninstall", after its card.
@@ -30,6 +32,7 @@ import Ports
         alerting: Alerting?, update: SettingsStepPress? = nil
     ) {
         zone = acts?.control(for: Calls.settingsSet)
+        stayAwake = acts?.control(for: Calls.settingsSet)
         self.update =
             update ?? SettingsStepPress(.serviceUpdate, steps: steps, from: source)
         uninstall = SettingsStepPress(.serviceUninstall, steps: steps, from: source)
@@ -57,6 +60,15 @@ import Ports
         askingMacOS = true
         notifyAnswer = await alerting.turnOn()
         askingMacOS = false
+    }
+
+    /// The owner flipped "Keep working while plugged in". It is sent with the
+    /// settings' mark as the page drew it, as the zone is.
+    public func keepAwake(
+        _ on: Bool, shownRev: Rev, stillAsShown: @escaping @MainActor () -> Bool
+    ) async {
+        await stayAwake?.press(
+            SettingsSetParams(stayAwake: on, rev: shownRev), stillAsShown: stillAsShown)
     }
 
     /// The owner picked "Same as this Mac": the zone this Mac is in now is

@@ -10,18 +10,19 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved
-from lamplighter.app.link.by_hand_rows import NO_SUCH_JOB, run_by_hand
+from lamplighter.app.link.by_hand_rows import run_by_hand
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.jobs_parts import JobsParts
+from lamplighter.app.link.saved_job import saved_job
 from lamplighter.core.link import due_times, occurrence_record
 from lamplighter.ports import (
     ActChange,
     Failure,
     JobNotRunning,
-    JobsFile,
     JobSkip,
     OccurrenceRow,
     RowsQuery,
+    SavedJob,
     ScheduledJob,
     is_time_text,
     utc_text,
@@ -78,11 +79,11 @@ async def job_skip(
     if not is_time_text(params.at):
         return refusal("bad_request", "at: not a time in the saved form.")
     parts = context.own.get(JobsParts)
-    in_force = parts.reading().in_force
-    job = _job_in(in_force, params.job)
-    if in_force is None or job is None:
-        return refusal("no_such", NO_SUCH_JOB)
-    if not _is_due(in_force, job.id, params.at):
+    found = await saved_job(parts, params.job)
+    if not isinstance(found, SavedJob):
+        return found
+    job = found.job
+    if not _is_due(job, params.at):
         return refusal("no_such", NOT_DUE)
     reached = await _reached(parts, job.id, params.at)
     if reached is not None:
@@ -91,17 +92,12 @@ async def job_skip(
     return Plan(Saved(change, JobSkipReturns(at_pos=0)), state=params.at)
 
 
-def _job_in(in_force: JobsFile | None, job_id: str) -> ScheduledJob | None:
-    jobs = in_force.jobs if in_force is not None else ()
-    return next((job for job in jobs if job.id == job_id), None)
-
-
-def _is_due(in_force: JobsFile, job_id: str, at: str) -> bool:
+def _is_due(job: ScheduledJob, at: str) -> bool:
     # The job's due times in the one millisecond that starts at `at`. A
-    # paused job has none.
+    # job that is paused or over has none.
     start = datetime.fromisoformat(at)
-    due = due_times(in_force, start, start + _ONE_MS, frozenset())
-    return any(one.job.job == job_id and one.at == at for one in due)
+    due = due_times((job,), start, start + _ONE_MS, frozenset())
+    return any(one.at == at for one in due)
 
 
 async def _reached(parts: JobsParts, job_id: str, at: str) -> Refusal | Failure | None:

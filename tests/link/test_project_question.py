@@ -15,10 +15,8 @@ from lamplighter.ports import (
     APPROVAL_ANSWERED,
     RUN_END,
     Event,
-    Failure,
     ToolCallPart,
     job_json,
-    read_jobs_file,
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import (
@@ -32,6 +30,7 @@ from lamplighter.ports.owner_records import (
     StepItem,
     WaitingAnswer,
 )
+from scripts.made_up_jobs import jobs_in
 from tests.link.made_events import SESSION, Log, at
 
 CALL = ToolCallPart(
@@ -477,8 +476,8 @@ def test_a_jobs_or_helpers_question_names_its_job_or_parent() -> None:
     assert _run(Folded(state, (), True)).job == job
 
 
-MADE_UP_JOBS = (
-    'v = 1\nzone = "Pacific/Auckland"\n\n[[jobs]]\nid = "evening-walk"\n'
+(MADE_UP_JOB,) = jobs_in(
+    'zone = "Pacific/Auckland"\n\n[[jobs]]\nid = "evening-walk"\n'
     'times = ["18:00"]\nbrief = "Remind me to walk."\ncheck = "walk-said"\n'
     'wake_test = "walk-due"\n'
 )
@@ -486,10 +485,7 @@ MADE_UP_JOBS = (
 
 def _whole(**scripts: JsonValue) -> JsonObject:
     # What the job tool's plan shows of a made-up job, as the question saves it.
-    read = read_jobs_file(MADE_UP_JOBS.encode(), REPOS)
-    assert not isinstance(read, Failure)
-    (job,) = read.jobs
-    return {"job": job_json(job, read.zone), **scripts}
+    return {"job": job_json(MADE_UP_JOB), **scripts}
 
 
 def test_a_question_that_sets_up_a_job_shows_the_job_whole() -> None:

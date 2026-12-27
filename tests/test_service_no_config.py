@@ -7,10 +7,10 @@ from pathlib import Path
 
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
 from lamplighter.adapters.sqlite import SqliteJobLedger, open_database
-from lamplighter.app.job_ticker import JOBS_FILE
 from lamplighter.app.service import run_service
 from lamplighter.core import NO_CONFIG, NO_CONFIG_WHY
 from lamplighter.ports import Failure
+from scripts.made_up_jobs import write_jobs
 from tests.service_kit import (
     Served,
     ended,
@@ -63,7 +63,7 @@ _REAL_BOUND_S = 60.0
 # Two jobs due within minutes of the clock's start: one private, which the
 # tick refuses before its brief, and one not, whose brief the worker meets.
 _JOBS = (
-    'v = 1\nzone = "UTC"\n'
+    'zone = "UTC"\n'
     '[[jobs]]\nid = "notes"\nevery_minutes = 5\nbrief = "Read my made-up notes."\n'
     '[[jobs]]\nid = "diary"\nevery_minutes = 5\nprivate = true\nchannel = "mac"\n'
     'brief = "Read my made-up diary."\n'
@@ -74,7 +74,7 @@ def test_jobs_due_with_no_config_in_use_are_refused_and_the_service_runs_on(
     short_tmp: Path,
 ) -> None:
     made = _no_config_in_use(served(short_tmp))
-    (made.folder / JOBS_FILE).write_text(_JOBS)
+    write_jobs(made.folder, _JOBS)
 
     # The jobs with a time refused for no config so far.
     refused: set[str] = set()

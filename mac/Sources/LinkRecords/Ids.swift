@@ -170,6 +170,17 @@ public struct Time: Codable, Sendable, Hashable, Comparable {
     }
 }
 
+/// The id of an artifact: a document, slides, a sheet, a page or a whiteboard.
+public struct ArtifactId: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value, as the service wrote it.
+    public let rawValue: String
+
+    /// Makes the value.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+}
+
 /// A session's id, as the event log has it.
 public struct SessionId: RawRepresentable, Codable, Sendable, Hashable {
     /// The value, as the service wrote it.
@@ -237,7 +248,7 @@ public struct ConfigId: RawRepresentable, Codable, Sendable, Hashable {
     }
 }
 
-/// A job's id, as the jobs file names it.
+/// A job's id, which it keeps for good.
 public struct JobId: RawRepresentable, Codable, Sendable, Hashable {
     /// The value, as the service wrote it.
     public let rawValue: String

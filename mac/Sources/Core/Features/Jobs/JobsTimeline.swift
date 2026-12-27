@@ -77,7 +77,7 @@ public enum JobsDot: Sendable, Hashable {
 
 /// What the timeline is made from.
 struct JobsTimelineFacts {
-    /// The jobs in force, in the jobs file's order.
+    /// The jobs in force, the one set up first coming first.
     let jobs: [Job]
     /// Today's occurrences, and the last run of each that ran.
     let occurrences: [Occurrence]
