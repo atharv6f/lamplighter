@@ -55,6 +55,10 @@ def notes_of(events: Sequence[Event]) -> list[object]:
             "Thursday 16 July 2027 is a Friday. Put the day right.",
         ),
         ("Lunch is on Monday now.", "Monday is in nothing the user said"),
+        (
+            "Lunch is today, 27 November.",
+            "Today is Thursday 26 November. Put the day right.",
+        ),
     ],
 )
 def test_a_message_with_a_wrong_day_is_refused_before_you_are_asked(

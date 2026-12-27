@@ -12,7 +12,7 @@ from datetime import date
 from unicodedata import normalize
 
 from lamplighter.core.asking import Asked, HandedOver
-from lamplighter.core.day_words import days_from_nowhere, wrong_weekdays
+from lamplighter.core.day_words import days_from_nowhere, wrong_soon, wrong_weekdays
 from lamplighter.core.given_addresses import is_given
 
 _ASKS_LEAVE = re.compile(
@@ -95,7 +95,7 @@ def why_not_handed(handed: HandedOver, may_be_opened: Sequence[str]) -> str | No
 
 def wrong_days(text: str, heard: Heard) -> str | None:
     """Give what is wrong with the days the text names, for the model, or None."""
-    wrong = wrong_weekdays(text, heard.today)
+    wrong = wrong_weekdays(text, heard.today) + wrong_soon(text, heard.today)
     if wrong:
         return f"{'. '.join(wrong)}. Put the day right."
     nowhere = days_from_nowhere(text, heard.texts, heard.today)
