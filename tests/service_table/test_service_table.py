@@ -22,7 +22,6 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.config_record import read_draft
-from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.owner import Owner, read_owner
 from lamplighter.app.service import EXIT_LEFT_SAFE_MODE
 from lamplighter.core.button_answers import TYPED_NOTICE
@@ -41,6 +40,7 @@ from lamplighter.ports import (
     service_session_id,
     session_id_for,
     side_log_id,
+    told_text,
 )
 from tests.config_kit import SKILL
 from tests.crash_points import PATH_POINTS, SERVICE_POINTS
@@ -48,6 +48,7 @@ from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
 from tests.invariants import Saved, deleted_gone, of, problems
 from tests.real_folder import snapshot
+from tests.saved_jobs_kit import jobs_saved
 from tests.service_kit import ZONE
 from tests.service_table.jobs_by_link import JobsAtEnd
 from tests.service_table.owed_skill import SKILL_NAME
@@ -147,7 +148,8 @@ def _apps_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
         apps += world.phone.wrong + phone_wrong(world, saved)
     if world.signer is not None:
         apps += signed_wrong(world.signer, world.store)
-    return apps + _rerun_wrong(world, saved) + _jobs_wrong(world, saved)
+    apps += _rerun_wrong(world, saved) + _jobs_wrong(world, saved)
+    return apps + _asked_job_wrong(world)
 
 
 def _still_traced(world: ServiceWorld, chat: str | None) -> list[str]:
@@ -179,8 +181,21 @@ def _jobs_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
     app_jobs, jobs_app = world.scenario.app_jobs, world.jobs_app
     if app_jobs is None or jobs_app is None:
         return []
-    end = JobsAtEnd(world.store, code_repos(world.config), jobs_app, saved.occurrences)
+    end = JobsAtEnd(world.store, jobs_app, saved.occurrences)
     return jobs_app.wrong + app_jobs.wrong(end)
+
+
+def _asked_job_wrong(world: ServiceWorld) -> list[str]:
+    # Whether the job you said yes to in your chat is saved, once and whole.
+    # A kill just before the save leaves none, and the chat then says so.
+    asked = world.scenario.asks_for_job
+    if asked is None:
+        return []
+    jobs = [(job.id, told_text(job)) for job in jobs_saved(world.store)]
+    wanted = [(asked, "Read my made-up notes.")]
+    if not jobs and world.processes > 1:
+        return []
+    return [] if jobs == wanted else [f"the jobs are {jobs}"]
 
 
 def placed_wrong(you: PlaceChanger, saved: Saved) -> list[str]:
@@ -652,7 +667,7 @@ def test_a_private_job_refused_for_no_local_model_keeps_its_notice_on_the_mac() 
 
 @pytest.mark.parametrize(
     ("scenario", "kind"),
-    [(NOTICE_TOLD, "jobs_file"), (NOTICE_IN_SAFE_MODE, "safe_mode")],
+    [(NOTICE_TOLD, "program_down"), (NOTICE_IN_SAFE_MODE, "safe_mode")],
     ids=["serving", "safe mode"],
 )
 def test_a_notice_is_saved_once_and_its_phone_copy_pushed_once(
@@ -838,6 +853,7 @@ NOT_YET: dict[str, str] = {
     "log.append:spend_noted": (
         "no scenario drafts a job's check or runs a test of your memory"
     ),
+    "log.append:model_gave_way": "no scenario works on a model of this Mac",
     "log.append:outward_held": "no scenario keeps all work on this Mac",
     "log.append:pings_began": "no scenario pings the heartbeat",
     "blobs.renew": "no scenario copies a folder",

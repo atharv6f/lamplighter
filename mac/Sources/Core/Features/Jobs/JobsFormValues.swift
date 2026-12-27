@@ -149,7 +149,7 @@ extension JobsFormValues {
         guard !job.brief.cut else { return nil }
         // A draft of a new job opened again keeps the name its id was made
         // from, so drafting it again makes the same id.
-        name = job.id.rawValue
+        name = job.name ?? job.id.rawValue
         brief = job.brief.text
         if let minutes = job.everyMinutes {
             schedule = .every(minutes: minutes)

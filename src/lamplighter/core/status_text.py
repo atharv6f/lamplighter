@@ -12,7 +12,7 @@ from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.schedule import next_after
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.shown_time import clock_time, day_and_time, time_seen_on
-from lamplighter.ports import RUN_STARTED, USER_MESSAGE, Event, JobsFile
+from lamplighter.ports import RUN_STARTED, USER_MESSAGE, Event, ScheduledJob
 
 SAFE_LINE = "Safe mode: the service crashed again and again."
 IDLE_LINE = "Nothing is running."
@@ -24,10 +24,9 @@ NO_HEARTBEAT_LINE = "Heartbeat: not set up."
 # Set up, but no ping got through, as with a wrong key: Healthchecks.io
 # never alerts for a check that was never pinged, so this says it.
 NO_PING_YET_LINE = "Heartbeat: no ping has got through yet."
-# A private job's id and the jobs file's line may say what the job is
-# about, so neither goes off this Mac.
+# A private job's id may say what the job is about, so it never goes off
+# this Mac.
 PRIVATE_JOB = "a private job"
-JOBS_PROBLEM_LINE = "jobs.toml has a problem."
 # How many of the next occurrences the status names.
 NEXT_SHOWN = 3
 
@@ -97,8 +96,7 @@ class StatusFacts:
     `from_others` counts the messages from anyone but you since the start.
     `last_ping` is the last heartbeat ping that got through, and
     `heartbeat_set_up` is False when there is no ping URL. `next_jobs` are
-    the next occurrences, soonest first, and `jobs_problem` the jobs file's
-    line while a version of it fails. `leaves_mac` says the status goes to
+    the next occurrences, soonest first. `leaves_mac` says the status goes to
     a channel off this Mac, which names no private job. `working` has the
     run each lane is carrying on, the chat lane's first. `unused_copies`
     counts the ready copies no open run held when the service started,
@@ -108,7 +106,8 @@ class StatusFacts:
     starts it: the clock may pass midnight while the rest is read. The
     text leaves the unpriced calls out, since a sum in dollars cannot hold
     them. `kept_messages` counts the messages taken and kept for later,
-    which only safe mode counts.
+    which only safe mode counts. `paused_since` is when you paused all work
+    but the chats, in the saved time form, or None while it is not paused.
     """
 
     now: datetime
@@ -132,10 +131,10 @@ class StatusFacts:
     last_ping: datetime | None
     health: tuple[Health, ...]
     next_jobs: tuple[NextJob, ...] = ()
-    jobs_problem: str | None = None
     leaves_mac: bool = False
     unused_copies: int | None = 0
     kept_messages: int = 0
+    paused_since: str | None = None
 
 
 def status_text(facts: StatusFacts) -> str:
@@ -143,6 +142,9 @@ def status_text(facts: StatusFacts) -> str:
     lines = [SAFE_LINE] if facts.safe_mode else []
     up = day_and_time(facts.up_since, facts.zone)
     lines.append(f"Up since {up} ({_duration(facts.up_since, facts.now)}).")
+    if facts.paused_since is not None:
+        paused = day_and_time(datetime.fromisoformat(facts.paused_since), facts.zone)
+        lines.append(f"You paused all work but your chats, since {paused}.")
     if not facts.working:
         lines.append(IDLE_LINE)
     for working in facts.working:
@@ -233,21 +235,17 @@ def _jobs(facts: StatusFacts) -> list[str]:
             for next_ in facts.next_jobs
         ]
         lines.append(f"Next: {', '.join(shown)}.")
-    if facts.jobs_problem is not None:
-        lines.append(JOBS_PROBLEM_LINE if facts.leaves_mac else facts.jobs_problem)
     return lines
 
 
-def next_jobs(jobs: JobsFile | None, now: datetime) -> tuple[NextJob, ...]:
-    """Give the next occurrences of the enabled jobs, soonest first, a few at most.
+def next_jobs(jobs: Sequence[ScheduledJob], now: datetime) -> tuple[NextJob, ...]:
+    """Give the next occurrences of the jobs that are on, soonest first, a few at most.
 
-    A tie is broken by the job's id, so the same file gives the same line.
+    A tie is broken by the job's id, so the same jobs give the same line.
     """
-    if jobs is None:
-        return ()
     found: list[NextJob] = []
-    for job in jobs.jobs:
-        at = next_after(job, jobs.zone, now) if job.enabled else None
+    for job in jobs:
+        at = next_after(job, now)
         if at is not None:
             found.append(NextJob(JobName(job.id, job.private), at))
     found.sort(key=lambda next_: (next_.at, next_.job.job_id))

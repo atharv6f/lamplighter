@@ -70,7 +70,7 @@ from lamplighter.app.model_downloads import DownloadParts, ModelDownloads, Model
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.secret_change import SECRET_NAMES
-from lamplighter.core import DEFAULT_SCREEN, NO_JOBS, Held, NoCoding
+from lamplighter.core import DEFAULT_SCREEN, Held, NoCoding
 from lamplighter.core.day_tally import DailyCaps, DayCaps
 from lamplighter.core.link import FactUses
 from lamplighter.ports import (
@@ -92,12 +92,14 @@ from tests.link.version_kit import (
     version_on,
 )
 from tests.loop_kit import Loop
+from tests.owner_link.no_artifacts import artifact_parts, no_things
 from tests.owner_link.no_exports import manage_sessions_parts
 from tests.owner_link.no_folders import folder_parts
 from tests.owner_link.no_phone import reply_place_parts
 from tests.owner_link.no_search import search_parts
 from tests.owner_link.not_safe import safe_mode_parts
 from tests.run_history import MAX_RECORD_BYTES
+from tests.saved_jobs_kit import NoJobs
 from tests.schedule_kit import NO_REPOS
 from tests.skill_sources import MADE_UP_SKILL
 
@@ -330,10 +332,10 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     lambda loop: ChecksParts(Path("made-up-store/checks"), InMemoryLedger()),
     check_trying,
     job_drafting,
-    # No jobs file, and a store folder with no checks in it.
+    # No jobs, and a store folder with no checks in it.
     lambda loop: JobsParts(
         ledger=loop.jobs,
-        reading=lambda: NO_JOBS,
+        saved=NoJobs(),
         folder=Path("made-up-store"),
         repos=NO_REPOS,
         rollout=InMemoryRolloutLedger(),
@@ -352,6 +354,8 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     reply_place_parts,
     safe_mode_parts,
     search_parts,
+    no_things,
+    artifact_parts,
     manage_sessions_parts,
     _memory,
     _memory_test,

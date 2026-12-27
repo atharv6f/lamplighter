@@ -741,8 +741,8 @@ ABOUT_LAMPLIGHTER = "\n".join(
         "- Skills: the user's standing instructions and skills, if any, are"
         " above. propose_skill suggests a new skill, which changes nothing"
         " until the user approves it.",
-        "- Jobs: the service runs jobs from jobs.toml on a schedule, with"
-        " nobody watching. look_at_jobs tells what they are and what they found."
+        "- Jobs: the service runs the user's jobs on a schedule, with nobody"
+        " watching. look_at_jobs tells what they are and what they found."
         " propose_job adds one, change_job changes or pauses one, and run_job"
         " runs one now, each after the user's yes.",
         "- Connectors: Gmail, Calendar, Notion, Slack, GitHub and other MCP"
@@ -1316,6 +1316,13 @@ def day_turn_asked(follows_zone: bool) -> str:
     if follows_zone:
         return "The spending day turns at your midnight."
     return "The spending day turns at midnight UTC."
+
+
+def stay_awake_asked(on: bool) -> str:
+    """Say in a challenge whether the Mac is kept from sleeping after a yes."""
+    if on:
+        return "This Mac does not sleep while it is on power, so jobs run on time."
+    return "This Mac may sleep while it is on power."
 
 
 def keep_here_asked(on: bool, held: int) -> str:

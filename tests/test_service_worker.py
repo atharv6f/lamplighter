@@ -33,6 +33,7 @@ from lamplighter.core.occurrence_facts import REHEARSAL_KEY_END
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.rehearsals import owner_rehearsal_inbound, shadow_inbound
 from lamplighter.core.reply_places import ReplyPlaces
+from lamplighter.core.right_of_way import RightOfWay
 from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_spec import NamedModel, RunSpec
 from lamplighter.core.sender import Sender, SenderParts
@@ -145,6 +146,8 @@ class Service:
     # One worker for each lane, each with its own queue. The first is
     # `worker`, with `ready`: the coding tests ask for the coding lane's.
     lanes: tuple[Lane, ...] = (CHAT_LANE,)
+    # Whether you have all work but the chats paused.
+    paused: bool = False
 
     def __post_init__(self) -> None:
         self.readies = [ReadySessions() for _ in self.lanes]
@@ -174,13 +177,15 @@ class Service:
         self._yielding_inbox()
         self.deps = self.loop.deps
         self.session_lanes = SessionLanes(self.loop.log, jobs)
+        way = RightOfWay(self.wake_workers, lambda: self.paused)
+        self.way = way
         self.workers = [
             Worker(
                 WorkerParts(
                     deps=self.deps,
                     run_parts=self.run_parts,
                     rehearsal_parts=self.rehearsal_parts,
-                    rehearsal_row=self.yours.get,
+                    rehearsal_row=self.rehearsal_row,
                     jobs=jobs,
                     settled=self.settle,
                     ready=ready,
@@ -192,11 +197,19 @@ class Service:
                     coding=self.coding,
                     lane=lane,
                     lanes=self.session_lanes,
+                    way=way,
                 )
             )
             for lane, ready in zip(self.lanes, self.readies, strict=True)
         ]
         self.worker = self.workers[0]
+
+    async def rehearsal_row(self, key: str) -> OccurrenceRow | None:
+        return self.yours.get(key)
+
+    def wake_workers(self) -> None:
+        for worker in self.workers:
+            worker.wake.wake()
 
     def worker_lanes(self) -> WorkerLanes:
         return WorkerLanes(dict(zip(self.lanes, self.workers, strict=True)))

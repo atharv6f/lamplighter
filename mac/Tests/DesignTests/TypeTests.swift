@@ -25,12 +25,14 @@ private let opsz: UInt32 = 0x6F70_737A
 
 @Test func wordsAreSetInTheMacsTypefaceAndCodeInItsMono() {
     let system = NSFont.systemFont(ofSize: 13).familyName
-    let mono = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular).familyName
+    // By the font's own name: once in some thirty runs macOS gave no family
+    // name for this font.
+    let mono = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular).fontName
     for style in [TextStyle.title, .heading, .reading, .body, .small, .body.semibold] {
         #expect(style.appKitFont().familyName == system, "\(style)")
     }
-    #expect(TextStyle.code.appKitFont().familyName == mono)
-    #expect(TextStyle.body.inMono.appKitFont().familyName == mono)
+    #expect(TextStyle.code.appKitFont().fontName == mono)
+    #expect(TextStyle.body.inMono.appKitFont().fontName == mono)
 }
 
 @Test func theTitlesAreSetInNewsreader() throws {

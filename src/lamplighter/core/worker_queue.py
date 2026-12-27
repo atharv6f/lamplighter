@@ -10,19 +10,21 @@ from lamplighter.ports import Inbound
 # session.
 CHAT_CHANNELS = ("telegram", "terminal", "mac")
 UNDO = 0
-CHAT = 1
-OTHER = 2
-JOB = 3
-SHADOW = 4
+GAVE_WAY = 1
+CHAT = 2
+OTHER = 3
+JOB = 4
+SHADOW = 5
 
 
 @dataclass(frozen=True, slots=True, order=True)
 class Place:
     """Where a ready session stands in the queue: its group, then a time.
 
-    The groups are `UNDO`, `CHAT`, `OTHER`, `JOB` and `SHADOW`, in that
-    order. A session whose undo a kill cut off is in `UNDO`, so the folder
-    is put back as you said yes to before any run writes in it. A shadow
+    The groups are `UNDO`, `GAVE_WAY`, `CHAT`, `OTHER`, `JOB` and `SHADOW`,
+    in that order. A session whose undo a kill cut off is in `UNDO`, so the folder
+    is put back as you said yes to before any run writes in it. One that
+    stopped half way for a chat is in `GAVE_WAY`, so it goes on first. A shadow
     session is in `SHADOW`, so a rehearsal is picked after every other
     ready session. The time is in the saved time form, which sorts as text
     in time order.

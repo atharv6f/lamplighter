@@ -14,6 +14,7 @@ from lamplighter.adapters.in_memory import (
 from lamplighter.adapters.sqlite import (
     SqliteChangeStore,
     SqliteFolderStore,
+    SqliteJobStore,
     SqliteSessionSearch,
 )
 from lamplighter.app.connector_file import add_mapping, set_mapping_aside
@@ -26,7 +27,7 @@ from lamplighter.app.readers import (
     SkillReader,
 )
 from lamplighter.app.skill_history import skill_rev
-from lamplighter.core import NO_JOBS, Deleted, JobsReading, Reader, Thing
+from lamplighter.core import Deleted, Reader, Thing
 from lamplighter.core.deleted_session import deleted_event, service_session_started
 from lamplighter.core.event_types import (
     PRIVACY_CHANGED,
@@ -42,6 +43,8 @@ from lamplighter.ports import (
     ByYou,
     Failure,
     FolderRow,
+    JobRemoval,
+    SavedAct,
     ScheduledJob,
     ThingChange,
     ThingName,
@@ -51,11 +54,12 @@ from lamplighter.ports import (
     service_session_id,
     side_log_id,
 )
+from scripts.made_up_jobs import set_jobs
 from tests.config_kit import made_up_record, with_skill
 from tests.link.chat_kit import ChatBench, chat_bench, run
 from tests.memory_kit import YOU, by_command
 from tests.rollout_kit import override
-from tests.schedule_kit import job, jobs_file
+from tests.schedule_kit import job
 from tests.test_job_runs import row_of
 
 CHAT = "tea-room"
@@ -170,45 +174,60 @@ def test_a_stream_that_is_no_chat_reads_as_nothing(bench: ChatBench) -> None:
         assert read(reader, ThingName("chat", stream)) is None
 
 
-def jobs_reader(*in_force: ScheduledJob) -> JobReader:
-    reading = JobsReading(jobs_file(*in_force), None, None)
-    return JobReader(lambda: reading, InMemoryJobLedger())
-
-
-def test_a_job_reads_with_its_own_marks() -> None:
-    notes = dataclasses.replace(job("notes"), private=True, outside=True)
-    name = ThingName("job", "notes")
-    version = job_hash(job_json(notes, "UTC"))
-    assert read(jobs_reader(job("tea"), notes), name) == Thing(
-        name, "notes", private=True, outside=True, version=version
+def jobs_reader(bench: ChatBench, *saved: ScheduledJob) -> JobReader:
+    run(set_jobs(bench.connection, saved))
+    return JobReader(
+        SqliteJobStore(bench.connection),
+        InMemoryJobLedger(),
+        SqliteChangeStore(bench.connection),
     )
-    assert read(jobs_reader(job("tea")), name) is None
 
 
-def test_a_job_that_ran_once_reads_as_deleted_with_the_mark_its_runs_kept() -> None:
+def test_a_job_reads_with_its_own_name_and_marks(bench: ChatBench) -> None:
+    notes = dataclasses.replace(
+        job("notes"),
+        name="Morning notes",
+        channel="terminal",
+        private=True,
+        outside=True,
+    )
+    name = ThingName("job", "notes")
+    version = job_hash(job_json(notes))
+    assert read(jobs_reader(bench, job("tea"), notes), name) == Thing(
+        name, "Morning notes", private=True, outside=True, version=version
+    )
+    assert read(jobs_reader(bench), ThingName("job", "never-there")) is None
+
+
+def test_a_job_that_ran_once_reads_as_deleted_with_the_mark_its_runs_kept(
+    bench: ChatBench,
+) -> None:
     name = ThingName("job", "notes")
     for was_private in ((False, False), (True, False)):
-        reader = jobs_reader()
+        reader = jobs_reader(bench)
         for day, private in enumerate(was_private, start=1):
-            ran = dataclasses.replace(job("notes"), private=private)
+            ran = dataclasses.replace(job("notes"), channel="terminal", private=private)
             row = dataclasses.replace(
                 row_of(),
                 key=f"notes@2026-11-0{day}T07:30:00Z",
                 job_id="notes",
                 due_at=f"2026-11-0{day}T07:30:00.000Z",
-                job_json=job_json(ran, "UTC"),
+                job_json=job_json(ran),
             )
             assert run(reader.ledger.record_tick((row,), {}, ())) is None
         assert read(reader, name) == Deleted(name, private=any(was_private))
 
 
-def test_a_jobs_file_that_cannot_be_read_deletes_no_job() -> None:
-    broken = JobsReading(None, "jobs.toml: top level: bad.", "a" * 64)
-    reader = JobReader(lambda: broken, InMemoryJobLedger())
-    found = run(reader(ThingName("job", "notes")))
-    assert isinstance(found, Failure) and found.message == "jobs.toml: top level: bad."
-    no_file = JobReader(lambda: NO_JOBS, InMemoryJobLedger())
-    assert read(no_file, ThingName("job", "notes")) is None
+def test_a_job_removed_before_it_ever_ran_reads_as_deleted_and_private(
+    bench: ChatBench,
+) -> None:
+    # Nothing left says whether it was private.
+    reader = jobs_reader(bench, job("notes"))
+    removal = ActChange(remove_job=JobRemoval("notes", YOU))
+    act = SavedAct("req-1", "job.remove", "a" * 64, {}, "2026-11-26T07:35:12.345Z")
+    assert not isinstance(run(bench.acts.save(act, removal)), Failure)
+    name = ThingName("job", "notes")
+    assert read(reader, name) == Deleted(name, private=True)
 
 
 def test_a_fact_reads_until_you_forget_it() -> None:

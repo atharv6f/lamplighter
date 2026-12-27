@@ -18,7 +18,7 @@ def occurrence_record(
     for a row that never ran. A row by hand counts as on time: only a
     catch-up after the job's time is late.
     """
-    job, _ = job_of(row)
+    job = job_of(row)
     return records.Occurrence(
         key=row.key,
         job=records.JobName(job=row.job_id, private=job.private, rehearsal=False),

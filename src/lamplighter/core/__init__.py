@@ -120,15 +120,8 @@ from lamplighter.core.job_runs import (
     settle,
 )
 from lamplighter.core.job_sessions import JobSessions
-from lamplighter.core.job_table import changed_keys, dollars_of, job_keys, table_text
-from lamplighter.core.jobs_file_edit import with_job_added, with_job_keys, without_job
-from lamplighter.core.jobs_reading import (
-    NO_JOBS,
-    JobsReading,
-    ReadOutcome,
-    first_reading,
-    next_reading,
-)
+from lamplighter.core.job_settings import CodeRepos, model_problem, repo_problem
+from lamplighter.core.job_state import job_state
 from lamplighter.core.jobs_report import jobs_lines
 from lamplighter.core.loop_limits import (
     LOOP_EXPERIMENT,
@@ -275,6 +268,7 @@ from lamplighter.core.review_start import (
     prepared_row,
 )
 from lamplighter.core.review_tools import review_tools
+from lamplighter.core.right_of_way import GaveWay, GivesWay, GoesFirst, RightOfWay
 from lamplighter.core.rollout_rule import RolloutRule, rollout_rule, rollout_rule_hash
 from lamplighter.core.route_step import ask_health
 from lamplighter.core.route_table import NamedModel, Route, RouteWhen
@@ -486,9 +480,6 @@ __all__ = [
     "account_tools",
     "FRONTS_PER_LIMIT",
     "allowed",
-    "with_job_added",
-    "with_job_keys",
-    "without_job",
     "DIFF_TYPE",
     "BY_HAND_KEY_END",
     "by_hand_row",
@@ -529,6 +520,10 @@ __all__ = [
     "field_line",
     "FitOnValid",
     "FolderTurns",
+    "GaveWay",
+    "GivesWay",
+    "GoesFirst",
+    "RightOfWay",
     "chosen_fit",
     "Side",
     "ValidNumbers",
@@ -714,24 +709,22 @@ __all__ = [
     "refusal_notice",
     "repair_inbound",
     "settle",
-    "NO_JOBS",
-    "JobsReading",
     "Deleted",
     "Reader",
     "Thing",
     "Things",
-    "ReadOutcome",
-    "first_reading",
     "jobs_lines",
+    "CodeRepos",
+    "job_state",
+    "model_problem",
+    "repo_problem",
     "loop_lines",
     "LoopFacts",
     "LoopLimits",
-    "next_reading",
     "next_after",
     "next_jobs",
     "JobSessions",
     "job_of",
-    "job_keys",
     "form_job",
     "new_job_id",
     "DraftedCase",
@@ -740,9 +733,6 @@ __all__ = [
     "check_redraft_request",
     "got_wrong_problem",
     "read_check_draft",
-    "table_text",
-    "changed_keys",
-    "dollars_of",
     "CANCELLED",
     "LIMIT_HIT",
     "MODEL_REQUEST",

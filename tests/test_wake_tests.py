@@ -26,7 +26,7 @@ from tests.kill_kit import Killed
 from tests.loop_kit import Loop
 from tests.port_counter import CountedLog, Counter, When
 from tests.run_history import AT, SESSION, SPEC, TOOLS, inbound
-from tests.schedule_kit import job, jobs_file, utc
+from tests.schedule_kit import job, utc
 from tests.test_job_check_step import job_brief, loop_with
 from tests.test_job_runs import row_of
 from tests.test_run_rules import QUESTION
@@ -220,7 +220,7 @@ def test_a_look_that_starts_a_job_s_session_starts_it_in_the_job_s_mode() -> Non
     loop = loop_with(job_brief())
     own = dataclasses.replace(job("notes", every_minutes=60), permission_mode="ask")
     at = utc("2026-11-30 07:40")
-    row = facts_of(own, jobs_file(own), {}, at).claimed(at, "on_time")
+    row = facts_of(own, {}, at).claimed(at, "on_time")
     ledger = InMemoryJobLedger()
     # The loop's scene runs one session, so the job's row names it.
     held = dataclasses.replace(row, session_id=SESSION)

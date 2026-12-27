@@ -4,6 +4,113 @@
 
 import Foundation
 
+/// An artifact's colors, fonts and spacing. A color is `#` and six small hex digits, and a font's
+/// name is letters, digits and spaces, so each may be written into a page's style. The name is free
+/// text and may not.
+public struct ArtifactLook: Codable, Sendable, Equatable {
+    /// What the look is called.
+    public let name: String
+
+    /// The color behind everything.
+    public let pageColor: String
+
+    /// The color of the text.
+    public let textColor: String
+
+    /// The color of text that matters less.
+    public let quietColor: String
+
+    /// The color that stands out.
+    public let accentColor: String
+
+    /// The font of the headings.
+    public let headingFont: String
+
+    /// The font of the text.
+    public let textFont: String
+
+    /// The size of a heading, in points.
+    public let headingSize: Int
+
+    /// The size of the text, in points.
+    public let textSize: Int
+
+    /// The room between things.
+    public let spacing: Spacing
+
+    /// How round corners are, in points.
+    public let corners: Int
+
+    /// Makes the record from its fields.
+    public init(name: String, pageColor: String, textColor: String, quietColor: String, accentColor: String, headingFont: String, textFont: String, headingSize: Int, textSize: Int, spacing: Spacing, corners: Int) {
+        self.name = name
+        self.pageColor = pageColor
+        self.textColor = textColor
+        self.quietColor = quietColor
+        self.accentColor = accentColor
+        self.headingFont = headingFont
+        self.textFont = textFont
+        self.headingSize = headingSize
+        self.textSize = textSize
+        self.spacing = spacing
+        self.corners = corners
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case pageColor = "page_color"
+        case textColor = "text_color"
+        case quietColor = "quiet_color"
+        case accentColor = "accent_color"
+        case headingFont = "heading_font"
+        case textFont = "text_font"
+        case headingSize = "heading_size"
+        case textSize = "text_size"
+        case spacing
+        case corners
+    }
+}
+
+/// What an artifact is, without its parts.
+public struct Artifact: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ArtifactId
+
+    /// What it is.
+    public let type: ArtifactType
+
+    /// Its title.
+    public let title: String
+
+    /// Whether it was made in a private chat or job, or from something private.
+    public let `private`: Bool
+
+    /// Whether some of its words came from outside this Mac.
+    public let outside: Bool
+
+    /// Its newest version.
+    public let version: Int
+
+    /// Makes the record from its fields.
+    public init(id: ArtifactId, type: ArtifactType, title: String, `private`: Bool, outside: Bool, version: Int) {
+        self.id = id
+        self.type = type
+        self.title = title
+        self.`private` = `private`
+        self.outside = outside
+        self.version = version
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case type
+        case title
+        case `private`
+        case outside
+        case version
+    }
+}
+
 /// One thing that needs the owner, with the ids to open it.
 public struct AttentionEntry: Codable, Sendable, Equatable {
     /// Stays the same while the thing still needs the owner.
@@ -2201,6 +2308,205 @@ public struct FirstLook: Codable, Sendable, Equatable {
     }
 }
 
+/// One thing a job was told.
+public struct ToldLine: Codable, Sendable, Equatable {
+    /// The words.
+    public let text: MarkedText
+
+    /// The chat they came from. Null for words typed in the form.
+    public let chat: SessionId?
+
+    /// The place of the message in that chat's log.
+    public let message: Int?
+
+    /// Makes the record from its fields.
+    public init(text: MarkedText, chat: SessionId? = nil, message: Int? = nil) {
+        self.text = text
+        self.chat = chat
+        self.message = message
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text
+        case chat
+        case message
+    }
+}
+
+/// A job starts at times of the day.
+public struct AtTimesStart: Codable, Sendable, Equatable {
+    /// Local times, as 07:30.
+    public let times: [String]
+
+    /// The days, all seven for every day.
+    public let days: [Weekday]
+
+    /// Makes the record from its fields.
+    public init(times: [String], days: [Weekday]) {
+        self.times = times
+        self.days = days
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case times
+        case days
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.times = try container.decode([String].self, forKey: .times)
+        self.days = try container.decode([Weekday].self, forKey: .days)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("times", forKey: .kind)
+        try container.encode(times, forKey: .times)
+        try container.encode(days, forKey: .days)
+    }
+}
+
+/// A job starts every so many minutes.
+public struct EveryStart: Codable, Sendable, Equatable {
+    /// How many.
+    public let minutes: Int
+
+    /// Makes the record from its fields.
+    public init(minutes: Int) {
+        self.minutes = minutes
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case minutes
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.minutes = try container.decode(Int.self, forKey: .minutes)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("every", forKey: .kind)
+        try container.encode(minutes, forKey: .minutes)
+    }
+}
+
+/// A job starts once.
+public struct OnceStart: Codable, Sendable, Equatable {
+    /// The local time, as 2027-01-04 09:00.
+    public let at: String
+
+    /// Makes the record from its fields.
+    public init(at: String) {
+        self.at = at
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case at
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.at = try container.decode(String.self, forKey: .at)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("once", forKey: .kind)
+        try container.encode(at, forKey: .at)
+    }
+}
+
+/// When a job is over. It has a day, words, or both.
+public struct JobUntil: Codable, Sendable, Equatable {
+    /// The last local day, as 2027-01-04.
+    public let date: String?
+
+    /// Words that say when, which a run of the job reads.
+    public let words: String?
+
+    /// Makes the record from its fields.
+    public init(date: String? = nil, words: String? = nil) {
+        self.date = date
+        self.words = words
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case date
+        case words
+    }
+}
+
+/// One thing that comes next in a job.
+public struct JobNextStep: Codable, Sendable, Equatable {
+    /// What.
+    public let text: MarkedText
+
+    /// Its local day, when it has one.
+    public let date: String?
+
+    /// Makes the record from its fields.
+    public init(text: MarkedText, date: String? = nil) {
+        self.text = text
+        self.date = date
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text
+        case date
+    }
+}
+
+/// Where a job stands, as one of its runs wrote it.
+public struct JobStanding: Codable, Sendable, Equatable {
+    /// It in a few words.
+    public let headline: MarkedText
+
+    /// A line under it.
+    public let line: MarkedText?
+
+    /// What comes next, soonest first.
+    public let next: [JobNextStep]
+
+    /// When the run that wrote it was due.
+    public let dueAt: Time
+
+    /// The session of that run.
+    public let session: SessionId
+
+    /// Whether that run was private.
+    public let `private`: Bool
+
+    /// Makes the record from its fields.
+    public init(headline: MarkedText, line: MarkedText? = nil, next: [JobNextStep], dueAt: Time, session: SessionId, `private`: Bool) {
+        self.headline = headline
+        self.line = line
+        self.next = next
+        self.dueAt = dueAt
+        self.session = session
+        self.`private` = `private`
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case headline
+        case line
+        case next
+        case dueAt = "due_at"
+        case session
+        case `private`
+    }
+}
+
 /// One job in force, with every default filled in. It follows the code's `ScheduledJob`.
 public struct Job: Codable, Sendable, Equatable {
     /// Its id. A job's id is never used again.
@@ -2209,22 +2515,31 @@ public struct Job: Codable, Sendable, Equatable {
     /// The hash of this exact job. A change passes it back.
     public let jobHash: Hash
 
+    /// What the owner calls it.
+    public let name: String?
+
     /// Its instructions, as the owner confirmed them.
     public let brief: MarkedText
 
-    /// Times of day, as 07:30, in the jobs file's zone.
+    /// What it was told, a line for each time. `brief` is all of them, one under the other.
+    public let told: [ToldLine]?
+
+    /// What starts it. Any of them does.
+    public let starts: [JobStart]?
+
+    /// Times of day, as 07:30, for a job whose one start is at times of the day.
     public let times: [String]?
 
-    /// The days it runs. Null means every day.
+    /// The days of `times`. Null means every day.
     public let days: [Weekday]?
 
-    /// Or: every this many minutes.
+    /// For a job whose one start is every so many minutes: how many.
     public let everyMinutes: Int?
 
-    /// Or: once, at this local time.
+    /// For a job whose one start is once: the local time.
     public let once: String?
 
-    /// The zone its times are in.
+    /// The zone its times and dates are in.
     public let zone: String
 
     /// Where its result goes. A private job may use only `mac`.
@@ -2246,8 +2561,23 @@ public struct Job: Codable, Sendable, Equatable {
     /// Its own limits.
     public let limits: JobLimits
 
-    /// False while it is paused.
+    /// False while it is paused, and once it has ended.
     public let enabled: Bool
+
+    /// The local day it goes on again, as 2027-01-04, for a pause with a date.
+    public let pausedUntil: String?
+
+    /// When it is over, when the owner said so.
+    public let until: JobUntil?
+
+    /// When the owner ended it. A job also ends once the day of `until` is over.
+    public let endedAt: Time?
+
+    /// The model of the settings it runs on. Null for the main one.
+    public let model: String?
+
+    /// Where it stands, as its newest run wrote it.
+    public let standing: JobStanding?
 
     /// The id of its check.
     public let check: String
@@ -2273,17 +2603,20 @@ public struct Job: Codable, Sendable, Equatable {
     /// The skill its runs work by. Without it in use, the job does not run.
     public let skill: SkillName?
 
-    /// The chat that set it up. It may be deleted since. Absent for a job the owner wrote.
+    /// The chat that set it up. It may be deleted since. Absent for a job set up on the form.
     public let fromChat: SessionId?
 
     /// When it is next due.
     public let nextDue: Time?
 
     /// Makes the record from its fields.
-    public init(id: JobId, jobHash: Hash, brief: MarkedText, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, check: String, firstLook: FirstLook? = nil, connectorTools: [String], repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, fromChat: SessionId? = nil, nextDue: Time? = nil) {
+    public init(id: JobId, jobHash: Hash, name: String? = nil, brief: MarkedText, told: [ToldLine]? = nil, starts: [JobStart]? = nil, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, pausedUntil: String? = nil, until: JobUntil? = nil, endedAt: Time? = nil, model: String? = nil, standing: JobStanding? = nil, check: String, firstLook: FirstLook? = nil, connectorTools: [String], repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, fromChat: SessionId? = nil, nextDue: Time? = nil) {
         self.id = id
         self.jobHash = jobHash
+        self.name = name
         self.brief = brief
+        self.told = told
+        self.starts = starts
         self.times = times
         self.days = days
         self.everyMinutes = everyMinutes
@@ -2296,6 +2629,11 @@ public struct Job: Codable, Sendable, Equatable {
         self.waitHours = waitHours
         self.limits = limits
         self.enabled = enabled
+        self.pausedUntil = pausedUntil
+        self.until = until
+        self.endedAt = endedAt
+        self.model = model
+        self.standing = standing
         self.check = check
         self.firstLook = firstLook
         self.connectorTools = connectorTools
@@ -2311,7 +2649,10 @@ public struct Job: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case id
         case jobHash = "job_hash"
+        case name
         case brief
+        case told
+        case starts
         case times
         case days
         case everyMinutes = "every_minutes"
@@ -2324,6 +2665,11 @@ public struct Job: Codable, Sendable, Equatable {
         case waitHours = "wait_hours"
         case limits
         case enabled
+        case pausedUntil = "paused_until"
+        case until
+        case endedAt = "ended_at"
+        case model
+        case standing
         case check
         case firstLook = "first_look"
         case connectorTools = "connector_tools"
@@ -2352,10 +2698,11 @@ public struct Occurrence: Codable, Sendable, Equatable {
     public let state: OccurrenceState
 
     /// Why it was skipped or refused, or waits for a new sign-in. Known values: `collapsed`,
-    /// `overlap`, `too_late`, `nothing_new`, `check_missing`, `skill_missing`, `no_config`,
-    /// `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`,
-    /// `called_off` for one the owner paused or removed while it waited, and `you` for one the
-    /// owner skipped. One that waits for a sign-in has `sign_in_needed:` and the account's name.
+    /// `overlap`, `too_late`, `nothing_new`, `check_missing`, `skill_missing`, `repo_missing`,
+    /// `model_missing`, `no_config`, `local_model_down`, `connector_missing`,
+    /// `connector_held_back`, `sign_in_needed`, `called_off` for one the owner paused, ended or
+    /// removed while it waited, and `you` for one the owner skipped. One that waits for a sign-in
+    /// has `sign_in_needed:` and the account's name.
     public let reason: String?
 
     /// True when it ran as a catch-up after its time.
@@ -2410,7 +2757,7 @@ public struct Occurrence: Codable, Sendable, Equatable {
 /// What turning a paused job back on would do, so that the owner's yes is a yes to all of it. The
 /// challenge of `job.resume` says the same in words. New to build.
 public struct ResumeFacts: Codable, Sendable, Equatable {
-    /// When it was paused. Null when the jobs file was changed by hand and no time was saved.
+    /// When it was paused or ended. Null for a job that ended on its last day.
     public let pausedSince: Time?
 
     /// The missed time that would run straight away, because it is still inside the job's catch-up
@@ -2419,8 +2766,7 @@ public struct ResumeFacts: Codable, Sendable, Equatable {
 
     /// What changed around the job since it last ran, each in the harness's words: its check, a
     /// connector's tools, the version in use, the rules. Empty when nothing did. The last run is
-    /// the measure, not the pause, because each run already saves the hashes it ran under and a
-    /// pause made by hand saves no time.
+    /// the measure, not the pause, because each run saves the hashes it ran under.
     public let changed: [MarkedText]
 
     /// True when the job has no run yet, so there is nothing to compare with.
@@ -2447,7 +2793,8 @@ public struct JobForm: Codable, Sendable, Equatable {
     /// The job to change. Left out for a new job.
     public let id: JobId?
 
-    /// A name for a new job, from which its id is made.
+    /// What the owner calls it. A new job needs one, and its id is made from it. Left out, a change
+    /// keeps the job's.
     public let name: String?
 
     /// What to do.
@@ -2489,6 +2836,13 @@ public struct JobForm: Codable, Sendable, Equatable {
     /// The skill its runs work by. An empty text for none. Left out, a change keeps the job's.
     public let skill: String?
 
+    /// When it is over. One with no day and no words for never. Left out, a change keeps the job's.
+    public let until: JobUntil?
+
+    /// The model of the settings it runs on. An empty text for the main one. Left out, a change
+    /// keeps the job's.
+    public let model: String?
+
     /// The connector tools it may use.
     public let connectorTools: [String]?
 
@@ -2506,7 +2860,7 @@ public struct JobForm: Codable, Sendable, Equatable {
     public let draftCheck: Bool?
 
     /// Makes the record from its fields.
-    public init(id: JobId? = nil, name: String? = nil, brief: String, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, replyPlace: Place, `private`: Bool, catchUpHours: Int? = nil, waitHours: Int? = nil, limits: JobLimits? = nil, mode: PermissionMode, telling: Telling? = nil, skill: String? = nil, connectorTools: [String]? = nil, repo: String? = nil, base: String? = nil, firstLookAddresses: [String]? = nil, draftCheck: Bool? = nil) {
+    public init(id: JobId? = nil, name: String? = nil, brief: String, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, replyPlace: Place, `private`: Bool, catchUpHours: Int? = nil, waitHours: Int? = nil, limits: JobLimits? = nil, mode: PermissionMode, telling: Telling? = nil, skill: String? = nil, until: JobUntil? = nil, model: String? = nil, connectorTools: [String]? = nil, repo: String? = nil, base: String? = nil, firstLookAddresses: [String]? = nil, draftCheck: Bool? = nil) {
         self.id = id
         self.name = name
         self.brief = brief
@@ -2522,6 +2876,8 @@ public struct JobForm: Codable, Sendable, Equatable {
         self.mode = mode
         self.telling = telling
         self.skill = skill
+        self.until = until
+        self.model = model
         self.connectorTools = connectorTools
         self.repo = repo
         self.base = base
@@ -2545,6 +2901,8 @@ public struct JobForm: Codable, Sendable, Equatable {
         case mode
         case telling
         case skill
+        case until
+        case model
         case connectorTools = "connector_tools"
         case repo
         case base
@@ -3078,10 +3436,6 @@ public struct Status: Codable, Sendable, Equatable {
     /// The next few occurrences of jobs.
     public let nextJobs: [NextJob]
 
-    /// What is wrong with the jobs file, when it did not load. The jobs of the last good read stay
-    /// in force.
-    public let jobsProblem: MarkedText?
-
     /// Working copies no open run works in. Null when they have not been counted since the start.
     public let unusedCopies: Int?
 
@@ -3091,12 +3445,15 @@ public struct Status: Codable, Sendable, Equatable {
     /// Whether "Keep all work on this Mac" is on. New to build.
     public let keepHere: Bool
 
+    /// Since when the owner has all work but the chats paused. Null while it is not.
+    public let pausedSince: Time?
+
     /// Where the service writes its log, with `~` for your home folder. Null from a service older
     /// than this field.
     public let log: String?
 
     /// Makes the record from its fields.
-    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], jobsProblem: MarkedText? = nil, unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool, log: String? = nil) {
+    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool, pausedSince: Time? = nil, log: String? = nil) {
         self.state = state
         self.now = now
         self.upSince = upSince
@@ -3108,10 +3465,10 @@ public struct Status: Codable, Sendable, Equatable {
         self.heartbeat = heartbeat
         self.programs = programs
         self.nextJobs = nextJobs
-        self.jobsProblem = jobsProblem
         self.unusedCopies = unusedCopies
         self.resultsWaiting = resultsWaiting
         self.keepHere = keepHere
+        self.pausedSince = pausedSince
         self.log = log
     }
 
@@ -3127,10 +3484,10 @@ public struct Status: Codable, Sendable, Equatable {
         case heartbeat
         case programs
         case nextJobs = "next_jobs"
-        case jobsProblem = "jobs_problem"
         case unusedCopies = "unused_copies"
         case resultsWaiting = "results_waiting"
         case keepHere = "keep_here"
+        case pausedSince = "paused_since"
         case log
     }
 }
@@ -5863,14 +6220,19 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
     /// UTC day.
     public let dayFollowsZone: Bool
 
+    /// Whether the Mac is kept from sleeping on power, so jobs run on time. Its display may still
+    /// sleep. Null from a service older than this field.
+    public let stayAwake: Bool?
+
     /// Makes the record from its fields.
-    public init(zone: String? = nil, defaultMode: PermissionMode, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool) {
+    public init(zone: String? = nil, defaultMode: PermissionMode, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool, stayAwake: Bool? = nil) {
         self.zone = zone
         self.defaultMode = defaultMode
         self.noticesToPhone = noticesToPhone
         self.tracePort = tracePort
         self.traceViewerUp = traceViewerUp
         self.dayFollowsZone = dayFollowsZone
+        self.stayAwake = stayAwake
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -5880,6 +6242,7 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
         case tracePort = "trace_port"
         case traceViewerUp = "trace_viewer_up"
         case dayFollowsZone = "day_follows_zone"
+        case stayAwake = "stay_awake"
     }
 }
 

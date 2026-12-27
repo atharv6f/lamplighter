@@ -5,7 +5,12 @@ import dataclasses
 from typing import Any
 
 from lamplighter.app.link.job_use import job_use
-from lamplighter.core.event_types import MODEL_REQUEST, MODEL_RESPONSE, TOOL_RESULT
+from lamplighter.core.event_types import (
+    MODEL_GAVE_WAY,
+    MODEL_REQUEST,
+    MODEL_RESPONSE,
+    TOOL_RESULT,
+)
 from lamplighter.core.link import RunUse, use_sums
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -63,17 +68,22 @@ class Bench(JobsBench):
         trigger: str = "job",
         ends: bool = True,
         helper_cost: int | None = None,
+        dropped: int = 0,
     ) -> None:
         """Save a run of the row's session that takes these steps.
 
-        With `helper_cost`, its last reply starts a helper that costs it.
+        With `helper_cost`, its last reply starts a helper that costs it. Its
+        first `dropped` calls were dropped for a chat, which costs nothing.
         """
         made = self.session(row)
         self.started += 1
         run_id = f"{row.job_id}-run-{self.started}"
         events = [made.run(run_id, trigger=trigger)]
+        asked: JsonObject = {"deadline_ms": 1_000, "model_name": "made-up-model"}
+        for _ in range(dropped):
+            events.append(made.in_run(MODEL_REQUEST, asked, run_id=run_id))
+            events.append(made.in_run(MODEL_GAVE_WAY, {}, run_id=run_id))
         for step in steps:
-            asked = {"deadline_ms": 1_000, "model_name": "made-up-model"}
             events.append(made.in_run(MODEL_REQUEST, asked, run_id=run_id))
             events.append(_reply(made, run_id, step))
         if helper_cost is not None:
@@ -121,6 +131,14 @@ def test_the_most_and_the_middle_are_taken_field_by_field() -> None:
     assert found.most == WireUse(steps=3, seconds=10, cost=2_700)
     assert found.typical == WireUse(steps=2, seconds=4, cost=600)
     assert found.unpriced == 0
+
+
+def test_a_call_dropped_for_a_chat_is_no_step_of_the_run() -> None:
+    bench = Bench()
+    row = claimed(NOTES, "2026-12-01 08:00")
+    bench.write(row)
+    bench.spent(row, Step(1_000, 10), dropped=2)
+    assert bench.use(job="notes").most.steps == 1
 
 
 def test_what_a_run_s_helpers_cost_is_part_of_its_cost() -> None:

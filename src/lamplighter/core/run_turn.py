@@ -69,11 +69,13 @@ from lamplighter.core.next_move import (
     Wait,
     WakeTest,
     next_move,
+    starts_work,
 )
 from lamplighter.core.not_taken import drop_press, use_up
 from lamplighter.core.open_account import WithOpenings, request_tools, run_entries
 from lamplighter.core.proofs_taken import ProofsNow
 from lamplighter.core.rehearsals import rehearsal_tools
+from lamplighter.core.right_of_way import GaveWay, is_paused, may_call_here
 from lamplighter.core.route_step import is_private, profiles, route_step
 from lamplighter.core.routing import (
     finish_routing,
@@ -163,6 +165,12 @@ async def run_turn(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
       `until`. Signed in, the model is told so and makes the call again; after
       a message, or at `until`, the run goes on without it. A rehearsal never
       waits, and nor does a caller with no `deps.sign_in_state`.
+    - It returns `GaveWay` when a chat has the models of this Mac and the
+      run's next call is of one of them, before anything of that call is
+      saved. The caller calls again when the chat's turn is over. It returns
+      it too before any move that starts work while you have all work paused,
+      and what a stop or a saved change needs is still done. A caller whose
+      `deps.way` is not `GivesWay` never gets it.
     - A rehearsal, a run whose spec's kind is `shadow`, never waits and
       puts nothing in the outbox: its questions are answered no as they are
       put, and its reply and notices stay in its log.
@@ -193,6 +201,8 @@ async def run_turn(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
     try:
         return await _passes(session_id, spec, deps)
     finally:
+        if deps.folder_turns is not None:
+            deps.folder_turns.let_go(session_id)
         deps.running.end(session_id)
 
 
@@ -245,6 +255,9 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
         )
         if isinstance(move, Idle):
             return None
+        _let_the_folder_go(session_id, move, deps)
+        if is_paused(deps.way) and starts_work(move):
+            return GaveWay(session_id, "you_resume")
         if isinstance(move, CloseRun):
             return await close_run(
                 session_id, view, move.ending, move.stops, spec, deps
@@ -262,6 +275,14 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
         )
         if stopped is not None:
             return stopped
+
+
+def _let_the_folder_go(session_id: str, move: Move, deps: Deps) -> None:
+    # A change that waited for its turn in the work folder is decided again
+    # with the turn kept for it. Any other step needs no turn, and one such
+    # as a model call would hold up the others' changes for minutes.
+    if deps.folder_turns is not None and not isinstance(move, RunCall):
+        deps.folder_turns.let_go(session_id)
 
 
 async def _read_pass(
@@ -322,7 +343,7 @@ async def _carry_out(
     entries: Mapping[str, ToolEntry],
     spec: RunSpec,
     deps: Deps,
-) -> AwaitingModel | Failure | None:
+) -> AwaitingModel | GaveWay | Failure | None:
     # `listed` is every tool's entry, `shown` the ones the newest reply could
     # call, and `entries` the ones the next can.
     tools = request_tools(tuple(entries.values()), spec)
@@ -446,7 +467,7 @@ async def _model_move(
     tools: tuple[ToolSpec, ...],
     spec: RunSpec,
     deps: Deps,
-) -> AwaitingModel | Failure | None:
+) -> AwaitingModel | GaveWay | Failure | None:
     if isinstance(move, Escalate):
         return await _escalate(session_id, view, move, spec, deps)
     if isinstance(move, SaveSignedIn):
@@ -472,7 +493,15 @@ async def _model_move(
             ending = move.spent or _no_model_end(view, spec, deps, answer)
             return await _end_in_copy(session_id, view, ending, spec, deps)
         case Keep():
+            if _calls_here(view, spec) and not may_call_here(deps.way):
+                return GaveWay(session_id, "the_chat_is_done")
             return await context_step(session_id, view, events, tools, spec, deps)
+
+
+def _calls_here(view: RunView, spec: RunSpec) -> bool:
+    if view.route is None:
+        raise ValueError("a model is kept only after the run chose one")
+    return spec.model(view.route.model).profile.stays_on_mac
 
 
 def _no_model_end(view: RunView, spec: RunSpec, deps: Deps, answer: NoModel) -> EndRun:

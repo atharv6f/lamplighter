@@ -186,6 +186,7 @@ async def reader_link(
             viewer_up=_viewer_down,
             restart_viewer=None,
             versions=facts.versions,
+            changed=lambda: None,
         ),
         operations=LongWork(stores.operations, clock, signals),
         default_mode=lambda: owner.default_mode,
@@ -252,6 +253,7 @@ async def reader_status(parts: _StatusParts) -> Status | Failure:
         last_ping=None,
         health=(),
         unused_copies=None,
+        paused_since=parts.owner.paused_since,
     )
     keep_here = parts.owner.keep_here
     record = status_record(facts, False, results_waiting=waiting, keep_here=keep_here)
