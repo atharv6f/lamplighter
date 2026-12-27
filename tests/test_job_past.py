@@ -16,6 +16,7 @@ from lamplighter.core.job_ending import JobEnding
 from lamplighter.core.job_past import MOST_MESSAGE_CHARS, MOST_MESSAGES, MOST_RUNS
 from lamplighter.core.job_runs import Repair, job_inbound, repair_inbound
 from lamplighter.core.job_stand import RunToStand, ended_well, write_standing
+from lamplighter.core.occurrence_facts import facts_of
 from lamplighter.core.rehearsals import owner_rehearsal_inbound
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.shared_words import SessionWords
@@ -25,6 +26,7 @@ from lamplighter.ports import (
     NOTHING_NEW,
     RUN_END,
     USER_MESSAGE,
+    ArrivedMail,
     CameBefore,
     Event,
     EventLog,
@@ -104,6 +106,18 @@ def test_its_model_reads_it_after_the_brief_and_not_as_the_person_s_words() -> N
     assert "Two venues answered" in wrapped["outside_text"]
     assert "Not the 9th." not in wrapped["outside_text"]
     assert shown[-1].endswith('they wrote: "Not the 9th."')
+
+
+def test_a_run_that_new_email_started_is_told_the_ids_and_what_came_before() -> None:
+    life = JobLife()
+    life.run(ends("Two venues answered"), REPLY)
+    now = life.clock.now()
+    row = facts_of(life.job, {}, now).mailed(now, (ArrivedMail("gmail", ("m1",)),))
+    assert asyncio.run(life.loop.jobs.record_tick((row,), {}, ())) is None
+    life.carry_on(row, ends(), REPLY)
+    (brief,) = [e.payload for e in life.events(row) if e.type == USER_MESSAGE]
+    assert "New messages in gmail, oldest first, by id: m1." in str(brief["text"])
+    assert "Two venues answered" in json.dumps(brief["before"])
 
 
 def test_no_chat_from_long_ago_is_looked_for() -> None:
