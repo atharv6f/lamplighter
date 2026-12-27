@@ -318,7 +318,7 @@
   "artifact.comments": {
    "kind": "read",
    "needs": "artifacts",
-   "doc": "Every comment on an artifact. A deleted artifact is `no_such`.",
+   "doc": "The comments on an artifact. When they are too many for one answer, the oldest that were kept or undone are left out first. A deleted artifact is `no_such`.",
    "params": [
     [
      "artifact",
@@ -342,7 +342,7 @@
   "session.comments": {
    "kind": "read",
    "needs": "artifacts",
-   "doc": "The comments shown in a chat, but those on a deleted artifact. A client sets them among the messages by their times.",
+   "doc": "The comments shown in a chat, but those on a deleted artifact. A client sets them among the messages by their times. When they are too many for one answer, the oldest that were kept or undone are left out first.",
    "params": [
     [
      "session",

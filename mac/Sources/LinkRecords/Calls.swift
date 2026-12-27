@@ -55,7 +55,8 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Every comment on an artifact. A deleted artifact is `no_such`.
+    /// The comments on an artifact. When they are too many for one answer, the oldest that were
+    /// kept or undone are left out first. A deleted artifact is `no_such`.
     public static let artifactComments =
         Call<ArtifactCommentsParams, ArtifactCommentsReturns>(
         row: CallRow(
@@ -67,7 +68,8 @@ public enum Calls {
             reasons: []))
 
     /// The comments shown in a chat, but those on a deleted artifact. A client sets them among the
-    /// messages by their times.
+    /// messages by their times. When they are too many for one answer, the oldest that were kept or
+    /// undone are left out first.
     public static let sessionComments =
         Call<SessionCommentsParams, SessionCommentsReturns>(
         row: CallRow(

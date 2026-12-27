@@ -8,15 +8,19 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import NotifyingInbox
+from lamplighter.adapters.in_memory import InMemoryInbox
+from lamplighter.adapters.redacting import RedactingInbox, Redaction
 from lamplighter.ports import (
     MOST_MESSAGE_FILES,
     MOST_MESSAGE_IMAGES,
     Accepted,
+    CommentedText,
     Failure,
     Inbound,
     Inbox,
     InboxEntry,
     SavedProof,
+    Secret,
     WorkspaceAsk,
     WorkspaceRequest,
 )
@@ -301,6 +305,22 @@ def test_a_routed_message_is_in_the_session_it_was_routed_to(inbox: Inbox) -> No
     first = accepted(run(inbox.accept(inbound("8812"))))
     run(inbox.mark_routed(first.inbox_id, "sess-b", 2))
     assert run(inbox.session_of("telegram", "8812")) == "sess-b"
+
+
+def test_what_is_shown_with_a_message_is_scrubbed_of_secrets() -> None:
+    value = "made-up-inbox-secret-2b8d60f1c7a94e35"
+    hits: list[str] = []
+    redaction = Redaction(
+        (Secret("anthropic", value),), lambda store, _name: hits.append(store)
+    )
+    scrubbing = RedactingInbox(InMemoryInbox(MAX_RECORD_BYTES), redaction)
+    shown = CommentedText(1, f"The key is {value}.", False)
+    told = dataclasses.replace(inbound("shown"), commented=shown)
+    accepted(run(scrubbing.accept(told)))
+    (entry,) = pending(scrubbing)
+    assert entry.inbound.commented is not None
+    assert value not in entry.inbound.commented.shown
+    assert hits == ["inbox"]
 
 
 def test_a_message_never_saved_has_no_session(inbox: Inbox) -> None:

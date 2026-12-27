@@ -80,7 +80,8 @@ public struct ArtifactGetReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Every comment on an artifact. A deleted artifact is `no_such`.
+/// The comments on an artifact. When they are too many for one answer, the oldest that were kept or
+/// undone are left out first. A deleted artifact is `no_such`.
 public struct ArtifactCommentsParams: Codable, Sendable, Equatable {
     /// Which.
     public let artifact: ArtifactId
@@ -95,7 +96,8 @@ public struct ArtifactCommentsParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Every comment on an artifact. A deleted artifact is `no_such`.
+/// The comments on an artifact. When they are too many for one answer, the oldest that were kept or
+/// undone are left out first. A deleted artifact is `no_such`.
 public struct ArtifactCommentsReturns: Codable, Sendable, Equatable {
     /// The comments, oldest first.
     public let comments: [Comment]
@@ -121,7 +123,8 @@ public struct ArtifactCommentsReturns: Codable, Sendable, Equatable {
 }
 
 /// The comments shown in a chat, but those on a deleted artifact. A client sets them among the
-/// messages by their times.
+/// messages by their times. When they are too many for one answer, the oldest that were kept or
+/// undone are left out first.
 public struct SessionCommentsParams: Codable, Sendable, Equatable {
     /// Which.
     public let session: SessionId
@@ -137,7 +140,8 @@ public struct SessionCommentsParams: Codable, Sendable, Equatable {
 }
 
 /// The comments shown in a chat, but those on a deleted artifact. A client sets them among the
-/// messages by their times.
+/// messages by their times. When they are too many for one answer, the oldest that were kept or
+/// undone are left out first.
 public struct SessionCommentsReturns: Codable, Sendable, Equatable {
     /// The comments, oldest first.
     public let comments: [Comment]

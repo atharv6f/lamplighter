@@ -4,7 +4,7 @@ import asyncio
 import dataclasses
 import logging
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from lamplighter.core.artifact_parts import ArtifactParts
@@ -20,7 +20,9 @@ from lamplighter.core.comment_message import (
 from lamplighter.core.comment_order import CommentReach, next_to_start
 from lamplighter.core.comment_spec import comment_spec
 from lamplighter.core.comment_texts import (
+    CANNOT_CHANGE,
     NO_MODEL,
+    NOTHING_THERE,
     PART_GONE,
     PART_TAKEN_OUT,
     TOO_LONG,
@@ -77,6 +79,18 @@ class CommentParts:
     artifacts: ArtifactParts
     way: RightOfWay
     changed: Callable[[], None]
+
+
+@dataclass
+class _Seen:
+    # What one look at the comments has read, so that many on one artifact or
+    # in one long chat read it once. The next look reads afresh.
+    artifacts: dict[str, ArtifactAt | None] = field(
+        default_factory=dict[str, ArtifactAt | None]
+    )
+    here: dict[tuple[str | None, bool], bool] = field(
+        default_factory=dict[tuple[str | None, bool], bool]
+    )
 
 
 class CommentDesk:
@@ -145,8 +159,9 @@ class CommentDesk:
         if isinstance(waiting, Failure):
             return waiting
         reaches: list[CommentReach] = []
+        seen = _Seen()
         for comment in waiting:
-            reach = await self._reach(comment)
+            reach = await self._reach(comment, seen)
             if isinstance(reach, Failure):
                 return reach
             if reach is not None:
@@ -158,19 +173,41 @@ class CommentDesk:
             self._tasks[comment_id] = asyncio.ensure_future(self._work_on(comment_id))
         return None
 
-    async def _reach(self, comment: ArtifactComment) -> CommentReach | None | Failure:
-        at = await self._artifacts.library.get(comment.artifact_id)
-        if at is None or isinstance(at, Failure):
-            return at
-        spec = await self._chat_spec(comment, at)
-        if isinstance(spec, Failure) and spec.kind != "needs_user":
-            return spec
-        here = not isinstance(spec, Failure) and _runs_here(spec)
+    async def _reach(
+        self, comment: ArtifactComment, seen: _Seen
+    ) -> CommentReach | None | Failure:
+        artifact_id = comment.artifact_id
+        if artifact_id not in seen.artifacts:
+            found = await self._artifacts.library.get(artifact_id)
+            if isinstance(found, Failure):
+                return found
+            seen.artifacts[artifact_id] = found
+        at = seen.artifacts[artifact_id]
+        if at is None:
+            return None
+        if at.head.type not in self._artifacts.forms:
+            # It is only told that nothing here can work on it.
+            return CommentReach(comment.comment_id, artifact_id, frozenset(), False)
+        here = await self._is_here(comment, at, seen)
+        if isinstance(here, Failure):
+            return here
         scope = await self._scope(comment, at)
         if isinstance(scope, Failure):
             return scope
         parts = None if comment.part_id is None else frozenset(scope)
-        return CommentReach(comment.comment_id, comment.artifact_id, parts, here)
+        return CommentReach(comment.comment_id, artifact_id, parts, here)
+
+    async def _is_here(
+        self, comment: ArtifactComment, at: ArtifactAt, seen: _Seen
+    ) -> bool | Failure:
+        # Whether its helper's model is on this Mac.
+        asked = (comment.session_id, at.head.private)
+        if asked not in seen.here:
+            spec = await self._chat_spec(comment, at)
+            if isinstance(spec, Failure) and spec.kind != "needs_user":
+                return spec
+            seen.here[asked] = not isinstance(spec, Failure) and _runs_here(spec)
+        return seen.here[asked]
 
     async def _work_on(self, comment_id: str) -> Failure | None:
         # One that has to wait wakes nobody, or the desk would start it again
@@ -205,13 +242,22 @@ class CommentDesk:
                 return step
 
     async def _step(self, comment: ArtifactComment, at: ArtifactAt) -> _Step | Failure:
-        parts = self._parts
+        # None is taken for a type with no form, but an older version of the
+        # code may find one that a newer one took.
+        if at.head.type not in self._artifacts.forms:
+            return await self._say(comment, at, "asks", CANNOT_CHANGE)
         scope = await self._scope(comment, at)
         if isinstance(scope, Failure):
             return scope
         if not scope:
-            gone = PART_TAKEN_OUT if _landed(comment) else PART_GONE
-            return await self._say(comment, at, "done", gone)
+            return await self._say(comment, at, "done", _why_nothing(comment))
+        return await self._step_on(comment, at, scope)
+
+    async def _step_on(
+        self, comment: ArtifactComment, at: ArtifactAt, scope: tuple[str, ...]
+    ) -> _Step | Failure:
+        # The next step of a comment that a helper can answer.
+        parts = self._parts
         session_id = comment_session_id(comment.comment_id)
         events = await parts.deps.log.read(session_id, 0)
         if isinstance(events, Failure):
@@ -417,6 +463,13 @@ class CommentDesk:
         return await save_answer(
             self._artifacts.comments, comment, state, words, by, asker, False
         )
+
+
+def _why_nothing(comment: ArtifactComment) -> str:
+    # What to say when there is no part the comment could change.
+    if _landed(comment):
+        return PART_TAKEN_OUT
+    return NOTHING_THERE if comment.part_id is None else PART_GONE
 
 
 def _landed(comment: ArtifactComment) -> tuple[int, ...]:

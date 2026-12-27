@@ -4866,7 +4866,8 @@ class ArtifactGetReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactCommentsParams:
-    """Every comment on an artifact. A deleted artifact is `no_such`."""
+    """The comments on an artifact. When they are too many for one answer, the oldest
+    that were kept or undone are left out first. A deleted artifact is `no_such`."""
 
     # Which.
     artifact: ArtifactId
@@ -4874,7 +4875,8 @@ class ArtifactCommentsParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactCommentsReturns:
-    """Every comment on an artifact. A deleted artifact is `no_such`."""
+    """The comments on an artifact. When they are too many for one answer, the oldest
+    that were kept or undone are left out first. A deleted artifact is `no_such`."""
 
     # The comments, oldest first.
     comments: tuple[Comment, ...]
@@ -4889,7 +4891,8 @@ class ArtifactCommentsReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SessionCommentsParams:
     """The comments shown in a chat, but those on a deleted artifact. A client sets
-    them among the messages by their times."""
+    them among the messages by their times. When they are too many for one answer,
+    the oldest that were kept or undone are left out first."""
 
     # Which.
     session: SessionId
@@ -4898,7 +4901,8 @@ class SessionCommentsParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SessionCommentsReturns:
     """The comments shown in a chat, but those on a deleted artifact. A client sets
-    them among the messages by their times."""
+    them among the messages by their times. When they are too many for one answer,
+    the oldest that were kept or undone are left out first."""
 
     # The comments, oldest first.
     comments: tuple[Comment, ...]

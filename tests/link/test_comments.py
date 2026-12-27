@@ -1,7 +1,8 @@
 """The comments on artifacts over the link, on the real stores."""
 
+import json
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -19,12 +20,15 @@ from lamplighter.ports import (
     ArtifactComment,
     ByRun,
     CommentLine,
+    CommentState,
     Failure,
     NewCommentLine,
     TakeOutPart,
     ThingName,
     WritePart,
+    to_plain,
 )
+from lamplighter.ports.owner_link import FRAME_BYTES
 from lamplighter.ports.owner_records import (
     ArtifactCommentKeepParams,
     ArtifactCommentParams,
@@ -36,7 +40,17 @@ from lamplighter.ports.owner_records import (
     SessionCommentsParams,
     SessionCommentsReturns,
 )
-from tests.artifact_kit import ARTIFACT, YOU, World, change, ids, open_world, text
+from tests.artifact_kit import (
+    ARTIFACT,
+    YOU,
+    World,
+    change,
+    ids,
+    new,
+    open_world,
+    part_id,
+    text,
+)
 from tests.comment_kit import PlainForm
 from tests.fake_clock import FakeClock
 from tests.link.act_kit import Linked, linked, refused, run
@@ -239,6 +253,47 @@ def test_a_comment_that_does_not_fit_is_refused(
 ) -> None:
     refused(bench.said(**more), reason)
     assert run(bench.world.comments.on(ARTIFACT)) == ()
+
+
+def test_the_marked_words_have_a_limit(bench: Bench) -> None:
+    most = MarkedWords(before="", words="a" * 4_000, after="")
+    assert comment_of(bench.said(marked=most))
+    more = MarkedWords(before="b", words="a" * 4_000, after="")
+    refused(bench.said(SECOND, marked=more), "bad_request")
+
+
+def test_a_kind_nothing_here_can_work_on_takes_none(bench: Bench) -> None:
+    drawn = new(text(4, "A box"), artifact_id="a-00000000000b")
+    made = run(bench.world.store.make(replace(drawn, type="whiteboard")))
+    assert not isinstance(made, Failure), made
+    said = bench.said(artifact="a-00000000000b", part=part_id(4), version=1)
+    refused(said, "not_offered")
+    assert run(bench.world.comments.waiting()) == ()
+
+
+def test_an_answer_that_is_full_leaves_out_what_is_over_first(bench: Bench) -> None:
+    names = [f"c-{number:012x}" for number in range(1, 13)]
+    over = names[:1] + names[3:4]
+    long = "a" * 15_000
+
+    def add(name: str, after: int, state: CommentState, words: str) -> None:
+        line = NewCommentLine(name, after, state, words)
+        assert run(bench.world.comments.add_line(line, YOU, "you", False)) is None
+
+    for name in names:
+        assert comment_of(bench.said(name, words=long))
+        for after in range(1, 5):
+            add(name, after, "waiting", long)
+    for name in over:
+        add(name, 5, "kept", "")
+    params = ArtifactCommentsParams(artifact=ARTIFACT)
+    found = run(artifact_comments(bench.link.context, params))
+    assert isinstance(found, ArtifactCommentsReturns), found
+    shown = [comment.id for comment in found.comments]
+    assert len(json.dumps(to_plain(found))) < FRAME_BYTES
+    # The newest that wait, still oldest first.
+    assert shown == names[-len(shown) :]
+    assert 4 <= len(shown) <= 8
 
 
 def test_a_deleted_chat_or_artifact_takes_none(bench: Bench) -> None:

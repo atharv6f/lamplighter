@@ -1,6 +1,7 @@
 """The comments on artifacts: read them, write one, reply, keep and undo."""
 
 import dataclasses
+import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -23,9 +24,10 @@ from lamplighter.ports import (
     NewComment,
     NewCommentLine,
     thing_name,
+    to_plain,
 )
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.owner_link import Refusal, refusal
+from lamplighter.ports.owner_link import FRAME_BYTES, Refusal, refusal
 from lamplighter.ports.owner_records import (
     ArtifactCommentKeepParams,
     ArtifactCommentKeepReturns,
@@ -51,8 +53,17 @@ _MOVED = "The comment has a newer line than the one you were shown."
 _STILL_WAITS = "It has no answer yet."
 _NOTHING_TO_UNDO = "It changed nothing that is still there."
 _SAY_SOMETHING = "text: must say something."
+_NO_FORM = "Lamplighter can't work on comments on this kind of artifact yet."
+_TOO_MUCH_MARKED = "marked: at most 4000 characters."
 _NOT_TAKEN = "The comment does not fit the artifact."
 _TAKEN_ID = "comment: another comment has that id."
+
+# The most marked words a comment may be about, with the few beside them. A
+# comment on more is one on the whole part.
+_MOST_MARKED = 4_000
+# The most one answer holds of the comments, as text. A frame also has to
+# hold what stands around them.
+_MOST_BYTES = FRAME_BYTES // 2
 
 
 @dataclass(frozen=True)
@@ -121,7 +132,25 @@ async def _with_rev(
     if isinstance(found, Failure):
         return found
     shown = await _shown_all(context, found)
-    return shown if isinstance(shown, Failure) else _Found(shown, rev, at_pos)
+    if isinstance(shown, Failure):
+        return shown
+    return _Found(_that_fit(shown), rev, at_pos)
+
+
+def _that_fit(comments: tuple[records.Comment, ...]) -> tuple[records.Comment, ...]:
+    # Those with something left to press come first, and the newest of them,
+    # so an old artifact never hides one you still have to look at.
+    def need(place: int) -> tuple[bool, int]:
+        return comments[place].lines[-1].state in ("kept", "undone"), -place
+
+    taken: set[int] = set()
+    size = 0
+    for place in sorted(range(len(comments)), key=need):
+        size += len(json.dumps(to_plain(comments[place])))
+        if taken and size > _MOST_BYTES:
+            break
+        taken.add(place)
+    return tuple(each for place, each in enumerate(comments) if place in taken)
 
 
 async def artifact_comment(
@@ -133,8 +162,10 @@ async def artifact_comment(
         return head
     if thing_name("comment", params.comment) is None:
         return refusal("bad_request", "comment: must be c- and 12 hex digits.")
-    if not params.text.strip():
-        return refusal("bad_request", _SAY_SOMETHING)
+    if wrong := _wrong_in(params):
+        return refusal("bad_request", wrong)
+    if head.type not in context.own.get(CommentsLink).artifacts.forms:
+        return refusal("not_offered", _NO_FORM)
     asker = await _asker_beside(context, params.session)
     if isinstance(asker, Refusal | Failure):
         return asker
@@ -166,6 +197,16 @@ async def artifact_comment(
         return ArtifactCommentReturns(comment=comment, at_pos=0)
 
     return Plan(Written(write), state="", session_id=params.session)
+
+
+def _wrong_in(params: ArtifactCommentParams) -> str | None:
+    if not params.text.strip():
+        return _SAY_SOMETHING
+    marked = params.marked
+    if marked is None:
+        return None
+    size = len(marked.before) + len(marked.words) + len(marked.after)
+    return _TOO_MUCH_MARKED if size > _MOST_MARKED else None
 
 
 async def comment_reply(

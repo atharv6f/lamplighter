@@ -2,10 +2,12 @@
 
 import asyncio
 import dataclasses
+from dataclasses import replace
 
 import pytest
 
 from lamplighter.adapters import FakeNameFinder
+from lamplighter.core.answered_comment import AnsweredComment, answered_payload
 from lamplighter.core.private_detail import PrivateDetail
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import view_of
@@ -114,6 +116,25 @@ def test_a_street_in_the_fact_a_message_is_about_is_held() -> None:
     made = call("s1", "web_search", query="cafes near 1820 larkspur lane")
     street = PrivateDetail("street", "1820 Larkspur Lane")
     assert _leaving(history, made) == Leaving((street,))
+
+
+@pytest.mark.parametrize("private", ["title", "part", "answer"])
+def test_a_street_in_an_answered_comment_is_held_but_not_one_you_typed(
+    private: str,
+) -> None:
+    told = AnsweredComment(
+        "c-0123456789ab", 2, "Moving", None, "Is 7 Willow Bend Road far?", "No.", False,
+        False,
+    )  # fmt: skip
+    told = replace(told, **{private: "Home is 1820 Larkspur Lane."})
+    history = History().start("Find a cafe.")
+    payload = {**history.events[-1].payload, **answered_payload([told])}
+    history.add("user_message", payload, event_id=inbound_event_id("mac", "m2"))
+    street = PrivateDetail("street", "1820 Larkspur Lane")
+    made = call("s1", "web_search", query="cafes near 1820 larkspur lane")
+    assert _leaving(history, made) == Leaving((street,))
+    typed = call("s1", "web_search", query="cafes near 7 willow bend road")
+    assert _leaving(history, typed) == Leaving()
 
 
 @pytest.mark.parametrize(

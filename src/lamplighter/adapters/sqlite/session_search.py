@@ -63,6 +63,11 @@ _OUTSIDE = """(
   OR {event}.type = '{message}' AND (
     json_extract({event}.payload, '$.outside') = 1
     OR json_extract({event}.payload, '$.about.outside') = 1
+    OR json_extract({event}.payload, '$.commented.outside') = 1
+    OR EXISTS (
+      SELECT 1 FROM json_each({event}.payload, '$.answered_comments') AS a
+      WHERE json_extract(a.value, '$.outside') = 1
+    )
     OR json_type({event}.payload, '$.repair') <> 'null'
     OR json_array_length({event}.payload, '$.images') > 0
     OR json_array_length({event}.payload, '$.files') > 0

@@ -15,6 +15,8 @@ TOO_LONG = (
     "This is too long to change in one go. Comment on one part of it, or ask in"
     " the chat."
 )
+CANNOT_CHANGE = "I can't work on this kind of thing yet."
+NOTHING_THERE = "There is nothing in it to change yet."
 PART_GONE = "That part is gone."
 PART_TAKEN_OUT = "That part is gone. Undo brings it back."
 KEPT_CHANGING = "This part kept changing while I worked on it. Reply to try again."

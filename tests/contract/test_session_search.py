@@ -5,7 +5,7 @@ and the act store, as the service saves them.
 """
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +18,7 @@ from lamplighter.adapters.sqlite import (
     SqliteSessionSearch,
 )
 from lamplighter.adapters.sqlite.retention import export_session
+from lamplighter.core.answered_comment import AnsweredComment, answered_payload
 from lamplighter.core.event_types import (
     PRIVACY_CHANGED,
     READ_VERSION,
@@ -181,12 +182,37 @@ def test_a_hit_carries_its_session_time_and_whole_text(world: World) -> None:
     )
 
 
+def told_of(*outside: bool) -> JsonObject:
+    """Give what a message holds that tells of one answered comment for each."""
+    first = AnsweredComment(
+        comment="c-000000000001",
+        line=2,
+        title="Picnic",
+        part=None,
+        words="Why?",
+        answer="Rain.",
+        undone=False,
+        outside=False,
+    )
+    return answered_payload([replace(first, outside=each) for each in outside])
+
+
 # Each kind of event that marks its session as having read outside text, and
 # the same event when it does not.
 MARKING: tuple[tuple[str, JsonObject, JsonObject], ...] = (
     (TOOL_RESULT, {"tainted": True}, {"tainted": False}),
     (TOOL_RESULT, {"tainted": True}, {}),
     (USER_MESSAGE, {"text": "tide", "outside": True}, {"text": "tide"}),
+    (
+        USER_MESSAGE,
+        {"text": "tide", **told_of(False, True)},
+        {"text": "tide", **told_of(False, False)},
+    ),
+    (
+        USER_MESSAGE,
+        {"text": "tide", "commented": {"version": 1, "shown": "Bun", "outside": True}},
+        {"text": "tide", "commented": {"version": 1, "shown": "Bun", "outside": False}},
+    ),
     (USER_MESSAGE, {"text": "tide", "repair": 1}, {"text": "tide", "repair": None}),
     (USER_MESSAGE, {"text": "tide", "images": [{}]}, {"text": "tide", "images": []}),
     (USER_MESSAGE, {"text": "tide", "files": [{}]}, {"text": "tide", "files": []}),

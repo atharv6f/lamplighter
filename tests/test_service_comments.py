@@ -4,13 +4,26 @@ import asyncio
 from pathlib import Path
 
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
+from lamplighter.adapters.owner_socket_client import OwnerSocketClient
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app.safe_mode import count_start
 from lamplighter.app.service import run_service
 from lamplighter.ports import ArtifactComment, Failure, NewComment
+from lamplighter.ports.owner_link import Refusal
+from lamplighter.ports.owner_records import LinkHelloReturns
 from tests.artifact_forms import ids_from
 from tests.artifact_kit import ARTIFACT, YOU, World, open_world
 from tests.comment_kit import Does, helper_model
-from tests.service_kit import PID, Served, ended, served, stop_politely, until
+from tests.owner_link.greeted import HELLO
+from tests.service_kit import (
+    PID,
+    Served,
+    ended,
+    served,
+    stop_politely,
+    until,
+    wired_as_main,
+)
 from tests.sqlite.helpers import run
 
 COMMENT = "c-000000000001"
@@ -79,6 +92,45 @@ def test_a_comment_saved_before_the_start_is_answered(short_tmp: Path) -> None:
     assert form.written(at, form.scope(at, None)) == "Bring rolls.\n\nBring cheese."
     # Nobody is sent it: the answer is under the comment.
     assert made.api.sent_texts() == []
+    world.connection.close()
+
+
+def test_a_comment_written_in_the_app_is_worked_on_at_once(short_tmp: Path) -> None:
+    made = wired_as_main(served(short_tmp, helper_model(DOES)))
+    world = world_of(made)
+    parts = MarkdownDocuments().read("Bring bread.", ids_from(0))
+    assert isinstance(parts, tuple), parts
+    world.make(*parts)
+    comment = {
+        "request_id": "made-up-1",
+        "comment": COMMENT,
+        "artifact": ARTIFACT,
+        "part": parts[0].part_id,
+        "version": 1,
+        "text": "Shorter",
+    }
+
+    async def scenario() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        socket = made.folder / SOCKET_FILE
+        await until(socket.exists, "open its socket")
+        client = OwnerSocketClient(socket)
+        hello = await client.hello(HELLO)
+        assert isinstance(hello, LinkHelloReturns), hello
+        said = await client.act("artifact.comment", comment)
+        assert not isinstance(said, Refusal), said
+        began = made.clock.now()
+        # The clock stands still, so only the act's own word starts it.
+        for _ in range(2_000):
+            if await newest_state(world) == "done":
+                break
+            await asyncio.sleep(0.002)
+        assert await newest_state(world) == "done"
+        assert made.clock.now() == began
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scenario()) == 0
     world.connection.close()
 
 

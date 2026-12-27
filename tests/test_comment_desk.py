@@ -236,6 +236,53 @@ def test_a_comment_on_a_part_that_is_gone_asks_no_model(tmp_path: Path) -> None:
     asyncio.run(scenario())
 
 
+def test_one_on_all_of_an_empty_document_is_not_called_a_part(tmp_path: Path) -> None:
+    kit = made(tmp_path)
+
+    async def scenario() -> None:
+        for part in (ONE, TWO, THREE):
+            await kit.world.store.save(
+                change(TakeOutPart(part, 1), change_id=f"take-{part}")
+            )
+        comment_id = await kit.add(1, "Louder", None)
+        await kit.until_answered()
+        last = (await kit.comment(comment_id)).lines[-1]
+        assert (last.state, last.text) == ("done", words.NOTHING_THERE)
+
+    asyncio.run(scenario())
+
+
+def test_one_on_a_kind_nothing_can_work_on_is_told_so(tmp_path: Path) -> None:
+    kit = made(tmp_path)
+    kit.world.connection.execute("UPDATE artifacts SET type = 'page'")
+    kit.world.connection.commit()
+
+    async def scenario() -> None:
+        comment_id = await kit.add(1, "Louder", ONE)
+        await kit.until_answered()
+        last = (await kit.comment(comment_id)).lines[-1]
+        assert (last.state, last.text) == ("asks", words.CANNOT_CHANGE)
+        assert kit.model.requests == []
+
+    asyncio.run(scenario())
+
+
+def test_one_look_asks_once_for_all_the_comments_of_a_chat(tmp_path: Path) -> None:
+    kit = made(tmp_path)
+
+    async def asked() -> bool:
+        return bool(kit.model.requests)
+
+    async def scenario() -> None:
+        for number in range(1, 6):
+            await kit.add(number, "Louder", ONE)
+        await kit.until(asked)
+        # Once for the look, and once for the turn of the one that began.
+        assert len(kit.private_spec) == 2
+
+    asyncio.run(scenario())
+
+
 def test_everything_of_a_long_document_is_not_replaced(tmp_path: Path) -> None:
     long = [text(n, f"{n} " + "word " * 1_500) for n in range(1, 6)]
     kit = desk(tmp_path, long, DOES)
