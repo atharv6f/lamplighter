@@ -183,7 +183,7 @@ struct AccountConnectedPage: View {
 
     var body: some View {
         AccountFrame(context: context) {
-            AccountTitle(head: page.head)
+            AccountHeading(head: page.head)
         } action: {
             titleActions
         } content: {
@@ -478,7 +478,7 @@ struct AccountReviewPage: View {
 
     var body: some View {
         AccountFrame(context: context) {
-            AccountTitle(head: page.head)
+            AccountHeading(head: page.head)
         } action: {
             // The one way out when the owner does not want the change, or
             // the service cannot approve it, as with a tool that is gone.

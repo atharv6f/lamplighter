@@ -114,7 +114,7 @@ struct AccountFrame<Title: View, Action: View, Content: View>: View {
 
 /// An account as the title of its page: its stamp and name, then its app and
 /// whose it is.
-struct AccountTitle: View {
+struct AccountHeading: View {
     let head: AccountHead
 
     var body: some View {

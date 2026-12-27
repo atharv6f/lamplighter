@@ -18,7 +18,7 @@ struct AccountSignInPage: View {
 
     var body: some View {
         AccountFrame(context: context) {
-            AccountTitle(head: head)
+            AccountHeading(head: head)
         } content: {
             if let ended = page.ended, acts.signIn.pictured(context) == .asking {
                 AccountNotice(ended)

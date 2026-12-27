@@ -187,7 +187,7 @@ struct AccountStampView: View {
     }
 
     var body: some View {
-        Text(verbatim: stamp.letter.text)
+        Text(RecordTextView.drawn(stamp.letter))
             .textStyle(size == .title ? .heading : .small.semibold)
             .foregroundStyle(Palette.white)
             .frame(width: size.rawValue, height: size.rawValue)
