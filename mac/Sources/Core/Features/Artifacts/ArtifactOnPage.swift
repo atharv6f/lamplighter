@@ -17,9 +17,9 @@ public struct ToldPage: Sendable, Equatable {
     static var scriptName: String { get }
     /// The page's script.
     static var script: String { get }
-    /// Whether `filled` brings the look of a version too. Any other page is
-    /// loaded anew when its look changes.
-    static var fillsLook: Bool { get }
+    /// The style of its version's look, for `LookScript`. Nil when `filled`
+    /// brings that too.
+    var style: String? { get }
     /// The whole page for a version.
     func page(of shown: ShownArtifact) -> String
     /// The page shows this version from now on.
@@ -34,8 +34,6 @@ public struct ToldPage: Sendable, Equatable {
 }
 
 extension ArtifactOnPage {
-    /// Most pages have their look in the text they were loaded with.
-    public static var fillsLook: Bool { false }
     /// Nothing is left to do on most pages.
     public func leaves() async {}
 }

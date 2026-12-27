@@ -24,16 +24,20 @@ struct ArtifactPanel: View {
     /// tell what it hears to comments that are gone.
     @State private var commentScript: PageScript
     private let ask: (@MainActor (AppWords) async -> Void)?
+    private let begin: @MainActor (String) -> Void
     private let context: ScreenContext
     private let loader: ReadLoader
     private let acts: ActRunner?
 
-    /// `ask` says something in the chat beside the artifact.
+    /// `ask` says something in the chat beside the artifact, and `begin`
+    /// starts a message there that the owner ends.
     init(
         artifact: ArtifactId, comments: ChatComments, context: ScreenContext,
-        ask: @escaping @MainActor (AppWords) async -> Void, close: @escaping () -> Void
+        ask: @escaping @MainActor (AppWords) async -> Void,
+        begin: @escaping @MainActor (String) -> Void, close: @escaping () -> Void
     ) {
         self.close = close
+        self.begin = begin
         self.ask = context.acts == nil ? nil : ask
         self.context = context
         loader = context.source.loader
@@ -133,6 +137,11 @@ struct ArtifactPanel: View {
             Spacer(minLength: 0)
             if let html = slidesText { SlidesHead(html: html, shown: slides) }
             if case .shown(let shown) = open.state {
+                if let acts, LookMenu.isFor(shown.artifact.type) {
+                    LookMenu(
+                        shown: shown, acts: acts, changed: { [open] in await open.tryAgain() },
+                        begin: begin)
+                }
                 SaveAsMenu(files: files(of: shown))
             }
             IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)

@@ -30,24 +30,12 @@ struct ScriptedPageView: View {
         self.appears = appears
         let page = ScriptedPage(onPage, beside: others)
         _page = State(initialValue: page)
-        let html = onPage.page(of: shown)
         // A look that comes later may ask for the app's font.
-        _html = State(
-            initialValue: page.fillsLook
-                ? PageFonts.added(to: html) : PageFonts.added(to: html, look: shown.look))
+        _html = State(initialValue: PageFonts.added(to: onPage.page(of: shown)))
     }
 
     var body: some View {
         WalledPageView(html: html, page: page.walled)
-            // A look is written into the page's style, so a new one loads anew.
-            // What was typed is saved before.
-            .onChange(of: shown.look) {
-                guard !page.fillsLook else { return }
-                Task {
-                    await page.artifact.leaves()
-                    html = PageFonts.added(to: page.artifact.page(of: shown), look: shown.look)
-                }
-            }
             .task(id: Moment(version: shown.version, isOpen: page.walled.state == .open)) {
                 await page.show(shown)
             }
@@ -60,21 +48,19 @@ struct ScriptedPageView: View {
 @MainActor final class ScriptedPage {
     let walled: WalledPage
     let artifact: any ArtifactOnPage
-    /// Whether a new look needs no new page.
-    let fillsLook: Bool
     private let script: String
 
     init<OnPage: ArtifactOnPage>(_ artifact: OnPage, beside others: [PageScript] = []) {
         self.artifact = artifact
         script = OnPage.scriptName
-        fillsLook = OnPage.fillsLook
         // The script lives as long as the page, and the page's keeper is not
         // made yet when the script is.
         let keeper = Keeper()
         let own = PageScript(name: OnPage.scriptName, source: OnPage.script) { text in
             keeper.page?.hear(text)
         }
-        walled = WalledPage(scripts: [own] + others)
+        walled = WalledPage(
+            scripts: [own, PageScript(name: LookScript.name, source: LookScript.source)] + others)
         keeper.page = self
     }
 
@@ -82,6 +68,9 @@ struct ScriptedPageView: View {
     func show(_ shown: ShownArtifact) async {
         artifact.shows(shown)
         guard walled.state == .open else { return }
+        if let style = artifact.style {
+            _ = try? await walled.call("wear", of: LookScript.name, with: style)
+        }
         await tell(artifact.filled)
     }
 

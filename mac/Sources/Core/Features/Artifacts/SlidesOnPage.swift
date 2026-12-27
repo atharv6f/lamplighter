@@ -13,7 +13,7 @@ import Words
     public static let script = SlidesScript.source
 
     /// A version is filled in with its whole style.
-    public static let fillsLook = true
+    public let style: String? = nil
 
     private var shown: ShownArtifact
     /// The words that are being typed, until the page says they are done.

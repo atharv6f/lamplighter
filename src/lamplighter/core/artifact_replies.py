@@ -28,8 +28,14 @@ RENAMED = (
     " the title as it is unless the user asks you again."
 )
 LOOK_CHANGED = (
-    "Somebody changed the look's {name} since version {version}. Leave it as it is,"
-    " unless the user asks you again."
+    "Somebody changed the look's {name} since version {version}. If the user asked for"
+    " this look after that, as in their newest message, read it again and give the look"
+    " then. If not, leave it as it is."
+)
+_KEEPS_LOOK = (
+    "The look stays as it was. Keep each color the user named, and choose the others"
+    " so that all can be read. If the colors they named can't be read together, tell"
+    " them which, and leave the look."
 )
 READ_HOW_FIRST = (
     "You were not told yet how to write one. Read this, then make it again, written"
@@ -77,6 +83,11 @@ _MOST_NAMED = 40
 def refused(why: str, nothing: str) -> str:
     """Say that nothing was saved, and why."""
     return f"{nothing} {why}"
+
+
+def look_refused(faults: Sequence[str]) -> str:
+    """Say why a look isn't given to an artifact, and what can be done."""
+    return "\n".join([*faults, _KEEPS_LOOK])
 
 
 def headed(at: ArtifactAt) -> str:
