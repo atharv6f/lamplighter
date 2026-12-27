@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import timedelta
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -291,6 +292,21 @@ def test_a_search_that_would_hold_everything_up_is_invalid(world: World) -> None
         assert refusal(run(world.library.find(typed, limit, True)))[0] == (
             "invalid_input"
         )
+
+
+def test_the_mark_differs_after_each_change_and_only_then(world: World) -> None:
+    marks = [run(world.library.mark())]
+    make(world, ARTIFACT, "Picnic", "Bread")
+    marks.append(run(world.library.mark()))
+    world.saved(SetTitle("Picnic", "Lunch"))
+    marks.append(run(world.library.mark()))
+    assert run(world.store.delete(ARTIFACT, YOU, "you")) is None
+    marks.append(run(world.library.mark()))
+    assert run(world.store.bring_back(ARTIFACT, YOU, "you")) is None
+    marks.append(run(world.library.mark()))
+    assert all(isinstance(mark, str) for mark in marks), marks
+    assert all(one != next_one for one, next_one in pairwise(marks))
+    assert run(world.library.mark()) == marks[-1]
 
 
 def test_the_deleted_ones_are_given_until_each_is_emptied(world: World) -> None:

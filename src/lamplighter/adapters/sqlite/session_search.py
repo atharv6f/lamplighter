@@ -15,6 +15,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.ports import (
+    COMMENT_CHANNEL,
     RUN_STARTED,
     USER_MESSAGE,
     Failure,
@@ -33,10 +34,15 @@ _OUTSIDE = """(
   {event}.type = '{result}' AND json_extract({event}.payload, '$.tainted') = 1
   OR {event}.type = '{message}' AND (
     json_extract({event}.payload, '$.outside') = 1
+    OR json_extract({event}.payload, '$.about.outside') = 1
+    OR json_extract({event}.payload, '$.commented.outside') = 1
+    OR EXISTS (
+      SELECT 1 FROM json_each({event}.payload, '$.answered_comments') AS a
+      WHERE json_extract(a.value, '$.outside') = 1
+    )
     OR json_type({event}.payload, '$.repair') <> 'null'
     OR json_array_length({event}.payload, '$.images') > 0
     OR json_array_length({event}.payload, '$.files') > 0
-    OR json_extract({event}.payload, '$.about.outside') = 1
     OR EXISTS (
       SELECT 1 FROM json_each({event}.payload, '$.links') AS k
       WHERE json_extract(k.value, '$.outside') = 1
@@ -76,20 +82,23 @@ _START = """SELECT 1 FROM events AS s
     WHERE s.session_id = {session} AND s.seq = 1 AND s.type = '{started}'"""
 
 # Not a helper's session, nor a run of a job that is gone. Both outlive what
-# you deleted, and hold its words.
+# you deleted, and hold its words. A comment's helper has a session you never
+# see: its words are read under the comment.
 _NOT_LEFT_OVER = f"""AND NOT EXISTS (
   {_START} AND (
     json_type(s.payload, '$.parent') = 'object'
+    OR json_extract(s.payload, '$.channel') = '{{comments}}'
     OR json_type(s.payload, '$.job') = 'text' AND NOT EXISTS (
       SELECT 1 FROM jobs AS j WHERE j.job_id = json_extract(s.payload, '$.job')
     )
   )
 )"""
 
-# The session of a chat of yours: no helper's and no run's.
+# The session of a chat of yours: no helper's, no comment's and no run's.
 _A_CHAT = f"""AND NOT EXISTS (
   {_START} AND (
     json_type(s.payload, '$.parent') = 'object'
+    OR json_extract(s.payload, '$.channel') = '{{comments}}'
     OR json_type(s.payload, '$.job') = 'text'
   )
 )"""
@@ -163,6 +172,7 @@ class SqliteSessionSearch:
             kept=_NOT_LEFT_OVER.format(
                 session="json_extract(e.payload, '$.session')",
                 started=SESSION_STARTED,
+                comments=COMMENT_CHANNEL,
             ),
         )
         rows = read(
@@ -241,6 +251,7 @@ def _filled(sql: str, words: Sequence[str]) -> str:
         holds=holds_every("json_extract(e.payload, '$.text')", len(words)),
         session="e.session_id",
         started=SESSION_STARTED,
+        comments=COMMENT_CHANNEL,
     )
 
 

@@ -83,6 +83,10 @@ class NoArtifacts:
         """Give none."""
         return ()
 
+    async def mark(self) -> str | Failure:
+        """Give the mark of no artifacts."""
+        return "none"
+
     async def deleted(self) -> tuple[ArtifactHead, ...] | Failure:
         """Give none."""
         return ()

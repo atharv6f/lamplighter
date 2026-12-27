@@ -20,7 +20,7 @@ class Write:
 
     `port` is the Protocol's name, and `short` the name a crash point starts
     with. `on_service_path` is false for a write only the bench or a command
-    makes, which the service never reaches.
+    makes, and for one with a table of its own, named where it is listed.
     """
 
     port: str
@@ -135,8 +135,9 @@ WRITES: tuple[Write, ...] = (
     Write("ActStore", "save", "acts"),
     Write("ActStore", "note", "acts"),
     Write("ActStore", "drop_before", "acts"),
-    # An artifact's edits, and a comment on one, each in one transaction.
-    # No run makes one yet, so the service has none to bring back or empty.
+    # An artifact's edits, and a comment on one, each in one transaction. The
+    # work on comments is killed around each of its writes in
+    # tests/test_comment_kills.py, for no chat's message ever reaches it.
     Write("ArtifactStore", "make", "artifacts", on_service_path=False),
     Write("ArtifactStore", "save", "artifacts", on_service_path=False),
     Write("ArtifactStore", "delete", "artifacts", on_service_path=False),
@@ -192,9 +193,19 @@ READS: Mapping[str, frozenset[str]] = {
         }
     ),
     "ArtifactLibrary": frozenset(
-        {"head", "get", "get_at", "part_at", "versions", "all", "deleted", "find"}
+        {
+            "head",
+            "get",
+            "get_at",
+            "part_at",
+            "versions",
+            "all",
+            "deleted",
+            "find",
+            "mark",
+        }
     ),
-    "ArtifactComments": frozenset({"on"}),
+    "ArtifactComments": frozenset({"on", "get", "waiting", "in_chat", "mark"}),
     "FolderStore": frozenset({"all", "filed"}),
     "DeletedStore": frozenset({"get", "kept", "blobs_of"}),
     "LinkStore": frozenset({"linked_to", "linked_from"}),

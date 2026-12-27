@@ -22,6 +22,8 @@ public enum Deletable: Sendable, Hashable {
     case skill(SkillName)
     /// A fact in memory.
     case fact(MemoryId)
+    /// A comment on an artifact.
+    case comment(CommentId)
     /// Everything deleted that could still come back.
     case everythingDeleted
 }
@@ -32,7 +34,7 @@ public enum DeletableName: Sendable, Equatable {
     case chat(SideChatName)
     /// A job's, a folder's or a skill's name.
     case record(RecordText)
-    /// A fact, which is its own name.
+    /// A fact or a comment, which is its own name.
     case marked(MarkedText)
     /// The app's own words, as for how many things go.
     case words(AppWords)
@@ -133,4 +135,13 @@ public final class PlainDeletion<
     PlainDeletion(
         of: .fact(fact), named: .marked(text), by: Calls.memoryForget,
         MemoryForgetParams(memory: fact), acts: acts)
+}
+
+/// The deletion of a comment on an artifact.
+@MainActor public func deletion(
+    ofComment comment: CommentId, saying text: MarkedText, acts: ActRunner
+) -> any Deletion {
+    PlainDeletion(
+        of: .comment(comment), named: .marked(text), by: Calls.artifactCommentDelete,
+        ArtifactCommentDeleteParams(comment: comment), acts: acts)
 }

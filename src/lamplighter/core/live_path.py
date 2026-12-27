@@ -34,6 +34,22 @@ def live_path(events: Sequence[Event]) -> list[Event]:
     return path
 
 
+def path_without(events: Sequence[Event], replaced: str | None) -> list[Event]:
+    """Give the live path as it is once a message replaces the one with this id.
+
+    With None, nothing is replaced. The new message is not saved yet, so the
+    path ends before the run the old one started.
+    """
+    path = live_path(events)
+    old = next(
+        (e for e in path if e.type == USER_MESSAGE and e.event_id == replaced), None
+    )
+    if old is None:
+        return path
+    start = _run_start(path, old)
+    return [event for event in path if event.seq < start]
+
+
 @dataclass(frozen=True, slots=True)
 class Replaceable:
     """A message that a changed one may replace, as its log saved it.

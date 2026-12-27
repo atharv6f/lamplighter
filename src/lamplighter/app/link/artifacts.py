@@ -63,6 +63,10 @@ async def artifact_get(
     if thing is None or isinstance(thing, Deleted):
         return refusal("no_such", _NONE_THERE)
     library = context.own.get(ArtifactParts).library
+    # Taken before the artifact is read, so a change in between is read again.
+    rev = await library.mark()
+    if isinstance(rev, Failure):
+        return rev
     found = await _read(library, params)
     if isinstance(found, Failure):
         return found
@@ -79,6 +83,7 @@ async def artifact_get(
         look=_look_shown(found.look),
         parts=text[offset:end],
         next_offset=end if end < len(text) else None,
+        rev=rev,
         at_pos=at_pos,
     )
 

@@ -61,6 +61,12 @@ import Words
         ask(deletion(ofFact: fact, saying: text, acts: acts), acts)
     }
 
+    /// Asks whether to delete a comment on an artifact.
+    func askToDelete(comment: CommentId, saying text: MarkedText) {
+        guard let acts else { return }
+        ask(deletion(ofComment: comment, saying: text, acts: acts), acts)
+    }
+
     /// Asks whether to empty the list of what was deleted.
     func askToEmpty(deleted: DeletedListReturns) {
         guard let acts else { return }
