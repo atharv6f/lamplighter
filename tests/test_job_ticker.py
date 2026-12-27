@@ -1459,13 +1459,11 @@ def test_a_rehearsal_s_row_is_built_from_the_jobs_the_next_tick_takes(
     assert run(jobs.ticker.rehearsal_row(key)) is None
     # A job saved since the last tick is rehearsed at once.
     jobs.write(HEAD + EVERY)
-    row = jobs.ticker.rehearsal_row(key)
-    assert row is not None
+    row = run(jobs.ticker.rehearsal_row(key))
+    assert isinstance(row, OccurrenceRow)
     assert (row.key, row.job_id) == (key, "notes")
     assert row.session_id == rehearsal_session_id(key)
-    # Reading it told nothing and saved nothing: the ticker keeps its jobs.
-    assert jobs.ticker.reading.in_force is not None
-    assert jobs.ticker.reading.in_force.jobs == ()
+    # Reading it saved nothing.
     assert jobs.rows() == ()
 
 

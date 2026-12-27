@@ -7,11 +7,11 @@ from pathlib import Path
 from lamplighter.adapters import FakeBroker, ScriptedReply
 from lamplighter.app.chat import Connectors, Tooling
 from lamplighter.app.config import Config
-from lamplighter.app.job_ticker import JOBS_FILE
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.service import run_service
 from lamplighter.core import GrantedSet
 from lamplighter.ports import BlobStore, ModelRequest, TextPart, ToolCallPart
+from scripts.made_up_jobs import write_jobs
 from tests.mail_kit import READ, SEND, Mail, listing
 from tests.model_by_request import assistant_turns
 from tests.saved_notices import notices_in
@@ -57,7 +57,7 @@ def test_a_chat_and_a_job_wait_with_one_notice_and_go_on_after_the_sign_in(
     made = served(short_tmp, lists_until_it_can)
     mail, broker = Mail(), FakeBroker({"mail": ()})
     with_mail(made, mail, broker)
-    (made.folder / JOBS_FILE).write_text(JOBS + f'connector_tools = ["{READ}"]\n')
+    write_jobs(made.folder, JOBS + f'connector_tools = ["{READ}"]\n')
 
     def job_waits() -> bool:
         # The job is due, as only its start asks this of the sign-in.
@@ -99,7 +99,7 @@ def test_a_job_that_waits_alone_is_told_once(short_tmp: Path) -> None:
     made = served(short_tmp, lists_until_it_can)
     mail, broker = Mail(), FakeBroker({"mail": ()})
     with_mail(made, mail, broker)
-    (made.folder / JOBS_FILE).write_text(JOBS + f'connector_tools = ["{READ}"]\n')
+    write_jobs(made.folder, JOBS + f'connector_tools = ["{READ}"]\n')
 
     async def scene() -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))

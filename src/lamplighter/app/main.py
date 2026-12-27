@@ -1426,14 +1426,6 @@ def connector_limits(config: Config) -> FileLimits:
     )
 
 
-def connector_rows(config: Config) -> frozenset[str]:
-    """Give the model name of every row of each server that passed its checks."""
-    ready = ready_servers(
-        config.context.own_dir, config.store.dir, connector_limits(config)
-    )
-    return frozenset(row.model_name for server in ready.servers for row in server.rows)
-
-
 def connector_link_for(
     config: Config, on_held_back: Callable[[str, str], None]
 ) -> LinkFor:

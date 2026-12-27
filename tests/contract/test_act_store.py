@@ -384,7 +384,7 @@ def test_each_hold_that_no_longer_holds_stops_the_whole_save(world: World) -> No
     run(world.inbox.accept(dataclasses.replace(inbound("5"), conversation=SESSION)))
     world.connection.execute(
         "INSERT INTO occurrences (key, job_id, due_at, state, deliver_to, job_hash,"
-        ", job_json, claimed_at, v) VALUES ('water@1', 'water', ?,"
+        " job_json, claimed_at, v) VALUES ('water@1', 'water', ?,"
         " 'running', 'phone', ?, '{}', ?, 1)",
         (AT, HASH_A, AT),
     )
