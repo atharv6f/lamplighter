@@ -46,6 +46,8 @@ class Told:
     stretch of a lasting state, such as the time its beginning was told
     joined with `began`. A state told again with the same episode is
     not saved twice. A notice of a thing that happened once has none.
+    `on_phone` is what the phone's copy says in place of `text`, when that
+    names something that stays on this Mac.
     """
 
     kind: NoticeKind
@@ -53,6 +55,7 @@ class Told:
     needs_you: bool
     about: Mapping[str, str] = field(default_factory=dict[str, str])
     episode: str | None = None
+    on_phone: str | None = None
 
 
 def notice_change(told: Told, notice_id: str, at: str, to_phone: bool) -> ActChange:
@@ -75,7 +78,9 @@ def notice_change(told: Told, notice_id: str, at: str, to_phone: bool) -> ActCha
     saved = NewEvent(NOTICE_SAVED, READ_VERSION[NOTICE_SAVED], payload, at)
     rows = [_row(out_id, told.text, "mac")]
     if to_phone:
-        rows.append(_row(phone_copy_out_id(out_id), told.text, "phone"))
+        rows.append(
+            _row(phone_copy_out_id(out_id), told.on_phone or told.text, "phone")
+        )
     return ActChange(
         service=ServiceEvents(service_session_started(at), (saved,)),
         enqueue=tuple(rows),
