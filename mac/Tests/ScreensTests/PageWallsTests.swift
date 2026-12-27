@@ -317,6 +317,12 @@ private func isGone(_ readiness: PageWalls.Readiness) -> Bool {
                 const end = Date.now() + 700; while (Date.now() < end) {}
             </script>"></iframe>
             """)
+        // WebKit doesn't promise whether it reports a refused move as a
+        // failure, so the test reports one as well.
+        page.webView(
+            try #require(page.view), didFailProvisionalNavigation: nil,
+            withError: URLError(.cancelled))
+        #expect(page.state == .opening)
         #expect(try await comesTrue { page.state != .opening })
         try await Task.sleep(for: .milliseconds(500))
         #expect(page.state == .open)
