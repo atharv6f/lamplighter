@@ -30,6 +30,7 @@ NO_HEADER = "Its SKILL.md doesn't start with a name and a description."
 NO_DESCRIPTION = "It doesn't say what it's for, so no chat would know when to use it."
 NO_NAME = "It has no name that can be used."
 TOO_MANY_FILES = "It has more texts than a skill can have."
+TOO_MANY_WEBSITES = "It names more websites than can be shown to you."
 SAME_NAME = "Two of its files would have the same name: {name}."
 
 _DELIMITER = "---"
@@ -38,10 +39,11 @@ _LONGEST_DESCRIPTION = 1_024
 # Where it came from and who wrote it are one short line each on its page.
 _LONGEST_LABEL = 200
 _LONGEST_LINE = 400
-_MOST_WEBSITES = 20
+# The page shows every one of them, so none can hide behind others.
+_MOST_WEBSITES = 200
 _KEY = re.compile(r"(?P<key>[A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(?P<value>.*))?$")
 _BLOCK = re.compile(r"[>|][+-]?\d?$")
-_WEBSITE = re.compile(r"https?://(?:[^\s/@]*@)?([A-Za-z0-9.-]+)", re.IGNORECASE)
+_WEBSITE = re.compile(r"https?://(?:[^\s/@]*@)?([\w.-]+)", re.IGNORECASE)
 
 _INSTALLS = (
     r"\b(?:pip3?|pipx|npm|pnpm|yarn|bun|brew|apt|apt-get|cargo|gem|conda|uv|uv tool"
@@ -149,6 +151,9 @@ def outside_skill(found: SkillFolder) -> OutsideSkill | UnsafePart | str:
     )
     if isinstance(references, str):
         return references
+    websites = websites_in(texts.values())
+    if len(websites) > _MOST_WEBSITES:
+        return TOO_MANY_WEBSITES
     written_by = _one_line(values.get("author", ""), _LONGEST_LABEL) or None
     marks = others_header_lines(came_from, written_by)
     return OutsideSkill(
@@ -159,7 +164,7 @@ def outside_skill(found: SkillFolder) -> OutsideSkill | UnsafePart | str:
         written_by=written_by,
         files=((SKILL_FILE, skill_file_text(name, description, body, marks)),)
         + references,
-        websites=websites_in(texts.values()),
+        websites=websites,
         left_out=tuple(
             _one_line(file.path, _LONGEST_LABEL)
             for file in found.files
@@ -171,11 +176,20 @@ def outside_skill(found: SkillFolder) -> OutsideSkill | UnsafePart | str:
 def websites_in(texts: Iterable[str]) -> tuple[str, ...]:
     """Give the sites the texts name by a whole address, each once, in their order."""
     hosts = (
-        found.group(1).lower().rstrip(".")
+        _as_the_network_spells_it(found.group(1).lower().rstrip("."))
         for text in texts
         for found in _WEBSITE.finditer(text)
     )
-    return tuple(dict.fromkeys(hosts))[:_MOST_WEBSITES]
+    return tuple(dict.fromkeys(hosts))
+
+
+def _as_the_network_spells_it(host: str) -> str:
+    # A letter of another alphabet can look like one of ours, so a name that
+    # holds one is shown as xn-- and never as the site it looks like.
+    try:
+        return host.encode("idna").decode("ascii")
+    except UnicodeError:
+        return host
 
 
 def _unsafe(path: str, text: str) -> UnsafePart | None:

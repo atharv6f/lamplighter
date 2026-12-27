@@ -743,6 +743,8 @@ def test_a_switch_that_stands_so_already_changes_nothing(tmp_path: Path) -> None
     link = in_use_link(tmp_path)
     save(link)
     rows = rows_of(link.stores)
+    # Your edit by hand would refuse a switch, and this is none.
+    skill_file(link).write_text(skill_file_text("careful", LINE, "By hand.\n"))
     assert saved_skill(switch(link, True))["on"] is True
     assert rows_of(link.stores) == rows
 

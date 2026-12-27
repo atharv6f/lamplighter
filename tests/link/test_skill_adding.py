@@ -9,8 +9,10 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import FakeSkillSource
+from lamplighter.adapters.skill_folder import TOO_LARGE
 from lamplighter.app.config_record import Draft, own_folder_of, read_draft
 from lamplighter.app.folder_writes import write_own_file
+from lamplighter.app.link import skill_adding
 from lamplighter.app.link.skill_adding import (
     MOST_FILE_BYTES,
     FoundSkills,
@@ -212,6 +214,49 @@ def test_a_skill_too_long_for_your_models_is_said_at_the_look(tmp_path: Path) ->
     long = SourceFile("SKILL.md", SKILL_TEXT + "Made-up words. " * 12_000)
     link = adding_link(tmp_path, {LINK: SkillFolder("made-up.example", (long,))})
     refused(looked(link), "no_skill_there")
+
+
+def test_a_skill_whose_answer_would_not_fit_a_line_of_the_link_is_said_at_the_look(
+    tmp_path: Path,
+) -> None:
+    breaks = SourceFile("references/breaks.md", "\n" * 20_000)
+    files = (*MADE_UP_SKILL.files, breaks)
+    link = adding_link(tmp_path, {LINK: SkillFolder("made-up.example", files)})
+    said = refused(looked(link), "no_skill_there")
+    assert said.message.text == TOO_LARGE
+
+
+def test_your_old_text_of_that_name_cannot_take_the_place_of_theirs(
+    tmp_path: Path,
+) -> None:
+    link = adding_link(tmp_path)
+    link.act("skill.save", name="meeting-notes", description="Mine.", text="Mine.\n")
+    mine = got(link).skill.skill_rev
+    link.act("skill.remove", name="meeting-notes")
+    link.act("skill.add", found=found(link).found)
+
+    assert got(link).versions == ()
+    refused(link.act("skill.go_back", name="meeting-notes", to=mine), "no_such")
+
+    assert got(link).skill.author == "someone_else"
+
+
+def test_an_add_writes_the_file_that_makes_it_a_skill_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    link = adding_link(tmp_path)
+    shown = found(link)
+    # The drive takes no file, so the add stops at the one it tries first.
+    tried: list[str] = []
+
+    def full(_own: Path, name: str, *_rest: object) -> Failure:
+        tried.append(name)
+        return Failure("unavailable", "none", "The drive is full.", "own_files")
+
+    monkeypatch.setattr(skill_adding, "write_own_file", full)
+    link.act("skill.add", found=shown.found)
+
+    assert tried == ["skills/meeting-notes/SKILL.md"]
 
 
 def test_an_add_cut_short_after_its_first_file_is_finished_by_the_repeat(

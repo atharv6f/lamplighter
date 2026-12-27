@@ -19,6 +19,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 
+from lamplighter.adapters.skill_folder import TOO_LARGE as SKILL_TOO_LARGE
 from lamplighter.adapters.skill_folder import skill_in_file
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.draft_in_use import VersionStores, version_now
@@ -34,9 +35,16 @@ from lamplighter.app.own_files import SKILL_FILE, SKILLS
 from lamplighter.app.skill_draft import skill_files, with_skill_files
 from lamplighter.app.skill_history import SkillText, skill_rev
 from lamplighter.core.link import marked
-from lamplighter.ports import Failure, SkillFolder, SkillSource, utc_text
+from lamplighter.ports import (
+    Failure,
+    SkillFolder,
+    SkillSource,
+    canonical_json,
+    to_plain,
+    utc_text,
+)
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.owner_link import Refusal, refusal
+from lamplighter.ports.owner_link import FRAME_BYTES, Refusal, refusal
 
 # A zip of a skill holds pictures and programs too, which are left out.
 MOST_FILE_BYTES = 5_242_880
@@ -46,6 +54,10 @@ HAVE_IT = "You already have a skill named {name}."
 LOOK_AGAIN = "That skill isn't held any more. Look at it again."
 # The skills held after a look, the newest. You add one within minutes.
 _MOST_HELD = 8
+# Each line break and tab of a text is named beside it in an answer, so a short
+# text of nothing else could make an answer over the frame. A skill that fits
+# here also fits when the page of the added skill reads it.
+_MOST_ANSWER_CHARS = FRAME_BYTES // 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,14 +77,13 @@ class FoundSkills:
         # Oldest first.
         self._held: dict[str, OutsideSkill] = {}
 
-    def hold(self, skill: OutsideSkill) -> str:
-        """Hold the skill, let the oldest go past the most, and give its mark."""
+    def hold(self, skill: OutsideSkill) -> None:
+        """Hold the skill by its mark, and let the oldest go past the most."""
         mark = skill.mark()
         self._held.pop(mark, None)
         self._held[mark] = skill
         for old in list(self._held)[:-_MOST_HELD]:
             del self._held[old]
-        return mark
 
     def held(self, mark: str) -> OutsideSkill | None:
         """Give the skill with that mark, or None when it is not held."""
@@ -184,7 +195,11 @@ async def _looked(
     cannot = await _cannot_add(context, skill)
     if cannot is not None:
         return cannot
-    return _record(context.own.get(FoundSkills).hold(skill), skill)
+    record = _record(skill)
+    if len(canonical_json(to_plain(record))) > _MOST_ANSWER_CHARS:
+        return refusal("no_skill_there", SKILL_TOO_LARGE)
+    context.own.get(FoundSkills).hold(skill)
+    return record
 
 
 async def _cannot_add(
@@ -204,10 +219,10 @@ async def _cannot_add(
     return None if refused is None else refusal("no_skill_there", refused.message)
 
 
-def _record(mark: str, skill: OutsideSkill) -> records.FoundSkill:
+def _record(skill: OutsideSkill) -> records.FoundSkill:
     by = skill.written_by
     return records.FoundSkill(
-        found=mark,
+        found=skill.mark(),
         name=skill.name,
         description=_outside(skill.description),
         came_from=_outside(skill.came_from),

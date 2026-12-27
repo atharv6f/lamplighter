@@ -165,7 +165,7 @@ async def skill_get(
                 author=_author(earlier),
                 text=_body(earlier),
             )
-            for earlier in held.earlier
+            for earlier in _earlier(held)
         ),
         at_pos=at_pos,
     )
@@ -244,7 +244,7 @@ async def skill_go_back(
         return Unchanged(
             SkillGoBackReturns(skill=skill_in_use(params.name, current), at_pos=0)
         )
-    target = next((each for each in held.earlier if each.rev == params.to), None)
+    target = next((each for each in _earlier(held) if each.rev == params.to), None)
     if target is None:
         return refusal(
             "no_such", f"The skill {params.name} never had a text with that mark."
@@ -662,6 +662,16 @@ def _author(held: SkillText) -> SkillAuthor:
     # The history knows who put a text in use. The header knows of one that
     # someone else wrote, also after you edited it.
     return "someone_else" if _header(held.text).came_from else held.author
+
+
+def _earlier(held: SkillHistory) -> tuple[SkillText, ...]:
+    # A name can pass from a skill of yours, once deleted, to one that someone
+    # else wrote. Your old text would take away the mark of who wrote it while
+    # their other files stay, so it is no version of theirs.
+    current = held.current
+    if current is None or _author(current) != "someone_else":
+        return held.earlier
+    return tuple(each for each in held.earlier if _author(each) == "someone_else")
 
 
 def _outside(text: str | None) -> MarkedText | None:

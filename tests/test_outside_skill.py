@@ -9,6 +9,7 @@ from lamplighter.app.outside_skill import (
     NO_HEADER,
     NO_NAME,
     TOO_MANY_FILES,
+    TOO_MANY_WEBSITES,
     OutsideSkill,
     UnsafePart,
     outside_skill,
@@ -200,6 +201,19 @@ def test_the_sites_its_texts_name_are_given_once_each() -> None:
         SourceFile("a.md", "https://made-up.example/b"),
     )
     assert found.websites == ("made-up.example", "b.example")
+
+
+def test_a_site_spelled_to_look_like_another_is_shown_as_it_is() -> None:
+    # The first letter is Cyrillic.
+    found = added(f"{HEADER}See https://\u0430pple.example/.\n")
+    assert found.websites == ("xn--pple-43d.example",)
+
+
+def test_a_site_cannot_hide_behind_more_than_can_be_shown() -> None:
+    many = " ".join(f"https://a{n}.example" for n in range(200))
+    assert len(added(f"{HEADER}{many}\n").websites) == 200
+    one_more = folder(f"{HEADER}{many} https://b.example\n")
+    assert outside_skill(one_more) == TOO_MANY_WEBSITES
 
 
 def test_the_mark_is_of_the_exact_text_and_place() -> None:

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import random
 
 import httpx
 import pytest
@@ -58,6 +59,7 @@ def moved_to(place: str) -> httpx.Response:
         ("https://github.com/made-up/skills/tree/HEAD/a", "a"),
         ("github.com/made-up/skills/tree/HEAD/skills/b", "skills/b"),
         ("https://github.com/made-up/skills/blob/HEAD/a/SKILL.md", "a"),
+        ("https://github.com/made-up/skills/blob/HEAD/a/LICENSE", "a"),
         (
             "https://www.github.com/made-up/skills.git/tree/HEAD/skills?tab=1",
             "skills/b",
@@ -157,9 +159,12 @@ def test_each_redirect_is_checked_as_the_link_was(place: str, message: str) -> N
 
 
 def test_a_packed_or_endless_answer_is_not_read() -> None:
+    picture = random.Random(1).randbytes(5_300_000).decode("latin-1")
+    large = zipped({"SKILL.md": SKILL_TEXT, "picture.png": picture})
     pages = {
         f"{SITE}/packed": PACKED,
-        f"{SITE}/large": httpx.Response(200, content=b"-" * 5_300_000),
+        # It would be a skill if all of it were read.
+        f"{SITE}/large": httpx.Response(200, content=large),
     }
     web = MadeUpWeb(pages)
     assert said(web, f"{SITE}/packed") == NOTHING_THERE
