@@ -6,10 +6,11 @@ kept by their columns' ids. This file turns the parts into a sheet to work
 with, and says what each part's settings are.
 """
 
+import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Literal, cast, get_args
+from typing import Literal, TypeIs, cast, get_args
 
 from lamplighter.ports import ArtifactPart, JsonObject, JsonValue
 
@@ -24,6 +25,9 @@ AMOUNTS = ("number", "money", "percent")
 
 type SourceKind = Literal["email", "file", "web", "event", "chat"]
 SOURCE_KINDS: tuple[str, ...] = get_args(SourceKind.__value__)
+
+MOST_DECIMALS = 10
+MOST_CURRENCY_CHARS = 4
 
 # The day Excel counts from. 1 is 31 December 1899 there, and from March 1900
 # on its count is right.
@@ -165,14 +169,30 @@ def _number(part: ArtifactPart) -> SheetNumber:
     return SheetNumber(part.part_id, part.name, formula, _form(part.settings))
 
 
+def is_currency(text: str) -> bool:
+    """Say whether a text is short and plain enough to stand beside an amount.
+
+    It goes into an Excel number format, where quotes and signs mean things.
+    """
+    return len(text) <= MOST_CURRENCY_CHARS and all(
+        letter.isalpha() or unicodedata.category(letter) == "Sc" for letter in text
+    )
+
+
+def is_decimals(value: JsonValue) -> TypeIs[int]:
+    """Say whether a value is a number of decimals a cell can be written with."""
+    return type(value) is int and 0 <= value <= MOST_DECIMALS
+
+
 def _form(settings: JsonObject) -> CellForm:
     kind = _text(settings, "type")
     decimals = settings.get("decimals")
     choices = settings.get("choices")
+    currency = _text(settings, "currency")
     return CellForm(
         cast(CellType, kind) if kind in CELL_TYPES else "text",
-        decimals if type(decimals) is int else None,
-        _text(settings, "currency"),
+        decimals if is_decimals(decimals) else None,
+        currency if is_currency(currency) else "",
         tuple(map(str, choices)) if isinstance(choices, list | tuple) else (),
     )
 
@@ -190,6 +210,11 @@ def _source(settings: JsonObject) -> RowSource | None:
 def _text(settings: JsonObject, name: str) -> str:
     value = settings.get(name)
     return value if isinstance(value, str) else ""
+
+
+def table_settings(table: SheetTable) -> dict[str, JsonValue]:
+    """Give the settings that `read_sheet` reads this table from."""
+    return {"note": table.note} if table.note else {}
 
 
 def form_settings(form: CellForm) -> dict[str, JsonValue]:

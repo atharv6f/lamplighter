@@ -122,6 +122,7 @@ modules = [
     "lamplighter.adapters.responses",
     "lamplighter.adapters.script_check",
     "lamplighter.adapters.seatbelt",
+    "lamplighter.adapters.sheet_form",
     "lamplighter.adapters.sqlite",
     "lamplighter.adapters.telegram",
     "lamplighter.adapters.test_runner",
