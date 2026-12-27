@@ -69,8 +69,8 @@ def test_a_skill_with_words_written_after_outside_text_may_mark_a_chat(
 def test_a_skill_over_its_share_of_the_room_is_left_out_with_its_line(
     tmp_path: Path,
 ) -> None:
-    # A limit of 100,000 and a front of about 4,280 tokens leave a room of
-    # about 95,720, and 50 permille of it is about 4,786 tokens: 9,570 bytes
+    # A limit of 100,000 and a front of about 8,750 tokens leave a room of
+    # about 91,250, and 50 permille of it is about 4,562 tokens: 9,120 bytes
     # at 2 bytes a token. The body is under the 30,000 characters of a result.
     own = tmp_path / "own"
     write_skill(own, "kept")
@@ -79,7 +79,7 @@ def test_a_skill_over_its_share_of_the_room_is_left_out_with_its_line(
     assert [skill.name for skill in config.own.skills] == ["kept"]
     (line,) = config.own.refused
     assert line.startswith("The skill in skills/long is left out: its body would be")
-    assert "over the 47" in line and "context.result_permille" in line
+    assert "over the 45" in line and "context.result_permille" in line
     assert all("long" not in path for path, _ in config.own.files)
 
 
@@ -114,8 +114,8 @@ def test_a_skill_must_fit_the_share_of_the_smallest_room_of_any_ladder(
 ) -> None:
     # The local model's limit is 64,536 and the frontier model's 99,000.
     # At 50 permille a body of 8,000 bytes, about 4,000 tokens, is under
-    # the frontier model's share of about 4,700 and over the local one's of
-    # about 3,000. The tools' own texts take a part, so neither is exact.
+    # the frontier model's share of about 4,500 and over the local one's of
+    # about 2,800. The tools' own texts take a part, so neither is exact.
     write_skill(tmp_path / "own", "long", body="x" * 8_000)
     fifty = ("result_permille = 250", "result_permille = 50")
     assert [skill.name for skill in loaded(tmp_path, fifty).own.skills] == ["long"]
@@ -128,7 +128,7 @@ def test_a_skill_must_fit_the_share_of_the_smallest_room_of_any_ladder(
     assert both.skills == ()
     share = re.search(r"over the (\d+) that context.result_perm", both.refused[0])
     assert share is not None
-    assert 2_800 < int(share[1]) < 3_100
+    assert 2_700 < int(share[1]) < 3_000
 
 
 def test_a_reference_over_the_characters_of_a_result_is_left_out(
@@ -146,15 +146,15 @@ def test_a_reference_over_the_characters_of_a_result_is_left_out(
 
 def test_a_front_over_half_of_the_limit_stops_everything(tmp_path: Path) -> None:
     # 8,000 bytes of instructions are 4,000 tokens, and the front of about
-    # 9,600 is over half of a limit of 16,000. With 4,000 bytes the front is
-    # about 7,600, under the half of 8,000.
+    # 12,500 is over half of a limit of 22,000. With 4,000 bytes the front is
+    # about 10,500, under the half of 11,000.
     own = tmp_path / "own"
     own.mkdir()
     (own / "AGENTS.md").write_text("a" * 8_000)
-    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 16_000")
+    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 22_000")
     with pytest.raises(
         ValueError,
-        match="^frontier can take 16000 tokens at once, and",
+        match="^frontier can take 22000 tokens at once, and",
     ):
         loaded(tmp_path, smaller)
     (own / "AGENTS.md").write_text("a" * 4_000)
@@ -255,18 +255,18 @@ def test_a_load_skill_description_goes_when_every_skill_is_left_out(
 
 
 def test_the_front_is_counted_with_the_descriptions_in_place(tmp_path: Path) -> None:
-    # As above, a front of about 7,600 tokens fits a limit of 16,000. Five
+    # As above, a front of about 10,500 tokens fits a limit of 22,000. Five
     # descriptions of 1,000 characters each add about 1,700 tokens over the
-    # code's own, and the front of about 9,300 no longer fits half of it.
+    # code's own, and the front of about 12,200 no longer fits half of it.
     own = tmp_path / "own"
     own.mkdir()
     (own / "AGENTS.md").write_text("a" * 4_000)
-    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 16_000")
+    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 22_000")
     assert loaded(tmp_path, smaller).own.instructions == "a" * 4_000
     for tool in ("shell", "read_file", "write_file", "edit_file", "web_fetch"):
         write_tool_description(own, f"{tool}.md", "b" * 1_000)
     with pytest.raises(
         ValueError,
-        match="^frontier can take 16000 tokens at once, and",
+        match="^frontier can take 22000 tokens at once, and",
     ):
         loaded(tmp_path, smaller)

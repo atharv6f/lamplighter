@@ -57,7 +57,7 @@ ARTIFACT_KINDS: tuple[ArtifactType, ...] = tuple(_KINDS)
 
 def artifact_entries(types: Collection[ArtifactType]) -> tuple[ToolEntry, ...]:
     """Give the entries of the four tools, for the types that can be made."""
-    ordered = [name for name in ARTIFACT_KINDS if name in types]
+    ordered: list[ArtifactType] = [name for name in ARTIFACT_KINDS if name in types]
     return tuple(
         ToolEntry(
             spec=spec,
