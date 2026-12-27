@@ -60,22 +60,26 @@ import Security
         guard await isOnScreen() else { return Task.isCancelled ? .cancelled : .notPossible }
         guard isInFront else { return .cancelled }
         let asked = AskedContext(context: LAContext())
+        let answer = FirstAnswer<Bool>()
+        let takeBack: @Sendable () -> Void = {
+            asked.context.invalidate()
+            answer.give(false)
+        }
         show(LAAuthenticationView(context: asked.context, controlSize: .small))
-        let leaving = endsWhenLeavingTheFront(asked)
+        let leaving = whenLeavingTheFront(takeBack)
         defer {
             leaving.forEach(NotificationCenter.default.removeObserver)
             show(nil)
         }
         let confirmed = await withTaskCancellationHandler {
-            await withCheckedContinuation { answer in
-                asked.context.evaluateAccessControl(
-                    finger, operation: .useKeySign, localizedReason: reason
-                ) { success, error in
-                    answer.resume(returning: success && error == nil)
-                }
+            asked.context.evaluateAccessControl(
+                finger, operation: .useKeySign, localizedReason: reason
+            ) { success, error in
+                answer.give(success && error == nil)
             }
+            return await answer.wait()
         } onCancel: {
-            asked.context.invalidate()
+            takeBack()
         }
         // Asked again, since the touch may come in the moment the window left.
         return confirmed && !Task.isCancelled && isInFront ? .touched(asked) : .cancelled
@@ -90,14 +94,16 @@ import Security
 
     /// Ends the wait the moment another window or app takes the keys: the next
     /// touch may be meant for that.
-    private func endsWhenLeavingTheFront(_ asked: AskedContext) -> [any NSObjectProtocol] {
+    private func whenLeavingTheFront(_ takeBack: @escaping @Sendable () -> Void)
+        -> [any NSObjectProtocol]
+    {
         let left: [(Notification.Name, Any?)] = [
             (NSWindow.didResignKeyNotification, view.window),
             (NSApplication.didResignActiveNotification, nil),
         ]
         return left.map { name, object in
             NotificationCenter.default.addObserver(forName: name, object: object, queue: nil) { _ in
-                asked.context.invalidate()
+                takeBack()
             }
         }
     }

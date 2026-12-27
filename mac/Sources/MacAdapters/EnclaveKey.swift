@@ -18,9 +18,9 @@ import Security
 /// fingers enrolled now or the Mac's password, and never an Apple Watch.
 public actor EnclaveKey: KeySigner {
     private let folder: String?
-    /// The context of the ask that is up, so a new ask or `stopAsking` can
-    /// take its prompt back.
-    private var asking: LAContext?
+    /// The ask that is up, so a new ask or `stopAsking` can take its prompt
+    /// back and end its wait.
+    private var asking: Ask?
     /// Counts the asks, so an ask that was taken back cannot sign after it
     /// was answered.
     private var asks = 0
@@ -71,10 +71,16 @@ public actor EnclaveKey: KeySigner {
             return chipRefused ? .notPossible : .keyNotHeld
         }
         let context = LAContext()
-        asking = context
+        let answer = FirstAnswer<Bool>()
+        asking = Ask(context: context, answer: answer)
         asks += 1
         let ask = asks
-        let confirmed = await confirm(access, in: context, reason: reason)
+        // Only an explicit success counts.
+        context.evaluateAccessControl(access, operation: .useKeySign, localizedReason: reason) {
+            success, error in
+            answer.give(success && error == nil)
+        }
+        let confirmed = await answer.wait()
         // The ask was taken back, or another started, while macOS asked.
         let stillAsked = ask == asks
         if stillAsked {
@@ -110,7 +116,8 @@ public actor EnclaveKey: KeySigner {
     /// Takes back the prompt that is up.
     public func stopAsking() {
         asks += 1
-        asking?.invalidate()
+        asking?.context.invalidate()
+        asking?.answer.give(false)
         asking = nil
     }
 
@@ -151,19 +158,6 @@ public actor EnclaveKey: KeySigner {
             let key = try? SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: data)
         else { return nil }
         return Handle(id: id(of: Array(key.publicKey.x963Representation)), data: data)
-    }
-
-    /// Asks macOS whether the owner allows a use of the key. Only an explicit
-    /// success counts.
-    private func confirm(_ access: SecAccessControl, in context: LAContext, reason: String)
-        async -> Bool
-    {
-        await withCheckedContinuation { answer in
-            context.evaluateAccessControl(access, operation: .useKeySign, localizedReason: reason) {
-                success, error in
-                answer.resume(returning: success && error == nil)
-            }
-        }
     }
 
     /// What a key may be used after: Touch ID with the fingers enrolled now,
@@ -221,6 +215,12 @@ public actor EnclaveKey: KeySigner {
 /// not say so in its type.
 public struct AskedContext: @unchecked Sendable {
     let context: LAContext
+}
+
+/// An ask that is up: its prompt, and the answer it waits for.
+private struct Ask {
+    let context: LAContext
+    let answer: FirstAnswer<Bool>
 }
 
 /// A key's handle as it was read: the key's id and the handle's bytes.
