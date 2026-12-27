@@ -4,6 +4,8 @@ The repository's own Makefile says what `make mac-check` does, and a folder
 of made-up programs stands in for those only a Mac has.
 """
 
+import contextlib
+import fcntl
 import os
 import signal
 import subprocess
@@ -15,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from scripts.mac_checks import __main__ as command_line
 from scripts.mac_checks import check_commit as checking
 from scripts.mac_checks.one_command import Clocks, Ended, environment, run_command
 from scripts.mac_checks.waiting_line import WaitingLine
@@ -146,6 +149,28 @@ def test_a_second_run_leaves_the_work_to_the_first(queue: Queue) -> None:
 
     go_on.touch()
     assert first.communicate(timeout=20)[0].count("app: passed") == 2
+
+
+def test_a_run_that_starts_while_someone_looks_is_not_sent_away(
+    queue: Queue, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commit = queue.commit("mac-check:\n")
+    queue.ask("add", commit, "app", "--asked-by", "A thread")
+    started: list[subprocess.Popen[str]] = []
+    lock = fcntl.flock
+
+    def lock_and_start_a_run(file: int, how: int) -> None:
+        lock(file, how)
+        started.append(queue.start("run", "mac"))
+        # Time for the run to meet the lock, which is let go of after this.
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            started[0].wait(2)
+
+    monkeypatch.setattr(command_line, "HOME", queue.folder)
+    monkeypatch.setattr(fcntl, "flock", lock_and_start_a_run)
+    command_line.show("mac")
+
+    assert "app: passed" in started[0].communicate(timeout=20)[0]
 
 
 def test_a_check_gets_no_key_from_the_shell(queue: Queue) -> None:
