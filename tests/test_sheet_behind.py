@@ -65,13 +65,13 @@ def test_the_rows_are_the_ones_the_formula_counts(
     assert (rows_of(part), part.count) == (rows, len(rows))
 
 
-def test_a_total_passes_over_empty_cells_and_the_commonest_source_comes_first() -> None:
+def test_a_total_passes_over_texts_and_the_commonest_source_is_first() -> None:
     table = receipts(("All", "=SUM([Amount])"))
     first, second, third, *_ = table.rows
     rows = (
         replace(first, source=RowSource("file", "Bank.pdf")),
         second,
-        replace(third, cells={**third.cells, AMOUNT: None}),
+        replace(third, cells={**third.cells, AMOUNT: "soon"}),
         table.rows[3],
     )
     found = ask(replace(table, rows=rows), MEALS)
