@@ -32,6 +32,11 @@
      "day_follows_zone",
      "bool",
      "Whether the spending day starts at the owner's midnight. False unless set: it is then the UTC day."
+    ],
+    [
+     "stay_awake",
+     "bool?",
+     "Whether the Mac is kept from sleeping on power, so jobs run on time. Its display may still sleep. Null from a service older than this field."
     ]
    ]
   },
@@ -182,6 +187,11 @@
      "day_follows_zone",
      "bool?",
      "Whether the spending day starts at the owner's midnight."
+    ],
+    [
+     "stay_awake",
+     "bool?",
+     "Keep the Mac from sleeping on power."
     ],
     [
      "rev",

@@ -44,7 +44,7 @@ struct ArtifactPanel: View {
             }
             Spacer(minLength: 0)
             if case .shown(let shown) = open.state {
-                SaveAsMenu(files: ArtifactFileKind.fromService(shown, loader: loader))
+                SaveAsMenu(files: files(of: shown))
             }
             IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
         }
@@ -52,6 +52,17 @@ struct ArtifactPanel: View {
         .padding(.leading, Space.parts)
         .padding(.trailing, Space.cards)
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
+    }
+
+    private func files(of shown: ShownArtifact) -> [ArtifactFileKind] {
+        let fromService = ArtifactFileKind.fromService(shown, loader: loader)
+        guard shown.artifact.type == .document else { return fromService }
+        let paper = ArtifactFileKind("PDF", of: shown.artifact, ending: "pdf") {
+            let html = DocumentPage.text(of: shown.parts, look: shown.look)
+            return await PaperFile.pdf(
+                of: PageFonts.added(to: html, look: shown.look), on: shown.look.pageColor)
+        }
+        return fromService + [paper]
     }
 
     @ViewBuilder private var content: some View {

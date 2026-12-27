@@ -44,6 +44,7 @@ public struct ArtifactFileKind {
     /// The files the service makes from an artifact of this type.
     public static func fromService(_ shown: ShownArtifact, loader: ReadLoader) -> [Self] {
         switch shown.artifact.type {
+        case .document: [Self("Word", .word, of: shown, loader: loader)]
         case .sheet:
             [
                 Self("Excel", .excel, of: shown, loader: loader),
