@@ -41,5 +41,15 @@ final class LinkAChatUITests: XCTestCase {
             app.buttons["Remove"].waitForExistence(timeout: drawn), "Return linked the fact")
         XCTAssertFalse(fact.exists, "The list closed")
         XCTAssertEqual(box.value as? String, "What did we say about the menu in ")
+
+        // The same at the start of what is written, where the cursor stays.
+        app.typeKey(.upArrow, modifierFlags: .command)
+        app.typeText("@din")
+        XCTAssertTrue(fact.waitForExistence(timeout: drawn), "The list opened at the cursor")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(fact.waitForNonExistence(timeout: drawn), "Escape closed it")
+        app.typeText("ner ")
+        XCTAssertEqual(
+            box.value as? String, "@dinner What did we say about the menu in ")
     }
 }

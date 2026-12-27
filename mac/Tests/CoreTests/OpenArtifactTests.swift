@@ -261,7 +261,7 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
     await opened.answerFirst(
         ArtifactGetReturns(
             artifact: artifact(.sheet, version: 3), version: 3, look: look, parts: "[",
-            nextOffset: 1, atPos: 1))
+            nextOffset: 1, rev: Rev(rawValue: "r3"), atPos: 1))
     async let rest: Void = opened.open.follow()
     for (start, text, next) in [
         (0, String(tripJSON.prefix(40)), 40), (40, String(tripJSON.dropFirst(40)), nil as Int?),
