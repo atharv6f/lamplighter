@@ -91,9 +91,11 @@ def sources_of(
 ) -> tuple[records.UseSource, ...]:
     """Give where these steps read from, in the order they first did.
 
-    Pages of one site are together, and what was read in one account. A thing
-    read twice counts once. `accounts` is what you call each account, by its
-    id; one you disconnected since goes by its app's name.
+    Pages of one site are together, and what was read in one account. A page or
+    a file read twice counts once. In an account each call that read counts, as
+    its step doesn't say which email or note it read. `accounts` is what you
+    call each account, by its id; one you disconnected since goes by its app's
+    name.
     """
     found: dict[tuple[str, str], tuple[records.MarkedText, set[str]]] = {}
     for item in items:
@@ -101,7 +103,7 @@ def sources_of(
             source = _source(item, accounts)
             if source is not None:
                 key = (item.label, source.text)
-                read = item.target.text if item.target is not None else item.id
+                read = item.id if is_connector_name(item.tool) else _target(item)
                 found.setdefault(key, (source, set()))[1].add(read)
     return tuple(
         records.UseSource(label=label, name=name, count=len(read))
@@ -125,6 +127,10 @@ def _source(
         address = step.target
         return marked(_host_of(address.text) or address.text, address.source)
     return None
+
+
+def _target(step: records.StepItem) -> str:
+    return "" if step.target is None else step.target.text
 
 
 def _host_of(address: str) -> str | None:

@@ -761,7 +761,7 @@
     [
      "rows",
      "[UseItemRow]",
-     "The biggest first."
+     "The biggest first, or days in their order."
     ],
     [
      "more",

@@ -67,6 +67,20 @@ private func row(_ label: String, _ amount: Int, opens: String? = nil) -> String
     #expect(chats.rows[0].amount == "$1.20")
 }
 
+@Test func aDayAndAKindOfWorkAreInTheAppsWords() throws {
+    let days = useCard(
+        try item(count: "money", by: "day", rows: [row("2026-12-08", 10_000), row("soon", 0)]))
+    #expect(days.rows[0].name == .words("Dec 8"))
+    guard case .text(let unread) = days.rows[1].name else {
+        Issue.record("a text that is no day was drawn as one")
+        return
+    }
+    #expect(unread.text == "soon")
+    let parts = useCard(
+        try item(count: "work_time", by: "part", rows: [row("models", 9_000), row("waiting", 0)]))
+    #expect(parts.rows.map(\.name) == [.words("Thinking and writing"), .words("Waiting for you")])
+}
+
 @Test func aCountThisAppDoesNotKnowIsStillDrawn() throws {
     let card = useCard(try item(count: "made_up_later", by: "chat", rows: [row("A", 1_500)]))
     #expect(card.title == "Your usage")

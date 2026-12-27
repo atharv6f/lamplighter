@@ -1153,7 +1153,7 @@ public struct UseItem: Codable, Sendable, Equatable {
     /// The last day counted.
     public let last: Day
 
-    /// The biggest first.
+    /// The biggest first, or days in their order.
     public let rows: [UseItemRow]
 
     /// How many rows there are beside these.

@@ -162,8 +162,9 @@ class UseTally:
         """
         own = self._sessions.get(session_id)
         found = {} if own is None else {key: [run] for key, run in own.runs.items()}
-        for each, session in self._sessions.items():
-            if session.parent is not None and self._top_of(each) == session_id:
+        for session in self._sessions.values():
+            if session.parent is not None:
+                # Work for another session's run finds no place here.
                 for run in session.runs.values():
                     found.get(self.parent_run(run), []).append(run)
         return {key: tuple(runs) for key, runs in found.items()}

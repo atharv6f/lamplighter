@@ -30,7 +30,8 @@ public struct UseCardRow: Sendable, Equatable {
 
 /// What a row is called.
 public enum UseRowName: Sendable, Equatable {
-    /// A tool of Lamplighter's own, in the app's words.
+    /// A tool of Lamplighter's own, a day or a kind of work, in the app's
+    /// words.
     case words(AppWords)
     /// Another tool, by its name read as words.
     case tool(RecordText)
@@ -55,10 +56,19 @@ public func useCard(_ item: UseItem) -> UseCard {
 }
 
 private func rowName(_ label: MarkedText, by rows: UseBy) -> UseRowName {
-    guard rows == .tool else { return .text(label) }
-    switch ToolNames.name(label.text) {
-    case .words(let words): return .words(words)
-    case .named(let name): return .tool(name)
+    switch rows {
+    case .tool:
+        switch ToolNames.name(label.text) {
+        case .words(let words): return .words(words)
+        case .named(let name): return .tool(name)
+        }
+    case .day:
+        guard case .words(let day) = dayWords(Day(rawValue: label.text)) else {
+            return .text(label)
+        }
+        return .words(day)
+    case .part: return UseWords.parts[label.text].map(UseRowName.words) ?? .text(label)
+    default: return .text(label)
     }
 }
 

@@ -1640,7 +1640,7 @@ class UseItem:
     # The last day counted.
     last: Day
 
-    # The biggest first.
+    # The biggest first, or days in their order.
     rows: tuple[UseItemRow, ...]
 
     # How many rows there are beside these.

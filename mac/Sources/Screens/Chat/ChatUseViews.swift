@@ -198,6 +198,7 @@ extension ScreenContext {
     /// Whether the app shows what only a developer needs. A picture's fixture
     /// may ask for it.
     @MainActor var showsDeveloper: Bool {
-        switches.value(of: .showDeveloper) || local["shell.shows_developer"] == .bool(true)
+        services.switches.value(of: .showDeveloper)
+            || local["shell.shows_developer"] == .bool(true)
     }
 }

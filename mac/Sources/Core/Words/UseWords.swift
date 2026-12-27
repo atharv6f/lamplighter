@@ -54,6 +54,10 @@ public enum UseWords {
         .job: "job", .day: "day", .weekday: "day of the week", .hour: "hour",
         .part: "kind of work", .run: "answer", .step: "step",
     ])
+    /// The kinds of work a run's time is split into, by the service's names.
+    static let parts: [String: AppWords] = [
+        "models": "Thinking and writing", "tools": "Tools", "waiting": "Waiting for you",
+    ]
     /// A card's title: "Time by chat".
     static func title(_ count: UseCount, by rows: UseBy) -> AppWords {
         guard let counted = counted.words[count], let rows = rowsOf.words[rows] else {

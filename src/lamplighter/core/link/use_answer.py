@@ -42,8 +42,9 @@ _NAMELESS: tuple[tuple[PlaceKind, str], ...] = (
     ("deleted", "deleted chats"),
     ("other", "other work"),
 )
-# How many rows the app draws, the biggest first.
+# How many rows the app draws: the biggest, or of days the newest.
 _CARD_ROWS = 5
+_CARD_DAYS = 7
 _DRAWN = ("tool", "model", "chat", "folder", "job", "day", "weekday", "part")
 _MOST_CHATS_NAMED = 12
 # The rows that a name you gave, or were sent, stands in.
@@ -224,10 +225,12 @@ def _holds_outside(tally: UseTally, names: UseNames) -> bool:
 
 
 def _card(counted: _Counted) -> UseCard | None:
-    question = counted.question
-    rows = sorted(counted.rows, key=lambda each: -each[1].amount)
-    if question.by not in _DRAWN or len(rows) < 2 or not rows[0][1].amount:
+    question, rows = counted.question, counted.rows
+    if question.by not in _DRAWN or len(rows) < 2:
         return None
+    if not any(found.amount for _, found in rows):
+        return None
+    drawn = rows[-_CARD_DAYS:] if question.by == "day" else rows[:_CARD_ROWS]
     return UseCard(
         count=question.count,
         by=question.by,
@@ -235,7 +238,7 @@ def _card(counted: _Counted) -> UseCard | None:
         last=question.last.isoformat(),
         rows=tuple(
             UseRow(row.label, found.amount, row.opens, row.outside)
-            for row, found in rows[:_CARD_ROWS]
+            for row, found in drawn
         ),
-        more=max(0, len(rows) - _CARD_ROWS),
+        more=len(rows) - len(drawn),
     )

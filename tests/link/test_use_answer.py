@@ -19,6 +19,7 @@ from tests.use_questions import QUESTIONS, Truth
 NOW = datetime(2026, 12, 27, 20, 15, tzinfo=UTC)
 TODAY = NOW.date()
 ZONE = ZoneInfo("UTC")
+_DAY_MS = 24 * 3_600_000
 JOB_NAMES = {job: JobFacts(job, private=False, outside=False) for job in JOBS}
 
 
@@ -99,13 +100,19 @@ def test_every_split_of_every_count_gives_an_answer() -> None:
         for by in splits:
             said = told(month.log, {"count": count, "by": by}, names)
             assert "Nothing fits" not in said.text, (count, by)
-            assert said.card is None or len(said.card.rows) <= 5
+            assert said.card is None or len(said.card.rows) <= 7
 
 
-def one_chat(log: MadeUpLog, session: str, title: str, cost: int = 500) -> None:
+def one_chat(
+    log: MadeUpLog,
+    session: str,
+    title: str,
+    cost: int = 500,
+    at_ms: int | None = None,
+) -> None:
     """Add a chat of one run, which made one paid call and one shell call."""
     named: JsonObject = {"session": session, "name": title, "folder": None}
-    log.add(side_log_id(session), None, "session_named", named)
+    log.add(side_log_id(session), None, "session_named", named, at_ms=at_ms)
     run = log.run(session, f"run-{session}")
     run.start()
     run.request(label="Opus")
@@ -197,6 +204,19 @@ def test_the_card_has_the_biggest_rows_with_where_each_opens() -> None:
     assert (len(card.rows), card.more) == (5, 2)
     assert card.rows[0] == UseRow("Chat 6", 600, "lamplighter://chat/sess-6")
     assert told(log, {"count": "money", "by": "total"}, names_of()).card is None
+
+
+def test_the_card_of_days_has_the_newest_seven_in_their_order() -> None:
+    log = MadeUpLog()
+    for number in range(9):
+        cost, at = 900 - 100 * number, number * _DAY_MS
+        one_chat(log, f"sess-{number}", f"Chat {number}", cost, at)
+    card = told(log, {"count": "money", "by": "day"}, names_of()).card
+    assert card is not None
+    assert [row.label for row in card.rows] == [
+        f"2026-{day}" for day in ("11-28", "11-29", "11-30", "12-01", "12-02")
+    ] + ["2026-12-03", "2026-12-04"]
+    assert card.more == 2
 
 
 def test_a_day_is_the_one_where_you_are() -> None:

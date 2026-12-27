@@ -164,13 +164,14 @@ def test_sources_are_told_by_site_file_and_account() -> None:
     mail = "gmail2__get_thread"
     steps = (
         step("web_fetch", "read_web_page", page + "1"),
-        step(mail, "read_email", mail + "/a"),
+        step(mail, "read_email", mail, id="first"),
         step("web_fetch", "read_web_page", page + "2"),
         # The same page again is no second page.
         step("web_fetch", "read_web_page", page + "2"),
-        step(mail, "read_email", mail + "/b"),
+        # An account's step says only its tool, so each is one more read.
+        step(mail, "read_email", mail, id="second"),
         step("read_file", "read_file", "notes/tea.md"),
-        step("github__get_issue", "used_tool", "github__get_issue/4"),
+        step("github__get_issue", "used_tool", "github__get_issue"),
     )
     found = sources_of(steps, {"gmail2": "Gmail: Personal"})
     assert [(each.label, each.name.text, each.count) for each in found] == [

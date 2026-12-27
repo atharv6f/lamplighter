@@ -47,7 +47,7 @@ class UseRow:
 
 @dataclass(frozen=True, slots=True)
 class UseCard:
-    """The biggest rows of a count, in their order, and how many more there are.
+    """The biggest rows of a count, or its newest days, and how many more there are.
 
     `first` and `last` are dates such as 2026-12-31. `first` is None when every
     day until `last` was counted.
