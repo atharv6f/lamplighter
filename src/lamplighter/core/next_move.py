@@ -624,7 +624,14 @@ def _with_you_first(view: RunView, move: Move) -> Move:
     # Your message starts a chat's run, with your chats' accounts and limits,
     # while a follow-up has its job's. So the follow-up ends, and you are asked
     # again after your run.
-    gives_way = isinstance(move, SetAside | MakeWay | TakeMessages)
+    gives_way = isinstance(move, SetAside | MakeWay | TakeMessages) or (
+        # A message that came before any of its cards was put, as while the job
+        # still ran.
+        isinstance(move, RunCall)
+        and move.messages_waiting
+        and move.approved is None
+        and view.step == 0
+    )
     if view.trigger != FOLLOW_UP or not gives_way:
         return move
     # What it called for after its first reply was never put aside, so nothing

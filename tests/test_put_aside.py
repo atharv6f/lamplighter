@@ -246,6 +246,19 @@ def test_your_message_goes_first_and_you_are_asked_again_after_it(
     assert starts(job.events(row))[-1]["trigger"] == FOLLOW_UP
 
 
+def test_a_message_that_came_before_the_card_goes_first_and_you_are_asked_after(
+    job: Aside,
+) -> None:
+    row = job.put_two()
+    job.put_in(inbound("m1", "What did you find?", row.session_id or ""))
+    turned = job.follow(row)
+    assert isinstance(turned, TurnEnd) and turned.reason == "cancelled"
+    chat = dataclasses.replace(job.spec, leaves_job_briefs=True)
+    job.turn(row, chat, says("Two shops."))
+    assert isinstance(job.follow(row), Waiting)
+    assert job.world.texts == {}
+
+
 def asked_first(job: Aside, row: OccurrenceRow) -> object:
     brief = [e for e in job.events(row) if asks_of(e.payload)][0]
     return FollowUp(asks_of(brief.payload))

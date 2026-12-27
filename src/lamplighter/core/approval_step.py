@@ -115,10 +115,10 @@ _log = logging.getLogger(__name__)
 # The fields of a decision that a read run once more after a kill copies
 # from its first intent, so it is not decided a second time.
 _DECISION_FIELDS = ("decision", "rule_id", "approval_id", "approval_place")
-# The refusals after which the model may do the same thing in another way.
 # How much longer the question about a call put aside may be in its follow-up,
 # which may say another reason, or which account of two it goes to.
 _MORE_IN_A_FOLLOW_UP = 300
+# The refusals after which the model may do the same thing in another way.
 _REFUSED_TEXTS = {
     PRIVATE_DETAIL: harness_texts.private_detail,
     SECRET_DETAIL: harness_texts.secret_detail,
