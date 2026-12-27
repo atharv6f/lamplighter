@@ -50,6 +50,7 @@ public struct ArtifactFileKind {
                 Self("CSV", .csv, of: shown, loader: loader),
             ]
         case .slides: [Self("PowerPoint", .powerpoint, of: shown, loader: loader)]
+        case .page: [Self(MadePageWords.webPage, .webPage, of: shown, loader: loader)]
         default: []
         }
     }
