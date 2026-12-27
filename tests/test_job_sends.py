@@ -1,15 +1,28 @@
 """A job sends by itself only where, what and how often you agreed to."""
 
 import dataclasses
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import pytest
 
-from lamplighter.core import TurnEnd, send_reading
+from lamplighter.core import Holding, RunSpec, TurnEnd, send_reading, send_step
 from lamplighter.core.approval_step import Waiting
+from lamplighter.core.aside_past import HELD_BACK, WAITS, came_of_it
+from lamplighter.core.harness_texts import FAIL_BEFORE_YOUR_YES
 from lamplighter.core.policy import ALWAYS_ASKS, COMPANY_ACCOUNT, Rule
-from lamplighter.ports import ToldLine, ToolCallPart
+from lamplighter.core.right_of_way import GaveWay
+from lamplighter.core.run_view import RunView, view_of
+from lamplighter.ports import (
+    Event,
+    Failure,
+    JsonObject,
+    OccurrenceRow,
+    ToldLine,
+    ToolCallPart,
+)
 from tests.job_life_kit import says
+from tests.ladder_kit import on_this_mac
 from tests.question_kit import asks, with_rules
 from tests.run_history import inbound
 from tests.send_kit import (
@@ -23,6 +36,7 @@ from tests.send_kit import (
     finds,
     post,
 )
+from tests.test_put_aside import killed_at
 
 DONE = says("I told the book club.")
 
@@ -200,6 +214,13 @@ def test_what_the_readings_cost_counts_for_the_day(club: Club) -> None:
     (noted,) = [e.payload for e in club.events(row) if e.type == "spend_noted"]
     assert (noted["by"], noted["runs"]) == ("send_reading", 0)
     assert isinstance(noted["micro_dollars"], int)
+    # The run's own limit holds it as well as the day's.
+    events = club.events(row)
+    at = next(i for i, e in enumerate(events) if e.type == "spend_noted")
+    without, with_it = view_of(events[:at]), view_of(events[: at + 1])
+    assert isinstance(without, RunView) and isinstance(with_it, RunView)
+    spent = with_it.used_micro_dollars - without.used_micro_dollars
+    assert spent == noted["micro_dollars"] > 0
 
 
 def test_a_job_that_read_too_much_asks_and_calls_no_model(
@@ -226,3 +247,144 @@ def test_a_place_that_takes_no_line_is_asked_about_beside_one_that_does(
     assert isinstance(club.follow(row), Waiting)
     (card,) = club.cards(row)
     assert "C999" in card and CLUB not in card
+
+
+def came(club: Club, row: OccurrenceRow) -> list[str]:
+    """Give what the job's next run would be told of what this one put aside."""
+    first = next(e.run_id for e in club.events(row) if e.type == "run_started")
+    return [one.words for one in came_of_it(club.events(row), first or "")]
+
+
+HELD = finds(("Paul took it", ["Paul"]), meant=False)
+
+
+def test_the_next_run_is_told_what_came_of_a_text_that_was_held(club: Club) -> None:
+    row = club.writes(post(f"{TOLD} Paul took the money."))
+    club.follow(row, HELD, asks(post(call_id="c9")), FINE, DONE)
+    assert club.posted == [(CLUB, TOLD)] and came(club, row) == ["it was done"]
+
+
+def test_the_next_run_is_told_that_a_held_text_was_left(club: Club) -> None:
+    row = club.writes(post(f"{TOLD} Paul took the money."))
+    club.follow(row, HELD, says("I left it."))
+    assert came(club, row) == [HELD_BACK]
+
+
+def test_the_next_run_is_told_that_a_text_held_twice_waits_for_you(
+    club: Club,
+) -> None:
+    row = club.writes(post(f"{TOLD} Paul took the money."))
+    club.follow(row, HELD, asks(post(f"{TOLD} Paul has it.", call_id="c9")), HELD)
+    assert came(club, row) == [WAITS]
+
+
+def test_one_held_text_says_nothing_of_another_that_went_out(club: Club) -> None:
+    club.change(sends=(dataclasses.replace(LINE, most=2),))
+    row = club.writes(post(), post(f"{TOLD} Paul took the money.", call_id="c2"))
+    club.follow(row, FINE, HELD, says("I left the second."))
+    assert club.posted == [(CLUB, TOLD)]
+    assert came(club, row) == ["it was done", HELD_BACK]
+
+
+def saves(kind: str) -> Callable[..., bool]:
+    """Say that the process dies as an event of this kind is about to be saved."""
+
+    def dies(_session_id: str, events: Sequence[Event], _after: int) -> bool:
+        return any(event.type == kind for event in events)
+
+    return dies
+
+
+def test_a_kill_after_the_reading_pays_for_no_second_one(club: Club) -> None:
+    row = club.writes(post())
+    patch = killed_at(club.loop.log, "append", saves("tool_intent"))
+    with pytest.raises(KeyboardInterrupt):
+        club.follow(row, FINE)
+    patch.undo()
+    assert club.posted == [] and len(club.reads(row)) == 1
+    assert isinstance(club.follow(row, DONE), TurnEnd)
+    assert club.posted == [(CLUB, TOLD)] and len(club.reads(row)) == 1
+
+
+def test_a_kill_before_the_reading_is_saved_reads_the_text_again(club: Club) -> None:
+    row = club.writes(post())
+    patch = killed_at(club.loop.log, "append", saves("send_read"))
+    with pytest.raises(KeyboardInterrupt):
+        club.follow(row, FINE)
+    patch.undo()
+    assert isinstance(club.follow(row, FINE, DONE), TurnEnd)
+    assert club.posted == [(CLUB, TOLD)]
+
+
+def test_a_kill_in_the_middle_of_a_send_never_sends_twice(club: Club) -> None:
+    row = club.writes(post(), post("See you at the library.", call_id="c2"))
+    patch = killed_at(club.loop.log, "append", saves("tool_result"))
+    with pytest.raises(KeyboardInterrupt):
+        club.follow(row, FINE)
+    patch.undo()
+    assert club.posted == [(CLUB, TOLD)]
+    # Nobody knows whether the first one went out, so it counts, and you are asked
+    # about the second.
+    assert isinstance(club.follow(row), Waiting)
+    assert club.posted == [(CLUB, TOLD)]
+
+
+@pytest.mark.parametrize("spec", [WAITING, on_this_mac(WAITING, private=False)])
+def test_while_all_work_is_kept_here_a_text_waits_unread(spec: RunSpec) -> None:
+    club = Club(spec)
+    row = club.writes(post())
+    club.loop.keep_here = lambda: True
+    assert isinstance(club.follow(row), Holding)
+    assert club.reads(row) == [] and club.posted == []
+    club.loop.keep_here = lambda: False
+    assert isinstance(club.follow(row, FINE, DONE), TurnEnd)
+    assert club.posted == [(CLUB, TOLD)]
+
+
+def test_a_reading_gives_way_to_a_chat_and_saves_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    club = Club(on_this_mac(WAITING, private=False))
+    row = club.writes(post())
+    before = club.events(row)
+
+    def a_chat_is_first(way: object) -> bool:
+        del way
+        return False
+
+    monkeypatch.setattr(send_step, "may_call_here", a_chat_is_first)
+    assert isinstance(club.follow(row), GaveWay)
+    assert club.reads(row) == [] and club.posted == []
+    assert [e for e in club.events(row)[len(before) :] if e.type == "tool_intent"] == []
+    monkeypatch.undo()
+    assert isinstance(club.follow(row, FINE, DONE), TurnEnd)
+    assert club.posted == [(CLUB, TOLD)]
+
+
+@pytest.mark.parametrize(
+    "verdict",
+    [
+        {"outcome": "fail"},
+        {"evidence": [{"kind": "claim", "text": FAIL_BEFORE_YOUR_YES}]},
+    ],
+    ids=["failed", "failed but for what waits"],
+)
+def test_a_job_whose_check_found_a_fault_asks(
+    club: Club, monkeypatch: pytest.MonkeyPatch, verdict: JsonObject
+) -> None:
+    row = club.writes(post())
+    read = club.loop.log.read
+
+    async def with_a_fault(session_id: str, *more: Any) -> tuple[Event, ...] | Failure:
+        found = await read(session_id, *more)
+        assert not isinstance(found, Failure)
+        return tuple(
+            dataclasses.replace(each, payload={**each.payload, **verdict})
+            if each.type == "check_verdict"
+            else each
+            for each in found
+        )
+
+    monkeypatch.setattr(club.loop.log, "read", with_a_fault)
+    assert isinstance(club.follow(row), Waiting)
+    assert club.posted == [] and club.reads(row) == []

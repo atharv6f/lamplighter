@@ -31,6 +31,7 @@ from lamplighter.core.send_reading import ReadText, ToSend
 from lamplighter.core.shared_words import shown_words
 from lamplighter.core.user_message import before_of
 from lamplighter.ports import (
+    Effect,
     Event,
     Failure,
     JsonObject,
@@ -158,6 +159,7 @@ async def sending_of(
         if effect.action.tool == line.tool
         and effect.action.args.get(place) == line.to
         and effect.state != _NOT_SENT
+        and not _is_of(effect, call)
     ]
     if len(already) >= line.most:
         return None
@@ -171,6 +173,12 @@ async def sending_of(
             held_before = True
     text = cast(str, arguments[entry.sends.text])
     return Sending(line, entry.sends, text, job, read, held_before)
+
+
+def _is_of(effect: Effect, call: OpenCall) -> bool:
+    # A kill just before this call was made left its own row, and nothing went out.
+    made_by = (effect.action.reply_seq, effect.action.call_index)
+    return effect.state == "intended" and made_by == (call.reply_seq, call.place)
 
 
 def reads_of_sends(events: Iterable[Event]) -> tuple[SendRead, ...]:

@@ -34,6 +34,7 @@ from lamplighter.core.event_types import (
     ROUTE_DECIDED,
     SCREEN_RESULT,
     SESSION_STARTED,
+    SPEND_NOTED,
     TOOL_INTENT,
     TOOL_RESULT,
     WORKSPACE_MARKED,
@@ -944,7 +945,8 @@ def _count_mark(tally: _Tally, event: Event) -> None:
     # The events that mark where the run is: its choice, its verdict, its
     # ending, how many facts it has proposed for memory, its copy's save,
     # the reply given back to the model, and the time its screening took,
-    # which the first event of each batch carries.
+    # which the first event of each batch carries. So does what a reading of a
+    # text before it is sent cost, which the run's own limit holds too.
     if event.type == ROUTE_DECIDED:
         tally.route = RouteFact(
             route_id=_text(event, "route_id"),
@@ -956,14 +958,14 @@ def _count_mark(tally: _Tally, event: Event) -> None:
         )
         tally.bad_streak = 0
         tally.cut_streak = 0
+    elif event.type == SPEND_NOTED:
+        cost = event.payload.get("micro_dollars")
+        tally.used_micro_dollars += cost if type(cost) is int else 0
     elif event.type == CHECK_VERDICT:
         # Every run carries exactly one verdict, so a second is a broken log.
         if tally.verdict is not None:
             raise ValueError("a run has a second check_verdict")
-        verdict = from_stored(CheckVerdict, event.payload)
-        if verdict_problems(verdict):
-            raise ValueError("a saved verdict breaks the rules of a verdict")
-        tally.verdict = verdict
+        tally.verdict = _verdict(event)
     elif event.type == REPLY_READY:
         tally.ending = Ending(
             seq=event.seq,
@@ -984,6 +986,13 @@ def _count_mark(tally: _Tally, event: Event) -> None:
         tally.saved_copy = _saved_copy(event)
     elif event.type == REPLY_SENT_BACK:
         tally.sent_back = event.seq
+
+
+def _verdict(event: Event) -> CheckVerdict:
+    verdict = from_stored(CheckVerdict, event.payload)
+    if verdict_problems(verdict):
+        raise ValueError("a saved verdict breaks the rules of a verdict")
+    return verdict
 
 
 def _asked_instead(event: Event) -> tuple[int, ...]:
