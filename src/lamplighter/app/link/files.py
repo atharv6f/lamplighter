@@ -72,12 +72,14 @@ async def files_named(
     ids: Sequence[str] | None,
     own_images: int,
     held: Sequence[SentFile] = (),
+    beside: Sequence[int] = (),
 ) -> tuple[SentFile, ...] | Refusal | Failure:
     """Give the files a message names, each kept until the message is saved.
 
     `own_images` is how many images it holds itself, which take their room
     first. `held` are the files of the message it is sent in place of, which
-    its log keeps, so they need not be added again.
+    its log keeps, so they need not be added again. `beside` are the lengths
+    of what the message links, which shares the files' room.
 
     Refused as `no_such` when one is not here, as after the service was
     started again: the client then adds it again.
@@ -98,7 +100,7 @@ async def files_named(
         if isinstance(text, Failure):
             return text
         found.append((file, text.decode()))
-    return sent_files(found, own_images)
+    return sent_files(found, own_images, beside)
 
 
 async def _renewed(blobs: BlobStore, file: AttachedFile) -> bool | Failure:

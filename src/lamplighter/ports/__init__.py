@@ -570,6 +570,12 @@ from lamplighter.ports.secret_store import (
     SecretStore,
     is_missing,
 )
+from lamplighter.ports.sent_link import (
+    MOST_MESSAGE_LINKS,
+    LinkedKind,
+    NewerTurns,
+    SentLink,
+)
 from lamplighter.ports.session_search import (
     FoundName,
     FoundSource,
@@ -729,6 +735,10 @@ from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
     "MadeChange",
+    "SentLink",
+    "NewerTurns",
+    "LinkedKind",
+    "MOST_MESSAGE_LINKS",
     "ByLamplighter",
     "DELETED_KEPT",
     "DeletedStore",

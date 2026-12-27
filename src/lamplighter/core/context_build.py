@@ -52,6 +52,7 @@ from lamplighter.core.sent_back import sent_back_note
 from lamplighter.core.session_files import with_files_left_out
 from lamplighter.core.session_front import shared_texts
 from lamplighter.core.session_images import FirstNumbers, first_numbers, images_of
+from lamplighter.core.session_links import with_links_left_out
 from lamplighter.core.sign_in_wait import signed_in_note
 from lamplighter.core.skill_loads import LOAD_SKILL
 from lamplighter.core.token_estimate import (
@@ -179,8 +180,9 @@ class HistoryRules:
     neither `load_skill` nor the opening of an account; with `stub_over` None
     every result is stubbed.
     With `cut_yours` a message of yours over a result's share is cut as a
-    result is, and the text of its files is left out. `repair` is what a repair
-    run is shown of the attempt it repairs, or None for any other run.
+    result is, and the text of its files and linked chats is left out.
+    `repair` is what a repair run is shown of the attempt it repairs, or None
+    for any other run.
     """
 
     reductions: Reductions
@@ -702,7 +704,7 @@ class _Walk:
         # attempt it repairs, on the same side, before the model's turn.
         yours, payload = self._yours(event), event.payload
         if self.rules.cut_yours:
-            payload = with_files_left_out(payload)
+            payload = with_links_left_out(with_files_left_out(payload))
         parts: list[Part] = [*shown_message(payload, yours, self.numbers[event.seq])]
         repair = self.rules.repair
         if repair is not None and event.seq == repair.first_message:

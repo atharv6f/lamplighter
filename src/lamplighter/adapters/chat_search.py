@@ -55,9 +55,9 @@ _SPEC = ToolSpec(
     " refer to an earlier chat, or the answer may be in one: recall searches only"
     " saved facts, and this searches every message and reply. Give the two to four"
     " words most likely to stand in the text itself, such as names, not a"
-    " question. It gives passages with their date, newest first; this chat may be"
-    " among them. What was said in a private chat is found only from a private"
-    " chat.",
+    " question. It gives passages with their date and the id of their chat, newest"
+    " first; read_chat reads on in one. This chat may be among"
+    " them. What was said in a private chat is found only from a private chat.",
     {
         "type": "object",
         "properties": {
@@ -219,7 +219,9 @@ def _passage(number: int, found: FoundText, words: Sequence[str]) -> str:
     # Only this file writes a line that is not indented, so no old message can
     # fake a passage, or who wrote one.
     when = found.at[:16].replace("T", " ")
-    lines = [f"{number}. {_WRITERS[found.source]}, {when} (UTC)"]
+    lines = [
+        f"{number}. {_WRITERS[found.source]}, {when} (UTC), in chat {found.session_id}"
+    ]
     shown = _around(found.text, words).splitlines()
     lines.extend(f"{_INDENT}{line}".rstrip() for line in shown)
     return "\n".join(lines)

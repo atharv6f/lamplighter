@@ -25,6 +25,9 @@ import Words
     /// What the home page's message box opens with, until the home page
     /// takes it.
     @ObservationIgnored private var homeDraft = ""
+    /// What the first message of the home page links from the start, until the
+    /// home page takes it.
+    @ObservationIgnored private var homeLink: DraftLink?
     /// The trail the settings were opened over, for the way out of them.
     @ObservationIgnored private var beforeSettings: [Route]?
 
@@ -77,6 +80,13 @@ import Words
         homeDraft = draft.text
     }
 
+    /// Shows the home page as a top route with this linked in its first
+    /// message. What the owner had written there stays.
+    public func openHome(linking thing: LinkChoice) {
+        openTop(.home)
+        homeLink = DraftLink(thing)
+    }
+
     /// Opens a page from the one shown, so "Back" comes back to it.
     public func open(_ route: Route) {
         rememberTheWayOut(to: route)
@@ -126,10 +136,17 @@ import Words
         return homeDraft
     }
 
+    /// What the home page was opened to link, given once.
+    func takeHomeLink() -> DraftLink? {
+        defer { homeLink = nil }
+        return homeLink
+    }
+
     private func moved() {
         leftADeletedChat = false
         homeStart = nil
         homeDraft = ""
+        homeLink = nil
         moves += 1
     }
 

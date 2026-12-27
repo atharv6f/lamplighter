@@ -110,6 +110,7 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
         steps={},
         said=(),
         older_undoable=_with_older(fold),
+        once_private=fold.once_private or private,
     )
     changes = (records.RunChange(run=run), records.SessionChange(session=session))
     return Folded(started, changes, True)

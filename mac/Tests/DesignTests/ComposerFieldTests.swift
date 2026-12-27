@@ -95,6 +95,41 @@ import Testing
     #expect(!view.validateUserInterfaceItem(paste))
 }
 
+@Test @MainActor func aPastedTextTheScreenTakesIsNotPutInTheDraft() {
+    let view = composerField()
+    view.copied = NSPasteboard.withUniqueName()
+    view.copied.clearContents()
+    view.copied.setString("lamplighter://chat/made-up", forType: .string)
+    var asked: [String] = []
+    view.takesPastedText = {
+        asked.append($0)
+        return true
+    }
+    view.string = "made-up draft"
+    view.paste(nil)
+    #expect(asked == ["lamplighter://chat/made-up"])
+    #expect(view.string == "made-up draft")
+}
+
+@Test @MainActor func theEndOfTheDraftIsMarkedAndTheWordsStayPlain() throws {
+    let view = composerField()
+    view.string = "Pay \u{1F4B7} in @bri"
+    view.marksEnd(4)
+    let layout = try #require(view.layoutManager)
+    func isMarked(_ place: Int) -> Bool {
+        layout.temporaryAttribute(.backgroundColor, atCharacterIndex: place, effectiveRange: nil)
+            != nil
+    }
+    let length = (view.string as NSString).length
+    #expect(!isMarked(length - 5))
+    #expect(isMarked(length - 4))
+    #expect(isMarked(length - 1))
+    let words = try #require(view.textStorage)
+    #expect(words.attribute(.backgroundColor, at: length - 1, effectiveRange: nil) == nil)
+    view.marksEnd(0)
+    #expect(!isMarked(length - 1))
+}
+
 @Test @MainActor func pastedWordsAreNotTakenForAFile() {
     var taken = 0
     let view = fieldForFiles(false) { taken += 1 }

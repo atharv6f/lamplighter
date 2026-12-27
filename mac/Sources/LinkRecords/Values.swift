@@ -898,6 +898,52 @@ public struct OperationState: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [OperationState] = [OperationState.running, OperationState.done, OperationState.failed, OperationState.cancelled]
 }
 
+/// What a message can link.
+public struct LinkedKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// A chat, or the session of a job's run.
+    public static let chat = LinkedKind(rawValue: "chat")
+
+    /// A saved fact.
+    public static let fact = LinkedKind(rawValue: "fact")
+
+    /// A job.
+    public static let job = LinkedKind(rawValue: "job")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [LinkedKind] = [LinkedKind.chat, LinkedKind.fact, LinkedKind.job]
+}
+
+/// Whether a linked thing can still be shown.
+public struct LinkedState: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It is there.
+    public static let there = LinkedState(rawValue: "there")
+
+    /// The owner deleted it, or a newer fact replaced it.
+    public static let deleted = LinkedState(rawValue: "deleted")
+
+    /// It is private and the session is not, so it is not named here.
+    public static let hidden = LinkedState(rawValue: "hidden")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [LinkedState] = [LinkedState.there, LinkedState.deleted, LinkedState.hidden]
+}
+
 /// What a fact is about.
 public struct MemoryType: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

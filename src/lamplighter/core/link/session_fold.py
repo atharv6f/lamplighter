@@ -76,6 +76,9 @@ class SessionFold:
 
     `waiting_press` is the event id the lane gives the press of an answer
     that is saved and waits, while the open question waits on it.
+
+    `once_private` says that a run of it was private, whatever Private is
+    set to now.
     """
 
     session_id: records.SessionId
@@ -104,6 +107,7 @@ class SessionFold:
         default_factory=dict[records.RunId, records.Run]
     )
     waiting_press: str | None = None
+    once_private: bool = False
 
 
 @dataclass(frozen=True, slots=True)
