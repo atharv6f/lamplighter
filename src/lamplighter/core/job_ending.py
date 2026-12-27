@@ -55,7 +55,9 @@ END_JOB_SPEC = ToolSpec(
         " don't. It's the same when they asked to be told once a thing is there to"
         " take, and now it's there and won't wait. When it's already done, when you"
         " or someone else will do it, or when it only tells them how things are,"
-        " leave both empty, however urgent it sounds."
+        " leave both empty, however urgent it sounds. What you couldn't find or do"
+        " isn't theirs to do: the headline says it, unless you can't go on before"
+        " they sign in or decide."
     ),
     arguments_schema={
         "type": "object",
@@ -75,7 +77,7 @@ END_JOB_SPEC = ToolSpec(
                 " empty.",
             },
         },
-        "required": ["ending", "headline"],
+        "required": ["ending", "headline", "user_must", "otherwise"],
         "additionalProperties": False,
     },
 )
@@ -156,8 +158,7 @@ def job_ending(calls: Sequence[CallRecord]) -> JobEnding | None:
     for call in reversed(calls):
         name, _, arguments = call.key
         if name == END_JOB and call.result is not None and not call.is_error:
-            whole = {"user_must": "", "otherwise": "", **json.loads(arguments)}
-            said = from_plain(JobEnding, whole)
+            said = from_plain(JobEnding, json.loads(arguments))
             return replace(
                 said,
                 headline=_one_line(said.headline),

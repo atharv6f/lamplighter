@@ -100,7 +100,18 @@ def place_of_reply(
     """Run a job's brief to its end, and give the place its reply's row names."""
     clock = JumpingClock()
     says = ScriptedReply(
-        (ToolCallPart("c1", END_JOB, {"ending": ending, "headline": "Made up"}),),
+        (
+            ToolCallPart(
+                "c1",
+                END_JOB,
+                {
+                    "ending": ending,
+                    "headline": "Made up",
+                    "user_must": "",
+                    "otherwise": "",
+                },
+            ),
+        ),
         "tool_calls",
     )
     model = ModelByRequest(in_order(says, DONE), clock)
