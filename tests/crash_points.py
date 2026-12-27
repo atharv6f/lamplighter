@@ -185,6 +185,9 @@ READS: Mapping[str, frozenset[str]] = {
             "faults",
         }
     ),
+    # Each makes something of the slides it is given. Nothing is saved.
+    "SlidesFile": frozenset({"write"}),
+    "SlidesLayout": frozenset({"lay_out"}),
     "ArtifactLibrary": frozenset(
         {"head", "get", "get_at", "part_at", "versions", "all", "find"}
     ),
@@ -239,6 +242,7 @@ READS: Mapping[str, frozenset[str]] = {
     "RolloutLedger": frozenset({"rows"}),
     "Workspace": frozenset({"newest", "workspaces", "base_entries"}),
     "RepoHost": frozenset({"repos"}),
+    "SkillSource": frozenset({"read"}),
     "RepoRemote": frozenset({"branches", "not_on_remote", "push_commit"}),
     # The screen changes nothing: a kill during a score is a kill before
     # the batch of screen results.

@@ -16,6 +16,7 @@ from lamplighter.adapters import (
     FakeImagePreparer,
     FakePdfReader,
     FakeSecrets,
+    FakeSkillSource,
 )
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
@@ -43,6 +44,7 @@ from lamplighter.app.link.run_attention import IdleFolds
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.session_shelf import SessionShelf
 from lamplighter.app.link.shown_plans import ShownPlans
+from lamplighter.app.link.skill_adding import FoundSkills
 from lamplighter.app.link.undo_parts import UndoParts
 from lamplighter.app.link.wire_connectors import (
     ConnectorParts,
@@ -98,6 +100,7 @@ from tests.owner_link.no_search import search_parts
 from tests.owner_link.not_safe import safe_mode_parts
 from tests.run_history import MAX_RECORD_BYTES
 from tests.schedule_kit import NO_REPOS
+from tests.skill_sources import MADE_UP_SKILL
 
 
 def _chat_parts(loop: Loop) -> ChatParts:
@@ -204,6 +207,12 @@ def image_parts(loop: Loop) -> ImageParts:
 def file_parts(loop: Loop) -> FileParts:
     """Give the files' parts, with a reader that opens nothing."""
     return FileParts(FakePdfReader(), loop.blobs)
+
+
+def found_skills(loop: Loop) -> FoundSkills:
+    """Give the parts that add a skill, where every link leads to one made-up skill."""
+    del loop
+    return FoundSkills(FakeSkillSource({}, otherwise=MADE_UP_SKILL))
 
 
 def site_parts(loop: Loop) -> SiteParts:
@@ -335,6 +344,7 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     site_parts,
     image_parts,
     file_parts,
+    found_skills,
     version_on,
     models_on,
     usage_on,

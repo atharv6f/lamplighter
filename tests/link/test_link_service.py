@@ -127,6 +127,7 @@ OFFERED = (
     "memory",
     "memory_test",
     "skills",
+    "skill_adding",
     "improvement",
     "configs",
     "experiments",

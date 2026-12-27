@@ -8,7 +8,12 @@ import pytest
 from lamplighter.adapters.builtin_tools import LoadableSkill, body_text
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import tool_entries
-from lamplighter.app.skill_header import with_outside_mark
+from lamplighter.app.skill_header import (
+    others_header_lines,
+    skill_file_text,
+    turned_off,
+    with_outside_mark,
+)
 from lamplighter.core import harness_texts
 from tests.settings_text import GOOD, with_local
 from tests.test_own_files import write_skill, write_tool_description
@@ -272,3 +277,20 @@ def test_the_front_is_counted_with_the_descriptions_in_place(tmp_path: Path) -> 
         match="^frontier can take 17000 tokens at once, and",
     ):
         loaded(tmp_path, smaller)
+
+
+def test_a_skill_turned_off_is_read_and_no_run_is_told_of_it(tmp_path: Path) -> None:
+    file = write_skill(tmp_path / "own", "pdf-forms") / "SKILL.md"
+    file.write_text(turned_off(file.read_text()))
+    config = loaded(tmp_path)
+    assert [skill.name for skill in config.own.skills] == ["pdf-forms"]
+    assert config.own.index() == () and config.own.loadable() == ()
+    assert "load_skill" not in [entry.spec.name for entry in tool_entries(config)]
+
+
+def test_a_skill_someone_else_wrote_is_served_as_theirs(tmp_path: Path) -> None:
+    file = write_skill(tmp_path / "own", "pdf-forms") / "SKILL.md"
+    lines = others_header_lines("made-up.example", None)
+    file.write_text(skill_file_text("pdf-forms", "Made up.", "Words.\n", lines))
+    (skill,) = loaded(tmp_path).own.loadable()
+    assert skill.by_others and skill.outside
