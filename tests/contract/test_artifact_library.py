@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import timedelta
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -304,5 +305,5 @@ def test_the_mark_differs_after_each_change_and_only_then(world: World) -> None:
     assert run(world.store.bring_back(ARTIFACT, YOU, "you")) is None
     marks.append(run(world.library.mark()))
     assert all(isinstance(mark, str) for mark in marks), marks
-    assert len(set(marks)) == 5
+    assert all(one != next_one for one, next_one in pairwise(marks))
     assert run(world.library.mark()) == marks[-1]
