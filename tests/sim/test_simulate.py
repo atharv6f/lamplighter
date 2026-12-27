@@ -213,7 +213,7 @@ def test_a_job_s_question_after_the_stretch_s_end_is_said_no_to(root: Path) -> N
     )
     stretch = asking([("telegram", "book", "yes")], jobs=jobs)
     books = {
-        f"job-{n}": Call(f"call-{8 + n}", "book", {"slot": f"slot-{n}"}, "none")
+        f"job-{n}": Call(f"call-{8 + n}", "book", {"slot": f"job-slot-{n}"}, "none")
         for n in (1, 2)
     }
     turns = tuple(
@@ -225,8 +225,11 @@ def test_a_job_s_question_after_the_stretch_s_end_is_said_no_to(root: Path) -> N
     end = stretch_end(outside.stretch)
     asked = of(saved.every_event(), "approval_asked")
     before = [e for e in asked if datetime.fromisoformat(e.at) <= end]
-    [after] = [e for e in asked if datetime.fromisoformat(e.at) > end]
-    assert ("approval_answered", "no") in _closings(saved.events[after.session_id])
+    # job-1 goes on asking too: a question of its last run holds no next one up.
+    after = [e for e in asked if datetime.fromisoformat(e.at) > end]
+    assert "2026-03-07T08" in {e.at[:13] for e in after}
+    for each in after:
+        assert ("approval_answered", "no") in _closings(saved.events[each.session_id])
     closes = max(datetime.fromisoformat(str(e.payload["expires_at"])) for e in before)
     work = timedelta(seconds=WORK_S + outside.down_s)
     assert deadline(outside) == closes + work

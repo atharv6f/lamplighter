@@ -493,8 +493,8 @@ def _call_asked_about(outside: Outside, asked: Event) -> str:
     if approval_id not in outside.asked_about:
         made = read_call(outside.store, asked.session_id, call_id)
         found = call_id_of(outside.stretch, made.name, made.arguments or {})
-        assert found is not None, f"the question {approval_id} is about no call"
-        outside.asked_about[approval_id] = found
+        # A call that is not the stretch's keeps its id, which you then can't answer.
+        outside.asked_about[approval_id] = found or stretch_id
     return outside.asked_about[approval_id]
 
 
