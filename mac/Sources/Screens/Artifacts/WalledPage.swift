@@ -133,6 +133,27 @@ final class WalledWebView: WKWebView {
         "WKMenuItemIdentifierCopy", "WKMenuItemIdentifierPaste",
     ]
 
+    private let copyWatch = CopyWatch()
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { copyWatch.stop() } else { copyWatch.start() }
+    }
+
+    /// WebKit starts every drag from a page here, with what is dragged
+    /// already on the board. Apple calls the method old, and WebKit has no
+    /// newer one.
+    @available(macOS, deprecated: 10.7)
+    override func dragImage(
+        _ image: NSImage, at baseLocation: NSPoint, offset initialOffset: NSSize,
+        event: NSEvent, pasteboard: NSPasteboard, source: Any, slideBack: Bool
+    ) {
+        CopiedFromPage.clean(pasteboard)
+        super.dragImage(
+            image, at: baseLocation, offset: initialOffset, event: event,
+            pasteboard: pasteboard, source: source, slideBack: slideBack)
+    }
+
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
         menu.items = menu.items.filter {
