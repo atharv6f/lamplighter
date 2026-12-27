@@ -65,9 +65,20 @@ def world(tmp_path: Path) -> Iterator[World]:
 def test_each_change_of_a_thing_is_given_oldest_first(world: World) -> None:
     other = dataclasses.replace(MADE, thing=TRIPS)
     assert run(world.changes.of(GARDEN)) == ()
+    for changes in ((MADE, other), (RENAMED,)):
+        assert isinstance(run(world.acts.save(None, ActChange(changes=changes))), int)
+    assert run(world.changes.of(GARDEN)) == (MADE, RENAMED)
+    assert run(world.changes.of(TRIPS)) == (other,)
+
+
+def test_a_deleted_thing_s_changes_hold_no_name_it_had(world: World) -> None:
+    other = dataclasses.replace(MADE, thing=TRIPS)
     for changes in ((MADE, other), (RENAMED,), (GONE,)):
         assert isinstance(run(world.acts.save(None, ActChange(changes=changes))), int)
-    assert run(world.changes.of(GARDEN)) == (MADE, RENAMED, GONE)
+    assert run(world.changes.of(GARDEN)) == tuple(
+        dataclasses.replace(each, before=None, after=None)
+        for each in (MADE, RENAMED, GONE)
+    )
     assert run(world.changes.of(TRIPS)) == (other,)
 
 
@@ -101,8 +112,9 @@ def test_a_secret_in_use_is_scrubbed_from_what_changed(world: World) -> None:
         RENAMED,
         before={"name": MADE_UP.reveal()},
         after={"name": f"was {MADE_UP.reveal()}"},
+        by=ByYou(MADE_UP.reveal()),
     )
-    assert isinstance(run(scrubbing.save(None, ActChange(changes=(change, GONE)))), int)
+    assert isinstance(run(scrubbing.save(None, ActChange(changes=(change,)))), int)
     found = run(world.changes.of(GARDEN))
     assert MADE_UP.reveal() not in repr(found)
-    assert isinstance(found, tuple) and found[1] == GONE
+    assert isinstance(found, tuple) and len(found) == 1

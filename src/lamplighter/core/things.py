@@ -28,8 +28,10 @@ class Thing:
 
     `private` says that only you and a private run may know of it.
     `outside` says that some of its words came from outside this Mac, so
-    what is made from them is marked too. `version` changes whenever the
-    thing does, and is None for a kind that keeps none. For a name with a
+    what is made from them is marked too. `version` moves with what the
+    thing says: a chat's own events, a fact's status, a job's or a skill's
+    text. A new title or a confirm may leave it. It is None for a kind that
+    keeps none. For a name with a
     part, the marks are the whole thing's.
     """
 

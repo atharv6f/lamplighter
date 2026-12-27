@@ -127,7 +127,8 @@ def parse(text: str, item_id: str) -> ItemFile | str:
         changes = tuple(
             _change(line.removeprefix(_CHANGE), item_id) for line in written
         )
-    except ValueError:
+    except (ValueError, RecursionError):
+        # A line nested without end is damage too, and no reason to read nothing.
         return "bad change"
     return ItemFile(item, changes)
 

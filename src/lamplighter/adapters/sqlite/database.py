@@ -274,6 +274,7 @@ SELECT 'chat', json_extract(e.payload, '$.session'), 'in',
   'folder', json_extract(e.payload, '$.folder'), e.at
 FROM events AS e
 WHERE e.type = 'session_named' AND json_type(e.payload, '$.folder') = 'text'
+  AND json_type(e.payload, '$.session') = 'text'
   AND e.seq = (
     SELECT max(x.seq) FROM events AS x
     WHERE x.session_id = e.session_id AND x.type = 'session_named'

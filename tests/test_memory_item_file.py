@@ -153,6 +153,7 @@ def _random_item(chance: random.Random, letters: str) -> MemoryItem:
     [
         (with_change_line("not JSON"), "bad change"),
         (with_change_line("[]"), "bad change"),
+        (with_change_line("[" * 100_000), "bad change"),
         (with_change_line(CHANGE.replace("changed", "sold")), "bad change"),
         (with_change_line(CHANGE.replace("you", "someone")), "bad change"),
         ("", "no header"),

@@ -52,11 +52,17 @@ class ThingChange:
 
 
 class ChangeStore(Protocol):
-    """Reads what changed. Each change is saved with an act, by the act store.
+    """Reads what changed of folders. The act store saves each with its act.
+
+    The other kinds are not here: a fact's changes are in the memory store, a
+    chat's are its own events, and no other kind keeps a list yet. For a thing
+    of those kinds `of` gives none.
 
     Callers can rely on this:
-    - `of` gives every change of a thing, oldest first, a deleted thing's
-      too. A thing never changed since the list began has none.
+    - `of` gives every change of a folder, oldest first, a deleted one's too.
+      One never changed since the list began has none.
+    - The changes of a deleted folder keep what was done, when and by whom.
+      Their `before` and `after` are None, so its names are gone with it.
     - A change is there exactly when what it says was done.
     - No change says who may know of it. A run is told of one only when it
       may know of the thing, and of the session in `by` only when it may

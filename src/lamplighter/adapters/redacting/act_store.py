@@ -3,6 +3,7 @@
 import dataclasses
 from typing import cast
 
+from lamplighter.adapters.redacting.changed_by import scrubbed_by
 from lamplighter.adapters.redacting.forms import Redaction
 from lamplighter.ports import (
     ActChange,
@@ -127,6 +128,7 @@ class RedactingActStore:
             scrubbed.append(
                 dataclasses.replace(
                     change,
+                    by=scrubbed_by(self._redaction, _STORE, change.by),
                     before=cast(JsonObject | None, before),
                     after=cast(JsonObject | None, after),
                 )

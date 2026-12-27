@@ -102,6 +102,8 @@ async def folder_rename(
     found = await folder_row(context, params.folder)
     if not isinstance(found, FolderRow):
         return found
+    if found.name == name:
+        return Plan(Saved(ActChange(), FolderRenameReturns(at_pos=0)), state="")
     # Saved under the id it has, a folder is renamed and keeps its time.
     row = replace(found, name=name)
     at = utc_text(context.clock.now())

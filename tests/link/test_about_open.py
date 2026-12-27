@@ -39,8 +39,11 @@ def _with(bench: ChatBench, *parts: object) -> None:
     bench.context = replace(bench.context, own=own)
 
 
-def _jobs(bench: ChatBench, *in_force: ScheduledJob) -> None:
-    reading = JobsReading(jobs_file(*in_force), None, None) if in_force else NO_JOBS
+def _jobs(
+    bench: ChatBench, *in_force: ScheduledJob, reading: JobsReading = NO_JOBS
+) -> None:
+    if in_force:
+        reading = JobsReading(jobs_file(*in_force), None, None)
     ledger = SqliteJobLedger(bench.connection)
     rollout = InMemoryRolloutLedger()
     jobs = JobsParts(ledger, lambda: reading, Path(), NO_REPOS, rollout)
@@ -118,6 +121,14 @@ def test_a_job_that_is_gone_starts_no_chat(
 ) -> None:
     _jobs(bench, *in_force)
     _refused(_start(bench, "job", "gone"), "This job is not there any more")
+    assert _saved(bench) == []
+
+
+def test_a_jobs_file_that_cannot_be_read_starts_no_chat_and_is_no_fault(
+    bench: ChatBench,
+) -> None:
+    _jobs(bench, reading=JobsReading(None, "jobs.toml: made up.", "made-up-hash"))
+    _refused(_start(bench, "job", "notes"), "The jobs file can't be read now")
     assert _saved(bench) == []
 
 

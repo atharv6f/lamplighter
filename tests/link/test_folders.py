@@ -257,6 +257,13 @@ def test_a_renamed_folder_keeps_its_place_and_its_sessions(bench: Bench) -> None
     assert [f.id for f in bench.listed().folders][0] == trips
 
 
+def test_a_rename_to_the_name_it_has_changes_nothing(bench: Bench) -> None:
+    trips = bench.made("Trips")
+    _answer(bench.rename(trips, "Trips"))
+    changes = run(bench.changes.of(ThingName("folder", trips)))
+    assert isinstance(changes, tuple) and [c.what for c in changes] == ["made"]
+
+
 def test_a_rename_to_no_name_is_refused(bench: Bench) -> None:
     trips = bench.made("Trips")
     _refused(bench.rename(trips, " "), "bad_request")
@@ -304,15 +311,24 @@ def test_each_change_of_a_folder_says_what_it_was_and_who_made_it(
 ) -> None:
     trips = bench.made("Trips")
     bench.rename(trips, "Holidays")
-    bench.remove(trips)
     changes = run(bench.changes.of(ThingName("folder", trips)))
     assert isinstance(changes, tuple)
     assert [(c.what, c.before, c.after) for c in changes] == [
         ("made", None, {"name": "Trips"}),
         ("changed", {"name": "Trips"}, {"name": "Holidays"}),
-        ("deleted", {"name": "Holidays"}, None),
     ]
     assert {c.by for c in changes} == {ByYou(CLIENT)}
+
+
+def test_a_removed_folder_keeps_who_removed_it_and_no_name(bench: Bench) -> None:
+    trips = bench.made("Trips")
+    bench.rename(trips, "Holidays")
+    bench.remove(trips)
+    changes = run(bench.changes.of(ThingName("folder", trips)))
+    assert isinstance(changes, tuple)
+    assert [(c.what, c.before, c.after, c.by) for c in changes] == [
+        (what, None, None, ByYou(CLIENT)) for what in ("made", "changed", "deleted")
+    ]
 
 
 def test_a_remove_of_no_folder_is_refused(bench: Bench) -> None:

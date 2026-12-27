@@ -52,7 +52,9 @@ def insert_changes(
 ) -> None:
     """Save each change, in the transaction that makes it.
 
-    Every writer of this table in this package uses it.
+    A thing deleted here leaves nothing of what it said, as its name, so its
+    changes keep only what was done, when and by whom. Every writer of this
+    table in this package uses it.
     """
     connection.executemany(
         "INSERT INTO changes (kind, thing_id, what, made_at, made_by, was, became, v)"
@@ -68,6 +70,14 @@ def insert_changes(
                 None if change.after is None else saved_json(change.after),
             )
             for change in changes
+        ],
+    )
+    connection.executemany(
+        "UPDATE changes SET was = NULL, became = NULL WHERE kind = ? AND thing_id = ?",
+        [
+            (change.thing.kind, change.thing.id)
+            for change in changes
+            if change.what == "deleted"
         ],
     )
 

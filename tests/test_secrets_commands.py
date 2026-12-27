@@ -11,15 +11,23 @@ import pytest
 from lamplighter.adapters import FakeSecrets, FileBlobStore, SystemClock
 from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.adapters.sqlite import (
+    SqliteActStore,
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
     open_database,
 )
 from lamplighter.app.main import main
-from lamplighter.app.secrets import EFFECTS, EVENTS, INBOX
+from lamplighter.app.secrets import CHANGES, EFFECTS, EVENTS, INBOX
 from lamplighter.core import UPCASTERS
-from lamplighter.ports import EffectResult, Failure, NewEvent
+from lamplighter.ports import (
+    ActChange,
+    EffectResult,
+    Failure,
+    NewEvent,
+    ThingChange,
+    ThingName,
+)
 from tests.memory_kit import YOU, item
 from tests.run_history import AT, inbound
 from tests.store_samples import action
@@ -58,6 +66,12 @@ async def planted(folder: Path, marker: str) -> None:
         assert not isinstance(begun, Failure)
         done = EffectResult(outcome="done", output={"said": marker.encode().hex()})
         assert await ledger.finish(begun.effect.effect_id, done) is None
+        acts = SqliteActStore(connection, clock, 100_000)
+        for name in ("clean", marker):
+            change = ThingChange(
+                ThingName("folder", "f-1"), "made", AT, YOU, None, {"name": name}
+            )
+            assert await acts.save(None, ActChange(changes=(change,))) is not None
         blobs = FileBlobStore(folder / "blobs", clock, 100_000)
         assert not isinstance(await blobs.put(b"clean", "text/plain"), Failure)
         kept = await blobs.put(f"a\n{marker}\n".encode(), "text/plain")
@@ -82,20 +96,21 @@ def test_the_scan_finds_the_key_in_each_store_and_names_each_place(
         "event log: 1 (sess-a seq 2)\n"
         "inbox: 1 (row 2)\n"
         "effect ledger: 1 (effect 1)\n"
+        "changes: 1 (folder f-1 change 2)\n"
         f"blobs: 1 ({sha})\n"
         f"memory: 1 ({HIT_ID})\n"
     )
     assert MARKER not in said.out + said.err
 
 
-def test_a_clean_store_gives_five_zeros(
+def test_a_clean_store_gives_only_zeros(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     asyncio.run(planted(tmp_path / "store", "made-up-other-value-0123456789abcdef"))
     store = FakeSecrets({"anthropic": MARKER})
     assert main(["--config", str(settings_in(tmp_path)), "secrets", "scan"], store) == 0
     assert capsys.readouterr().out == (
-        "event log: 0\ninbox: 0\neffect ledger: 0\nblobs: 0\nmemory: 0\n"
+        "event log: 0\ninbox: 0\neffect ledger: 0\nchanges: 0\nblobs: 0\nmemory: 0\n"
     )
 
 
@@ -153,7 +168,7 @@ def test_the_scan_reads_the_tables_the_adapters_make(tmp_path: Path) -> None:
         tables = {row[0] for row in rows}
     finally:
         connection.close()
-    assert {EVENTS, INBOX, EFFECTS} <= tables
+    assert {EVENTS, INBOX, EFFECTS, CHANGES} <= tables
 
 
 def test_with_no_store_the_scan_says_so(

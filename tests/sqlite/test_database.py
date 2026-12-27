@@ -643,6 +643,8 @@ def test_a_version_10_store_gains_the_links_of_the_folders_chats_are_in(
         ("side-b", {"session": "sess-b", "folder": "fold-1"}),
         ("side-b", {"session": "sess-b", "folder": None}),
         ("side-c", {"session": "sess-c", "folder": "fold-1"}),
+        # A damaged row names no chat, and must not keep the store shut.
+        ("side-d", {"folder": "fold-1"}),
     ]
     for place, (stream, payload) in enumerate(named, start=1):
         old.execute(
