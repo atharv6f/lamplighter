@@ -52,6 +52,11 @@ def changed_files(clone: Path, before: str, after: str, pattern: str) -> list[st
     return [name for name in listed.split("\0") if name]
 
 
+def holds_file(clone: Path, commit: str, name: str) -> bool:
+    """Say whether the commit has a file of this name, by its whole path."""
+    return bool(_git(clone, "ls-tree", "--name-only", commit, "--", name))
+
+
 def make_copy(clone: Path, copy: Path, commit: str) -> None:
     """Make the copy again from nothing, at the commit.
 
