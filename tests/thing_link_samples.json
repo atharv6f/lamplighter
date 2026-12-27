@@ -8,7 +8,10 @@
     {"text": "lamplighter://fact/m-91c20be4d7f3", "kind": "fact", "id": "m-91c20be4d7f3", "part": null, "at": null},
     {"text": "lamplighter://skill/plain-letters", "kind": "skill", "id": "plain-letters", "part": null, "at": null},
     {"text": "lamplighter://folder/8d20e5", "kind": "folder", "id": "8d20e5", "part": null, "at": null},
-    {"text": "lamplighter://account/gmail", "kind": "account", "id": "gmail", "part": null, "at": null}
+    {"text": "lamplighter://account/gmail", "kind": "account", "id": "gmail", "part": null, "at": null},
+    {"text": "lamplighter://artifact/a-5d02c7e19b44", "kind": "artifact", "id": "a-5d02c7e19b44", "part": null, "at": null},
+    {"text": "lamplighter://artifact/a-5d02c7e19b44/p-0c8f3a77d215?at=4", "kind": "artifact", "id": "a-5d02c7e19b44", "part": "p-0c8f3a77d215", "at": 4},
+    {"text": "lamplighter://artifact/a-5d02c7e19b44/p-0c8f3a77d215.p-e61b90324cd8", "kind": "artifact", "id": "a-5d02c7e19b44", "part": "p-0c8f3a77d215.p-e61b90324cd8", "at": null}
   ],
   "not_links": [
     "",
@@ -44,6 +47,13 @@
     "lamplighter://fact/91c20be4d7f3",
     "lamplighter://fact/m-91c20be4d7f3?at=2",
     "lamplighter://skill/plain--letters",
-    "lamplighter://account/gmail.toml"
+    "lamplighter://account/gmail.toml",
+    "lamplighter://artifact/5d02c7e19b44",
+    "lamplighter://artifact/a-5d02c7e19b44/7",
+    "lamplighter://artifact/a-5d02c7e19b44/p-0c8f3a77d215.",
+    "lamplighter://artifact/a-5d02c7e19b44/.p-0c8f3a77d215",
+    "lamplighter://artifact/a-5d02c7e19b44/p-0c8f3a77d215.p-e61b90324cd8.p-e61b90324cd8",
+    "lamplighter://artifact/a-5d02c7e19b44?at=04",
+    "lamplighter://chat/4f1c9ab2/p-0c8f3a77d215"
   ]
 }
