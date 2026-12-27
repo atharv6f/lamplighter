@@ -130,6 +130,15 @@ WRITES: tuple[Write, ...] = (
     Write("ActStore", "save", "acts"),
     Write("ActStore", "note", "acts"),
     Write("ActStore", "drop_before", "acts"),
+    # An artifact's edits, and a comment on one, each in one transaction.
+    # No run makes one yet, so the service does not reach these.
+    Write("ArtifactStore", "make", "artifacts", on_service_path=False),
+    Write("ArtifactStore", "save", "artifacts", on_service_path=False),
+    Write("ArtifactStore", "delete", "artifacts", on_service_path=False),
+    Write("ArtifactStore", "bring_back", "artifacts", on_service_path=False),
+    Write("ArtifactStore", "empty", "artifacts", on_service_path=False),
+    Write("ArtifactComments", "add", "comments", on_service_path=False),
+    Write("ArtifactComments", "add_line", "comments", on_service_path=False),
     # Long work saves how far it has come and how it ended; a new process
     # fails the work its last one left running; the sweep drops old ended
     # work.
@@ -160,6 +169,10 @@ READS: Mapping[str, frozenset[str]] = {
     # Asks the provider for a page that costs nothing.
     "KeyCheck": frozenset({"check"}),
     "ActStore": frozenset({"find"}),
+    "ArtifactLibrary": frozenset(
+        {"head", "get", "get_at", "part_at", "versions", "all", "find"}
+    ),
+    "ArtifactComments": frozenset({"on"}),
     "FolderStore": frozenset({"all", "filed"}),
     "LinkStore": frozenset({"linked_to"}),
     "ChangeStore": frozenset({"of"}),

@@ -47,7 +47,7 @@ def asks(question: str = "Which Sam?", before: str = "I found two.") -> Scripted
         {
             "question": question,
             "answers": list(ANSWERS),
-            "finished_by": "lamplighter",
+            "after_the_answer": "you_do_it",
         },
     )
     return ScriptedReply((TextPart(before), call), "tool_calls")

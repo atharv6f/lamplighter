@@ -46,6 +46,16 @@ _DAY_AND_DATE = tuple(
     re.compile(rf"\b{_DAY.format(short=_SHORT_DAY)}{_JOINED}{form.pattern[2:]}")
     for form in _DATE_FORMS
 )
+# "Today, Monday 28 December" and "tomorrow (Mon)". A day with neither a date nor
+# brackets may be one more choice, as in "today, Monday or Tuesday".
+_SOON = r"\b(?P<soon>(?i:today|tomorrow))\s*"
+_SOON_AND_DATE = tuple(
+    re.compile(
+        rf"{_SOON}[,(:]?\s*(?:{_DAY.format(short=_SHORT_DAY)}{_JOINED})?{form.pattern[2:]}"
+    )
+    for form in _DATE_FORMS
+)
+_SOON_AND_DAY = re.compile(rf"{_SOON}\(\s*{_DAY.format(short=_SHORT_DAY)}")
 # A little over half a year, so each date with no year has one near today.
 _NEAR = timedelta(190)
 _ISO_DATE = re.compile(r"\b(20\d\d)-(\d\d)-(\d\d)")
@@ -66,6 +76,22 @@ def wrong_weekdays(text: str, today: date) -> tuple[str, ...]:
                 wrong.append(
                     f"{found[0].strip(' .,')} is a {_name(next_one.weekday())}"
                 )
+    return tuple(dict.fromkeys(wrong))
+
+
+def wrong_soon(text: str, today: date) -> tuple[str, ...]:
+    """Give a line for each "today" and "tomorrow" that stands with another day."""
+    days = {"today": today, "tomorrow": today + timedelta(1)}
+    wrong: list[str] = []
+    for form in _SOON_AND_DATE:
+        for found in form.finditer(text):
+            soon = days[found["soon"].lower()]
+            if soon not in _dates_of(found, today):
+                wrong.append(_soon_line(found["soon"], soon))
+    for found in _SOON_AND_DAY.finditer(text):
+        soon = days[found["soon"].lower()]
+        if soon.weekday() != _day_number(found["day"]):
+            wrong.append(_soon_line(found["soon"], soon))
     return tuple(dict.fromkeys(wrong))
 
 
@@ -108,6 +134,11 @@ def day_names(days: Iterable[int]) -> tuple[str, ...]:
 
 def _name(day: int) -> str:
     return _DAYS[day].capitalize()
+
+
+def _soon_line(soon: str, day: date) -> str:
+    month = _MONTHS[day.month - 1].capitalize()
+    return f"{soon.capitalize()} is {_name(day.weekday())} {day.day} {month}"
 
 
 def _day_number(word: str) -> int:

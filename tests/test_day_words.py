@@ -8,6 +8,7 @@ from lamplighter.core.day_words import (
     days_dated,
     days_from_nowhere,
     days_named,
+    wrong_soon,
     wrong_weekdays,
 )
 
@@ -58,6 +59,33 @@ def test_a_date_with_no_year_is_not_taken_for_one_two_years_off() -> None:
     assert wrong_weekdays("Thursday 1 June", date(2026, 6, 2)) == (
         "Thursday 1 June is a Monday",
     )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Today, Wednesday 30 December at 10:00",
+        "tomorrow (Thu) at noon",
+        "Tomorrow, 31 December",
+        # Three days to choose from.
+        "today, Friday or Saturday",
+        "I'm in today. 4 January is free too.",
+    ],
+)
+def test_today_beside_its_own_day_is_right(text: str) -> None:
+    assert wrong_soon(text, TODAY) == ()
+
+
+@pytest.mark.parametrize(
+    ("text", "line"),
+    [
+        ("Today, Thursday 31 December", "Today is Wednesday 30 December"),
+        ("tomorrow, January 1st", "Tomorrow is Thursday 31 December"),
+        ("Tomorrow (Fri), morning", "Tomorrow is Thursday 31 December"),
+    ],
+)
+def test_today_beside_another_day_is_named_with_its_own(text: str, line: str) -> None:
+    assert wrong_soon(text, TODAY) == (line,)
 
 
 def test_short_days_count_only_with_a_large_letter() -> None:
