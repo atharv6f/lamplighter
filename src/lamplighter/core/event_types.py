@@ -18,6 +18,8 @@ TOOL_INTENT = "tool_intent"
 TOOL_RESULT = "tool_result"
 LIMIT_HIT = "limit_hit"
 CANCELLED = "cancelled"
+# The account each call of an account's tool goes to, and why.
+ACCOUNT_PICKED = "account_picked"
 REPLY_READY = "reply_ready"
 # A whole reply given back to the model, once in a run, as the record says otherwise.
 REPLY_SENT_BACK = "reply_sent_back"
@@ -83,6 +85,7 @@ READ_VERSION = {
     TOOL_RESULT: 1,
     LIMIT_HIT: 1,
     CANCELLED: 1,
+    ACCOUNT_PICKED: 1,
     REPLY_READY: 3,
     REPLY_SENT_BACK: 1,
     RUN_END: 3,

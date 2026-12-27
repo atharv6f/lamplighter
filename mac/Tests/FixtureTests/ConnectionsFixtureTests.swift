@@ -37,15 +37,22 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         got: loader.state(Calls.connectorGet, ConnectorGetParams(server: server)), zone: frame.zone)
 }
 
-@MainActor @Test func connectionsPutsTheOnesWaitingFirstThenTheWebsites() throws {
+@MainActor @Test func eachAppsAccountsStandInItsRowThenTheWebsites() throws {
     let state = try connections("Connections")
-    guard case .accounts(let yours, let add) = state.accounts else {
+    guard case .apps(let rows, let notConnected) = state.accounts else {
         Issue.record("the accounts are not read")
         return
     }
-    #expect(yours.map(\.head.server) == ["slack", "notion", "gmail", "calendar"])
-    #expect(yours.map(\.control) == [.finish, .review, .open, .open])
-    #expect(add.map(\.head.title) == [RecordText("GitHub")])
+    #expect(
+        rows.map { $0.accounts.map(\.id) } == [
+            ["gmail", "gmail2"], ["calendar", "calendar2"], ["notion"], ["slack"],
+        ])
+    #expect(rows[0].accounts.map(\.head.name) == [RecordText("Personal"), RecordText("Work")])
+    #expect(
+        rows.flatMap(\.accounts).compactMap(\.trouble) == [
+            "Its tools have changed", "Setup isn't finished",
+        ])
+    #expect(notConnected.map(\.title) == [RecordText("GitHub")])
     guard case .rows(let sites) = state.sites else {
         Issue.record("the web sites are not read")
         return
@@ -54,18 +61,20 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(sites.map(\.signedIn) == [true, false])
 }
 
-@MainActor @Test func withNothingConnectedAllFiveAccountsCanBeAdded() throws {
-    guard case .accounts(let yours, let add) = try connections("Connections.none").accounts else {
-        Issue.record("the accounts are not read")
+@MainActor @Test(arguments: ["Connections.none", "AddAccount"])
+func withNothingConnectedAllFiveAppsCanBeAdded(_ screen: String) throws {
+    let frame = try frame(screen)
+    let listed = frame.source.loader.state(Calls.connectorList, ConnectorListParams())
+    guard case .pick(let apps) = addAccountState(nil, listed: listed) else {
+        Issue.record("the apps are not read")
         return
     }
-    #expect(yours.isEmpty)
     #expect(
-        add.map(\.head.title)
+        apps.map(\.title)
             == [
                 "Gmail", "Google Calendar", "Notion", "Slack", "GitHub",
             ].map { RecordText($0) })
-    #expect(!add.map(\.head.icon).contains(.other))
+    #expect(!apps.map(\.icon).contains(.other))
 }
 
 /// How one service's own sign-in is laid out.
@@ -86,25 +95,25 @@ private let google = SignInControl.open(
 
 private let signIns = [
     SignInLaidOut(
-        server: "gmail", screen: "Connector.gmailSignIn",
+        server: "gmail", screen: "AddAccount.gmail",
         controls: [google, .type(.clientIdAndSecret), .signIn("Sign in with Google")]),
     SignInLaidOut(
-        server: "calendar", screen: "Connector.calendarSignIn",
+        server: "calendar", screen: "AddAccount.calendar",
         controls: [google, .type(.clientIdAndSecret), .signIn("Sign in with Google")]),
     SignInLaidOut(
-        server: "calendar", screen: "Connector.calendarAfterGmail",
+        server: "calendar", screen: "AddAccount.calendarAfterGmail",
         controls: [.signIn("Sign in with Google")]),
     SignInLaidOut(
-        server: "notion", screen: "Connector.notionSignIn",
+        server: "notion", screen: "AddAccount.notion",
         controls: [.signIn("Sign in with Notion")]),
     SignInLaidOut(
-        server: "slack", screen: "Connector.slackSignIn",
+        server: "slack", screen: "AddAccount.slack",
         controls: [
             .open(page: "https://api.slack.com/apps", words: "Open Slack"), .type(.clientId),
             .signIn("Sign in with Slack"),
         ]),
     SignInLaidOut(
-        server: "github", screen: "Connector.githubSignIn",
+        server: "github", screen: "AddAccount.github",
         controls: [
             .open(
                 page: "https://github.com/settings/personal-access-tokens/new", words: "Open GitHub"
@@ -114,10 +123,17 @@ private let signIns = [
 
 @MainActor @Test(arguments: signIns)
 private func eachServiceIsSignedInToItsOwnWay(_ expected: SignInLaidOut) throws {
-    guard case .signIn(let page) = try account(expected.server, expected.screen) else {
+    let frame = try frame(expected.screen)
+    #expect(frame.navigation.current == .addAccount(service: expected.server))
+    let listed = frame.source.loader.state(Calls.connectorList, ConnectorListParams())
+    guard case .signIn(_, let ways) = addAccountState(expected.server, listed: listed),
+        let page = ways.first?.page
+    else {
         Issue.record("\(expected.screen) does not show a sign-in")
         return
     }
+    // Only the account of a person whose key is kept has another way.
+    #expect(ways.count == (expected.screen == "AddAccount.calendarAfterGmail" ? 2 : 1))
     #expect(page.parts.map(\.control).map(shortened) == expected.controls)
     // The page a button opens passes the check every web address passes.
     for case .open(let address, _) in page.parts.map(\.control) {
@@ -167,26 +183,27 @@ private func eachServicesToolsAreAllDrawnInItsOwnWords(_ expected: Choices) thro
     #expect(page.tools.lookUps.map(\.title) == expected.lookUps)
     #expect(page.tools.changes.map(\.title) == expected.changes)
     #expect(page.tools.lines.flatMap(\.names).count == expected.tools)
-    #expect(page.tools.lines.allSatisfy { $0.on })
-    #expect(page.tools.asks == AccountWords.asksFirst)
+    #expect(page.tools.lookUps.allSatisfy { $0.answer == .allow })
+    #expect(page.tools.changes.allSatisfy { $0.answer == .ask })
 }
 
 @MainActor @Test func theConnectedPagesShowTheirSignInAndTheReviewWhatChanged() throws {
     guard case .connected(let gmail) = try account("gmail", "Connector"),
         case .connected(let github) = try account("github", "Connector.github"),
         case .connected(let slack) = try account("slack", "Connector.slackDown"),
-        case .signIn(let ended) = try account("github", "Connector.githubEnded"),
+        case .signIn(_, let ended) = try account("github", "Connector.githubEnded"),
         case .review(let review) = try account("notion", "ConnectorReview")
     else {
         Issue.record("an account does not show the page of its state")
         return
     }
-    #expect(gmail.tools.lines.map(\.on) == [true, true, false])
+    #expect(gmail.tools.lines.map(\.answer) == [.allow, .ask, .never])
     #expect(gmail.renew == nil && github.renew != nil)
     #expect(github.signIn.detail == "Expires on January 31")
     #expect(slack.trouble == AccountWords.notAnswering)
     #expect(ended.ended == "Your sign-in expired on December 4")
     #expect(review.changed.map(\.label) == ["New:", "Changed:"])
     #expect(review.unchanged.lines.map(\.title) == [.words("Read your pages")])
-    #expect(review.off == ["notion__share_page"])
+    #expect(review.changed.map(\.line.answer) == [.never, .ask])
+    #expect(gmail.main?.isOn == true && github.main == nil)
 }

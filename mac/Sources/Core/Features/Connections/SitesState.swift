@@ -82,7 +82,7 @@ public func sitesState(_ read: ReadState<SiteListReturns>) -> SitesState {
     /// list, never words the owner typed.
     public func signIn(_ host: String, listed: [String]) async {
         await signInStep(host).signIn(
-            .siteSignIn, .host(host, from: listed), tell: SiteTookSignInParams(host: host))
+            .siteSignIn, [.host(host, from: listed)], tell: SiteTookSignInParams(host: host))
     }
 
     /// The sign-in of one site.

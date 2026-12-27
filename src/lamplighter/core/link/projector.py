@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 from lamplighter.core.event_types import (
+    ACCOUNT_PICKED,
     ANSWER_SAVED,
     APPROVAL_ASKED,
     APPROVAL_EXPIRED,
@@ -93,6 +94,7 @@ OWN_CASES: Mapping[str, Case] = {
     SESSION_STARTED: project_session.session_started,
     RUN_STARTED: project_run.run_started,
     MODEL_RESPONSE: project_run.model_response,
+    ACCOUNT_PICKED: project_run.account_picked,
     ROUTE_DECIDED: project_run.route_decided,
     COMPACTION: project_context.compaction,
     CONTEXT_TRIMMED: project_context.context_trimmed,

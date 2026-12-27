@@ -5,7 +5,7 @@ commands read them, and so does the link's reader, which lists the copies
 and shows their changes with no service running.
 """
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace
@@ -24,12 +24,13 @@ def code_workspace(
     config: Config,
     code: CodeSettings,
     clock: Clock,
-    fetch: Callable[[str], Awaitable[str | Failure]],
+    fetch: Callable[[str], Awaitable[Mapping[str, str] | Failure]],
 ) -> GitWorkspace:
     """Build the copies of your repositories, each behind a wall.
 
     `fetch` brings what a copy starts from into its stage, for one or several
-    repositories on GitHub, before the copy is made.
+    repositories on GitHub, before the copy is made, and gives the account it
+    fetched each with.
     """
     repos = RepoMap(
         code,

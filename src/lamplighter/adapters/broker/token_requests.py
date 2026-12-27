@@ -5,19 +5,21 @@ error page may echo what it was sent, so a failure names only the status
 and, for a refusal, the error's code.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import cast
 
 import httpx
 
 from lamplighter.adapters.broker.item import OAuthItem, item_name
+from lamplighter.adapters.broker.who import who_in
 from lamplighter.adapters.json_ask import ask_json
 from lamplighter.ports import (
     Failure,
     FailureKind,
     OAuthSignIn,
     Secret,
+    SignedInAs,
     where_to_sign_in,
 )
 
@@ -28,6 +30,7 @@ _DEFAULT_LIFE_SECONDS = 3_600
 # No service gives a token a life of a century, and a larger one would
 # run past the last date Python can hold.
 _LONGEST_LIFE_SECONDS = 100 * 366 * 86_400
+_GOOGLE_EMAIL = "https://www.googleapis.com/auth/userinfo.email"
 # RFC 6749 5.2: the errors that say the grant or the client is no longer
 # good, which only a new sign-in fixes.
 _SIGN_IN_AGAIN = frozenset({"invalid_grant", "invalid_client", "unauthorized_client"})
@@ -38,6 +41,7 @@ class Refreshed:
     """What a refresh gave: an access token, and a refresh token if it was rotated.
 
     `scopes` is what the answer says was granted, empty when it says nothing.
+    `who` is who signed in, which only the answer to a sign-in says.
     """
 
     access_token: Secret
@@ -45,6 +49,7 @@ class Refreshed:
     refresh_token: Secret | None
     refresh_expires_at: datetime | None
     scopes: frozenset[str]
+    who: SignedInAs | None = None
 
 
 async def refresh(
@@ -121,7 +126,10 @@ async def exchange_code(
         return ClientRefused(error)
     if status != 200:
         return _refused(server, status, body)
-    return _read(server, body, now)
+    read = _read(server, body, now)
+    if isinstance(read, Failure):
+        return read
+    return replace(read, who=who_in(sign_in, body, client_id))
 
 
 async def register_client(
@@ -250,7 +258,9 @@ def _scopes(said: object) -> frozenset[str]:
     # RFC 6749 3.3 puts spaces between them, and Slack puts commas.
     if not isinstance(said, str):
         return frozenset()
-    return frozenset(said.replace(",", " ").split())
+    granted = frozenset(said.replace(",", " ").split())
+    # Google takes `email` as the short name of this one, and answers with it.
+    return granted | {"email"} if _GOOGLE_EMAIL in granted else granted
 
 
 def _filled(value: object) -> bool:

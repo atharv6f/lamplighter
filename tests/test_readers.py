@@ -1,5 +1,6 @@
 """Tests of the reader of each kind of saved thing."""
 
+import asyncio
 import dataclasses
 from pathlib import Path
 
@@ -18,7 +19,8 @@ from lamplighter.adapters.sqlite import (
     SqliteJobStore,
     SqliteSessionSearch,
 )
-from lamplighter.app.connector_file import add_mapping, set_mapping_aside
+from lamplighter.app.account_rows import AccountRow, rows_path, write_rows
+from lamplighter.app.connector_file import add_mapping
 from lamplighter.app.readers import (
     AccountReader,
     ChatReader,
@@ -61,6 +63,7 @@ from tests.link.chat_kit import ChatBench, chat_bench, run
 from tests.memory_kit import YOU, by_command
 from tests.rollout_kit import override
 from tests.schedule_kit import job
+from tests.test_connector_file import limits
 from tests.test_job_runs import row_of
 
 CHAT = "tea-room"
@@ -317,11 +320,18 @@ def test_a_folder_is_titled_by_its_name(bench: ChatBench) -> None:
     assert read(reader, name) == Deleted(name, private=False)
 
 
-def test_an_account_reads_as_deleted_once_its_file_is_set_aside(tmp_path: Path) -> None:
-    reader = AccountReader(str(tmp_path))
+def test_an_account_reads_by_its_name_and_as_deleted_once_removed(
+    tmp_path: Path,
+) -> None:
+    reader = AccountReader(str(tmp_path), str(tmp_path / "store"), limits(tmp_path))
     name = ThingName("account", "mail")
     assert read(reader, name) is None
     add_mapping(str(tmp_path), "mail", b"v = 1\n")
-    assert read(reader, name) == Thing(name, "mail", False, False, None)
-    set_mapping_aside(str(tmp_path), "mail")
-    assert read(reader, name) == Deleted(name, private=False)
+    assert read(reader, name) == Thing(name, "Mail", False, False, None)
+    row = AccountRow("mail", "mail", "Home", use="private")
+    write_rows(str(tmp_path / "store"), [row])
+    assert read(reader, name) == Thing(name, "Home", True, False, None)
+    write_rows(str(tmp_path / "store"), [dataclasses.replace(row, removed=True)])
+    assert read(reader, name) == Deleted(name, private=True)
+    rows_path(str(tmp_path / "store")).write_bytes(b"cut")
+    assert isinstance(asyncio.run(reader(name)), Failure)

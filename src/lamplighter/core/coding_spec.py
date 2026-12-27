@@ -5,13 +5,14 @@ import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from lamplighter.core.accounts import full_name
 from lamplighter.core.coding_text import (
     REVIEW_ADVICE,
     coding_text,
     job_coding_text,
     trial_coding_text,
 )
-from lamplighter.core.connector_grant import narrowed_sets
+from lamplighter.core.connector_grant import accounts_in, narrowed_sets
 from lamplighter.core.policy import Rule
 from lamplighter.core.review_text import PULL_REQUEST_READ, review_text
 from lamplighter.core.run_spec import RunSpec
@@ -50,16 +51,24 @@ _FIRST_TEXTS = 2
 # repository the sign-in reaches.
 REVIEW_TOOLS = (
     PULL_REQUEST_READ,
-    "github__review_draft",
-    "github__review_comment",
-    "github__review_submit",
+    "review_draft",
+    "review_comment",
+    "review_submit",
 )
-# A pending review is shown only to its author, but GitHub keeps one per
-# person and pull request: your own next "Submit review" publishes it.
-ASKING_RULES = (
-    Rule("review_draft_asks", "ask", tool="github__review_draft"),
-    Rule("review_comment_asks", "ask", tool="github__review_comment"),
-)
+# The app of a review's account, and the id of the first account of it.
+GITHUB = "github"
+
+
+def asking_rules(account: str) -> tuple[Rule, ...]:
+    """Give the rules that ask before a pending review of the account is written.
+
+    A pending review is shown only to its author, but GitHub keeps one per
+    person and pull request: your own next "Submit review" publishes it.
+    """
+    return (
+        Rule("review_draft_asks", "ask", tool=full_name(account, "review_draft")),
+        Rule("review_comment_asks", "ask", tool=full_name(account, "review_comment")),
+    )
 
 
 def coding_spec(
@@ -161,9 +170,10 @@ def review_spec(
     - it has no memory: it neither recalls your facts nor proposes any,
       since all it reads was written by someone else.
     """
-    text = review_text(review.ask, review.github)
+    account = _review_account(spec, handle)
+    text = review_text(review.ask, review.github, account)
     copy = _in_copy(spec, handle, review.rules, wall, text)
-    return _reviewing(copy, spec, handle.head_is_own)
+    return _reviewing(copy, spec, handle.head_is_own, account)
 
 
 def trial_review_spec(
@@ -179,7 +189,7 @@ def trial_review_spec(
     id is worked out from the chat's, that text and whose head it is; its
     portable id stays the chat's.
     """
-    text = review_text(review, github)
+    text = review_text(review, github, GITHUB)
     hashed = saved_json(
         {"reviewing": spec.config_id, "text": text, "head_is_own": head_is_own}
     )
@@ -188,17 +198,29 @@ def trial_review_spec(
         config_id=hashlib.sha256(hashed.encode("utf-8")).hexdigest(),
         system_texts=_with_copy_text(spec.system_texts, text),
     )
-    return _reviewing(reading, spec, head_is_own)
+    return _reviewing(reading, spec, head_is_own, GITHUB)
 
 
-def _reviewing(reading: RunSpec, chat: RunSpec, head_is_own: bool) -> RunSpec:
+def _review_account(spec: RunSpec, handle: WorkspaceHandle) -> str:
+    # The account the copy was fetched with reads the pull request too. A
+    # repository of your settings names none, so your main one does.
+    accounts = accounts_in(spec.connector_sets)
+    main = next((each.id for each in accounts if each.service == GITHUB), GITHUB)
+    return handle.accounts.get(handle.repo, main)
+
+
+def _reviewing(
+    reading: RunSpec, chat: RunSpec, head_is_own: bool, account: str
+) -> RunSpec:
     # What makes a run that reads a pull request a review's, taken from the
     # chat's own rules, connector sets and sub-runs.
-    granted = narrowed_sets(chat.connector_sets, REVIEW_TOOLS)
+    granted = narrowed_sets(
+        chat.connector_sets, [full_name(account, tool) for tool in REVIEW_TOOLS]
+    )
     explorer = tuple(kind for kind in chat.sub_runs if kind == EXPLORE)
     return dataclasses.replace(
         reading,
-        rules=(*ASKING_RULES, *chat.rules),
+        rules=(*asking_rules(account), *chat.rules),
         connector_sets=granted,
         preloaded_sets=tuple(each.name for each in granted),
         sub_runs=explorer if head_is_own else (),

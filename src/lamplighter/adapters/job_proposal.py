@@ -10,7 +10,8 @@ as itself there is refused, and nothing is written. After your yes each
 is linked into the checks folder under its name, which never writes over
 another script, and only then is the job saved.
 
-A job names the connected accounts it uses by their names, as `gmail`.
+A job names the connected accounts it uses by their names, as `gmail`, or
+`Gmail: Work` where the app has several.
 The job holds each one's tools as they are at your yes, so a tool the
 account gets later is not the job's until you change the job.
 
@@ -124,7 +125,8 @@ _SCHEMA: JsonObject = {
         _ACCOUNTS: {
             "type": "array",
             "description": "The connected accounts the brief needs, such as"
-            " gmail for open_gmail, or [] for none. A run can use no other.",
+            " gmail for open_gmail, or [] for none. Of two of one app, each has a name,"
+            " such as Gmail: Work. A run can use no other.",
         },
         _UNTIL: {
             "type": "string",
@@ -193,8 +195,9 @@ class JobProposals:
     `store` is the store's folder, which holds the checks folder, and `saved`
     keeps the jobs. `zone` gives the zone a job's times are read in, as you
     set it now, and None means no zone is known. `phone_paired` says whether a
-    job's replies can go to your phone. `account_tools` gives the names of the
-    tools of each account connected now, by the account's name.
+    job's replies can go to your phone. `account_tools(private)` gives the
+    names of the tools of each account connected now, by what a private chat,
+    or any other, calls the account.
     `skill_problem` says why no job can work by a skill, or None when one can.
     """
 
@@ -204,7 +207,7 @@ class JobProposals:
         saved: JobStore,
         zone: Callable[[], str | None],
         phone_paired: Callable[[], bool],
-        account_tools: Callable[[], Mapping[str, Sequence[str]]],
+        account_tools: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
         clock: Clock,
     ) -> None:
@@ -314,7 +317,7 @@ class JobProposals:
 
     def _account_problem(self, arguments: JsonObject) -> str | None:
         # Why the job cannot use the accounts it names, or None.
-        connected = self._account_tools()
+        connected = self._account_tools(arguments.get("private") is True)
         for name in _accounts_of(arguments):
             if name not in connected:
                 others = ", ".join(sorted(connected)) or "none"
@@ -366,7 +369,7 @@ class JobProposals:
             {key: _name_of(arguments, key) for key in _SCRIPT_KEYS if key in arguments}
         )
         # An account is saved as its tools, which are what the job's runs go by.
-        connected = self._account_tools()
+        connected = self._account_tools(arguments.get("private") is True)
         tools = {t for name in _accounts_of(arguments) for t in connected[name]}
         if tools:
             fields["connector_tools"] = list[JsonValue](sorted(tools))

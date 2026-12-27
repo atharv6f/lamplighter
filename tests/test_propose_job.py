@@ -104,7 +104,7 @@ def tool(
         saved or saved_at(store),
         lambda: zone,
         lambda: phone_paired,
-        lambda: accounts,
+        lambda private: accounts,
         skills,
         FakeClock(),
     )
@@ -199,7 +199,7 @@ def test_a_job_takes_the_zone_known_when_it_is_saved(
         saved_at(tmp_path),
         lambda: zones[0],
         lambda: True,
-        dict,
+        lambda private: {},
         any_skill,
         FakeClock(),
     )

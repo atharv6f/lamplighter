@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 from lamplighter.core.account_calls import USE_ACCOUNT_TOOL
+from lamplighter.core.account_step import not_picked_text
 from lamplighter.core.approval_step import (
     Waiting,
     close_question,
@@ -18,9 +19,9 @@ from lamplighter.core.asking_checks import Heard
 from lamplighter.core.asking_tools import AskingRead, WithAsking
 from lamplighter.core.check_step import run_check
 from lamplighter.core.connector_grant import (
+    app_opened_by,
     loaded_before_reply,
     loaded_sets,
-    server_opened_by,
 )
 from lamplighter.core.context_step import context_step
 from lamplighter.core.day_tally import CapsReached
@@ -659,11 +660,13 @@ async def _tool_move(
             session_id, view, move, shown, spec, deps, mode, sends
         )
     name = move.call.call.name
-    opens = server_opened_by(name, spec.connector_sets) is not None
+    opens = app_opened_by(name, spec.connector_sets) is not None
     if opens or name == USE_ACCOUNT_TOOL:
         # The core answers it, from the session's events as read this pass.
         live = live_path(events)
-        deps = replace(deps, tools=WithOpenings(deps.tools, spec, live, listed))
+        why = not_picked_text(move.call.call, move.call.reply_seq, live, spec)
+        openings = WithOpenings(deps.tools, spec, live, listed, why)
+        deps = replace(deps, tools=openings)
     if name == END_JOB:
         # Listed only for a job's run, and answered by the core as well.
         deps = replace(deps, tools=WithJobEnd(deps.tools))

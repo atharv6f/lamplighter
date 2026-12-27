@@ -74,6 +74,21 @@ private func question(_ more: [Json], level: String = "press", why: String? = ni
     #expect(question([]).changes.count == 1)
 }
 
+@Test func eachChangeSaysTheAccountItGoesTo() throws {
+    guard case .object(var draft) = also("t2", label: "made_up_label", target: nil) else {
+        Issue.record("A made-up change is no object")
+        return
+    }
+    draft["account"] = .object([
+        "id": .string("gmail2"), "app": .string("Gmail"), "name": .string("Work"),
+        "address": .string("sam@halyard.example"), "why": .string("there"),
+    ])
+    let changes = question([.object(draft)]).changes
+    #expect(changes[0].account == nil)
+    let account = try #require(changes[1].account)
+    #expect(account.id == "gmail2" && account.name == "Work")
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func theYesWaitsForTheCutTextOfEveryChange() async {
     let rig = ActRig()
     let farEnd = await rig.link.connect()

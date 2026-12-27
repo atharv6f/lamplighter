@@ -52,7 +52,7 @@ UNTIL_RULE = (
     "until must be a date YYYY-MM-DD, words of 1 to 200 characters on a line, or both"
 )
 TOOLS_RULE = (
-    "connector_tools must be a list of 0 to 64 different connector tool names,"
+    "connector_tools must be a list of 0 to 512 different connector tool names,"
     " each <server>__<tool>"
 )
 PAGES_RULE = (
@@ -208,7 +208,7 @@ def test_a_job_without_what_every_job_has_is_refused(key: str) -> None:
         ("connector_tools", ["notes"], TOOLS_RULE),
         ("connector_tools", ["Notes__find"], TOOLS_RULE),
         ("connector_tools", ["notes__find"] * 2, TOOLS_RULE),
-        ("connector_tools", [f"notes__tool{n}" for n in range(65)], TOOLS_RULE),
+        ("connector_tools", [f"notes__tool{n}" for n in range(513)], TOOLS_RULE),
         # A name of 65 characters, one past the most a mapping file allows.
         ("connector_tools", ["notes__" + "a" * 58], TOOLS_RULE),
         ("code", "", CODE_RULE),
