@@ -22,9 +22,6 @@ from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.in_memory.memory_store import InMemoryMemoryStore
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
-    SqliteArtifactComments,
-    SqliteArtifactLibrary,
-    SqliteArtifactStore,
     SqliteDeletedStore,
     SqliteEventLog,
     SqliteFolderStore,
@@ -33,7 +30,6 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
     export_folder_name,
 )
-from lamplighter.app.artifact_stores import ArtifactStores
 from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, SignalHub
@@ -49,6 +45,7 @@ from lamplighter.app.link.session_now import session_now
 from lamplighter.app.link.wire_deleted import kept_things
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
 from lamplighter.app.link.wire_memory import MemoryParts
+from lamplighter.app.main import bare_artifact_stores
 from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core import JobSessions, ReplyPlaces, Worker
 from lamplighter.core.event_types import (
@@ -293,11 +290,7 @@ def chats_bench(tmp_path: Path) -> Bench:
     )
     exports = wire_manage_sessions(cast(WireSources, sources))
     memory = InMemoryMemoryStore()
-    artifacts = ArtifactStores(
-        SqliteArtifactStore(connection, clock, LIMIT),
-        SqliteArtifactLibrary(connection),
-        SqliteArtifactComments(connection, clock, LIMIT),
-    )
+    artifacts = bare_artifact_stores(connection, clock, LIMIT)
     context = LinkContext(
         log=log,
         status=_no_status,

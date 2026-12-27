@@ -3552,15 +3552,22 @@ def artifact_stores_on(
     connection: sqlite3.Connection, config: Config, clock: Clock, redaction: Redaction
 ) -> ArtifactStores:
     """Build the stores of the artifacts, which scrub out `redaction`."""
-    largest = config.store.max_record_bytes
+    bare = bare_artifact_stores(connection, clock, config.store.max_record_bytes)
     return ArtifactStores(
-        store=RedactingArtifactStore(
-            SqliteArtifactStore(connection, clock, largest), redaction
-        ),
+        store=RedactingArtifactStore(bare.store, redaction),
+        library=bare.library,
+        comments=RedactingArtifactComments(bare.comments, redaction),
+    )
+
+
+def bare_artifact_stores(
+    connection: sqlite3.Connection, clock: Clock, max_record_bytes: int
+) -> ArtifactStores:
+    """Build the stores of the artifacts with no scrub, for one who only reads."""
+    return ArtifactStores(
+        store=SqliteArtifactStore(connection, clock, max_record_bytes),
         library=SqliteArtifactLibrary(connection),
-        comments=RedactingArtifactComments(
-            SqliteArtifactComments(connection, clock, largest), redaction
-        ),
+        comments=SqliteArtifactComments(connection, clock, max_record_bytes),
     )
 
 
@@ -4451,11 +4458,7 @@ async def _read_until_closed(
         outbox=SqliteOutbox(connection, clock, limit),
         jobs=SqliteJobLedger(connection),
         operations=SqliteOperationStore(connection, limit),
-        artifacts=ArtifactStores(
-            store=SqliteArtifactStore(connection, clock, limit),
-            library=SqliteArtifactLibrary(connection),
-            comments=SqliteArtifactComments(connection, clock, limit),
-        ),
+        artifacts=bare_artifact_stores(connection, clock, limit),
         connection=connection,
     )
     folder = Path(config.store.dir)

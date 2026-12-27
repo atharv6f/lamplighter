@@ -42,6 +42,7 @@ from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.images import ImageParts
 from lamplighter.app.link.wire_deleted import kept_things
+from lamplighter.app.main import bare_artifact_stores
 from lamplighter.core import NO_KEY, JobSessions, ProofsNow, ReplyPlaces, Wake
 from lamplighter.core.day_tally import DayCaps, DayCount
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
@@ -309,6 +310,7 @@ def chat_bench(tmp_path: Path) -> ChatBench:
         day=day,
         max_record_bytes=LIMIT,
     )
+    artifacts = bare_artifact_stores(connection, clock, LIMIT)
     context = LinkContext(
         log=log,
         status=service.status,
@@ -328,7 +330,9 @@ def chat_bench(tmp_path: Path) -> ChatBench:
                 ImageParts(FakeImagePreparer(), InMemoryBlobStore(MOST_PREPARED_BYTES)),
                 FileParts(FakePdfReader(), InMemoryBlobStore(MOST_FILE_BYTES)),
                 version_stores(tmp_path / "version"),
-                kept_things(connection, InMemoryMemoryStore(), None, tmp_path),
+                kept_things(
+                    connection, InMemoryMemoryStore(), artifacts, None, tmp_path
+                ),
             ]
         ),
         proofs=lambda: service.proofs,

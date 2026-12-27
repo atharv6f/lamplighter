@@ -36,6 +36,7 @@ from lamplighter.app.link.wire_deleted import kept_things
 from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.app.link.wire_privacy import PrivacyParts
 from lamplighter.app.link.wire_usage import UsageParts
+from lamplighter.app.main import bare_artifact_stores
 from lamplighter.core import NO_LIMITS, DailyCaps, DayCaps, Held
 from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.ports import (
@@ -269,6 +270,7 @@ def version_link(
     hub = SignalHub()
     stores = version_stores(folder) if stores is None else stores
     connection = opened(folder / acts)
+    artifacts = bare_artifact_stores(connection, clock, LIMIT)
     context = LinkContext(
         log=log,
         status=_no_status,
@@ -285,7 +287,7 @@ def version_link(
                 models or models_running(),
                 usage_parts(log, stores),
                 PrivacyParts(jobs=InMemoryJobLedger(), alive_now=lambda: None),
-                kept_things(connection, InMemoryMemoryStore(), None, folder),
+                kept_things(connection, InMemoryMemoryStore(), artifacts, None, folder),
                 *more,
             ]
         ),

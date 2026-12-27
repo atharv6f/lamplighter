@@ -303,14 +303,14 @@ def test_the_deleted_ones_are_given_until_each_is_emptied(world: World) -> None:
         )
     )
     assert run(world.library.deleted()) == ()
-    for each in (OTHER, THIRD, ARTIFACT):
+    for each in (THIRD, ARTIFACT, OTHER):
         world.clock.wall += timedelta(seconds=1)
         run(world.store.delete(each, YOU, "you"))
-    run(world.store.bring_back(OTHER, YOU, "you"))
     deleted = run(world.library.deleted())
     assert isinstance(deleted, tuple)
-    assert [each.artifact_id for each in deleted] == [ARTIFACT, THIRD]
-    assert deleted[0] == run(world.library.head(ARTIFACT))
+    assert [each.artifact_id for each in deleted] == [OTHER, ARTIFACT, THIRD]
+    assert deleted[0] == run(world.library.head(OTHER))
+    run(world.store.bring_back(OTHER, YOU, "you"))
     run(world.store.empty(ARTIFACT, YOU))
     left = run(world.library.deleted())
     assert isinstance(left, tuple)
