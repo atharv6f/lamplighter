@@ -2,9 +2,11 @@
 
 from dataclasses import dataclass
 
+from lamplighter.adapters.sqlite import SqliteArtifactLibrary
 from lamplighter.app.link.artifact_files import FileMakers
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.link.sheets import SheetParts
+from lamplighter.app.page_files import PageFiles
 from lamplighter.app.sheet_files import SheetFiles
 from lamplighter.ports import SheetCalculator, WorkbookWriter
 
@@ -29,4 +31,11 @@ def wire_artifact_files(sources: WireSources) -> FileMakers | None:
     if built is None:
         return None
     sheets = SheetFiles(built.calculator, built.writer)
-    return FileMakers({("sheet", "excel"): sheets.excel, ("sheet", "csv"): sheets.csv})
+    library = SqliteArtifactLibrary(sources.stores.connection)
+    return FileMakers(
+        {
+            ("sheet", "excel"): sheets.excel,
+            ("sheet", "csv"): sheets.csv,
+            ("page", "web_page"): PageFiles(library, built.calculator).web_page,
+        }
+    )

@@ -429,6 +429,13 @@ from lamplighter.ports.outbox_check import (
     unknown_outbound,
 )
 from lamplighter.ports.output_id import output_id, read_output_id
+from lamplighter.ports.page_trial import (
+    PageErrorName,
+    PageFault,
+    PageFaultKind,
+    PageTrial,
+    page_error_name,
+)
 from lamplighter.ports.pdf_reader import (
     MOST_DRAWN_PAGES,
     MOST_PAGE_SQUARES,
@@ -740,6 +747,11 @@ from lamplighter.ports.workspace_rules import (
 )
 
 __all__ = [
+    "page_error_name",
+    "PageErrorName",
+    "PageFault",
+    "PageFaultKind",
+    "PageTrial",
     "check_artifact_change",
     "check_comment",
     "check_comment_line",

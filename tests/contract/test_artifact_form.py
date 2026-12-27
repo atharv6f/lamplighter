@@ -79,6 +79,11 @@ def test_a_part_put_in_leaves_every_other_as_it_is(case: FormCase) -> None:
     at = made(case.form, case.text)
     first = at.parts[0]
     place = Place(first.parent, first.part_id, first.part_id)
+    if case.more is None:
+        # A type that is always one part has no place for a second one.
+        done = asyncio.run(case.form.insert(at, place, case.text, ids_from(1000)))
+        assert isinstance(done, Unreadable) and all(done.problems)
+        return
     edits = asyncio.run(case.form.insert(at, place, case.more, ids_from(1000)))
     assert isinstance(edits, tuple) and edits
     assert all(isinstance(edit, AddPart) for edit in edits)

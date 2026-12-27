@@ -1169,6 +1169,52 @@ public struct ModelWeakness: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ModelWeakness] = [ModelWeakness.makesUp, ModelWeakness.findsFew]
 }
 
+/// What a page does to a row of its sheet.
+public struct PageSaveKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Adds a row at the end of a table.
+    public static let add = PageSaveKind(rawValue: "add")
+
+    /// Writes some cells of a row.
+    public static let write = PageSaveKind(rawValue: "write")
+
+    /// Takes a row out.
+    public static let remove = PageSaveKind(rawValue: "remove")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [PageSaveKind] = [PageSaveKind.add, PageSaveKind.write, PageSaveKind.remove]
+}
+
+/// How a page broke while it was used.
+public struct PageBreakKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Its script stopped with an error.
+    public static let stopped = PageBreakKind(rawValue: "stopped")
+
+    /// It asked for rows or saved one, and didn't take the no.
+    public static let refused = PageBreakKind(rawValue: "refused")
+
+    /// It asked for something from an address.
+    public static let blocked = PageBreakKind(rawValue: "blocked")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [PageBreakKind] = [PageBreakKind.stopped, PageBreakKind.refused, PageBreakKind.blocked]
+}
+
 /// A way something leaves this Mac.
 public struct OutwardKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -1846,8 +1892,11 @@ public struct ArtifactFile: RawRepresentable, Codable, Sendable, Hashable {
     /// A sheet's rows as plain text, with what its formulas come to.
     public static let csv = ArtifactFile(rawValue: "csv")
 
+    /// A page as one file for a browser, with its rows in it. It saves nothing.
+    public static let webPage = ArtifactFile(rawValue: "web_page")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [ArtifactFile] = [ArtifactFile.excel, ArtifactFile.csv]
+    public static let known: [ArtifactFile] = [ArtifactFile.excel, ArtifactFile.csv, ArtifactFile.webPage]
 }
 
 /// What a row of a sheet came from.

@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date
+from typing import cast
 
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
@@ -16,8 +17,10 @@ from lamplighter.ports import (
     ArtifactAt,
     ArtifactForm,
     ArtifactHead,
+    ArtifactLibrary,
     NewPartId,
 )
+from tests.page_kit import page_form
 from tests.slides.kit import DECK, MadeUpLayout
 
 DOCUMENT = """\
@@ -68,19 +71,31 @@ SHEET = """\
   {"Day": "2026-01-09", "Where": "City Taxi", "Kind": "Ride", "Amount": 22.5}]}"""
 
 
+# It keeps no rows, so its form looks for no sheet.
+CALCULATOR = """\
+<title>Split the bill</title>
+<label>Bill <input id="bill" type="number" value="60"></label>
+<p id="each"></p>
+<script>
+const show = () => { each.textContent = `Each pays ${bill.value / 4}` }
+bill.oninput = show
+show()
+</script>"""
+
+
 @dataclass(frozen=True)
 class FormCase:
     """A form, a text that makes one of everything it has, and a small change.
 
     `old` is in the text once, and `new` in its place changes one part alone.
-    `more` is text that can stand beside a part.
+    `more` is text that can stand beside a part, or None when none can.
     """
 
     form: ArtifactForm
     text: str
     old: str
     new: str
-    more: str
+    more: str | None
 
 
 CASES: dict[str, Callable[[], FormCase]] = {
@@ -100,6 +115,13 @@ CASES: dict[str, Callable[[], FormCase]] = {
         "On 9 of 10",
         "On 8 of 10",
         "<section><h1>Bake more</h1></section>",
+    ),
+    "page": lambda: FormCase(
+        page_form(cast(ArtifactLibrary, None)),
+        CALCULATOR,
+        "Each pays",
+        "Each owes",
+        None,
     ),
 }
 

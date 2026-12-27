@@ -1,0 +1,155 @@
+{
+ "enum": {
+  "PageSaveKind": {
+   "doc": "What a page does to a row of its sheet.",
+   "values": {
+    "add": "Adds a row at the end of a table.",
+    "write": "Writes some cells of a row.",
+    "remove": "Takes a row out."
+   }
+  },
+  "PageBreakKind": {
+   "doc": "How a page broke while it was used.",
+   "values": {
+    "stopped": "Its script stopped with an error.",
+    "refused": "It asked for rows or saved one, and didn't take the no.",
+    "blocked": "It asked for something from an address."
+   }
+  }
+ },
+ "method": {
+  "page.rows": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "The rows a page may show: every table of the one sheet it names, with every formula worked out. It comes in pieces as `artifact.get` does. `no_such` when the artifact is no page, names no sheet, or names one that is gone or that a page may not show.",
+   "params": [
+    [
+     "page",
+     "ArtifactId",
+     "Which page."
+    ],
+    [
+     "version",
+     "int?",
+     "The version of the sheet, for the pieces after the first. Left out, the newest."
+    ],
+    [
+     "offset",
+     "int?",
+     "Where to start in the text of the tables, in Unicode code points. Left out, at its start."
+    ]
+   ],
+   "result": [
+    [
+     "sheet",
+     "ArtifactId",
+     "The sheet the rows are in."
+    ],
+    [
+     "version",
+     "int",
+     "The sheet's version they are from."
+    ],
+    [
+     "tables",
+     "string",
+     "A piece of the tables as JSON text. Whole, it is an object with a list of rows for each table, by the table's name. A row is an object with its `id`, and a value for each column by the column's name: a number, a text, a day as 2026-01-31, true or false, or null when it is empty."
+    ],
+    [
+     "next_offset",
+     "int?",
+     "Where the next piece starts. Null at the end."
+    ]
+   ]
+  },
+  "page.save": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Save a row the owner changed on a page, in the sheet the page names. It changes rows alone, never a column or a formula.",
+   "params": [
+    [
+     "page",
+     "ArtifactId",
+     "Which page."
+    ],
+    [
+     "version",
+     "int",
+     "The version of the sheet whose rows the page has."
+    ],
+    [
+     "kind",
+     "PageSaveKind",
+     "What to do."
+    ],
+    [
+     "table",
+     "string",
+     "The table's name."
+    ],
+    [
+     "row",
+     "string?",
+     "The row's id, to write or remove it."
+    ],
+    [
+     "cells",
+     "string?",
+     "The cells to write or add, as a JSON object by the columns' names."
+    ]
+   ],
+   "result": [
+    [
+     "version",
+     "int",
+     "The sheet's version that holds it. The one sent, when it changes nothing."
+    ],
+    [
+     "row",
+     "string",
+     "The row's id."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "bad_change",
+    "changed_since_shown"
+   ]
+  },
+  "page.broke": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Tell the service that a page broke while it was open, for the chat that mends it. It is kept only while the service runs. What the error said is left out, since it can hold words of a row.",
+   "params": [
+    [
+     "page",
+     "ArtifactId",
+     "Which page."
+    ],
+    [
+     "version",
+     "int",
+     "The version that was open."
+    ],
+    [
+     "kind",
+     "PageBreakKind",
+     "How it broke."
+    ],
+    [
+     "line",
+     "int?",
+     "The line of the page's text it comes from, from 1 on. Null when nobody knows."
+    ],
+    [
+     "error",
+     "string",
+     "The name of the browser's error, such as `TypeError`. Any other name is kept as `Error`."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  }
+ }
+}

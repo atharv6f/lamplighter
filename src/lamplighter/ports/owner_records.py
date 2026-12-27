@@ -620,6 +620,22 @@ MODEL_WEAKNESS_VALUES: tuple[ModelWeakness, ...] = (
     "finds_few",
 )
 
+# What a page does to a row of its sheet.
+type PageSaveKind = Literal["add", "write", "remove"]
+PAGE_SAVE_KIND_VALUES: tuple[PageSaveKind, ...] = (
+    "add",
+    "write",
+    "remove",
+)
+
+# How a page broke while it was used.
+type PageBreakKind = Literal["stopped", "refused", "blocked"]
+PAGE_BREAK_KIND_VALUES: tuple[PageBreakKind, ...] = (
+    "stopped",
+    "refused",
+    "blocked",
+)
+
 # A way something leaves this Mac.
 type OutwardKind = Literal[
     "model_call",
@@ -894,10 +910,11 @@ PROOF_KIND_VALUES: tuple[ProofKind, ...] = (
 )
 
 # What a file made from an artifact is.
-type ArtifactFile = Literal["excel", "csv"]
+type ArtifactFile = Literal["excel", "csv", "web_page"]
 ARTIFACT_FILE_VALUES: tuple[ArtifactFile, ...] = (
     "excel",
     "csv",
+    "web_page",
 )
 
 # What a row of a sheet came from.
@@ -8959,6 +8976,138 @@ class PageLayoutAnswerReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class PageRowsParams:
+    """The rows a page may show: every table of the one sheet it names, with every
+    formula worked out. It comes in pieces as `artifact.get` does. `no_such` when the
+    artifact is no page, names no sheet, or names one that is gone or that a page may
+    not show."""
+
+    # Which page.
+    page: ArtifactId
+
+    # The version of the sheet, for the pieces after the first. Left out, the newest.
+    version: int | None = None
+
+    # Where to start in the text of the tables, in Unicode code points. Left out, at its
+    # start.
+    offset: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageRowsReturns:
+    """The rows a page may show: every table of the one sheet it names, with every
+    formula worked out. It comes in pieces as `artifact.get` does. `no_such` when the
+    artifact is no page, names no sheet, or names one that is gone or that a page may
+    not show."""
+
+    # The sheet the rows are in.
+    sheet: ArtifactId
+
+    # The sheet's version they are from.
+    version: int
+
+    # A piece of the tables as JSON text. Whole, it is an object with a list of rows for
+    # each table, by the table's name. A row is an object with its `id`, and a value for
+    # each column by the column's name: a number, a text, a day as 2026-01-31, true or
+    # false, or null when it is empty.
+    tables: str
+
+    # Where the next piece starts. Null at the end.
+    next_offset: int | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageSaveParams:
+    """Save a row the owner changed on a page, in the sheet the page names. It
+    changes rows alone, never a column or a formula."""
+
+    # Which page.
+    page: ArtifactId
+
+    # The version of the sheet whose rows the page has.
+    version: int
+
+    # What to do.
+    kind: PageSaveKind
+
+    # The table's name.
+    table: str
+
+    # The row's id, to write or remove it.
+    row: str | None = None
+
+    # The cells to write or add, as a JSON object by the columns' names.
+    cells: str | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageSaveReturns:
+    """Save a row the owner changed on a page, in the sheet the page names. It
+    changes rows alone, never a column or a formula."""
+
+    # The sheet's version that holds it. The one sent, when it changes nothing.
+    version: int
+
+    # The row's id.
+    row: str
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageBrokeParams:
+    """Tell the service that a page broke while it was open, for the chat that mends
+    it. It is kept only while the service runs. What the error said is left out,
+    since it can hold words of a row."""
+
+    # Which page.
+    page: ArtifactId
+
+    # The version that was open.
+    version: int
+
+    # How it broke.
+    kind: PageBreakKind
+
+    # The line of the page's text it comes from, from 1 on. Null when nobody knows.
+    line: int | None = None
+
+    # The name of the browser's error, such as `TypeError`. Any other name is kept as
+    # `Error`.
+    error: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageBrokeReturns:
+    """Tell the service that a page broke while it was open, for the chat that mends
+    it. It is kept only while the service runs. What the error said is left out,
+    since it can hold words of a row."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class PhoneGetParams:
     """The phone's pairing."""
 
@@ -11644,6 +11793,39 @@ CALLS = {
         safe_mode="works",
         reasons=(),
     ),
+    "page.rows": CallRow(
+        name="page.rows",
+        kind="read",
+        capability="artifacts",
+        params=PageRowsParams,
+        returns=PageRowsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "page.save": CallRow(
+        name="page.save",
+        kind="act",
+        capability="artifacts",
+        params=PageSaveParams,
+        returns=PageSaveReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(
+            "bad_change",
+            "changed_since_shown",
+        ),
+    ),
+    "page.broke": CallRow(
+        name="page.broke",
+        kind="act",
+        capability="artifacts",
+        params=PageBrokeParams,
+        returns=PageBrokeReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
     "phone.get": CallRow(
         name="phone.get",
         kind="read",
@@ -12076,6 +12258,9 @@ CAPABILITIES = {
         (
             "artifact.get",
             "artifact.change",
+            "page.rows",
+            "page.save",
+            "page.broke",
             "sheet.values",
             "sheet.behind",
             "artifact.file",

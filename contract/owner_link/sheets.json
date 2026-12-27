@@ -4,7 +4,8 @@
    "doc": "What a file made from an artifact is.",
    "values": {
     "excel": "An Excel file of a sheet, with its formulas and what they come to.",
-    "csv": "A sheet's rows as plain text, with what its formulas come to."
+    "csv": "A sheet's rows as plain text, with what its formulas come to.",
+    "web_page": "A page as one file for a browser, with its rows in it. It saves nothing."
    }
   },
   "RowSourceKind": {

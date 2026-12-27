@@ -150,6 +150,7 @@ from lamplighter.adapters.openai_chat import (
     port_owner,
 )
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
+from lamplighter.adapters.page_form import AppPageTrial, PageForm
 from lamplighter.adapters.pdfium_reader import CHILD as PDF_CHILD
 from lamplighter.adapters.pdfium_reader import PdfiumReader
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink, PhoenixViewer
@@ -533,6 +534,7 @@ from lamplighter.core import (
 )
 from lamplighter.core.kept_file import keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
+from lamplighter.core.page_breaks import PageBreaks
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     AUDIT_FOLDER,
@@ -3613,15 +3615,18 @@ def artifact_parts(
 ) -> ArtifactParts:
     """Give what a run makes artifacts with: the stores, and a form for each type.
 
-    A deck is checked as it is seen, so its form waits in `pages` for the app.
+    A deck and a page are checked as they are seen, so their forms wait in
+    `pages` for the app.
     """
+    breaks = PageBreaks()
     forms: tuple[ArtifactForm, ...] = (
         MarkdownDocuments(),
         SlidesForm(AppSlidesLayout(pages.measured)),
         sheets,
+        PageForm(stores.library, AppPageTrial(pages.measured), breaks.of),
     )
     return ArtifactParts(
-        stores.store, stores.library, {each.type: each for each in forms}
+        stores.store, stores.library, {each.type: each for each in forms}, breaks
     )
 
 

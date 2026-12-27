@@ -80,7 +80,8 @@ class ArtifactForm(Protocol):
       edits. It saves nothing.
     - `insert` gives the edits that put what `text` says at a place that is
       there. What already is there gets no edit. Text that says nothing is
-      `Unreadable`, and never no edits.
+      `Unreadable`, and never no edits. So is every text for a type that is
+      always one part, such as a page.
     - `faults` says what is wrong with the artifact as it is, in sentences for
       the model, each with the id of its part. It looks only for what code can
       tell for sure.
