@@ -18,6 +18,8 @@ public enum ArtifactWords {
     public static let gone: AppWords = "This isn't here any more."
     /// The artifact couldn't be read.
     public static let couldNotRead: AppWords = "Couldn't open this."
+    /// A document's chart isn't written so that it can be drawn.
+    static let chartCannotBeDrawn: AppWords = "This chart can't be drawn as it's written."
     /// Loads the page again.
     public static let openAgain: AppWords = "Open again"
 }
