@@ -139,7 +139,7 @@ class Attended:
     `sleep_now` runs `pmset sleepnow`, `power_log` gives `pmset -g log`'s
     text, `wifi_on` Wi-Fi's power, or None when it cannot be read, and
     `service_log` the trial's service log, whose times are in `zone`.
-    `put_job` writes a jobs file with one job at the minute given.
+    `put_job` saves one job at the minute given.
     """
 
     clock: Clock

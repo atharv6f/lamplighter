@@ -14,7 +14,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal
 
-from lamplighter.ports import JsonObject
+from lamplighter.ports import CLAIMS, AtTimes, Every, JsonObject, ScheduledJob, ToldLine
 
 type Place = Literal["telegram", "terminal"]
 type MessageKind = Literal["say", "stop", "new", "answer_older"]
@@ -53,7 +53,7 @@ class Message:
 
 @dataclass(frozen=True, slots=True)
 class StretchJob:
-    """One job of the jobs file.
+    """One job of the store.
 
     Exactly one of `every_minutes` and `daily_at` is set. `check` is the
     name of its check in the store's checks folder, or None for the
@@ -227,21 +227,23 @@ def _call(draw: random.Random, number: int) -> Call:
     return Call(f"call-{number}", tool, arguments, draw.choice(ANSWERS))
 
 
-def jobs_file(stretch: Stretch) -> str:
-    """Give the stretch's jobs file, as the service reads it from the store."""
-    lines = ["v = 1", f'zone = "{stretch.zone}"']
-    for job in stretch.jobs:
-        lines += ["[[jobs]]", f'id = "{job.job_id}"', f'brief = "{job.brief}"']
-        if job.every_minutes is not None:
-            lines.append(f"every_minutes = {job.every_minutes}")
-        else:
-            lines.append(f'times = ["{job.daily_at}"]')
-        lines += [
-            f"catch_up_hours = {job.catch_up_hours}",
-            f"wait_hours = {WAIT_HOURS}",
-        ]
-        if job.private:
-            lines += ["private = true", 'channel = "terminal"']
-        if job.check is not None:
-            lines.append(f'check = "{job.check}"')
-    return "\n".join(lines) + "\n"
+def scheduled(stretch: Stretch) -> tuple[ScheduledJob, ...]:
+    """Give the stretch's jobs as they are saved in the store."""
+    return tuple(_scheduled(job, stretch.zone) for job in stretch.jobs)
+
+
+def _scheduled(job: StretchJob, zone: str) -> ScheduledJob:
+    every = job.every_minutes
+    start = AtTimes((job.daily_at or "",)) if every is None else Every(every)
+    return ScheduledJob(
+        id=job.job_id,
+        name=job.job_id,
+        zone=zone,
+        starts=(start,),
+        told=(ToldLine(job.brief),),
+        channel="terminal" if job.private else "telegram",
+        catch_up_hours=job.catch_up_hours,
+        wait_hours=WAIT_HOURS,
+        private=job.private,
+        check=job.check or CLAIMS,
+    )

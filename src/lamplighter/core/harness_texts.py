@@ -795,8 +795,8 @@ ABOUT_LAMPLIGHTER = "\n".join(
         "- Skills: the user's standing instructions and skills, if any, are"
         " above. propose_skill suggests a new skill, which changes nothing"
         " until the user approves it.",
-        "- Jobs: the service runs jobs from jobs.toml on a schedule, with"
-        " nobody watching. look_at_jobs tells what they are and what they found."
+        "- Jobs: the service runs the user's jobs on a schedule, with nobody"
+        " watching. look_at_jobs tells what they are and what they found."
         " propose_job adds one, change_job changes or pauses one, and run_job"
         " runs one now, each after the user's yes.",
         "- Connectors: Gmail, Calendar, Notion, Slack, GitHub and other MCP"

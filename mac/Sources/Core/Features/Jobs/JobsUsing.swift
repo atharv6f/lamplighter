@@ -48,9 +48,9 @@ private func jobsStop(_ users: [JobsUser], in jobs: ReadState<JobListReturns>) -
     switch jobs {
     case .notAsked, .loading:
         return JobsLine("Checking which jobs use it.")
-    case .loaded(let list) where !(list.jobs.isEmpty && list.problem != nil):
+    case .loaded:
         break
-    case .failed, .loaded:
+    case .failed:
         return JobsLine("Your jobs couldn't be read, so check that none of them uses it.")
     }
     guard users.count > 1 else {

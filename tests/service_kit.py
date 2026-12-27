@@ -37,6 +37,7 @@ from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
+    SqliteJobStore,
     SqliteSessionSearch,
     open_database,
 )
@@ -46,7 +47,6 @@ from lamplighter.app.browser_settings import BrowserPlace
 from lamplighter.app.config import Config, Place, load_config
 from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.held_secrets import HeldSecrets
-from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.link import LinkWiring, SignalHub
 from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.link.wiring import WIRES
@@ -297,6 +297,7 @@ def served(
             stores,
             SqliteConversations(connection),
             SqliteJobLedger(connection),
+            SqliteJobStore(connection),
             act_store_on(connection, config, clock, redaction),
             operation_store_on(connection, config, redaction),
             flag,
@@ -326,8 +327,8 @@ def served(
     parts = ServiceParts(
         models=lambda each: model_set(each, model),
         tooling=lambda each, blobs: undoing_tooling_for(each, StubTools(clock))(blobs),
-        job_tools=lambda ledger, zone, phone, accounts, skill_problem: JobProposals(
-            folder, zone, phone, accounts, skill_problem, code_repos(config), ledger
+        job_tools=lambda saved, zone, phone, accounts, skill_problem: JobProposals(
+            folder, saved, zone, phone, accounts, skill_problem, clock
         ),
         skill_tools=skills,
         clock=clock,
