@@ -104,9 +104,15 @@ from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.github_account import TokenOwner, github_token_owner
 from lamplighter.adapters.github_repos import GitHubRepos
+from lamplighter.adapters.google_tools import (
+    CalendarTools,
+    ExtraTools,
+    GmailTools,
+)
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
+from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.adapters.mcp import (
     Launcher,
     McpCompensator,
@@ -513,6 +519,7 @@ from lamplighter.core import (
     SPAN_LAYOUT,
     UPCASTERS,
     Around,
+    ArtifactParts,
     Held,
     NoCoding,
     ReviewStartParts,
@@ -1459,7 +1466,8 @@ def connector_link_for(
             token: Secret | None,
         ) -> HttpTransport | StdioTransport | SessionFailure | Failure:
             if isinstance(transport, HttpServer):
-                opened = HttpTransport(transport.url)
+                extra = EXTRA_TOOLS.get(transport.url)
+                opened = HttpTransport(transport.url, extra=extra)
                 opened.use_token(token)
                 return opened
             launcher = Launcher(server, transport, sign_in, str(SERVER_HOMES), wall)
@@ -2254,6 +2262,7 @@ def service_parts(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
+            artifact_parts(artifact_stores_on(connection, config, clock, redaction)),
         )
 
     def telegram(
@@ -2983,6 +2992,12 @@ def copy_tooling(
 
 # The address the GitHub file shipped with the app gives, GitHub's own.
 GITHUB_SERVER = "https://api.githubcopilot.com/mcp/"
+# Google's own addresses, and no other: the tools beside each use its sign-in
+# on Google's web API, so no other server's token may ever get there.
+EXTRA_TOOLS: Mapping[str, ExtraTools] = {
+    "https://gmailmcp.googleapis.com/mcp/v1self": GmailTools(),
+    "https://calendarmcp.googleapis.com/mcp/v1self": CalendarTools(),
+}
 
 
 class ProcessConnectors:
@@ -3635,6 +3650,12 @@ def bare_artifact_stores(
         library=SqliteArtifactLibrary(connection),
         comments=SqliteArtifactComments(connection, clock, max_record_bytes),
     )
+
+
+def artifact_parts(stores: ArtifactStores) -> ArtifactParts:
+    """Give what a run makes artifacts with: the stores, and a form for each type."""
+    documents = MarkdownDocuments()
+    return ArtifactParts(stores.store, stores.library, {documents.type: documents})
 
 
 def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:
@@ -4294,7 +4315,8 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
     to be listed and hashed. A chat granted connector sets saves another
     id, so the bake-off passes over its runs, counted in
     `runs_passed_over`: `chat_rebuild` lists none of their tools, and those
-    tools change with each review. The tools' folders are made first, as
+    tools change with each review. It passes over a run that can make
+    artifacts in the same way. The tools' folders are made first, as
     `chat` makes them, because the tools open the work folder when they
     are built.
     """
