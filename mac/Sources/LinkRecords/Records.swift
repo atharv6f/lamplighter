@@ -6659,16 +6659,16 @@ public struct UndoPlan: Codable, Sendable, Equatable {
 /// model. The model is not told.
 public struct LeftOutThing: Codable, Sendable, Equatable {
     /// What it is.
-    public let kind: LinkedKind
+    public let kind: LeftOutKind
 
     /// Its id.
     public let id: String
 
-    /// A chat's or a job's name, or a fact's words.
+    /// The name of a chat, a job or an artifact, or a fact's words.
     public let title: MarkedText
 
     /// Makes the record from its fields.
-    public init(kind: LinkedKind, id: String, title: MarkedText) {
+    public init(kind: LeftOutKind, id: String, title: MarkedText) {
         self.kind = kind
         self.id = id
         self.title = title

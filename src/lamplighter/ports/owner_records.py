@@ -764,6 +764,15 @@ RUN_TROUBLE_VALUES: tuple[RunTrouble, ...] = (
     "model_failed",
 )
 
+# What a call can pass over, since it is kept on this Mac.
+type LeftOutKind = Literal["chat", "fact", "job", "artifact"]
+LEFT_OUT_KIND_VALUES: tuple[LeftOutKind, ...] = (
+    "chat",
+    "fact",
+    "job",
+    "artifact",
+)
+
 # A check's answer.
 type CheckOutcome = Literal["pass", "fail", "unknown"]
 CHECK_OUTCOME_VALUES: tuple[CheckOutcome, ...] = (
@@ -4674,12 +4683,12 @@ class LeftOutThing:
     goes to another model. The model is not told."""
 
     # What it is.
-    kind: LinkedKind
+    kind: LeftOutKind
 
     # Its id.
     id: str
 
-    # A chat's or a job's name, or a fact's words.
+    # The name of a chat, a job or an artifact, or a fact's words.
     title: MarkedText
 
 

@@ -47,6 +47,15 @@
     "model_failed": "The model it asked failed, or could not finish the work."
    }
   },
+  "LeftOutKind": {
+   "doc": "What a call can pass over, since it is kept on this Mac.",
+   "values": {
+    "chat": "A chat, or the session of a job's run.",
+    "fact": "A saved fact.",
+    "job": "A job.",
+    "artifact": "An artifact, such as a document."
+   }
+  },
   "CheckOutcome": {
    "doc": "A check's answer.",
    "values": {
@@ -793,7 +802,7 @@
    "fields": [
     [
      "kind",
-     "LinkedKind",
+     "LeftOutKind",
      "What it is."
     ],
     [
@@ -804,7 +813,7 @@
     [
      "title",
      "MarkedText",
-     "A chat's or a job's name, or a fact's words."
+     "The name of a chat, a job or an artifact, or a fact's words."
     ]
    ]
   }

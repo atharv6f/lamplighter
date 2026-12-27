@@ -606,6 +606,7 @@ let otherTypes: [Any.Type] = [
     RunState.self,
     RunReason.self,
     RunTrouble.self,
+    LeftOutKind.self,
     CheckOutcome.self,
     CheckStrength.self,
     CheckMeasured.self,

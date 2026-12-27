@@ -48,6 +48,7 @@ from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import (
     act_store_on,
+    artifact_parts,
     artifact_stores_on,
     operation_store_on,
     stores_on,
@@ -193,6 +194,7 @@ def service_parts(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run", title_of),
             ChatSearch(SqliteSessionSearch(connection), "private_run", title_of),
+            artifact_parts(artifact_stores_on(connection, config, clock, NO_SECRETS)),
         )
         held.append(built)
         return built

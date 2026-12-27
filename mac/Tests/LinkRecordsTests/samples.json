@@ -4893,7 +4893,7 @@
  },
  "LeftOutThing": {
   "id": "made-up text",
-  "kind": "job",
+  "kind": "artifact",
   "title": {
    "cut": true,
    "source": "outside",
@@ -9510,7 +9510,7 @@
    "left_out": [
     {
      "id": "made-up text",
-     "kind": "job",
+     "kind": "artifact",
      "title": {
       "cut": true,
       "source": "outside",
@@ -12570,7 +12570,7 @@
   "left_out": [
    {
     "id": "made-up text",
-    "kind": "job",
+    "kind": "artifact",
     "title": {
      "cut": true,
      "source": "outside",

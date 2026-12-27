@@ -119,6 +119,7 @@ from lamplighter.app.link.wire_undo import wire_undo
 from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.main import (
     act_store_on,
+    artifact_parts,
     artifact_stores_on,
     operation_store_on,
     rollout_ledger,
@@ -1318,6 +1319,9 @@ def _parts(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run", title_of),
             ChatSearch(SqliteSessionSearch(connection), "private_run", title_of),
+            artifact_parts(
+                artifact_stores_on(connection, config, clock, world.redaction)
+            ),
         )
 
     def telegram(

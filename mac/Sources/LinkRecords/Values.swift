@@ -1562,6 +1562,32 @@ public struct RunTrouble: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [RunTrouble] = [RunTrouble.noModel, RunTrouble.noKey, RunTrouble.outOfCredit, RunTrouble.keyRefused, RunTrouble.modelFailed]
 }
 
+/// What a call can pass over, since it is kept on this Mac.
+public struct LeftOutKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// A chat, or the session of a job's run.
+    public static let chat = LeftOutKind(rawValue: "chat")
+
+    /// A saved fact.
+    public static let fact = LeftOutKind(rawValue: "fact")
+
+    /// A job.
+    public static let job = LeftOutKind(rawValue: "job")
+
+    /// An artifact, such as a document.
+    public static let artifact = LeftOutKind(rawValue: "artifact")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [LeftOutKind] = [LeftOutKind.chat, LeftOutKind.fact, LeftOutKind.job, LeftOutKind.artifact]
+}
+
 /// A check's answer.
 public struct CheckOutcome: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

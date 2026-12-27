@@ -9,7 +9,6 @@ from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import canonical_json
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.model import ImagePart, ToolSpec
-from lamplighter.ports.sent_link import LinkedKind
 from lamplighter.ports.verdict import CheckOutcome
 
 type ToolEffect = Literal["none", "done"]
@@ -114,14 +113,18 @@ class TestsOnTree:
     missed_files: int
 
 
+type LeftOutKind = Literal["chat", "fact", "job", "artifact"]
+
+
 @dataclass(frozen=True, slots=True)
 class LeftOut:
     """A thing a call would have given, but for being kept on this Mac.
 
-    `title` is what you call it: a chat's or a job's name, or a fact's words.
+    `title` is what you call it: the name of a chat, a job or an artifact, or a
+    fact's words.
     """
 
-    kind: LinkedKind
+    kind: LeftOutKind
     id: str
     title: str
 
