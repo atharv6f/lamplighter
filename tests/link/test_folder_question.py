@@ -6,11 +6,13 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import made_up_signature
+from lamplighter.adapters.sqlite import SqliteActStore
 from lamplighter.app.link.disk_folders import ACTS as CLOSES
 from lamplighter.app.link.disk_folders import DiskFolderParts, disk_folder_list
 from lamplighter.app.link.sessions import ACTS
 from lamplighter.core.signed_texts import question_text, read_only_text
 from lamplighter.ports import (
+    ActChange,
     ApprovalAsk,
     DiskFolder,
     Failure,
@@ -91,6 +93,12 @@ def _open(bench: ChatBench) -> list[tuple[str, str]]:
     return [(folder.path, folder.access) for folder in found.folders]
 
 
+def _opened_before(bench: ChatBench, *folders: DiskFolder) -> None:
+    acts = SqliteActStore(bench.connection, bench.clock, 2_000)
+    held = run(acts.save(None, ActChange(open_on_disk=folders)))
+    assert not isinstance(held, Failure), held
+
+
 def _waiting(bench: ChatBench) -> int:
     pending = run(bench.inbox.pending())
     assert not isinstance(pending, Failure), pending
@@ -164,6 +172,28 @@ def test_only_to_read_goes_with_a_yes_to_a_folders_question(bench: ChatBench) ->
 def test_a_yes_to_another_question_opens_nothing(bench: ChatBench) -> None:
     _ask(bench, access=None)
     assert isinstance(_answer(bench), dict)
+    assert _open(bench) == []
+
+
+def test_a_yes_takes_the_place_of_the_folder_in_another_spelling(
+    bench: ChatBench,
+) -> None:
+    before = DiskFolder(TAXES.lower(), "read", utc_text(bench.clock.now()))
+    _opened_before(bench, before)
+    assert _open(bench) == [(TAXES.lower(), "read")]
+    _ask(bench)
+    assert isinstance(_answer(bench), dict)
+    assert _open(bench) == [(TAXES, "change")]
+
+
+def test_closing_a_folder_closes_the_one_around_it(bench: ChatBench) -> None:
+    at = utc_text(bench.clock.now())
+    around, inside = "/Users/mira/Documents", TAXES
+    both = (DiskFolder(around, "change", at), DiskFolder(inside, "read", at))
+    _opened_before(bench, *both)
+    params = records.DiskFolderCloseParams(path=inside, request_id="req-close")
+    closed = run(bench.runner(CLOSES).run("disk_folder.close", params, CLIENT))
+    assert not isinstance(closed, Refusal | Failure)
     assert _open(bench) == []
 
 

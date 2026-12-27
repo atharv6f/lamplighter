@@ -6604,9 +6604,10 @@ class DiskFolderListReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DiskFolderCloseParams:
-    """Close a folder. It is closed for the next step of a run that is going, too.
-    Nothing in the folder changes, and what was changed there can be undone again
-    once it is open to change."""
+    """Close a folder, with each open folder it lies in and each open one inside it,
+    so nothing in it can be reached. It is closed for the next step of a run that is
+    going, too. Nothing in the folder changes, and what was changed there can be
+    undone again once it is open to change."""
 
     # Its whole path, as the list gives it.
     path: str
@@ -6621,9 +6622,10 @@ class DiskFolderCloseParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DiskFolderCloseReturns:
-    """Close a folder. It is closed for the next step of a run that is going, too.
-    Nothing in the folder changes, and what was changed there can be undone again
-    once it is open to change."""
+    """Close a folder, with each open folder it lies in and each open one inside it,
+    so nothing in it can be reached. It is closed for the next step of a run that is
+    going, too. Nothing in the folder changes, and what was changed there can be
+    undone again once it is open to change."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.

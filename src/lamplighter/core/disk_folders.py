@@ -22,6 +22,10 @@ HIDDEN = (
     "A hidden folder, or one inside ~/Library, can't be opened: programs keep their"
     " settings and passwords there."
 )
+HIDDEN_INSIDE = (
+    "A hidden file or folder stays closed in an open folder too: programs keep"
+    " their settings and passwords there."
+)
 LAMPLIGHTERS_OWN = "That folder holds Lamplighter's own files, so it can't be opened."
 WORK_FOLDER = "That's in the work folder already. Use the file tools there."
 
@@ -77,11 +81,27 @@ def why_not_opened(path: str, places: Places) -> str | None:
     below = _keys(path)[len(_keys(base)) :]
     if not below or (base == _DISKS and len(below) < 2):
         return TOO_WIDE
-    if any(part.startswith(".") for part in below):
+    if any(part.startswith(".") for part in below) or _in_a_library(below):
         return HIDDEN
     if base == places.home and below[0] == name_key("Library"):
         return HIDDEN
     return None
+
+
+def why_kept_closed(path: str, folder: DiskFolder) -> str | None:
+    """Give why a whole path in an open folder is still not reached, or None."""
+    inside = _keys(path)[len(_keys(folder.path)) :]
+    hidden = any(part.startswith(".") for part in inside)
+    return HIDDEN_INSIDE if hidden or _in_a_library(_keys(path)) else None
+
+
+def _in_a_library(parts: tuple[str, ...]) -> bool:
+    # A copy of a Mac on another disk holds each home folder's Library too.
+    users, library = name_key("Users"), name_key("Library")
+    return any(
+        first == users and third == library
+        for first, third in zip(parts, parts[2:], strict=False)
+    )
 
 
 def folder_asked(whole: JsonValue) -> tuple[str, FolderAccess] | None:
@@ -103,6 +123,34 @@ def folder_of(path: str, opened: Sequence[DiskFolder]) -> DiskFolder | None:
     return max(holding, key=lambda each: len(_keys(each.path)), default=None)
 
 
+def replaced_by(new: DiskFolder, opened: Sequence[DiskFolder]) -> tuple[str, ...]:
+    """Give the open folders a yes to `new` takes the place of, by their paths.
+
+    They are the same folder, in any spelling, and each one inside it that
+    gives no more than `new` does. So what you were just told is true of all
+    of it, and a folder you opened to change before stays so.
+    """
+    return tuple(
+        each.path
+        for each in opened
+        if _holds(new.path, each.path)
+        and (_holds(each.path, new.path) or each.access in ("read", new.access))
+    )
+
+
+def closed_with(path: str, opened: Sequence[DiskFolder]) -> tuple[str, ...]:
+    """Give the open folders to close so that nothing in `path` can be reached.
+
+    An open folder around it would still give it, and maybe more of it, so
+    that one closes too.
+    """
+    return tuple(
+        each.path
+        for each in opened
+        if _holds(each.path, path) or _holds(path, each.path)
+    )
+
+
 def below(path: str, folder: DiskFolder) -> str:
     """Give the part of a whole path below the open folder it lies in, "" for itself.
 
@@ -116,6 +164,11 @@ def below(path: str, folder: DiskFolder) -> str:
 def spelled_as(path: str, folder: DiskFolder) -> str:
     """Give the whole path with its front spelled as the open folder is."""
     return f"{folder.path}/{below(path, folder)}".rstrip("/")
+
+
+def same_place(one: str, other: str) -> bool:
+    """Say whether two whole paths are one, as a Mac's disk takes names."""
+    return _keys(one) == _keys(other)
 
 
 def _holds(folder: str, path: str) -> bool:

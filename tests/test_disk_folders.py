@@ -4,19 +4,24 @@ import pytest
 
 from lamplighter.core.disk_folders import (
     HIDDEN,
+    HIDDEN_INSIDE,
     LAMPLIGHTERS_OWN,
     OUTSIDE_HOME,
     TOO_WIDE,
     WORK_FOLDER,
     Places,
     below,
+    closed_with,
     folder_asked,
     folder_of,
+    replaced_by,
+    same_place,
     spelled_as,
     whole_path,
+    why_kept_closed,
     why_not_opened,
 )
-from lamplighter.ports import DiskFolder
+from lamplighter.ports import DiskFolder, FolderAccess
 
 PLACES = Places(
     home="/Users/mira",
@@ -25,8 +30,8 @@ PLACES = Places(
 )
 
 
-def opened(path: str) -> DiskFolder:
-    return DiskFolder(path, "read", "2026-12-27T09:00:00.000Z")
+def opened(path: str, access: FolderAccess = "read") -> DiskFolder:
+    return DiskFolder(path, access, "2026-12-27T09:00:00.000Z")
 
 
 @pytest.mark.parametrize(
@@ -57,6 +62,8 @@ def test_a_plain_folder_can_be_opened(path: str) -> None:
         ("/Users/mira/library/Mail", HIDDEN),
         ("/Users/mira/.ssh", HIDDEN),
         ("/Users/mira/Documents/app/.git", HIDDEN),
+        # A copy of a Mac on another disk.
+        ("/Volumes/Backup/2026/Users/mira/library/Keychains", HIDDEN),
         ("/Users/mira/.lamplighter/blobs", LAMPLIGHTERS_OWN),
         # A yes to a folder is a yes to all in it, so one that holds a closed
         # folder is closed too.
@@ -110,3 +117,48 @@ def test_only_a_folders_question_opens_a_folder() -> None:
     assert folder_asked({"folder": "/a", "access": "change"}) == ("/a", "change")
     for whole in (None, {}, {"folder": "/a"}, {"folder": "/a", "access": "all"}, "x"):
         assert folder_asked(whole) is None
+
+
+@pytest.mark.parametrize(
+    ("path", "why"),
+    [
+        ("/Volumes/Old/a.txt", None),
+        ("/Volumes/Old/app/.env", HIDDEN_INSIDE),
+        ("/Volumes/Old/.git/config", HIDDEN_INSIDE),
+        ("/Volumes/Old/Users/mira/Library/Keychains/k", HIDDEN_INSIDE),
+        ("/Volumes/Old/Users/mira/Documents/Library/k", None),
+    ],
+)
+def test_what_is_hidden_stays_closed_in_an_open_folder(
+    path: str, why: str | None
+) -> None:
+    assert why_kept_closed(path, opened("/Volumes/Old")) == why
+
+
+def test_a_yes_takes_the_place_of_what_gives_no_more() -> None:
+    around = opened("/Users/mira/Docs", "change")
+    read, change = (
+        opened("/Users/mira/Docs/Tax"),
+        opened("/Users/mira/Docs/Post", "change"),
+    )
+    beside = opened("/Users/mira/Docs2")
+    now = [read, change, beside]
+    assert replaced_by(around, now) == (read.path, change.path)
+    # One to read leaves what you opened to change before.
+    assert replaced_by(opened(around.path), now) == (read.path,)
+    # The same folder in another spelling is one folder, and the newest yes counts.
+    assert replaced_by(opened("/users/mira/docs/POST"), now) == (change.path,)
+    assert replaced_by(read, [around]) == ()
+
+
+def test_a_closed_folder_takes_those_around_and_in_it_along() -> None:
+    around, tax = opened("/Users/mira/Docs", "change"), opened("/Users/mira/Docs/Tax")
+    post, beside = opened("/Users/mira/Docs/Post"), opened("/Users/mira/Docs2")
+    now = [around, tax, post, beside]
+    assert closed_with(tax.path, now) == (around.path, tax.path)
+    assert closed_with(around.path, now) == (around.path, tax.path, post.path)
+
+
+def test_two_spellings_are_one_place() -> None:
+    assert same_place("/Users/mira/Tax", "/users/MIRA/tax/")
+    assert not same_place("/Users/mira/Tax", "/Users/mira")

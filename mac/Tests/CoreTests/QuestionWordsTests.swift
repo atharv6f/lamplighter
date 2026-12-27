@@ -127,11 +127,11 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
 }
 
 @Test func aFolderSaysHowMuchItsYesOpens() {
-    func words(_ access: String) -> AskWords {
+    func words(_ access: String, why: String = "standing_change") -> AskWords {
         askWords(
             for: asked([
                 "label": .string("asked_for_folder"), "action_class": .string("irreversible"),
-                "level": .string("strong"), "why_strong": .string("standing_change"),
+                "level": .string("strong"), "why_strong": .string(why),
                 "opens": .object(["path": .string("/made-up"), "access": .string(access)]),
             ]),
             now: askedOn, in: london)
@@ -140,9 +140,13 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
     #expect(words("change").yes.text == "Read and change, with Touch ID")
     #expect(words("change").no.text == "Not now")
     #expect(
+        words("change", why: "outside_text").sentence.text
+            .contains("The folder stays open in later chats and jobs."))
+    #expect(
         words("change").sentence.text
             == "It stays open in later chats and jobs, so this yes needs the stronger"
-            + " confirmation. You can close it again at any time."
+            + " confirmation. Hidden files in it stay closed. You can close it again in"
+            + " Settings."
             + " No answer by 2:41 PM means no.")
 }
 

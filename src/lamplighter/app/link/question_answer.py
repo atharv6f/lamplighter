@@ -21,10 +21,12 @@ from typing import Literal
 from lamplighter.app.link.act_runner import Plan, Saved
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.disk_folders import folders_open
 from lamplighter.app.link.folding import built_fold, session_events
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, MAC_SENDER, unfit
 from lamplighter.app.link.rules import always_allow
 from lamplighter.core import ProofsNow
+from lamplighter.core.disk_folders import replaced_by
 from lamplighter.core.event_types import ANSWER_SAVED, READ_VERSION
 from lamplighter.core.kept_yes import may_be_kept
 from lamplighter.core.link import SessionFold, now_of, question_as_sent, timeline_of
@@ -98,7 +100,6 @@ async def question_answer(
     change = ActChange(
         accept=(press,),
         side_logs=(SideLogEvents(question.session, (saved,)),),
-        open_on_disk=_opened(params, question, now),
     )
     # What the answer is if no lane takes the press in time.
     waiting = records.WaitingAnswer(answer=params.answer, at=now)
@@ -106,7 +107,9 @@ async def question_answer(
         replace(question, answer_waiting=waiting), now_of(service, (fold,))
     )
     result = records.QuestionAnswerReturns(question=shown, at_pos=0)
-    plan = await _with_its_rule(context, params, question, Saved(change, result))
+    plan = await _with_what_it_gives(
+        context, params, question, Saved(change, result), now
+    )
     # Counted once nothing is left to refuse the yes, before it is saved.
     if isinstance(plan, Plan) and proof is not None and proof.key is not None:
         counted = await context.key_used(proof.key, now)
@@ -178,25 +181,29 @@ def _not_this_question(
     return refusal("not_open", _NOT_OPEN) if late else None
 
 
-def _opened(
-    params: records.QuestionAnswerParams, question: records.Question, now: str
-) -> tuple[DiskFolder, ...]:
-    # A yes to a folder's question opens it, in the one save with the answer.
-    if params.answer != "yes" or question.opens is None:
-        return ()
-    access = "read" if params.read_only else question.opens.access
-    return (DiskFolder(question.opens.path, access, now),)
-
-
-async def _with_its_rule(
+async def _with_what_it_gives(
     context: LinkContext,
     params: records.QuestionAnswerParams,
     question: records.Question,
     answer: Saved,
+    now: str,
 ) -> Plan | Refusal | Failure:
-    # The rule of a yes with `always` goes in use before the answer is saved.
+    # The rule of a yes with `always` goes in use before the answer is saved. A
+    # folder is opened in the one save with it.
     if params.always and question.always is not None:
         return await always_allow(context, question.always, answer, question.session)
+    if params.answer == "yes" and question.opens is not None:
+        already = await folders_open(context)
+        if isinstance(already, Failure):
+            return already
+        access = "read" if params.read_only else question.opens.access
+        folder = DiskFolder(question.opens.path, access, now)
+        change = replace(
+            answer.change,
+            open_on_disk=(folder,),
+            close_on_disk=replaced_by(folder, already),
+        )
+        answer = replace(answer, change=change)
     return Plan(answer, state="", session_id=question.session)
 
 

@@ -704,8 +704,10 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Close a folder. It is closed for the next step of a run that is going, too. Nothing in the
-    /// folder changes, and what was changed there can be undone again once it is open to change.
+    /// Close a folder, with each open folder it lies in and each open one inside it, so nothing in
+    /// it can be reached. It is closed for the next step of a run that is going, too. Nothing in
+    /// the folder changes, and what was changed there can be undone again once it is open to
+    /// change.
     public static let diskFolderClose =
         Call<DiskFolderCloseParams, DiskFolderCloseReturns>(
         row: CallRow(

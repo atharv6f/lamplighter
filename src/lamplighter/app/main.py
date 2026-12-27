@@ -78,6 +78,7 @@ from lamplighter.adapters.browser import (
     sweep_browsers,
 )
 from lamplighter.adapters.builtin_tools import (
+    HIDDEN_NAMES,
     BuiltinTools,
     BuiltinUndoer,
     FolderCopies,
@@ -2260,7 +2261,6 @@ def service_parts(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
-            SqliteDiskFolderStore(connection),
         )
 
     def telegram(
@@ -2759,6 +2759,7 @@ def tools_in_folders(
                 work=folder,
                 copies=None,
                 images=image_use(config, blobs),
+                never_searched=HIDDEN_NAMES,
             )
 
     return tools_on
@@ -3581,6 +3582,7 @@ def stores_on(
         ),
         blobs=RedactingBlobStore(blobs, redaction),
         memory=RedactingMemoryStore(FileMemoryStore(folder / "memory"), redaction),
+        disk_folders=SqliteDiskFolderStore(connection),
         looks_secret=secret_rule(redaction),
         close=connection.close,
     )

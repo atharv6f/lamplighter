@@ -32,7 +32,6 @@ from lamplighter.adapters.in_memory import InMemoryConfigStore
 from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
-    SqliteDiskFolderStore,
     SqliteJobLedger,
     SqliteSessionSearch,
     open_database,
@@ -182,7 +181,6 @@ def service_parts(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
-            SqliteDiskFolderStore(connection),
         )
         held.append(built)
         return built

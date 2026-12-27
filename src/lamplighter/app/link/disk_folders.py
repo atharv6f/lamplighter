@@ -13,8 +13,10 @@ from dataclasses import dataclass
 
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
+from lamplighter.core.disk_folders import closed_with
 from lamplighter.ports import (
     ActChange,
+    DiskFolder,
     DiskFolderStore,
     Failure,
     canonical_json,
@@ -50,14 +52,14 @@ async def disk_folder_list(
 async def disk_folder_close(
     context: LinkContext, params: records.DiskFolderCloseParams, client: str
 ) -> Plan | Refusal | Failure:
-    """Plan the end of a folder's being open."""
+    """Plan the end of a folder's being open, with those that lie around or in it."""
     del client
-    shown = await _shown(context)
-    if isinstance(shown, Failure):
-        return shown
-    if params.path not in [each.path for each in shown]:
+    opened = await folders_open(context)
+    if isinstance(opened, Failure):
+        return opened
+    if params.path not in [each.path for each in opened]:
         return refusal("no_such", _NOT_OPEN)
-    change = ActChange(close_on_disk=(params.path,))
+    change = ActChange(close_on_disk=closed_with(params.path, opened))
     return Plan(Saved(change, records.DiskFolderCloseReturns(at_pos=0)), state="")
 
 
@@ -66,10 +68,14 @@ async def _rev(context: LinkContext) -> Rev | Failure:
     return shown if isinstance(shown, Failure) else _mark(shown)
 
 
-async def _shown(context: LinkContext) -> tuple[records.DiskFolder, ...] | Failure:
-    # A link with no such parts, as a test builds one, has no open folders.
+async def folders_open(context: LinkContext) -> tuple[DiskFolder, ...] | Failure:
+    """Give the folders open now. A link with no such parts, as in a test, has none."""
     parts = context.own.find(DiskFolderParts)
-    rows = () if parts is None else await parts.store.all()
+    return () if parts is None else await parts.store.all()
+
+
+async def _shown(context: LinkContext) -> tuple[records.DiskFolder, ...] | Failure:
+    rows = await folders_open(context)
     if isinstance(rows, Failure):
         return rows
     return tuple(

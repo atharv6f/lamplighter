@@ -135,7 +135,9 @@ private func strongWords(_ question: Question, kind: AskKind) -> AppWords {
             }
         return what + " " + needs
     case .outsideText?:
-        return "Lamplighter read text from outside before it asked, " + needs
+        let read: AppWords = "Lamplighter read text from outside before it asked, " + needs
+        guard case .folder = kind else { return read }
+        return read + " The folder stays open in later chats and jobs."
     case .othersSee?: return "Someone else will see this, " + needs
     case .standingChange?:
         switch kind {
@@ -146,7 +148,8 @@ private func strongWords(_ question: Question, kind: AskKind) -> AppWords {
             return "A job runs without you, so changing one needs the stronger confirmation."
         case .folder:
             return "It stays open in later chats and jobs, so this yes needs the stronger"
-                + " confirmation. You can close it again at any time."
+                + " confirmation. Hidden files in it stay closed."
+                + " You can close it again in Settings."
         case .skill: return "A skill Lamplighter wrote outlasts this chat, " + needs
         default: return "This outlasts this chat, " + needs
         }

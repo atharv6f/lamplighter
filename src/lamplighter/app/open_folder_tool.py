@@ -6,14 +6,14 @@ the tool looks at what you opened, and says so.
 """
 
 import asyncio
-import os
-import stat
 from collections.abc import Mapping
 
+from lamplighter.app.folder_handles import path_on_disk
 from lamplighter.core.disk_folders import (
     NOT_A_PATH,
     Places,
     folder_of,
+    same_place,
     whole_path,
     why_not_opened,
 )
@@ -116,16 +116,22 @@ class OpenFolderTool:
         found = folder_of(path, opened)
         if found is not None and found.access in (access, "change"):
             return _said(found)
-        refused = why_not_opened(path, self._places) or await asyncio.to_thread(
-            _not_there, path
-        )
+        refused = why_not_opened(path, self._places)
         if refused is not None:
             return _refused(refused)
+        try:
+            real = await asyncio.to_thread(path_on_disk, path)
+        except OSError:
+            return _refused(NO_FOLDER)
+        # The card names the folder that would be opened, so a path that leads
+        # somewhere else through a link is not asked about.
+        if not same_place(real, path):
+            return _refused(THROUGH_A_LINK.format(real=real))
         return Plan(
-            target=self.target(name, arguments),
-            probe={"kind": _PROBE_KIND, "path": path},
+            target=real,
+            probe={"kind": _PROBE_KIND, "path": real},
             undo=None,
-            whole={"folder": path, "access": access},
+            whole={"folder": real, "access": access},
         )
 
     async def apply(
@@ -147,19 +153,6 @@ class OpenFolderTool:
         if isinstance(opened, Failure):
             return None
         return folder_of(str(probe.get("path")), opened) is not None
-
-
-def _not_there(path: str) -> str | None:
-    # The card names the folder that would be opened, so a path that leads
-    # somewhere else through a link is not asked about.
-    try:
-        found = os.lstat(path)
-    except OSError:
-        return NO_FOLDER
-    real = os.path.realpath(path)
-    if real != path:
-        return THROUGH_A_LINK.format(real=real)
-    return None if stat.S_ISDIR(found.st_mode) else NO_FOLDER
 
 
 def _said(folder: DiskFolder) -> ToolResult:

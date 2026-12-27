@@ -1,14 +1,12 @@
 """The file tools and the undo in a folder of the Mac you opened, on real folders."""
 
-import contextlib
 import os
-from collections.abc import Generator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.builtin_tools import BuiltinTools
-from lamplighter.app.folder_handles import handle_on, undoer_on
+from lamplighter.app import open_folder_tool
 from lamplighter.app.open_folder_tool import (
     NO_FOLDER,
     NOT_OPENED,
@@ -23,15 +21,17 @@ from lamplighter.app.opened_folders import (
     SEARCHED_IN,
     FileToolsInFolders,
     OpenedFolders,
-    UndoInFolders,
 )
-from lamplighter.core.disk_folders import NOT_A_PATH, TOO_WIDE, Places
-from lamplighter.core.undo_offer import UNDONE, undo_offered, undone_at_yes
-from lamplighter.core.undo_plan import UndoPlan
+from lamplighter.core import run_turn
+from lamplighter.core.disk_folders import (
+    HIDDEN_INSIDE,
+    LAMPLIGHTERS_OWN,
+    NOT_A_PATH,
+    TOO_WIDE,
+)
+from lamplighter.core.undo_offer import UNDONE, undone_at_yes
 from lamplighter.ports import (
-    Action,
     DiskFolder,
-    EffectResult,
     Entry,
     Failure,
     FolderAccess,
@@ -41,107 +41,17 @@ from lamplighter.ports import (
     ServerQuestion,
     ToolCallPart,
     ToolResult,
-    Undoer,
-    effect_key,
+    utc_text,
 )
-from tests.builtin_kit import tools_on
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
+from tests.opened_kit import AT, NEW, OLD, Rig
 from tests.run_history import SESSION, SPEC
 from tests.test_asking import calls, one_run, payloads, says
-from tests.undo_kit import RUN, Undoing, run, undoing
+from tests.test_mac_answers import TOUCH, from_mac
+from tests.undo_kit import run
 
-AT = "2026-12-27T09:00:00.000Z"
-OLD, NEW = "old words\n", "new words\n"
 STORE_FAILS = Failure("unavailable", "none", "made up", "DiskFolderStore/test")
-
-
-class Opened:
-    """The open folders as a test sets them. Satisfies DiskFolderStore."""
-
-    def __init__(self) -> None:
-        self.folders: tuple[DiskFolder, ...] | Failure = ()
-
-    def now(self, path: Path, access: FolderAccess) -> None:
-        self.folders = (DiskFolder(str(path), access, AT),)
-
-    async def all(self) -> tuple[DiskFolder, ...] | Failure:
-        return self.folders
-
-
-class Rig:
-    """A home folder with a work folder and a folder of yours in it, and the tools."""
-
-    def __init__(self, tmp_path: Path) -> None:
-        self.home = tmp_path.resolve() / "home"
-        self.yours = self.home / "Documents" / "Taxes"
-        self.yours.mkdir(parents=True)
-        (self.yours / "a.txt").write_text(OLD)
-        self.opened = Opened()
-
-        def undo_too(undoer: Undoer) -> Undoer:
-            return UndoInFolders(undoer, self.opened, lambda path: self.undoer(path))
-
-        self.undo: Undoing = undoing(self.home, undoer=undo_too)
-        blobs = self.undo.loop.blobs
-        self.undoer = undoer_on(blobs)
-
-        @contextlib.contextmanager
-        def on(path: str) -> Generator[BuiltinTools]:
-            with handle_on(path):
-                yield tools_on(Path(path), blobs=blobs)
-
-        self.tools = FileToolsInFolders(
-            tools_on(self.undo.work, blobs=blobs),
-            OpenedFolders(self.opened, str(self.home)),
-            on,
-        )
-
-    @property
-    def file(self) -> str:
-        return str(self.yours / "a.txt")
-
-    def call(self, name: str, **arguments: str) -> ToolResult:
-        found = run(self.tools.call(name, dict(arguments)))
-        assert isinstance(found, ToolResult), found
-        return found
-
-    def plan(self, name: str, **arguments: str) -> Plan | ToolResult | Failure:
-        return run(self.tools.plan(name, dict(arguments)))
-
-    def write(self, path: str, content: str = NEW) -> None:
-        """Write a file as a run does, with its row in the ledger."""
-        given: JsonObject = {"path": path, "content": content}
-        plan = run(self.tools.plan("write_file", given))
-        assert isinstance(plan, Plan), plan
-        self.undo.commands += 1
-        seq = 100 + self.undo.commands
-        action = Action(
-            session_id=SESSION,
-            reply_seq=seq,
-            call_index=0,
-            attempt=0,
-            tool="write_file",
-            args=given,
-            action_class="reversible_write",
-            target=plan.target,
-            effect_key=effect_key(SESSION, seq, 0, 0),
-            action_hash="a" * 64,
-            outward=False,
-            seen_by_others=False,
-        )
-        ledger = self.undo.loop.ledger
-        begun = run(ledger.begin(action, plan.probe, plan.undo))
-        assert not isinstance(begun, Failure), begun
-        done = run(self.tools.apply("write_file", given, plan))
-        assert isinstance(done, ToolResult) and not done.is_error, done
-        ended = EffectResult("done", {"text": done.text})
-        assert run(ledger.finish(begun.effect.effect_id, ended)) is None
-
-    def offered(self) -> UndoPlan:
-        plan = run(undo_offered(SESSION, RUN, self.undo.undo_deps))
-        assert isinstance(plan, UndoPlan), plan
-        return plan
 
 
 @pytest.fixture
@@ -186,6 +96,45 @@ def test_the_work_folder_works_as_before(rig: Rig) -> None:
     assert rig.tools.target("read_file", {"path": "a.txt"}) == "a.txt"
     whole = str(rig.undo.work / "a.txt")
     assert "old words" in rig.call("read_file", path=whole).text
+
+
+def test_a_path_from_your_home_may_lead_into_the_work_folder(rig: Rig) -> None:
+    given: JsonObject = {"path": "~/work/new.txt", "content": NEW}
+    plan = run(rig.tools.plan("write_file", given))
+    assert isinstance(plan, Plan)
+    assert rig.tools.target("write_file", given) == plan.target == "new.txt"
+    assert not isinstance(run(rig.tools.apply("write_file", given, plan)), Failure)
+    assert (rig.undo.work / "new.txt").read_text() == NEW
+    assert "new words" in rig.call("read_file", path="~/work/new.txt").text
+
+
+def test_what_is_hidden_in_an_open_folder_stays_closed(rig: Rig) -> None:
+    rig.opened.now(rig.yours, "change")
+    (rig.yours / "app" / ".git").mkdir(parents=True)
+    for name in (".env", "app/.env", "app/.git/config"):
+        (rig.yours / name).write_text("made-up words of a program\n")
+        path = str(rig.yours / name)
+        found = rig.call("read_file", path=path)
+        assert (found.is_error, found.text) == (True, HIDDEN_INSIDE)
+        plan = rig.plan("write_file", path=path, content=NEW)
+        assert isinstance(plan, ToolResult) and plan.text == HIDDEN_INSIDE
+    for given in ({}, {"glob": "*"}, {"target": "names", "pattern": "*"}):
+        whole = {"path": str(rig.yours), "pattern": "words", **given}
+        found = rig.call("search_files", **whole)
+        assert "a.txt" in found.text
+        assert "\n.env" not in found.text and "app" not in found.text
+
+
+def test_what_must_stay_closed_does_so_in_a_folder_opened_before(rig: Rig) -> None:
+    rig.opened.now(rig.yours, "read")
+    assert not rig.call("read_file", path=rig.file).is_error
+    # The settings name a folder inside it now.
+    kept = replace(rig.places, closed=(str(rig.yours / "code"),))
+    tools = FileToolsInFolders(
+        rig.tools, OpenedFolders(rig.opened, kept), lambda path: rig.on(path)
+    )
+    found = run(tools.call("read_file", {"path": rig.file}))
+    assert found == ToolResult(LAMPLIGHTERS_OWN, True, "none")
 
 
 def test_the_policy_and_the_card_see_the_whole_path(rig: Rig) -> None:
@@ -286,12 +235,20 @@ def test_undo_changes_nothing_in_a_folder_not_open_to_change(
     assert Path(rig.file).read_text() == NEW
 
 
+def test_undo_leaves_a_folder_open_only_to_read_in_one_open_to_change(rig: Rig) -> None:
+    documents = DiskFolder(str(rig.yours.parent), "change", AT)
+    rig.opened.folders = (documents,)
+    rig.write(rig.file)
+    rig.opened.folders = (documents, DiskFolder(str(rig.yours), "read", AT))
+    [item] = rig.offered().items
+    assert (item.heading, item.reason) == ("cannot_undo", CLOSED_SINCE)
+
+
 # The tool that asks.
 
 
 def asking(rig: Rig) -> OpenFolderTool:
-    places = Places(str(rig.home), str(rig.undo.work), (str(rig.home / "Lamp"),))
-    return OpenFolderTool(rig.opened, places)
+    return OpenFolderTool(rig.opened, rig.places)
 
 
 def asked(rig: Rig, path: str, access: str = "read") -> Plan | ToolResult | Failure:
@@ -324,6 +281,21 @@ def test_what_can_never_be_opened_is_not_asked_about(rig: Rig) -> None:
         assert (found.is_error, found.text) == (True, text)
 
 
+def test_the_card_shows_the_name_the_disk_has(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # As on a Mac, whose disk takes both spellings for the one folder.
+    def on_disk(path: str) -> str:
+        assert path == str(rig.home / "documents" / "TAXES")
+        return str(rig.yours)
+
+    monkeypatch.setattr(open_folder_tool, "path_on_disk", on_disk)
+    plan = asked(rig, "~/documents/TAXES")
+    assert isinstance(plan, Plan) and plan.probe is not None
+    assert plan.target == plan.probe["path"] == str(rig.yours)
+    assert plan.whole == {"folder": str(rig.yours), "access": "read"}
+
+
 def test_a_folder_open_already_needs_no_question(rig: Rig) -> None:
     rig.opened.now(rig.yours, "read")
     found = asked(rig, str(rig.yours))
@@ -343,6 +315,31 @@ def test_its_question_takes_a_touch_on_the_mac_and_shows_the_folder(rig: Rig) ->
     assert asked_for["whole"] == {"folder": str(rig.yours), "access": "change"}
     assert asked_for["code_reason"] == "standing_change"
     assert asked_for["only_on_mac"] is True
+
+
+@pytest.mark.parametrize(
+    ("given", "told"),
+    [("change", "read and change"), ("read", "change nothing"), (None, NOT_OPENED)],
+)
+def test_the_run_goes_on_with_what_your_yes_opened(
+    rig: Rig, given: FolderAccess | None, told: str
+) -> None:
+    ask: JsonObject = {"path": str(rig.yours), "access": "change"}
+    turns = [calls(ToolCallPart("c1", OPEN_FOLDER, ask)), says("Thank you.")]
+    loop = in_memory(ModelByRequest(in_order(*turns)), tools=asking(rig))
+    [question] = payloads(run(one_run(loop, SPEC, "My taxes.")), "approval_asked")
+    # The act that saves your answer opens the folder. None: you closed it since.
+    if given is not None:
+        rig.opened.now(rig.yours, given)
+    yes = replace(
+        from_mac("yes", TOUCH, str(question["approval_id"])).inbound,
+        sent_at=utc_text(loop.clock.now()),
+        received_at=utc_text(loop.clock.now()),
+    )
+    assert not isinstance(run(loop.inbox.accept(yes)), Failure)
+    run(run_turn(SESSION, SPEC, loop.deps))
+    [result] = payloads(run(loop.events(SESSION)), "tool_result")
+    assert told in str(result["text"])
 
 
 def test_after_your_yes_it_says_what_you_opened_and_opens_nothing(rig: Rig) -> None:
@@ -366,7 +363,7 @@ def test_after_your_yes_it_says_what_you_opened_and_opens_nothing(rig: Rig) -> N
     assert run(tool.check(plan.probe)) is None
 
 
-def test_a_read_only_folder_of_the_disk_is_a_refusal_and_no_crash(rig: Rig) -> None:
+def test_a_folder_that_is_gone_is_a_refusal_and_no_crash(rig: Rig) -> None:
     rig.opened.now(rig.yours, "read")
     for each in os.listdir(rig.yours):
         os.unlink(rig.yours / each)

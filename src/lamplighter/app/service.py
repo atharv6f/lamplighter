@@ -85,7 +85,7 @@ from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.model_settings import ServerPlace
+from lamplighter.app.model_settings import MODELS_FOLDER, ServerPlace
 from lamplighter.app.open_folder_tool import OpenFolderTool
 from lamplighter.app.opened_folders import (
     FileToolsInFolders,
@@ -266,7 +266,7 @@ class ServiceStores:
     reads through its own adapter, such as the folders. `chat_search` is the
     tool that searches your past chats, but the private ones, and
     `private_chat_search` the one a private session has, which searches
-    those too. `disk_folders` says which folders of this Mac you opened.
+    those too.
     """
 
     stores: Stores
@@ -279,7 +279,6 @@ class ServiceStores:
     connection: sqlite3.Connection
     chat_search: ToolProvider
     private_chat_search: ToolProvider
-    disk_folders: DiskFolderStore
 
 
 @dataclass(frozen=True)
@@ -672,7 +671,7 @@ def store_tools(
     return StoreTools(
         (jobs, *ordinary, opened.chat_search, parts.skill_tools, *skill_changes),
         (jobs, *tools_on_jobs(on_jobs), opened.private_chat_search),
-        opened.disk_folders,
+        opened.stores.disk_folders,
     )
 
 
@@ -692,6 +691,23 @@ def session_toolings(
     )
 
 
+def never_opened(config: Config, home: Path) -> tuple[str, ...]:
+    """Give the folders of Lamplighter's own, which no yes opens to the file tools.
+
+    A coding session's copy has a wall and frozen files of its own, and the
+    programs and weights of a local model run outside every wall, so a change
+    to one through a folder you opened would pass them all.
+    """
+    code = () if config.code is None else (config.code.dir,)
+    return (
+        *config.protected,
+        config.tools.scratch_dir,
+        config.checks.scratch_dir,
+        str(home / MODELS_FOLDER.removeprefix("~/")),
+        *code,
+    )
+
+
 def with_opened_folders(
     parts: ServiceParts, config: Config, blobs: BlobStore, folders: DiskFolderStore
 ) -> Callable[[Tooling], Tooling]:
@@ -703,14 +719,14 @@ def with_opened_folders(
     def reaching(tooling: Tooling) -> Tooling:
         if parts.folder_tools is None:
             return tooling
-        home = str(Path.home().resolve())
-        closed = (*config.protected, config.store.dir, config.tools.scratch_dir)
+        home = Path.home().resolve()
+        places = Places(str(home), config.tools.work_dir, never_opened(config, home))
         reach = FileToolsInFolders(
             tooling.tools,
-            OpenedFolders(folders, home),
+            OpenedFolders(folders, places),
             parts.folder_tools(config, blobs),
         )
-        asks = OpenFolderTool(folders, Places(home, config.tools.work_dir, closed))
+        asks = OpenFolderTool(folders, places)
         undoer = tooling.undoer
         return replace(
             tooling,
@@ -1485,10 +1501,9 @@ class _Service:
                     # hidden characters.
                     shown = VisibleResults(copy.tooling.tools)
                     return replace(copy, tooling=replace(copy.tooling, tools=shown))
-                reaching = with_opened_folders(
-                    self._parts, config, blobs, on_store.folders
-                )
-                shown = _with_store_tools(reaching(copy.tooling), tools)
+                # It gets no folder you opened: a repository's own files may
+                # lie in one, and a coding run writes only its copy.
+                shown = _with_store_tools(copy.tooling, tools)
                 return replace(copy, tooling=shown)
 
             return made
