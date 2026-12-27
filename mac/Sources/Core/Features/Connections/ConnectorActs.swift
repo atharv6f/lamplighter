@@ -122,6 +122,8 @@ import Observation
     /// page can close.
     public func disconnect() async -> Bool {
         guard let remove else { return false }
+        // One that waits in the browser would come back to no account.
+        await signIn.step.stopWaiting()
         await remove.press(ConnectorRemoveParams(server: server))
         await readAgain(after: remove.state)
         return remove.state == .done

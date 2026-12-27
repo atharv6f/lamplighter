@@ -23,10 +23,12 @@ private func step(
         zone: memoryZone)
 }
 
-private func signsIn(_ step: ConnectHereStep) -> NewAccountWay? {
-    guard case .signIn(_, let way) = step else { return nil }
-    return way
+private func ways(_ step: ConnectHereStep) -> [NewAccountWay] {
+    guard case .signIn(_, let ways) = step else { return [] }
+    return ways
 }
+
+private func signsIn(_ step: ConnectHereStep) -> NewAccountWay? { ways(step).first }
 
 private func chooses(_ step: ConnectHereStep) -> ChoosePage? {
     guard case .choose(let page) = step else { return nil }
@@ -49,9 +51,10 @@ private func chooses(_ step: ConnectHereStep) -> ChoosePage? {
 @Test func theOwnersOwnKeyIsUsedBeforeANewOne() {
     let first = madeUpConnector("slack")
     let offer = madeUpOffer("slack", keysOf: ["slack"], needs: .clientId, steps: clientSteps)
-    let way = signsIn(step([first], offered: [offer]))
-    #expect(way?.keyOf == "slack")
-    #expect(way?.page.typed == .nothing)
+    let found = ways(step([first], offered: [offer]))
+    // And another account's, whose key would be refused, has a way of its own.
+    #expect(found.map(\.keyOf) == ["slack", nil])
+    #expect(found.map(\.page.typed) == [.nothing, .clientId])
 }
 
 @Test func anAccountTheOwnerGotNoFurtherWithIsFinished() {

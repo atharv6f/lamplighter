@@ -7,7 +7,7 @@ import pytest
 
 from lamplighter.app.link.app_asks import chats_carried_on
 from lamplighter.core.asking import SKIPPED
-from lamplighter.core.connect_app import CONNECTED_ID, connected_text
+from lamplighter.core.connect_app import connected_text
 from lamplighter.core.link import Timeline, run_entries
 from lamplighter.ports import Failure, Inbound
 from lamplighter.ports import owner_records as records
@@ -90,6 +90,15 @@ def test_the_next_message_ends_the_ask(
     assert said[-1].text.source == whose
 
 
+def test_the_word_that_it_is_connected_is_never_yours_even_when_it_comes_late() -> None:
+    # You typed something just before you connected it, which closed the ask.
+    typed = inbound("n2", "I'll look myself.")
+    late = replace(inbound("n3", CONNECTED), answers=open_ask().id)
+    found = asked_then(typed, late)
+    said = [each for each in found.items if isinstance(each, records.MessageItem)]
+    assert [each.text.source for each in said[-2:]] == ["you", "harness"]
+
+
 def test_a_chat_that_waits_for_an_app_needs_you_once(bench: ConnectBench) -> None:
     a_chat_asks(bench)
     (entry,) = bench.needs()
@@ -113,7 +122,7 @@ def test_approving_the_app_sends_the_chat_on_once(bench: ConnectBench) -> None:
     assert isinstance(bench.approve(), dict)
     (row,) = bench.waiting()
     assert (row.text, row.answers) == (CONNECTED, open_ask().id)
-    assert row.conversation == SESSION and row.native_id.startswith(CONNECTED_ID)
+    assert row.conversation == SESSION
     assert "lanes" in bench.chats.service.woken
     # Another approval, or the look at the start, finds the answer there.
     assert run(chats_carried_on(bench.context)) == ()
@@ -141,6 +150,16 @@ def test_an_app_that_no_run_can_use_yet_carries_nothing_on(
     found = run(chats_carried_on(bench.context))
     assert not isinstance(found, Failure)
     assert [row.answers for row in found] == [open_ask().id]
+
+
+def test_an_account_for_private_chats_alone_carries_no_other_chat_on(
+    bench: ConnectBench,
+) -> None:
+    a_chat_asks(bench)
+    bench.later()
+    bench.usable(use="private")
+    assert isinstance(bench.approve(), dict)
+    assert bench.waiting() == []
 
 
 def test_a_chat_that_asked_for_another_app_waits_on(bench: ConnectBench) -> None:

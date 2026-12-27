@@ -13,15 +13,21 @@ struct AccountChoosePage: View {
     let page: ChoosePage
     let acts: ConnectorActs
     let context: ScreenContext
+    @State private var disconnecting = false
 
     var body: some View {
         AccountFrame(context: context) {
             PageTitle(AccountWords.whatMayItDo)
+        } action: {
+            DisconnectButton(isAsked: $disconnecting, context: context)
         } content: {
+            MemoryAfter(control: acts.remove, zone: context.zone)
             AccountChooseForm(page: page, acts: acts, context: context) {
                 context.navigation.back()
             }
         }
+        .asksToDisconnect(
+            page.head, kept: page.kept, isAsked: $disconnecting, acts: acts, context: context)
     }
 }
 
@@ -216,14 +222,8 @@ struct AccountConnectedPage: View {
                 parts
             }
         }
-        .holdingJobs(in: context.source.loader)
-        .overlay {
-            if disconnecting {
-                DisconnectQuestion(
-                    head: page.head, kept: page.kept, isAsked: $disconnecting,
-                    acts: acts, context: context)
-            }
-        }
+        .asksToDisconnect(
+            page.head, kept: page.kept, isAsked: $disconnecting, acts: acts, context: context)
     }
 
     private var titleActions: some View {
@@ -361,7 +361,7 @@ private struct AccountSignInCard: View {
             AccountStandingNotice(standing: standing, signIn: acts.signIn)
             if standing == .waiting {
                 AccountWaitCard(
-                    standing: standing, page: nil, signIn: acts.signIn, now: context.now)
+                    standing: standing, page: page.signInPage, signIn: acts.signIn, now: context.now)
             } else {
                 LinedCard {
                     TileRow {
@@ -410,8 +410,25 @@ private struct AccountSignInCard: View {
     }
 }
 
+extension View {
+    /// The question "Disconnect" asks over an account's page. Every page of an
+    /// account has it, whatever state the account is in.
+    func asksToDisconnect(
+        _ head: AccountHead, kept: AppWords?, isAsked: Binding<Bool>, acts: ConnectorActs,
+        context: ScreenContext
+    ) -> some View {
+        holdingJobs(in: context.source.loader)
+            .overlay {
+                if isAsked.wrappedValue {
+                    DisconnectQuestion(
+                        head: head, kept: kept, isAsked: isAsked, acts: acts, context: context)
+                }
+            }
+    }
+}
+
 /// "Disconnect", which asks first.
-private struct DisconnectButton: View {
+struct DisconnectButton: View {
     @Binding var isAsked: Bool
     let context: ScreenContext
 
@@ -530,14 +547,8 @@ struct AccountReviewPage: View {
                 acts: acts, context: context
             ) { context.navigation.back() }
         }
-        .holdingJobs(in: context.source.loader)
-        .overlay {
-            if disconnecting {
-                DisconnectQuestion(
-                    head: page.head, kept: page.kept, isAsked: $disconnecting,
-                    acts: acts, context: context)
-            }
-        }
+        .asksToDisconnect(
+            page.head, kept: page.kept, isAsked: $disconnecting, acts: acts, context: context)
         // The tools changed again while the page was open: what was picked
         // for the ones before does not hold for these.
         .onChange(of: page.shown) { picked = PickedAnswers() }

@@ -16,8 +16,8 @@ public enum ConnectHereStep: Sendable, Equatable {
     case failed
     /// The service offers no app of this name.
     case notOffered
-    /// How to sign in to a new account.
-    case signIn(AppHead, NewAccountWay)
+    /// How to sign in to a new account, a way for each key there is.
+    case signIn(AppHead, [NewAccountWay])
     /// What Lamplighter may do in the account.
     case choose(ChoosePage)
     /// An account that is there and needs a look: its tools changed. Its own
@@ -60,8 +60,6 @@ public func connectHereStep(
     }
 }
 
-/// How to sign in to a new account. The owner's own key comes first: with one
-/// there, the browser is all it takes.
 private func signInStep(_ service: String, listed: ReadState<ConnectorListReturns>)
     -> ConnectHereStep
 {
@@ -69,7 +67,7 @@ private func signInStep(_ service: String, listed: ReadState<ConnectorListReturn
     case .loading, .pick: return .loading
     case .failed: return .failed
     case .notOffered: return .notOffered
-    case .signIn(let app, let ways): return ways.first.map { .signIn(app, $0) } ?? .notOffered
+    case .signIn(let app, let ways): return .signIn(app, ways)
     }
 }
 
@@ -81,7 +79,7 @@ public func firstStepsNote(_ service: String, listed: ReadState<ConnectorListRet
     -> AppWords?
 {
     guard accountToFinish(of: service, made: nil, listed: listed) == nil,
-        case .signIn(_, let way) = signInStep(service, listed: listed),
+        case .signIn(_, let ways) = signInStep(service, listed: listed), let way = ways.first,
         let company = accountEntry(service)?.company
     else { return nil }
     return switch way.page.typed {
@@ -113,6 +111,9 @@ public enum ConnectHereWords {
     public static let notNow: AppWords = "Not now"
     /// The press that lets a job do the rest for good.
     public static let goOnWithout: AppWords = "Go on without it"
+    /// Under what an account just signed in to may do: opens its page, which
+    /// can disconnect it.
+    public static let notThisAccount: AppWords = "Not this account?"
     /// Opens the page of an account whose tools changed.
     public static let lookAtIt: AppWords = "Look at what changed"
     /// In the chat, once it is connected: "Slack's connected."

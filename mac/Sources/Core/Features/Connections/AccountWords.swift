@@ -63,6 +63,12 @@ public enum AccountWords {
     public static let finishInBrowser: AppWords = "Continue in your browser"
     /// Under it.
     public static let comeBack: AppWords = "If you closed the tab, stop and sign in again."
+    /// Under that, where a new key was made: only its own account gets in.
+    static let useTheKeysAccount: AppWords =
+        "If Google says access is blocked, stop and sign in again with the Google account you made the key with."
+    /// The same where the key of an account that is there is used.
+    static let pickAnotherAccount: AppWords =
+        "If Google says access is blocked, you picked a different account. Stop, then pick Another person or account."
     /// Over the wait for a token to be tried.
     public static let tryingToken: AppWords = "Checking the token…"
     /// Over the wait for the tools, after a sign-in.

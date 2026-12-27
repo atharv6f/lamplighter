@@ -21,7 +21,7 @@ from lamplighter.app.link.run_attention import folds_now
 from lamplighter.app.link.saved_job import saved_job
 from lamplighter.app.link.wire_connectors import ConnectorParts
 from lamplighter.core import sets_for
-from lamplighter.core.connect_app import CONNECTED_ID, connected_text
+from lamplighter.core.connect_app import connected_text
 from lamplighter.core.connector_grant import accounts_in
 from lamplighter.core.job_state import job_state
 from lamplighter.core.link import job_app_entries
@@ -41,6 +41,7 @@ from lamplighter.ports import (
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import AttentionEntry
 
+_EITHER = (False, True)
 JOB_CHANGED = "The job changed since you saw it. Look again."
 
 
@@ -69,9 +70,10 @@ async def chats_carried_on(context: LinkContext) -> tuple[Inbound, ...] | Failur
     Its id is worked out from the ask, so the same one is never saved twice. A chat
     whose answer waits already is left alone.
     """
-    approved = _approved_since(context.own.get(ConnectorParts))
-    if not approved:
+    connectors = context.own.get(ConnectorParts)
+    if not connectors.given():
         return ()
+    approved = {private: _approved_since(connectors, private) for private in _EITHER}
     folds, pending = await folds_now(context), await context.inbox.pending()
     if isinstance(folds, Failure):
         return folds
@@ -84,9 +86,10 @@ async def chats_carried_on(context: LinkContext) -> tuple[Inbound, ...] | Failur
         choice, session = fold.choice, fold.session
         if choice is None or choice.app is None or session is None:
             continue
-        if choice.id in answered or approved.get(choice.app.service, "") <= choice.at:
+        since = approved[session.private].get(choice.app.service, "")
+        if choice.id in answered or since <= choice.at:
             continue
-        name = CONNECTED_ID + hashlib.sha256(choice.id.encode("utf-8")).hexdigest()
+        name = "connected-" + hashlib.sha256(choice.id.encode("utf-8")).hexdigest()
         text = connected_text(choice.app.title)
         row = mac_message(name, session.id, session.private, text, None, now)
         rows.append(replace(row, answers=choice.id))
@@ -167,9 +170,9 @@ def _with_account(
     return replace(entry, app=replace(entry.app, server=theirs[0] if theirs else None))
 
 
-def _approved_since(connectors: ConnectorParts) -> Mapping[str, str]:
+def _approved_since(connectors: ConnectorParts, private: bool) -> Mapping[str, str]:
     # When an account of each app was last approved, for those a run may use now.
-    usable = {each.server for each in connectors.given()}
+    usable = {each.server for each in sets_for(connectors.given(), private)}
     found: dict[str, str] = {}
     for files in connectors.accounts():
         if files.server in usable and isinstance(files.copy, ApprovedCopy):

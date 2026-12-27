@@ -33,6 +33,7 @@ from lamplighter.ports import (
 )
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal
+from lamplighter.ports.owner_records import AccountUse
 from scripts.made_up_jobs import set_jobs
 from tests.fake_clock import START
 from tests.link.act_kit import asked, present
@@ -135,9 +136,11 @@ class ConnectBench:
         """Move the clock on a minute."""
         self.chats.clock.wall += timedelta(minutes=1)
 
-    def usable(self, *tools: str, server: str = "slack") -> None:
+    def usable(
+        self, *tools: str, server: str = "slack", use: AccountUse = "fits"
+    ) -> None:
         """Have the runs be given these tools of an account from now on."""
-        account = Account(server, "slack", "Slack", "Slack")
+        account = Account(server, "slack", "Slack", "Slack", use=use)
         self.apps.given.append(
             GrantedSet(f"{server}.notes", "Made-up.", tools or TOOLS, account)
         )

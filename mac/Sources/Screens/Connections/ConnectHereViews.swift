@@ -58,16 +58,8 @@ struct ConnectHereView: View {
         case .loading: Phrase(MemoryWords.loading, .note)
         case .failed: MemoryReadFailed(tryAgain: readAgain)
         case .notOffered: Phrase(AccountWords.notOffered, .note)
-        case .signIn(let head, let way):
-            AccountSignInForm(
-                page: way.page, signIn: adding.signIn,
-                maySend: context.memoryMaySend(Calls.connectorAdd).sends, context: context
-            ) {
-                await adding.connect(head, way, typed: $0, listed: context.listedAccountIds)
-            }
-            .id(way.id)
-            MemoryAfter(control: adding.add, zone: context.zone)
-            TextLink(AccountWords.cancel, action: cancel)
+        case .signIn(let head, let ways):
+            NewAccountForm(app: head, ways: ways, acts: adding, context: context, cancel: cancel)
         case .choose(let page):
             ConnectHereChoose(page: page, job: job, context: context, cancel: cancel)
                 .id(page.head.server)
@@ -113,8 +105,17 @@ private struct ConnectHereChoose: View {
 
     var body: some View {
         AccountChooseForm(page: page, acts: acts, context: context, cancel: cancel)
-            .onDisappear { acts.closed() }
+        // The way out for the wrong account: its own page has "Disconnect".
+        TextLink(ConnectHereWords.notThisAccount) {
+            context.navigation.open(.connector(server: page.head.server))
+        }
+        .onDisappear { acts.closed() }
     }
+}
+
+extension ScreenContext {
+    /// Whether a picture shows an app's card with its steps open.
+    fileprivate var picturesConnecting: Bool { local["connections.connecting"] == .bool(true) }
 }
 
 /// The press of a card that names an app, with the app's name in it.
@@ -136,7 +137,18 @@ struct ChatConnectCard<Later: View>: View {
     let sends: ChatSends?
     let context: ScreenContext
     let later: Later
-    @State private var isOpen = false
+    @State private var isOpen: Bool
+
+    init(
+        choice: ChoiceItem, app: AppNeeded, sends: ChatSends?, context: ScreenContext, later: Later
+    ) {
+        self.choice = choice
+        self.app = app
+        self.sends = sends
+        self.context = context
+        self.later = later
+        _isOpen = State(initialValue: context.picturesConnecting)
+    }
 
     var body: some View {
         let loader = context.source.loader
@@ -190,13 +202,14 @@ struct JobConnectCard: View {
     let entry: AttentionEntry
     let context: ScreenContext
     @State private var acts: JobAppActs
-    @State private var isOpen = false
+    @State private var isOpen: Bool
 
     init(app: AppNeeded, job: JobId, entry: AttentionEntry, context: ScreenContext) {
         self.app = app
         self.entry = entry
         self.context = context
         _acts = State(initialValue: JobAppActs(job: job, acts: context.acts))
+        _isOpen = State(initialValue: context.picturesConnecting)
     }
 
     var body: some View {

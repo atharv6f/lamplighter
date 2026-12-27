@@ -68,8 +68,6 @@ CONNECT_ENTRY = ToolEntry(
     seen_by_others=False,
 )
 
-# The start of the native id of the message that says an app is connected.
-CONNECTED_ID = "connected-"
 ASKED_IN_CHAT = "Asked. Your turn ends here, and you go on once it's connected."
 # What a policy reads as the thing the call touches.
 _TARGET = "you"
@@ -186,6 +184,14 @@ def connected_text(title: str) -> str:
     The account isn't named: its name may be its service's own words.
     """
     return f"{title} is connected now. Go on with what I asked."
+
+
+def says_connected(text: str, answers: str | None) -> bool:
+    """Say whether a message is the service's own word that an app is connected.
+
+    You can type the same words, but only the service sends them as an answer.
+    """
+    return answers is not None and text in map(connected_text, APP_TITLES.values())
 
 
 def asked_in_job(title: str) -> str:

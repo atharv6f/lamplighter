@@ -42,6 +42,12 @@ import Observation
         return add.state == .done ? add.result?.server : nil
     }
 
+    /// The owner pressed "Cancel": a sign-in that waits in the browser is given
+    /// up, so one finished there later adds nothing.
+    public func cancelled() async {
+        await signIn.step.stopWaiting()
+    }
+
     /// The page closed: each act's answer is let go.
     public func closed() {
         add?.leave()
