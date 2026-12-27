@@ -84,10 +84,10 @@ class WithAsking:
         return self._hand_over(arguments)
 
     def _ask(self, arguments: JsonObject) -> ToolResult:
-        wrong = why_not_asked(asked_of(arguments), self._read.heard)
-        if wrong is None or _was_told(self._read.calls, wrong):
-            return _said(ASKED_NOTED)
-        return _refused(f"{NOT_ASKED} {wrong}")
+        for wrong in why_not_asked(asked_of(arguments), self._read.heard):
+            if not _was_told(self._read.calls, wrong):
+                return _refused(f"{NOT_ASKED} {wrong}")
+        return _said(ASKED_NOTED)
 
     def _hand_over(self, arguments: JsonObject) -> ToolResult:
         wrong = why_not_handed(handed_of(arguments), self._read.may_be_opened)
