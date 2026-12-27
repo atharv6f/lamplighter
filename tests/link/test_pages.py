@@ -360,6 +360,9 @@ def test_the_rows_of_a_number_are_as_the_sheet_shows_them(world: World) -> None:
     # In the table's order, and worked out, whatever the page said of them.
     assert [row.part for row in found.rows] == [first, second]
     assert found.rows[0].cells == ("January 10", "Squat", "60", "Yes", "120")
+    only = behind(world, "Training", second)
+    assert isinstance(only, PageBehindReturns), only
+    assert ([row.part for row in only.rows], only.count) == ([second], 1)
 
 
 def test_a_number_of_many_rows_gives_the_first_and_says_how_many(empty: World) -> None:
