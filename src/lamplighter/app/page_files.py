@@ -68,7 +68,8 @@ _SCRIPT = """\
     },
     save: saved, add: saved, remove: saved, onChange: () => {},
   })
-  Object.defineProperty(window, 'lamplighter', { value: lamplighter, configurable: true })
+  const found = { value: lamplighter, configurable: true }
+  Object.defineProperty(window, 'lamplighter', found)
   for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'WebTransport']) {
     Object.defineProperty(window, name, { value: undefined })
   }
