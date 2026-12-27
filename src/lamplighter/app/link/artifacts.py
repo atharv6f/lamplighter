@@ -46,11 +46,15 @@ async def artifact_get(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
+    unseen = await _unseen(context, params.artifact)
+    if unseen is not None:
+        return unseen
+    library = context.own.get(ArtifactParts).library
     # Taken before the artifact is read, so a change in between is read again.
-    rev = await context.own.get(ArtifactParts).library.mark()
+    rev = await library.mark()
     if isinstance(rev, Failure):
         return rev
-    found = await artifact_at(context, params.artifact, params.version)
+    found = await _read(library, params.artifact, params.version)
     if isinstance(found, Refusal | Failure):
         return found
     text = _parts_text(found.parts)
@@ -73,6 +77,14 @@ async def artifact_at(
     context: LinkContext, artifact: str, version: int | None
 ) -> ArtifactAt | Refusal | Failure:
     """Give an artifact you may see at a version, or the refusal to answer with."""
+    unseen = await _unseen(context, artifact)
+    if unseen is not None:
+        return unseen
+    return await _read(context.own.get(ArtifactParts).library, artifact, version)
+
+
+async def _unseen(context: LinkContext, artifact: str) -> Refusal | Failure | None:
+    # The refusal for an artifact you may not see, or None when you may.
     name = thing_name("artifact", artifact)
     if name is None:
         return refusal("no_such", _NONE_THERE)
@@ -81,7 +93,12 @@ async def artifact_at(
         return thing
     if thing is None or isinstance(thing, Deleted):
         return refusal("no_such", _NONE_THERE)
-    library = context.own.get(ArtifactParts).library
+    return None
+
+
+async def _read(
+    library: ArtifactLibrary, artifact: str, version: int | None
+) -> ArtifactAt | Refusal | Failure:
     if version is None:
         found = await library.get(artifact)
     else:

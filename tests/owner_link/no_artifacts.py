@@ -4,7 +4,11 @@ import sqlite3
 
 from lamplighter.adapters import FakeWorkbookReader
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
-from lamplighter.adapters.sqlite import SqliteArtifactLibrary, SqliteArtifactStore
+from lamplighter.adapters.sqlite import (
+    SqliteArtifactComments,
+    SqliteArtifactLibrary,
+    SqliteArtifactStore,
+)
 from lamplighter.app.link.artifact_change import ChangeParts
 from lamplighter.app.link.artifact_files import FileMakers
 from lamplighter.app.link.artifacts import ArtifactParts
@@ -39,7 +43,11 @@ def change_parts(loop: Loop) -> ChangeParts:
     store = SqliteArtifactStore(connection, loop.deps.clock, 1_000)
     return ChangeParts(
         core.ArtifactParts(
-            store, SqliteArtifactLibrary(connection), {}, FakeWorkbookReader()
+            store,
+            SqliteArtifactLibrary(connection),
+            SqliteArtifactComments(connection, loop.deps.clock, 1_000),
+            {},
+            FakeWorkbookReader(),
         )
     )
 

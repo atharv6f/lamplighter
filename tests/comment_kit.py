@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
-from lamplighter.adapters import ScriptedReply
+from lamplighter.adapters import FakeWorkbookReader, ScriptedReply
 from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.comment_desk import CommentDesk, CommentParts
 from lamplighter.core.right_of_way import RightOfWay
@@ -107,6 +107,11 @@ class PlainForm:
         self, at: ArtifactAt, place: Place, text: str, new_id: NewPartId
     ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
         raise AssertionError("a comment inserts nothing")
+
+    async def results(self, at: ArtifactAt) -> tuple[str, ...]:
+        """Give nothing: these texts work nothing out."""
+        del at
+        return ()
 
     def word(self, part: ArtifactPart) -> str:
         return "paragraph"
@@ -224,6 +229,7 @@ class Desk:
                     self.world.library,
                     self.world.comments,
                     {"document": PlainForm()},
+                    FakeWorkbookReader(),
                 ),
                 way=self.way,
                 changed=changed,

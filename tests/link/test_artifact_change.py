@@ -56,6 +56,7 @@ def context(world: World, *forms: SheetForm) -> LinkContext:
     changes = artifact_parts.ArtifactParts(
         world.store,
         world.library,
+        world.comments,
         {form.type: form for form in forms},
         FakeWorkbookReader(),
     )

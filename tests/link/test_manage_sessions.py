@@ -16,7 +16,7 @@ from typing import Any, Literal, cast
 
 import pytest
 
-from lamplighter.adapters import FileBlobStore
+from lamplighter.adapters import FakeWorkbookReader, FileBlobStore
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.in_memory.memory_store import InMemoryMemoryStore
@@ -309,7 +309,13 @@ def chats_bench(tmp_path: Path) -> Bench:
     helpers = CommentHelpers(let_go, lambda each: told.append(("take up", each)))
     forms: dict[ArtifactType, ArtifactForm] = {"document": PlainForm()}
     comments = CommentsLink(
-        ArtifactParts(artifacts.store, artifacts.library, artifacts.comments, forms),
+        ArtifactParts(
+            artifacts.store,
+            artifacts.library,
+            artifacts.comments,
+            forms,
+            FakeWorkbookReader(),
+        ),
         lambda: None,
     )
     context = LinkContext(

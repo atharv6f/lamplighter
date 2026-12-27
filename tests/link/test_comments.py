@@ -8,6 +8,7 @@ from typing import Any, cast
 
 import pytest
 
+from lamplighter.adapters import FakeWorkbookReader
 from lamplighter.adapters.sqlite import SqliteDeletedStore
 from lamplighter.app.link.comments import (
     CommentsLink,
@@ -196,7 +197,11 @@ def bench(tmp_path: Path) -> Iterator[Bench]:
     world.make(text(1, "What to bring"), text(2, "Bread.", ONE), text(3, "When"))
     chats, told = Chats(), list[None]()
     parts = ArtifactParts(
-        world.store, world.library, world.comments, {"document": PlainForm()}
+        world.store,
+        world.library,
+        world.comments,
+        {"document": PlainForm()},
+        FakeWorkbookReader(),
     )
     things = things_with({"artifact": ArtifactReader(world.library), "chat": chats})
     link = linked(
