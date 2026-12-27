@@ -7,6 +7,17 @@ public enum MadePageWords {
     /// A page tried to save with no press or key before it.
     static let savesAfterAPress: AppWords =
         "Rows can be saved only right after a press or a key."
+    /// A page asked for something with no press before it, or twice after one.
+    static let asksAfterAPress: AppWords =
+        "Lamplighter can be asked only once, right after a press or a key."
+    /// Under a number, when nothing in its table has the rows' ids.
+    public static let noRowsBehind: AppWords = "These rows aren't in the sheet any more."
+    /// Under a number whose rows couldn't be read.
+    public static let couldNotReadBehind: AppWords = "Couldn't read the rows behind this."
+    /// Under the first rows of a number that has more.
+    public static func firstOf(_ shown: Int, _ all: Int) -> AppWords {
+        "The first " + countWords(shown) + " of " + countWords(all) + " rows"
+    }
     /// The rows couldn't be read.
     static let couldNotRead: AppWords = "Couldn't read the rows just now."
     /// The page asked for something there is not, or too much at once.

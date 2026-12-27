@@ -10,6 +10,9 @@ public enum PageScripting {
     public static let door = "lamplighterPage"
     /// The event the page's script hears when rows have changed.
     static let changed = "lamplighterrows"
+    /// The mark on an element that has rows behind it. The page can write it
+    /// too, so what it holds is the page's word.
+    static let behind = "data-behind"
 
     /// Gives the page `lamplighter`, and tells what goes wrong in the page.
     /// It runs before anything the page wrote.
@@ -54,6 +57,16 @@ public enum PageScripting {
                 remove: async (table, row) => {
                     await ask({ what: 'remove', table: String(table), row: String(row) })
                 },
+                behind: (element, table, rows) => {
+                    const ids = [...rows].map(row => typeof row === 'string' ? row : row?.id)
+                    element.setAttribute('\(behind)', JSON.stringify({
+                        table: String(table), rows: ids.filter(id => typeof id === 'string'),
+                    }))
+                    element.setAttribute('role', 'button')
+                    element.setAttribute('tabindex', '0')
+                    element.style.cursor = 'pointer'
+                },
+                ask: async words => { await ask({ what: 'ask', text: String(words) }) },
                 onChange: run => { addEventListener('\(changed)', () => run()) },
             })
             Object.defineProperty(
@@ -82,14 +95,40 @@ public enum PageScripting {
     /// The name of the script in the app's own world.
     public static let watch = "watch"
 
+    /// What that script says of a press or a key.
+    public static let pressed = "pressed"
+
     /// Says `pressed` for each press and key of the owner's. A page can send
     /// events of its own, and `isTrusted` tells those apart. A `click` is left
-    /// out, since a label the page presses passes a trusted one on. `look`
+    /// out, since a label the page presses passes a trusted one on. A press on
+    /// something with rows behind it says what it holds and where it stands,
+    /// and any other press, Escape or a scroll says `let_go`. `look`
     /// says what is wrong with what the page shows, and `height` how tall it is.
     public static let inTheAppsWorld = """
-        const tell = event => { if (event.isTrusted) say('pressed') }
+        const tell = event => { if (event.isTrusted) say('\(pressed)') }
         for (const kind of ['pointerdown', 'pointerup', 'mousedown', 'keydown'])
             addEventListener(kind, tell, { capture: true, passive: true })
+        const pressedNumber = event => {
+            if (!event.isTrusted) return
+            const from = event.target
+            const found = from instanceof Element
+                ? Element.prototype.closest.call(from, '[\(behind)]') : null
+            if (!found) return say('let_go')
+            const box = Element.prototype.getBoundingClientRect.call(found)
+            say(JSON.stringify({
+                behind: Element.prototype.getAttribute.call(found, '\(behind)'),
+                words: (found instanceof HTMLElement ? found.innerText : found.textContent)
+                    .slice(0, 200),
+                left: box.left, bottom: box.bottom,
+            }))
+        }
+        addEventListener('click', pressedNumber, true)
+        addEventListener('keydown', event => {
+            if (event.key === 'Escape') say('let_go')
+            else if (event.key === 'Enter' || event.key === ' ') pressedNumber(event)
+        }, true)
+        // The card stands where the number was.
+        addEventListener('scroll', () => say('let_go'), true)
         const drawn = 'canvas, svg, img, input, button, select, textarea'
         const seen = element => {
             const box = element.getBoundingClientRect()

@@ -65,3 +65,11 @@ import Testing
     chats.acts.newChat.text = "A made-up start"
     #expect(chats.acts.holdsUnsent)
 }
+
+@MainActor @Test func aPagesWordsStandAfterWhatTheOwnerWrote() {
+    let chat = TwoChats().open("s1", typed: " \n")
+    chat.write(fromAPage: "Plan my week.")
+    #expect(chat.draft == "Plan my week.")
+    chat.write(fromAPage: "And the next.")
+    #expect(chat.draft == "Plan my week.\n\nAnd the next.")
+}

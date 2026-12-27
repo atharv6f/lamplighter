@@ -6950,6 +6950,30 @@
   "trace_viewer_up": true,
   "zone": "made-up text"
  },
+ "PageBehindParams": {
+  "page": "made-up ArtifactId",
+  "rows": [
+   "made-up text"
+  ],
+  "table": "made-up text"
+ },
+ "PageBehindReturns": {
+  "at_pos": 7,
+  "columns": [
+   "made-up text"
+  ],
+  "count": 7,
+  "rows": [
+   {
+    "cells": [
+     "made-up text"
+    ],
+    "part": "made-up text"
+   }
+  ],
+  "sheet": "made-up ArtifactId",
+  "title": "made-up text"
+ },
  "PageBrokeParams": {
   "error": "made-up text",
   "kind": "blocked",

@@ -119,14 +119,15 @@ _SCRIPT = """\
 (() => {
   const rows = %s
   const saved = async () => {
-    throw new Error('This is a saved copy, so it keeps nothing.')
+    throw new Error('This is a saved copy, so it keeps and asks nothing.')
   }
   const lamplighter = Object.freeze({
     rows: async table => {
       if (!Object.hasOwn(rows, table)) throw new Error('There is no such table.')
       return structuredClone(rows[table])
     },
-    save: saved, add: saved, remove: saved, onChange: () => {},
+    save: saved, add: saved, remove: saved, ask: saved,
+    behind: () => {}, onChange: () => {},
   })
   const found = { value: lamplighter, configurable: true }
   Object.defineProperty(window, 'lamplighter', found)

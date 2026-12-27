@@ -502,6 +502,8 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "PageSaveReturns": { try JSONEncoder().encode(try JSONDecoder().decode(PageSaveReturns.self, from: $0)) },
     "PageBrokeParams": { try JSONEncoder().encode(try JSONDecoder().decode(PageBrokeParams.self, from: $0)) },
     "PageBrokeReturns": { try JSONEncoder().encode(try JSONDecoder().decode(PageBrokeReturns.self, from: $0)) },
+    "PageBehindParams": { try JSONEncoder().encode(try JSONDecoder().decode(PageBehindParams.self, from: $0)) },
+    "PageBehindReturns": { try JSONEncoder().encode(try JSONDecoder().decode(PageBehindReturns.self, from: $0)) },
     "WorkPauseParams": { try JSONEncoder().encode(try JSONDecoder().decode(WorkPauseParams.self, from: $0)) },
     "WorkPauseReturns": { try JSONEncoder().encode(try JSONDecoder().decode(WorkPauseReturns.self, from: $0)) },
     "WorkResumeParams": { try JSONEncoder().encode(try JSONDecoder().decode(WorkResumeParams.self, from: $0)) },

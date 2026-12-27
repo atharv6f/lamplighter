@@ -196,6 +196,12 @@ import Words
         takeBack()
     }
 
+    /// The owner pressed a button of a page beside the chat. Its words go in
+    /// the message box, after what the owner wrote there, and are not sent.
+    public func write(fromAPage words: String) {
+        draft = hasWords ? draft + "\n\n" + words : words
+    }
+
     /// The owner pressed "Change" beside the line that says the mode blocked
     /// a change.
     public func askForModes() {

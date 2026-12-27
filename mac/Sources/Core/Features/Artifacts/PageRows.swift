@@ -8,7 +8,7 @@ import Words
 
 /// What a page's script asks of the app.
 struct PageAsk: Decodable {
-    /// What to do: `rows`, `add`, `write` or `remove`.
+    /// What to do: `rows`, `add`, `write`, `remove` or `ask`.
     let what: String
     /// The table's name.
     let table: String?
@@ -16,6 +16,8 @@ struct PageAsk: Decodable {
     let row: String?
     /// The cells, as the JSON text of an object.
     let cells: String?
+    /// The words for the chat.
+    let text: String?
 }
 
 /// What the page's script gets back.
@@ -38,6 +40,8 @@ public enum PageAnswer: Sendable, Equatable {
     /// Runs after a row was saved, or couldn't be since it changed, and when
     /// the rows were changed elsewhere.
     public var changed: @MainActor () -> Void = {}
+    /// Puts words in the message box of the chat beside the page.
+    public var writes: (@MainActor (String) -> Void)?
     /// How many asks have no answer yet.
     public private(set) var waiting = 0
     /// Whether the page ever asked for its rows.
@@ -50,6 +54,9 @@ public enum PageAnswer: Sendable, Equatable {
     private let acts: ActRunner?
     private let now: @MainActor () -> ContinuousClock.Instant
     private var pressedAt: ContinuousClock.Instant?
+    /// The press that words were last put in the message box after. One press
+    /// puts them there once.
+    private var wroteAfter: ContinuousClock.Instant?
     /// The sheet's version the next save is made on: the one the page read,
     /// or a later one that differs from it only by what was saved here.
     private var known: Int?
@@ -101,10 +108,11 @@ public enum PageAnswer: Sendable, Equatable {
             wereAsked = true
             return await rows()
         }
+        if ask.what == "ask" { return write(ask.text ?? "") }
         guard let kind = Self.kinds[ask.what], let table = ask.table else {
             return .refused(MadePageWords.cannotAsk.text)
         }
-        guard acts != nil, let pressedAt, now() - pressedAt <= Self.savesFor else {
+        guard acts != nil, wasJustPressed else {
             if pressedAt == nil { savedByItself = true }
             return .refused(MadePageWords.savesAfterAPress.text)
         }
@@ -115,6 +123,26 @@ public enum PageAnswer: Sendable, Equatable {
         }
         saving = task
         return await task.value
+    }
+
+    private var wasJustPressed: Bool {
+        pressedAt.map { now() - $0 <= Self.savesFor } ?? false
+    }
+
+    /// Puts the page's words in the message box, for the owner to read and
+    /// send. A page is a model's text, and may hold words from outside, so it
+    /// never sends anything as the owner.
+    private func write(_ text: String) -> PageAnswer {
+        let words = SeenWords.shown(text)
+        guard let writes, !words.isEmpty else {
+            return .refused(MadePageWords.cannotAsk.text)
+        }
+        guard wasJustPressed, wroteAfter != pressedAt else {
+            return .refused(MadePageWords.asksAfterAPress.text)
+        }
+        wroteAfter = pressedAt
+        writes(words)
+        return .done("null")
     }
 
     private static let kinds: [String: PageSaveKind] = [

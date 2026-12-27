@@ -1889,6 +1889,19 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// The rows a page says a number on it is made from, as their sheet shows them now. A row that
+    /// isn't in the table is left out. `no_such` as for `page.rows`, and when the sheet has no such
+    /// table.
+    public static let pageBehind =
+        Call<PageBehindParams, PageBehindReturns>(
+        row: CallRow(
+            name: "page.behind",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Pause all work but the chats: jobs, checks and coding work stop before their next step and
     /// start nothing new. A request to a hosted model, a command or a message already sent is let
     /// finish. Chats, a stop, an undo and an answer still work. It is saved, so it survives a
@@ -2572,6 +2585,7 @@ public enum Calls {
         pageRows.row,
         pageSave.row,
         pageBroke.row,
+        pageBehind.row,
         workPause.row,
         workResume.row,
         phoneGet.row,

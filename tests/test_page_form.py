@@ -175,6 +175,18 @@ def test_a_table_the_sheet_doesn_t_have_is_told_with_those_it_has(world: World) 
     )
 
 
+@pytest.mark.parametrize("element", ["list", 'document.getElementById("list")'])
+def test_a_table_named_behind_a_number_is_looked_at_too(
+    world: World, element: str
+) -> None:
+    make_sheet(world.store)
+    call = f'<script>\nlamplighter.behind({element}, "Runs", [])\n</script>'
+    make_page(world.store, world.library, LOG.replace("<ul", f"{call}<ul"))
+    said = faults(world)
+    assert isinstance(said, str) and said.startswith("Line 11: ")
+    assert 'has no table "Runs"' in said
+
+
 @pytest.mark.parametrize(
     ("call", "why"),
     [

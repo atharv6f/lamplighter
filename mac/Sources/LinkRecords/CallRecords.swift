@@ -6896,6 +6896,75 @@ public struct PageBrokeReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The rows a page says a number on it is made from, as their sheet shows them now. A row that
+/// isn't in the table is left out. `no_such` as for `page.rows`, and when the sheet has no such
+/// table.
+public struct PageBehindParams: Codable, Sendable, Equatable {
+    /// Which page.
+    public let page: ArtifactId
+
+    /// The table's name.
+    public let table: String
+
+    /// The rows' ids.
+    public let rows: [String]
+
+    /// Makes the record from its fields.
+    public init(page: ArtifactId, table: String, rows: [String]) {
+        self.page = page
+        self.table = table
+        self.rows = rows
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case page
+        case table
+        case rows
+    }
+}
+
+/// The rows a page says a number on it is made from, as their sheet shows them now. A row that
+/// isn't in the table is left out. `no_such` as for `page.rows`, and when the sheet has no such
+/// table.
+public struct PageBehindReturns: Codable, Sendable, Equatable {
+    /// The sheet they are in.
+    public let sheet: ArtifactId
+
+    /// The sheet's title.
+    public let title: String
+
+    /// The names of the table's columns.
+    public let columns: [String]
+
+    /// The first of them in the table's order, 50 at most, with a cell for each column.
+    public let rows: [RowBehind]
+
+    /// How many of them are in the table.
+    public let count: Int
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(sheet: ArtifactId, title: String, columns: [String], rows: [RowBehind], count: Int, atPos: Pos) {
+        self.sheet = sheet
+        self.title = title
+        self.columns = columns
+        self.rows = rows
+        self.count = count
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case sheet
+        case title
+        case columns
+        case rows
+        case count
+        case atPos = "at_pos"
+    }
+}
+
 /// Pause all work but the chats: jobs, checks and coding work stop before their next step and start
 /// nothing new. A request to a hosted model, a command or a message already sent is let finish.
 /// Chats, a stop, an undo and an answer still work. It is saved, so it survives a restart, and
