@@ -62,9 +62,10 @@ from lamplighter.core.day_tally import (
     DayCount,
 )
 from lamplighter.core.deleted_session import (
-    deleted_event,
-    deleted_notice,
     service_session_started,
+    session_brought_back,
+    session_deleted,
+    sessions_emptied,
 )
 from lamplighter.core.delivery import deliver_due
 from lamplighter.core.event_types import (
@@ -154,7 +155,9 @@ from lamplighter.core.memory_moves import (
     HELD_DAYS,
     LOOK_AGAIN_DAYS,
     approved,
+    brought_back,
     confirmed,
+    emptied,
     expired,
     forgotten,
     refused,
@@ -485,8 +488,9 @@ __all__ = [
     "MAC_CHANNEL",
     "PHONE_CHANNEL",
     "catch_up_ends",
-    "deleted_event",
-    "deleted_notice",
+    "session_brought_back",
+    "session_deleted",
+    "sessions_emptied",
     "service_session_started",
     "DEFAULT_SCREEN",
     "MOST_CONCURRENCY",
@@ -650,6 +654,8 @@ __all__ = [
     "confirmed",
     "expired",
     "forgotten",
+    "brought_back",
+    "emptied",
     "refused",
     "retired",
     "unfinished_moves",

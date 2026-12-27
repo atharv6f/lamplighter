@@ -1,18 +1,18 @@
 """Turns the log into stored spans, one batch of events per pass.
 
 A pass reads the cursor, reads the events after it, has the sink forget
-each session deleted in them, builds the spans that became whole in them,
+each session gone for good in them, builds the spans that became whole in them,
 puts what each model was sent into its span, hands the spans to the sink,
 and moves the cursor only after the sink said they are stored. So the
-cursor never passes a span the trace store does not hold or a deleted
-session it still holds, and a kill or a failure anywhere costs at most one
+cursor never passes a span the trace store does not hold or a session gone
+for good that it still holds, and a kill or a failure anywhere costs at most one
 batch sent twice, which the store drops.
 """
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from lamplighter.core.event_types import SESSION_DELETED
+from lamplighter.core.event_types import SESSION_EMPTIED
 from lamplighter.core.run_spans import WholeSpan, spans_of_run
 from lamplighter.core.span_requests import with_requests
 from lamplighter.ports import (
@@ -90,7 +90,7 @@ class TraceProjector:
         if isinstance(runs, Failure):
             return runs
         whole = _whole_in(runs.values(), seen.pos, last)
-        failed = await self._forget_deleted(events) or await self._send(whole)
+        failed = await self._forget_emptied(events) or await self._send(whole)
         if failed is not None:
             return failed
         moved = await self._cursor.move(seen, last)
@@ -101,16 +101,14 @@ class TraceProjector:
         self._remember(runs, CursorMark(pos=last, resets=seen.resets))
         return PassDone(events=len(events), spans=len(whole), pos=last)
 
-    async def _forget_deleted(self, events: Sequence[Event]) -> Failure | None:
-        """Take each session deleted in the batch out of the trace store.
+    async def _forget_emptied(self, events: Sequence[Event]) -> Failure | None:
+        """Take each session gone for good in the batch out of the trace store.
 
-        A delete takes the session's events out of the log, so any the log
-        still has under that id came after it: a new session that was given
-        the same id. This runs before the batch's spans are sent, so it
-        never takes the new session's.
+        A deleted session keeps its spans until then: they were sent once,
+        and bringing it back would not send them again.
         """
         for event in events:
-            if event.type != SESSION_DELETED:
+            if event.type != SESSION_EMPTIED:
                 continue
             session_id = event.payload["session"]
             assert isinstance(session_id, str)

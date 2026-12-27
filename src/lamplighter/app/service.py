@@ -37,6 +37,7 @@ from lamplighter.app.copies_at_start import (
     log_unused,
 )
 from lamplighter.app.draft_in_use import VersionStores
+from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
@@ -49,6 +50,7 @@ from lamplighter.app.job_tools_parts import (
     skill_not_in_use,
 )
 from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.app.kept_things import DailyEmptier, EmptierParts
 from lamplighter.app.link import (
     ACTS,
     ATTENTION,
@@ -81,6 +83,7 @@ from lamplighter.app.link.key_notices import keys_settled
 from lamplighter.app.link.live_replies import LiveReplies
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.link.wire_deleted import kept_things
 from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
@@ -395,7 +398,7 @@ class ServiceParts:
     name_finder: NameFinder
     screen_agents: Callable[[float], Awaitable[None]] | None = None
     screen_sweep: Callable[[float], Awaitable[None]] | None = None
-    file_sweep: Callable[[float], Awaitable[None]] | None = None
+    file_sweep: FileSweep | None = None
     restart_viewer: Callable[[], Awaitable[None]] | None = None
     wiring: LinkWiring | None = None
     loop_waits: Callable[[], bool] = lambda: False
@@ -804,6 +807,15 @@ class _Service:
         self._link_sweep = LinkSweep(
             SweepParts(
                 acts=opened.acts, operations=opened.operations, clock=parts.clock
+            )
+        )
+        self._emptier = DailyEmptier(
+            EmptierParts(
+                things=kept_things(opened.connection, stores.memory, parts.file_sweep),
+                acts=opened.acts,
+                clock=parts.clock,
+                lock=self._act_lock,
+                saved=opened.feed_flag.wake,
             )
         )
         self._teller = Teller(
@@ -1696,6 +1708,7 @@ class _Service:
         )
         serving = (
             self._link_sweep,
+            self._emptier,
             *(watch for watch in given if watch is not None),
         )
         # The feed's flag is raised at each tick too, so an event another

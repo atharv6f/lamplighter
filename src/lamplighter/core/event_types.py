@@ -51,10 +51,12 @@ CHAT_MODEL_SET = "chat_model_set"
 RUN_SEEN = "run_seen"
 MESSAGE_TAKEN_BACK = "message_taken_back"
 ANSWER_SAVED = "answer_saved"
-# What the service saves in its own session: its notices, and the record
-# of a session deleted, which is its own notice.
+# What the service saves in its own session: its notices, and that a session
+# was deleted, was brought back, or is gone for good.
 NOTICE_SAVED = "notice_saved"
 SESSION_DELETED = "session_deleted"
+SESSION_BROUGHT_BACK = "session_brought_back"
+SESSION_EMPTIED = "session_emptied"
 # What work outside a run spent, saved in the service's own session so
 # the day's caps count it.
 SPEND_NOTED = "spend_noted"
@@ -109,6 +111,8 @@ READ_VERSION = {
     ANSWER_SAVED: 1,
     NOTICE_SAVED: 1,
     SPEND_NOTED: 1,
-    SESSION_DELETED: 1,
+    SESSION_DELETED: 2,
+    SESSION_BROUGHT_BACK: 1,
+    SESSION_EMPTIED: 1,
     PINGS_BEGAN: 1,
 }

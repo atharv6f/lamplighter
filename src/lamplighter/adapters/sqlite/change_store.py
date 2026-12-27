@@ -52,7 +52,7 @@ def insert_changes(
 ) -> None:
     """Save each change, in the transaction that makes it.
 
-    A thing deleted here leaves nothing of what it said, as its name, so its
+    A thing emptied here leaves nothing of what it said, as its name, so its
     changes keep only what was done, when and by whom. Every writer of this
     table in this package uses it.
     """
@@ -77,7 +77,7 @@ def insert_changes(
         [
             (change.thing.kind, change.thing.id)
             for change in changes
-            if change.what == "deleted"
+            if change.what == "emptied"
         ],
     )
 

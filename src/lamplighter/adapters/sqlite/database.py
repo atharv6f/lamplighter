@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 12
+LAYOUT_VERSION = 13
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -300,6 +300,31 @@ CHANGES_LAYOUT = (
     "CREATE INDEX changes_thing ON changes (kind, thing_id, change_id)",
 )
 
+# What layout version 13 added to version 12: the things you deleted, and
+# the rows each one had, so it can be brought back. The first table keeps its
+# row once the thing is emptied, so an id deleted once is known for good.
+DELETED_LAYOUT = (
+    """CREATE TABLE deleted_things (
+  kind        TEXT    NOT NULL,
+  thing_id    TEXT    NOT NULL,
+  title       TEXT,
+  private     INTEGER NOT NULL,
+  deleted_at  TEXT    NOT NULL,
+  emptied_at  TEXT,
+  kept        TEXT    NOT NULL,
+  v           INTEGER NOT NULL CHECK (v >= 1),
+  PRIMARY KEY (kind, thing_id)
+) STRICT""",
+    """CREATE TABLE deleted_rows (
+  row_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind        TEXT    NOT NULL,
+  thing_id    TEXT    NOT NULL,
+  from_table  TEXT    NOT NULL,
+  row         TEXT    NOT NULL
+) STRICT""",
+    "CREATE INDEX deleted_rows_thing ON deleted_rows (kind, thing_id)",
+)
+
 # Each setting, the value it is set to, and what reading it back must give.
 # Only journal_mode is kept in the file. The others belong to the connection,
 # so they are set on every open, here and nowhere else.
@@ -548,6 +573,7 @@ _STEPS = (
     PUT_OFF_LAYOUT,
     LINKS_LAYOUT,
     CHANGES_LAYOUT,
+    DELETED_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 

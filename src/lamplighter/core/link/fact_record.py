@@ -41,6 +41,8 @@ _HARNESS_REASONS = frozenset(
         "rejected",
         "expired",
         "replaced",
+        "brought_back",
+        "emptied",
     }
 )
 # The reason a fact you forget in the app is saved with, after `forgotten: `.

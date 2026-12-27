@@ -277,7 +277,7 @@
   "skill.remove": {
    "kind": "act",
    "needs": "skills",
-   "doc": "Remove a skill from use. It takes power away, so it is a press. Its texts are kept.",
+   "doc": "Remove a skill from use. It takes power away, so it is a press. It is kept for 30 days, and `deleted.bring_back` puts it back in use.",
    "params": [
     [
      "name",

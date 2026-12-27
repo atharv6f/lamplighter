@@ -2,9 +2,16 @@
 
 import sqlite3
 from collections.abc import Sequence
+from functools import partial
 
 from lamplighter.adapters.sqlite.change_store import insert_changes
 from lamplighter.adapters.sqlite.conversations import put_current
+from lamplighter.adapters.sqlite.deleted_things import (
+    empty,
+    is_deleted,
+    restore,
+    set_aside,
+)
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.event_log import head_pos, insert_events, last_seq
 from lamplighter.adapters.sqlite.folder_store import save_folders
@@ -29,6 +36,7 @@ from lamplighter.ports import (
     RunOpen,
     SavedAct,
     SavedProof,
+    ThingName,
     check_act,
     check_append,
     check_change,
@@ -143,13 +151,9 @@ class SqliteActStore:
         broken = _broken_hold(c, change.holds)
         if broken is not None:
             return broken
-        if change.delete is not None:
-            delete = change.delete
-            removed = remove_session(
-                c, delete.session_id, delete.export_sha256, delete.unshown
-            )
-            if isinstance(removed, Failure):
-                return removed
+        refused = _write_deleted(c, change, at)
+        if refused is not None:
+            return refused
         refused = self._write_events(c, change)
         if refused is not None:
             return refused
@@ -167,6 +171,8 @@ class SqliteActStore:
 
     def _write_events(self, c: sqlite3.Connection, change: ActChange) -> Failure | None:
         for part in change.side_logs:
+            if is_deleted(c, ThingName("chat", part.session_id)):
+                return _conflict("deleted", "The session was deleted.")
             refused = self._append(c, side_log_id(part.session_id), part.events)
             if refused is not None:
                 return refused
@@ -204,12 +210,22 @@ class SqliteActStore:
         return _write_rows(c, change, at)
 
 
+def _write_deleted(c: sqlite3.Connection, change: ActChange, at: str) -> Failure | None:
+    if change.delete is not None:
+        refused = remove_session(c, change.delete)
+        if refused is not None:
+            return refused
+    for thing in change.set_aside:
+        set_aside(c, thing)
+    steps = (
+        *(partial(restore, c, name) for name in change.restore),
+        *(partial(empty, c, name, at) for name in change.empty),
+    )
+    return next(filter(None, (step() for step in steps)), None)
+
+
 def _write_rows(c: sqlite3.Connection, change: ActChange, at: str) -> Failure | None:
     save_folders(c, change.folders)
-    for folder_id in change.remove_folders:
-        gone = c.execute("DELETE FROM folders WHERE folder_id = ?", (folder_id,))
-        if gone.rowcount == 0:
-            return _unknown(f"No folder has the id {folder_id}.")
     insert_changes(c, change.changes)
     save_put_off(c, change.put_off, change.bring_back, at)
     # A due time skipped twice is skipped once.

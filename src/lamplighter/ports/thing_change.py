@@ -8,7 +8,8 @@ from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.thing_name import ThingName
 from lamplighter.ports.value_rules import is_id, is_native_text
 
-type ChangeWord = Literal["made", "changed", "deleted"]
+# `deleted` is put away for 30 days, and `emptied` is gone for good.
+type ChangeWord = Literal["made", "changed", "deleted", "brought_back", "emptied"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,7 +31,12 @@ class ByRun:
     run_id: str
 
 
-type ChangedBy = ByYou | ByRun
+@dataclass(frozen=True, slots=True)
+class ByLamplighter:
+    """Lamplighter made the change by its own rule, such as after 30 days."""
+
+
+type ChangedBy = ByYou | ByRun | ByLamplighter
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +44,7 @@ class ThingChange:
     """One change of a thing, saved together with the change itself.
 
     `before` and `after` hold the fields that changed. `before` is None for a
-    thing just made, and `after` for one that is gone whole. They may hold a
+    thing just made, and `after` for one that was deleted. They may hold a
     name. They never hold a fact's words or any long text, since the list
     outlives both.
     """
@@ -61,8 +67,9 @@ class ChangeStore(Protocol):
     Callers can rely on this:
     - `of` gives every change of a folder, oldest first, a deleted one's too.
       One never changed since the list began has none.
-    - The changes of a deleted folder keep what was done, when and by whom.
+    - The changes of an emptied folder keep what was done, when and by whom.
       Their `before` and `after` are None, so its names are gone with it.
+      Until then a deleted folder's changes keep both.
     - A change is there exactly when what it says was done.
     - No change says who may know of it. A run is told of one only when it
       may know of the thing, and of the session in `by` only when it may
@@ -81,6 +88,8 @@ def by_problem(by: ChangedBy) -> str | None:
         if is_native_text(by.client):
             return None
         return "The name of what you used must be 1 to 256 long."
+    if isinstance(by, ByLamplighter):
+        return None
     if is_id(by.session_id) and is_id(by.run_id):
         return None
     return "A run that made a change must be named by the id rule."
@@ -90,6 +99,8 @@ def by_json(by: ChangedBy) -> JsonObject:
     """Give who made a change as it is saved."""
     if isinstance(by, ByYou):
         return {"who": "you", "client": by.client}
+    if isinstance(by, ByLamplighter):
+        return {"who": "lamplighter"}
     return {"who": "run", "session": by.session_id, "run": by.run_id}
 
 
@@ -100,5 +111,7 @@ def by_from_json(value: JsonValue) -> ChangedBy:
             return ByYou(client)
         case {"who": "run", "session": str(session_id), "run": str(run_id)}:
             return ByRun(session_id, run_id)
+        case {"who": "lamplighter"}:
+            return ByLamplighter()
         case _:
             raise ValueError("no one who changes things is saved so")

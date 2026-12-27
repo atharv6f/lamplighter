@@ -10,7 +10,7 @@ import dataclasses
 from collections.abc import Sequence
 
 from lamplighter.core.memory_gate import reaches_as_far, twins
-from lamplighter.ports import MemoryItem, in_use
+from lamplighter.ports import MemoryItem, MemoryStatus, in_use
 
 # How long a held item waits for your answer before it is refused.
 HELD_DAYS = 30
@@ -34,6 +34,20 @@ def forgotten(item: MemoryItem, why: str, at: str) -> MemoryItem:
     """Give `item` moved to `forgotten`, with the reason given for it."""
     return dataclasses.replace(
         item, status="forgotten", changed_at=at, reason=f"forgotten: {why}"
+    )
+
+
+def brought_back(item: MemoryItem, status: MemoryStatus, at: str) -> MemoryItem:
+    """Give a forgotten `item` back in the `status` it had before."""
+    return dataclasses.replace(
+        item, status=status, changed_at=at, reason="brought_back"
+    )
+
+
+def emptied(item: MemoryItem, at: str) -> MemoryItem:
+    """Give a forgotten `item` with none of its words left, nor yours on why."""
+    return dataclasses.replace(
+        item, status="emptied", text="", quote=None, changed_at=at, reason="emptied"
     )
 
 

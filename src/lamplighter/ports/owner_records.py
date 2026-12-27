@@ -173,7 +173,6 @@ type NoticeKind = Literal[
     "improvement",
     "was_off",
     "phone",
-    "session_deleted",
     "key_enrolled",
     "key_removed",
 ]
@@ -185,7 +184,6 @@ NOTICE_KIND_VALUES: tuple[NoticeKind, ...] = (
     "improvement",
     "was_off",
     "phone",
-    "session_deleted",
     "key_enrolled",
     "key_removed",
 )
@@ -301,6 +299,15 @@ TOOL_CHANGE_VALUES: tuple[ToolChange, ...] = (
     "changed",
     "new",
     "gone",
+)
+
+# What kind of thing was deleted. It names the thing together with its id.
+type DeletedKind = Literal["chat", "fact", "folder", "skill"]
+DELETED_KIND_VALUES: tuple[DeletedKind, ...] = (
+    "chat",
+    "fact",
+    "folder",
+    "skill",
 )
 
 # What kind of thing a candidate changes.
@@ -430,6 +437,7 @@ type CollectionName = Literal[
     "phone",
     "folders",
     "operations",
+    "deleted",
 ]
 COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
     "attention",
@@ -450,6 +458,7 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
     "phone",
     "folders",
     "operations",
+    "deleted",
 )
 
 # Where a piece of work stands.
@@ -472,7 +481,7 @@ MEMORY_TYPE_VALUES: tuple[MemoryType, ...] = (
 
 # Whether a fact is used.
 type MemoryStatus = Literal[
-    "active", "quarantined", "forgotten", "rejected", "replaced"
+    "active", "quarantined", "forgotten", "rejected", "replaced", "emptied"
 ]
 MEMORY_STATUS_VALUES: tuple[MemoryStatus, ...] = (
     "active",
@@ -480,6 +489,7 @@ MEMORY_STATUS_VALUES: tuple[MemoryStatus, ...] = (
     "forgotten",
     "rejected",
     "replaced",
+    "emptied",
 )
 
 # Which model does the work that is not private. Private work always uses only the model
@@ -1499,6 +1509,24 @@ class Site:
 
     # When the sign-in ends, when that is known.
     sign_in_ends: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DeletedThing:
+    """Something the owner deleted that can still come back."""
+
+    # What it is.
+    thing_kind: DeletedKind
+
+    # Its id, which is a skill's name.
+    id: str
+
+    # What it was called: a chat's name or its first words, a fact's words, or a name.
+    # Empty for a chat that had neither.
+    title: str
+
+    # When it was deleted.
+    deleted_at: Time
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5349,16 +5377,12 @@ class SessionExportReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SessionDeleteParams:
-    """Delete a session's saved data from this Mac. It always exports first, as
-    today. The service saves that the session was deleted before it removes anything.
-    It cannot be undone, and it takes power from nobody, so it is a press on a
-    control that says so."""
+    """Delete a session. It is kept for 30 days, and `deleted.bring_back` puts it
+    back whole. It takes power from nobody, so it is a press on a control that says
+    so."""
 
     # Which.
     session: SessionId
-
-    # The folder the export is written in before anything is removed.
-    export_to: str
 
     # The session's `newest_pos` as the owner saw it. A session that has moved on since
     # is not deleted.
@@ -5374,19 +5398,12 @@ class SessionDeleteParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SessionDeleteReturns:
-    """Delete a session's saved data from this Mac. It always exports first, as
-    today. The service saves that the session was deleted before it removes anything.
-    It cannot be undone, and it takes power from nobody, so it is a press on a
-    control that says so."""
+    """Delete a session. It is kept for 30 days, and `deleted.bring_back` puts it
+    back whole. It takes power from nobody, so it is a press on a control that says
+    so."""
 
-    # The export that was written.
-    path: str
-
-    # How many events were removed.
+    # How many events it held.
     events: int
-
-    # How much space came back.
-    bytes: int
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -5981,6 +5998,87 @@ class SiteTookSignInReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class DeletedListParams:
+    """Everything deleted that can come back, the newest first. After 30 days a thing
+    is emptied and is here no more."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DeletedListReturns:
+    """Everything deleted that can come back, the newest first. After 30 days a thing
+    is emptied and is here no more."""
+
+    # The things.
+    things: tuple[DeletedThing, ...]
+
+    # The mark of the `deleted` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DeletedBringBackParams:
+    """Put a deleted thing back where it was, with its id and everything it held. A
+    chat whose folder is gone comes back in no folder."""
+
+    # What it is.
+    thing_kind: DeletedKind
+
+    # Which.
+    id: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DeletedBringBackReturns:
+    """Put a deleted thing back where it was, with its id and everything it held. A
+    chat whose folder is gone comes back in no folder."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DeletedEmptyParams:
+    """Empty everything in the list now. It cannot be undone. A list that changed
+    since the owner saw it is not emptied."""
+
+    # The `rev` of the list as the owner saw it.
+    expect: Rev
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DeletedEmptyReturns:
+    """Empty everything in the list now. It cannot be undone. A list that changed
+    since the owner saw it is not emptied."""
+
+    # How many things were emptied.
+    emptied: int
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RecordEventsParams:
     """Events of the log as saved, in order."""
 
@@ -6473,7 +6571,8 @@ class FolderRenameReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FolderRemoveParams:
-    """Remove a folder. Its sessions are kept and no longer filed."""
+    """Delete a folder. Its sessions are kept and no longer filed. It is kept for 30
+    days, and `deleted.bring_back` puts it back with the sessions it held."""
 
     # Which.
     folder: FolderId
@@ -6488,7 +6587,8 @@ class FolderRemoveParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FolderRemoveReturns:
-    """Remove a folder. Its sessions are kept and no longer filed."""
+    """Delete a folder. Its sessions are kept and no longer filed. It is kept for 30
+    days, and `deleted.bring_back` puts it back with the sessions it held."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -7996,8 +8096,9 @@ class MemoryConfirmReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryForgetParams:
     """Forget a fact, or every fact that came from one session. It is no longer used.
-    The fact's row stays, marked forgotten, so the record of what shaped past replies
-    stays true."""
+    It is kept for 30 days, and `deleted.bring_back` puts it back in use. Then its
+    words go, and its row stays, so the record of what shaped past replies stays
+    true."""
 
     # The fact.
     memory: MemoryId | None = None
@@ -8016,8 +8117,9 @@ class MemoryForgetParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryForgetReturns:
     """Forget a fact, or every fact that came from one session. It is no longer used.
-    The fact's row stays, marked forgotten, so the record of what shaped past replies
-    stays true."""
+    It is kept for 30 days, and `deleted.bring_back` puts it back in use. Then its
+    words go, and its row stays, so the record of what shaped past replies stays
+    true."""
 
     # The facts forgotten.
     forgotten: tuple[MemoryId, ...]
@@ -9587,8 +9689,8 @@ class SkillGoBackReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SkillRemoveParams:
-    """Remove a skill from use. It takes power away, so it is a press. Its texts are
-    kept."""
+    """Remove a skill from use. It takes power away, so it is a press. It is kept for
+    30 days, and `deleted.bring_back` puts it back in use."""
 
     # Which.
     name: SkillName
@@ -9603,8 +9705,8 @@ class SkillRemoveParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SkillRemoveReturns:
-    """Remove a skill from use. It takes power away, so it is a press. Its texts are
-    kept."""
+    """Remove a skill from use. It takes power away, so it is a press. It is kept for
+    30 days, and `deleted.bring_back` puts it back in use."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -10169,6 +10271,39 @@ CALLS = {
         confirm="none",
         safe_mode="works",
         reasons=(),
+    ),
+    "deleted.list": CallRow(
+        name="deleted.list",
+        kind="read",
+        capability="deleted",
+        params=DeletedListParams,
+        returns=DeletedListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "deleted.bring_back": CallRow(
+        name="deleted.bring_back",
+        kind="act",
+        capability="deleted",
+        params=DeletedBringBackParams,
+        returns=DeletedBringBackReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+        ),
+    ),
+    "deleted.empty": CallRow(
+        name="deleted.empty",
+        kind="act",
+        capability="deleted",
+        params=DeletedEmptyParams,
+        returns=DeletedEmptyReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
     ),
     "record.events": CallRow(
         name="record.events",
@@ -11638,6 +11773,15 @@ CAPABILITIES = {
             "site.list",
             "site.sign_out",
             "site.took_sign_in",
+        ),
+        ("sessions",),
+    ),
+    "deleted": CapabilityRow(
+        "deleted",
+        (
+            "deleted.list",
+            "deleted.bring_back",
+            "deleted.empty",
         ),
         ("sessions",),
     ),

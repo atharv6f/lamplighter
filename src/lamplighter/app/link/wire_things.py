@@ -1,6 +1,6 @@
 """The wire of the one look-up of saved things: a reader for each kind."""
 
-from lamplighter.adapters.sqlite import SqliteChangeStore, SqliteFolderStore
+from lamplighter.adapters.sqlite import SqliteDeletedStore, SqliteFolderStore
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.link.wire_jobs import wire_jobs
 from lamplighter.app.link.wire_memory import wire_memory
@@ -18,16 +18,14 @@ from lamplighter.core import Things
 def wire_things(sources: WireSources) -> Things:
     """Give the look-up, in the service and in the reader alike."""
     stores = sources.stores
+    deleted = SqliteDeletedStore(stores.connection)
     return Things(
         {
-            "chat": ChatReader(stores.log),
+            "chat": ChatReader(stores.log, deleted),
             "job": JobReader(wire_jobs(sources).reading, stores.jobs),
             "fact": FactReader(wire_memory(sources).store),
             "skill": SkillReader(sources.configs, sources.rollout),
-            "folder": FolderReader(
-                SqliteFolderStore(stores.connection),
-                SqliteChangeStore(stores.connection),
-            ),
+            "folder": FolderReader(SqliteFolderStore(stores.connection), deleted),
             "account": AccountReader(sources.config.context.own_dir),
         }
     )

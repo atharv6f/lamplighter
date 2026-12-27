@@ -236,6 +236,7 @@ DRAFT_ACTS = (
     "skill.save",
     "skill.go_back",
     "skill.remove",
+    "deleted.bring_back",
     "model.choose",
     "model.assign",
     "model.assign_from_app",
