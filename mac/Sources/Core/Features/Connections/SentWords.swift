@@ -97,9 +97,14 @@ public enum SentWords {
         return how.text.isEmpty ? what + "." : what + " " + how + "."
     }
 
-    /// The moment it went out.
-    static func outcome(_ state: EffectState) -> AppWords {
-        isUnsure(state) ? "It is not known whether it went." : "It went out."
+    /// The moment it went out, or was done where nothing reached anyone.
+    static func outcome(_ change: SentChange) -> AppWords {
+        switch change.label {
+        case "sent_email", "sent_slack_message":
+            isUnsure(change.state) ? "It is not known whether it went." : "It went out."
+        default:
+            isUnsure(change.state) ? "It is not known whether it was done." : "It was done."
+        }
     }
 
     /// Why it can't be put back.

@@ -106,7 +106,7 @@ private func list(_ pages: [[SentChange]], more: MorePages = .end) -> SentState 
                 ["can_undo": .bool(true), "undone_at": .string("2026-12-09T09:30:00Z")]),
             try change(1, at: "2026-12-09T09:00:00Z", ["state": .string("unknown")]),
         ]
-    ]).days[0].rows
+    ]).days.flatMap(\.rows)
     #expect(rows[0].note == "Undone, 9:30 AM")
     #expect(!rows[0].canUndo, "it is back already")
     #expect(rows[1].note == "It may not have gone out. Look in Sent in Gmail.")
@@ -131,6 +131,10 @@ private func list(_ pages: [[SentChange]], more: MorePages = .end) -> SentState 
         try change(1, at: "2026-12-09T10:14:30Z", ["state": .string("unknown")]), step: nil,
         accounts: .notAsked, now: now, zone: london)
     #expect(unsure.story.map(\.words) == ["It is not known whether it went."])
+    let event = sentOneState(
+        try change(1, at: "2026-12-09T10:14:30Z", ["label": .string("added_event")]), step: nil,
+        accounts: .notAsked, now: now, zone: london)
+    #expect(event.story.map(\.words) == ["It was done."], "it reached nobody")
 }
 
 /// `undo.plan`'s answer.

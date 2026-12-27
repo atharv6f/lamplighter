@@ -108,6 +108,7 @@ func aMacThatSleepsAndAWindowThatClosesSendNothingAndSaySo() async {
     #expect(waiting.card.answer?.state == .ended(.linkDropped))
     waiting.passes(Limits.sendWaitsSeconds)
     await waiting.pressed.value
+    #expect(waiting.card.answer?.state == .ended(.linkDropped), "why it ended stays")
     #expect(waiting.held.all.map(\.notSent) == ["Not sent. Nothing went out."])
 }
 
@@ -118,8 +119,24 @@ func aMacThatSleepsAndAWindowThatClosesSendNothingAndSaySo() async {
     #expect(waiting.card.answer?.state == .ended(.recordChanged))
     waiting.passes(Limits.sendWaitsSeconds)
     await waiting.pressed.value
-    #expect(waiting.held.all.map(\.notSent) == ["Not sent. Nothing went out."])
+    #expect(
+        waiting.held.all.map(\.notSent) == [
+            "Not sent from here. The question changed or was answered meanwhile."
+        ])
     #expect(await waiting.rig.link.nextIsOnlyARead(waiting.farEnd))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aYesToAQuestionAnsweredElsewhereDoesNotSayNothingWentOut() async {
+    let waiting = await Waiting()
+    waiting.passes(Limits.sendWaitsSeconds)
+    let sent = await sentCall(waiting.farEnd)
+    await waiting.farEnd.write(refusalLine(callNumber(sent), kind: "conflict", reason: "not_open"))
+    await waiting.pressed.value
+    #expect(
+        waiting.held.all.map(\.notSent) == [
+            "Not sent from here. The question changed or was answered meanwhile."
+        ])
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aYesWithNoAnswerSaysItMayHaveGone() async {

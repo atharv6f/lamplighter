@@ -162,7 +162,7 @@ def test_a_change_you_wrote_yourself_says_so() -> None:
     made.change(EVENT, asked="press", ran=ran)
     [row] = _listed(made.context()).changes
     assert row.changed is True
-    assert row.about is not None and row.about.source == "you"
+    assert row.about is not None and row.about.text == "Lunch"
 
 
 def test_a_change_put_back_stays_and_cannot_go_back_twice() -> None:

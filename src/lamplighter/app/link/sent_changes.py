@@ -125,7 +125,8 @@ def _change(effect: Effect, told: _Told) -> records.SentChange | None:
     if step is None or (job is not None and job.rehearsal):
         return None
     question = told.questions.get(step.id)
-    source = "you" if step.changed else "model"
+    # Marked as the model's also when you changed the call, since what is known
+    # here is that something in it is yours, and not which part.
     about, to = _first(action.args, _ABOUT), _first(action.args, _TO)
     return records.SentChange(
         effect=effect.effect_id,
@@ -136,8 +137,8 @@ def _change(effect: Effect, told: _Told) -> records.SentChange | None:
         tool=action.tool,
         label=step.label,
         account=server_of(action.tool) if is_connector_name(action.tool) else None,
-        about=None if about is None else marked(about, source),
-        to=None if to is None else marked(to, source),
+        about=None if about is None else marked(about, "model"),
+        to=None if to is None else marked(to, "model"),
         job=job,
         yes=_yes_given(step, question),
         asked_at=None if question is None else question.at,

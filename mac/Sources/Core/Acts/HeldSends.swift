@@ -80,6 +80,10 @@ public struct HeldSend: Sendable, Equatable, Identifiable {
         case .notConfirmed: all[place].notSent = HeldWords.notKnown
         case .refused(let refusal) where refusal.shows == .notKnownWhetherDone:
             all[place].notSent = HeldWords.notKnown
+        case .ended(.recordChanged):
+            all[place].notSent = HeldWords.changed
+        case .refused(let refusal) where refusal.refusal?.reason == "not_open":
+            all[place].notSent = HeldWords.changed
         default: all[place].notSent = HeldWords.notSent
         }
     }
@@ -98,6 +102,10 @@ public enum HeldWords {
     public static let close: AppWords = "OK"
     /// It waited and was not sent.
     public static let notSent: AppWords = "Not sent. Nothing went out."
+    /// The question changed, or was answered somewhere else. What that answer
+    /// did is not known here, so this does not say that nothing went out.
+    public static let changed: AppWords =
+        "Not sent from here. The question changed or was answered meanwhile."
     /// No answer came to the yes.
     public static let notKnown: AppWords = "No answer came, so it may have been sent."
 }
