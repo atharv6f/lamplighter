@@ -14,6 +14,8 @@ import Observation
     /// What goes with it: the message's own images and files, less those taken
     /// out.
     public private(set) var attachments: [Attachment]
+    /// The chats and saved facts the message links, less those taken out.
+    public private(set) var links: [DraftLink]
     /// Why the service did not take it, in its words, until the next press.
     public private(set) var refusal: MarkedText?
     /// Whether it is on its way.
@@ -40,17 +42,23 @@ import Observation
                 id: $0.blob.id, name: RecordText($0.name), kind: .file, state: .file($0))
         }
         attachments = images + files
+        links = (message.links ?? []).map(DraftLink.init(sent:))
         skill = message.skill
     }
 
     /// Whether it holds anything to send, and is not on its way already.
     public var canSend: Bool {
-        !isSending && (!attachments.isEmpty || text.contains { !$0.isWhitespace })
+        !isSending && (!attachments.isEmpty || !links.isEmpty || text.contains { !$0.isWhitespace })
     }
 
     /// The owner took one out.
     public func remove(_ id: Attachment.ID) {
         attachments.removeAll { $0.id == id }
+    }
+
+    /// The owner took a link out.
+    public func remove(link id: DraftLink.ID) {
+        links.removeAll { $0.id == id }
     }
 
     /// It goes to the service.

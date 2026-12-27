@@ -139,7 +139,8 @@ private struct DeleteQuestion<Asked: Deletion>: View {
     }
 
     /// What goes for good and what stays, or why it can't go yet. For a skill
-    /// also the jobs that won't run without it.
+    /// also the jobs that won't run without it, and for a chat the chats that
+    /// used it.
     @ViewBuilder private var consequence: some View {
         if let notYet = deletion.notYet {
             Phrase(notYet, .askWhy)
@@ -147,6 +148,9 @@ private struct DeleteQuestion<Asked: Deletion>: View {
             Phrase(deletion.thing.consequence, .askWhy)
             if case .skill(let skill) = deletion.thing {
                 JobsStopWithoutLine(skill: skill, context: context)
+            }
+            if case .chat(let chat) = deletion.thing, context.takesLinks {
+                ChatUsedInLine(session: chat, context: context)
             }
         }
     }

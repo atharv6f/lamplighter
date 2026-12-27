@@ -98,6 +98,7 @@ from lamplighter.app.phone_desk import PhoneDesk, PhoneParts
 from lamplighter.app.phone_line import PhoneLine
 from lamplighter.app.pings_noted import pings_began
 from lamplighter.app.policy_settings import check_rules
+from lamplighter.app.read_chat import ReadChat
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
@@ -282,7 +283,7 @@ class StoreTools:
     Only an ordinary one may propose or change a skill, since a skill's text
     goes to every model that loads it, and a candidate's to the bench's hosted
     model and to the proposer. Only a private one's
-    chat search reads private chats, and only its tools on the jobs see the
+    tools on chats read private chats, and only its tools on the jobs see the
     private jobs, since an ordinary session's model may not be on this Mac.
     """
 
@@ -661,9 +662,12 @@ def store_tools(
         opened.jobs, zone, phone_paired, on_jobs.account_tools, on_jobs.skill_problem
     )
     ordinary = tools_on_jobs(replace(on_jobs, asker="run"))
+    log = opened.stores.log
+    chats = (opened.chat_search, ReadChat(log, "run"))
+    private_chats = (opened.private_chat_search, ReadChat(log, "private_run"))
     return StoreTools(
-        (jobs, *ordinary, opened.chat_search, parts.skill_tools, *skill_changes),
-        (jobs, *tools_on_jobs(on_jobs), opened.private_chat_search),
+        (jobs, *ordinary, *chats, parts.skill_tools, *skill_changes),
+        (jobs, *tools_on_jobs(on_jobs), *private_chats),
     )
 
 

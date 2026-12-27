@@ -17,9 +17,10 @@ import Words
         get { unsent.text }
         set { unsent.text = newValue }
     }
-    /// Whether the chat starts private.
+    /// Whether the chat starts private. One that links something private
+    /// does, whatever the switch was set to.
     public var isPrivate: Bool {
-        get { unsent.isPrivate }
+        get { unsent.isPrivate || links.holdsPrivate }
         set { unsent.isPrivate = newValue }
     }
     /// The model the chat starts on, by its name in the settings, as the
@@ -46,6 +47,10 @@ import Words
     }
     /// The images and files the owner added to the first message. None on the reader.
     public var attachments: Attachments? { unsent.attachments }
+    /// The chats and saved facts linked in the first message.
+    public var links: DraftLinks { unsent.links }
+    /// A chat not yet started is no chat of the list.
+    public var linksInto: SessionId? { nil }
     /// The repositories the chat works in, by their names on GitHub, in the
     /// order they were picked. With none it is a chat like any other.
     public var repos: [String] { unsent.repos }
@@ -84,16 +89,18 @@ import Words
         chosen = start
         given = words
         kept = start == nil && !words.isEmpty ? unsent : nil
+        let linked = navigation.takeHomeLink()
         if let unsent, start == nil, words.isEmpty {
             self.unsent = unsent
         } else {
             self.unsent = NewChatDraft(attachments: acts?.attachments())
             self.unsent.text = words
         }
+        if let linked { links.add(linked) }
     }
 
     /// Whether there is a message to send: a draft with more than spaces, an
-    /// image or a file. A file or a model still on its way, or a file that did
+    /// image, a file or a link. A file or a model still on its way, or a file that did
     /// not come through, holds it.
     public var hasMessage: Bool {
         attachments?.allReady != false && !waitsForModel && unsent.isWritten && !unsent.isGoing
@@ -146,17 +153,18 @@ import Words
         pressedForCode = !repos.isEmpty
         let added = attachments?.all ?? []
         let images = imageIds(of: added), files = fileIds(of: added)
+        let linked = linkIds(of: links.all)
         unsent.isGoing = true
         if pressedForCode {
             await codeControl?.press(
                 CodeStartParams(
                     repos: repos, private: isPrivate, text: draft, mode: mode, skill: pickedSkill,
-                    images: images, files: files, model: model))
+                    images: images, files: files, links: linked, model: model))
         } else {
             await control?.press(
                 SessionStartParams(
                     text: draft, private: isPrivate, mode: mode, skill: pickedSkill, images: images,
-                    files: files, model: model))
+                    files: files, links: linked, model: model))
         }
         unsent.isGoing = false
         await openIfStarted()
@@ -194,7 +202,7 @@ import Words
     /// already stays and this one goes.
     private func holdChangedWords() {
         guard let kept, !kept.isWritten, !unsent.isGoing,
-            draft != given || attachments?.all.isEmpty == false
+            draft != given || attachments?.all.isEmpty == false || !links.all.isEmpty
         else { return }
         kept.take(from: unsent)
         unsent = kept
@@ -260,4 +268,4 @@ public func startAfter(_ state: ActState, canTryAgain: Bool, proofNotPossible: B
     }
 }
 
-extension HomeStart: SkillPicking {}
+extension HomeStart: SkillPicking, LinkPicking {}

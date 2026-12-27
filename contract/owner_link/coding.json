@@ -219,6 +219,11 @@
      "The ids of the files to send with it, in order, each as `file.add` gave it in `file.blob.id`."
     ],
     [
+     "links",
+     "[string]?",
+     "The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat or a saved fact. The model is told what each says now. One that is not there any more is `no_such`. A private one in a session that is not private is `private_thing`."
+    ],
+    [
      "model",
      "string?",
      "The name in the settings of the model that answers it, as `session.set_model` sets one. Left out: the main model."
@@ -243,7 +248,8 @@
     "cap_reached",
     "local_model_down",
     "copy_problem",
-    "no_key"
+    "no_key",
+    "private_thing"
    ]
   },
   "code.review": {

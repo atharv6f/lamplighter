@@ -14,14 +14,17 @@ import Observation
     var skill: SkillName?
     /// The images and files added to it. Nil where no act can go.
     let attachments: Attachments?
+    /// The chats and saved facts linked in it.
+    let links = DraftLinks()
 
     init(text: String, attachments: Attachments?) {
         self.text = text
         self.attachments = attachments
     }
 
-    /// Whether the owner wrote or added anything.
+    /// Whether the owner wrote, added or linked anything.
     var isWritten: Bool {
-        attachments?.all.isEmpty == false || text.contains { !$0.isWhitespace }
+        attachments?.all.isEmpty == false || !links.all.isEmpty
+            || text.contains { !$0.isWhitespace }
     }
 }

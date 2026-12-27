@@ -21,14 +21,17 @@ import Observation
     var isGoing = false
     /// Nil where no act can go.
     private(set) var attachments: Attachments?
+    /// The chats and saved facts linked in it.
+    private(set) var links = DraftLinks()
 
     init(attachments: Attachments?) {
         self.attachments = attachments
     }
 
-    /// Whether the owner wrote or added anything.
+    /// Whether the owner wrote, added or linked anything.
     var isWritten: Bool {
-        attachments?.all.isEmpty == false || text.contains { !$0.isWhitespace }
+        attachments?.all.isEmpty == false || !links.all.isEmpty
+            || text.contains { !$0.isWhitespace }
     }
 
     /// Takes over what another holds. What was added goes as one, since a file still
@@ -36,6 +39,7 @@ import Observation
     func take(from other: NewChatDraft) {
         text = other.text
         attachments = other.attachments
+        links = other.links
         isPrivate = other.isPrivate
         model = other.model
         mode = other.mode
@@ -47,6 +51,7 @@ import Observation
     func empty() {
         text = ""
         _ = attachments?.take()
+        _ = links.take()
         isPrivate = false
         model = nil
         mode = nil

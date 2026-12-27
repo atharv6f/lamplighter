@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from lamplighter.core import Deleted, Thing
 from lamplighter.core.deleted_session import is_deleted_in
+from lamplighter.core.link.project_session import title_of
 from lamplighter.core.link.projector import fold
 from lamplighter.core.link.session_fold import Outside, new_fold
 from lamplighter.core.session_privacy import session_is_private
@@ -44,10 +45,9 @@ class ChatReader:
         last = events[-1].seq
         if session is None or not _reaches(name, last):
             return None
-        first = session.first_words
         return Thing(
             name=name,
-            title=session.name or (first.text if first is not None else ""),
+            title=title_of(session),
             private=session.private or session_is_private(events),
             outside=any(map(holds_outside_text, events)),
             version=str(last),

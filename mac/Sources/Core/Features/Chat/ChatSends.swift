@@ -44,17 +44,20 @@ import Observation
 
     /// The owner pressed Return with this text. It returns once the send has
     /// an answer, or none.
-    public func send(_ text: String, skill: SkillName? = nil, attachments: [Attachment] = []) async
-    {
+    public func send(
+        _ text: String, skill: SkillName? = nil, attachments: [Attachment] = [],
+        links: [DraftLink] = []
+    ) async {
         refused = nil
-        await press(text, skill: skill, attachments: attachments, replaces: nil)
+        await press(text, skill: skill, attachments: attachments, links: links, replaces: nil)
     }
 
     /// The owner sent a message they changed. It returns once the send has
     /// an answer, or none, and gives the text back when nothing was saved.
     func send(_ edit: MessageEdit) async -> GivenBack? {
         let send = await press(
-            edit.text, skill: edit.skill, attachments: edit.attachments, replaces: edit.message)
+            edit.text, skill: edit.skill, attachments: edit.attachments, links: edit.links,
+            replaces: edit.message)
         guard let back = givenBack, back.send == send.number else { return nil }
         givenBack = nil
         return back
@@ -67,18 +70,20 @@ import Observation
     }
 
     @discardableResult private func press(
-        _ text: String, skill: SkillName?, attachments: [Attachment], replaces: ItemId?
+        _ text: String, skill: SkillName?, attachments: [Attachment], links: [DraftLink],
+        replaces: ItemId?
     ) async -> ChatSend {
         pressed += 1
         let send = ChatSend(
-            number: pressed, text: text, skill: skill, attachments: attachments, replaces: replaces,
+            number: pressed, text: text, skill: skill, attachments: attachments, links: links,
+            replaces: replaces,
             control: acts.control(for: Calls.sessionSend),
             drawnAtPress: messageIds(in: store, of: session))
         sends.append(send)
         await send.control.press(
             SessionSendParams(
                 session: session, text: text, skill: skill, images: imageIds(of: attachments),
-                files: fileIds(of: attachments), replaces: replaces))
+                files: fileIds(of: attachments), links: linkIds(of: links), replaces: replaces))
         await settle(send)
         return send
     }
@@ -147,6 +152,8 @@ import Observation
     let skill: SkillName?
     /// The images and files that go with it.
     let attachments: [Attachment]
+    /// The chats and saved facts it links.
+    let links: [DraftLink]
     /// The message it stands in for, when the owner changed one.
     let replaces: ItemId?
     /// The act.
@@ -159,13 +166,15 @@ import Observation
     var unknown = false
 
     init(
-        number: Int, text: String, skill: SkillName?, attachments: [Attachment], replaces: ItemId?,
+        number: Int, text: String, skill: SkillName?, attachments: [Attachment],
+        links: [DraftLink], replaces: ItemId?,
         control: ActControl<SessionSendParams, SessionSendReturns>, drawnAtPress: Set<String>
     ) {
         self.number = number
         self.text = text
         self.skill = skill
         self.attachments = attachments
+        self.links = links
         self.replaces = replaces
         self.control = control
         self.drawnAtPress = drawnAtPress
@@ -180,6 +189,8 @@ public struct GivenBack: Sendable, Equatable {
     public let skill: SkillName?
     /// The images and files the owner had added to it.
     public let attachments: [Attachment]
+    /// The chats and saved facts the owner had linked in it.
+    public let links: [DraftLink]
     /// Why it was not saved, in the service's words.
     public let refusal: MarkedText?
     /// The number of the send it comes from.
@@ -190,17 +201,20 @@ public struct GivenBack: Sendable, Equatable {
         text = send.text
         skill = send.skill
         attachments = send.attachments
+        links = send.links
         self.refusal = refusal
     }
 }
 
 /// A message the service holds of a chat, as a send's row is matched
-/// against: its id, its text, the ids of its images and files, and where it was typed.
+/// against: its id, its text, the ids of its images and files, its links, and
+/// where it was typed.
 struct HeldMessage: Equatable {
     let id: String
     let text: String
     let images: [String]
     let files: [String]
+    let links: [String]
     let sentFrom: Place
 }
 
@@ -216,7 +230,8 @@ struct HeldMessage: Equatable {
     return (saved + waiting).map {
         HeldMessage(
             id: $0.id.rawValue, text: $0.text.text, images: ($0.images ?? []).map(\.blob.id),
-            files: ($0.files ?? []).map(\.blob.id), sentFrom: $0.sentFrom)
+            files: ($0.files ?? []).map(\.blob.id),
+            links: ($0.links ?? []).map { thingLink($0.thingKind, $0.id) }, sentFrom: $0.sentFrom)
     }
 }
 
@@ -247,8 +262,9 @@ struct HeldMessage: Equatable {
             MessageRow(
                 id: id, text: .typed(RecordText(send.text)),
                 images: send.attachments.compactMap(\.image),
-                files: send.attachments.compactMap(\.file), moment: moment, skill: send.skill,
-                about: nil, send: send.number, replaces: send.replaces))
+                files: send.attachments.compactMap(\.file), links: send.links.map(\.thing),
+                moment: moment, skill: send.skill, about: nil,
+                send: send.number, replaces: send.replaces))
     }
     return rows
 }
@@ -273,8 +289,8 @@ struct HeldMessage: Equatable {
     }
 }
 
-/// The first message typed on this Mac with the send's text, images and files that
-/// arrived after the press and is no other send's.
+/// The first message typed on this Mac with the send's text, images, files and
+/// links that arrived after the press and is no other send's.
 private func firstMatch(of send: ChatSend, in held: [HeldMessage], claimed: Set<String>)
     -> String?
 {
@@ -282,6 +298,7 @@ private func firstMatch(of send: ChatSend, in held: [HeldMessage], claimed: Set<
         message.sentFrom == .mac && message.text == send.text
             && message.images == imageIds(of: send.attachments) ?? []
             && message.files == fileIds(of: send.attachments) ?? []
+            && message.links == linkIds(of: send.links) ?? []
             && !send.drawnAtPress.contains(message.id) && !claimed.contains(message.id)
     }?.id
 }

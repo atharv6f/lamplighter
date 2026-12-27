@@ -37,6 +37,7 @@ from lamplighter.app.job_ticker import (
 from lamplighter.app.job_tools_parts import JobToolsParts
 from lamplighter.app.main import service_parts
 from lamplighter.app.model_keys import held_keys
+from lamplighter.app.read_chat import NO_SUCH_CHAT
 from lamplighter.app.service import (
     ServiceStores,
     run_service,
@@ -46,7 +47,7 @@ from lamplighter.app.service import (
 from lamplighter.app.skill_changing import SkillChanges
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import UPCASTERS, GivesWay, GoesFirst, worker
-from lamplighter.core.event_types import READ_VERSION, REPLY_READY
+from lamplighter.core.event_types import READ_VERSION, REPLY_READY, SESSION_STARTED
 from lamplighter.ports import (
     NOTHING_NEW,
     RUN_END,
@@ -170,8 +171,8 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert all("change_skill" in names for names in offered)
     assert offered and all("propose_job" in names for names in offered)
     assert all("propose_skill" in names for names in offered)
-    assert all("search_chats" in names for names in offered)
     assert all("make_artifact" in names for names in offered)
+    assert all({"search_chats", "read_chat"} <= set(names) for names in offered)
     # A job's run says how the job went, and what it said is kept with its end.
     assert all("end_job" in names for names in offered)
     # Chatham, the owner's zone, is 13 hours and 45 minutes ahead in summer.
@@ -644,3 +645,31 @@ def test_only_a_private_session_finds_what_a_private_chat_holds(
     assert "in the hall" in seen_by_ordinary and "in the hall" in seen_by_private
     assert "made-up 40" not in seen_by_ordinary
     assert "made-up 40" in seen_by_private
+
+
+def test_only_a_private_session_reads_a_private_chat(short_tmp: Path) -> None:
+    opened, ordinary, private = both_toolings(served(short_tmp))
+    at = "2026-11-26T07:35:12.000Z"
+    place: JsonObject = {"channel": "mac", "conversation": "sess-b", "mode": "auto"}
+    begun = [
+        NewEvent(kind, READ_VERSION[kind], payload, at)
+        for kind, payload in (
+            (SESSION_STARTED, place),
+            (RUN_STARTED, {"private": True}),
+        )
+    ]
+
+    async def read(tooling: Tooling) -> str:
+        got = await tooling.tools.call("read_chat", {"chat": "sess-b"})
+        assert isinstance(got, ToolResult), got
+        return got.text
+
+    async def scene() -> tuple[str, str]:
+        saved = await opened.stores.log.append("sess-b", begun, 0)
+        assert not isinstance(saved, Failure), saved
+        return await read(ordinary), await read(private)
+
+    read_by_ordinary, read_by_private = asyncio.run(scene())
+    opened.connection.close()
+    assert read_by_ordinary == NO_SUCH_CHAT
+    assert read_by_private == "The chat has 0 finished turns."

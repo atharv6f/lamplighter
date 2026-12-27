@@ -159,15 +159,15 @@ let linesInViewAtWork = 6
 /// step that waits on the owner has none: its question's card stands below.
 ///
 /// `endings` holds how the questions put for the steps ended, `thought` the
-/// seconds the model thought before a step, and `atWork` says that the run is
-/// still at these steps.
+/// seconds the model thought before a step, `chats` the names of the chats a
+/// step may have read, and `atWork` says that the run is still at these steps.
 func workRow(
     _ steps: [StepItem], endings: [ItemId: QuestionEnding], thought: [ItemId: Double],
-    atWork: Bool
+    chats: [String: MarkedText] = [:], atWork: Bool
 ) -> WorkRow? {
     let shown = steps.filter { $0.state != .asking }
     guard let first = shown.first else { return nil }
-    let groups = grouped(shown, endings: endings, thought: thought)
+    let groups = grouped(shown, endings: endings, thought: thought, chats: chats)
     // A single line is its own summary. What is still running stays in view.
     let over = atWork ? groups.prefix { !$0.line.atWork }.count : groups.count
     let folded = atWork ? min(over, max(0, groups.count - linesInViewAtWork)) : over
@@ -187,7 +187,8 @@ func workRow(
 /// keeps a line of its own. What the model thought between steps that share a
 /// line is left out: it would part them again.
 private func grouped(
-    _ steps: [StepItem], endings: [ItemId: QuestionEnding], thought: [ItemId: Double]
+    _ steps: [StepItem], endings: [ItemId: QuestionEnding], thought: [ItemId: Double],
+    chats: [String: MarkedText]
 ) -> [StepGroup] {
     func share(_ one: StepItem, _ other: StepItem) -> Bool {
         one.label == other.label && one.tool == other.tool && one.state == other.state
@@ -202,7 +203,9 @@ private func grouped(
         }
     }
     return runs.map { calls in
-        let each = calls.map { WorkStep(id: $0.id, line: oneLine($0, ending: endings[$0.id])) }
+        let each = calls.map {
+            WorkStep(id: $0.id, line: oneLine($0, ending: endings[$0.id], chats: chats))
+        }
         return StepGroup(
             line: calls.count == 1 ? each[0].line : severalLine(calls),
             kind: StepWords.kind(label: calls[0].label), happened: didHappen(calls[0].state),
@@ -219,19 +222,22 @@ private let ranLabels: Set<String> = ["ran_command", "ran_tests"]
 /// One step's line: "Searched for invoice" or "Read inv-2026-04.txt", and
 /// "Editing inv-2026-04.txt" for one that is at work or did not happen, so
 /// neither is ever said as done. A command that failed did run: "Ran pytest",
-/// then "failed".
-func oneLine(_ step: StepItem, ending: QuestionEnding?) -> StepLine {
+/// then "failed". `chats` are the names of the chats it may have read.
+func oneLine(
+    _ step: StepItem, ending: QuestionEnding?, chats: [String: MarkedText] = [:]
+) -> StepLine {
     // A yes given hours later runs nothing by itself: the line says so, and
     // the call made again after it has a line of its own.
     let unused = ending == .yes && step.state == .skipped
     let answered = unused ? nil : ending.map(answerWords)
     let target = touched(step.target, by: step.tool)
+    let askedFor = asked(by: step, chats: chats)
     let ranAndFailed = step.state == .failed && ranLabels.contains(step.label)
     if didHappen(step.state) || ranAndFailed {
         let aside = ranAndFailed ? howItWent(step.state) : answered
         // What the call asked for says more than where it looked, which
         // the step in full holds.
-        if let asked = step.askedFor, let before = StepWords.beforeAsked(label: step.label) {
+        if let asked = askedFor, let before = StepWords.beforeAsked(label: step.label) {
             return StepLine(lead: .words(before), target: asked, aside: aside)
         }
         let lead = target.flatMap { _ in StepWords.verb(label: step.label) }
@@ -239,21 +245,50 @@ func oneLine(_ step: StepItem, ending: QuestionEnding?) -> StepLine {
             lead: lead.map(StepName.words) ?? StepWords.done(label: step.label, tool: step.tool),
             target: target, aside: step.state == .undone ? "undone" : aside)
     }
-    let asked = step.askedFor.flatMap { _ in StepWords.atWorkOnAsked(label: step.label) }
+    let asked = askedFor.flatMap { _ in StepWords.atWorkOnAsked(label: step.label) }
     let refused = step.state == .refused || step.state == .skipped
     return StepLine(
         lead: asked.map(StepName.words) ?? StepWords.atWork(label: step.label, tool: step.tool),
-        target: asked == nil ? target : step.askedFor,
+        target: asked == nil ? target : askedFor,
         aside: refused ? answered ?? howItWent(step.state) : howItWent(step.state),
         atWork: step.state == .running)
+}
+
+/// What the call asked for. One that reads another chat asks for it by its id,
+/// which its name stands in for, and one with no name to show says nothing.
+private func asked(by step: StepItem, chats: [String: MarkedText]) -> MarkedText? {
+    guard step.label == readChatLabel else { return step.askedFor }
+    return step.askedFor.flatMap { chats[$0.text] }
+}
+
+private let readChatLabel = "read_chat"
+
+/// The names of the chats these items say the model read, by their ids. A
+/// private chat is not named in one that isn't.
+@MainActor func chatsRead(in items: [Item], of session: Session, store: Store)
+    -> [String: MarkedText]
+{
+    var names: [String: MarkedText] = [:]
+    for case .step(let step) in items where step.label == readChatLabel {
+        guard let id = step.askedFor?.text, let chat = store.sessions[SessionId(rawValue: id)],
+            session.private || !chat.private
+        else { continue }
+        if let name = chat.name {
+            names[id] = markedText(ofPlain: name, source: .you)
+        } else if case .firstWords(let words) = chatName(chat) {
+            names[id] = words
+        }
+    }
+    return names
 }
 
 /// What a call of the tool touched, where that says something. A call to an
 /// account touches what the rules know it by: its tool's own name, then ids,
 /// and the step in full has those. One that reads the rest of a long output
-/// touches it by the code it was saved under.
+/// touches it by the code it was saved under, and one that reads another chat
+/// by that chat's id.
 func touched(_ target: MarkedText?, by tool: String) -> MarkedText? {
-    guard tool != "read_output" else { return nil }
+    guard tool != "read_output", tool != "read_chat" else { return nil }
     guard let target, target.text != tool, !target.text.hasPrefix(tool + "/") else { return nil }
     return target
 }

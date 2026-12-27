@@ -552,6 +552,12 @@ from lamplighter.ports.secret_store import (
     SecretStore,
     is_missing,
 )
+from lamplighter.ports.sent_link import (
+    MOST_MESSAGE_LINKS,
+    LinkedKind,
+    NewerTurns,
+    SentLink,
+)
 from lamplighter.ports.session_search import (
     FoundName,
     FoundSource,
@@ -730,6 +736,10 @@ from lamplighter.ports.workspace_rules import (
 )
 
 __all__ = [
+    "SentLink",
+    "NewerTurns",
+    "LinkedKind",
+    "MOST_MESSAGE_LINKS",
     "check_artifact_change",
     "check_comment",
     "check_comment_line",

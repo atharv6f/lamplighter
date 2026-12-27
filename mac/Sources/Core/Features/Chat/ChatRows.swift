@@ -204,6 +204,8 @@ struct ChatRowsInput: Sendable {
     /// Whether the chat waits for its model to download. Then nothing works,
     /// and no line says that something does.
     var waitsForModel = false
+    /// The names of the other chats its steps read, by their ids.
+    var chats: [String: MarkedText] = [:]
 }
 
 /// The chat's rows, oldest first: its timeline, then its messages in the
@@ -229,7 +231,9 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     /// Ends the steps gathered so far, as a row; `atWork` when the run is
     /// still at them.
     func endSteps(atWork: Bool = false) {
-        if let row = workRow(steps, endings: endings, thought: thought, atWork: atWork) {
+        if let row = workRow(
+            steps, endings: endings, thought: thought, chats: input.chats, atWork: atWork)
+        {
             rows.append(.work(row))
         }
         steps = []
