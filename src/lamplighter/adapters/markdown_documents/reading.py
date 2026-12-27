@@ -20,8 +20,9 @@ from lamplighter.adapters.markdown_documents.runs import (
     plain,
     runs_of,
     tidy,
+    with_bare_line_ends,
 )
-from lamplighter.ports import JsonObject, JsonValue, PartDraft
+from lamplighter.ports import JsonObject, JsonValue, PartDraft, Unreadable
 
 # The kinds of part a document has.
 HEADING: Final = "heading"
@@ -37,13 +38,17 @@ RULE: Final = "rule"
 DEEPEST_HEADING = 4
 # A deeper list can't be read on a page.
 DEEPEST_ITEM = 5
-_ID_MARK = re.compile(r"^[ \t]*\[p-[0-9a-f]{12}\][ \t]*\n?", re.MULTILINE)
-_WRAPPED = re.compile(r"\s*```(?:markdown|md)\n(.*)\n```\s*", re.DOTALL)
+# What stands before and after an id sets an item in, so only the one space or
+# line end that `shown` puts there goes with it.
+_ID_MARK = re.compile(r"^([ \t]*)\[p-[0-9a-f]{12}\](?:[ \n]|$)", re.MULTILINE)
+_MARKDOWN = ("markdown", "md")
 _BOX = re.compile(r"\[([ xX])\](?:[ \t]+|$)")
 _NOTE_MARK = re.compile(r"\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*")
-_UNDER_NAMES = re.compile(r"[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?\s*")
 _BAR = re.compile(r"(?<!\\)\|")
-_FENCE = re.compile(r"[ \t]*(?:```|~~~)")
+# The parser leaves out what is nested deeper, and all that comes after it. A
+# list takes two levels.
+_DEEPEST = 60
+_TOO_DEEP = "A list or a quote is more than 25 levels deep. Write it with fewer levels."
 
 
 def _parser() -> MarkdownIt:
@@ -51,7 +56,7 @@ def _parser() -> MarkdownIt:
     # makes no heading, and text set in by four spaces is no code: models mean
     # neither. An address is not looked up elsewhere in the text. With text
     # not joined, a "<" that was escaped is told from one that was not.
-    made = MarkdownIt("commonmark", {"html": False})
+    made = MarkdownIt("commonmark", {"html": False, "maxNesting": _DEEPEST})
     made.enable(["table", "strikethrough"])
     made.disable(["lheading", "code", "reference", "text_join"])
     return made
@@ -60,17 +65,36 @@ def _parser() -> MarkdownIt:
 _PARSER = _parser()
 
 
-def read_parts(text: str) -> tuple[PartDraft, ...]:
+def read_parts(text: str) -> tuple[PartDraft, ...] | Unreadable:
     """Give the parts the Markdown makes, in their order.
 
-    Every text makes some: what is no heading, list or other form is a
-    paragraph. The ids a document is shown with are taken out.
+    What is no heading, list or other form is a paragraph. The ids a document
+    is shown with are taken out.
     """
-    whole = _WRAPPED.fullmatch(text)
-    if whole is not None:
-        text = whole[1]
-    text = _with_wide_tables(_ID_MARK.sub("", text.replace("\r\n", "\n")))
-    return tuple(_stepping_in(_Reader(_PARSER.parse(text)).parts()))
+    text = _ID_MARK.sub(r"\1", text.replace("\r\n", "\n"))
+    tokens = _PARSER.parse(text)
+    if any(token.level >= _DEEPEST - 2 for token in tokens):
+        return Unreadable((_TOO_DEEP,))
+    wider = _with_wide_tables(text, tokens)
+    if wider != text:
+        tokens = _PARSER.parse(wider)
+    return tuple(_stepping_in(_Reader(tokens).parts()))
+
+
+def unwrapped(text: str) -> str:
+    """Give the text a model put in one block of code as a whole, or `text`.
+
+    Models often answer with Markdown inside a block that says it is Markdown.
+    """
+    tokens = _PARSER.parse(text)
+    if len(tokens) == 1 and tokens[0].type == "fence" and is_markdown(tokens[0].info):
+        return tokens[0].content
+    return text
+
+
+def is_markdown(language: str) -> bool:
+    """Say whether a block of code says it holds Markdown."""
+    return language.strip().lower() in _MARKDOWN
 
 
 def _stepping_in(parts: Iterable[PartDraft]) -> Iterator[PartDraft]:
@@ -95,32 +119,23 @@ def item_depth(settings: JsonObject) -> int:
     return depth if isinstance(depth, int) else 0
 
 
-def _with_wide_tables(text: str) -> str:
+def _with_wide_tables(text: str, tokens: Sequence[Token]) -> str:
     """Give each table a name, empty, for every column a row has beyond the names.
 
     Markdown drops what is past the last name, and a number would be gone with
     no word about it.
     """
-    lines, fenced = text.split("\n"), False
-    for at, line in enumerate(lines):
-        if _FENCE.match(line):
-            fenced = not fenced
-        if fenced or at == 0 or "|" not in lines[at - 1]:
+    lines = text.split("\n")
+    for token in tokens:
+        if token.type != "table_open" or token.map is None:
             continue
-        if _UNDER_NAMES.fullmatch(line) and _cells(line) == _cells(lines[at - 1]):
-            widest = max((_cells(row) for row in _rows(lines[at + 1 :])), default=0)
-            more = widest - _cells(line)
-            if more > 0:
-                lines[at - 1] = _wider(lines[at - 1], "   |" * more)
-                lines[at] = _wider(line, " --- |" * more)
+        names, end = token.map
+        widest = max(map(_cells, lines[names + 2 : end]), default=0)
+        more = widest - _cells(lines[names])
+        if more > 0:
+            lines[names] = _wider(lines[names], "   |" * more)
+            lines[names + 1] = _wider(lines[names + 1], " --- |" * more)
     return "\n".join(lines)
-
-
-def _rows(lines: Sequence[str]) -> Iterator[str]:
-    for line in lines:
-        if "|" not in line:
-            return
-        yield line
 
 
 def _cells(line: str) -> int:
@@ -160,7 +175,7 @@ class _Reader:
             case "bullet_list_open" | "ordered_list_open":
                 yield from self._list(token, depth)
             case "blockquote_open":
-                yield self._quote()
+                yield from self._quote()
             case "fence":
                 yield _fenced(token)
             case "table_open":
@@ -174,7 +189,9 @@ class _Reader:
         runs = self._inline()
         if runs and token.type == "heading_open":
             level = min(int(token.tag[1:]), DEEPEST_HEADING)
-            yield text_part(HEADING, runs, {"level": level})
+            # A heading is one line in Markdown.
+            line = [{**run, "text": _in_one_line(run)} for run in runs]
+            yield text_part(HEADING, tidy(line), {"level": level})
         elif runs:
             yield text_part(PARAGRAPH, runs)
 
@@ -213,7 +230,7 @@ class _Reader:
             yield from self._block(under)
         self._next()
 
-    def _quote(self) -> PartDraft:
+    def _quote(self) -> Iterator[PartDraft]:
         """Give a quote, or a note when it says it is one."""
         runs: list[Run] = []
         deep = 1
@@ -222,12 +239,14 @@ class _Reader:
             deep += token.nesting if token.type.startswith("blockquote") else 0
             if token.type == "inline":
                 runs = joined(runs, runs_of(token.children or []), "\n")
-            elif token.type == "fence":
-                runs = joined(runs, [{"text": token.content.strip()}], "\n")
+            elif token.type == "fence" and (text := token.content.strip()):
+                runs = joined(runs, [with_bare_line_ends({"text": text})], "\n")
         mark = _NOTE_MARK.match(_unmarked_start(runs))
-        if mark is None:
-            return text_part(QUOTE, runs)
-        return text_part(NOTE, _without_start(runs, mark.end()))
+        kind = QUOTE if mark is None else NOTE
+        if mark is not None:
+            runs = _without_start(runs, mark.end())
+        if runs:
+            yield text_part(kind, runs)
 
     def _table(self) -> PartDraft:
         names: list[JsonValue] = []
@@ -246,6 +265,10 @@ class _Reader:
             elif token.type == "tr_close" and names:
                 rows.append(row)
         return table_part(names, rows, align)
+
+
+def _in_one_line(run: Run) -> str:
+    return re.sub(r" *\n *", " ", str(run["text"]))
 
 
 def _unmarked_start(runs: Sequence[Run]) -> str:
@@ -274,7 +297,8 @@ def item_part(runs: Sequence[Run], settings: JsonObject) -> PartDraft:
         return text_part(ITEM, runs, settings)
     left = _without_start(runs, box.end())
     body: JsonObject = {"runs": [*left], "done": box[1] != " "}
-    return PartDraft(ITEM, body, plain(left), settings={**settings, "mark": "box"})
+    depth = item_depth(settings)
+    return PartDraft(ITEM, body, plain(left), settings={"mark": "box", "depth": depth})
 
 
 def table_part(
@@ -297,8 +321,9 @@ def table_part(
 
 def _fenced(token: Token) -> PartDraft:
     text = token.content.removesuffix("\n")
-    if token.info.strip().lower() != "chart":
-        return PartDraft(CODE, {"text": text, "language": token.info.strip()}, text)
+    language = token.info.replace("`", "").strip()
+    if language.lower() != "chart":
+        return PartDraft(CODE, {"text": text, "language": language}, text)
     chart = read_chart(text)
     # One that can't be drawn is kept as it was written, so the rest of the
     # document is saved, and the check says what is wrong with it.

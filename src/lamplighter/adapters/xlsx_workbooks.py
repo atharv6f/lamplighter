@@ -28,7 +28,8 @@ from lamplighter.ports import (
 _LONGEST_TAB_NAME = 31
 _NOT_IN_A_TAB_NAME = re.compile(r"[\[\]:*?/\\\x00-\x1f]")
 # Excel takes a list of choices only up to this many characters, commas
-# included, and splits it at every comma.
+# included, and splits it at every comma. The list stands in quotes in a
+# formula, so a quote in it would end it, and what follows would be run.
 _LONGEST_CHOICES = 255
 _SOURCE = "xlsx_workbooks"
 
@@ -115,7 +116,7 @@ def _write_tab(sheet: Worksheet, tab: BookTab, styles: _Styles) -> None:
 
 
 def _can_offer(choices: tuple[str, ...]) -> bool:
-    if not choices or any("," in choice for choice in choices):
+    if not choices or any(sign in choice for choice in choices for sign in ',"'):
         return False
     return len(",".join(choices)) <= _LONGEST_CHOICES
 

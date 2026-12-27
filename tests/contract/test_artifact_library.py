@@ -135,8 +135,9 @@ def test_each_version_says_who_made_it_and_whether_the_layout_changed(
     assert [v.version for v in versions] == [8, 7, 6, 5, 4, 3, 2, 1]
     layouts = [v.version for v in versions if v.layout]
     assert layouts == [8, 5, 4, 1]
+    assert [v.version for v in versions if v.titled] == [6, 1]
     assert versions[6] == ArtifactVersion(
-        2, "2026-11-26T07:35:13.345Z", RUN, "Fixed a name", layout=False
+        2, "2026-11-26T07:35:13.345Z", RUN, "Fixed a name", layout=False, titled=False
     )
     assert (versions[7].by, versions[7].at) == (YOU, "2026-11-26T07:35:12.345Z")
 

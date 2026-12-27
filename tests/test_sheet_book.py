@@ -113,6 +113,14 @@ def test_csv_is_plain_and_no_text_in_it_runs() -> None:
     assert '"a,b"' in lines[6]
 
 
+def test_csv_runs_nothing_where_a_semicolon_starts_a_new_cell() -> None:
+    table = receipts()
+    row = replace(table.rows[0], cells={WHERE: "tea;=1+1;-;@SUM(A1)"})
+    changed = replace(table, rows=(row,))
+    text = tables_csv([(changed, worked_out(changed))]).decode("utf-8-sig")
+    assert text.splitlines()[1].startswith(",tea;'=1+1;-;'@SUM(A1),")
+
+
 @pytest.mark.parametrize(
     ("value", "form", "words"),
     [
@@ -124,6 +132,8 @@ def test_csv_is_plain_and_no_text_in_it_runs() -> None:
         (1200, CellForm("number"), "1,200"),
         (0.125, CellForm("percent"), "12.5%"),
         (-0.001, CellForm("number", decimals=1), "0.0"),
+        (1e15, CellForm("percent", decimals=10), "100,000,000,000,000,000.0000000000%"),
+        (1.5e300, MONEY, "1.5E+300"),
         (True, CellForm("tick"), "Yes"),
         ("2025-12-31", CellForm("date"), "December 31, 2025"),
         ("soon", CellForm("date"), "soon"),

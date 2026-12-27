@@ -49,11 +49,14 @@ class Unreadable:
 class Place:
     """Where new parts go: under `parent`, or at the top, after a part or first.
 
-    The fields are `AddPart`'s.
+    These two fields are `AddPart`'s. `beside` is the part the place was named
+    by, which can be another than `after`: after a list item is after what
+    stands under it. It is None at the very start and end.
     """
 
     parent: str | None
     after: str
+    beside: str | None = None
 
 
 class ArtifactForm(Protocol):
@@ -76,7 +79,8 @@ class ArtifactForm(Protocol):
       `read_at` is the version `at` was read at. The same text again gives no
       edits. It saves nothing.
     - `insert` gives the edits that put what `text` says at a place that is
-      there. What already is there gets no edit.
+      there. What already is there gets no edit. Text that says nothing is
+      `Unreadable`, and never no edits.
     - `faults` says what is wrong with the artifact as it is, in sentences for
       the model, each with the id of its part. It looks only for what code can
       tell for sure.

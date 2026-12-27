@@ -593,6 +593,15 @@ def test_a_rule_for_the_explorer_is_checked_against_the_listed_tools(
     assert "explore" not in listed(tooling.tools, none)
 
 
+def test_a_rule_can_keep_a_run_from_making_artifacts(tmp_path: Path) -> None:
+    # They never ask, so a rule is how you would stop them. The same settings
+    # hold for a chat that has none of the tools.
+    config = config_in(tmp_path)
+    tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
+    none = Rule(id="none_made", decision="deny", tool="make_artifact")
+    check_rules((*config.policy.rules, none), listed(tooling.tools, config))
+
+
 async def waiting_work(saved: Saved) -> None:
     await an_open_run(saved, "sess-d")
     await saved.inbox.accept(inbound("b1", session="sess-b"))

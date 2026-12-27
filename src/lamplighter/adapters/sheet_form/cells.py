@@ -4,7 +4,7 @@ import math
 import re
 from datetime import date
 
-from lamplighter.core.sheet import CellForm
+from lamplighter.core.sheet import MOST_AMOUNT, CellForm
 from lamplighter.ports import MOST_CELL_CHARS, JsonValue
 
 # An amount with commas only between thousands, and what may stand round it.
@@ -14,8 +14,6 @@ _AMOUNT = re.compile(
     r"\s*(?P<percent>%?)[^\d\s.,+()%-]{0,4}"
 )
 _TICKS = {"yes": True, "true": True, "x": True, "no": False, "false": False}
-# Up to here a number keeps every digit it was written with.
-_MOST_AMOUNT = 1e15
 
 
 class WrongCell(ValueError):
@@ -62,7 +60,7 @@ def _amount(value: bool | int | float | str, form: CellForm) -> int | float:
         raise WrongCell("is no number.")
     if isinstance(value, str):
         value = _read_amount(value, form)
-    if not math.isfinite(value) or abs(value) > _MOST_AMOUNT:
+    if not math.isfinite(value) or abs(value) > MOST_AMOUNT:
         raise WrongCell("is too large a number.")
     return value
 

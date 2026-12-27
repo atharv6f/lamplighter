@@ -53,7 +53,8 @@ _LAYOUT_CHANGED = """(
     AND k.since = s.version)
 )"""
 _VERSIONS = f"""
-SELECT s.version, h.made_at, h.made_by, s.line, {_LAYOUT_CHANGED}
+SELECT s.version, h.made_at, h.made_by, s.line, {_LAYOUT_CHANGED},
+  s.title_changed
 FROM artifact_saves AS s JOIN changes AS h
   ON h.kind = 'artifact' AND h.thing_id = s.artifact_id AND h.at_version = s.version
 WHERE s.artifact_id = ? AND s.made_version = 1
@@ -135,8 +136,9 @@ class SqliteArtifactLibrary:
                     by=by_from_json(read_saved_json(by)),
                     line=line,
                     layout=bool(layout),
+                    titled=bool(titled),
                 )
-                for version, at, by, line, layout in c.execute(
+                for version, at, by, line, layout, titled in c.execute(
                     _VERSIONS, (ROW, ROW, artifact_id)
                 )
             )

@@ -43,7 +43,7 @@ _MOST_TITLE_CHARS = 256
 _MOST_SEARCH_CHARS = 256
 _MOST_TEXT_CHARS = 400_000
 
-_KINDS = {
+_KINDS: dict[ArtifactType, str] = {
     "document": "a document (a report, a letter, notes, a plan)",
     "slides": "slides",
     "sheet": "a sheet (rows and columns, with formulas)",
@@ -51,10 +51,13 @@ _KINDS = {
     "whiteboard": "a whiteboard (boxes and arrows)",
 }
 
+# Every type there is. A run is told of those it has a form for.
+ARTIFACT_KINDS: tuple[ArtifactType, ...] = tuple(_KINDS)
+
 
 def artifact_entries(types: Collection[ArtifactType]) -> tuple[ToolEntry, ...]:
     """Give the entries of the four tools, for the types that can be made."""
-    ordered = [name for name in _KINDS if name in types]
+    ordered: list[ArtifactType] = [name for name in ARTIFACT_KINDS if name in types]
     return tuple(
         ToolEntry(
             spec=spec,
@@ -107,7 +110,7 @@ def artifact_run_spec(
     return replace(spec, config_id=config_id, artifact_types=tuple(sorted(forms)))
 
 
-def _make(types: Sequence[str]) -> ToolSpec:
+def _make(types: Sequence[ArtifactType]) -> ToolSpec:
     kinds = "; ".join(_KINDS[each] for each in types)
     return ToolSpec(
         name=MAKE_ARTIFACT,
@@ -190,6 +193,10 @@ def _one_change() -> JsonObject:
                 ),
             },
             "part": _part("The part to change."),
+            # Before the texts: a model writes the fields in this order, and
+            # one that had written a place never went back to the text.
+            "after": _part("A part's id, first or last."),
+            "before": _part("A part's id."),
             "old": _text("The words now, copied exactly.", _MOST_TEXT_CHARS),
             "new": {
                 "type": "string",
@@ -197,8 +204,6 @@ def _one_change() -> JsonObject:
                 "description": "The words in their place. Empty takes them out.",
             },
             "text": _text("The new text, written as in make.", _MOST_TEXT_CHARS),
-            "after": _part("A part's id, first or last."),
-            "before": _part("A part's id."),
         },
         "do",
     )

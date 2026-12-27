@@ -21,6 +21,14 @@ DELETED = "The user deleted {id}. It can't be read or changed."
 NO_FORM = "A {type} can't be read or changed in a chat yet."
 NO_PART = "No part of {id} has the id {part}. Read it without a part."
 CHANGED_MEANWHILE = "It was changed while this was saved. Read it again."
+RENAMED = (
+    "Somebody gave it another title since version {version}. Read it again, and leave"
+    " the title as it is unless the user asks you again."
+)
+LOOK_CHANGED = (
+    "Somebody changed the look's {name} since version {version}. Leave it as it is,"
+    " unless the user asks you again."
+)
 SAYS_THAT_ALREADY = "It already says that."
 NONE_FOUND = "None found. Every word has to be there, so try fewer words."
 NONE_YET = "None has been made yet."
