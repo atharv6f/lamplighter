@@ -86,6 +86,78 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(start.typedAfterAt == "tri")
 }
 
+@MainActor @Test func anAtSignInTheMiddleOpensTheListAndOnlyItsWordsLeave() {
+    let start = makeStart()
+    start.draft = "Pay \u{1F4B7} in @tr now \u{1F4B7}"
+    start.links.typed(leaving: 6)
+    #expect(start.typedAfterAt == "tr")
+    start.pick(trip)
+    // One of the two spaces around it goes with it.
+    #expect(start.draft == "Pay \u{1F4B7} in now \u{1F4B7}")
+    #expect(start.links.afterCursor == 5)
+    #expect(start.links.all.map(\.id) == [trip.link])
+}
+
+@MainActor @Test func whatStandsAroundAPickedNameStaysAsItWas() {
+    let start = makeStart()
+    start.draft = "@tr look"
+    start.links.typed(leaving: 5)
+    start.pick(trip)
+    #expect(start.draft == "look")
+    start.draft = "See @tr, then go"
+    start.links.typed(leaving: 9)
+    start.pick(trip)
+    #expect(start.draft == "See , then go")
+}
+
+@MainActor @Test func theCursorPassingAnAtSignOpensNoListUntilTheOwnerTypes() {
+    let start = makeStart()
+    start.draft = "Ask @tri now"
+    start.links.moved(leaving: 5)
+    #expect(start.typedAfterAt == nil)
+    #expect(!start.returnPicks)
+    start.draft = "Ask @trip now"
+    start.links.typed(leaving: 4)
+    #expect(start.typedAfterAt == "trip")
+    // AppKit tells of the cursor at each letter too, where it already is.
+    start.links.moved(leaving: 4)
+    #expect(start.typedAfterAt == "trip")
+}
+
+@MainActor @Test func aClosedListOpensForAnAtSignSomewhereElse() {
+    let start = makeStart()
+    start.draft = "Pay @"
+    start.closeLinkList()
+    #expect(start.typedAfterAt == nil)
+    start.draft = "@Pay @"
+    start.links.typed(leaving: 5)
+    #expect(start.typedAfterAt == "")
+}
+
+@MainActor @Test func theAppWritesWhereTheCursorIs() {
+    let start = makeStart()
+    start.draft = "Pay in full"
+    start.links.moved(leaving: 5)
+    start.openLinkList()
+    #expect(start.draft == "Pay in @ full")
+    #expect(start.typedAfterAt == "")
+    #expect(start.links.afterCursor == 5)
+    start.write("tr")
+    #expect(start.draft == "Pay in @tr full")
+}
+
+@MainActor @Test func theNextMessageStartsWithTheCursorAtItsEndAndNoListClosed() {
+    let start = makeStart()
+    start.draft = "Pay @ now"
+    start.links.typed(leaving: 4)
+    start.closeLinkList()
+    start.links.moved(leaving: 3)
+    _ = start.links.take()
+    start.draft = "Pay @"
+    #expect(start.links.afterCursor == 0)
+    #expect(start.typedAfterAt == "")
+}
+
 @MainActor @Test func theAddButtonOpensTheListAfterWhatIsWritten() {
     let start = makeStart()
     start.openLinkList()
