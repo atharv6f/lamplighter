@@ -7,7 +7,6 @@ from zoneinfo import ZoneInfo
 from lamplighter.core.event_types import MODEL_REQUEST
 from lamplighter.core.rehearsals import shadow_inbound
 from lamplighter.core.status_text import (
-    JOBS_PROBLEM_LINE,
     NOT_COUNTED_LINE,
     PRIVATE_JOB,
     Asking,
@@ -26,7 +25,7 @@ from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import RUN_END, RUN_STARTED, USER_MESSAGE, Event
 from tests.fake_clock import START
 from tests.run_history import SESSION, History
-from tests.schedule_kit import disabled, job, jobs_file, utc
+from tests.schedule_kit import job, jobs_of, paused, utc
 from tests.test_job_runs import row_of
 from tests.test_request_moves import UNTIL, closed, waiting
 
@@ -217,37 +216,35 @@ def test_a_job_s_session_is_named_by_its_job_and_a_private_one_not_off_the_mac()
     ]
 
 
-def test_the_next_line_and_the_problem_line_come_before_the_day_s_spend() -> None:
+def test_the_next_line_comes_before_the_day_s_spend() -> None:
     soon = NextJob(NOTES, START + timedelta(minutes=10))
     later = NextJob(DIARY, START + timedelta(days=1))
-    problem = 'jobs.toml: job "diary": every_minutes must divide 1440.'
-    facts = dataclasses.replace(FACTS, next_jobs=(soon, later), jobs_problem=problem)
+    facts = dataclasses.replace(FACTS, next_jobs=(soon, later))
     on_mac = status_text(facts).splitlines()
-    assert on_mac[2:5] == [
+    assert on_mac[2:4] == [
         "Next: job notes at 9:30 PM Thu, job diary at 9:20 PM Fri.",
-        problem,
         "Today (UTC): $1.23 of $3.00, 7 of 100 runs.",
     ]
     off_mac = status_text(dataclasses.replace(facts, leaves_mac=True)).splitlines()
     assert off_mac[2:4] == [
         f"Next: job notes at 9:30 PM Thu, {PRIVATE_JOB} at 9:20 PM Fri.",
-        JOBS_PROBLEM_LINE,
+        "Today (UTC): $1.23 of $3.00, 7 of 100 runs.",
     ]
 
 
-def test_with_no_jobs_and_no_problem_neither_line_shows() -> None:
+def test_with_no_jobs_no_line_of_them_shows() -> None:
     assert "Next:" not in status_text(FACTS)
-    assert next_jobs(None, START) == ()
+    assert next_jobs((), START) == ()
 
 
-def test_the_next_jobs_are_the_soonest_enabled_few_ties_by_id() -> None:
+def test_the_next_jobs_are_the_soonest_few_that_are_on_ties_by_id() -> None:
     now = utc("2026-11-26 07:35")
     found = next_jobs(
-        jobs_file(
+        jobs_of(
             job("weekly", times=("09:00",), days=("mon",)),
             job("b-quarter", every_minutes=15),
             job("a-quarter", every_minutes=15),
-            disabled(job("off", every_minutes=5)),
+            paused(job("off", every_minutes=5)),
             job("past", once="2026-01-01T09:00"),
             job("hourly", every_minutes=60),
         ),

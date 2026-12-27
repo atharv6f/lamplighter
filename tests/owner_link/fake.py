@@ -2,7 +2,7 @@
 
 It keeps the link's rules with none of the service's parts: the gates every
 call passes, the records each call gives, and a small world a test moves by
-hand ("the jobs file broke"). The same laws run against it and against the
+hand ("the phone stopped"). The same laws run against it and against the
 real link, so the two cannot drift.
 
 A capability is listed only when the fake answers every one of its calls
@@ -69,14 +69,14 @@ class FakeWorld:
     role: LinkRole = "service"
     zone: str | None = None
     phone_paired: bool = False
-    jobs_problem: MarkedText | None = None
+    phone_problem: MarkedText | None = None
     safe: bool = False
     # Every saved change, in `pos` order. Its length is the newest `pos`.
     changes: list[JsonObject] = field(default_factory=list[JsonObject])
 
-    def jobs_file_broke(self, problem: str) -> None:
-        """The world did this: the jobs file failed to load."""
-        self.jobs_problem = harness_text(problem)
+    def phone_stopped(self, problem: str) -> None:
+        """The world did this: the phone's channel takes nothing any more."""
+        self.phone_problem = harness_text(problem)
 
     def safe_mode_began(self) -> None:
         """The world did this: the service started in safe mode."""
@@ -141,11 +141,14 @@ class FakeService:
                 runs=0,
                 cap_runs=50,
             ),
-            phone=PhoneFacts(set_up=self.world.phone_paired, from_others=0),
+            phone=PhoneFacts(
+                set_up=self.world.phone_paired,
+                stopped=self.world.phone_problem,
+                from_others=0,
+            ),
             heartbeat=HeartbeatFacts(set_up=False),
             programs=(),
             next_jobs=(),
-            jobs_problem=self.world.jobs_problem,
             results_waiting=0,
             keep_here=False,
         )

@@ -5,16 +5,16 @@ run is judged by the check its row was written with.
 """
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from lamplighter.app.check_parts import CHECKS_FOLDER
-from lamplighter.ports import CLAIMS, JobsFile
+from lamplighter.ports import CLAIMS, ScheduledJob
 
 
 def check_hashes(
     folder: Path,
-    in_force: JobsFile | None,
+    jobs: Sequence[ScheduledJob],
     read: Callable[[Path], bytes | None | OSError],
 ) -> dict[str, str | None]:
     """Give the hash of each check and wake test file the jobs name, by name.
@@ -23,7 +23,6 @@ def check_hashes(
     could not be read. A file not read has the hash None, as one not there,
     since no run could use it.
     """
-    jobs = in_force.jobs if in_force is not None else ()
     # The same names `tick` asks for: the claims check has no file.
     names = {job.check for job in jobs if job.check != CLAIMS} | {
         job.wake_test for job in jobs if job.wake_test is not None

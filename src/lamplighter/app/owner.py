@@ -79,7 +79,7 @@ class Owner:
 def zone_of(name: str) -> ZoneInfo | Failure:
     """Give the zone of that name, or say it is not one.
 
-    The name is checked as the jobs file's zone is. `localtime` is refused:
+    The name is checked as a job's zone is. `localtime` is refused:
     it is whatever the Mac is set to at the moment, so the times of jobs
     would move when the Mac's setting does.
     """

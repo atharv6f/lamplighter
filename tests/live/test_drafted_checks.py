@@ -86,6 +86,7 @@ from lamplighter.ports import (
     ModelRequest,
     ScheduledJob,
     Secret,
+    ToldLine,
     job_from_json,
 )
 from tests.live import live_chat
@@ -176,9 +177,9 @@ async def one_draft(folder: Path, model: str, made: CheckedJob) -> dict[str, obj
     accounts = [entry for entry in worlds.tools.list_tools()]
     named = [entry.spec.name for entry in accounts]
     job = dataclasses.replace(
-        job_from_json(row_of(mode="on_time").job_json)[0],
+        job_from_json(row_of(mode="on_time").job_json),
         id="a-job",
-        brief=made.brief,
+        told=(ToldLine(made.brief),),
         connector_tools=tuple(n for n in named if server_of(n) in made.accounts),
     )
     built_in = listed(chat.tooling.tools, chat.config).values()

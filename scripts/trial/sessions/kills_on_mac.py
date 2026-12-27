@@ -24,7 +24,8 @@ from lamplighter.app.service_commands import (
     installed_clone,
     main_store,
 )
-from lamplighter.ports import JsonObject
+from lamplighter.ports import JsonObject, ScheduledJob
+from scripts.made_up_jobs import write_jobs
 from scripts.trial.kills_plan import KillsPlan
 from scripts.trial.link_client import Connect, Connection, Line, Talk
 from scripts.trial.mac_checker import mac_problems
@@ -36,7 +37,6 @@ from tests.invariants import Saved, open_jobs
 from tests.store_reading import read_saved
 
 WORKING = "Working:"
-JOBS_NAME = "jobs.toml"
 _UNSENT = ("pending", "sending")
 
 
@@ -145,19 +145,13 @@ async def your_instance_in_the_way(home: Path, clone: Path) -> str | None:
     return None
 
 
-def put_jobs(store: Path, text: str) -> None:
-    """Write a session's jobs file into the trial's store, readable by you alone.
+def put_jobs(store: Path, *jobs: ScheduledJob) -> None:
+    """Make these all the jobs of the trial's store, which only you can open.
 
-    It is written beside the file and renamed over it, so a running service
-    never reads it half written.
+    None takes away the job of a session that ended, or was killed part way.
     """
     store.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path = store / JOBS_NAME
-    written = path.with_name(f".{JOBS_NAME}.new")
-    descriptor = os.open(written, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(descriptor, "w") as file:
-        file.write(text)
-    os.replace(written, path)
+    write_jobs(store, jobs)
 
 
 def barrier_of(plan: KillsPlan, stamp: str) -> Line:

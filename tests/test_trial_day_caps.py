@@ -177,7 +177,7 @@ def test_a_session_does_nothing_on_a_day_with_no_room(
     printed = capsys.readouterr().out
     assert "FAIL  daily cap: The trial has spent $1.00 this UTC day" in printed
     assert f"To fix: {after_midnight('UTC')}" in printed
-    # No report, jobs file or anything else beside the store's own files.
+    # No report or anything else beside the store's own files.
     assert {path.name for path in store.iterdir()} <= {
         STATE_FILE,
         f"{STATE_FILE}-wal",

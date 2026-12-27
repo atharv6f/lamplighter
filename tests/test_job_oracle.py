@@ -1,6 +1,7 @@
 """The minute-by-minute oracle of a job's times, and the scheduler checked by it."""
 
 import random
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -16,8 +17,7 @@ NEW_YORK = "America/New_York"
 def test_a_time_the_clocks_jump_over_is_the_first_minute_after_the_jump() -> None:
     # 8 March 2026: New York goes from 02:00 EST to 03:00 EDT.
     found = due_times(
-        job(times=("02:30",)),
-        NEW_YORK,
+        replace(job(times=("02:30",)), zone=NEW_YORK),
         utc("2026-03-08T00:00:00"),
         utc("2026-03-09T00:00:00"),
     )
@@ -27,8 +27,7 @@ def test_a_time_the_clocks_jump_over_is_the_first_minute_after_the_jump() -> Non
 def test_a_time_that_happens_twice_is_kept_once_the_first_time() -> None:
     # 1 November 2026: New York goes from 02:00 EDT back to 01:00 EST.
     found = due_times(
-        job(times=("01:30",)),
-        NEW_YORK,
+        replace(job(times=("01:30",)), zone=NEW_YORK),
         utc("2026-11-01T00:00:00"),
         utc("2026-11-02T00:00:00"),
     )
@@ -37,8 +36,7 @@ def test_a_time_that_happens_twice_is_kept_once_the_first_time() -> None:
 
 def test_every_sixty_minutes_counts_from_midnight_utc() -> None:
     found = due_times(
-        job(every_minutes=60),
-        NEW_YORK,
+        replace(job(every_minutes=60), zone=NEW_YORK),
         utc("2026-03-08T01:10:00"),
         utc("2026-03-08T07:30:00"),
     )
@@ -48,15 +46,16 @@ def test_every_sixty_minutes_counts_from_midnight_utc() -> None:
 def test_the_range_leaves_its_start_out_and_keeps_its_end() -> None:
     every = job(every_minutes=15)
     found = due_times(
-        every, "UTC", utc("2026-03-08T10:00:00"), utc("2026-03-08T10:30:00")
+        replace(every, zone="UTC"),
+        utc("2026-03-08T10:00:00"),
+        utc("2026-03-08T10:30:00"),
     )
     assert found == (utc("2026-03-08T10:15:00"), utc("2026-03-08T10:30:00"))
 
 
 def test_two_times_the_clocks_jump_over_give_one_instant() -> None:
     found = due_times(
-        job(times=("02:15", "02:45")),
-        NEW_YORK,
+        replace(job(times=("02:15", "02:45")), zone=NEW_YORK),
         utc("2026-03-08T00:00:00"),
         utc("2026-03-09T00:00:00"),
     )
@@ -77,7 +76,7 @@ STARTS = (
 def _drawn_job(chance: random.Random, start: datetime) -> ScheduledJob:
     form = chance.choice(("every", "times", "once"))
     if form == "every":
-        # The jobs file takes only a step from 5 to 1440 that divides 1440.
+        # A job takes only a step from 5 to 1440 that divides 1440.
         return job(every_minutes=chance.choice((5, 15, 45, 60, 90, 240, 1440)))
     clock = [f"{chance.randrange(24):02d}:{chance.randrange(60):02d}"]
     if form == "once":
@@ -95,14 +94,14 @@ def test_the_scheduler_gives_what_the_oracle_gives(seed: int) -> None:
     chance = random.Random(seed)
     start = chance.choice(STARTS)
     zone = chance.choice(ZONES)
-    drawn = _drawn_job(chance, start)
+    drawn = replace(_drawn_job(chance, start), zone=zone)
     after = start + timedelta(
         minutes=chance.randrange(0, 600), seconds=chance.randrange(60)
     )
     upto = after + timedelta(
         hours=chance.randrange(1, 72), seconds=chance.randrange(60)
     )
-    expected = due_times(drawn, zone, after, upto)
-    assert occurrences(drawn, zone, after, upto) == expected, (drawn, zone, after, upto)
+    expected = due_times(drawn, after, upto)
+    assert occurrences(drawn, after, upto) == expected, (drawn, after, upto)
     assert all(t.tzinfo is not None and t.utcoffset() == timedelta(0) for t in expected)
     assert all(instant.astimezone(UTC) == instant for instant in expected)
