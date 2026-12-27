@@ -1,0 +1,97 @@
+"""Checks one commit: each check it asked for, one after another, in one copy."""
+
+import shutil
+import subprocess
+from collections.abc import Callable, Mapping
+from functools import partial
+from pathlib import Path
+
+from scripts.mac_checks.checks import CHECKS
+from scripts.mac_checks.code_copy import new_files, put_at
+from scripts.mac_checks.one_command import Clocks, Ended, environment, run_command
+from scripts.mac_checks.waiting_line import Request
+
+# Homebrew's Python links Homebrew's SQLite. The one uv downloads links an
+# older SQLite than the store takes.
+PYTHON = "/opt/homebrew/opt/python@3.13/bin/python3.13"
+# Keeps an idle Mac awake while a check runs, and no longer. Shutting the lid
+# still puts it to sleep.
+STAY_AWAKE = ("caffeinate", "-i")
+LSREGISTER = (
+    "/System/Library/Frameworks/CoreServices.framework/Frameworks"
+    "/LaunchServices.framework/Support/lsregister"
+)
+# How often a check that failed is run again because the Mac slept in it.
+TRIES = 3
+
+
+def check_commit(
+    request: Request,
+    clone: Path,
+    copy: Path,
+    output: Path,
+    given: Mapping[str, str],
+    clocks: Clocks,
+) -> dict[str, Ended]:
+    """Run the checks the request names, and give how each ended.
+
+    Each starts from the commit's own files alone. What a check printed is
+    kept under the output folder, and so are the pictures it drew that are
+    not as the saved ones.
+    """
+    pictures = output / "pictures"
+    pictures.mkdir(parents=True, exist_ok=True)
+    env = environment(
+        given, {"UV_PYTHON": PYTHON, "SNAPSHOT_ARTIFACTS": str(pictures / "differing")}
+    )
+    ended: dict[str, Ended] = {}
+    for name in request.checks:
+        put_at(clone, copy, request.commit)
+        check = CHECKS[name]
+        ended[name] = run_until_awake(
+            partial(
+                run_command,
+                (*STAY_AWAKE, *check.command),
+                copy / check.folder,
+                check.minutes * 60,
+                env,
+                output / f"{name}.txt",
+                clocks,
+            )
+        )
+        _keep_new_pictures(copy, pictures / "new")
+        forget_built_apps(copy)
+    return ended
+
+
+def run_until_awake(run: Callable[[], Ended]) -> Ended:
+    """Run a check again when it failed and the Mac slept in it.
+
+    Many tests wait on a real clock, so a sleep fails them with nothing
+    wrong in the code. The last try's end stands, with its sleep.
+    """
+    for _ in range(TRIES - 1):
+        ended = run()
+        if ended.outcome == "passed" or not ended.slept_seconds:
+            return ended
+    return run()
+
+
+def _keep_new_pictures(copy: Path, folder: Path) -> None:
+    """Keep the pictures the gallery drew because none was saved."""
+    for picture in new_files(copy, "mac/Gallery/*.png"):
+        kept = folder / picture.relative_to(copy / "mac" / "Gallery")
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(picture, kept)
+
+
+def forget_built_apps(copy: Path) -> None:
+    """Take the apps a check built out of macOS's list of apps.
+
+    macOS lists every app it sees, and may open any copy of one for a
+    notification's click. The copy built here must never be opened in place
+    of the owner's own.
+    """
+    for app in (copy / "mac" / "build").rglob("*.app"):
+        subprocess.run([LSREGISTER, "-u", str(app)], check=False, capture_output=True)
+        shutil.rmtree(app)
