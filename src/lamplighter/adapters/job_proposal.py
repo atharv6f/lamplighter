@@ -15,6 +15,10 @@ A job names the connected accounts it uses by their names, as `gmail`, or
 The job holds each one's tools as they are at your yes, so a tool the
 account gets later is not the job's until you change the job.
 
+A job may name places it may send to without asking, such as one Slack channel.
+Each is looked up in its account before the question is put and again at your yes,
+so the name you read is the one that place has.
+
 A job may name one skill its runs work by, which must be in use when the
 question is put and still when you say yes.
 """
@@ -36,6 +40,7 @@ from lamplighter.ports import (
     JsonValue,
     Plan,
     ScheduledJob,
+    SendLine,
     ToolEntry,
     ToolResult,
     ToolSpec,
@@ -46,7 +51,9 @@ from lamplighter.ports import (
     micro_dollars,
     name_from_id,
     run_that_calls,
+    send_places_schema,
     start_asked,
+    to_plain,
     utc_text,
 )
 
@@ -74,6 +81,7 @@ _CHECKS_FOLDER = "checks"
 _SCRIPT_KEYS = ("check", "wake_test")
 _ACCOUNTS = "accounts"
 _SKILL = "skill"
+_SENDS = "sends"
 _PROBE_KIND = "job_saved"
 # A result is short, so this is room enough.
 _OUTPUT_CAP = 2_000
@@ -127,6 +135,11 @@ _SCHEMA: JsonObject = {
             " gmail for open_gmail, or [] for none. Of two of one app, each has a name,"
             " such as Gmail: Work. A run can use no other.",
         },
+        _SENDS: send_places_schema(
+            "Places it may send to by itself, only when the person asked for that and"
+            " named the place. Look each place up first. Left out, they are asked"
+            " about each message."
+        ),
         _SKILL: {
             "type": "string",
             "description": "The skill each run works by, named as in your list,"
@@ -193,6 +206,8 @@ class JobProposals:
     names of the tools of each account connected now, by what a private chat,
     or any other, calls the account.
     `skill_problem` says why no job can work by a skill, or None when one can.
+    `places(asked, accounts)` looks up the places a job may send to by itself, each in
+    one of those accounts, and gives a line for each or why one can't be made.
     """
 
     def __init__(
@@ -203,6 +218,10 @@ class JobProposals:
         phone_paired: Callable[[], bool],
         account_tools: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
+        places: Callable[
+            [JsonValue, Mapping[str, Sequence[str]]],
+            Awaitable[tuple[SendLine, ...] | str | Failure],
+        ],
         clock: Clock,
     ) -> None:
         """Save jobs in `saved`, and their scripts under `store`."""
@@ -213,6 +232,7 @@ class JobProposals:
         self._phone_paired = phone_paired
         self._account_tools = account_tools
         self._skill_problem = skill_problem
+        self._places = places
         self._clock = clock
         # The ids whose apply has started and not ended, which `check`
         # cannot answer for yet.
@@ -337,7 +357,16 @@ class JobProposals:
         if unknown is not None:
             return _refused(unknown)
         fields = self._fields_of(arguments, zone)
-        job = fields if isinstance(fields, str) else job_from_fields(fields)
+        if isinstance(fields, str):
+            return _refused(fields)
+        if arguments.get(_SENDS):
+            connected = self._account_tools(arguments.get("private") is True)
+            its_own = {name: connected[name] for name in _accounts_of(arguments)}
+            lines = await self._places(arguments[_SENDS], its_own)
+            if not isinstance(lines, tuple):
+                return _refused(lines) if isinstance(lines, str) else lines
+            fields[_SENDS] = [to_plain(line) for line in lines]
+        job = job_from_fields(fields)
         return _refused(job) if isinstance(job, str) else job
 
     def _fields_of(self, arguments: JsonObject, zone: str) -> JsonObject | str:

@@ -6,7 +6,7 @@ import pytest
 
 from lamplighter.core import form_job, new_job_id
 from lamplighter.core.job_form import SEVERAL_STARTS
-from lamplighter.ports import AtTimes, Every, ScheduledJob, ToldLine, Until
+from lamplighter.ports import AtTimes, Every, ScheduledJob, SendLine, ToldLine, Until
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_records import JobForm
 from scripts.made_up_jobs import jobs_in
@@ -123,6 +123,21 @@ def test_a_change_keeps_what_the_form_does_not_hold() -> None:
     form = JobForm(brief="New", reply_place="phone", private=False, mode="auto")
     job = formed(form, before)
     assert job == dataclasses.replace(before, told=(ToldLine("New"),), check="claims")
+
+
+def test_a_change_keeps_the_places_to_send_to_until_the_words_or_the_tool_go() -> None:
+    line = SendLine("chat__post", "C1", "#shop")
+    before = dataclasses.replace(
+        job_of(CHECKED), connector_tools=("chat__post", "mail__find"), sends=(line,)
+    )
+    form = dataclasses.replace(FORM, brief=before.told[0].text)
+    assert formed(form, before).sends == (line,)
+    kept = dataclasses.replace(form, connector_tools=("chat__post",))
+    assert formed(kept, before).sends == (line,)
+    gone = dataclasses.replace(form, connector_tools=("mail__find",))
+    assert formed(gone, before).sends == ()
+    other = dataclasses.replace(form, brief="Tell the shop my news.")
+    assert formed(other, before).sends == ()
 
 
 CHECKED = (

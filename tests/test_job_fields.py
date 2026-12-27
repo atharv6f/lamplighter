@@ -14,6 +14,7 @@ from lamplighter.ports import (
     JsonValue,
     Once,
     ScheduledJob,
+    SendLine,
     ToldLine,
     Until,
     job_from_fields,
@@ -65,6 +66,11 @@ WAKE_RULE = "wake_test must be a check's name by the rule of an id, not claims"
 CODE_RULE = "code must be the name of a repository in [[code.repos]]"
 BASE_RULE = "base must be a branch name git takes"
 DOLLARS_RULE = "max_dollars must be a number above 0 and at most 10,000"
+SENDS_RULE = (
+    "sends must be a list of 1 to 10 different places, each a tool, the place, its"
+    " name, and most from 1 to 10"
+)
+SEND: JsonObject = {"tool": "chat__post", "to": "C1", "name": "#shop", "most": 1}
 NOON = "2026-12-17T12:00:00.000Z"
 SURROGATE = "\ud800"
 
@@ -249,6 +255,16 @@ def test_a_job_without_what_every_job_has_is_refused(key: str) -> None:
         ("kept_on", "Two\nlines", KEPT_ON_RULE),
         ("kept_on", "x" * 201, KEPT_ON_RULE),
         ("ended_at", "now", "ended_at must be a time as 2026-12-17T07:30:00.000Z"),
+        ("sends", [], SENDS_RULE),
+        ("sends", [SEND] * 2, SENDS_RULE),
+        ("sends", [{**SEND, "to": f"C{n}"} for n in range(11)], SENDS_RULE),
+        ("sends", [{**SEND, "to": ""}], SENDS_RULE),
+        ("sends", [{**SEND, "name": "#shop\n#other"}], SENDS_RULE),
+        ("sends", [{**SEND, "name": "x" * 201}], SENDS_RULE),
+        ("sends", [{**SEND, "most": 0}], SENDS_RULE),
+        ("sends", [{**SEND, "most": 11}], SENDS_RULE),
+        ("sends", [{**SEND, "most": True}], SENDS_RULE),
+        ("sends", [{"to": "C1"}], SENDS_RULE),
         ("enabled", True, "enabled is not a field of a job"),
         ("brief", "x", "brief is not a field of a job"),
     ],
@@ -280,6 +296,10 @@ def test_each_value_a_field_cannot_hold_is_refused_by_its_rule(
         (
             {"paused_at": NOON, "ended_at": NOON},
             "a job that ended is not paused too",
+        ),
+        (
+            {"sends": [SEND], "connector_tools": ["mail__find"]},
+            "a job sends only with a tool it may use, so sends names one of those",
         ),
     ],
 )
@@ -329,6 +349,7 @@ FULL = ScheduledJob(
     paused_at=NOON,
     paused_until="2026-12-20",
     kept_on="The made-up shop closes.",
+    sends=(SendLine("notes__find", "C1", "#shop", 2),),
 )
 
 
@@ -357,7 +378,7 @@ def test_every_field_of_a_job_is_in_its_json() -> None:
 
 def test_a_field_at_its_default_leaves_the_json_as_it_was_before_the_field() -> None:
     later = {"model", "until", "paused_at", "paused_until", "ended_at", "skill"}
-    later |= {"telling", "permission_mode", "connector_tools", "kept_on"}
+    later |= {"telling", "permission_mode", "connector_tools", "kept_on", "sends"}
     assert not later & set(json.loads(job_json(read())))
     assert job_json(read(connector_tools=[], telling="always")) == job_json(read())
 

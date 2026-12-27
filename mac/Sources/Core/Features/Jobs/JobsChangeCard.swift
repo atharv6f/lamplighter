@@ -50,6 +50,11 @@ func jobsChangeLines(
             "May use", from: jobsUses(before.connectorTools, among: accounts),
             to: jobsUses(after.connectorTools, among: accounts))
     }
+    if before.sends != after.sends {
+        lines += jobsChange(
+            "Sends to", from: jobsSendsTo(before.sends, among: accounts),
+            to: jobsSendsTo(after.sends, among: accounts))
+    }
     if before.repo != after.repo || before.base != after.base {
         lines += jobsChange(
             "Works in", from: [.line(jobsCardRepo(before))], to: [.line(jobsCardRepo(after))])
@@ -85,6 +90,12 @@ private func jobsChange(
 private func jobsUses(_ tools: [String], among accounts: [Connector]) -> [JobsCardValue] {
     let accounts = jobsCardAccounts(tools, among: accounts).map { JobsCardValue.line($0) }
     return accounts.isEmpty ? [.line(JobsLine("No account"))] : accounts
+}
+
+/// One line for each place a job sends to by itself, or that there is none.
+private func jobsSendsTo(_ sends: [JobSend]?, among accounts: [Connector]) -> [JobsCardValue] {
+    let places = jobsCardSends(sends, among: accounts).map { JobsCardValue.line($0) }
+    return places.isEmpty ? [.line(JobsLine("Nowhere without asking"))] : places
 }
 
 private func jobsIsOn(_ job: Job) -> JobsCardValue {

@@ -2583,6 +2583,23 @@ class JobUntil:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobSend:
+    """One place a job may send to by itself, as the owner agreed to."""
+
+    # The full name of the tool it sends with, which holds the account.
+    tool: str
+
+    # The place, as its service names it.
+    to: str
+
+    # What the place is called there.
+    name: str
+
+    # How many times one run may.
+    most: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class JobNextStep:
     """One thing that comes next in a job."""
 
@@ -2700,6 +2717,9 @@ class Job:
 
     # The connector tools it may use.
     connector_tools: tuple[str, ...]
+
+    # The places it may send to with nobody looking first. Any other change asks.
+    sends: tuple[JobSend, ...] | None = None
 
     # The repository it works on, for a coding job.
     repo: str | None = None

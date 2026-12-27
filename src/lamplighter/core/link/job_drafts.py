@@ -20,12 +20,17 @@ from lamplighter.ports.owner_wire import to_wire
 _NOT_COMPARED = frozenset(
     {"id", "job_hash", "from_chat", "next_due", "told", "standing"}
 )
-# The fields whose value is words of the job's own. A line in the harness's
-# words can't hold them, so they get a line of their own.
+# The fields whose value is words of the job's own, or a name others gave a place. A
+# line in the harness's words can't hold them, so they get lines of their own.
 _OWN_WORDS = {
     "name": "Its name changes to:",
     "brief": "What each run of it does changes to:",
     "until.words": "It is over when this holds:",
+    "sends": "It sends to these places by itself. You won't see a message first:",
+}
+_NO_MORE = {
+    "until.words": "No words say when it is over any more.",
+    "sends": "It sends nothing by itself any more.",
 }
 _LABELS = {
     "times": "Its times",
@@ -92,6 +97,7 @@ def save_lines(
             ),
             after.brief,
             *_own_words("until.words", after),
+            *_own_words("sends", after),
         ]
         shown = _fields(after)
         lines.extend(
@@ -170,6 +176,9 @@ def _fields(job: records.Job) -> dict[str, JsonValue]:
 def _own_words(name: str, job: records.Job) -> tuple[records.MarkedText, ...]:
     # The line that says what follows, then the words as the job's own are
     # marked. Nothing for a field that is not words, or that the job has none in.
+    if name == "sends" and job.sends:
+        places = (marked(_place_text(each), "outside") for each in job.sends)
+        return marked(_OWN_WORDS[name], "harness"), *places
     words = {
         "name": job.name,
         "brief": job.brief.text,
@@ -180,12 +189,18 @@ def _own_words(name: str, job: records.Job) -> tuple[records.MarkedText, ...]:
     return marked(_OWN_WORDS[name], "harness"), marked(words, job.brief.source)
 
 
+def _place_text(place: records.JobSend) -> str:
+    # The place's id stands beside its name, since a name can be another's too.
+    times = f"at most {place.most} in a run"
+    return f"{place.name} ({place.to}), with {place.tool}, {times}"
+
+
 def _difference_line(difference: Difference) -> records.MarkedText:
     name = difference.field
     if name in _OWN_WORDS and difference.after is not None:
         return marked(_OWN_WORDS[name], "harness")
-    if name in _OWN_WORDS:
-        return marked("No words say when it is over any more.", "harness")
+    if name in _NO_MORE:
+        return marked(_NO_MORE[name], "harness")
     before, after = _text(name, difference.before), _text(name, difference.after)
     return marked(f"{_LABELS[name]}: {before} now, {after} after.", "harness")
 

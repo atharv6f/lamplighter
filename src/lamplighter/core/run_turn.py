@@ -1,7 +1,7 @@
 """The loop: one call carries a session's run on, pass by pass, from what is saved."""
 
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from lamplighter.core.account_calls import USE_ACCOUNT_TOOL
 from lamplighter.core.account_step import not_picked_text
@@ -11,6 +11,7 @@ from lamplighter.core.approval_step import (
     decide_and_run,
     decide_and_run_reads,
     enqueue_question,
+    goes_by_the_line,
     make_way,
     save_answer,
 )
@@ -37,6 +38,7 @@ from lamplighter.core.harness_texts import (
 from lamplighter.core.heard import heard_in, wrong_day_refusal
 from lamplighter.core.hold_step import Holding, hold
 from lamplighter.core.job_ending import END_JOB, WithJobEnd, with_end_job
+from lamplighter.core.job_sends import Sending, sending_of
 from lamplighter.core.live_path import live_path
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.model_wait import AwaitingModel, awaiting
@@ -99,6 +101,7 @@ from lamplighter.core.run_view import OpenCall, RunView, view_of
 from lamplighter.core.save_step import mark_workspace, save_workspace
 from lamplighter.core.screen_move import screen_results
 from lamplighter.core.send_back_step import send_back
+from lamplighter.core.send_step import read_before_sending
 from lamplighter.core.shared_card import NextCall
 from lamplighter.core.shared_words import leaving
 from lamplighter.core.sign_in_step import (
@@ -644,7 +647,7 @@ async def _tool_move(
     shown: Mapping[str, ToolEntry],
     spec: RunSpec,
     deps: Deps,
-) -> Failure | None:
+) -> GaveWay | Failure | None:
     # A change is settled from its saved intent, so it needs no entry.
     if isinstance(move, SettleEffect):
         return await settle_effect(session_id, view, move.call, deps)
@@ -661,20 +664,8 @@ async def _tool_move(
         return await decide_and_run_reads(
             session_id, view, move, shown, spec, deps, mode, sends
         )
-    name = move.call.call.name
-    opens = app_opened_by(name, spec.connector_sets) is not None
-    if opens or name == USE_ACCOUNT_TOOL:
-        # The core answers it, from the session's events as read this pass.
-        live = live_path(events)
-        why = not_picked_text(move.call.call, move.call.reply_seq, live, spec)
-        openings = WithOpenings(deps.tools, spec, live, listed, why)
-        deps = replace(deps, tools=openings)
-    if name == END_JOB:
-        # Listed only for a job's run, and answered by the core as well.
-        deps = replace(deps, tools=WithJobEnd(deps.tools))
-    if name in ASKING_TOOLS:
-        read = await _asking_read(view, move.call, events, spec, deps)
-        deps = replace(deps, tools=WithAsking(deps.tools, read))
+    call, name = move.call, move.call.call.name
+    deps = await _with_the_core_s_tools(view, call, events, listed, spec, deps)
 
     def wrong_day(call: OpenCall) -> Decision | None:
         return wrong_day_refusal(
@@ -684,19 +675,98 @@ async def _tool_move(
             lambda: heard_in(events, view, spec, deps.clock.now(), deps.zone()),
         )
 
-    following = () if move.approved is not None else calls_after(view, shown)
+    sends = await _by_the_jobs_lines(session_id, view, move, shown, events, deps)
+    if isinstance(sends, Failure):
+        return sends
+    wrong = wrong_day(call)
+    entry, first = shown[name], sends.first
+    unread = first if first is None or first.read is None else None
+    if (
+        unread is not None
+        and wrong is None
+        and goes_by_the_line(session_id, view, call, entry, unread, spec, deps, mode)
+    ):
+        return await read_before_sending(
+            session_id, view, call, unread, events, spec, deps
+        )
     return await decide_and_run(
         session_id,
         view,
         move,
-        shown[name],
+        entry,
         spec,
         deps,
         mode,
-        await leaving(move.call, events, view, spec, deps.name_finder),
-        wrong_day(move.call),
-        [NextCall(call, shown[call.call.name], wrong_day(call)) for call in following],
+        await leaving(call, events, view, spec, deps.name_finder),
+        wrong,
+        [NextCall(e, shown[e.call.name], wrong_day(e)) for e in sends.after],
+        first,
     )
+
+
+async def _with_the_core_s_tools(
+    view: RunView,
+    call: OpenCall,
+    events: tuple[Event, ...],
+    listed: tuple[ToolEntry, ...],
+    spec: RunSpec,
+    deps: Deps,
+) -> Deps:
+    # The tools that the core answers itself, from the session's own events.
+    name = call.call.name
+    opens = app_opened_by(name, spec.connector_sets) is not None
+    if opens or name == USE_ACCOUNT_TOOL:
+        # The core answers it, from the session's events as read this pass.
+        live = live_path(events)
+        why = not_picked_text(call.call, call.reply_seq, live, spec)
+        openings = WithOpenings(deps.tools, spec, live, listed, why)
+        deps = replace(deps, tools=openings)
+    if name == END_JOB:
+        # Listed only for a job's run, and answered by the core as well.
+        deps = replace(deps, tools=WithJobEnd(deps.tools))
+    if name in ASKING_TOOLS:
+        read = await _asking_read(view, call, events, spec, deps)
+        deps = replace(deps, tools=WithAsking(deps.tools, read))
+    return deps
+
+
+@dataclass(frozen=True, slots=True)
+class _Sends:
+    # How a line of the job covers the call at hand, or None, and the calls after
+    # it that may be asked about in the same question.
+    first: Sending | None
+    after: tuple[OpenCall, ...]
+
+
+async def _by_the_jobs_lines(
+    session_id: str,
+    view: RunView,
+    move: RunCall,
+    shown: Mapping[str, ToolEntry],
+    events: tuple[Event, ...],
+    deps: Deps,
+) -> _Sends | Failure:
+    # With your answer in, nothing is left for a line to say.
+    if move.approved is not None:
+        return _Sends(None, ())
+
+    async def covered(call: OpenCall) -> Sending | None | Failure:
+        waits, entry = move.messages_waiting, shown[call.call.name]
+        return await sending_of(session_id, view, call, entry, events, waits, deps)
+
+    first = await covered(move.call)
+    if isinstance(first, Failure):
+        return first
+    after: list[OpenCall] = []
+    for call in calls_after(view, shown):
+        found = await covered(call)
+        if isinstance(found, Failure):
+            return found
+        if found is not None:
+            # A send that a line covers has no place in a question.
+            break
+        after.append(call)
+    return _Sends(first, tuple(after))
 
 
 async def _asking_read(

@@ -50,6 +50,9 @@ public func jobsCardLines(
     lines += jobsCardAccounts(job.connectorTools, among: accounts).map {
         JobsCardLine(name: "May use", value: .line($0))
     }
+    lines += jobsCardSends(job.sends, among: accounts).map {
+        JobsCardLine(name: "Sends to", value: .line($0))
+    }
     if let addresses = job.firstLook?.addresses, !addresses.isEmpty {
         let pages = addresses.map { JobsLine([.record(RecordText($0, look: .host))]) }
         lines.append(JobsCardLine(name: "Looks first at", value: .line(jobsList(pages))))

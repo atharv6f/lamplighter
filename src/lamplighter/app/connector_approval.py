@@ -11,6 +11,7 @@ no other argument is allowed.
 import copy
 import hashlib
 import json
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,12 +31,14 @@ from lamplighter.ports import (
     ConnectorRow,
     ConnectorServer,
     JsonObject,
+    SendRule,
     UndoRule,
     definition_hash,
     is_hash,
     saved_json,
 )
 
+_log = logging.getLogger(__name__)
 _COPY_KEYS = frozenset(
     {
         "v",
@@ -242,7 +245,21 @@ def _row(
         output_cap=row.output_cap,
         target=row.target,
         undo=row.undo,
+        sends=_sends(row, _properties(narrowed)),
     )
+
+
+def _sends(row: MappedRow, properties: Mapping[str, Any]) -> SendRule | None:
+    # A service that renamed its argument leaves the tool as it was before a job
+    # could send with it: each call asks. The account goes on working.
+    if row.sends is None or row.sends.text in properties:
+        return row.sends
+    _log.warning(
+        "No job can send with %s by itself: it has no argument %s any more.",
+        row.model_name,
+        row.sends.text,
+    )
+    return None
 
 
 def _schema_of(

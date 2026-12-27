@@ -327,6 +327,29 @@ def put_aside(name: str) -> str:
     )
 
 
+def put_aside_to_send(name: str, place: str) -> str:
+    """Tell a job's model that its text goes out by itself after its reply."""
+    return (
+        f"{name} was not run yet: this job may send to {place} by itself, and does so"
+        " last. Your text is put aside just as you wrote it, and goes out once your"
+        " reply is out and all is in order. If it isn't, the person is asked first."
+        " Don't call it again. Go on with the rest, and say in your reply that the"
+        " text goes to that place next."
+    )
+
+
+def held_send(name: str, reason: str) -> str:
+    """Tell a job's model why its text did not go out, and that it may mend it."""
+    return (
+        f"{name} was not run: it goes out with nobody looking at it first, so it was"
+        f" read before, and this was found: {reason}. Write the text again without"
+        " what is wrong, and call the tool once more with the same place. Say only"
+        " what stands in what was read and what this job is meant to tell those"
+        " readers. A word that only says the same in another way can stay. If it"
+        " can't be put right, don't send it, and tell the person."
+    )
+
+
 def follow_up(job_id: str) -> str:
     """Give the message that starts the run which asks about what was put aside."""
     return (

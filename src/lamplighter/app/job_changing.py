@@ -17,7 +17,12 @@ from lamplighter.app.job_tools_parts import (
     refused,
 )
 from lamplighter.app.saved_jobs import set_up_jobs
-from lamplighter.core.job_change import changed_job, only_pauses, turned_on
+from lamplighter.core.job_change import (
+    changed_job,
+    only_pauses,
+    only_sends_less,
+    turned_on,
+)
 from lamplighter.core.job_state import job_state
 from lamplighter.core.job_words import off_words, schedule_words, time_words
 from lamplighter.core.schedule import next_after
@@ -37,6 +42,8 @@ from lamplighter.ports import (
     job_json,
     job_with_id,
     run_that_calls,
+    send_places_schema,
+    to_plain,
     told_text,
     utc_text,
 )
@@ -58,6 +65,7 @@ WORDS_STAY_PRIVATE = (
 )
 _PROBE_KIND = "job_changed"
 _ACCOUNTS = "accounts"
+_SENDS = "sends"
 # What a call may change, beside the accounts, which a job holds as tools.
 _FIELDS = (*START_FIELDS, "name", "brief", "skill", "paused")
 # Where a new brief came from, as the harness puts it in the call.
@@ -106,6 +114,11 @@ _SPEC = ToolSpec(
                 " such as gmail, or [] for none. Of two of one app, each has a name,"
                 " such as Gmail: Work.",
             },
+            _SENDS: send_places_schema(
+                "All the places it may send to by itself from now on, or [] for none."
+                " Only when the person asked for it. A new brief takes away those it"
+                " had, unless you give them again."
+            ),
             "skill": {
                 "type": "string",
                 "description": "The skill its runs work by from now on, named as in"
@@ -204,7 +217,8 @@ class JobChanges:
                 "first_look": None,
                 "replaces": before,
             },
-            press_is_enough=only_pauses(change.before, change.after, now),
+            press_is_enough=only_pauses(change.before, change.after, now)
+            or only_sends_less(change.before, change.after),
         )
 
     async def apply(
@@ -264,6 +278,11 @@ class JobChanges:
         before = job_named(self._parts, jobs, job_id)
         if before is None:
             return no_such_job(self._parts, jobs, job_id)
+        return await self._change_of(before, arguments, now)
+
+    async def _change_of(
+        self, before: ScheduledJob, arguments: JsonObject, now: datetime
+    ) -> _Change | ToolResult | Failure:
         tools = self._tools_of(arguments, before)
         if isinstance(tools, str):
             return refused(tools)
@@ -271,21 +290,22 @@ class JobChanges:
         if told_text(before) == str(given.get("brief", "")).strip():
             # The same words back keep the lines they are, and their check.
             del given["brief"]
+        sends = await self._sends_of(arguments, before, tools)
+        if isinstance(sends, str):
+            return refused(sends)
+        if isinstance(sends, Failure):
+            return sends
+        if sends is not None:
+            given[_SENDS] = sends
         came_from = {key: arguments[key] for key in _CAME_FROM if key in arguments}
         after = changed_job(before, {**given, **came_from}, tools, now)
+        if not isinstance(after, str):
+            after = _with_words(before, after, arguments)
         if isinstance(after, str):
             return refused(after)
-        after = _with_words(before, after, arguments)
-        if isinstance(after, str):
-            return refused(after)
-        if after == before:
-            return refused(NOTHING_NEW)
-        if before.until is not None and after.until != before.until:
-            # The question would show only that the job is turned on.
-            return refused(LAST_DAY_PASSED.format(day=before.until.date))
-        if any(key in given for key in START_FIELDS) and _never_runs(after, now):
-            return refused(TIME_PASSED)
-        return _Change(before, after)
+        new_start = any(key in given for key in START_FIELDS)
+        pointless = _pointless(before, after, new_start and _never_runs(after, now))
+        return _Change(before, after) if pointless is None else refused(pointless)
 
     def _tools_of(
         self, arguments: JsonObject, job: ScheduledJob
@@ -302,6 +322,25 @@ class JobChanges:
                 others = ", ".join(sorted(connected)) or "none"
                 return NO_SUCH_ACCOUNT.format(name=name, others=others)
         return sorted({tool for name in names for tool in connected[name]})
+
+    async def _sends_of(
+        self, arguments: JsonObject, job: ScheduledJob, tools: Sequence[str] | None
+    ) -> list[JsonValue] | None | str | Failure:
+        # The places given as a job saves them, None when none were given, or why
+        # one can't be. Each is looked up with the tools the job will have.
+        if _SENDS not in arguments:
+            return None
+        usable = job.connector_tools if tools is None else tools
+        connected = self._parts.account_tools(job.private)
+        its_own = {
+            name: [tool for tool in its if tool in usable]
+            for name, its in connected.items()
+            if set(its) & set(usable)
+        }
+        lines = await self._parts.places(arguments[_SENDS], its_own)
+        if not isinstance(lines, tuple):
+            return lines
+        return [to_plain(line) for line in lines]
 
     def _runs_words(self, job: ScheduledJob) -> str:
         # Said back, so the model tells the person what was saved and not what
@@ -334,6 +373,18 @@ def _with_words(
     # brief's would fail good runs of the new one, or pass bad ones.
     check = CLAIMS if told else before.check
     return dataclasses.replace(after, outside=outside, check=check)
+
+
+def _pointless(
+    before: ScheduledJob, after: ScheduledJob, never_runs: bool
+) -> str | None:
+    # Why a yes to the change would do nothing, or more than its question shows.
+    if after == before:
+        return NOTHING_NEW
+    if before.until is not None and after.until != before.until:
+        # The question would show only that the job is turned on.
+        return LAST_DAY_PASSED.format(day=before.until.date)
+    return TIME_PASSED if never_runs else None
 
 
 def _never_runs(job: ScheduledJob, now: datetime) -> bool:

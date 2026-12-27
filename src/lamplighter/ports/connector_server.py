@@ -149,6 +149,25 @@ class ConfirmRule:
 
 
 @dataclass(frozen=True, slots=True)
+class SendRule:
+    """How a row's change can go to one agreed place with nobody looking first.
+
+    `to` names the argument that is the place, and `text` the one that is what is
+    said there. A call that gives any other isn't one of these. `look_up` is the
+    model name of the read that finds a place by its name, given as `query`. In
+    its answer, a line that starts with `name_line` holds the name of a place, and
+    the next one that starts with `place_line` the place itself.
+    """
+
+    to: str
+    text: str
+    look_up: str
+    query: str
+    name_line: str
+    place_line: str
+
+
+@dataclass(frozen=True, slots=True)
 class ConnectorSet:
     """A set of a server's tools, which a run loads whole: its full name and about."""
 
@@ -165,7 +184,7 @@ class ConnectorRow:
     names and the dropped ones taken out, and no other arguments allowed,
     and `description` is the approved one. The class and `seen_by_others`
     are yours. `target` names the arguments whose values say what a call
-    touches.
+    touches. `sends` says how a job may send with it by itself, or None.
     """
 
     model_name: str
@@ -179,6 +198,7 @@ class ConnectorRow:
     output_cap: int
     target: tuple[str, ...]
     undo: UndoRule | None
+    sends: SendRule | None = None
 
 
 @dataclass(frozen=True, slots=True)
