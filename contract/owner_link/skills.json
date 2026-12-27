@@ -10,7 +10,8 @@
    "doc": "Who wrote a skill. It decides what putting it in use takes.",
    "values": {
     "you": "The owner wrote or edited it. Save is a press, and it is in use at once.",
-    "lamplighter": "Lamplighter wrote it. It is a suggestion, and goes through a trial."
+    "lamplighter": "Lamplighter wrote it. It is a suggestion, and goes through a trial.",
+    "someone_else": "Someone else wrote it, and the owner added it from a link or a file. A chat that uses it asks before each call that leaves this Mac, in every mode."
    }
   },
   "SkillState": {
@@ -21,6 +22,14 @@
     "on_trial": "It is being tried.",
     "waiting": "Its trial is over and it waits for the owner.",
     "left_out": "It breaks a rule for skills and is not loaded. `problem` says why."
+   }
+  },
+  "UnsafeSkill": {
+   "doc": "Why a skill someone else wrote is refused whole.",
+   "values": {
+    "installs": "It asks for another program to be downloaded or installed.",
+    "loads_later": "It tells Lamplighter to read more instructions from the web when it is used, which the owner could not read before adding it.",
+    "hides_text": "It holds a character that shows nothing on a screen, so words can hide behind it."
    }
   }
  },
@@ -64,6 +73,21 @@
      "Its candidate, when it is a suggestion or on trial."
     ],
     [
+     "on",
+     "bool",
+     "False when the owner turned it off. It is kept, and nothing uses it."
+    ],
+    [
+     "came_from",
+     "MarkedText?",
+     "For a skill someone else wrote, the link or the file it was added from."
+    ],
+    [
+     "written_by",
+     "MarkedText?",
+     "For a skill someone else wrote, the author its own text names. Nothing has checked it."
+    ],
+    [
      "in_use_since",
      "Time?",
      "Since when it is in use."
@@ -72,6 +96,11 @@
      "loaded",
      "int?",
      "How many runs loaded it. Null when the answer does not count it."
+    ],
+    [
+     "chats",
+     "int?",
+     "How many chats used it. A job's runs are not counted. Null when `loaded` is."
     ],
     [
      "asked",
@@ -139,6 +168,91 @@
      "The text."
     ]
    ]
+  },
+  "SkillFile": {
+   "doc": "One more text of a skill, which its instructions can name.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "Its name."
+    ],
+    [
+     "text",
+     "MarkedText",
+     "Its text, whole."
+    ]
+   ]
+  },
+  "FoundSkill": {
+   "doc": "A skill someone else wrote, read and kept but not added yet.",
+   "fields": [
+    [
+     "found",
+     "Rev",
+     "The mark of exactly what was read. `skill.add` takes it, so what is added is what was shown."
+    ],
+    [
+     "name",
+     "SkillName",
+     "The name it will have."
+    ],
+    [
+     "description",
+     "MarkedText",
+     "Its one line, which every chat is given once it is added."
+    ],
+    [
+     "came_from",
+     "MarkedText",
+     "The link or the file it was read from."
+    ],
+    [
+     "written_by",
+     "MarkedText?",
+     "The author its own text names. Nothing has checked it."
+    ],
+    [
+     "text",
+     "MarkedText",
+     "Its instructions, whole."
+    ],
+    [
+     "files",
+     "[SkillFile]",
+     "Its other texts."
+    ],
+    [
+     "websites",
+     "[MarkedText]",
+     "The sites its texts name, by their host."
+    ],
+    [
+     "left_out",
+     "[MarkedText]",
+     "The files that are not added, by name: programs, pictures and any other file that is no text."
+    ]
+   ]
+  },
+  "RefusedSkill": {
+   "doc": "A skill someone else wrote that is refused whole. Nothing of it was kept.",
+   "fields": [
+    [
+     "why",
+     "UnsafeSkill",
+     "What it asks for."
+    ],
+    [
+     "file",
+     "MarkedText",
+     "The file the line stands in."
+    ],
+    [
+     "line",
+     "MarkedText",
+     "The line."
+    ]
+   ]
   }
  },
  "capability": {
@@ -147,12 +261,22 @@
    "after": [
     "sessions"
    ]
+  },
+  "skill_adding": {
+   "doc": "Add a skill someone else wrote, from a link or a file: look inside first, then add exactly what was read.",
+   "after": [
+    "skills"
+   ]
   }
  },
  "reason": {
   "bad_skill": {
    "kind": "invalid_input",
    "doc": "The name or the description breaks a rule for skills, or the text is too long to load. `message` says which."
+  },
+  "no_skill_there": {
+   "kind": "invalid_input",
+   "doc": "The link or the file gave no skill that can be added. `message` says why."
   }
  },
  "method": {
@@ -196,6 +320,16 @@
      "Its text, whole."
     ],
     [
+     "files",
+     "[SkillFile]",
+     "Its other texts, which its instructions can name."
+    ],
+    [
+     "websites",
+     "[MarkedText]",
+     "For a skill someone else wrote, the sites its texts name. Empty for any other."
+    ],
+    [
      "versions",
      "[SkillVersion]",
      "Its earlier texts, newest first."
@@ -205,7 +339,7 @@
   "skill.save": {
    "kind": "act",
    "needs": "skills",
-   "doc": "Save a skill the owner wrote or edited by hand. It is in use at once, and its earlier text is kept. The text is the owner's own words; a skill pasted in from someone else is not supported, and the app says so.",
+   "doc": "Save a skill the owner wrote or edited by hand. It is in use at once, and its earlier text is kept. The text is the owner's own words; one from someone else comes in by `skill.add`. An edit keeps the marks of who wrote the skill, and keeps one turned off as it is.",
    "params": [
     [
      "name",
@@ -274,6 +408,38 @@
     "confirmation_needed"
    ]
   },
+  "skill.switch": {
+   "kind": "act",
+   "needs": "skills",
+   "doc": "Turn a skill on or off. One turned off is kept, and no chat or job uses it.",
+   "params": [
+    [
+     "name",
+     "SkillName",
+     "Which."
+    ],
+    [
+     "on",
+     "bool",
+     "Whether it is to be used."
+    ]
+   ],
+   "result": [
+    [
+     "skill",
+     "Skill",
+     "The skill as it now is."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "A press, as the owner confirmed for their own skill. A skill is part of the version in use, so saving it puts the owner's draft in use. If the draft holds other changes that are not in use yet, the service answers with a challenge that lists them all, because they would go in use too.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "bad_skill"
+   ]
+  },
   "skill.remove": {
    "kind": "act",
    "needs": "skills",
@@ -290,6 +456,113 @@
    "why": "A press, as the owner confirmed for their own skill. A skill is part of the version in use, so saving it puts the owner's draft in use. If the draft holds other changes that are not in use yet, the service answers with a challenge that lists them all, because they would go in use too.",
    "reasons": [
     "confirmation_needed"
+   ]
+  },
+  "skill.look_link": {
+   "kind": "read",
+   "needs": "skill_adding",
+   "doc": "Read the skill a link leads to, from GitHub or any public site, and say what it is. Nothing in it is run, and nothing is added. The service holds what it read for a while, so that `skill.add` adds the same.",
+   "params": [
+    [
+     "link",
+     "string",
+     "The link, as pasted."
+    ]
+   ],
+   "result": [
+    [
+     "skill",
+     "FoundSkill?",
+     "The skill, when it can be added."
+    ],
+    [
+     "refused",
+     "RefusedSkill?",
+     "Why it can't be, when it asks for something no skill may."
+    ]
+   ],
+   "reasons": [
+    "no_skill_there"
+   ]
+  },
+  "skill.look_file": {
+   "kind": "read",
+   "needs": "skill_adding",
+   "doc": "Read the skill in a file, given in pieces small enough for one line each: a SKILL.md, or a zip or .skill file that holds one. The last piece reads it, as `skill.look_link` reads a link.",
+   "params": [
+    [
+     "upload",
+     "string",
+     "An id the client makes for this file, the same for each of its pieces."
+    ],
+    [
+     "name",
+     "string",
+     "The file's name."
+    ],
+    [
+     "size",
+     "int",
+     "The size of the whole file, in bytes."
+    ],
+    [
+     "offset",
+     "int",
+     "Where this piece starts, in bytes. The pieces are sent in order, and one at 0 starts the file over."
+    ],
+    [
+     "base64",
+     "string",
+     "The piece."
+    ]
+   ],
+   "result": [
+    [
+     "received",
+     "int",
+     "How many bytes of it are here now."
+    ],
+    [
+     "skill",
+     "FoundSkill?",
+     "The skill, when it can be added."
+    ],
+    [
+     "refused",
+     "RefusedSkill?",
+     "Why it can't be, when it asks for something no skill may."
+    ]
+   ],
+   "reasons": [
+    "no_skill_there"
+   ]
+  },
+  "skill.add": {
+   "kind": "act",
+   "needs": "skill_adding",
+   "doc": "Add a skill that was looked at, and put it in use at once. Refused with `no_such` when the service no longer holds it: look again.",
+   "params": [
+    [
+     "found",
+     "Rev",
+     "The mark the look gave."
+    ]
+   ],
+   "result": [
+    [
+     "skill",
+     "Skill",
+     "The skill as it now is."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "A press. The skill gets no power of its own: its programs are left out, and a chat that uses it asks before each call that leaves this Mac. If the draft holds other changes that are not in use yet, the service answers with a challenge that lists them all, because they would go in use too.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "bad_skill",
+    "no_such"
    ]
   }
  },

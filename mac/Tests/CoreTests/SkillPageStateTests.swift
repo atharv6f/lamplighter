@@ -1,5 +1,6 @@
-// A skill's page: its text held exactly as it came, where it was used last,
-// who wrote it and since when, and after a save, what changed marked against the earlier text with
+// A skill's page: its text held exactly as it came, how many chats used it,
+// whether it is on, where one from someone else came from and what it can
+// reach, and after a save, what changed marked against the earlier text with
 // the way back to it.
 
 import Foundation
@@ -15,7 +16,7 @@ private func answer(_ text: MarkedText, skill: Skill = madeUpSkill("invoice-name
     -> SkillGetReturns
 {
     SkillGetReturns(
-        skill: skill, text: text,
+        skill: skill, text: text, files: [], websites: [outsideText("example.com")],
         versions: [
             SkillVersion(
                 skillRev: Rev(rawValue: "rev-earlier"),
@@ -31,11 +32,9 @@ private func save(rev: String = "rev-invoice-names") -> SkillSaved {
 }
 
 private func shown(
-    _ read: ReadState<SkillGetReturns>, saved: SkillSaved? = nil,
-    sessions: [SessionId: Session] = [:]
+    _ read: ReadState<SkillGetReturns>, saved: SkillSaved? = nil
 ) throws -> SkillShown {
-    let state = skillPageState(
-        read, saved: saved, sessions: sessions, now: skillsNow, zone: skillsLondon)
+    let state = skillPageState(read, saved: saved, zone: skillsLondon)
     guard case .shown(let shown) = state.skill else {
         Issue.record("the skill is not shown: \(state)")
         throw CancellationError()
@@ -72,40 +71,45 @@ private func shown(
     #expect(other.lines.map(\.mark) == [.same, .same])
 }
 
-@Test func thePageSaysWhoWroteItAndSinceWhenItReadsSo() throws {
-    let page = try shown(.loaded(answer(earlierText)))
-    #expect(page.name == RecordText("Invoice names"))
-    #expect(page.writtenBy == .words("Lamplighter"))
-    #expect(page.changed == "Changed November 23")
-    #expect(!page.notTried)
-    let yours = madeUpSkill("weekly-summary", author: .you, notMeasured: true)
-    let first = SkillGetReturns(skill: yours, text: earlierText, versions: [], atPos: 7)
-    let added = try shown(.loaded(first))
-    #expect(added.writtenBy == .words("You"))
-    #expect(added.changed == "Added November 23")
-    #expect(added.notTried)
+@Test func thePageSaysHowManyChatsUsedTheSkill() throws {
+    func used(_ skill: Skill) throws -> AppWords? {
+        try shown(.loaded(answer(earlierText, skill: skill))).used
+    }
+    #expect(try used(madeUpSkill("a", loaded: 6, chats: 3)) == "Used in 3 chats")
+    #expect(try used(madeUpSkill("a", loaded: 1, chats: 1)) == "Used in 1 chat")
+    #expect(try used(madeUpSkill("a", loaded: 0, chats: 0)) == "Not used yet")
+    // Jobs alone used it, so "Not used yet" would be wrong.
+    #expect(try used(madeUpSkill("a", loaded: 4, chats: 0)) == "Used by jobs, not in a chat yet")
+    // One the service does not count says nothing.
+    #expect(try used(madeUpSkill("a")) == nil)
 }
 
-@Test func thePageSaysWhereTheSkillWasUsedLast() throws {
-    let chat = SessionId(rawValue: "ses-letters")
-    let use = SkillUse(session: chat, at: Time(skillsNow), asked: false)
-    let used = answer(earlierText, skill: madeUpSkill("invoice-names", loaded: 6, lastUsed: use))
-    // A chat the app has not read has no name to show.
-    #expect(try shown(.loaded(used)).lastUse == .used("Today", in: nil, opens: .chat(chat)))
-    let named = Session(
-        id: chat, sessionKind: .chat, name: "Letters", beganOn: .mac, replyPlace: .mac,
-        private: false, readOutside: false, mode: .auto, startedAt: Time(skillsNow),
-        lastAt: Time(skillsNow), state: .idle)
-    #expect(
-        try shown(.loaded(used), sessions: [chat: named]).lastUse
-            == .used("Today", in: .named(RecordText("Letters")), opens: .chat(chat)))
+@Test func thePageShowsWhetherTheSkillIsOn() throws {
+    #expect(try shown(.loaded(answer(earlierText))).on)
+    #expect(try !shown(.loaded(answer(earlierText, skill: madeUpSkill("a", on: false)))).on)
 }
 
-@Test func aSkillNobodyUsedSaysSoAndOneNotCountedSaysNothing() throws {
-    let never = answer(earlierText, skill: madeUpSkill("invoice-names", loaded: 0))
-    #expect(try shown(.loaded(never)).lastUse == .never)
-    let notCounted = answer(earlierText, skill: madeUpSkill("invoice-names"))
-    #expect(try shown(.loaded(notCounted)).lastUse == nil)
+@Test func onlyASkillFromSomeoneElseSaysWhereItCameFromAndWhatItCanReach() throws {
+    #expect(try shown(.loaded(answer(earlierText))).outside == nil)
+    let theirs = madeUpSkill(
+        "meeting-notes", author: .someoneElse, cameFrom: "github.com/open-skills",
+        writtenBy: "Lena Park")
+    let outside = try #require(try shown(.loaded(answer(earlierText, skill: theirs))).outside)
+    #expect(outside.cameFrom == outsideText("github.com/open-skills"))
+    #expect(outside.writtenBy == outsideText("Lena Park"))
+    #expect(outside.toldEveryChat == theirs.description)
+    #expect(outside.websites == [outsideText("example.com")])
+}
+
+@Test func anEarlierVersionSaysItsTimeAndWhatGoingBackChanges() throws {
+    let inUse = modelText("Name the file by its date.\nRename a file once at most.")
+    let page = try shown(.loaded(answer(inUse)))
+    let version = try #require(page.versions.first)
+    #expect(skillVersionTime(version, zone: skillsLondon) == "November 23 at 9:00 AM")
+    let lines = skillVersionLines(version, inUse: page.text)
+    #expect(lines.map(\.mark) == [.same, .removed, .added])
+    #expect(lines[1].text.text == "Rename a file once at most.")
+    #expect(lines[2].text.text == "Never rename a file twice.")
 }
 
 @Test func afterASaveTheChangedLineIsMarkedAndTheEarlierTextCanComeBack() throws {
@@ -121,12 +125,8 @@ private func shown(
 
 @Test func aSkillThatIsLoadingOrUnreadableSaysSo() {
     #expect(
-        skillPageState(
-            .loading, saved: nil, sessions: [:], now: skillsNow, zone: skillsLondon
-        ).skill == .loading)
+        skillPageState(.loading, saved: nil, zone: skillsLondon).skill == .loading)
     #expect(
-        skillPageState(
-            .failed(.notReadable), saved: nil, sessions: [:], now: skillsNow, zone: skillsLondon
-        ).skill
+        skillPageState(.failed(.notReadable), saved: nil, zone: skillsLondon).skill
             == .failed(.notReadable))
 }

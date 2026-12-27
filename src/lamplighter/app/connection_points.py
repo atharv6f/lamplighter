@@ -53,6 +53,7 @@ from lamplighter.ports import (
     SecretStore,
     SessionSearch,
     SheetCalculator,
+    SkillSource,
     TestRunner,
     ToolProvider,
     TraceCursor,
@@ -164,6 +165,7 @@ POINTS: tuple[Point, ...] = (
     Point(SecretStore, ("KeychainSecrets",), ("test_secret_store.py",)),
     Point(SessionSearch, ("SqliteSessionSearch",), ("test_session_search.py",)),
     Point(SheetCalculator, ("IronCalcCalculator",), ("test_sheet_calculator.py",)),
+    Point(SkillSource, ("SkillLinks",), ("test_skill_source.py",)),
     Point(TestRunner, ("WallTestRunner",), ("test_test_runner.py",)),
     Point(
         ToolProvider,

@@ -164,11 +164,6 @@ READS: Mapping[str, frozenset[str]] = {
     # Each opens a file in a program that ends with the call, and saves nothing.
     "ImagePreparer": frozenset({"prepare", "prepare_part"}),
     "PdfReader": frozenset({"read", "draw"}),
-    # It works on what it is given, and saves nothing.
-    "ArtifactForm": frozenset(
-        {"type", "how_to", "read", "scope", "written", "shown", "rewrite"}
-        | {"insert", "word", "label", "faults", "results"}
-    ),
     "SheetCalculator": frozenset({"work_out"}),
     "WorkbookWriter": frozenset({"write"}),
     "Anchor": frozenset({"kind", "read"}),
@@ -176,6 +171,23 @@ READS: Mapping[str, frozenset[str]] = {
     # Asks the provider for a page that costs nothing.
     "KeyCheck": frozenset({"check"}),
     "ActStore": frozenset({"find"}),
+    # Each works on text and parts in memory. The saving is the store's.
+    "ArtifactForm": frozenset(
+        {
+            "type",
+            "results",
+            "how_to",
+            "read",
+            "scope",
+            "written",
+            "shown",
+            "rewrite",
+            "insert",
+            "word",
+            "label",
+            "faults",
+        }
+    ),
     "ArtifactLibrary": frozenset(
         {"head", "get", "get_at", "part_at", "versions", "all", "find"}
     ),
@@ -230,6 +242,7 @@ READS: Mapping[str, frozenset[str]] = {
     "RolloutLedger": frozenset({"rows"}),
     "Workspace": frozenset({"newest", "workspaces", "base_entries"}),
     "RepoHost": frozenset({"repos"}),
+    "SkillSource": frozenset({"read"}),
     "RepoRemote": frozenset({"branches", "not_on_remote", "push_commit"}),
     # The screen changes nothing: a kill during a score is a kill before
     # the batch of screen results.

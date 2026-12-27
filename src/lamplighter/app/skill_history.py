@@ -8,10 +8,11 @@ in use, until a later one held another, or none.
 
 import hashlib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import cast
 
 from lamplighter.app.own_files import SKILL_FILE
+from lamplighter.app.skill_header import turned_on
 from lamplighter.ports import (
     CandidateBody,
     CandidateRow,
@@ -46,6 +47,8 @@ class PutInUse:
 class SkillText:
     """One text of a skill: the whole SKILL.md, its mark, and who wrote it.
 
+    `rev` and `text` leave out the mark of a skill you turned off, since the
+    switch is no change of its text, and `on` says how the switch stood.
     `since` is when a config holding it last went in use after one that
     held another text or none. `unmeasured` and `from_outside` are its
     candidate's, for a text Lamplighter wrote, and false for yours.
@@ -57,6 +60,7 @@ class SkillText:
     author: SkillAuthor
     unmeasured: bool
     from_outside: bool
+    on: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,10 +153,13 @@ def skill_history(
     for put, texts in puts:
         for name in [name for name in current if name not in texts]:
             _retire(current, earlier, name)
-        for name, text in texts.items():
+        for name, held_text in texts.items():
+            text = turned_on(held_text)
+            on = text == held_text
             rev = skill_rev(text)
             held = current.get(name)
             if held is not None and held.rev == rev:
+                current[name] = replace(held, on=on)
                 continue
             if held is not None:
                 _retire(current, earlier, name)
@@ -164,6 +171,7 @@ def skill_history(
                 author.author,
                 author.unmeasured,
                 author.from_outside,
+                on,
             )
     names = current.keys() | earlier.keys()
     return {name: _history(current.get(name), earlier.get(name, {})) for name in names}

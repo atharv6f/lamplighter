@@ -666,6 +666,8 @@ def _skill(name: str, entry: JsonObject) -> ReadSkill:
         ),
         text=text,
         outside=read.outside,
+        by_others=read.came_from is not None,
+        on=read.on,
     )
 
 

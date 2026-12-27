@@ -5,7 +5,8 @@ in use while the config in use holds it. Saving, going back and removing
 each change your draft and put the whole draft in use, as every act on a
 part of the version in use does (`draft_act.py`). A skill's earlier texts
 are those the configs once in use held (`skill_history.py`), so removing a
-skill or going back loses no text.
+skill or going back loses no text. A skill you turn off keeps its text with
+a mark in its header, so the switch goes with the version in use too.
 
 Expected failures, and what each becomes:
 - a name, a one line or a text that breaks a rule for skills, or a text
@@ -13,7 +14,7 @@ Expected failures, and what each becomes:
 - a skill that changed since you read it, a name taken already by a skill
   you did not open, a copy in your draft you have not seen, and a draft
   that does not load: `changed_since_shown`;
-- a skill not in use, or an earlier text it never had: `no_such`.
+- a skill that is not there, or an earlier text it never had: `no_such`.
 Any other failure of a store is a fault.
 """
 
@@ -29,7 +30,13 @@ from lamplighter.app.link.act_runner import ActRow, Plan, Unchanged
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.draft_act import DraftChange, draft_plan
-from lamplighter.app.own_files import SKILL_FILE, SKILLS, left_out_skill
+from lamplighter.app.outside_skill import websites_in
+from lamplighter.app.own_files import (
+    REFERENCES,
+    SKILL_FILE,
+    SKILLS,
+    left_out_skill,
+)
 from lamplighter.app.skill_draft import (
     skill_files,
     with_skill_text,
@@ -41,6 +48,8 @@ from lamplighter.app.skill_header import (
     other_header_lines,
     read_skill_file,
     skill_file_text,
+    turned_off,
+    turned_on,
 )
 from lamplighter.app.skill_history import (
     SkillHistory,
@@ -81,9 +90,12 @@ from lamplighter.ports.owner_records import (
     SkillSaveParams,
     SkillSaveReturns,
     SkillState,
+    SkillSwitchParams,
+    SkillSwitchReturns,
     SkillVersion,
     TextSource,
 )
+from lamplighter.ports.owner_records import SkillFile as RecordFile
 
 # The stages of a candidate in its rollout. A promoted one is listed from
 # the config in use; a withdrawn or reverted one is listed no more.
@@ -96,7 +108,11 @@ _ORDER: Mapping[SkillState, int] = {
     "in_use": 3,
     "left_out": 4,
 }
-_SOURCE: Mapping[SkillAuthor, TextSource] = {"you": "you", "lamplighter": "model"}
+_SOURCE: Mapping[SkillAuthor, TextSource] = {
+    "you": "you",
+    "lamplighter": "model",
+    "someone_else": "outside",
+}
 
 
 async def skill_list(
@@ -135,17 +151,21 @@ async def skill_get(
     if isinstance(uses, Failure):
         return uses
     current = held.current
+    assert now.active is not None  # It holds the skill's current text.
+    files = _other_files(skill_files(now.active, params.name), _author(current))
     return SkillGetReturns(
-        skill=_with_uses(_in_use(params.name, current), uses),
+        skill=_with_uses(skill_in_use(params.name, current), uses),
         text=_body(current),
+        files=files,
+        websites=_websites(current, files),
         versions=tuple(
             SkillVersion(
                 skill_rev=earlier.rev,
                 saved_at=earlier.since,
-                author=earlier.author,
+                author=_author(earlier),
                 text=_body(earlier),
             )
-            for earlier in held.earlier
+            for earlier in _earlier(held)
         ),
         at_pos=at_pos,
     )
@@ -164,7 +184,7 @@ async def skill_save(
     now = await version_now(stores)
     if isinstance(now, Failure):
         return now
-    draft = _loaded(now)
+    draft = loaded_draft(now)
     if isinstance(draft, Refusal):
         return draft
     if "\n" in params.description or "\r" in params.description:
@@ -187,7 +207,7 @@ async def skill_save(
     # A draft that holds this text already was written by this act before a
     # kill, or by your hand: either way it is the text you asked for.
     if old != file:
-        stale = _stale_save(draft, params, in_use, old)
+        stale = _stale_save(now, draft, params)
         if stale is not None:
             return stale
     saved = await _saved(stores, now, params.name, file)
@@ -222,17 +242,64 @@ async def skill_go_back(
     current = held.current
     if current is not None and current.rev == params.to:
         return Unchanged(
-            SkillGoBackReturns(skill=_in_use(params.name, current), at_pos=0)
+            SkillGoBackReturns(skill=skill_in_use(params.name, current), at_pos=0)
         )
-    target = next((each for each in held.earlier if each.rev == params.to), None)
+    target = next((each for each in _earlier(held) if each.rev == params.to), None)
     if target is None:
         return refusal(
             "no_such", f"The skill {params.name} never had a text with that mark."
         )
-    draft = _loaded(now)
+    draft = loaded_draft(now)
     if isinstance(draft, Refusal):
         return draft
     return _go_back_plan(context, now, draft, params.name, current, target)
+
+
+async def skill_switch(
+    context: LinkContext, params: SkillSwitchParams, client: str
+) -> Plan | Unchanged | Refusal | Failure:
+    """Plan marking the skill as turned off, or taking the mark out.
+
+    A skill that stands as asked already changes nothing.
+    """
+    del client
+    stores = version_stores(context)
+    now = await version_now(stores)
+    if isinstance(now, Failure):
+        return now
+    history = await read_skill_history(stores.configs, now.rows)
+    if isinstance(history, Failure):
+        return history
+    held = history.get(params.name, SkillHistory(None, ())).current
+    in_use = _in_use_text(now, params.name)
+    if held is None or in_use is None:
+        return refusal("no_such", f"No skill named {params.name} is in use.")
+    if held.on == params.on:
+        skill = skill_in_use(params.name, held)
+        return Unchanged(SkillSwitchReturns(skill=skill, at_pos=0))
+    draft = loaded_draft(now)
+    if isinstance(draft, Refusal):
+        return draft
+    new = held.text if params.on else turned_off(held.text)
+    old = _draft_text(draft, params.name)
+    if old != new:
+        unseen = _unseen_copy(draft, params.name, in_use, old)
+        if unseen is not None:
+            return unseen
+    after = with_skill_text(draft.record, params.name, new)
+    refused = refused_config(after)
+    if refused is not None:
+        # One turned on again may no longer fit beside the skills added since.
+        return refusal("bad_skill", refused.message)
+    skill = skill_in_use(params.name, replace(held, on=params.on))
+    said = "on" if params.on else "off"
+    change = DraftChange(
+        after=after,
+        write=_write_skill(stores, params.name, old, new),
+        result=SkillSwitchReturns(skill=skill, at_pos=0),
+        lines=(_line(f"Your skill {params.name} is turned {said}."),),
+    )
+    return draft_plan(context, now, draft, None, change)
 
 
 async def skill_remove(
@@ -250,7 +317,7 @@ async def skill_remove(
         return now
     if now.active is None or params.name not in skill_texts(now.active):
         return Unchanged(SkillRemoveReturns(at_pos=0))
-    draft = _loaded(now)
+    draft = loaded_draft(now)
     if isinstance(draft, Refusal):
         return draft
     files = skill_files(draft.record, params.name)
@@ -295,7 +362,7 @@ async def _skills_now(
     if isinstance(uses, Failure):
         return uses
     in_use = [
-        _with_uses(_in_use(name, held.current), uses)
+        _with_uses(skill_in_use(name, held.current), uses)
         for name, held in history.items()
         if held.current is not None
     ]
@@ -316,6 +383,7 @@ def _with_uses(skill: Skill, tally: SkillUseTally | None) -> Skill:
     return replace(
         skill,
         loaded=len(uses),
+        chats=tally.chats_of(skill.name),
         asked=sum(use.asked for use in uses),
         last_used=uses[0] if uses else None,
     )
@@ -368,9 +436,11 @@ def _offered_state(
 
 def _offered_skill(body: CandidateBody, state: SkillState, text: str) -> Skill:
     author: SkillAuthor = "you" if body.proposer.kind == "you" else "lamplighter"
+    header = _header(text)
     return Skill(
         name=body.target,
-        description=marked(_header(text).description, _SOURCE[author]),
+        description=marked(header.description, _SOURCE[author]),
+        on=header.on,
         author=author,
         state=state,
         not_measured=body.unmeasured,
@@ -380,12 +450,17 @@ def _offered_skill(body: CandidateBody, state: SkillState, text: str) -> Skill:
     )
 
 
-def _in_use(name: str, held: SkillText) -> Skill:
+def skill_in_use(name: str, held: SkillText) -> Skill:
+    """Give the record of a skill that the config in use holds with this text."""
     header = _header(held.text)
+    author = _author(held)
     return Skill(
         name=name,
-        description=marked(header.description, _SOURCE[held.author]),
-        author=held.author,
+        description=marked(header.description, _SOURCE[author]),
+        author=author,
+        on=held.on,
+        came_from=_outside(header.came_from),
+        written_by=_outside(header.written_by),
         state="in_use",
         not_measured=held.unmeasured,
         read_outside=held.from_outside or header.outside,
@@ -404,10 +479,13 @@ async def _saved(
     if isinstance(history, Failure):
         return history
     held = history.get(name)
-    if held is not None and held.current is not None and held.current.text == file:
-        return _in_use(name, held.current)
+    text = turned_on(file)
+    on = text == file
+    if held is not None and held.current is not None and held.current.text == text:
+        return skill_in_use(name, replace(held.current, on=on))
     since = utc_text(stores.clock.now())
-    return _in_use(name, SkillText(skill_rev(file), file, since, "you", False, False))
+    saved = SkillText(skill_rev(text), text, since, "you", False, False, on)
+    return skill_in_use(name, saved)
 
 
 def _in_use_text(now: VersionNow, name: str) -> str | None:
@@ -430,6 +508,7 @@ def _left_out(draft: Draft | str) -> list[Skill]:
                 name=folder,
                 description=marked("", "you"),
                 author="you",
+                on=True,
                 state="left_out",
                 not_measured=False,
                 read_outside=False,
@@ -449,48 +528,51 @@ def _go_back_plan(
     target: SkillText,
 ) -> Plan | Refusal:
     stores = version_stores(context)
+    # A skill you turned off stays off, whichever text it holds.
+    on = current is None or current.on
+    text = target.text if on else turned_off(target.text)
     old = _draft_text(draft, name)
-    if old != target.text:
-        unseen = _unseen_copy(draft, name, current and current.text, old)
+    if old != text:
+        unseen = _unseen_copy(draft, name, _in_use_text(now, name), old)
         if unseen is not None:
             return unseen
-    after = with_skill_text(draft.record, name, target.text)
+    after = with_skill_text(draft.record, name, text)
     refused = refused_config(after)
     if refused is not None:
         return _changed(
             f"Your draft with the earlier text of {name} is refused: {refused.message}"
         )
-    back = SkillText(
-        target.rev,
-        target.text,
-        utc_text(stores.clock.now()),
-        target.author,
-        target.unmeasured,
-        target.from_outside,
-    )
+    back = replace(target, since=utc_text(stores.clock.now()), on=on)
     change = DraftChange(
         after=after,
-        write=_write_skill(stores, name, old, target.text),
-        result=SkillGoBackReturns(skill=_in_use(name, back), at_pos=0),
+        write=_write_skill(stores, name, old, text),
+        result=SkillGoBackReturns(skill=skill_in_use(name, back), at_pos=0),
         lines=(_line(f"Your skill {name} goes back to its text of {target.since}."),),
     )
     return draft_plan(context, now, draft, None, change)
 
 
 def _stale_save(
-    draft: Draft, params: SkillSaveParams, in_use: str | None, old: str | None
+    now: VersionNow, draft: Draft, params: SkillSaveParams
 ) -> Refusal | None:
     # Why the save is not of the skill you saw, or None when it is.
     if params.skill_rev is None:
-        if in_use is None and old is None:
-            # Only a copy your draft leaves out can stand in the way.
-            return _unseen_copy(draft, params.name, None, None)
-        return _changed(
-            f"A skill named {params.name} is there already. Open it to edit it."
-        )
-    if in_use is None or skill_rev(in_use) != params.skill_rev:
+        return name_taken(now, draft, params.name)
+    in_use = _in_use_text(now, params.name)
+    if in_use is None or skill_rev(turned_on(in_use)) != params.skill_rev:
         return _changed(f"The skill {params.name} changed since you looked.")
-    return _unseen_copy(draft, params.name, in_use, old)
+    return _unseen_copy(draft, params.name, in_use, _draft_text(draft, params.name))
+
+
+def name_taken(now: VersionNow, draft: Draft, name: str) -> Refusal | None:
+    """Say why no new skill may have the name, or None when it is free.
+
+    Every way to make a new skill asks this one question.
+    """
+    if _in_use_text(now, name) is None and _draft_text(draft, name) is None:
+        # Only a copy your draft leaves out can stand in the way.
+        return _unseen_copy(draft, name, None, None)
+    return _changed(f"A skill named {name} is there already. Open it to edit it.")
 
 
 def _unseen_copy(
@@ -512,7 +594,8 @@ def _unseen_copy(
     )
 
 
-def _loaded(now: VersionNow) -> Draft | Refusal:
+def loaded_draft(now: VersionNow) -> Draft | Refusal:
+    """Give your draft, or why nothing can be saved while it does not load."""
     if isinstance(now.draft, str):
         return _changed(f"Your draft does not load, so nothing changed: {now.draft}")
     return now.draft
@@ -572,7 +655,46 @@ def _header(text: str) -> SkillFile:
 
 
 def _body(held: SkillText) -> MarkedText:
-    return marked(_header(held.text).body, _SOURCE[held.author])
+    return marked(_header(held.text).body, _SOURCE[_author(held)])
+
+
+def _author(held: SkillText) -> SkillAuthor:
+    # The history knows who put a text in use. The header knows of one that
+    # someone else wrote, also after you edited it.
+    return "someone_else" if _header(held.text).came_from else held.author
+
+
+def _earlier(held: SkillHistory) -> tuple[SkillText, ...]:
+    # A name can pass from a skill of yours, once deleted, to one that someone
+    # else wrote. Your old text would take away the mark of who wrote it while
+    # their other files stay, so it is no version of theirs.
+    current = held.current
+    if current is None or _author(current) != "someone_else":
+        return held.earlier
+    return tuple(each for each in held.earlier if _author(each) == "someone_else")
+
+
+def _outside(text: str | None) -> MarkedText | None:
+    return None if text is None else marked(text, "outside")
+
+
+def _other_files(
+    files: Mapping[str, str], author: SkillAuthor
+) -> tuple[RecordFile, ...]:
+    return tuple(
+        RecordFile(
+            name=path.removeprefix(f"{REFERENCES}/"), text=marked(text, _SOURCE[author])
+        )
+        for path, text in sorted(files.items())
+        if path != SKILL_FILE
+    )
+
+
+def _websites(held: SkillText, files: Sequence[RecordFile]) -> tuple[MarkedText, ...]:
+    if _author(held) != "someone_else":
+        return ()
+    texts = [_header(held.text).body, *(file.text.text for file in files)]
+    return tuple(marked(site, "outside") for site in websites_in(texts))
 
 
 def _line(text: str) -> MarkedText:
@@ -601,6 +723,7 @@ READS: Mapping[str, ReadHandler] = {
 ACTS: Mapping[str, ActRow] = {
     "skill.save": ActRow(handler=skill_save),
     "skill.go_back": ActRow(handler=skill_go_back),
+    "skill.switch": ActRow(handler=skill_switch),
     "skill.remove": ActRow(handler=skill_remove),
 }
 
