@@ -12,6 +12,7 @@ from lamplighter.core.screen_settings import ScreenSettings
 from lamplighter.ports import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
+    ArtifactType,
     CheckRef,
     FrozenPath,
     JsonObject,
@@ -137,6 +138,10 @@ class RunSpec:
     job's. That one is not in the config id, as it says nothing of how a run
     behaves.
 
+    `artifact_types` are the types of artifact the run can make, read and
+    change, each written in its form, and none for a run without those tools.
+    A child has none: what it finds goes to the run that asked.
+
     `asks_you` is True for a run you talk with, which has the tools that ask
     you a question and hand you what only you can finish. A job's run, a
     helper's and a trial's have no one to answer, so theirs is False.
@@ -227,6 +232,7 @@ class RunSpec:
     shows_reply: bool = False
     for_job: bool = False
     leaves_job_briefs: bool = False
+    artifact_types: tuple[ArtifactType, ...] = ()
     asks_you: bool = False
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
