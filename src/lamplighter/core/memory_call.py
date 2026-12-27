@@ -294,25 +294,36 @@ async def _recall(work: _Call) -> _Done:
     if isinstance(found, Failure):
         text = f"Memory could not be searched ({found.kind})."
         return _Done(text, True, {"item_ids": []})
-    memory: JsonObject = {"item_ids": [item.id for item in found]}
-    tainted = any(item.tainted for item in found)
-    left_out = await _passed_over(query, wanted, work)
-    if isinstance(left_out, Failure):
-        text = f"Memory could not be searched ({left_out.kind})."
+    kept = await _kept_here(query, wanted, work)
+    if isinstance(kept, Failure):
+        text = f"Memory could not be searched ({kept.kind})."
         return _Done(text, True, {"item_ids": []})
-    return _Done(recall_text(found), False, memory, tainted=tainted, left_out=left_out)
+    # A fact this chat saved itself is in its own words already, so it went out
+    # with the chat when you sent that to this model.
+    own = tuple(item for item in kept if item.session_id == work.session_id)
+    found = (*own, *found)[:wanted]
+    memory: JsonObject = {"item_ids": [item.id for item in found]}
+    return _Done(
+        recall_text(found),
+        False,
+        memory,
+        tainted=any(item.tainted for item in found),
+        left_out=tuple(
+            LeftOut("fact", item.id, item.text) for item in kept if item not in own
+        ),
+    )
 
 
-async def _passed_over(
+async def _kept_here(
     query: str, wanted: int, work: _Call
-) -> tuple[LeftOut, ...] | Failure:
+) -> tuple[MemoryItem, ...] | Failure:
     # The facts kept on this Mac that the same search finds for a run kept here.
     if work.private:
         return ()
     found = await work.deps.memory.recall(query, wanted, True)
     if isinstance(found, Failure):
         return found
-    return tuple(LeftOut("fact", item.id, item.text) for item in found if item.private)
+    return tuple(item for item in found if item.private)
 
 
 async def _forget(work: _Call) -> _Done:

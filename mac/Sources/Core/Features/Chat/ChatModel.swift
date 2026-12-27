@@ -8,21 +8,34 @@ import Observation
 import Words
 
 extension ModelSources {
-    /// The models as one chat uses them: its own takes the main one's place,
-    /// and in private chats too when it is on this Mac. One the settings no
-    /// longer name is passed over, as the service does.
-    func used(by session: Session) -> ModelSources { used(own: session.model) }
+    /// The models as one chat uses them: its own takes the main one's place. A
+    /// chat kept on this Mac goes on with a model on this Mac, whatever the main
+    /// one is, until the owner sends it to another.
+    func used(by session: Session) -> ModelSources {
+        let used = used(own: session.model)
+        guard session.private, used.startsElsewhere else { return used }
+        return used.with(main: models.private)
+    }
 
     /// The models as a chat with this model of its own uses them, also one
-    /// not yet started.
+    /// not yet started. One the settings no longer name is passed over, as the
+    /// service does.
     func used(own name: String?) -> ModelSources {
         guard let own = models.models.first(where: { $0.name == name }) else {
             return self
         }
+        return with(main: own.name)
+    }
+
+    /// Whether what starts on the main model leaves this Mac.
+    private var startsElsewhere: Bool {
+        models.models.first { $0.name == models.main }?.onThisMac == false
+    }
+
+    private func with(main: String?) -> ModelSources {
         let used = ModelListReturns(
-            models: models.models, choice: models.choice, routes: models.routes, main: own.name,
-            backup: models.backup == own.name ? nil : models.backup,
-            private: own.onThisMac ? own.name : models.private,
+            models: models.models, choice: models.choice, routes: models.routes, main: main,
+            backup: models.backup == main ? nil : models.backup, private: models.private,
             movedUp: models.movedUp, rev: models.rev, atPos: models.atPos)
         return ModelSources(
             models: used, providers: providers, apps: apps, downloads: downloads,
@@ -45,27 +58,20 @@ extension Source {
         return Core.chatModelMenu(chat, sources)
     }
 
-    /// The list a chat's model is picked from. A private chat is offered
-    /// only the models on this Mac.
+    /// The list a chat's model is picked from.
     public func chatModels(of session: SessionId, typed: String) -> ModelPickList? {
-        guard let chat = store.sessions[session], let sources = loader.modelSources else {
-            return nil
-        }
-        return modelPickList(
-            for: chat.private ? .private : .main, from: sources.used(by: chat), typed: typed)
+        modelSources(of: session).map { modelPickList(for: .main, from: $0, typed: typed) }
     }
 }
 
 /// The models in a chat's menu.
 public struct ChatModelMenu: Sendable, Equatable {
-    /// The model that answers a chat with none of its own: the main model,
-    /// or in a private chat the one private chats use.
+    /// The model that answers a chat with none of its own: the main model.
     public let standard: RecordText
     /// Its name in the settings.
     public let standardName: String
-    /// Whether that is the main model.
-    public let isMain: Bool
-    /// The chat's own model, which answers in its place.
+    /// The model that answers in its place: the chat's own, or the one on this
+    /// Mac that a chat kept here goes on with.
     public let own: RecordText?
     /// Whether the model can be changed now: not while a run works.
     public let canChange: Bool
@@ -75,32 +81,28 @@ public struct ChatModelMenu: Sendable, Equatable {
 /// one model, and in a session that is no plain chat.
 func chatModelMenu(_ session: Session, _ sources: ModelSources) -> ChatModelMenu? {
     guard session.sessionKind == .chat,
-        let choice = modelChoice(own: session.model, isPrivate: session.private, sources)
+        let choice = modelChoice(answers: sources.used(by: session).models.main, sources)
     else { return nil }
     return ChatModelMenu(
         standard: modelShown(choice.standard), standardName: choice.standard.name,
-        isMain: !session.private, own: choice.own.map(modelShown),
-        canChange: session.state == .idle)
+        own: choice.own.map(modelShown), canChange: session.state == .idle)
 }
 
-/// The model that answers a chat with none of its own, and the chat's own.
+/// The main model, and the one that answers in its place.
 private struct ModelChoice {
     let standard: Model
     let own: Model?
 }
 
-/// The choice a chat has. None with one model, where there is nothing to
-/// choose.
-private func modelChoice(own name: String?, isPrivate: Bool, _ sources: ModelSources)
-    -> ModelChoice?
-{
-    let use: ModelUse = isPrivate ? .private : .main
+/// The choice a chat has that `answers` answers. None with one model, where
+/// there is nothing to choose.
+private func modelChoice(answers name: String?, _ sources: ModelSources) -> ModelChoice? {
     let models = sources.models.models
-    guard let standard = models.first(where: { $0.name == sources.models.model(for: use) })
-    else { return nil }
-    let used = sources.used(own: name).models.model(for: use)
-    let own = used == standard.name ? nil : models.first { $0.name == used }
-    let offered = modelPickList(for: use, from: sources, typed: "").groups.flatMap(\.rows)
+    guard let standard = models.first(where: { $0.name == sources.models.main }) else {
+        return nil
+    }
+    let own = name == standard.name ? nil : models.first { $0.name == name }
+    let offered = modelPickList(for: .main, from: sources, typed: "").groups.flatMap(\.rows)
     guard own != nil || offered.contains(where: { !$0.isChosen }) else { return nil }
     return ModelChoice(standard: standard, own: own)
 }
@@ -113,30 +115,25 @@ public struct StartModel: Sendable, Equatable {
     public let onThisMac: Bool
     /// The name in the settings of the one a chat with none of its own uses.
     public let standardName: String
-    /// The list another is picked from. A private chat is offered only the
-    /// models on this Mac.
+    /// The list another is picked from.
     public let list: ModelPickList
 }
 
 /// The model of a chat to be started, with `own` picked for it. None where
 /// there is nothing to choose.
-func startModel(own: String?, isPrivate: Bool, typed: String, _ sources: ModelSources)
-    -> StartModel?
-{
-    guard let choice = modelChoice(own: own, isPrivate: isPrivate, sources) else { return nil }
+func startModel(own: String?, typed: String, _ sources: ModelSources) -> StartModel? {
+    let used = sources.used(own: own)
+    guard let choice = modelChoice(answers: used.models.main, sources) else { return nil }
     let model = choice.own ?? choice.standard
     return StartModel(
         model: modelShown(model), onThisMac: model.onThisMac, standardName: choice.standard.name,
-        list: modelPickList(
-            for: isPrivate ? .private : .main, from: sources.used(own: own), typed: typed))
+        list: modelPickList(for: .main, from: used, typed: typed))
 }
 
 extension ReadLoader {
     /// The model of a chat to be started, as the models stand now.
-    public func startModel(own: String?, isPrivate: Bool, typed: String) -> StartModel? {
-        modelSources.flatMap {
-            Core.startModel(own: own, isPrivate: isPrivate, typed: typed, $0)
-        }
+    public func startModel(own: String?, typed: String) -> StartModel? {
+        modelSources.flatMap { Core.startModel(own: own, typed: typed, $0) }
     }
 }
 
@@ -184,13 +181,15 @@ extension ReadLoader {
         isWaiting = false
         await use(name)
     }
+}
 
-    /// The owner picked the model that answers when the chat has none of its
-    /// own.
-    public func useStandard() async {
-        isWaiting = false
-        await use(nil)
-    }
+/// A paid model the owner picked for a chat that is on this Mac so far. The
+/// chat is given it once they said that all of it may be sent.
+public struct PickToConfirm: Sendable, Equatable {
+    /// The model, and whom the chat is sent to.
+    public let paid: PaidModel
+    let pick: ModelPick
+    let standard: String?
 }
 
 /// What the owner presses to set the model of one chat.
@@ -204,14 +203,29 @@ extension ReadLoader {
     public private(set) var isListOpen = false
     /// What is typed in the list's search box.
     public var typed = ""
+    /// The pick that waits for the owner's yes. None when nothing is asked.
+    public private(set) var asked: PickToConfirm?
+    @ObservationIgnored private let session: SessionId
+    /// Whether the owner said yes to sending the chat with the pick now on its
+    /// way. It may first be written into the settings.
+    @ObservationIgnored private let yes = SaidYes()
+    @ObservationIgnored private let paid: @MainActor (ModelPick) -> PaidModel?
 
     /// The presses of a chat drawn from a source with this loader and this
-    /// act runner.
-    public init(session: SessionId, acts: ActRunner?, loader: ReadLoader) {
+    /// act runner. `paid` gives the paid model that a pick would send the chat
+    /// to, or none when the chat need not be sent out for it.
+    public init(
+        session: SessionId, acts: ActRunner?, loader: ReadLoader,
+        paid: @escaping @MainActor (ModelPick) -> PaidModel?
+    ) {
         let set = acts?.control(for: Calls.sessionSetModel)
+        self.session = session
         self.set = set
-        own = OwnModelPick(acts: acts, loader: loader) { name in
-            await set?.press(SessionSetModelParams(session: session, model: name))
+        self.paid = paid
+        own = OwnModelPick(acts: acts, loader: loader) { [yes] name in
+            await set?.press(
+                SessionSetModelParams(session: session, model: name, sendOut: yes.said ? true : nil)
+            )
         }
     }
 
@@ -226,16 +240,52 @@ extension ReadLoader {
         typed = ""
     }
 
-    /// The owner picked a model from the list, which closes.
+    /// The owner picked a model from the menu or its list, which closes. For a
+    /// chat on this Mac, a card asks first about a paid one.
     public func pick(_ pick: ModelPick, standard: String?) async {
         closeList()
+        yes.said = false
+        ask(pick, standard: standard)
+        guard asked == nil else { return }
         await own.pick(pick, standard: standard)
+    }
+
+    /// Opens the card for a pick that sends the chat out. Nothing is asked of
+    /// any other.
+    public func ask(_ pick: ModelPick, standard: String?) {
+        asked = paid(pick).map { PickToConfirm(paid: $0, pick: pick, standard: standard) }
+    }
+
+    /// The card's yes: the whole chat may be sent.
+    public func sendOut() async {
+        guard let picked = asked else { return }
+        asked = nil
+        yes.said = true
+        await own.pick(picked.pick, standard: picked.standard)
+    }
+
+    /// The card's no: the chat stays with the model it has.
+    public func keep() {
+        asked = nil
+    }
+
+    /// Gives the chat a model that a line on the page already told of.
+    func give(_ other: OtherModel) async {
+        asked = nil
+        await set?.press(
+            SessionSetModelParams(
+                session: session, model: other.own, sendOut: other.sentTo == nil ? nil : true))
     }
 
     /// The owner left the chat.
     public func leave() {
+        asked = nil
         own.adding.leave()
         set?.leave()
+    }
+
+    @MainActor private final class SaidYes {
+        var said = false
     }
 }
 
@@ -247,4 +297,9 @@ public enum ChatModelWords {
     public static let main: AppWords = " (main model)"
     /// Opens the list.
     public static let another: AppWords = "Choose another model"
+    /// Before the name of the model that answers, under the message box of a
+    /// new chat.
+    public static let using: AppWords = "Using "
+    /// After it, for one on this Mac.
+    public static let onThisMac: AppWords = " on this Mac"
 }

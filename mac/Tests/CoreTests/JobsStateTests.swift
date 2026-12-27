@@ -27,7 +27,7 @@ private func plain(_ piece: TextPiece) -> String {
     return "?"
 }
 
-@Test func aRowSaysWhenItRunsWhetherItIsPrivateAndWhatIsNext() {
+@Test func aRowSaysWhenItRunsAndWhatIsNext() {
     let job = JobsMadeUp.job(
         "tidy-downloads",
         [
@@ -36,7 +36,7 @@ private func plain(_ piece: TextPiece) -> String {
         ])
     #expect(
         words(jobsDetail(job, now: now, zone: london))
-            == "Every day at 2:00 AM. Private. Next: tomorrow 2:00 AM")
+            == "Every day at 2:00 AM. Next: tomorrow 2:00 AM")
     let paused = JobsMadeUp.job("flat-rota", ["enabled": .bool(false)])
     #expect(words(jobsDetail(paused, now: now, zone: london)) == "Every day at 2:15 PM. Paused")
 }

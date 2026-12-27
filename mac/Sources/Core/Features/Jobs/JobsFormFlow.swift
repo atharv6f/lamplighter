@@ -253,6 +253,13 @@ public enum JobsReviewCard {
         return readTexts
     }
 
+    /// Whether a model on this Mac does the job, so that it may use an account
+    /// that only such a model reads. `paid` is the paid model it would start on.
+    public func staysHere(paid: PaidModel?) -> Bool {
+        let isKept = (editing ?? reopened?.job)?.private == true
+        return paid == nil || (isKept && !values.sendsOut)
+    }
+
     /// Opens a draft left earlier at its review, with the form filled in
     /// from it for "Back to the form".
     public func reopen(_ draft: JobDraft) {
@@ -260,6 +267,7 @@ public enum JobsReviewCard {
         reopened = draft
         values = JobsFormValues(draft.job) ?? values
         values.job = draft.replaces == nil ? nil : draft.job.id
+        values.sendsOut = draft.sendsOut == true
         // Drafted again, it is a new check once more and not the job's old one.
         values.newCheck =
             values.isChecked && draft.replaces != nil && draft.changed.contains("check")

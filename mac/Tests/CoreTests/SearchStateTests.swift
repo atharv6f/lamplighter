@@ -146,7 +146,6 @@ private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
     #expect(rows.map(\.title) == [.chat(.named(RecordText("Lisbon trip"))), .chat(.unnamed)])
     #expect(rows.map(\.before) == ["Started on your phone.", nil])
     #expect(rows.map(\.day) == ["Monday", nil])
-    #expect(rows.map(\.isPrivate) == [false, true])
 }
 
 @MainActor @Test func aHitTheGateRefusesIsLeftOutAndAnEmptyGroupWithIt() {

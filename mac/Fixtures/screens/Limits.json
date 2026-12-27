@@ -119,7 +119,7 @@
               "id": "private",
               "wall": true,
               "line": {
-                "text": "A private chat's own model calls stay on this Mac, and every outward action in it is refused.",
+                "text": "What a model on this Mac reads and writes goes to no other model without your yes. Its tools work as in any chat, so a search or a page read still goes out.",
                 "source": "harness",
                 "unseen": [],
                 "cut": false
@@ -162,7 +162,7 @@
               "cut": false
             },
             {
-              "text": "A file a private chat leaves in the work folder.",
+              "text": "The files a chat on this Mac's own model wrote in the shared work folder.",
               "source": "harness",
               "unseen": [],
               "cut": false

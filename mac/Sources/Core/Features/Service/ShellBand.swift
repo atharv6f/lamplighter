@@ -97,7 +97,7 @@ extension ShellBand {
             "The model on this Mac is not answering, since " + clockTime(down.since.date, in: zone)
                 + (down.onlyModel
                     ? ". Nothing can run until it is back."
-                    : ". Private chats and private jobs wait. Other work uses the paid model.")
+                    : ". Chats and jobs on this Mac wait. Other work uses the paid model.")
                 + (down.ownersApp.map { " " + startsAgain($0) } ?? "")
         case .reader(let lastAlive):
             "Lamplighter is not running. It was last alive at "

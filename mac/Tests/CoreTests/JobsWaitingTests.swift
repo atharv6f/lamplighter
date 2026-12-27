@@ -1,4 +1,4 @@
-// The home page's line while the model on this Mac is down: the private job
+// The home page's line while the model on this Mac is down: the job kept here
 // due next, which will not run unless the model is back by then.
 
 import Foundation
@@ -33,30 +33,32 @@ private func line(_ line: JobsLine?) -> String? {
     }.joined()
 }
 
-@Test func thePrivateJobDueNextIsNamed() {
+@Test func theJobDueNextOnThisMacIsNamed() {
     let jobs = [
         job("inbox-digest", private: false, due: "2026-12-09T15:00:00Z"),
         job("tidy-downloads", private: true, due: "2026-12-10T02:00:00Z"),
         job("paused-notes", private: true, due: "2026-12-09T15:30:00Z", on: false),
     ]
-    let words = jobsPrivateWaiting(jobs, now: now, zone: london)
+    let words = jobsWaitingForThisMac(jobs, now: now, zone: london)
     #expect(
         line(words)
-            == "tidy-downloads is a private job. Its next run, tomorrow 2:00 AM, will not start"
-            + " unless the model on this Mac is back by then.")
+            == "tidy-downloads uses the model on this Mac. Its next run, tomorrow 2:00 AM,"
+            + " won't happen unless it is back by then.")
 }
 
-@Test func morePrivateJobsAreCountedAndNoneMeansNoLine() {
+@Test func moreJobsAreCountedAndNoneMeansNoLine() {
     let jobs = [
         job("tidy-downloads", private: true, due: "2026-12-10T02:00:00Z"),
         job("evening-notes", private: true, due: "2026-12-09T21:00:00Z"),
         job("night-backup", private: true, due: nil),
     ]
-    let words = jobsPrivateWaiting(jobs, now: now, zone: london)
+    let words = jobsWaitingForThisMac(jobs, now: now, zone: london)
     #expect(
-        line(words)?.contains("and 1 other private job wait. The next run, 9:00 PM, will not start")
-            == true)
+        line(words)
+            == "evening-notes and 1 other job use the model on this Mac. The next run, 9:00 PM,"
+            + " won't happen unless it is back by then.")
     #expect(
-        jobsPrivateWaiting([job("inbox-digest", private: false, due: nil)], now: now, zone: london)
+        jobsWaitingForThisMac(
+            [job("inbox-digest", private: false, due: nil)], now: now, zone: london)
             == nil)
 }

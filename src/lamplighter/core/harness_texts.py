@@ -874,10 +874,10 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " session has the parts whose tools you have.",
         "- Chats: the user talks to you in a terminal chat or on Telegram. A"
         " service on the Mac answers both all day and runs scheduled jobs.",
-        f"- Models: {MODEL_IN_USE} The user picks one in the app or settings, at a"
-        " provider or on this Mac. What a model on this Mac reads and says goes to"
-        " no other model without their yes, but it may search the web; `Keep all"
-        " work on this Mac` in the app stops that.",
+        f"- Models: {MODEL_IN_USE} The user picks one in the app, at a provider"
+        " or on this Mac. What one on this Mac reads goes to no other model without"
+        " their yes, but it may search the web; `Keep all work on this Mac` in the"
+        " app stops that.",
         "- Approvals: rules decide whether a tool call runs, waits for the"
         " user's yes, or is refused. Changes to the settings, code, store and"
         " the user's own folder are refused. After outside text is read, a call"

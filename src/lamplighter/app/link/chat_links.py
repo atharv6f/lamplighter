@@ -225,7 +225,12 @@ async def _used(
         return thing
     if not isinstance(thing, Thing):
         return records.LinkInUse(
-            thing_kind=kind, id=name.id, state="deleted", at=at, newer_turns=0
+            thing_kind=kind,
+            id=name.id,
+            state="deleted",
+            at=at,
+            newer_turns=0,
+            private=False,
         )
     newer = 0
     if kind == "chat":
@@ -240,6 +245,7 @@ async def _used(
         title=_on_one_line(thing.title),
         at=at,
         newer_turns=newer,
+        private=thing.private,
     )
 
 
@@ -273,6 +279,7 @@ async def _used_in(
                     title=_on_one_line(thing.title),
                     at=at,
                     newer_turns=0,
+                    private=thing.private,
                 )
             )
     return found

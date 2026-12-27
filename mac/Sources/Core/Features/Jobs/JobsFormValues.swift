@@ -26,8 +26,12 @@ public struct JobsFormValues: Sendable, Equatable {
     public var catchUpHours: Int? = 12
     /// Where the reply goes.
     public var replyPlace = Place.mac
-    /// Whether it stays on this Mac with the model on this Mac.
-    public var isPrivate = false
+    /// The model of the settings it runs on, or nil for the main one. The form
+    /// has no field for it: a chat proposes it, and it goes back as it was.
+    public var model: String?
+    /// Whether that model is a paid one for a job kept on this Mac so far. The
+    /// form says so, and sending it is the owner's yes.
+    public var sendsOut = false
     /// Its permission mode. Ask until the owner picks: a job runs with
     /// nobody watching, so the form starts at the mode that asks first.
     public var mode = PermissionMode.ask
@@ -64,9 +68,12 @@ public struct JobsFormValues: Sendable, Equatable {
             id: job, name: job == nil ? name : nil, brief: brief, times: schedule.times,
             days: schedule.days,
             everyMinutes: schedule.everyMinutes, once: schedule.once, replyPlace: replyPlace,
-            private: isPrivate, catchUpHours: catchUpHours, waitHours: waitHours, limits: limits,
-            mode: mode, telling: telling, skill: skill, connectorTools: connectorTools, repo: repo,
-            base: base, firstLookAddresses: firstLookAddresses, draftCheck: draftCheck)
+            catchUpHours: catchUpHours, waitHours: waitHours, limits: limits,
+            mode: mode, telling: telling, skill: skill,
+            // A change says the main model by an empty text.
+            model: job == nil ? model : model ?? "", connectorTools: connectorTools, repo: repo,
+            base: base, firstLookAddresses: firstLookAddresses, draftCheck: draftCheck,
+            sendOut: sendsOut ? true : nil)
     }
 
     /// Whether there is something to draft: a brief with more than spaces,
@@ -160,7 +167,7 @@ extension JobsFormValues {
         }
         catchUpHours = job.catchUpHours
         replyPlace = job.replyPlace
-        isPrivate = job.private
+        model = job.model
         mode = job.mode
         limits = job.limits
         waitHours = job.waitHours

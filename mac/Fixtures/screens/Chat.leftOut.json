@@ -1,8 +1,8 @@
 {
-  "screen": "ChatPrivate",
+  "screen": "Chat",
   "route": {
     "chat": {
-      "session": "ses_made_up_5"
+      "session": "ses_made_up_1"
     }
   },
   "now": "2026-12-09T14:15:04Z",
@@ -19,8 +19,8 @@
       "folders",
       "jobs",
       "models",
-      "undo",
-      "chat_privacy"
+      "chat_model",
+      "links"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -73,7 +73,8 @@
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
         "last_at": "2026-12-09T13:59:00Z",
-        "state": "idle"
+        "state": "idle",
+        "run": "run_made_up_1"
       },
       {
         "id": "ses_made_up_2",
@@ -130,8 +131,7 @@
         "started_at": "2026-12-08T09:00:00Z",
         "last_at": "2026-12-09T13:43:00Z",
         "state": "idle",
-        "folder": "fld_made_up_2",
-        "run": "run_made_up_5"
+        "folder": "fld_made_up_2"
       },
       {
         "id": "ses_made_up_6",
@@ -139,7 +139,7 @@
         "name": "Evening notes",
         "began_on": "mac",
         "reply_place": "mac",
-        "private": false,
+        "private": true,
         "read_outside": false,
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
@@ -332,23 +332,36 @@
     ],
     "runs": [
       {
-        "id": "run_made_up_5",
-        "session": "ses_made_up_5",
+        "id": "run_made_up_1",
+        "session": "ses_made_up_1",
         "trigger": "message",
         "attempt": 1,
         "state": "ended",
         "started_at": "2026-12-09T14:01:00Z",
         "differs": false,
-        "private": true,
+        "private": false,
         "mode": "auto",
         "config": "cfg_made_up",
         "code_revision": "8873a0c4e91b",
-        "changes": 1,
+        "changes": 9,
         "can_undo": true,
         "second_look": [],
         "seen": true,
-        "ended_at": "2026-12-09T14:02:00Z",
+        "ended_at": "2026-12-09T14:01:41Z",
         "reason": "done",
+        "totals": {
+          "steps": 4,
+          "tool_calls": 22,
+          "tokens_in": 18400,
+          "tokens_out": 900,
+          "cost": null,
+          "cost_at_least": 0,
+          "models": [
+            "local"
+          ],
+          "moved_up": false,
+          "skills": []
+        },
         "verdict": {
           "outcome": "pass",
           "strength": "necessary_only",
@@ -356,43 +369,49 @@
           "check": "claims",
           "check_hash": "made-up-hash",
           "read_outside": false,
-          "evidence": []
+          "evidence": [
+            {
+              "evidence_kind": "note",
+              "text": {
+                "text": "All 9 edits went through.",
+                "source": "harness",
+                "unseen": [],
+                "cut": false
+              },
+              "ref": null
+            }
+          ]
         }
       }
     ],
     "timelines": {
-      "ses_made_up_5": [
+      "ses_made_up_1": [
         {
           "kind": "message",
-          "id": "itm_made_up_51",
-          "at": "2026-12-09T13:40:00Z",
+          "id": "itm_made_up_1",
+          "at": "2026-12-09T14:01:00Z",
           "text": {
-            "text": "List the tax papers in work/tax by year and tell me what is missing for 2025.",
+            "text": "Add a line at the top of each of this year's invoices in work/invoices/2026: who it is from, the amount and when it is due.",
             "source": "you",
             "unseen": [],
             "cut": false
           },
           "sent_from": "mac",
-          "run": "run_made_up_5",
+          "run": "run_made_up_1",
           "kept": false,
           "taken_back": false
         },
         {
           "kind": "step",
-          "id": "itm_made_up_52",
-          "run": "run_made_up_5",
-          "at": "2026-12-09T13:41:00Z",
-          "step": 2,
-          "tool": "write_file",
-          "label": "wrote_file",
-          "target": {
-            "text": "work/tax/by-year.md",
-            "source": "model",
-            "unseen": [],
-            "cut": false
-          },
-          "size": null,
-          "action_class": "reversible_write",
+          "id": "itm_made_up_2",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:01Z",
+          "step": 1,
+          "tool": "search_chats",
+          "label": "searched_chats",
+          "target": null,
+          "size": 1,
+          "action_class": "read",
           "outward": false,
           "decision": "allow",
           "rule": "rule_made_up_files",
@@ -404,23 +423,61 @@
           },
           "state": "done",
           "read_outside": false,
-          "flagged": false
+          "flagged": false,
+          "asked_for": {
+            "text": "invoices",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "left_out": [
+            {
+              "kind": "chat",
+              "id": "ses_made_up_5",
+              "title": {
+                "text": "Tax papers",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "kind": "chat",
+              "id": "ses_made_up_6",
+              "title": {
+                "text": "Evening notes",
+                "source": "you",
+                "unseen": [],
+                "cut": false
+              }
+            },
+            {
+              "kind": "fact",
+              "id": "m-0123456789ab",
+              "title": {
+                "text": "The accountant is called Robin",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              }
+            }
+          ]
         },
         {
           "kind": "reply",
-          "id": "itm_made_up_53",
-          "run": "run_made_up_5",
-          "at": "2026-12-09T13:43:00Z",
+          "id": "itm_made_up_5",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:41Z",
           "reply_kind": "reply",
           "text": {
-            "text": "The list is in work/tax/by-year.md. It names 31 papers under 2023, 2024 and 2025.\n\nFor 2025 I could not find the December bank statement or the insurance certificate.",
+            "text": "Done. I added a summary line to 9 invoices in work/invoices/2026.\n\nThree other files there were not invoices, so I left them as they were.",
             "source": "model",
             "unseen": [],
             "cut": false
           },
           "held": false,
           "maybe_repeat": false,
-          "out_id": "out_itm_made_up_53"
+          "out_id": "out_itm_made_up_5"
         }
       ]
     }
@@ -429,6 +486,153 @@
     "width": 1440,
     "height": 900
   },
+  "acts": [
+    {
+      "method": "session.send",
+      "answer": {
+        "result": {
+          "message": "itm_made_up_9",
+          "kept": false,
+          "at_pos": 2
+        }
+      },
+      "then": [
+        {
+          "method": "watch.changes",
+          "params": {
+            "pos": 2,
+            "at": "2026-12-09T14:15:04Z",
+            "changes": [
+              {
+                "kind": "session",
+                "session": {
+                  "id": "ses_made_up_1",
+                  "session_kind": "chat",
+                  "name": "Invoices for 2026",
+                  "began_on": "mac",
+                  "reply_place": "mac",
+                  "private": false,
+                  "read_outside": false,
+                  "mode": "auto",
+                  "started_at": "2026-12-08T09:00:00Z",
+                  "last_at": "2026-12-09T14:15:04Z",
+                  "state": "working",
+                  "run": "run_made_up_2"
+                }
+              },
+              {
+                "kind": "run",
+                "run": {
+                  "id": "run_made_up_2",
+                  "session": "ses_made_up_1",
+                  "trigger": "message",
+                  "attempt": 1,
+                  "state": "working",
+                  "started_at": "2026-12-09T14:15:04Z",
+                  "differs": false,
+                  "private": false,
+                  "mode": "auto",
+                  "config": "cfg_made_up",
+                  "code_revision": "8873a0c4e91b",
+                  "changes": 0,
+                  "can_undo": false,
+                  "second_look": [],
+                  "seen": true
+                }
+              },
+              {
+                "kind": "item",
+                "session": "ses_made_up_1",
+                "item": {
+                  "kind": "message",
+                  "id": "itm_made_up_9",
+                  "at": "2026-12-09T14:15:04Z",
+                  "text": {
+                    "text": "Which of these invoices is due first?",
+                    "source": "you",
+                    "unseen": [],
+                    "cut": false
+                  },
+                  "sent_from": "mac",
+                  "run": "run_made_up_2",
+                  "kept": false,
+                  "taken_back": false
+                }
+              }
+            ]
+          }
+        },
+        {
+          "method": "watch.changes",
+          "params": {
+            "pos": 3,
+            "at": "2026-12-09T14:15:20Z",
+            "changes": [
+              {
+                "kind": "item",
+                "session": "ses_made_up_1",
+                "item": {
+                  "kind": "reply",
+                  "id": "itm_made_up_10",
+                  "run": "run_made_up_2",
+                  "at": "2026-12-09T14:15:20Z",
+                  "reply_kind": "reply",
+                  "text": {
+                    "text": "**inv-2026-03.txt** is due first, on 12 December.",
+                    "source": "model",
+                    "unseen": [],
+                    "cut": false
+                  },
+                  "held": false,
+                  "maybe_repeat": false,
+                  "out_id": "out_itm_made_up_10"
+                }
+              },
+              {
+                "kind": "run",
+                "run": {
+                  "id": "run_made_up_2",
+                  "session": "ses_made_up_1",
+                  "trigger": "message",
+                  "attempt": 1,
+                  "state": "ended",
+                  "started_at": "2026-12-09T14:15:04Z",
+                  "differs": false,
+                  "private": false,
+                  "mode": "auto",
+                  "config": "cfg_made_up",
+                  "code_revision": "8873a0c4e91b",
+                  "changes": 0,
+                  "can_undo": false,
+                  "second_look": [],
+                  "seen": true,
+                  "ended_at": "2026-12-09T14:15:20Z",
+                  "reason": "done"
+                }
+              },
+              {
+                "kind": "session",
+                "session": {
+                  "id": "ses_made_up_1",
+                  "session_kind": "chat",
+                  "name": "Invoices for 2026",
+                  "began_on": "mac",
+                  "reply_place": "mac",
+                  "private": false,
+                  "read_outside": false,
+                  "mode": "auto",
+                  "started_at": "2026-12-08T09:00:00Z",
+                  "last_at": "2026-12-09T14:15:20Z",
+                  "state": "idle",
+                  "run": "run_made_up_2"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
   "reads": [
     {
       "method": "model.list",
@@ -658,6 +862,6 @@
     }
   ],
   "local": {
-    "chat.turning_private_off": true
+    "chat.left_out_open": true
   }
 }

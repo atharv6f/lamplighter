@@ -55,7 +55,7 @@ private func filed(
     #expect(page.chats.map(\.line) == ["Today", "Monday"])
 }
 
-@MainActor @Test func aChatSaysItIsPrivateAndThatItBeganOnThePhone() throws {
+@MainActor @Test func aChatSaysThatItBeganOnThePhoneAndNothingOfItsModel() throws {
     let held = store(
         [
             filed(
@@ -70,7 +70,7 @@ private func filed(
     let page = try #require(
         folderState(FolderId(rawValue: "fld_a"), store: held, now: wednesday, zone: london))
     #expect(
-        page.chats.map(\.line) == ["Today", "Monday. Began on your phone", "Saturday. Private"])
+        page.chats.map(\.line) == ["Today", "Monday. Began on your phone", "Saturday"])
 }
 
 @MainActor @Test func aFolderTheStoreDoesNotHoldHasNoPage() {

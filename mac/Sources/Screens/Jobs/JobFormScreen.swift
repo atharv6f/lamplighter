@@ -180,10 +180,10 @@ struct JobFormFields<Safeguards: View>: View {
                         jobsCatchUpChoices, holding: flow.values.catchUpHours, words: jobsCatchUp))
             }
         }
-        SettingsGroup(JobFormWords.theReply) {
-            // The app pairs no phone, so only a job that answers on one paired
-            // earlier has a choice to make.
-            if flow.values.replyPlace == .phone {
+        // The app pairs no phone, so only a job that answers on one paired
+        // earlier has a choice to make.
+        if flow.values.replyPlace == .phone {
+            SettingsGroup(JobFormWords.theReply) {
                 SettingsRow(
                     title: { title(JobFormWords.replyTo) },
                     control: {
@@ -192,15 +192,11 @@ struct JobFormFields<Safeguards: View>: View {
                             choices: jobsReplyChoices)
                     })
             }
-            if context.source.loader.drawsPrivate(isOn: flow.values.isPrivate) {
-                SettingsRow(
-                    title: { title(JobFormWords.private) },
-                    detail: { title(JobFormWords.privateDetail) }
-                ) {
-                    RowPrivateSwitch(
-                        name: JobFormWords.private, isOn: $flow.values.isPrivate, context: context)
-                }
-            }
+        }
+        if flow.values.sendsOut,
+            let paid = context.source.loader.paidModel(own: flow.values.model)
+        {
+            AccountLineView(SendingWords.whatTheJobRead(to: paid), role: .note)
         }
         if context.memoryOffered.contains("connectors") {
             JobAccountsGroup(flow: flow, context: context)
@@ -440,9 +436,6 @@ enum JobFormWords {
     static let ifMissedDetail: AppWords = "For example while the Mac sleeps"
     static let theReply: AppWords = "The reply"
     static let replyTo: AppWords = "Reply to"
-    static let `private`: AppWords = "Private"
-    static let privateDetail: AppWords =
-        "A model on this Mac runs it, and replies stay on this Mac"
     static let safeguards: AppWords = "Safeguards"
     static let mode: AppWords = "Permission mode"
     static let modeDetail: AppWords = "How much it may do without asking. Nobody watches a job run."

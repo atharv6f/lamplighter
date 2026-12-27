@@ -1,5 +1,5 @@
 // Starting a chat from the home page: the draft goes as the first message,
-// private or not, and the new chat opens once it is saved. A draft that did
+// and the new chat opens once it is saved. A draft that did
 // not go stays, one saved though its run cannot start empties the box, an
 // empty one sends nothing, and the reader has no act. A start of another
 // kind gets the new chat once, before it opens. A skill picked from the list
@@ -22,25 +22,23 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     return params
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func theDraftStartsAPrivateChatAndOpensIt() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func theDraftStartsAChatAndOpensIt() async {
     let rig = ActRig()
     let farEnd = await rig.link.connect()
     let navigation = Navigation()
     let start = HomeStart(acts: rig.runner, navigation: navigation)
     start.draft = "Plan the made-up trip"
-    start.isPrivate = true
     start.model = "local"
     async let sent: Void = start.send()
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("session.start"))
     #expect(params(line)["model"] == .string("local"))
     #expect(params(line)["text"] == .string("Plan the made-up trip"))
-    #expect(params(line)["private"] == .bool(true))
+    #expect((params(line)["send_out"] ?? .null) == .null)
     await farEnd.write(resultLine(callNumber(line), started))
     await sent
     #expect(navigation.current == .chat(SessionId(rawValue: "made-up-new")))
     #expect(start.draft.isEmpty)
-    #expect(!start.isPrivate)
     #expect(start.model == nil)
 }
 
@@ -93,7 +91,6 @@ private let startedInRepos = CodeStartReturns(
     #expect(line["method"] == .string("code.start"))
     #expect(params(line)["repos"] == .array([.string("made-up/site"), .string("made-up/notes")]))
     #expect(params(line)["text"] == .string("Fix the made-up test"))
-    #expect(params(line)["private"] == .bool(false))
     #expect(params(line)["mode"] == .string("ask"))
     #expect(params(line)["skill"] == .string("tea-notes"))
     #expect(params(line)["model"] == .string("local"))
@@ -167,7 +164,6 @@ private let startedInRepos = CodeStartReturns(
         let navigation = Navigation()
         let start = HomeStart(acts: rig.runner, navigation: navigation)
         start.draft = "Plan the made-up trip"
-        start.isPrivate = true
         async let sent: Void = start.send()
         let line = await sentCall(farEnd)
         // The chat and its message are saved; only its run ends at once.
@@ -175,7 +171,6 @@ private let startedInRepos = CodeStartReturns(
         await farEnd.write(refusalLine(callNumber(line), refused))
         await sent
         #expect(start.draft.isEmpty, "a second press would start a second chat: \(reason)")
-        #expect(!start.isPrivate)
         #expect(!start.hasMessage)
         // The refusal names no chat, so the page stays, its line saying why.
         #expect(navigation.current == .home)
@@ -347,16 +342,15 @@ private let startedInRepos = CodeStartReturns(
     let rig = ActRig()
     let navigation = Navigation()
     let left = homeStart(rig, navigation)
-    left.draft = "A made-up private message"
-    left.isPrivate = true
+    left.draft = "A made-up message"
     left.model = "local"
     left.mode = .ask
     left.pickOrLetGo(repo: "made-up/repo")
     left.leave()
 
     let again = homeStart(rig, navigation)
-    #expect(again.draft == "A made-up private message")
-    #expect(again.isPrivate && again.model == "local" && again.mode == .ask)
+    #expect(again.draft == "A made-up message")
+    #expect(again.model == "local" && again.mode == .ask)
     #expect(again.repos == ["made-up/repo"])
     #expect(again.attachments != nil && again.attachments === left.attachments)
 
@@ -364,7 +358,7 @@ private let startedInRepos = CodeStartReturns(
     again.draft = " "
     again.leave()
     let plain = homeStart(rig, navigation)
-    #expect(plain.draft.isEmpty && !plain.isPrivate && plain.model == nil && plain.mode == nil)
+    #expect(plain.draft.isEmpty && plain.model == nil && plain.mode == nil)
     #expect(plain.repos.isEmpty)
 }
 
@@ -380,18 +374,18 @@ private let startedInRepos = CodeStartReturns(
     #expect(homeStart(rig, navigation).draft.isEmpty)
     let cleared = openExample()
     cleared.draft = ""
-    cleared.isPrivate = true
+    cleared.model = "local"
     cleared.leave()
-    #expect(!homeStart(rig, navigation).isPrivate)
+    #expect(homeStart(rig, navigation).model == nil)
 
     let changed = openExample()
     changed.draft += ", and more"
-    changed.isPrivate = true
+    changed.model = "local"
     let images = changed.attachments
     changed.leave()
     #expect(changed.draft == "A made-up example, and more")
     #expect(homeStart(rig, navigation).draft == "A made-up example, and more")
-    #expect(homeStart(rig, navigation).isPrivate)
+    #expect(homeStart(rig, navigation).model == "local")
     #expect(images != nil && homeStart(rig, navigation).attachments === images)
 
     // A message that waits already stays.

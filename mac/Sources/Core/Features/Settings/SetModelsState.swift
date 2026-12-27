@@ -308,7 +308,6 @@ extension ModelListReturns {
     func model(for use: ModelUse) -> String? {
         switch use {
         case .backup: backup
-        case .private: `private`
         default: main
         }
     }

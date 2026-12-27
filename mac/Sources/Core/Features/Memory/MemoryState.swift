@@ -73,8 +73,7 @@ public struct MemoryRow: Sendable, Equatable, Identifiable {
     public let id: MemoryId
     /// The fact's words.
     public let text: MarkedText
-    /// A word on it, when there is one: that it should be looked at again, or
-    /// that only private chats see it.
+    /// A word on it, when there is one: that it should be looked at again.
     public let note: AppWords?
     /// The day it was made.
     public let day: AppWords

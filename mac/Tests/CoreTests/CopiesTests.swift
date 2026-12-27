@@ -32,9 +32,9 @@ private func copyRead(_ list: [Copy], holdersKnown: Bool = true) -> ReadState<Co
 
 @Test func whatMayBeDoneWithACopyFollowsWhoHoldsIt() {
     let id = WorkspaceId(rawValue: "w1")
-    #expect(copyUse(id, copyRead([madeUpCopy("w1")])) == .free(onlyPrivate: false))
+    #expect(copyUse(id, copyRead([madeUpCopy("w1")])) == .free(isKept: false))
     #expect(
-        copyUse(id, copyRead([madeUpCopy("w1", isPrivate: true)])) == .free(onlyPrivate: true))
+        copyUse(id, copyRead([madeUpCopy("w1", isPrivate: true)])) == .free(isKept: true))
     #expect(copyUse(id, copyRead([madeUpCopy("w1", forReview: true)])) == .review)
     #expect(
         copyUse(id, copyRead([madeUpCopy("w1", heldBy: "ses-date")]))
@@ -48,21 +48,20 @@ private func copyRead(_ list: [Copy], holdersKnown: Bool = true) -> ReadState<Co
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
-func continuingSendsTheFirstMessageAndAPrivateCopyStaysPrivate()
+func continuingSendsTheFirstMessageAndTheYesToSendTheCopy()
     async
 {
     let rig = ActRig(capabilities: ["link", "sessions", "coding"])
     let farEnd = await rig.link.connect()
     let acts = CopyContinue(copy: WorkspaceId(rawValue: "w3"), acts: rig.runner)
-    acts.open(onlyPrivate: true)
+    acts.open()
     #expect(acts.isOpen)
-    #expect(acts.isPrivate)
     acts.text = "Carry on with the date parser."
-    async let sent: Void = acts.send()
+    async let sent: Void = acts.send(sendOut: true)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("code.carry_on"))
     #expect(memoryParams(line)["workspace"] == .string("w3"))
-    #expect(memoryParams(line)["private"] == .bool(true))
+    #expect(memoryParams(line)["send_out"] == .bool(true))
     #expect(memoryParams(line)["text"] == .string("Carry on with the date parser."))
     await farEnd.write(
         resultLine(

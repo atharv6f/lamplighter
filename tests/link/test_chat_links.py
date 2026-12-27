@@ -187,6 +187,7 @@ def test_a_chat_lists_what_it_uses_as_it_is_now(bench: ChatBench) -> None:
         title="Trip to Porto, with tea",
         at=bench.events(HERE)[-3].at,
         newer_turns=1,
+        private=False,
     )
     assert (uses[TEA.id].title, uses[TEA.id].newer_turns) == ("Tea is green.", 0)
     assert (uses[gone.id].state, uses[gone.id].title) == ("deleted", None)
@@ -197,6 +198,7 @@ def test_a_chat_kept_here_since_is_still_named_to_you(bench: ChatBench) -> None:
     _runs_here(bench, TRIP)
     (used,) = _list(bench).uses
     assert (used.state, used.title) == ("there", "Trip to Porto, with tea")
+    assert used.private
 
 
 def test_a_chat_lists_the_chats_it_is_used_in(bench: ChatBench) -> None:

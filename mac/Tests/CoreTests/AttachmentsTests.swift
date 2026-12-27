@@ -182,20 +182,20 @@ private func seeing(_ name: String, here: Bool, sees: Bool?) -> Model {
         models: ["local", "paid", "other"].map { seeing($0, here: $0 != "paid", sees: true) },
         routes: ["default": ["paid", "other"], "private": ["local", "gone", "paid"]],
         movedUp: 0, rev: Rev(rawValue: "made-up-rev"), atPos: 2)
-    func names(own: String? = nil, isPrivate: Bool) -> [String] {
-        modelsAnswering(own: own, isPrivate: isPrivate, models).map(\.name)
+    func names(own: String? = nil, isKept: Bool) -> [String] {
+        modelsAnswering(own: own, isKept: isKept, models).map(\.name)
     }
-    #expect(names(isPrivate: false) == ["paid", "other"])
+    #expect(names(isKept: false) == ["paid", "other"])
     // One the settings no longer hold, and a paid one, can't answer it.
-    #expect(names(isPrivate: true) == ["local"])
+    #expect(names(isKept: true) == ["local"])
     // A chat's own model takes the main one's place, before the backup.
-    #expect(names(own: "local", isPrivate: false) == ["local", "other"])
-    #expect(names(own: "other", isPrivate: false) == ["other"])
-    #expect(names(own: "gone", isPrivate: false) == ["paid", "other"])
-    // In a private chat too, unless it is not on this Mac.
-    #expect(names(own: "other", isPrivate: true) == ["other"])
-    #expect(names(own: "local", isPrivate: true) == ["local", "other"])
-    #expect(names(own: "paid", isPrivate: true) == ["local"])
+    #expect(names(own: "local", isKept: false) == ["local", "other"])
+    #expect(names(own: "other", isKept: false) == ["other"])
+    #expect(names(own: "gone", isKept: false) == ["paid", "other"])
+    // In a chat kept on this Mac too, unless it is a paid one.
+    #expect(names(own: "other", isKept: true) == ["other"])
+    #expect(names(own: "local", isKept: true) == ["local", "other"])
+    #expect(names(own: "paid", isKept: true) == ["local"])
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aServiceThatTakesNoImagesOffersNone() async {

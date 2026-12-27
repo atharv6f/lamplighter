@@ -7,8 +7,6 @@ import Words
 
 /// The chats kept in order area's words.
 public enum ChatsInOrderWords {
-    /// After a private chat's day.
-    public static let privateChat: AppWords = "Private"
     /// Beside a chat's name, before the folder it is in, which opens it.
     public static let inFolder: AppWords = "In the folder"
     /// After the day of a chat that began on the phone.

@@ -104,6 +104,11 @@
      "newer_turns",
      "int",
      "For a chat the session uses: how many turns it has that the session's model has not been told of. 0 otherwise."
+    ],
+    [
+     "private",
+     "bool",
+     "Whether it is kept on this Mac. Linked again in a session whose model isn't on this Mac, it needs `send_out`. False for a deleted one."
     ]
    ]
   }

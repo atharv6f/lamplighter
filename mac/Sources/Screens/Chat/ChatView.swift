@@ -82,9 +82,6 @@ struct ChatView: View {
             if case .string(let text) = context.local["chat.typed"] { text } else { "" }
         let chat = OpenChat(
             session: session, source: context.source, acts: context.acts, typed: typed)
-        if context.local["chat.turning_private_off"] == .bool(true) {
-            chat.privacy.askToTurnOff()
-        }
         // It may also hold a message open to be changed, or an earlier
         // version of the chat open to be read.
         if case .string(let message) = context.local["chat.changing"] {
@@ -92,6 +89,10 @@ struct ChatView: View {
         }
         if case .string(let message) = context.local["chat.version"] {
             chat.show(version: ItemId(rawValue: message))
+        }
+        // Or a paid model picked for a chat on this Mac.
+        if case .string(let model) = context.local["chat.sending_out"] {
+            chat.model.ask(.named(model), standard: nil)
         }
         _chat = State(initialValue: chat)
         // A picture's fixture may also hold the head's menu open, so the
@@ -200,18 +201,7 @@ struct ChatView: View {
             toEndWords: ChatWords.goToNewest,
             columnWidth: artifact == nil ? nil : ArtifactPanel.chatWidth
         ) {
-            HStack(spacing: Space.related) {
-                if state.isPrivate {
-                    IconView(.lock, size: .size13)
-                        .foregroundStyle(Palette.ink3)
-                        .accessibilityElement()
-                        .accessibilityLabel(Text(verbatim: ShellWords.privateChat.text))
-                        // A mark with words is read as a picture: an element
-                        // made here has no role of its own.
-                        .accessibilityAddTraits(.isImage)
-                }
-                ChatTitle(name: state.title, session: state.session, context: context)
-            }
+            ChatTitle(name: state.title, session: state.session, context: context)
         } note: {
             if let note = state.note {
                 Text(verbatim: note.text)
@@ -300,8 +290,7 @@ struct ChatView: View {
 
     @ViewBuilder private func composer(_ state: ChatState) -> some View {
         ChatComposerView(
-            chat: chat, composer: state.composer, isPrivate: state.isPrivate,
-            context: context,
+            chat: chat, composer: state.composer, context: context,
             afterSend: state.stretch == nil ? {} : goToNewest,
             pickModel: {
                 chat.model.openList()
@@ -507,7 +496,6 @@ private struct ChatAbove: View {
 private struct ChatComposerView<Plugged: View>: View {
     @Bindable var chat: OpenChat
     let composer: ChatComposer
-    let isPrivate: Bool
     let context: ScreenContext
     /// What follows the owner's send: from a stretch, the newest items.
     let afterSend: () -> Void
@@ -516,9 +504,9 @@ private struct ChatComposerView<Plugged: View>: View {
     @ViewBuilder let plugged: Plugged
 
     private var note: AttachmentsNote? {
-        context.attachmentsNote(
-            chat.attachments, model: context.source.store.sessions[chat.session]?.model,
-            isPrivate: isPrivate)
+        let session = context.source.store.sessions[chat.session]
+        return context.attachmentsNote(
+            chat.attachments, model: session?.model, isKept: session?.private == true)
     }
 
     /// What "Change model" does: the chat's own list, where one can be picked
@@ -543,7 +531,7 @@ private struct ChatComposerView<Plugged: View>: View {
             },
             note: {
                 if let note { AttachmentsNoteLine(note: note, changeModel: changeModel) }
-                LinksPrivateLine(chat: chat)
+                SentOutLine(line: chat.sendsOut)
                 LinksTooManyLine(links: chat.links)
             },
             controls: {

@@ -84,6 +84,7 @@ struct MessageEditBox: View {
                     remove: edit.remove(_:))
             }
         } note: {
+            SentOutLine(line: chat.changeSendsOut)
             if let since = edit.since {
                 ChangesSinceView(since: since, isSending: edit.isSending, context: context)
             }

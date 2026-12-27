@@ -1,8 +1,7 @@
 // What a chat links and which chats link it, as its page draws them: the
 // chips over the owner's messages, and the menu at the page's head. Every
-// name here is what the service gives now. A thing that was deleted, or that
-// turned private since, is not named: a private chat is never named in an
-// ordinary one.
+// name here is what the service gives now. A thing that was deleted is not
+// named.
 
 import LinkRecords
 import Words
@@ -16,8 +15,6 @@ public enum LinkChip: Sendable, Equatable {
     case kind(LinkedKind)
     /// It was deleted.
     case deleted(LinkedKind)
-    /// It is private now, and this chat isn't.
-    case hidden(LinkedKind)
 }
 
 /// The chip of a thing a message linked. `now` is what the service says of
@@ -31,7 +28,6 @@ public func linkChip(_ link: MessageLink, now: LinkListReturns?) -> LinkChip {
     case .there:
         return use.title.map { .named(RecordText($0), newer: use.newerTurns) } ?? .kind(kind)
     case .deleted: return .deleted(kind)
-    case .hidden: return .hidden(kind)
     default: return .kind(kind)
     }
 }
@@ -88,12 +84,13 @@ public func usedInBeforeDeleting(_ links: LinkListReturns?) -> JobsLine? {
     return JobsLine(LinksWords.usedInBefore) + namesInALine(names) + LinksWords.staysThere
 }
 
-/// What to say before a private chat is made ordinary: which other private
-/// chats it links, since what it read of them is sent with it. Nil when none.
-@MainActor public func privateChatsRead(_ links: LinkListReturns?, store: Store) -> JobsLine? {
-    let names = (links?.uses ?? []).filter {
-        $0.thingKind == .chat && store.sessions[SessionId(rawValue: $0.id)]?.private == true
-    }.compactMap { $0.title.map { RecordText($0) } }
+/// What to say before a chat on this Mac is sent to a paid model: which other
+/// things kept on this Mac it links, since what it read of them is sent with
+/// it. Nil when none.
+public func keptThingsRead(_ links: LinkListReturns?) -> JobsLine? {
+    let names = (links?.uses ?? []).filter(\.private).compactMap {
+        $0.title.map { RecordText($0) }
+    }
     guard !names.isEmpty else { return nil }
     return JobsLine(LinksWords.alsoSent) + namesInALine(names) + LinksWords.stop
 }

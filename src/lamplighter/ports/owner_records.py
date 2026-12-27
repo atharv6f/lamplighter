@@ -3487,6 +3487,10 @@ class LinkInUse:
     # not been told of. 0 otherwise.
     newer_turns: int
 
+    # Whether it is kept on this Mac. Linked again in a session whose model isn't on
+    # this Mac, it needs `send_out`. False for a deleted one.
+    private: bool
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Fact:

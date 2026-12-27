@@ -64,8 +64,6 @@ public struct SearchHitRow: Sendable, Equatable {
     public let line: MarkedText?
     /// The day it was saved, at the right.
     public let day: AppWords?
-    /// Whether it is from a private chat or job, which a lock shows.
-    public let isPrivate: Bool
     /// Where a press on it goes.
     public let opens: SearchOpening
 }
@@ -190,7 +188,7 @@ private func said(before hit: SearchHit, in chat: Session?) -> AppWords? {
         row = SearchHitRow(
             title: .chat(session.map(chatName) ?? .unnamed),
             before: said(before: hit, in: session),
-            line: hit.line, day: day, isPrivate: hit.private,
+            line: hit.line, day: day,
             opens: .chat(
                 SessionId(rawValue: hit.id), around: hit.item, word: hit.item.map { _ in word }))
     case .job:
@@ -199,7 +197,7 @@ private func said(before hit: SearchHit, in chat: Session?) -> AppWords? {
         row = named(hit, day: day, opens: .skill(SkillName(rawValue: hit.id)))
     case .fact:
         row = SearchHitRow(
-            title: .found(hit.line), before: nil, line: nil, day: day, isPrivate: hit.private,
+            title: .found(hit.line), before: nil, line: nil, day: day,
             opens: .page(.memoryFact(MemoryId(rawValue: hit.id))))
     }
     return (kind, row)
@@ -208,5 +206,5 @@ private func said(before hit: SearchHit, in chat: Session?) -> AppWords? {
 private func named(_ hit: SearchHit, day: AppWords?, opens route: Route) -> SearchHitRow {
     SearchHitRow(
         title: .name(RecordText(hit.id)), before: nil, line: hit.line, day: day,
-        isPrivate: hit.private, opens: .page(route))
+        opens: .page(route))
 }

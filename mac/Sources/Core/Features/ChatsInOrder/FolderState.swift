@@ -28,8 +28,8 @@ public struct FolderChat: Sendable, Equatable {
     public let id: SessionId
     /// Its name, as the side menu shows it.
     public let name: SideChatName
-    /// The line under its name: the day it was last active, then what else
-    /// the canvas says of it, as "Saturday. Private".
+    /// The line under its name: the day it was last active, and that it
+    /// began on the phone when it did.
     public let line: AppWords
 }
 
@@ -54,7 +54,6 @@ public struct FolderChat: Sendable, Equatable {
 
 private func folderChat(_ session: Session, now: Date, zone: DrawingZone) -> FolderChat {
     var said = [ChatsInOrderWords.day(of: session.lastAt.date, now: now, in: zone)]
-    if session.private { said.append(ChatsInOrderWords.privateChat) }
     if session.beganOn == .phone { said.append(ChatsInOrderWords.beganOnPhone) }
     return FolderChat(
         id: session.id, name: chatName(session),

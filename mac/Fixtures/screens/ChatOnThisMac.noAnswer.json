@@ -1,5 +1,5 @@
 {
-  "screen": "ChatPrivate",
+  "screen": "ChatOnThisMac",
   "route": {
     "chat": {
       "session": "ses_made_up_5"
@@ -20,7 +20,7 @@
       "jobs",
       "models",
       "undo",
-      "chat_privacy"
+      "chat_model"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -350,7 +350,7 @@
         "ended_at": "2026-12-09T14:02:00Z",
         "reason": "failed",
         "detail": {
-          "text": "The model on this Mac isn't answering. Private is on, so no other model was used.",
+          "text": "The model on this Mac isn't answering. No other model was asked.",
           "source": "harness",
           "unseen": [],
           "cut": false

@@ -5089,6 +5089,7 @@
   "at": "2026-12-09T22:15:04Z",
   "id": "made-up text",
   "newer_turns": 7,
+  "private": true,
   "state": "deleted",
   "thing_kind": "job",
   "title": "made-up text"
@@ -5108,6 +5109,7 @@
     "at": "2026-12-09T22:15:04Z",
     "id": "made-up text",
     "newer_turns": 7,
+    "private": true,
     "state": "deleted",
     "thing_kind": "job",
     "title": "made-up text"
@@ -5118,6 +5120,7 @@
     "at": "2026-12-09T22:15:04Z",
     "id": "made-up text",
     "newer_turns": 7,
+    "private": true,
     "state": "deleted",
     "thing_kind": "job",
     "title": "made-up text"

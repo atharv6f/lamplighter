@@ -149,8 +149,7 @@ private struct SearchFoundView: View {
     }
 }
 
-/// One hit: its name, the words found, and its day, with a lock for a
-/// private one.
+/// One hit: its name, the words found, and its day.
 private struct SearchHitView: View {
     let hit: SearchHitRow
     let open: () -> Void
@@ -165,15 +164,7 @@ private struct SearchHitView: View {
                         .role(.itemDetail)
                 }
             } trailing: {
-                HStack(spacing: Space.related) {
-                    if hit.isPrivate {
-                        IconView(.lock, size: .size13)
-                            .foregroundStyle(Palette.ink3)
-                            .accessibilityElement()
-                            .accessibilityLabel(Text(verbatim: ShellWords.privateChat.text))
-                    }
-                    if let day = hit.day { Phrase(day, .said) }
-                }
+                if let day = hit.day { Phrase(day, .said) }
             }
             .contentShape(Rectangle())
         }

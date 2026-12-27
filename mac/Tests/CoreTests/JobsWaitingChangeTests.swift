@@ -184,7 +184,7 @@ func aJobThatWantsACheckAndGetsNoneIsNotSavedWithoutAWord() async throws {
     let flow = editing(ActRig(capabilities: ["link", "jobs", "job_edit"]))
     #expect(!flow.needsACheck)
     flow.values.schedule = .every(minutes: 60)
-    flow.values.isPrivate = true
+    flow.values.connectorTools = ["made-up__look"]
     #expect(!flow.needsACheck)
     // The service leaves out the spaces around the words.
     flow.values.brief += " \n"

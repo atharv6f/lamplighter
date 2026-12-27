@@ -1,8 +1,7 @@
 // The quiet line under a run that ended: how it came out when there is
 // something to say of it, what it changed by the action ledger's count and
 // never by the model's words, and what can be opened, with the reason under
-// it when the owner should look. After the line of a private run that wrote
-// files comes that other chats can read them.
+// it when the owner should look.
 
 import LinkRecords
 import Words

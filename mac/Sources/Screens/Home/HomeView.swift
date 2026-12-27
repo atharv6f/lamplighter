@@ -162,7 +162,7 @@ private struct HomeComposer<Plugged: View>: View {
             },
             note: {
                 if let note { AttachmentsNoteLine(note: note, changeModel: changeModel) }
-                LinksStartPrivateLine(links: start.links)
+                SentOutLine(line: sendsOut)
                 LinksTooManyLine(links: start.links)
             },
             controls: {
@@ -185,12 +185,18 @@ private struct HomeComposer<Plugged: View>: View {
     private var changeModel: (() -> Void)? { start.model == nil ? context.openModels : nil }
 
     private var note: AttachmentsNote? {
-        context.attachmentsNote(start.attachments, model: start.model, isPrivate: start.isPrivate)
+        context.attachmentsNote(start.attachments, model: start.model, isKept: false)
     }
 
     private func send() {
         guard note?.holdsMessage != true else { return }
-        Task { await start.send() }
+        let sendOut = sendsOut != nil
+        Task { await start.send(sendOut: sendOut) }
+    }
+
+    /// Which linked things kept on this Mac go to a paid model with the message.
+    private var sendsOut: JobsLine? {
+        willBeSent(start.links.all, to: context.source.loader.paidModel(own: start.model))
     }
 }
 

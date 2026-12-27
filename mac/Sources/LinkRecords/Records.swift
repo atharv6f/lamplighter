@@ -4504,14 +4504,19 @@ public struct LinkInUse: Codable, Sendable, Equatable {
     /// told of. 0 otherwise.
     public let newerTurns: Int
 
+    /// Whether it is kept on this Mac. Linked again in a session whose model isn't on this Mac, it
+    /// needs `send_out`. False for a deleted one.
+    public let `private`: Bool
+
     /// Makes the record from its fields.
-    public init(thingKind: LinkedKind, id: String, state: LinkedState, title: String? = nil, at: Time, newerTurns: Int) {
+    public init(thingKind: LinkedKind, id: String, state: LinkedState, title: String? = nil, at: Time, newerTurns: Int, `private`: Bool) {
         self.thingKind = thingKind
         self.id = id
         self.state = state
         self.title = title
         self.at = at
         self.newerTurns = newerTurns
+        self.`private` = `private`
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -4521,6 +4526,7 @@ public struct LinkInUse: Codable, Sendable, Equatable {
         case title
         case at
         case newerTurns = "newer_turns"
+        case `private`
     }
 }
 
