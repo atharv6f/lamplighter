@@ -1,6 +1,7 @@
 """The port that copies one of your repositories for a task, and saves what changed."""
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from lamplighter.ports.failure import Failure
@@ -45,7 +46,9 @@ class WorkspaceHandle:
     the record has now, which a later session on the copy takes on.
     `frozen` is the copy's frozen set, worked out from the head's tree when
     the copy was made: what every command in the copy, and the file tools,
-    may read and not change.
+    may read and not change. `accounts` is the id of the GitHub account each
+    of its repositories was fetched with, by the repository's name, and the
+    only one it is pushed with. It has none for a repository of your settings.
     """
 
     workspace_id: str
@@ -61,6 +64,7 @@ class WorkspaceHandle:
     private: bool
     head_is_own: bool
     frozen: tuple[FrozenPath, ...]
+    accounts: Mapping[str, str] = field(default_factory=dict[str, str])
 
 
 @dataclass(frozen=True, slots=True)

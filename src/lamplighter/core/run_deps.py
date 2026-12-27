@@ -19,6 +19,7 @@ from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.sign_in_wait import SignInState, never_awaited
 from lamplighter.ports import (
     BlobStore,
+    ChangesMade,
     Check,
     ChildTools,
     Clock,
@@ -101,6 +102,9 @@ class Deps:
     `name_finder` tells the full names in what a search would send. A caller
     that leaves it out looks for none, such as a trial of the bench, whose
     files are made up, or the memory test, whose tools reach no web.
+    `changes_made` reads the changes made in your accounts before, for the
+    account you last wrote to somebody from. A caller that leaves it out picks
+    no account by that.
     `folder_turns` lets one change at a time into the work folder. A caller
     whose runs share their folder with no other run leaves it out, as a run
     in a copy of its own does. `way` says whether the run goes first on the
@@ -129,6 +133,7 @@ class Deps:
     out_of_use: Callable[[], Awaitable[frozenset[str] | Failure]] = none_out_of_use
     workspace: Workspace | None = None
     tests: TestRunner | None = None
+    changes_made: ChangesMade | None = None
     check: Check | None = None
     jobs: JobLedger | None = None
     saved_jobs: JobStore | None = None

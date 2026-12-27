@@ -1009,7 +1009,7 @@ def why_never_run(
     """Say what is wrong with the call itself or its place in the reply, or None."""
     if asked_in(view.calls, first.reply_seq) is not None:
         return "after_question"
-    if first.place >= MOST_CALLS_OF_A_REPLY:
+    if first.asked_place >= MOST_CALLS_OF_A_REPLY:
         return "over_the_most"
     if first.cut:
         return "cut_off"

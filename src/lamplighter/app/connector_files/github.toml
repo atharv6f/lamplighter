@@ -4,6 +4,7 @@
 v = 1
 
 [server]
+service = "github"
 transport = "http"
 # The address of the default tools, which hold every tool named below.
 url = "https://api.githubcopilot.com/mcp/"

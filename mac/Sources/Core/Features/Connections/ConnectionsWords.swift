@@ -9,12 +9,10 @@ public enum ConnectionsWords {
     // The connections page.
     /// The page's title.
     public static let title: AppWords = "Connections"
-    /// Over the accounts that are connected.
-    public static let yourAccounts: AppWords = "Your accounts"
     /// A list with no account in it, and none to add.
     public static let noAccounts: AppWords = "No accounts yet"
-    /// Over the ones that can be.
-    public static let addAccount: AppWords = "Add an account"
+    /// Over the apps the owner has no account of.
+    public static let notConnected: AppWords = "Not connected"
     /// Over the web sites the browser can be signed in to.
     public static let websiteSignIns: AppWords = "Website sign-ins"
     /// Ends a site's sign-in.

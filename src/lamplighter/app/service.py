@@ -32,6 +32,7 @@ from lamplighter.app.children import session_children
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
 from lamplighter.app.config import Config, Place
 from lamplighter.app.config_record import DraftReader
+from lamplighter.app.connector_limits import connector_limits
 from lamplighter.app.copies_at_start import (
     end_left_processes,
     finish_discards,
@@ -109,6 +110,7 @@ from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
 from lamplighter.app.service_log import log_shown
 from lamplighter.app.service_revision import write_service_revision
 from lamplighter.app.service_status import StatusParts, link_status, status_of
+from lamplighter.app.settle_accounts import settle_accounts
 from lamplighter.app.sign_in_notices import SignInNotices
 from lamplighter.app.sign_in_state import sign_in_state, signed_in_at
 from lamplighter.app.signing_keys import KeySources, SigningKeys
@@ -166,6 +168,7 @@ from lamplighter.core import (
     account_tools,
     asking_run_spec,
     held_to,
+    named_account,
     none_coming,
     project_while_open,
     run_chat_intake,
@@ -311,7 +314,7 @@ type JobTools = Callable[
         JobStore,
         Callable[[], str | None],
         Callable[[], bool],
-        Callable[[], Mapping[str, Sequence[str]]],
+        Callable[[bool], Mapping[str, Sequence[str]]],
         Callable[[str], Awaitable[str | Failure | None]],
     ],
     ToolProvider,
@@ -549,6 +552,9 @@ async def run_service(config: Config, parts: ServiceParts) -> int:
         written = write_service_revision(folder, parts.code_revision)
         if written is not None:
             return _store_failed(written)
+        settle_accounts(
+            config.context.own_dir, config.store.dir, connector_limits(config)
+        )
         opened = parts.open_stores(folder)
         if isinstance(opened, Failure):
             return _store_failed(opened)
@@ -865,7 +871,10 @@ class _Service:
             )
         )
         self._sign_in_notices = SignInNotices(
-            self._teller, self._signed_in_at, self._sign_in_seen
+            self._teller,
+            self._signed_in_at,
+            self._sign_in_seen,
+            lambda server: named_account(self._connectors.sets, server),
         )
         # The trace viewer's health, at the address in force: watched here,
         # and given with your settings.
@@ -1682,6 +1691,7 @@ class _Service:
             proofs=self._proofs,
             zone=self._told_zone,
             name_finder=parts.name_finder,
+            changes_made=stores.changes_made,
             folder_turns=self._folder_turns,
         )
 
@@ -1911,7 +1921,9 @@ class _Service:
                 ledger=self._opened.jobs,
                 log=self._opened.stores.log,
                 clock=self._parts.clock,
-                account_tools=lambda: account_tools(self._connectors.sets),
+                account_tools=lambda private: account_tools(
+                    self._connectors.sets, private
+                ),
                 skill_problem=self._skill_problem,
                 asker="private_run",
             ),

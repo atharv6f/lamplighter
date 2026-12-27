@@ -3,6 +3,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
+from lamplighter.core.account_picks import pick_of
 from lamplighter.core.asking import ASKED
 from lamplighter.core.copy_footer import tests_said
 from lamplighter.core.event_types import TOOL_RESULT
@@ -132,6 +133,19 @@ def model_response(fold: SessionFold, event: Event) -> Folded | None:
         seq=event.seq, calls=tool_calls(reply), said=said_beside_calls(reply)
     )
     return totals_moved(replace(fold, reply=newest, steps={}), event)
+
+
+def account_picked(fold: SessionFold, event: Event) -> Folded | None:
+    """Keep the account a call of the newest reply was given, for its question."""
+    reply = fold.reply
+    if reply is None or _own_run(fold, event) is None:
+        return None
+    try:
+        pick = pick_of(event)
+    except ValueError:
+        return None
+    picked = replace(reply, picks={**reply.picks, pick.call_id: pick})
+    return Folded(replace(fold, reply=picked), (), True)
 
 
 def route_decided(fold: SessionFold, event: Event) -> Folded | None:

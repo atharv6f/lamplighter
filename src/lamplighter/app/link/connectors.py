@@ -19,21 +19,18 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from lamplighter.app.connector_changed import LiveRead
-from lamplighter.app.connector_file import MappingFile, server_names
+from lamplighter.app.connector_file import MappingFile
 from lamplighter.app.connector_review import (
     LinkFor,
     NotListed,
     live_tools,
     used_definitions,
 )
+from lamplighter.app.link.account_files import ServerFiles
 from lamplighter.app.link.connector_shown import (
-    ServerFiles,
     connector_record,
     connector_state,
     copy_definitions,
-    named_files,
-    server_files,
-    tool_records,
 )
 from lamplighter.app.link.connectors_offered import offered_accounts
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
@@ -42,7 +39,7 @@ from lamplighter.app.link.wire_connectors import (
     FolderBroker,
     SignInFound,
 )
-from lamplighter.ports import Failure, canonical_json, is_account_id
+from lamplighter.ports import Failure, canonical_json
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     CollectionName,
@@ -60,6 +57,10 @@ def connectors_mark(connectors: Sequence[Connector]) -> Rev:
     shown = [
         [
             each.server,
+            each.name,
+            each.address,
+            each.use,
+            each.main,
             each.state,
             each.signed_in_since,
             each.sign_in_ends,
@@ -75,7 +76,7 @@ def connectors_mark(connectors: Sequence[Connector]) -> Rev:
 async def connector_list(
     context: LinkContext, params: ConnectorListParams
 ) -> ConnectorListReturns | Failure:
-    """Give each server of your folder, and each account you could connect."""
+    """Give each account you have, and each app you could connect one of."""
     del params
     parts = context.own.get(ConnectorParts)
     folder = await _folder(parts)
@@ -100,9 +101,7 @@ async def connector_get(
     writes exactly what this answer showed.
     """
     parts = context.own.get(ConnectorParts)
-    files = named_files(
-        parts.own_dir, parts.store_dir, params.server, parts.sources.limits
-    )
+    files = parts.files_of(params.server)
     if isinstance(files, Refusal):
         return files
     sign_in = (await _sign_ins(parts, [files])).get(files.server)
@@ -111,12 +110,15 @@ async def connector_get(
     live = read.definitions if isinstance(read, LiveRead) else None
     definitions = copy_definitions(files) if live is None else live
     state = connector_state(files, sign_in, context.clock.now(), called, definitions)
+    tools = await parts.tools(files, live)
+    if isinstance(tools, Failure):
+        return tools
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
     return ConnectorGetReturns(
         connector=connector_record(files, state, sign_in, definitions),
-        tools=tool_records(files, live, parts.sources.limits),
+        tools=tools,
         at_pos=at_pos,
     )
 
@@ -163,13 +165,7 @@ class _Folder:
 
 
 async def _folder(parts: ConnectorParts) -> _Folder:
-    # A file not named as a server is never read, and `connectors list`
-    # says so at the Mac.
-    names = [name for name in server_names(parts.own_dir) if is_account_id(name)]
-    limits = parts.sources.limits
-    servers = [
-        server_files(parts.own_dir, parts.store_dir, name, limits) for name in names
-    ]
+    servers = parts.accounts()
     return _Folder(servers, await _sign_ins(parts, servers))
 
 
