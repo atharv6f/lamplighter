@@ -109,10 +109,8 @@ async def artifact_look(
             return at
         if at.head.type not in artifacts.forms:
             return refusal("bad_request", _NO_FORM)
-        look = _OFFERED[params.look]
-        if look == at.look:
-            return ArtifactLookReturns(version=at.version, at_pos=0)
-        edits = (SetLook(at.version, look),)
+        # The store makes no version of a look it has already.
+        edits = (SetLook(at.version, _OFFERED[params.look]),)
         edited = Edited(at=with_edits(at, edits), edits=edits)
         version = await save_yours(artifacts, edited, params.request_id, client)
         if isinstance(version, Refusal | Failure):
