@@ -53,8 +53,9 @@ public enum PageThing: Sendable, Equatable {
 @MainActor @Observable public final class PageChatStart {
     /// What the owner typed, after the words the box begins with.
     public var draft: String
-    /// The thing the chat is on. Nil on a page that lists things.
-    public let thing: PageThing?
+    /// The thing the chat is on. Nil on a page that lists things, unless one is
+    /// open in its place there.
+    public var thing: PageThing?
     /// The act. None on the reader, which takes no act.
     public let control: ActControl<SessionStartParams, SessionStartReturns>?
     @ObservationIgnored private let navigation: Navigation

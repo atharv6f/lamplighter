@@ -1,7 +1,7 @@
 // Small views the memory and connections pages share: a line of the app's
 // words with a record's text inside it, a read that failed with its "Try
-// again", and a button for an act that is off, left out or on its way as
-// the source's state and the act say.
+// again", and a button and a link for an act that are off, left out or on their
+// way as the source's state and the act say.
 
 import Core
 import Design
@@ -42,6 +42,14 @@ struct MemoryLineText: View {
             }
         }
         return line
+    }
+}
+
+extension View {
+    /// Scrolls the page as this view appears, so that all of it is in view and
+    /// none of it under the fade above the page's box.
+    func comesClearOfTheFoot() -> some View {
+        padding(.bottom, Space.parts).comesIntoViewAsItOpens().padding(.bottom, -Space.parts)
     }
 }
 
@@ -86,14 +94,51 @@ struct MemoryActButton: View {
                 words, kind: kind, height: height,
                 state: memoryActIsOnItsWay(state) ? .sending : .ready, action: action
             )
+            .modifier(OffForItsAct(maySend: maySend, state: state))
+        }
+    }
+}
+
+/// Quiet words whose press sends an act, or opens the field of one: off and
+/// left out as the button above.
+struct MemoryActLink: View {
+    let words: AppWords
+    let maySend: MaySend
+    let state: ActState?
+    let action: () -> Void
+
+    init(
+        _ words: AppWords, maySend: MaySend, state: ActState?, action: @escaping () -> Void
+    ) {
+        self.words = words
+        self.maySend = maySend
+        self.state = state
+        self.action = action
+    }
+
+    var body: some View {
+        if maySend != .leftOut {
+            Button(action: action) { Phrase(words, .link) }
+                .buttonStyle(.press(.link))
+                .modifier(OffForItsAct(maySend: maySend, state: state))
+        }
+    }
+}
+
+/// Switches a control off while its act may not be sent, with the state's own
+/// words as its help, and until its last press is over.
+private struct OffForItsAct: ViewModifier {
+    let maySend: MaySend
+    let state: ActState?
+
+    func body(content: Content) -> some View {
+        content
             // Not at an end without being on its way: no answer came, and
             // the lines under the control offer to try again.
             .disabled(!maySend.sends || !(state?.isAtAnEnd ?? true))
             .help(Text(verbatim: offWords?.text ?? ""))
-        }
     }
 
-    /// Why the control is off, in the state's own words, when it is.
     private var offWords: AppWords? {
         guard case .disabled(let state) = maySend else { return nil }
         return state.controlsOffWords
