@@ -6,7 +6,7 @@ import LinkRecords
 extension Board {
     /// The whiteboard an artifact holds. A part that isn't as a whiteboard's
     /// part should be is left out, so one bad part doesn't hide the rest.
-    public init(_ shown: ShownArtifact) {
+    init(_ shown: ShownArtifact) {
         let parts = shown.parts
         let root = parts.first { $0.kind == "board" }
         self.init(

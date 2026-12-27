@@ -3,27 +3,27 @@
 
 /// A whiteboard. Nothing in it says where a box stands, but for the boxes
 /// you have dragged.
-public struct Board: Equatable, Sendable {
+struct Board: Equatable, Sendable {
     /// Where the arrows mostly go.
-    public enum Way: String, Sendable {
+    enum Way: String, Sendable {
         case down, right
 
         var other: Way { self == .down ? .right : .down }
     }
 
     /// What a box is, which its form and color show.
-    public enum Shape: String, Sendable {
+    enum Shape: String, Sendable {
         case box, question, note
     }
 
     /// Where the middle of a dragged box stands, from where the board's first
     /// box stands by itself, and the arrangement it was dragged in.
-    public struct Spot: Equatable, Sendable {
-        public let x: Double
-        public let y: Double
-        public let arrangement: Arrangement
+    struct Spot: Equatable, Sendable {
+        let x: Double
+        let y: Double
+        let arrangement: Arrangement
 
-        public init(x: Double, y: Double, arrangement: Arrangement) {
+        init(x: Double, y: Double, arrangement: Arrangement) {
             self.x = x
             self.y = y
             self.arrangement = arrangement
@@ -32,27 +32,27 @@ public struct Board: Equatable, Sendable {
 
     /// One way to lay a board out: where its arrows go, and whether its
     /// groups stand side by side or below each other.
-    public struct Arrangement: Equatable, Sendable {
-        public let way: Way
-        public let sideBySide: Bool
+    struct Arrangement: Equatable, Sendable {
+        let way: Way
+        let sideBySide: Bool
 
-        public init(way: Way, sideBySide: Bool) {
+        init(way: Way, sideBySide: Bool) {
             self.way = way
             self.sideBySide = sideBySide
         }
     }
 
-    public struct Box: Equatable, Sendable {
+    struct Box: Equatable, Sendable {
         /// The part it is saved in, and the name its arrows call it by.
-        public let part: String
-        public let key: String
-        public let text: String
-        public let shape: Shape
+        let part: String
+        let key: String
+        let text: String
+        let shape: Shape
         /// The part of the group it stands in.
-        public let group: String?
-        public let spot: Spot?
+        let group: String?
+        let spot: Spot?
 
-        public init(
+        init(
             part: String, key: String, text: String, shape: Shape = .box, group: String? = nil,
             spot: Spot? = nil
         ) {
@@ -65,24 +65,24 @@ public struct Board: Equatable, Sendable {
         }
     }
 
-    public struct Group: Equatable, Sendable {
-        public let part: String
-        public let name: String
+    struct Group: Equatable, Sendable {
+        let part: String
+        let name: String
 
-        public init(part: String, name: String) {
+        init(part: String, name: String) {
             self.part = part
             self.name = name
         }
     }
 
-    public struct Arrow: Equatable, Sendable {
-        public let part: String
+    struct Arrow: Equatable, Sendable {
+        let part: String
         /// The keys of the two boxes.
-        public let from: String
-        public let to: String
-        public let text: String
+        let from: String
+        let to: String
+        let text: String
 
-        public init(part: String, from: String, to: String, text: String = "") {
+        init(part: String, from: String, to: String, text: String = "") {
             self.part = part
             self.from = from
             self.to = to
@@ -90,15 +90,15 @@ public struct Board: Equatable, Sendable {
         }
     }
 
-    public let title: String
-    public let way: Way
-    public let boxes: [Box]
-    public let groups: [Group]
-    public let arrows: [Arrow]
+    let title: String
+    let way: Way
+    let boxes: [Box]
+    let groups: [Group]
+    let arrows: [Arrow]
 
     /// A box under a key that is taken, and an arrow with a box missing at
     /// one end, are left out: they can't be drawn.
-    public init(title: String, way: Way, boxes: [Box], groups: [Group] = [], arrows: [Arrow] = []) {
+    init(title: String, way: Way, boxes: [Box], groups: [Group] = [], arrows: [Arrow] = []) {
         self.title = title
         self.way = way
         var keys: Set<String> = []

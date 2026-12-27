@@ -2,28 +2,35 @@
 // web's form for drawings: its text can be selected, and it stays sharp at
 // every size.
 
+import LinkRecords
+
 /// A whiteboard as the text of a page.
 public struct BoardDrawing: Sendable {
-    public let layout: BoardLayout
+    let layout: BoardLayout
     let style: BoardStyle
     let canMove: Bool
 
     /// The width a board is laid out for. It is one width everywhere, so a
     /// board keeps its form when its window gets another size, and its
     /// picture is what the app shows. A narrow place shows it smaller.
-    public static let width = 860.0
+    static let width = 860.0
 
     /// Draws the board, with boxes that can be dragged or not.
-    public init(_ board: Board, style: BoardStyle, canMove: Bool = false) {
+    init(_ board: Board, style: BoardStyle, canMove: Bool = false) {
         layout = BoardLayout(board, width: Self.width, textSize: style.textSize)
         self.style = style
         self.canMove = canMove
     }
 
-    /// Draws the board away from the screen's own work, which a very full one
+    /// Draws a whiteboard that is only looked at.
+    @concurrent public static func drawn(_ shown: ShownArtifact) async -> BoardDrawing {
+        BoardDrawing(Board(shown), style: BoardStyle(shown.look))
+    }
+
+    /// Draws a board away from the screen's own work, which a very full one
     /// would hold up.
-    @concurrent public static func drawn(_ board: Board, style: BoardStyle, canMove: Bool = false)
-        async -> BoardDrawing
+    @concurrent static func drawn(_ board: Board, style: BoardStyle, canMove: Bool) async
+        -> BoardDrawing
     {
         BoardDrawing(board, style: style, canMove: canMove)
     }
@@ -47,7 +54,7 @@ public struct BoardDrawing: Sendable {
     private static let sides = 32.0
 
     /// The drawing alone.
-    public var svg: String {
+    var svg: String {
         let frame = layout.frame
         let seen = [frame.left, frame.top, frame.width, frame.height].map(Self.short)
         return """

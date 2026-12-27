@@ -5,7 +5,7 @@
 ///
 /// The middle of the first box, where it stands by itself, is the point 0, 0.
 /// So a box you dragged stays where you put it when others come or go.
-public struct BoardLayout: Sendable {
+struct BoardLayout: Sendable {
     struct PlacedBox: Sendable {
         let box: Board.Box
         let lines: [String]
@@ -29,7 +29,7 @@ public struct BoardLayout: Sendable {
     }
 
     let board: Board
-    public let arrangement: Board.Arrangement
+    let arrangement: Board.Arrangement
     private(set) var boxes: [PlacedBox]
     private(set) var groups: [PlacedGroup] = []
     private(set) var arrows: [PlacedArrow] = []
@@ -50,7 +50,7 @@ public struct BoardLayout: Sendable {
     /// The way the board itself names comes first. When it doesn't fit, the
     /// others are tried, and the first that fits is taken, or else the
     /// narrowest. A board with a box you dragged stays as it was then.
-    public init(_ board: Board, width: Double, textSize: Double = 14) {
+    init(_ board: Board, width: Double, textSize: Double = 14) {
         if let spot = board.boxes.lazy.compactMap(\.spot).first {
             self.init(board, spot.arrangement, textSize)
             return

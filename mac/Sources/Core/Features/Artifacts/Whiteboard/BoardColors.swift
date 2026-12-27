@@ -4,7 +4,7 @@ import LinkRecords
 
 /// How a whiteboard looks. It ends up inside a page, so nothing but a color,
 /// a plain typeface name or a number gets through.
-public struct BoardStyle: Sendable {
+struct BoardStyle: Sendable {
     let page: BoardColor
     let text: BoardColor
     let quiet: BoardColor
@@ -17,7 +17,7 @@ public struct BoardStyle: Sendable {
 
     /// A color is `#` and six hex digits. One that isn't is left at the
     /// app's own.
-    public init(_ look: ArtifactLook) {
+    init(_ look: ArtifactLook) {
         page = BoardColor(look.pageColor) ?? BoardColor(red: 255, green: 255, blue: 255)
         text = BoardColor(look.textColor) ?? BoardColor(red: 43, green: 45, blue: 46)
         quiet = BoardColor(look.quietColor) ?? BoardColor(red: 107, green: 110, blue: 112)

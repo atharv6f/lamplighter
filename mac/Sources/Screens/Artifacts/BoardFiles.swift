@@ -21,7 +21,7 @@ enum BoardFiles {
     /// The whole board on one page, drawn in a page no one sees. The page in
     /// the window may be smaller than the board.
     @MainActor static func pdf(of shown: ShownArtifact) async -> Data? {
-        let drawing = await BoardDrawing.drawn(Board(shown), style: BoardStyle(shown.look))
+        let drawing = await BoardDrawing.drawn(shown)
         let page = WalledPage()
         await page.show(drawing.page)
         guard let view = page.view else { return nil }
