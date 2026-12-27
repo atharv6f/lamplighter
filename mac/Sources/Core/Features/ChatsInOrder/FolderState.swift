@@ -1,7 +1,7 @@
 // A folder's own page: what in its chats needs the owner, its chats newest
-// first, each with the day it was last active and what else is worth knowing
-// about it, and the facts that came from them. A folder only groups chats, so
-// each of these is found through the chat it belongs to.
+// first, the artifacts made in them, and the facts that came from them. A
+// folder only groups chats, so each of these is found through the chat it
+// belongs to.
 
 import Foundation
 import LinkRecords
@@ -29,9 +29,6 @@ public struct FolderChat: Sendable, Equatable {
     public let id: SessionId
     /// Its name, as the side menu shows it.
     public let name: SideChatName
-    /// The line under its name: the day it was last active, then what else
-    /// the canvas says of it, as "Saturday. Private".
-    public let line: AppWords
 }
 
 /// The page of a folder the store holds, or nil when it holds no such
@@ -53,16 +50,33 @@ public struct FolderChat: Sendable, Equatable {
     return FolderState(
         id: folder, name: RecordText(held.name), savedName: held.name,
         openNow: open.sorted { $0.since.date < $1.since.date }.map(names.row),
-        chats: newestFirst.map { folderChat($0, now: now, zone: zone) })
+        chats: newestFirst.map {
+            FolderChat(id: $0.id, name: chatName($0))
+        })
 }
 
-private func folderChat(_ session: Session, now: Date, zone: DrawingZone) -> FolderChat {
-    var said = [ChatsInOrderWords.day(of: session.lastAt.date, now: now, in: zone)]
-    if session.private { said.append(ChatsInOrderWords.privateChat) }
-    if session.beganOn == .phone { said.append(ChatsInOrderWords.beganOnPhone) }
-    return FolderChat(
-        id: session.id, name: chatName(session),
-        line: AppWords.joined(said, separator: ". "))
+/// An artifact as a folder's page lists it.
+public struct FolderArtifactRow: Sendable, Equatable {
+    /// Its title.
+    public let title: RecordText
+    /// Whether some of its words came from outside, which stands before it.
+    public let isOutside: Bool
+    /// The artifact, beside the chat it was made in.
+    public let opens: Route
+}
+
+/// The artifacts made in a folder's chats, the newest change first, as the
+/// service gives them.
+public func folderArtifacts(_ read: ReadState<ArtifactListReturns>)
+    -> SkillsRead<[FolderArtifactRow]>
+{
+    skillsRead(read) { found in
+        found.artifacts.map { made in
+            FolderArtifactRow(
+                title: RecordText(made.artifact.title), isOutside: made.artifact.outside,
+                opens: .artifact(made.session, made.artifact.id))
+        }
+    }
 }
 
 /// The facts that came from the folder's chats, the newest first. The memory

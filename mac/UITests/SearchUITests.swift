@@ -1,6 +1,7 @@
-// The search page takes the owner's keys as it opens: typing straight away,
-// with no click on the field, puts the words in it, also when the page is
-// opened from the side menu on another page.
+// The search takes the owner's keys as it opens: typing straight away, with no
+// click on the field, puts the words in it, also when it is opened again from
+// the side menu. Escape and the cross close it, and the arrows and Return open
+// a row with no mouse.
 
 import XCTest
 
@@ -14,45 +15,62 @@ final class SearchUITests: XCTestCase {
     /// How long the test waits for the app to draw what it waits for.
     private let drawn: TimeInterval = 30
 
-    @MainActor func testTheFieldTakesTheKeysAsSearchOpens() throws {
+    /// The search open over the home page, with "phone" typed.
+    @MainActor private func openSearch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             // A picture's fixture opens only its own pages, so the test starts
-            // on the search page itself.
+            // on the search itself.
             "--fixture", screens.appendingPathComponent("Search.json").path,
             // macOS keeps no window state from an earlier run of the test.
             "-ApplePersistenceIgnoreState", "YES",
         ]
         app.launch()
-        // The page's only field; its name for VoiceOver is its prompt.
-        let field = app.textFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: drawn))
-        // No click on the field: the keys go wherever the focus is. Taking
-        // the focus may select the words already there, so the new ones
-        // replace them or follow them; either way they reach the field.
-        app.typeText("lisbon")
-        let typed = NSPredicate(format: "value ENDSWITH 'lisbon'")
-        expectation(for: typed, evaluatedWith: field)
+        return app
+    }
+
+    /// The search's field, the window's only one; its name for VoiceOver is
+    /// its prompt.
+    @MainActor private func field(of app: XCUIApplication) -> XCUIElement {
+        app.textFields.firstMatch
+    }
+
+    /// Types without a click on the field, so the keys go wherever the focus
+    /// is. Taking the focus may select the words already there, so the new
+    /// ones replace them or follow them; either way they reach the field.
+    @MainActor private func typeUnprompted(_ words: String, in app: XCUIApplication) {
+        app.typeText(words)
+        let typed = NSPredicate(format: "value ENDSWITH %@", words)
+        expectation(for: typed, evaluatedWith: field(of: app))
         waitForExpectations(timeout: drawn)
     }
 
-    @MainActor func testTheFieldTakesTheKeysWhenSearchIsOpenedFromAnotherPage() throws {
-        let app = XCUIApplication()
-        app.launchArguments = [
-            "--fixture", screens.appendingPathComponent("Search.json").path,
-            "-ApplePersistenceIgnoreState", "YES",
-        ]
-        app.launch()
-        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: drawn))
-        // To the home page and back, by the side menu, as the owner goes.
-        app.buttons["New chat"].firstMatch.click()
-        XCTAssertTrue(app.textFields.firstMatch.waitForNonExistence(timeout: drawn))
+    @MainActor func testTheFieldTakesTheKeysAsSearchOpens() throws {
+        let app = openSearch()
+        XCTAssertTrue(field(of: app).waitForExistence(timeout: drawn))
+        typeUnprompted("lisbon", in: app)
+    }
+
+    @MainActor func testSearchClosesAndTakesTheKeysWhenItIsOpenedAgain() throws {
+        let app = openSearch()
+        XCTAssertTrue(field(of: app).waitForExistence(timeout: drawn))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(field(of: app).waitForNonExistence(timeout: drawn))
         app.buttons["Search"].firstMatch.click()
-        let field = app.textFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: drawn))
-        app.typeText("tagus")
-        let typed = NSPredicate(format: "value ENDSWITH 'tagus'")
-        expectation(for: typed, evaluatedWith: field)
-        waitForExpectations(timeout: drawn)
+        XCTAssertTrue(field(of: app).waitForExistence(timeout: drawn))
+        typeUnprompted("tagus", in: app)
+        app.buttons["Close"].firstMatch.click()
+        XCTAssertTrue(field(of: app).waitForNonExistence(timeout: drawn))
+    }
+
+    @MainActor func testTheArrowsAndReturnOpenARow() throws {
+        let app = openSearch()
+        XCTAssertTrue(field(of: app).waitForExistence(timeout: drawn))
+        // Under "Go to", the first page with "phone" in its name is the
+        // phone's own, and the next is the one that holds its token.
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.showing("Secrets").waitForExistence(timeout: drawn))
+        XCTAssertFalse(app.buttons["Close"].firstMatch.exists)
     }
 }

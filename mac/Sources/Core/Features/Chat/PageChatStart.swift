@@ -1,7 +1,8 @@
 // The box at the foot of a page. On the page of a job, a saved fact or a skill
 // what the owner sends starts a chat on that thing: the app sends only what the
 // thing is and its id, and the service looks up the rest. On a page that lists
-// them it starts a chat like any other. The chat opens once the service saved
+// them it starts a chat like any other, and on a folder's page one that is filed
+// in the folder. The chat opens once the service saved
 // it, and a draft that did not go stays in the box.
 
 import LinkRecords
@@ -56,6 +57,8 @@ public enum PageThing: Sendable, Equatable {
     /// The thing the chat is on. Nil on a page that lists things, unless one is
     /// open in its place there.
     public var thing: PageThing?
+    /// The folder the chat is filed in as it starts.
+    private let folder: FolderId?
     /// The act. None on the reader, which takes no act.
     public let control: ActControl<SessionStartParams, SessionStartReturns>?
     @ObservationIgnored private let navigation: Navigation
@@ -65,9 +68,11 @@ public enum PageThing: Sendable, Equatable {
     /// The box of the page, on the source whose runner this is. It opens with
     /// `beginning` typed in it, so what is sent is always what the owner saw.
     public init(
-        on thing: PageThing?, beginning: String = "", acts: ActRunner?, navigation: Navigation
+        on thing: PageThing?, filedIn folder: FolderId? = nil, beginning: String = "",
+        acts: ActRunner?, navigation: Navigation
     ) {
         self.thing = thing
+        self.folder = folder
         self.beginning = beginning
         draft = beginning
         control = acts?.control(for: Calls.sessionStart)
@@ -86,7 +91,7 @@ public enum PageThing: Sendable, Equatable {
     public func send() async {
         guard let control, hasMessage else { return }
         await control.press(
-            thing?.start(draft) ?? SessionStartParams(text: draft, private: false))
+            thing?.start(draft) ?? SessionStartParams(text: draft, private: false, folder: folder))
         openIfStarted()
     }
 

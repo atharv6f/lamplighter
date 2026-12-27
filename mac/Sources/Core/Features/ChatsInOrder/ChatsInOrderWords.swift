@@ -7,12 +7,8 @@ import Words
 
 /// The chats kept in order area's words.
 public enum ChatsInOrderWords {
-    /// After a private chat's day.
-    public static let privateChat: AppWords = "Private"
     /// Beside a chat's name, before the folder it is in, which opens it.
     public static let inFolder: AppWords = "In the folder"
-    /// After the day of a chat that began on the phone.
-    public static let beganOnPhone: AppWords = "Began on your phone"
     /// Before the words a search found in a chat that began on the phone.
     public static let startedOnPhone: AppWords = "Started on your phone."
     /// Before them when they are in an earlier version of the chat: the owner
@@ -22,19 +18,17 @@ public enum ChatsInOrderWords {
     /// What VoiceOver calls the search page's field.
     public static let searchField: AppWords = "Search"
     /// In the search page's empty field.
-    public static let searchPrompt: AppWords = "Search chats and settings"
+    public static let searchPrompt: AppWords = "Search"
+    /// The mark in the field that closes the search.
+    public static let closeSearch: AppWords = "Close"
     /// Over the app's own pages a search found.
     public static let goTo: AppWords = "Go to"
-    /// Before the words a search found in a chat's message.
-    public static let quoteOpens: AppWords = "\""
-    /// After the words a search found in a chat's message.
-    public static let quoteCloses: AppWords = "\""
+    /// Before the chat a fact found came from.
+    public static let foundFrom: AppWords = "From"
     /// While the service searches.
     public static let searching: AppWords = "Searching"
-    /// When neither a page nor the record holds the words. It says what a
-    /// chat is searched by, since what tools gave back is not searched.
-    public static let nothingFound: AppWords =
-        "Nothing found. Chats are searched by their names, your messages and the replies."
+    /// When neither a page nor anything saved holds the words.
+    public static let nothingFound: AppWords = "Nothing found"
 
     /// Under the heading of the page before leaving safe mode.
     public static let waitingLead: AppWords =
@@ -56,12 +50,13 @@ public enum ChatsInOrderWords {
     public static let notInSafeMode: AppWords = "Lamplighter is not in safe mode."
 
     /// The label over a group of hits.
-    public static func searchGroup(_ kind: SearchKind) -> AppWords {
+    public static func searchGroup(_ kind: FoundKind) -> AppWords {
         switch kind {
-        case .chat: "Chats"
-        case .job: "Jobs"
+        case .artifact: "Artifacts"
         case .fact: "Memory"
+        case .job: "Jobs"
         case .skill: "Skills"
+        default: "Chats"
         }
     }
 
@@ -69,8 +64,10 @@ public enum ChatsInOrderWords {
     public static let openNow: AppWords = "Open now"
     /// Over a folder's chats.
     public static let folderChats: AppWords = "Chats"
+    /// Over the artifacts made in a folder's chats.
+    public static let folderArtifacts: AppWords = "Artifacts"
     /// Over the facts that came from a folder's chats.
-    public static let folderFacts: AppWords = "Remembered from these chats"
+    public static let folderFacts: AppWords = "What it remembers here"
     /// What VoiceOver calls the folder's menu control.
     public static let moreAboutFolder: AppWords = "More about this folder"
     /// On the page of a folder that was deleted while it was open.
@@ -84,11 +81,17 @@ public enum ChatsInOrderWords {
     /// The entry of the folder's menu that deletes it, not its chats.
     public static let deleteFolder: AppWords = "Delete folder"
 
-    /// On the home page, before the folder's name, when its next chat is
-    /// filed there.
-    public static let newChatGoesIn: AppWords = "This chat goes in"
-    /// Drops the folder the home page's next chat goes in.
-    public static let startOutsideFolder: AppWords = "Start it outside the folder"
+    /// In the empty box of a folder's page.
+    public static let askInFolder: AppWords = "Ask in this folder"
+
+    /// Beside the side menu's "Chats": puts a tick box before every chat.
+    public static let pick: AppWords = "Pick"
+    /// Moves the chats picked to a folder.
+    public static let movePicked: AppWords = "Move"
+    /// Deletes the chats picked, after one question.
+    public static let deletePicked: AppWords = "Delete"
+    /// Stops picking.
+    public static let stopPicking: AppWords = "Cancel"
 
     /// What VoiceOver calls the mark beside the side menu's "Chats" that
     /// makes a folder.

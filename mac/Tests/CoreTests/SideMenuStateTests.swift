@@ -86,6 +86,8 @@ private func at(_ minute: Int) -> Json {
     #expect(closed.folders.map(\.isOpen) == [false])
     #expect(closed.folders.map(\.asking) == [true])
     #expect(closed.folders.first?.chats == [])
+    // Both can be picked, though the folder is closed.
+    #expect(Set(closed.everyChat.map(\.id.rawValue)) == ["filed", "loose"])
 }
 
 @MainActor @Test func theFolderOfTheChatShownIsOpenWithItsChats() {

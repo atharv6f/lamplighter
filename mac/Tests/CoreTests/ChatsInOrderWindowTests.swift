@@ -20,11 +20,12 @@ import Testing
     #expect(picture.namingFolder)
 }
 
-@MainActor @Test func aPictureStartsWithTheFolderTheNextChatGoesIn() {
+@MainActor @Test func aPictureStartsWithSomeChatsPicked() {
     let picture = ChatsInOrderWindow.of(
-        Navigation(), local: ["folders.new_chat_in": .string("fld_made_up_1")])
-    #expect(picture.newChatIn == FolderId(rawValue: "fld_made_up_1"))
-    #expect(ChatsInOrderWindow.of(Navigation(), local: [:]).newChatIn == nil)
+        Navigation(), local: ["chats.picking": .array([.string("ses_made_up_1")])])
+    #expect(picture.picking.isOn)
+    #expect(picture.picking.isTicked(SessionId(rawValue: "ses_made_up_1")))
+    #expect(!ChatsInOrderWindow.of(Navigation(), local: [:]).picking.isOn)
 }
 
 @MainActor @Test func aPictureStartsWithAChatsFoldersOrItsPanelOpen() {

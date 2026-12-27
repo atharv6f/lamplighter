@@ -47,7 +47,7 @@ _COLOR = re.compile(r"#[0-9a-f]{6}")
 _FONT = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ]{0,63}")
 _LONGEST_NAME = 256
 _LARGEST_SIZE = 400
-_LONGEST_SEARCH = 256
+LONGEST_SEARCH = 256
 _MOST_FOUND = 1_000
 # How deep a part's JSON may go. Reading and writing JSON goes one call
 # deeper for each level, so a text of brackets alone could end the service.
@@ -211,8 +211,8 @@ def check_search(typed: str, limit: int, source: str) -> Failure | None:
     A search takes longer the more words it has, so a whole page pasted
     into it would stop everything else.
     """
-    if len(typed) > _LONGEST_SEARCH:
-        return invalid(f"A search is at most {_LONGEST_SEARCH} long.", source)
+    if len(typed) > LONGEST_SEARCH:
+        return invalid(f"A search is at most {LONGEST_SEARCH} long.", source)
     if limit > _MOST_FOUND:
         return invalid(f"A search gives at most {_MOST_FOUND} artifacts.", source)
     return None

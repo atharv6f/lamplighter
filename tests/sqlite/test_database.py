@@ -579,6 +579,32 @@ def test_a_version_7_store_gains_the_run_lookup_and_it_finds_a_saved_run(
     assert any("USING INDEX events_run" in row[-1] for row in plan), plan
 
 
+def test_a_version_15_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> None:
+    path = tmp_path / "state.db"
+    connection = opened(path)
+    for index in ("events_named", "events_privacy"):
+        connection.execute(f"DROP INDEX {index}")
+    connection.execute("PRAGMA user_version = 15")
+    connection.commit()
+    connection.close()
+    moved = opened(path)
+    assert moved.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
+    # A search reads these few events by their index, not every event saved.
+    for index, asked in (
+        (
+            "events_named",
+            "SELECT payload FROM events WHERE type = 'session_named' ORDER BY pos DESC",
+        ),
+        (
+            "events_privacy",
+            "SELECT payload, max(pos) FROM events"
+            " WHERE type = 'privacy_changed' GROUP BY session_id",
+        ),
+    ):
+        plan = moved.execute(f"EXPLAIN QUERY PLAN {asked}").fetchall()
+        assert any(f"USING INDEX {index}" in row[-1] for row in plan), plan
+
+
 def test_a_version_8_store_s_ledger_rows_are_not_kept_on_this_mac(
     tmp_path: Path,
 ) -> None:

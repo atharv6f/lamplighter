@@ -83,6 +83,9 @@ public struct SideMenuState: Sendable, Equatable {
     public let folders: [SideFolder]
     /// The chats in no folder, the most recent first.
     public let chats: [SideChat]
+    /// Every chat, in a folder or not, the most recent first: what is picked
+    /// from.
+    public let everyChat: [SideChat]
     /// Whether the chats are listed: the store they come from lists
     /// `sessions`.
     public let showsChats: Bool
@@ -137,7 +140,7 @@ public struct SideMenuSources {
     let listed = sources.chats.sessions.values.filter { listedKinds.contains($0.sessionKind) }
     let here = sideRow(of: route)
     let open = openFolder(here: here, sessions: sources.chats.sessions)
-    let folders = sources.main.folders.values.sorted(by: inMenuOrder).map { folder in
+    let folders = foldersInOrder(sources.main).map { folder in
         let inside = listed.filter { $0.folder == folder.id }
         return SideFolder(
             id: folder.id, name: RecordText(folder.name), isOpen: folder.id == open,
@@ -153,6 +156,7 @@ public struct SideMenuSources {
         needsYou: activityTodayCount(sources.main, now: now, zone: zone),
         folders: folders,
         chats: sideChats(listed.filter { $0.folder.map { !filed.contains($0) } ?? true }),
+        everyChat: sideChats(Array(listed)),
         showsChats: sources.chats.facts?.offers("sessions") == true,
         chatsRead: chatsRead(sources.chatsRead),
         showsFolders: sources.main.facts?.offers("folders") == true,
@@ -192,7 +196,7 @@ private func pageRoute(of row: SideRow) -> Route {
     }
 }
 
-private func inMenuOrder(_ left: Folder, _ right: Folder) -> Bool {
+func inMenuOrder(_ left: Folder, _ right: Folder) -> Bool {
     (left.name, left.id.rawValue) < (right.name, right.id.rawValue)
 }
 

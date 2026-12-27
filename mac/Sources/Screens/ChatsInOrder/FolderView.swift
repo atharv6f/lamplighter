@@ -1,10 +1,11 @@
-// A folder's own page: its name as the title, its menu and "New chat" at the
-// right, then what its chats wait for, the chats themselves, newest first, and
-// the facts that came from them. The chats are those the shell already reads
-// to the end for the side menu; the facts are read here. "Rename" in
-// the menu turns the title into a field, saved with Return and dropped with
-// Escape. "Delete folder" asks first, and deletes only the folder: its chats
-// go back to the list and the page goes home.
+// A folder's own page: its name as the title and its menu at the right, then
+// what its chats wait for, the chats themselves, newest first, the artifacts
+// made in them and the facts that came from them. The box at the foot starts a
+// chat in the folder. The chats are those the shell already reads to the end
+// for the side menu; the artifacts and the facts are read here. "Rename" in the
+// menu turns the title into a field, saved with Return and dropped with Escape.
+// "Delete folder" asks first, and deletes only the folder: its chats go back to
+// the list and the page goes home.
 
 import Core
 import Design
@@ -18,6 +19,7 @@ struct FolderView: View {
     let folder: FolderId
     @State private var edits: FolderEdits
     @State private var menuOpen: Bool
+    @State private var start: PageChatStart
 
     /// The route's view line. A new source gets a page of its own, since its
     /// act runner is another.
@@ -42,6 +44,9 @@ struct FolderView: View {
             edits.beginRename(from: page.savedName)
         }
         _edits = State(initialValue: edits)
+        _start = State(
+            initialValue: PageChatStart(
+                on: nil, filedIn: folder, acts: context.acts, navigation: context.navigation))
         _menuOpen = State(initialValue: context.local["folders.menu_open"] == .bool(true))
     }
 
@@ -53,8 +58,8 @@ struct FolderView: View {
                 title(page)
             } action: {
                 actions(page)
-            } lead: {
-                EmptyView()
+            } foot: {
+                PageChatStartBox(ChatsInOrderWords.askInFolder, start: start, context: context)
             } content: {
                 VStack(alignment: .leading, spacing: Space.parts) {
                     if !page.openNow.isEmpty {
@@ -63,6 +68,9 @@ struct FolderView: View {
                             context: context, answer: answer)
                     }
                     chats(page)
+                    if context.source.store.facts?.offers("artifacts") == true {
+                        FolderArtifacts(folder: folder, context: context)
+                    }
                     if context.source.store.facts?.offers("memory") == true {
                         FolderFacts(folder: folder, context: context)
                     }
@@ -71,7 +79,10 @@ struct FolderView: View {
             .overlayPreferenceValue(FolderMenuPlace.self, alignment: .topLeading) { dots in
                 openMenu(page, under: dots)
             }
-            .onDisappear { edits.rename?.leave() }
+            .onDisappear {
+                edits.rename?.leave()
+                start.control?.leave()
+            }
         } else {
             // Deleted from another app, or from the phone. Until the store
             // has caught up it may simply not hold the folders yet.
@@ -96,23 +107,12 @@ struct FolderView: View {
         }
     }
 
-    /// The menu's dots, with the menu under them while it is open, then "New
-    /// chat". The reader takes no act, so it has neither.
+    /// The menu's dots, with the menu under them while it is open. The reader
+    /// takes no act, so it has none.
     @ViewBuilder private func actions(_ page: FolderState) -> some View {
         if edits.rename != nil {
-            HStack(spacing: Space.related) {
-                IconButton(.more, ChatsInOrderWords.moreAboutFolder) { menuOpen.toggle() }
-                    .anchorPreference(key: FolderMenuPlace.self, value: .bounds) { $0 }
-                Button {
-                    // The home page's next chat is filed here once it starts.
-                    ChatsInOrderWindow.of(context.navigation, local: context.local)
-                        .newChatIn = folder
-                    context.navigation.openTop(.home)
-                } label: {
-                    Text(verbatim: ShellWords.newChat.text)
-                }
-                .buttonStyle(.canvas(.line, height: .regular))
-            }
+            IconButton(.more, ChatsInOrderWords.moreAboutFolder) { menuOpen.toggle() }
+                .anchorPreference(key: FolderMenuPlace.self, value: .bounds) { $0 }
         }
     }
 
@@ -157,8 +157,10 @@ struct FolderView: View {
                 Phrase(ChatsInOrderWords.folderChats, .activityHead)
                 RowList {
                     ForEach(page.chats, id: \.id) { chat in
-                        FolderChatRow(chat: chat) {
+                        FolderRow {
                             context.navigation.open(.chat(chat.id))
+                        } name: {
+                            ChatsInOrderChatName(name: chat.name, role: .folderRow)
                         }
                         .deletable(context.canDelete(by: Calls.sessionDelete)) {
                             context.askToDelete(chat: chat.id)
@@ -177,6 +179,46 @@ struct FolderView: View {
         case .page(let route, _): context.navigation.open(route)
         case .here: if let chat = row.entry.session { context.navigation.open(.chat(chat)) }
         }
+    }
+}
+
+/// The artifacts made in the folder's chats, each opening beside its chat. A
+/// folder with none has no heading for them.
+private struct FolderArtifacts: View {
+    let folder: FolderId
+    let context: ScreenContext
+
+    var body: some View {
+        let loader = context.source.loader
+        let params = ArtifactListParams(folder: folder)
+        let read = folderArtifacts(loader.state(Calls.artifactList, params))
+        // A stack holds the read, since one still on its way is no view.
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            SkillsShown(
+                read: read,
+                tryAgain: { Task { await loader.tryAgain(Calls.artifactList, params) } }
+            ) { rows in
+                if !rows.isEmpty {
+                    Phrase(ChatsInOrderWords.folderArtifacts, .activityHead)
+                    RowList {
+                        ForEach(rows, id: \.opens) { row in
+                            FolderRow {
+                                context.navigation.open(row.opens)
+                            } name: {
+                                Text(
+                                    MarkedTextView.leadingOutside(
+                                        RecordTextView.drawn(row.title),
+                                        source: row.isOutside ? .outside : .model,
+                                        outsideLabel: ShellWords.fromOutside)
+                                ).role(.folderRow)
+                            }
+                        }
+                    }
+                    .rowsOnWhiteSheet()
+                }
+            }
+        }
+        .holdingRead(Calls.artifactList, params, in: loader)
     }
 }
 
@@ -211,25 +253,17 @@ private struct FolderFacts: View {
     }
 }
 
-/// One fact and the day it was made.
+/// One fact.
 private struct FolderFactRow: View {
     let row: MemoryRow
     let context: ScreenContext
 
     var body: some View {
-        Button {
+        FolderRow {
             context.navigation.open(.memoryFact(row.id))
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: Space.inCard) {
-                MarkedTextView(
-                    inRow: row.text, role: .memoryFact, outsideLabel: ShellWords.fromOutside
-                )
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Phrase(row.day, .memoryDay).givesWayToRowDots()
-            }
-            .contentShape(Rectangle())
+        } name: {
+            MarkedTextView(inRow: row.text, role: .memoryFact, outsideLabel: ShellWords.fromOutside)
         }
-        .buttonStyle(.press(.row))
         .deletable(context.canDelete(by: Calls.memoryForget)) {
             context.askToDelete(fact: row.id, saying: row.text)
         }
@@ -252,28 +286,22 @@ private struct FolderPageKey: Hashable {
     let source: ObjectIdentifier
 }
 
-/// A chat filed in the folder: its name, its day and what else is said of
-/// it, and the chevron.
-private struct FolderChatRow: View {
-    let chat: FolderChat
+/// A row of the folder's page. A press opens what it names.
+private struct FolderRow<Name: View>: View {
     let open: () -> Void
+    @ViewBuilder let name: Name
 
     var body: some View {
         Button(action: open) {
-            // Not a ListRow, which puts the chevron beside the first line: here
-            // the whole row is pressed, so it stands in the row's middle.
-            HStack(spacing: Space.inCard) {
-                VStack(alignment: .leading, spacing: Space.inControl) {
-                    ChatsInOrderChatName(name: chat.name, role: .itemTitle)
-                    Phrase(chat.line, .itemDetail)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Chevron().givesWayToRowDots()
-            }
-            .contentShape(Rectangle())
+            name.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         }
         .buttonStyle(.press(.row))
     }
+}
+
+extension TextRole {
+    /// The name of a chat or an artifact on a folder's page.
+    fileprivate static let folderRow = TextRole(.body, Palette.ink)
 }
 
 /// The title as a field while the folder is renamed: Return saves, Escape

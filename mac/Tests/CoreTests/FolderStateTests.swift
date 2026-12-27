@@ -1,6 +1,6 @@
-// A folder's page: what its chats wait for, its chats newest first, each with
-// its day and what else the canvas says of it, the facts that came from them,
-// and nothing for a folder the store does not hold.
+// A folder's page: what its chats wait for, its chats newest first, the
+// artifacts made in them, the facts that came from them, and nothing for a
+// folder the store does not hold.
 
 import Foundation
 import LinkRecords
@@ -52,25 +52,25 @@ private func filed(
     #expect(page.name == RecordText("Larkspur"))
     #expect(page.savedName == "Larkspur")
     #expect(page.chats.map(\.id.rawValue) == ["Newer", "Older"])
-    #expect(page.chats.map(\.line) == ["Today", "Monday"])
 }
 
-@MainActor @Test func aChatSaysItIsPrivateAndThatItBeganOnThePhone() throws {
-    let held = store(
-        [
-            filed(
-                "Tax papers", in: "fld_a", last: "2026-12-05T09:00:00Z",
-                fields: ["private": .bool(true)]),
-            filed(
-                "Lisbon trip", in: "fld_a", last: "2026-12-07T09:00:00Z",
-                fields: ["began_on": .string("phone"), "reply_place": .string("phone")]),
-            filed("Larkspur release", in: "fld_a", last: "2026-12-09T09:00:00Z"),
-        ],
-        folders: [MadeUp.folder("fld_a", name: "Home")])
-    let page = try #require(
-        folderState(FolderId(rawValue: "fld_a"), store: held, now: wednesday, zone: london))
+@Test func anArtifactOfAFolderOpensBesideItsChat() {
+    let id = ArtifactId(rawValue: "a-00000000000a")
+    let chat = SessionId(rawValue: "ses_a")
+    let made = FolderArtifact(
+        artifact: Artifact(
+            id: id, type: .document, title: "Made-up notes", private: true, outside: true,
+            version: 1),
+        session: chat, changedAt: Time(text: "2026-12-09T09:00:00Z")!)
+    let read = folderArtifacts(.loaded(ArtifactListReturns(artifacts: [made], atPos: 1)))
     #expect(
-        page.chats.map(\.line) == ["Today", "Monday. Began on your phone", "Saturday. Private"])
+        read
+            == .shown([
+                FolderArtifactRow(
+                    title: RecordText("Made-up notes"), isOutside: true,
+                    opens: .artifact(chat, id))
+            ]))
+    #expect(folderArtifacts(.loading) == .loading)
 }
 
 @MainActor @Test func aFolderTheStoreDoesNotHoldHasNoPage() {

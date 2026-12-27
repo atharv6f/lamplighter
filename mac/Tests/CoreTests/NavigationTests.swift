@@ -34,6 +34,45 @@ private let run = RunId(rawValue: "made-up-run")
     #expect(navigation.trail == [.jobs])
 }
 
+@MainActor @Test func theSearchOpensOverThePageAndClosingItLeavesThePageAsItWas() {
+    let navigation = Navigation(top: .jobs)
+    navigation.open(.chat(chat))
+    let moves = navigation.moves
+    navigation.openTop(.search)
+    #expect(navigation.isSearching)
+    #expect(navigation.trail == [.jobs, .chat(chat)])
+    navigation.closeSearch()
+    #expect(!navigation.isSearching)
+    // No move: a page drawn anew on each would lose what was typed in it.
+    #expect(navigation.moves == moves)
+}
+
+@MainActor @Test func whatIsOpenedFromTheSearchTakesItsPlace() {
+    let navigation = Navigation(top: .search)
+    #expect(navigation.isSearching && navigation.trail == [.home])
+    navigation.open(.chat(chat))
+    #expect(!navigation.isSearching)
+    navigation.back()
+    #expect(navigation.trail == [.home] && !navigation.isSearching)
+}
+
+@MainActor @Test func whatTheSearchFindsOverTheSettingsLeavesThem() {
+    let navigation = Navigation(top: .jobs)
+    navigation.openTop(.settings(.privacy))
+    navigation.openTop(.search)
+    navigation.open(.chat(chat))
+    // The page beside the chat list, not one opened from the settings.
+    #expect(navigation.settingsOpenedFrom == nil)
+    #expect(navigation.trail == [.jobs, .chat(chat)])
+    // A page of the settings stays among them.
+    navigation.openTop(.settings(.privacy))
+    navigation.openTop(.search)
+    navigation.open(.settings(.phone))
+    #expect(navigation.trail == [.settings(.privacy), .settings(.phone)])
+    navigation.leaveSettings()
+    #expect(navigation.trail == [.jobs, .chat(chat)])
+}
+
 @MainActor @Test func aDeletedChatAnywhereInTheTrailSendsTheShellHome() {
     let navigation = Navigation(top: .chat(chat))
     navigation.open(.runChanges(chat, run))
