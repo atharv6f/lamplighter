@@ -277,6 +277,101 @@
    }
   }
  },
+ "Artifact": {
+  "id": "made-up ArtifactId",
+  "outside": true,
+  "private": true,
+  "title": "made-up text",
+  "type": "whiteboard",
+  "version": 7
+ },
+ "ArtifactChangeAsked": {
+  "after": "made-up text",
+  "before": "made-up text",
+  "kind": "move",
+  "new": "made-up text",
+  "old": "made-up text",
+  "part": "made-up text",
+  "text": "made-up text"
+ },
+ "ArtifactChangeParams": {
+  "artifact": "made-up ArtifactId",
+  "changes": [
+   {
+    "after": "made-up text",
+    "before": "made-up text",
+    "kind": "move",
+    "new": "made-up text",
+    "old": "made-up text",
+    "part": "made-up text",
+    "text": "made-up text"
+   }
+  ],
+  "version": 7
+ },
+ "ArtifactChangeReturns": {
+  "at_pos": 7,
+  "version": 7
+ },
+ "ArtifactFileParams": {
+  "artifact": "made-up ArtifactId",
+  "as": "csv",
+  "offset": 7,
+  "version": 7
+ },
+ "ArtifactFileReturns": {
+  "at_pos": 7,
+  "base64": "made-up text",
+  "name": "made-up text",
+  "next_offset": 7,
+  "size": 7,
+  "version": 7
+ },
+ "ArtifactGetParams": {
+  "artifact": "made-up ArtifactId",
+  "offset": 7,
+  "version": 7
+ },
+ "ArtifactGetReturns": {
+  "artifact": {
+   "id": "made-up ArtifactId",
+   "outside": true,
+   "private": true,
+   "title": "made-up text",
+   "type": "whiteboard",
+   "version": 7
+  },
+  "at_pos": 7,
+  "look": {
+   "accent_color": "made-up text",
+   "corners": 7,
+   "heading_font": "made-up text",
+   "heading_size": 7,
+   "name": "made-up text",
+   "page_color": "made-up text",
+   "quiet_color": "made-up text",
+   "spacing": "airy",
+   "text_color": "made-up text",
+   "text_font": "made-up text",
+   "text_size": 7
+  },
+  "next_offset": 7,
+  "parts": "made-up text",
+  "version": 7
+ },
+ "ArtifactLook": {
+  "accent_color": "made-up text",
+  "corners": 7,
+  "heading_font": "made-up text",
+  "heading_size": 7,
+  "name": "made-up text",
+  "page_color": "made-up text",
+  "quiet_color": "made-up text",
+  "spacing": "airy",
+  "text_color": "made-up text",
+  "text_font": "made-up text",
+  "text_size": 7
+ },
  "AskedAgain": {
   "calls": [
    "made-up text"
@@ -5410,6 +5505,19 @@
   "trace_viewer_up": true,
   "zone": "made-up text"
  },
+ "PartOfNumber": {
+  "count": 7,
+  "rows": [
+   {
+    "cells": [
+     "made-up text"
+    ],
+    "part": "made-up text"
+   }
+  ],
+  "shown": "made-up text",
+  "words": "made-up text"
+ },
  "PathChange": {
   "after": {
    "body": {
@@ -7225,6 +7333,19 @@
   "never_ran": true,
   "paused_since": "2026-12-09T22:15:04Z",
   "runs_at_once": "2026-12-09T22:15:04Z"
+ },
+ "RowBehind": {
+  "cells": [
+   "made-up text"
+  ],
+  "part": "made-up text"
+ },
+ "RowsCameFrom": {
+  "count": 7,
+  "kind": "chat",
+  "titles": [
+   "made-up text"
+  ]
  },
  "Rule": {
   "action_class": "external_message",
@@ -9520,6 +9641,49 @@
    "trace_viewer_up": true,
    "zone": "made-up text"
   }
+ },
+ "SheetBehindParams": {
+  "artifact": "made-up ArtifactId",
+  "part": "made-up text",
+  "version": 7
+ },
+ "SheetBehindReturns": {
+  "at_pos": 7,
+  "came_from": [
+   {
+    "count": 7,
+    "kind": "chat",
+    "titles": [
+     "made-up text"
+    ]
+   }
+  ],
+  "name": "made-up text",
+  "parts": [
+   {
+    "count": 7,
+    "rows": [
+     {
+      "cells": [],
+      "part": "made-up text"
+     }
+    ],
+    "shown": "made-up text",
+    "words": "made-up text"
+   }
+  ],
+  "shown": "made-up text"
+ },
+ "SheetValuesParams": {
+  "artifact": "made-up ArtifactId",
+  "offset": 7,
+  "version": 7
+ },
+ "SheetValuesReturns": {
+  "at_pos": 7,
+  "next_offset": 7,
+  "tables": "made-up text",
+  "version": 7
  },
  "SignInWait": {
   "accounts": [

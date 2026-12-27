@@ -1,0 +1,35 @@
+// The app's own words on a sheet's page.
+
+import LinkRecords
+import Words
+
+/// The app's own words on a sheet's page.
+public enum SheetWords {
+    /// A long sheet shows its first rows only.
+    static func shownOf(rows: Int, of all: Int) -> AppWords {
+        "The first \(countWords(rows)) of \(countWords(all)) rows"
+    }
+
+    /// The rows a number counts that its card doesn't show.
+    static func moreRows(_ count: Int) -> AppWords {
+        count == 1 ? "1 more row" : "\(countWords(count)) more rows"
+    }
+
+    /// What the rows came from: "From 3 emails".
+    static func from(_ came: RowsCameFrom) -> AppWords {
+        let one = came.count == 1
+        let things: AppWords =
+            switch came.kind {
+            case .email: one ? "email" : "emails"
+            case .file: one ? "file" : "files"
+            case .web: one ? "web page" : "web pages"
+            case .event: one ? "event" : "events"
+            case .chat: one ? "chat" : "chats"
+            default: one ? "source" : "sources"
+            }
+        return "From \(countWords(came.count)) " + things
+    }
+
+    /// What is behind a number couldn't be worked out.
+    public static let couldNotWorkOut: AppWords = "Couldn't work this out just now."
+}

@@ -8,6 +8,9 @@ from collections.abc import Mapping
 
 from lamplighter.app.link import (
     app_models,
+    artifact_change,
+    artifact_files,
+    artifacts,
     attention,
     audit,
     candidate_moves,
@@ -66,6 +69,7 @@ from lamplighter.app.link import (
     self_tests,
     sessions,
     settings,
+    sheets,
     signed_confirmation,
     sites,
     skills,
@@ -78,6 +82,8 @@ from lamplighter.core.link import built, listed
 from lamplighter.ports.owner_records import CAPABILITIES, CollectionName
 
 READS: Mapping[str, ReadHandler] = {
+    **artifacts.READS,
+    **artifact_files.READS,
     **attention.READS,
     **audit.READS,
     **checks.READS,
@@ -118,6 +124,7 @@ READS: Mapping[str, ReadHandler] = {
     **secrets.READS,
     **sessions.READS,
     **settings.READS,
+    **sheets.READS,
     **signed_confirmation.READS,
     **sites.READS,
     **skills.READS,
@@ -126,6 +133,7 @@ READS: Mapping[str, ReadHandler] = {
 }
 
 ACTS: Mapping[str, ActRow] = {
+    **artifact_change.ACTS,
     **attention.ACTS,
     **audit.ACTS,
     **chat_model.ACTS,

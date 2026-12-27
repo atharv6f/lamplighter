@@ -272,6 +272,7 @@ from tests.service_table.scripted_work import (
     ask_for_work,
     made_up_try,
 )
+from tests.sheet_kit import NO_SHEETS
 from tests.short_folder import short_folder
 from tests.sim_bot_api import SimBotApi, Update
 from tests.store_reading import (
@@ -1249,7 +1250,8 @@ def _parts(
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
             artifact_parts(
-                artifact_stores_on(connection, config, clock, world.redaction)
+                artifact_stores_on(connection, config, clock, world.redaction),
+                NO_SHEETS,
             ),
         )
 

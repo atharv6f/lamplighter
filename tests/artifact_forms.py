@@ -2,8 +2,11 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import date
 
+from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
+from lamplighter.adapters.sheet_form import SheetForm
 from lamplighter.core.artifact_changes import part_ids
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.core.artifact_looks import PLAIN
@@ -45,6 +48,24 @@ Week, People
 > Bring a cup."""
 
 
+SHEET = """\
+{"name": "Lunch club", "note": "January",
+ "columns": [
+  {"name": "Day", "type": "date"},
+  {"name": "Where", "type": "text", "key": true},
+  {"name": "Kind", "type": "choice", "choices": ["Food", "Ride"]},
+  {"name": "Paid", "type": "tick"},
+  {"name": "Amount", "type": "money", "currency": "$", "total": "=SUM([Amount])"},
+  {"name": "Share", "type": "percent", "decimals": 0,
+   "formula": "=[Amount]/SUM([Amount])"}],
+ "numbers": [{"name": "Food in all", "type": "money", "currency": "$",
+              "formula": "=SUMIF([Kind],\\"Food\\",[Amount])"}],
+ "rows": [
+  {"Day": "2026-01-11", "Where": "Alma", "Kind": "Food", "Paid": true,
+   "Amount": 30, "_from": {"email": "Bill"}},
+  {"Day": "2026-01-09", "Where": "City Taxi", "Kind": "Ride", "Amount": 22.5}]}"""
+
+
 @dataclass(frozen=True)
 class FormCase:
     """A form, a text that makes one of everything it has, and a small change.
@@ -63,7 +84,14 @@ class FormCase:
 CASES: dict[str, Callable[[], FormCase]] = {
     "document": lambda: FormCase(
         MarkdownDocuments(), DOCUMENT, "Rye, if they have it", "Rye or oat", "More."
-    )
+    ),
+    "sheet": lambda: FormCase(
+        SheetForm(IronCalcCalculator(()), lambda: date(2026, 1, 12)),
+        SHEET,
+        "22.5",
+        "24.5",
+        '{"name": "Plan", "columns": ["Shop"], "rows": [["Alma"]]}',
+    ),
 }
 
 

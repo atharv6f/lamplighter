@@ -59,6 +59,7 @@ from lamplighter.adapters import (
     SystemClock,
     SystemIds,
     TerminalChannel,
+    XlsxWorkbooks,
     local_address,
 )
 from lamplighter.adapters.anthropic import ADAPTER as ANTHROPIC
@@ -106,6 +107,8 @@ from lamplighter.adapters.github_token_end import github_token_end
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
+from lamplighter.adapters.ironcalc_calculator import CHILD as SHEET_CHILD
+from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.adapters.mcp import (
     Launcher,
@@ -181,6 +184,7 @@ from lamplighter.adapters.seatbelt import (
     opener_wall,
     server_wall,
 )
+from lamplighter.adapters.sheet_form import SheetForm
 from lamplighter.adapters.sqlite import (
     DeletedNotice,
     ExportReport,
@@ -356,6 +360,7 @@ from lamplighter.app.link.wire_images import ImageSource
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
 from lamplighter.app.link.wire_model_tests import FreeMemory
 from lamplighter.app.link.wire_self_tests import SelfTestPlace
+from lamplighter.app.link.wire_sheets import SheetSource
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.link_status import ask_status, is_working
@@ -407,7 +412,7 @@ from lamplighter.app.offers import (
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
 from lamplighter.app.other_version import other_version
-from lamplighter.app.owner import Owner, read_owner, told_zone
+from lamplighter.app.owner import Owner, read_owner, today_for_you, told_zone
 from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.prompt_stop import stops_at_ctrl_c
 from lamplighter.app.protected import env_notice
@@ -1934,6 +1939,12 @@ def pdf_reader(config: Config) -> PdfiumReader:
     return PdfiumReader(opener_wall(str(PDF_CHILD), config.store.dir, config.protected))
 
 
+def sheet_source(config: Config) -> SheetSource:
+    """Give what works out a sheet, in a walled program, and what writes Excel files."""
+    wall = opener_wall(str(SHEET_CHILD), config.store.dir, config.protected)
+    return SheetSource(IronCalcCalculator(wall), XlsxWorkbooks())
+
+
 def link_wired(
     parts: ServiceParts,
     config: Config,
@@ -1977,6 +1988,7 @@ def link_wired(
             hosted_clients(clock, config.store),
             ImageSource(image_preparer(config)),
             FileSource(pdf_reader(config)),
+            sheet_source(config),
             _app_models(hub),
             *(() if hub is None else (hub,)),
             FreeMemory(free_memory_percent),
@@ -2261,7 +2273,13 @@ def service_parts(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
-            artifact_parts(artifact_stores_on(connection, config, clock, redaction)),
+            artifact_parts(
+                artifact_stores_on(connection, config, clock, redaction),
+                SheetForm(
+                    sheet_source(config).calculator,
+                    lambda: today_for_you(folder, clock),
+                ),
+            ),
         )
 
     def telegram(
@@ -3583,10 +3601,14 @@ def artifact_stores_on(
     )
 
 
-def artifact_parts(stores: ArtifactStores) -> ArtifactParts:
+def artifact_parts(stores: ArtifactStores, sheets: SheetForm) -> ArtifactParts:
     """Give what a run makes artifacts with: the stores, and a form for each type."""
     documents = MarkdownDocuments()
-    return ArtifactParts(stores.store, stores.library, {documents.type: documents})
+    return ArtifactParts(
+        stores.store,
+        stores.library,
+        {documents.type: documents, sheets.type: sheets},
+    )
 
 
 def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:
@@ -4513,7 +4535,17 @@ async def _read_until_closed(
     place = _self_test_place()
     # It reads the audit's labels from the bench's book, as the service does.
     built = OwnParts(
-        [loop, SiteSecrets(keychain), connectors, traces, agents, place, book]
+        [
+            loop,
+            SiteSecrets(keychain),
+            connectors,
+            traces,
+            agents,
+            place,
+            book,
+            # A sheet can be read while the service is down too.
+            sheet_source(config),
+        ]
     )
     sources = WireSources(
         config,

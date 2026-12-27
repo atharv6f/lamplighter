@@ -1,0 +1,275 @@
+{
+ "scalar": {
+  "ArtifactId": {
+   "doc": "The id of an artifact: a document, slides, a sheet, a page or a whiteboard.",
+   "base": "string"
+  }
+ },
+ "enum": {
+  "ArtifactType": {
+   "doc": "What an artifact is, which says how its parts are read.",
+   "values": {
+    "document": "Text with headings, tables and charts.",
+    "slides": "Slides.",
+    "sheet": "Rows and columns.",
+    "page": "One web page that does what it was asked for.",
+    "whiteboard": "Boxes and arrows."
+   }
+  },
+  "Spacing": {
+   "doc": "How much room an artifact's look leaves between things.",
+   "values": {
+    "tight": "Little.",
+    "normal": "The usual.",
+    "airy": "A lot."
+   }
+  },
+  "ArtifactChangeKind": {
+   "doc": "What a change does to an artifact.",
+   "values": {
+    "replace": "Puts `new` in place of `old`, words that are in the part exactly once.",
+    "write": "Writes the part anew as `text`.",
+    "add": "Puts `text` after or before a part.",
+    "remove": "Takes the part out, with what is under it.",
+    "move": "Puts the part after or before another."
+   }
+  }
+ },
+ "record": {
+  "ArtifactLook": {
+   "doc": "An artifact's colors, fonts and spacing. A color is `#` and six small hex digits, and a font's name is letters, digits and spaces, so each may be written into a page's style. The name is free text and may not.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "What the look is called."
+    ],
+    [
+     "page_color",
+     "string",
+     "The color behind everything."
+    ],
+    [
+     "text_color",
+     "string",
+     "The color of the text."
+    ],
+    [
+     "quiet_color",
+     "string",
+     "The color of text that matters less."
+    ],
+    [
+     "accent_color",
+     "string",
+     "The color that stands out."
+    ],
+    [
+     "heading_font",
+     "string",
+     "The font of the headings."
+    ],
+    [
+     "text_font",
+     "string",
+     "The font of the text."
+    ],
+    [
+     "heading_size",
+     "int",
+     "The size of a heading, in points."
+    ],
+    [
+     "text_size",
+     "int",
+     "The size of the text, in points."
+    ],
+    [
+     "spacing",
+     "Spacing",
+     "The room between things."
+    ],
+    [
+     "corners",
+     "int",
+     "How round corners are, in points."
+    ]
+   ]
+  },
+  "Artifact": {
+   "doc": "What an artifact is, without its parts.",
+   "fields": [
+    [
+     "id",
+     "ArtifactId",
+     "Its id."
+    ],
+    [
+     "type",
+     "ArtifactType",
+     "What it is."
+    ],
+    [
+     "title",
+     "string",
+     "Its title."
+    ],
+    [
+     "private",
+     "bool",
+     "Whether it was made in a private chat or job, or from something private."
+    ],
+    [
+     "outside",
+     "bool",
+     "Whether some of its words came from outside this Mac."
+    ],
+    [
+     "version",
+     "int",
+     "Its newest version."
+    ]
+   ]
+  },
+  "ArtifactChangeAsked": {
+   "doc": "One change to an artifact. A part's text is written as its type is written in a chat: a row of a sheet is a JSON object of its cells by their columns' names, with only the cells that change.",
+   "fields": [
+    [
+     "kind",
+     "ArtifactChangeKind",
+     "What it does."
+    ],
+    [
+     "part",
+     "string?",
+     "The id of the part to change."
+    ],
+    [
+     "old",
+     "string?",
+     "For `replace`: the words now."
+    ],
+    [
+     "new",
+     "string?",
+     "For `replace`: the words in their place. Empty takes them out."
+    ],
+    [
+     "text",
+     "string?",
+     "For `write` and `add`: the text."
+    ],
+    [
+     "after",
+     "string?",
+     "For `add` and `move`: the id of the part to go after, or `first` or `last`."
+    ],
+    [
+     "before",
+     "string?",
+     "For `add` and `move`: the id of the part to go before."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "artifacts": {
+   "doc": "The documents, slides, sheets, pages and whiteboards made in chats and jobs.",
+   "after": [
+    "sessions"
+   ]
+  }
+ },
+ "reason": {
+  "bad_change": {
+   "kind": "invalid_input",
+   "doc": "The change can't be made. The message says why, in words for the owner."
+  }
+ },
+ "method": {
+  "artifact.get": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "One artifact with its look and its parts, as it is now or as it was at a version. A long one comes in pieces: ask again with the `version` of the first answer and its `next_offset`, and join the pieces of `parts`. A deleted artifact is `no_such`.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ],
+    [
+     "version",
+     "int?",
+     "The version to give. Left out, the newest."
+    ],
+    [
+     "offset",
+     "int?",
+     "Where to start in the text of the parts, in Unicode code points. Left out, at its start."
+    ]
+   ],
+   "result": [
+    [
+     "artifact",
+     "Artifact",
+     "What it is now."
+    ],
+    [
+     "version",
+     "int",
+     "The version given."
+    ],
+    [
+     "look",
+     "ArtifactLook",
+     "The look at that version."
+    ],
+    [
+     "parts",
+     "string",
+     "A piece of the parts as JSON text. Whole, it is a list in reading order, each part before the parts under it. A part has `id`, `kind`, `parent` (an id, or null at the top), `name`, `settings` and `body`."
+    ],
+    [
+     "next_offset",
+     "int?",
+     "Where the next piece starts. Null at the end."
+    ]
+   ]
+  },
+  "artifact.change": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Save changes made in the app as the artifact's next version, all of them or none. Two cells of one row can be written at once from two places.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ],
+    [
+     "version",
+     "int",
+     "The version the owner was shown. Changes to other parts since then don't matter."
+    ],
+    [
+     "changes",
+     "[ArtifactChangeAsked]",
+     "The changes, made one after another."
+    ]
+   ],
+   "result": [
+    [
+     "version",
+     "int",
+     "The version that holds the changes. The one shown, when they change nothing."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "bad_change",
+    "changed_since_shown"
+   ]
+  }
+ }
+}

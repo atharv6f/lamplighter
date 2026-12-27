@@ -42,6 +42,31 @@ public struct Call<Params: Codable & Sendable, Returns: Codable & Sendable>: Sen
 
 /// Every call of the link.
 public enum Calls {
+    /// One artifact with its look and its parts, as it is now or as it was at a version. A long one
+    /// comes in pieces: ask again with the `version` of the first answer and its `next_offset`, and
+    /// join the pieces of `parts`. A deleted artifact is `no_such`.
+    public static let artifactGet =
+        Call<ArtifactGetParams, ArtifactGetReturns>(
+        row: CallRow(
+            name: "artifact.get",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Save changes made in the app as the artifact's next version, all of them or none. Two cells
+    /// of one row can be written at once from two places.
+    public static let artifactChange =
+        Call<ArtifactChangeParams, ArtifactChangeReturns>(
+        row: CallRow(
+            name: "artifact.change",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_change", "changed_since_shown"]))
+
     /// Say that a message to the owner has been shown on this Mac. A client sends it for every
     /// message it draws that carries an `out_id`. The first receipt marks the outbox row sent when
     /// the row's place is the Mac. A later one, or one for a row whose place is the phone, changes
@@ -1925,6 +1950,43 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "bad_setting"]))
 
+    /// What each cell, total and number of a sheet shows, worked out now. It comes in pieces as
+    /// `artifact.get` does. `no_such` when the artifact is no sheet.
+    public static let sheetValues =
+        Call<SheetValuesParams, SheetValuesReturns>(
+        row: CallRow(
+            name: "sheet.values",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What is behind a number of a sheet: the rows it counts, what it is worked out from, and
+    /// where the rows came from. `no_such` when the artifact is no sheet, or has no such number.
+    public static let sheetBehind =
+        Call<SheetBehindParams, SheetBehindReturns>(
+        row: CallRow(
+            name: "sheet.behind",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// An artifact as a file, in pieces small enough for one line each. Nothing is saved on this
+    /// Mac. Ask again with the `version` of the first answer and its `next_offset`, and join the
+    /// bytes. `no_such` when an artifact of its type can't be made into such a file.
+    public static let artifactFile =
+        Call<ArtifactFileParams, ArtifactFileReturns>(
+        row: CallRow(
+            name: "artifact.file",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Every skill: in use, suggested, on trial, waiting, and left out.
     public static let skillList =
         Call<SkillListParams, SkillListReturns>(
@@ -2008,6 +2070,8 @@ public enum Calls {
 
     /// Every call's row, in the contract's order.
     public static let all: [CallRow] = [
+        artifactGet.row,
+        artifactChange.row,
         deliveryShown.row,
         attentionList.row,
         attentionPutOff.row,
@@ -2168,6 +2232,9 @@ public enum Calls {
         ruleRemove.row,
         instructionsGet.row,
         instructionsSave.row,
+        sheetValues.row,
+        sheetBehind.row,
+        artifactFile.row,
         skillList.row,
         skillGet.row,
         skillSave.row,

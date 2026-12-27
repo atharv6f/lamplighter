@@ -4,6 +4,159 @@
 
 import Foundation
 
+/// An artifact's colors, fonts and spacing. A color is `#` and six small hex digits, and a font's
+/// name is letters, digits and spaces, so each may be written into a page's style. The name is free
+/// text and may not.
+public struct ArtifactLook: Codable, Sendable, Equatable {
+    /// What the look is called.
+    public let name: String
+
+    /// The color behind everything.
+    public let pageColor: String
+
+    /// The color of the text.
+    public let textColor: String
+
+    /// The color of text that matters less.
+    public let quietColor: String
+
+    /// The color that stands out.
+    public let accentColor: String
+
+    /// The font of the headings.
+    public let headingFont: String
+
+    /// The font of the text.
+    public let textFont: String
+
+    /// The size of a heading, in points.
+    public let headingSize: Int
+
+    /// The size of the text, in points.
+    public let textSize: Int
+
+    /// The room between things.
+    public let spacing: Spacing
+
+    /// How round corners are, in points.
+    public let corners: Int
+
+    /// Makes the record from its fields.
+    public init(name: String, pageColor: String, textColor: String, quietColor: String, accentColor: String, headingFont: String, textFont: String, headingSize: Int, textSize: Int, spacing: Spacing, corners: Int) {
+        self.name = name
+        self.pageColor = pageColor
+        self.textColor = textColor
+        self.quietColor = quietColor
+        self.accentColor = accentColor
+        self.headingFont = headingFont
+        self.textFont = textFont
+        self.headingSize = headingSize
+        self.textSize = textSize
+        self.spacing = spacing
+        self.corners = corners
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case pageColor = "page_color"
+        case textColor = "text_color"
+        case quietColor = "quiet_color"
+        case accentColor = "accent_color"
+        case headingFont = "heading_font"
+        case textFont = "text_font"
+        case headingSize = "heading_size"
+        case textSize = "text_size"
+        case spacing
+        case corners
+    }
+}
+
+/// What an artifact is, without its parts.
+public struct Artifact: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ArtifactId
+
+    /// What it is.
+    public let type: ArtifactType
+
+    /// Its title.
+    public let title: String
+
+    /// Whether it was made in a private chat or job, or from something private.
+    public let `private`: Bool
+
+    /// Whether some of its words came from outside this Mac.
+    public let outside: Bool
+
+    /// Its newest version.
+    public let version: Int
+
+    /// Makes the record from its fields.
+    public init(id: ArtifactId, type: ArtifactType, title: String, `private`: Bool, outside: Bool, version: Int) {
+        self.id = id
+        self.type = type
+        self.title = title
+        self.`private` = `private`
+        self.outside = outside
+        self.version = version
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case type
+        case title
+        case `private`
+        case outside
+        case version
+    }
+}
+
+/// One change to an artifact. A part's text is written as its type is written in a chat: a row of a
+/// sheet is a JSON object of its cells by their columns' names, with only the cells that change.
+public struct ArtifactChangeAsked: Codable, Sendable, Equatable {
+    /// What it does.
+    public let kind: ArtifactChangeKind
+
+    /// The id of the part to change.
+    public let part: String?
+
+    /// For `replace`: the words now.
+    public let old: String?
+
+    /// For `replace`: the words in their place. Empty takes them out.
+    public let new: String?
+
+    /// For `write` and `add`: the text.
+    public let text: String?
+
+    /// For `add` and `move`: the id of the part to go after, or `first` or `last`.
+    public let after: String?
+
+    /// For `add` and `move`: the id of the part to go before.
+    public let before: String?
+
+    /// Makes the record from its fields.
+    public init(kind: ArtifactChangeKind, part: String? = nil, old: String? = nil, new: String? = nil, text: String? = nil, after: String? = nil, before: String? = nil) {
+        self.kind = kind
+        self.part = part
+        self.old = old
+        self.new = new
+        self.text = text
+        self.after = after
+        self.before = before
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case part
+        case old
+        case new
+        case text
+        case after
+        case before
+    }
+}
+
 /// One thing that needs the owner, with the ids to open it.
 public struct AttentionEntry: Codable, Sendable, Equatable {
     /// Stays the same while the thing still needs the owner.
@@ -6302,6 +6455,81 @@ public struct Argument: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case name
         case value
+    }
+}
+
+/// A row that a number counts.
+public struct RowBehind: Codable, Sendable, Equatable {
+    /// The row's id.
+    public let part: String
+
+    /// A few of its cells, as the sheet shows them. The one that was counted comes last.
+    public let cells: [String]
+
+    /// Makes the record from its fields.
+    public init(part: String, cells: [String]) {
+        self.part = part
+        self.cells = cells
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case part
+        case cells
+    }
+}
+
+/// One thing a number is worked out from: a cell beside it, or rows.
+public struct PartOfNumber: Codable, Sendable, Equatable {
+    /// What it is, such as `Total of Amount, What for is Meals`.
+    public let words: String
+
+    /// What it comes to.
+    public let shown: String
+
+    /// The first rows it counts, 50 at most. Empty for a cell.
+    public let rows: [RowBehind]
+
+    /// How many rows it counts.
+    public let count: Int
+
+    /// Makes the record from its fields.
+    public init(words: String, shown: String, rows: [RowBehind], count: Int) {
+        self.words = words
+        self.shown = shown
+        self.rows = rows
+        self.count = count
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case words
+        case shown
+        case rows
+        case count
+    }
+}
+
+/// The different things of one kind that rows came from.
+public struct RowsCameFrom: Codable, Sendable, Equatable {
+    /// What they are.
+    public let kind: RowSourceKind
+
+    /// How many.
+    public let count: Int
+
+    /// The titles of the first ones, 50 at most. An email's is its subject.
+    public let titles: [String]
+
+    /// Makes the record from its fields.
+    public init(kind: RowSourceKind, count: Int, titles: [String]) {
+        self.kind = kind
+        self.count = count
+        self.titles = titles
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case count
+        case titles
     }
 }
 
