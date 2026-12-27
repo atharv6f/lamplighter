@@ -51,7 +51,7 @@ private func ran(_ occurrences: [Occurrence] = [], runs: [Run] = []) -> ReadStat
 private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListReturns> {
     .loaded(
         JobListReturns(
-            jobs: jobs, drafts: drafts, problem: nil, rev: Rev(rawValue: "made-up"), atPos: 1))
+            jobs: jobs, drafts: drafts, rev: Rev(rawValue: "made-up"), atPos: 1))
 }
 
 @MainActor @Test func aRowSaysItsOpenQuestionAndItsStepFromTheStore() {
@@ -114,7 +114,7 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
             change("drf_older", "flat-rota", "hash-older"),
             change("drf_gone", "gone-job", "hash-now"),
             change("drf_now", "flat-rota", "hash-now"),
-        ], problem: nil, rev: Rev(rawValue: "made-up"), atPos: 1)
+        ], rev: Rev(rawValue: "made-up"), atPos: 1)
     let state = jobsListState(
         list: .loaded(list), today: ran(), left: [], store: Store(), now: now, zone: london)
     guard case .loaded(_, _, let drafts) = state else {

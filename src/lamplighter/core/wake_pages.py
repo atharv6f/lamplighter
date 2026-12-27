@@ -10,6 +10,7 @@ import hashlib
 from dataclasses import dataclass
 
 from lamplighter.core.interruptible import CutShort, Finished, Raced, interruptible
+from lamplighter.core.job_runs import job_of
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import WakePages
 from lamplighter.ports import (
@@ -21,6 +22,7 @@ from lamplighter.ports import (
     ToolResult,
     WakeAnswer,
     WakeResult,
+    told_text,
 )
 
 # All the pages together, so a job with many pages waits no longer.
@@ -51,11 +53,10 @@ async def check_pages(
     """Fetch the pages in order, then say whether any changed since the last good run.
 
     The last good run is the job's newest occurrence that ended `ok`, and
-    its pages are the ones its own wake check saved. One of another
-    version of the job, edited since or another job of the same id, gives
-    none. A failed fetch, or
-    the time running out, or a stop, is `unclear`. No pages to compare with, or other
-    pages, is `wake`. The same text on every page is `nothing_new`.
+    its pages are the ones its own wake check saved. A failed fetch, or
+    the time running out, or a stop, is `unclear`. No pages to compare
+    with, other pages, or another brief or skill since, is `wake`. The same
+    text on every page is `nothing_new`.
     """
     fetched, cut = await _fetched(session_id, pages, bound_s, deps)
     if cut is not None:
@@ -63,7 +64,7 @@ async def check_pages(
     failed = next((url for url, found in fetched if found is None), None)
     if failed is not None:
         return PageCheck(_answer("unclear", f"{failed} could not be fetched."), fetched)
-    baseline = await _baseline(job_id, pages.job_hash, deps)
+    baseline = await _baseline(job_id, pages, deps)
     if isinstance(baseline, Failure):
         return baseline
     if baseline is None or [url for url, _ in baseline] != list(pages.urls):
@@ -138,7 +139,7 @@ def _hash(text: str) -> str:
 
 
 async def _baseline(
-    job_id: str, job_hash: str, deps: Deps
+    job_id: str, wanted: WakePages, deps: Deps
 ) -> tuple[tuple[str, str | None], ...] | None | Failure:
     if deps.jobs is None:
         # Only a job's spec names pages, and the service, which runs jobs,
@@ -147,7 +148,11 @@ async def _baseline(
     good = await deps.jobs.newest_ok(job_id)
     if isinstance(good, Failure):
         return good
-    if good is None or good.session_id is None or good.job_hash != job_hash:
+    if good is None or good.session_id is None:
+        return None
+    then = job_of(good)
+    if (told_text(then), then.skill) != (wanted.brief, wanted.skill):
+        # It did other work with these pages.
         return None
     events = await deps.log.read(good.session_id, 0)
     if isinstance(events, Failure):

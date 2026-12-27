@@ -2,23 +2,31 @@
 
 from dataclasses import replace
 
-from lamplighter.adapters.sqlite import SqliteLinkStore
+from lamplighter.adapters.sqlite import (
+    SqliteChangeStore,
+    SqliteJobLedger,
+    SqliteJobStore,
+    SqliteLinkStore,
+)
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.chat_links import ChatLinkParts
 from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.images import ImageParts
 from lamplighter.app.link.session_shelf import SessionShelf
 from lamplighter.app.link.wire_memory import MemoryParts
-from lamplighter.app.readers import ChatReader, FactReader
+from lamplighter.app.readers import ChatReader, FactReader, JobReader
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
+    ByYou,
+    JobPut,
     MemoryItem,
+    ScheduledJob,
     inbound_event_id,
 )
 from lamplighter.ports.json_value import JsonObject
-from tests.link.chat_kit import ChatBench
+from tests.link.chat_kit import ChatBench, run
 from tests.link.memory_link import memory_bench
 from tests.things_kit import things_with
 
@@ -30,19 +38,34 @@ def link_bench(bench: ChatBench, *facts: MemoryItem) -> ChatBench:
     """Give the bench with chats and these facts to look up."""
     own = bench.context.own
     memory = memory_bench(*facts).context.own.get(MemoryParts)
+    jobs = SqliteJobStore(bench.connection)
+    rows, changes = (
+        SqliteJobLedger(bench.connection),
+        SqliteChangeStore(bench.connection),
+    )
     things = things_with(
-        {"chat": ChatReader(bench.log), "fact": FactReader(memory.store)}
+        {
+            "chat": ChatReader(bench.log),
+            "fact": FactReader(memory.store),
+            "job": JobReader(jobs, rows, changes),
+        }
     )
     parts = [
         bench.parts,
         own.get(ImageParts),
         own.get(FileParts),
         SessionShelf(),
-        ChatLinkParts(SqliteLinkStore(bench.connection), memory.store),
+        ChatLinkParts(SqliteLinkStore(bench.connection), memory.store, jobs),
         things,
     ]
     bench.context = replace(bench.context, own=OwnParts(parts))
     return bench
+
+
+def set_up(bench: ChatBench, job: ScheduledJob, at: str) -> None:
+    """Save the job as you set it up at this time."""
+    put = JobPut(job, None, ByYou("mac"))
+    assert run(SqliteJobStore(bench.connection).put(put, at)) is None
 
 
 def answered(

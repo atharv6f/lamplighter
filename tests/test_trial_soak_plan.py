@@ -1,4 +1,4 @@
-"""The `soak` session's plan, drawn from its seed, and its jobs file and check."""
+"""The `soak` session's plan, drawn from its seed, and its job and check."""
 
 import itertools
 import subprocess
@@ -6,12 +6,12 @@ from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from lamplighter.ports.jobs_file import JobsFile, read_jobs_file
+from lamplighter.ports import Every, job_from_json, job_json, told_text
 from scripts.trial.soak_plan import (
     CHECK_NAME,
     CHECK_SCRIPT,
+    JOB,
     JOB_ID,
-    JOBS_FILE,
     NIGHT,
     SoakPlan,
     arm_line,
@@ -19,7 +19,6 @@ from scripts.trial.soak_plan import (
     draw_soak,
     night_windows,
 )
-from tests.test_job_runs import REPOS
 
 STAMP = "20261205T010000Z"
 PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -152,21 +151,20 @@ def test_a_night_that_the_clocks_go_back_in_is_an_hour_longer() -> None:
     assert first[1] - first[0] == timedelta(hours=5)
 
 
-def test_the_jobs_file_is_one_the_service_reads() -> None:
-    read = read_jobs_file(JOBS_FILE.encode(), REPOS)
-    assert isinstance(read, JobsFile)
-    [job] = read.jobs
-    assert (job.id, job.every_minutes, job.channel, job.check) == (
+def test_the_soak_s_job_is_one_the_service_reads() -> None:
+    assert job_from_json(job_json(JOB)) == JOB
+    assert (JOB.id, JOB.starts, JOB.channel, JOB.check) == (
         JOB_ID,
-        15,
+        (Every(15),),
         "telegram",
         CHECK_NAME,
     )
     # A shell command in a job waits for your yes, so the trial is never quiet.
     # The time comes from the job's message, not from running `date`.
-    assert "the due time as the line above gives it" in job.brief
-    assert "only the file tools read_file, write_file and edit_file" in job.brief
-    assert "never a shell command" in job.brief
+    brief = told_text(JOB)
+    assert "the due time as the line above gives it" in brief
+    assert "only the file tools read_file, write_file and edit_file" in brief
+    assert "never a shell command" in brief
 
 
 def _check(folder: Path, log: str | None) -> tuple[int, str]:

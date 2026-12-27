@@ -660,3 +660,39 @@ def test_a_version_10_store_gains_the_links_of_the_folders_chats_are_in(
         "sess-a": "fold-2",
         "sess-c": "fold-1",
     }
+
+
+def test_a_version_13_store_gains_the_saved_jobs_and_keeps_its_ledger_rows(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "state.db"
+    version_1_store(path)
+    old = sqlite3.connect(path)
+    for step in (
+        *_STEPS_TO_10,
+        database.LINKS_LAYOUT,
+        database.CHANGES_LAYOUT,
+        database.ARTIFACTS_LAYOUT,
+    ):
+        for statement in step:
+            old.execute(statement)
+    old.execute(
+        "INSERT INTO occurrences (key, job_id, due_at, state, reason, mode,"
+        " session_id, deliver_to, jobs_hash, job_hash, job_json, claimed_at,"
+        " ended_at, v) VALUES ('notes@2026-12-01T09:00:00Z', 'notes',"
+        " '2026-12-01T09:00:00.000Z', 'running', NULL, 'scheduled', 'sess-j',"
+        " 'phone', ?, ?, '{}', '2026-12-01T09:00:00.000Z', NULL, 2)",
+        ("a" * 64, "b" * 64),
+    )
+    old.execute("PRAGMA user_version = 13")
+    old.commit()
+    old.close()
+    moved = opened(path)
+    assert moved.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
+    rows = asyncio.run(SqliteJobLedger(moved).unsettled())
+    assert not isinstance(rows, Failure), rows
+    assert [(row.job_id, row.job_hash) for row in rows] == [("notes", "b" * 64)]
+    assert moved.execute("SELECT count(*) FROM jobs").fetchone() == (0,)
+    # A new row gives no hash of a jobs file, so a column for it must be gone.
+    columns = moved.execute("PRAGMA table_info(occurrences)").fetchall()
+    assert "jobs_hash" not in [column[1] for column in columns]

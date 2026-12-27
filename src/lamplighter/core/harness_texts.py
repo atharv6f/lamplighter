@@ -379,6 +379,14 @@ def linked_fact() -> str:
     )
 
 
+def linked_job() -> str:
+    """Give the note beside a job you linked, whose name follows it."""
+    return (
+        "The user linked this job of theirs, which runs on its own at set times."
+        " look_at_jobs gives its setup and its results."
+    )
+
+
 def newer_turns(chat: str, count: int, first: int) -> str:
     """Tell the model that a chat linked by an earlier message has gone on since."""
     turns, gives = ("turn", "it") if count == 1 else ("turns", "them")
@@ -786,8 +794,8 @@ ABOUT_LAMPLIGHTER = "\n".join(
         "- Skills: the user's standing instructions and skills, if any, are"
         " above. propose_skill suggests a new skill, which changes nothing"
         " until the user approves it.",
-        "- Jobs: the service runs jobs from jobs.toml on a schedule, with"
-        " nobody watching. look_at_jobs tells what they are and what they found."
+        "- Jobs: the service runs the user's jobs on a schedule, with nobody"
+        " watching. look_at_jobs tells what they are and what they found."
         " propose_job adds one, change_job changes or pauses one, and run_job"
         " runs one now, each after the user's yes.",
         "- Connectors: Gmail, Calendar, Notion, Slack, GitHub and other MCP"

@@ -200,6 +200,14 @@ def with_local_first() -> str:
     return text.replace(paid, 'when = "always"\nmodels = ["local", "frontier"]')
 
 
+def with_paid_first() -> str:
+    """Give the settings with the paid model as the main one, the local one after it."""
+    text = with_local()
+    paid = 'when = "always"\nmodels = ["frontier"]'
+    assert text.count(paid) == 1
+    return text.replace(paid, 'when = "always"\nmodels = ["frontier", "local"]')
+
+
 def with_profile(config: Config, profile: ModelProfile) -> Config:
     """Give the settings with the profile of the model an ordinary run starts on."""
     first = config.default_model()

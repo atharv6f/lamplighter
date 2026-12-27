@@ -1,4 +1,4 @@
-"""You link a chat or a saved fact in a message, through the acts that send one."""
+"""You link a chat, a saved fact or a job in a message, through the acts that send."""
 
 import base64
 from dataclasses import replace
@@ -24,13 +24,15 @@ from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
-from tests.link.linked_kit import LINK, TRIP, answered, go_on, link_bench
+from tests.link.linked_kit import LINK, TRIP, answered, go_on, link_bench, set_up
 from tests.memory_kit import by_command
 from tests.run_history import inbound
+from tests.schedule_kit import job
 
 HERE = "sess-here"
 FACT_ID = "m-0123456789ab"
 FACT_LINK = f"lamplighter://fact/{FACT_ID}"
+JOB_LINK = "lamplighter://job/prices"
 WORDS = "Tea is green.\nMilk is oat."
 
 
@@ -94,6 +96,21 @@ def test_a_linked_fact_is_saved_with_its_words(bench: ChatBench) -> None:
     assert link == SentLink("fact", FACT_ID, "Tea is green. Milk is oat.", WORDS, False)
 
 
+@pytest.mark.parametrize("outside", [False, True])
+def test_a_linked_job_is_saved_with_its_name(bench: ChatBench, outside: bool) -> None:
+    prices = replace(job("prices"), name="Trip prices", outside=outside)
+    set_up(bench, prices, "2026-11-26T07:00:00.000Z")
+    (link,) = _row(bench, _start(bench, JOB_LINK)).links
+    assert link == SentLink("job", "prices", "Trip prices", "Trip prices", outside)
+
+
+def test_a_private_job_is_linked_only_in_private(bench: ChatBench) -> None:
+    prices = replace(job("prices", channel="terminal"), private=True)
+    set_up(bench, prices, "2026-11-26T07:00:00.000Z")
+    _refused(bench, _send(bench, JOB_LINK), "private_thing", PRIVATE_THING)
+    assert _row(bench, _start(bench, JOB_LINK)).private
+
+
 def test_each_thing_is_linked_once_whichever_part_of_it_the_link_names(
     bench: ChatBench,
 ) -> None:
@@ -139,15 +156,22 @@ def test_a_file_and_a_linked_chat_share_the_room_of_one_message(
 
 @pytest.mark.parametrize(
     "link",
-    ["Porto", "https://example.com", "lamplighter://job/notes", "lamplighter://chat/"],
+    [
+        "Porto",
+        "https://example.com",
+        "lamplighter://skill/notes",
+        "lamplighter://chat/",
+    ],
 )
-def test_a_text_that_links_no_chat_or_fact_is_refused(
+def test_a_text_that_links_nothing_a_message_can_is_refused(
     bench: ChatBench, link: str
 ) -> None:
     _refused(bench, _send(bench, link), "bad_request", NOT_A_LINK)
 
 
-@pytest.mark.parametrize("link", ["chat/sess-gone", "fact/m-00000000000a"])
+@pytest.mark.parametrize(
+    "link", ["chat/sess-gone", "fact/m-00000000000a", "job/prices"]
+)
 def test_a_thing_that_is_gone_sends_nothing(bench: ChatBench, link: str) -> None:
     _refused(bench, _send(bench, f"lamplighter://{link}"), "no_such", GONE)
 

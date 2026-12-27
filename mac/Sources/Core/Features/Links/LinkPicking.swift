@@ -1,6 +1,6 @@
-// Picking a chat or a saved fact for a message by typing "@" and part of its
-// name. A chat's composer and the home page's, which starts a chat, both take
-// a pick. The list sends nothing itself.
+// Picking a chat, a job or a saved fact for a message by typing "@" and part of
+// its name. A chat's composer and the home page's, which starts a chat, both
+// take a pick. The list sends nothing itself.
 
 import LinkRecords
 

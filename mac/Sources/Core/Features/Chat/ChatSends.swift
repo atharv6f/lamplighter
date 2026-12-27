@@ -152,7 +152,7 @@ import Observation
     let skill: SkillName?
     /// The images and files that go with it.
     let attachments: [Attachment]
-    /// The chats and saved facts it links.
+    /// The chats, jobs and saved facts it links.
     let links: [DraftLink]
     /// The message it stands in for, when the owner changed one.
     let replaces: ItemId?
@@ -189,7 +189,7 @@ public struct GivenBack: Sendable, Equatable {
     public let skill: SkillName?
     /// The images and files the owner had added to it.
     public let attachments: [Attachment]
-    /// The chats and saved facts the owner had linked in it.
+    /// The chats, jobs and saved facts the owner had linked in it.
     public let links: [DraftLink]
     /// Why it was not saved, in the service's words.
     public let refusal: MarkedText?

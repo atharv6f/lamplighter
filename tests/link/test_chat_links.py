@@ -15,9 +15,10 @@ from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import ChatBench, chat_bench, run
-from tests.link.linked_kit import LINK, TRIP, answered, go_on, link_bench
+from tests.link.linked_kit import LINK, TRIP, answered, go_on, link_bench, set_up
 from tests.memory_kit import by_command
 from tests.run_history import inbound
+from tests.schedule_kit import job
 
 HERE, SECRET = "sess-here", "sess-secret"
 TEA = by_command("m-0000000000a1", "Tea is\ngreen.", changed_at="2026-11-26T01:00:00Z")
@@ -126,6 +127,39 @@ def test_a_chat_that_was_private_once_is_offered_as_private(bench: ChatBench) ->
     bench.save(side_log_id(SECRET), PRIVACY_CHANGED, off)
     assert SECRET not in {each.id for each in _find(bench, "", session=HERE)}
     assert [each.private for each in _find(bench, "secret")] == [True]
+
+
+def test_a_job_is_offered_by_its_name(bench: ChatBench) -> None:
+    set_up(bench, job("trip-prices"), "2026-11-26T07:00:00.000Z")
+    offer = _find(bench, "trip pri")
+    assert offer == (
+        records.LinkChoice(
+            thing_kind="job",
+            id="trip-prices",
+            link="lamplighter://job/trip-prices",
+            title=job("trip-prices").name,
+            at="2026-11-26T07:00:00.000Z",
+            private=False,
+        ),
+    )
+
+
+def test_a_private_job_is_not_offered_in_an_ordinary_chat(bench: ChatBench) -> None:
+    hidden = replace(job("trip-prices", channel="terminal"), private=True)
+    set_up(bench, hidden, "2026-11-26T07:00:00.000Z")
+    assert _find(bench, "prices", session=HERE) == ()
+    (offered,) = _find(bench, "prices")
+    assert offered.private
+
+
+def test_a_chat_names_a_job_it_uses_as_it_is_called_now(bench: ChatBench) -> None:
+    linked = SentLink("job", "trip-prices", "Old", "Old", False)
+    _link(bench, HERE, linked)
+    assert [use.state for use in _list(bench).uses] == ["deleted"]
+    set_up(bench, job("trip-prices"), "2026-11-26T07:00:00.000Z")
+    (use,) = _list(bench).uses
+    assert (use.thing_kind, use.id, use.state) == ("job", "trip-prices", "there")
+    assert use.title == job("trip-prices").name and use.newer_turns == 0
 
 
 def test_a_job_s_run_is_not_offered_as_a_chat(bench: ChatBench) -> None:

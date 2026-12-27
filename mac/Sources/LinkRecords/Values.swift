@@ -63,9 +63,6 @@ public struct NoticeKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A watched program stopped answering, or answers again.
     public static let programDown = NoticeKind(rawValue: "program_down")
 
-    /// The jobs file did not load, or loads again.
-    public static let jobsFile = NoticeKind(rawValue: "jobs_file")
-
     /// A connector was held back, or a sign-in is ending.
     public static let connector = NoticeKind(rawValue: "connector")
 
@@ -88,7 +85,7 @@ public struct NoticeKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let keyRemoved = NoticeKind(rawValue: "key_removed")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [NoticeKind] = [NoticeKind.safeMode, NoticeKind.programDown, NoticeKind.jobsFile, NoticeKind.connector, NoticeKind.improvement, NoticeKind.wasOff, NoticeKind.phone, NoticeKind.sessionDeleted, NoticeKind.keyEnrolled, NoticeKind.keyRemoved]
+    public static let known: [NoticeKind] = [NoticeKind.safeMode, NoticeKind.programDown, NoticeKind.connector, NoticeKind.improvement, NoticeKind.wasOff, NoticeKind.phone, NoticeKind.sessionDeleted, NoticeKind.keyEnrolled, NoticeKind.keyRemoved]
 }
 
 /// A chat's or a job's permission mode. A mode only tightens the owner's rules and never loosens
@@ -565,6 +562,29 @@ public struct Telling: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [Telling] = [Telling.always, Telling.newsOrProblem]
 }
 
+/// What starts a job.
+public struct JobStartKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Times of the day.
+    public static let times = JobStartKind(rawValue: "times")
+
+    /// Every so many minutes.
+    public static let every = JobStartKind(rawValue: "every")
+
+    /// One time.
+    public static let once = JobStartKind(rawValue: "once")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [JobStartKind] = [JobStartKind.times, JobStartKind.every, JobStartKind.once]
+}
+
 /// Where the service reads the owner's public keys from. The anchor is what makes a key the
 /// owner's: it must be a place that a program running as the owner cannot write without the owner.
 /// The service says which anchors it takes. Which ones it takes is built into the service and is
@@ -764,8 +784,11 @@ public struct LinkedKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A saved fact.
     public static let fact = LinkedKind(rawValue: "fact")
 
+    /// A job.
+    public static let job = LinkedKind(rawValue: "job")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [LinkedKind] = [LinkedKind.chat, LinkedKind.fact]
+    public static let known: [LinkedKind] = [LinkedKind.chat, LinkedKind.fact, LinkedKind.job]
 }
 
 /// Whether a linked thing can still be shown.

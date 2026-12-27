@@ -21,7 +21,7 @@ import Observation
     var isGoing = false
     /// Nil where no act can go.
     private(set) var attachments: Attachments?
-    /// The chats and saved facts linked in it.
+    /// The chats, jobs and saved facts linked in it.
     private(set) var links = DraftLinks()
 
     init(attachments: Attachments?) {

@@ -14,7 +14,7 @@ import Observation
     /// What goes with it: the message's own images and files, less those taken
     /// out.
     public private(set) var attachments: [Attachment]
-    /// The chats and saved facts the message links, less those taken out.
+    /// The chats, jobs and saved facts the message links, less those taken out.
     public private(set) var links: [DraftLink]
     /// Why the service did not take it, in its words, until the next press.
     public private(set) var refusal: MarkedText?

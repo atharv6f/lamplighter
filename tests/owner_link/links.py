@@ -25,8 +25,8 @@ from tests.owner_link.service_link import ServiceWorld, service_link
 class World(Protocol):
     """The ways a law can make the service's world change."""
 
-    def jobs_file_broke(self, problem: str) -> None:
-        """The jobs file failed to load, for the reason given."""
+    def phone_stopped(self, problem: str) -> None:
+        """The phone's channel takes nothing any more, for the reason given."""
         ...
 
     def safe_mode_began(self) -> None:
