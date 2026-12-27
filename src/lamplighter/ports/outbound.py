@@ -6,9 +6,12 @@ from typing import Literal
 from lamplighter.ports.owner_records import Place
 
 # Why a question is answered only by typing its code, not by a press: the
-# change cannot be undone, the session has read text from outside, or the
-# change sets up a job or a skill that outlasts the session.
-type CodeReason = Literal["cannot_undo", "outside_text", "standing_change"]
+# change cannot be undone, the session has read text from outside, the
+# change sets up a job or a skill that outlasts the session, or someone
+# other than you sees it.
+type CodeReason = Literal[
+    "cannot_undo", "outside_text", "standing_change", "others_see"
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,7 +21,8 @@ class ApprovalAsk:
     `code_reason` is set for a question that only its code answers, and
     says why. `expires_at` is in the saved time form. `message_sets_aside`
     is False for a sub-run's child's question, which a message to your
-    session does not set aside.
+    session does not set aside. `only_on_mac` says that its yes is given on
+    the Mac and nowhere else, so a channel shows no code for it.
     """
 
     approval_id: str
@@ -26,6 +30,7 @@ class ApprovalAsk:
     code_reason: CodeReason | None
     expires_at: str
     message_sets_aside: bool = True
+    only_on_mac: bool = False
 
     @property
     def needs_code(self) -> bool:

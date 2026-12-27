@@ -357,6 +357,9 @@ def _asked(events: Sequence[Event]) -> str:
     asked = [event.payload for event in events if event.type == APPROVAL_ASKED]
     if not asked:
         return ""
+    also = asked[-1].get("also")
+    if isinstance(also, list):
+        return f"It asks for one yes to {len(also) + 1} changes. "
     tool, _, _ = str(asked[-1].get("summary")).partition(" ")
     action_class = asked[-1].get("action_class")
     if action_class is None:

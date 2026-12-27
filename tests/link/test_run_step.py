@@ -307,6 +307,19 @@ def test_a_change_names_its_ledger_row_and_its_question() -> None:
     assert (found.effect, found.question) == (7, "q1")
 
 
+def test_each_change_of_a_shared_question_names_it() -> None:
+    log = Log()
+    other = dataclasses.replace(_EDIT, id="call-9")
+    events = [*_started(log, _EDIT, other), log.question(4)]
+    asked = events[-1]
+    also: list[JsonValue] = [{"call_index": 1, "call_id": "call-9"}]
+    events[-1] = dataclasses.replace(asked, payload={**asked.payload, "also": also})
+    events += [_intent(log, call, approval_id="q1") for call in (_EDIT, other)]
+    context = _context(events)
+    assert _found(context, _step_id(4)).question == "q1"
+    assert _found(context, _step_id(4, 1)).question == "q1"
+
+
 def test_a_step_never_saved_is_no_such() -> None:
     log = Log()
     context = _context([*_started(log, _READ), _intent(log, _READ)])

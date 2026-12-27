@@ -1,0 +1,120 @@
+"""The fold's cases for what a run asked you, and for what it handed you.
+
+Each is made by the result of the call that asked or handed over, beside the
+call's step. The run of a question ends with it, so what closes the question
+is your next message, a newer question, or a change to an earlier message.
+"""
+
+from dataclasses import replace
+from urllib.parse import quote_plus
+
+from lamplighter.core.asking import (
+    ASK_YOU,
+    HAND_OVER,
+    SKIPPED,
+    asked_of,
+    handed_of,
+)
+from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.session_fold import Folded, SessionFold
+from lamplighter.ports import Event, ToolCallPart
+from lamplighter.ports import owner_records as records
+
+# Where a search of what you have to finish opens.
+_SEARCH = "https://duckduckgo.com/?q="
+
+
+def asked_or_handed(folded: Folded, event: Event) -> Folded:
+    """Add what the call asked you or handed you, once its result says it did."""
+    fold = folded.fold
+    found = _call_done(fold, event)
+    if found is None or fold.session is None or event.run_id is None:
+        return folded
+    place, call = found
+    base = f"{fold.session_id}/{fold.reply.seq if fold.reply else 0}/{place}"
+    if call.name == ASK_YOU:
+        return _asked(folded, call, f"{base}/asked", event)
+    handed = handed_of(call.arguments or {})
+    words = handed.search
+    item = records.HandedItem(
+        id=f"{base}/handed",
+        run=event.run_id,
+        at=event.at,
+        what=marked(handed.what, "model"),
+        opens=handed.address or f"{_SEARCH}{quote_plus(words or '')}",
+        search=None if words is None else marked(words, "model"),
+    )
+    change = records.ItemChange(session=fold.session_id, item=item)
+    return replace(folded, changes=(*folded.changes, change))
+
+
+def after_message(folded: Folded, event: Event) -> Folded:
+    """Close the open choice if the message answers it, or takes it away."""
+    fold = folded.fold
+    choice, payload = fold.choice, event.payload
+    if choice is None:
+        return folded
+    replaced = payload.get("replaces")
+    if replaced is not None and replaced not in fold.after_choice:
+        # The message it changes came before the question, which was asked in
+        # what is now an earlier version.
+        return _ended(folded, "replaced", event.at)
+    text = str(payload.get("text")).strip()
+    if payload.get("answers") == choice.id:
+        return _ended(folded, "skipped" if text == SKIPPED else "answered", event.at)
+    if payload.get("outside") is True or payload.get("job_id") is not None:
+        return folded
+    if text.endswith("?"):
+        # You asked something back, so the question still waits for you.
+        after = (*fold.after_choice, event.event_id)
+        return replace(folded, fold=replace(fold, after_choice=after))
+    return _ended(folded, "typed", event.at)
+
+
+def _call_done(fold: SessionFold, event: Event) -> tuple[int, ToolCallPart] | None:
+    if fold.reply is None or event.payload.get("is_error") is not False:
+        return None
+    for place, call in enumerate(fold.reply.calls):
+        if call.id == event.payload.get("call_id"):
+            return (place, call) if call.name in (ASK_YOU, HAND_OVER) else None
+    return None
+
+
+def _asked(folded: Folded, call: ToolCallPart, item_id: str, event: Event) -> Folded:
+    if folded.fold.choice is not None:
+        folded = _ended(folded, "newer", event.at)
+    fold, asked = folded.fold, asked_of(call.arguments or {})
+    session = fold.session
+    if session is None or event.run_id is None:
+        raise ValueError("a run asks inside a session")
+    choice = records.ChoiceItem(
+        id=item_id,
+        session=session.id,
+        run=event.run_id,
+        at=event.at,
+        question=marked(asked.question, "model"),
+        answers=tuple(marked(answer, "model") for answer in asked.answers),
+    )
+    session = replace(session, choice=choice)
+    fold = replace(fold, session=session, choice=choice, after_choice=())
+    changes = (
+        *folded.changes,
+        records.ItemChange(session=session.id, item=choice),
+        records.SessionChange(session=session),
+    )
+    return Folded(fold, changes, True)
+
+
+def _ended(folded: Folded, ending: records.ChoiceEnding, at: str) -> Folded:
+    fold = folded.fold
+    if fold.choice is None or fold.session is None:
+        raise ValueError("only an open choice of a session can end")
+    choice = replace(fold.choice, ending=ending, ended_at=at)
+    session = replace(fold.session, choice=None)
+    changes = (
+        *folded.changes,
+        records.ItemChange(session=session.id, item=choice),
+        records.SessionChange(session=session),
+    )
+    fold = replace(fold, session=session, choice=None, after_choice=())
+    return Folded(fold, changes, folded.placed)

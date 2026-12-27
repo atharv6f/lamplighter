@@ -114,6 +114,7 @@ def test_what_nobody_typed_gives_no_moment() -> None:
     log = OfferLog()
     log.job("job-1", "stock-list")
     log.chat("one", "A forwarded text", outside=True)
+    log.chat("one", "Sam Ortiz", answers="s/1/0/asked")
     assert not replies(log)
     log.chat("one", "Typed")
     assert last(log).said == ("Typed",)

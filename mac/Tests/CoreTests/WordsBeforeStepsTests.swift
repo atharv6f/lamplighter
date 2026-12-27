@@ -83,13 +83,14 @@ private func read(_ rows: [ChatRow]) -> [String] {
     #expect(runLineOf(shown)?.reply == nil)
 }
 
-@MainActor @Test func wordsBeforeAStepThatAsksStandAboveItsQuestion() throws {
-    // The service sends the question first, then its step.
+@MainActor @Test func wordsBeforeAStepThatAsksStandInTheTalk() throws {
+    // The service sends the question first, then its step. The question
+    // itself stands over the message box.
     let shown = try rows(
         [openQuestion, step("t1", call: 1, said: "I'll save the note.", state: "asking")],
         run: runJSON(
             fields: #""state": "asking", "differs": false, "changes": 0, "can_undo": false"#))
-    #expect(read(shown) == ["reply:t1/said I'll save the note.", "question:q1"])
+    #expect(read(shown) == ["reply:t1/said I'll save the note."])
 }
 
 @Test func aStepWithWordsBeforeItHasNoThoughtAboveIt() throws {

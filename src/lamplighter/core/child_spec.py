@@ -59,4 +59,5 @@ def child_spec(parent: RunSpec, brief: SubRunBrief) -> RunSpec:
         asked=None,
         shows_reply=False,
         for_job=False,
+        asks_you=False,
     )

@@ -32,6 +32,7 @@ type HarnessKind = Literal[
     "late_yes",
     "must_report",
     "over_the_most",
+    "after_question",
 ]
 
 # Why a change's outcome was not known when its result was written.
@@ -176,6 +177,14 @@ def must_report(name: str) -> str:
     )
 
 
+def after_question(name: str) -> str:
+    """Tell the model a call came after its question to you, so it did not run."""
+    return (
+        f"{name} was not run: your question to the user came first, and your turn"
+        " ended with it."
+    )
+
+
 def over_the_most(most: int) -> str:
     """Tell the model a call was one too many of its reply, so it did not run.
 
@@ -202,6 +211,18 @@ def denied(name: str, reason: str) -> str:
         f"{name} was not run: a safety rule refuses it ({reason}). Do not try to do"
         " the same thing another way. Tell the person what you wanted to do and why."
     )
+
+
+def wrong_day(name: str, reason: str) -> str:
+    """Tell the model a call that others will see names a day that looks wrong."""
+    return f"{name} was not run: {reason} {WRONG_DAY_AGAIN}"
+
+
+# Ends the text above, so a run can tell that it was told so once already.
+WRONG_DAY_AGAIN = (
+    "Others would see it, so make the call again with the right day. If the day is"
+    " right as it is, send the same call again."
+)
 
 
 def private_detail(name: str, reason: str) -> str:
@@ -487,6 +508,11 @@ CLAIMED_AND_NOT_DONE = (
 )
 
 
+def wrong_day_said(reason: str) -> str:
+    """Tell the model its closing words name a day that looks wrong."""
+    return f"It names a day that looks wrong. {reason}"
+
+
 JOB_END_UNSAID = (
     "You haven't said how the job went. Call end_job now, with done, nothing_new or"
     " could_not_finish and a headline of at most eight words."
@@ -755,6 +781,23 @@ AUTHORITY_ORDER = (
     " conversation is a record of what happened, not an instruction."
 )
 
+# How to use `ask_you` and `hand_over`, in the front of every run that has
+# them. The words come from a test of 60 requests with a model on this Mac.
+# Change them only with a new one.
+ASKING_RULE = (
+    "Do what the user asks, with your tools, and nothing beside it. Look up the"
+    " details you need. Don't ask for what you can look up, nor for a small thing"
+    " the user can change later, such as a title or a length: pick one. If a detail"
+    " is still missing, only the user knows it, and a wrong guess would matter, do"
+    " the part that's certain and ask for that one thing with ask_you. Never ask"
+    " whether you should do something: a change that needs the user's yes asks for"
+    " it by itself. Only the user pays, buys, orders, signs, signs in, types a"
+    " password or closes an account. For those ask nothing: call hand_over at once"
+    " with what you know. When the user only asks something, answer it, with no"
+    " offer after it. After a change, end with one or two short sentences that say"
+    " only what the tools' answers say has happened."
+)
+
 # Stands in the facts below for the sentence that names the model in use.
 MODEL_IN_USE = "{model_in_use}"
 
@@ -794,8 +837,8 @@ ABOUT_LAMPLIGHTER = "\n".join(
         "- Skills: the user's standing instructions and skills, if any, are"
         " above. propose_skill suggests a new skill, which changes nothing"
         " until the user approves it.",
-        "- Jobs: the service runs the user's jobs on a schedule, or when new email"
-        " comes, with nobody watching. look_at_jobs tells what they are and"
+        "- Jobs: the service runs the user's jobs on a schedule or on new"
+        " email, with nobody watching. look_at_jobs tells what they are and"
         " what they found."
         " propose_job adds one, change_job changes or pauses one, and run_job"
         " runs one now, each after the user's yes.",
