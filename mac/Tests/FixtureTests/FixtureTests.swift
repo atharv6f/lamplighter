@@ -22,7 +22,7 @@ private func fixtureFiles() -> [String] {
 }
 
 /// The screen a fixture file holds, by its name: "Memory.json" holds
-/// "Memory", and so does "Memory.adding.json", a second state of the same
+/// "Memory", and so does "Memory.open.json", a second state of the same
 /// screen that only `local` sets, such as a form open that the canvas does
 /// not draw.
 private func screen(ofFile file: String) -> String {
@@ -32,7 +32,7 @@ private func screen(ofFile file: String) -> String {
 
 @Test func aSecondStateOfAScreenIsNamedAfterTheScreen() {
     #expect(screen(ofFile: "screens/Memory.json") == "Memory")
-    #expect(screen(ofFile: "screens/Memory.adding.json") == "Memory")
+    #expect(screen(ofFile: "screens/Memory.open.json") == "Memory")
     #expect(screen(ofFile: "states/needs_newer.json") == "needs_newer")
 }
 

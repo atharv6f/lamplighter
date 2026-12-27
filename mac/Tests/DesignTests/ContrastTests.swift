@@ -38,6 +38,12 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
     }
 }
 
+@Test @MainActor func aStampsLetterCanBeRead() throws {
+    for (place, ground) in Palette.stamps.enumerated() {
+        #expect(try contrast(Palette.white, on: ground) >= 4.5, "stamp \(place)")
+    }
+}
+
 /// The colour as drawn in an appearance.
 @MainActor private func drawn(_ color: Color, in name: NSAppearance.Name) throws -> Color {
     let appearance = try #require(NSAppearance(named: name))

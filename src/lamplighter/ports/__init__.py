@@ -107,6 +107,7 @@ from lamplighter.ports.blob_check import (
     is_blob_damage,
 )
 from lamplighter.ports.blob_store import ANY_BYTES, BlobHandle, BlobStore
+from lamplighter.ports.changes_made import ChangesMade, MadeChange
 from lamplighter.ports.channel import Capabilities, Channel
 from lamplighter.ports.check import (
     MOST_SCRIPT_BYTES,
@@ -136,11 +137,13 @@ from lamplighter.ports.connector_server import (
     NoSignIn,
     OAuthSignIn,
     ServerTransport,
+    SignedInAs,
     SignIn,
     StaticSignIn,
     StdioServer,
     UndoRule,
     definition_hash,
+    signed_in_as,
 )
 from lamplighter.ports.conversations import Conversations, check_conversation
 from lamplighter.ports.copy_wall import CopyWall
@@ -792,6 +795,7 @@ __all__ = [
     "PageFault",
     "PageFaultKind",
     "PageTrial",
+    "MadeChange",
     "SentLink",
     "NewerTurns",
     "LinkedKind",
@@ -981,8 +985,10 @@ __all__ = [
     "HttpServer",
     "NoSignIn",
     "OAuthSignIn",
+    "signed_in_as",
     "ServerTransport",
     "SignIn",
+    "SignedInAs",
     "StaticSignIn",
     "StdioServer",
     "UndoRule",
@@ -1072,6 +1078,7 @@ __all__ = [
     "ByRun",
     "ByYou",
     "ChangedBy",
+    "ChangesMade",
     "ChangeStore",
     "ChangeWord",
     "ThingChange",

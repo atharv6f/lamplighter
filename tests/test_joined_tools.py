@@ -32,7 +32,7 @@ def jobs(store: Path) -> JobProposals:
         SqliteJobStore(opened(store / "state.db")),
         lambda: "Pacific/Auckland",
         lambda: True,
-        dict,
+        lambda private: {},
         any_skill,
         FakeClock(),
     )

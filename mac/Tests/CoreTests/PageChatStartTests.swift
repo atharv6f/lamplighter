@@ -67,6 +67,20 @@ func aMessageOnAPageOfAListStartsAPlainChatAndOpensIt() async {
     #expect(navigation.current == .chat(SessionId(rawValue: "made-up-new")))
 }
 
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aMessageSentWhileAFactIsOpenInItsListIsAboutThatFact() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let start = PageChatStart(on: nil, acts: rig.runner, navigation: Navigation(top: .memory))
+    start.thing = .fact(MemoryId(rawValue: "m-0123456789ab"))
+    start.draft = "Is this still so?"
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    #expect(params(line)["about"] == about("fact", "m-0123456789ab"))
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aRefusedStartKeepsWhatWasTypedOnThePage() async {
     let rig = ActRig()
     let farEnd = await rig.link.connect()

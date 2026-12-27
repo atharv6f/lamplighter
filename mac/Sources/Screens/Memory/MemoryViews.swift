@@ -13,9 +13,9 @@ enum MemoryViews {
         },
         ViewLine(route: .memoryFact) { route, _, context in
             guard case .memoryFact(let fact) = route else { return AnyView(NeedsNewerPage()) }
-            // A new identity for each fact, so the page's own state starts
-            // again when one fact's page opens another's.
-            return AnyView(MemoryFactScreen(fact: fact, context: context).id(fact))
+            // A new identity for each fact, so the page opens the one it is
+            // sent to.
+            return AnyView(MemoryScreen(context: context, openedAt: fact).id(fact))
         },
         ViewLine(route: .memoryTest) { _, _, context in
             AnyView(MemoryTestScreen(context: context))

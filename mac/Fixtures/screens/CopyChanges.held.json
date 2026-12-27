@@ -326,7 +326,8 @@
           "cut": false,
           "unseen": []
         },
-        "connector": "made-up-connector"
+        "connector": "made-up-connector",
+        "account": "Made up connector"
       }
     ]
   },
@@ -341,7 +342,13 @@
         "result": {
           "connectors": [
             {
-              "server": "Gmail",
+              "server": "gmail",
+              "service": "gmail",
+              "title": "Gmail",
+              "name": "Personal",
+              "address": "jo@larkspur.example",
+              "use": "fits",
+              "main": true,
               "state": "ready",
               "tools": 3,
               "tools_hash": "hash-gmail-1",
@@ -350,7 +357,13 @@
               "sign_in_ends": "2026-12-14T09:40:00Z"
             },
             {
-              "server": "Calendar",
+              "server": "calendar",
+              "service": "calendar",
+              "title": "Google Calendar",
+              "name": "Personal",
+              "address": "jo@larkspur.example",
+              "use": "fits",
+              "main": true,
               "state": "ready",
               "tools": 2,
               "tools_hash": "hash-calendar-1",
@@ -358,7 +371,13 @@
               "signed_in_since": "2026-11-02T09:45:00Z"
             },
             {
-              "server": "Notion",
+              "server": "notion",
+              "service": "notion",
+              "title": "Notion",
+              "name": "Personal",
+              "address": "jo@larkspur.example",
+              "use": "fits",
+              "main": true,
               "state": "held_back",
               "tools": 4,
               "tools_hash": "hash-notion-1",
@@ -366,7 +385,13 @@
               "signed_in_since": "2026-11-12T09:50:00Z"
             },
             {
-              "server": "Slack",
+              "server": "slack",
+              "service": "slack",
+              "title": "Slack",
+              "name": "Work",
+              "address": "jo@halyard.example",
+              "use": "fits",
+              "main": true,
               "state": "ready",
               "tools": 3,
               "tools_hash": "hash-slack-1",
@@ -374,7 +399,12 @@
               "signed_in_since": "2026-11-20T15:55:00Z"
             },
             {
-              "server": "GitHub",
+              "server": "github",
+              "service": "github",
+              "title": "GitHub",
+              "name": "Personal",
+              "use": "fits",
+              "main": true,
               "state": "sign_in_needed",
               "tools": 0,
               "tools_hash": "hash-github-1"

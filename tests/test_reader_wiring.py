@@ -33,6 +33,7 @@ from lamplighter.app.chat import ChatParts, listed, run_spec
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild, OpenedChild, by_kind
 from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.connector_limits import connector_limits
 from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.link import LinkWiring
@@ -41,7 +42,6 @@ from lamplighter.app.link.wire_improvement import LoopBuilt
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import (
     config_readers,
-    connector_limits,
     main,
     reader_place,
     reader_tools,
