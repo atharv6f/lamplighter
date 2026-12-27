@@ -237,13 +237,14 @@ class ActStore(Protocol):
     - `restore` puts each row back as it was, and the thing is no longer
       deleted. A conversation that has moved on to another session stays
       there. `empty` removes the kept rows for good, and what is left says
-      only that the thing was deleted, and when.
+      only that the thing was deleted, and when, and a chat's helpers by id.
     - A thing the store's tables don't hold, such as a skill, can be made
       again under a deleted id by hand. Deleting it again keeps the newest.
     - Restoring or emptying a thing that isn't kept is a `conflict`, with
       `detail["check"]` `kept_aside`.
-    - No event is saved for a deleted session until it is restored: that is
-      a `conflict`, with `detail["check"]` `deleted`.
+    - No event is saved for a deleted session, or for a helper that went with
+      it, until the session is restored: that is a `conflict`, with
+      `detail["check"]` `deleted`.
     - `save` with no act writes the change alone. Only a notice the service
       raises itself uses it: it is no client's act.
     - A second `save` or `note` with a request id already saved and the same

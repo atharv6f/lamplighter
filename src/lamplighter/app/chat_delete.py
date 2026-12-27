@@ -58,7 +58,7 @@ def delete_change(chat: ChatToDelete, unshown: Set[str], at: str) -> ActChange:
     `unshown` is as `SessionDelete` has it.
     """
     helpers = tuple(each.session_id for each in chat.helpers)
-    kept: JsonObject = {"folder": chat.folder, "helpers": list(helpers)}
+    kept: JsonObject = {"folder": chat.folder}
     thing = DeletedThing(chat.name, chat.title, chat.private, at, kept=kept)
     sessions = (SavedSession(chat.name.id, chat.events), *chat.helpers)
     return ActChange(
@@ -70,6 +70,6 @@ def delete_change(chat: ChatToDelete, unshown: Set[str], at: str) -> ActChange:
 
 def sessions_of(chat: DeletedThing) -> tuple[str, ...]:
     """Give the sessions a deleted chat took with it: its own, then its helpers'."""
-    # A chat deleted before its helpers went with it says nothing of them.
+    # A chat with no helpers says nothing of them.
     helpers = cast(list[str], chat.kept.get("helpers", []))
     return (chat.name.id, *helpers)

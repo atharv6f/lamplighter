@@ -639,7 +639,7 @@ def test_a_delete_keeps_every_row_aside_and_says_so(bench: Bench) -> None:
         "Porto trip",
         False,
         at,
-        kept={"folder": trips, "helpers": []},
+        kept={"folder": trips},
     )
 
 

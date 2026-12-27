@@ -156,8 +156,24 @@ def test_a_chat_s_helper_is_emptied_with_it(world: World) -> None:
     full_chat(world, "sess-help")
     world.save(ActChange(delete=session_delete("sess-a", helpers=("sess-help",))))
     world.save(ActChange(empty=(CHAT,)))
-    texts = "".join(world.connection.iterdump())
-    assert "sess-help" not in texts and "blue" not in texts
+    assert "sess-help" not in repr(world.rows())
+    assert "blue" not in "".join(world.connection.iterdump())
+
+
+@pytest.mark.parametrize("emptied", [False, True])
+def test_nothing_is_saved_for_a_deleted_chat_s_helper(
+    world: World, emptied: bool
+) -> None:
+    full_chat(world, "sess-a")
+    full_chat(world, "sess-help")
+    again, log = note("three"), SqliteEventLog(world.connection, {}, LIMIT)
+    world.save(ActChange(delete=session_delete("sess-a", helpers=("sess-help",))))
+    if emptied:
+        world.save(ActChange(empty=(CHAT,)))
+    late = failure_of(run(log.append("sess-help", (again,), 0)))
+    assert late.detail == {"check": "deleted"}
+    beside = ActChange(side_logs=(SideLogEvents("sess-help", (again,)),))
+    assert world.refused(beside).detail == {"check": "deleted"}
 
 
 def test_a_folder_brought_back_is_as_it_was(world: World) -> None:
