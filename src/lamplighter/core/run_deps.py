@@ -103,8 +103,7 @@ class Deps:
     whose runs share their folder with no other run leaves it out, as a run
     in a copy of its own does. `artifacts` keeps the artifacts and holds the
     forms they are written in. A caller whose runs make none, such as a trial
-    of the bench, leaves it out.
-    in a copy of its own does. `way` says whether the run goes first on the
+    of the bench, leaves it out. `way` says whether the run goes first on the
     models of this Mac or gives way to a chat there. A caller that runs one
     session at a time leaves it out.
     """
