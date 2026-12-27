@@ -59,9 +59,7 @@ from lamplighter.adapters import (
     SystemClock,
     SystemIds,
     TerminalChannel,
-    any_chat,
     local_address,
-    not_private,
 )
 from lamplighter.adapters.anthropic import ADAPTER as ANTHROPIC
 from lamplighter.adapters.anthropic import AnthropicKeyCheck, AnthropicModel
@@ -2253,8 +2251,8 @@ def service_parts(
             feed_flag,
             signals,
             connection,
-            ChatSearch(SqliteSessionSearch(connection), not_private),
-            ChatSearch(SqliteSessionSearch(connection), any_chat),
+            ChatSearch(SqliteSessionSearch(connection), "run"),
+            ChatSearch(SqliteSessionSearch(connection), "private_run"),
         )
 
     def telegram(

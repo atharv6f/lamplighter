@@ -7,9 +7,8 @@ service's own stores, so nothing a client sends passes for a fact's words.
 from dataclasses import dataclass
 
 from lamplighter.app.link.context import LinkContext
-from lamplighter.app.link.jobs_parts import JobsParts
-from lamplighter.app.link.wire_memory import MemoryParts
-from lamplighter.ports import AboutThing, Failure, MemoryStatus
+from lamplighter.core import Thing, Things
+from lamplighter.ports import AboutThing, Failure, thing_name
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import OpenThing
 
@@ -17,10 +16,6 @@ _GONE = {
     "job": "This job is not there any more, so the chat did not start.",
     "fact": "This fact is not kept any more, so the chat did not start.",
 }
-
-# A held fact waits for your yes, and you may ask about it before you give
-# it. One you forgot, refused or replaced is not shown to the model again.
-_KEPT: frozenset[MemoryStatus] = frozenset({"active", "quarantined"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,30 +35,18 @@ async def opened(
     """Look up what a message is about, or refuse when it is gone."""
     if about is None:
         return Opened()
-    match about.about_kind:
-        case "job":
-            found = _job(context, about.id)
-        case "fact":
-            found = await _fact(context, about.id)
-    if found is None:
+    name = thing_name(about.about_kind, about.id)
+    found = None if name is None else await context.own.get(Things).look(name, "you")
+    if isinstance(found, Failure):
+        return found
+    if not isinstance(found, Thing):
         return refusal("no_such", _GONE[about.about_kind])
-    return found
+    return Opened(_about(about, found), found.private)
 
 
-def _job(context: LinkContext, job_id: str) -> Opened | None:
-    in_force = context.own.get(JobsParts).reading().in_force
-    for job in () if in_force is None else in_force.jobs:
-        if job.id == job_id:
-            return Opened(AboutThing("job", job_id), job.private)
-    return None
-
-
-async def _fact(context: LinkContext, fact_id: str) -> Opened | Failure | None:
-    item = await context.own.get(MemoryParts).store.get(fact_id)
-    if isinstance(item, Failure):
-        # The store says `invalid_input` for an id that names no fact.
-        return None if item.kind == "invalid_input" else item
-    if item.status not in _KEPT:
-        return None
-    thing = AboutThing("fact", fact_id, words=item.text, outside=item.tainted)
-    return Opened(thing, item.private)
+def _about(about: OpenThing, found: Thing) -> AboutThing:
+    # The model reads a fact's words, and only the id of a job, which it can
+    # look up.
+    if about.about_kind == "job":
+        return AboutThing("job", about.id)
+    return AboutThing("fact", about.id, words=found.title, outside=found.outside)

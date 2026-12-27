@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from lamplighter.ports.failure import Failure
+from lamplighter.ports.read_gate import may_know, run_asker
 from lamplighter.ports.value_rules import is_id, is_time_text
 
 type MemoryType = Literal["feedback", "user", "project", "reference"]
@@ -135,7 +136,7 @@ def visible(item: MemoryItem, private: bool) -> bool:
     A private session sees every item. Any other sees only items that are
     not private.
     """
-    return private or not item.private
+    return may_know(run_asker(private), item.private)
 
 
 def in_use(item: MemoryItem, items: Sequence[MemoryItem], private: bool) -> bool:

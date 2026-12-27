@@ -377,6 +377,7 @@ from lamplighter.ports.pdf_reader import (
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.proof_check import ProofCheck
 from lamplighter.ports.put_off_store import PutOffRow, PutOffStore
+from lamplighter.ports.read_gate import Asker, may_know, run_asker
 from lamplighter.ports.repo_host import HostedRepo, RepoHost
 from lamplighter.ports.repo_names import (
     MOST_TOGETHER,
@@ -518,6 +519,7 @@ from lamplighter.ports.thing_name import (
     ThingName,
     read_thing_link,
     thing_link,
+    thing_name,
 )
 from lamplighter.ports.toml_text import toml_string, toml_value
 from lamplighter.ports.tool_provider import (
@@ -838,6 +840,10 @@ __all__ = [
     "ThingName",
     "read_thing_link",
     "thing_link",
+    "thing_name",
+    "Asker",
+    "may_know",
+    "run_asker",
     "is_skill_name",
     "is_branch_name",
     "verdict_problems",

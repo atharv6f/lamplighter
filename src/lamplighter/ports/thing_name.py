@@ -60,6 +60,11 @@ class ThingName:
             raise ValueError(f"no {self.kind} has this name")
 
 
+def thing_name(kind: ThingKind, thing_id: str) -> ThingName | None:
+    """Give the name of a whole thing, or None for an id no thing of the kind has."""
+    return ThingName(kind, thing_id) if _ID_RULES[kind](thing_id) else None
+
+
 def thing_link(name: ThingName) -> str:
     """Give the one text of a name: `lamplighter://<kind>/<id>/<part>?at=<version>`."""
     part = "" if name.part is None else f"/{name.part}"

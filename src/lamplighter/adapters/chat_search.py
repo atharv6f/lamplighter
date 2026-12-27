@@ -1,9 +1,10 @@
 """The `search_chats` tool: passages from your past chats that hold some words."""
 
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 
 from lamplighter.ports import (
+    Asker,
     Failure,
     FoundText,
     JsonObject,
@@ -12,6 +13,7 @@ from lamplighter.ports import (
     ToolEntry,
     ToolResult,
     ToolSpec,
+    may_know,
 )
 
 SEARCH_CHATS = "search_chats"
@@ -72,30 +74,13 @@ _SPEC = ToolSpec(
 )
 
 
-def not_private(found: FoundText) -> bool:
-    """Say whether a text is from a chat that is not private, and never was."""
-    return not found.once_private
-
-
-def any_chat(found: FoundText) -> bool:
-    """Let every text through, a private chat's too."""
-    del found
-    return True
-
-
 class ChatSearch:
     """The one tool that searches past chats. Satisfies ToolProvider."""
 
-    def __init__(
-        self, sessions: SessionSearch, may_give: Callable[[FoundText], bool]
-    ) -> None:
-        """Search the saved sessions, and give only what `may_give` lets through.
-
-        `not_private` is for a session whose model may be off this Mac, and
-        `any_chat` for a private one.
-        """
+    def __init__(self, sessions: SessionSearch, asker: Asker) -> None:
+        """Search the saved sessions for the runs `asker` is, which may know so much."""
         self._sessions = sessions
-        self._may_give = may_give
+        self._asker = asker
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         """Give the tool's entry: a read that stays on this Mac.
@@ -184,7 +169,8 @@ class ChatSearch:
         for each in found:
             full = from_chat[each.session_id] == MOST_FROM_ONE_CHAT
             # What you replaced is no longer what you say, so no chat hears it.
-            if full or each.replaced or not self._may_give(each):
+            hidden = each.replaced or not may_know(self._asker, each.once_private)
+            if full or hidden:
                 continue
             from_chat[each.session_id] += 1
             kept.append(each)

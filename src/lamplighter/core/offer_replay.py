@@ -28,6 +28,8 @@ from lamplighter.ports import (
     JsonObject,
     MemoryItem,
     in_use_items,
+    may_know,
+    run_asker,
     visible,
 )
 
@@ -181,11 +183,12 @@ class Replies:
         self.found.append(Replied(end.session_id, end.run_id, moment))
 
     def _moment(self, chat: _Chat, today: _Day, reply: str, at: str) -> Moment:
+        asker = run_asker(chat.private)
         past = (
             Typed(message.day, message.text, tuple(message.pages))
             for message in self._typed
             # What they typed in a private chat is used in private chats only.
-            if message.day < today.day and (chat.private or not message.private)
+            if message.day < today.day and may_know(asker, message.private)
         )
         opened = [page for message in today.messages for page in message.pages]
         return Moment(

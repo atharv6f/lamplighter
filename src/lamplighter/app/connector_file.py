@@ -199,6 +199,12 @@ def set_mapping_aside(own_dir: str, server: str) -> None:
     flush_folder(path.parent)
 
 
+def is_set_aside(own_dir: str, server: str) -> bool:
+    """Say whether `set_mapping_aside` kept a file of this server."""
+    path = mapping_path(own_dir, server)
+    return path.with_name(f"{path.name}.removed").is_file()
+
+
 def server_names(own_dir: str) -> list[str]:
     """Give the name of each file in your connectors folder, without `.toml`, sorted.
 
