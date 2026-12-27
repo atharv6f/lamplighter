@@ -42,6 +42,17 @@ class Unreadable:
     problems: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class Place:
+    """Where new parts go: under `parent`, or at the top, after a part or first.
+
+    The fields are `AddPart`'s.
+    """
+
+    parent: str | None
+    after: str
+
+
 class ArtifactForm(Protocol):
     """What one type of artifact is written as.
 
@@ -60,13 +71,16 @@ class ArtifactForm(Protocol):
       part that says the same as before gets no edit and keeps its id. Every
       `read_at` is the version `at` was read at. The same text again gives no
       edits. It saves nothing.
+    - `insert` gives the edits that put what `text` says at a place that is
+      there. What already is there gets no edit.
     - `faults` says what is wrong with the artifact as it is, in sentences for
       the model, each with the id of its part. It looks only for what code can
       tell for sure.
     - `shown`, `rewrite` and `faults` may ask another program, such as one that
       works out a sheet's formulas. When it can't answer they give its
       `Failure`. For `faults` that means "not checked", and never "nothing
-      wrong".
+      wrong". The run waits for them, a stop of yours too, so each ends within
+      seconds whatever the other program does.
     - No method raises for what a model wrote.
     """
 
@@ -100,6 +114,12 @@ class ArtifactForm(Protocol):
         self, at: ArtifactAt, scope: Sequence[str], text: str, new_id: NewPartId
     ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
         """Give the edits that make the parts of a scope say `text`."""
+        ...
+
+    async def insert(
+        self, at: ArtifactAt, place: Place, text: str, new_id: NewPartId
+    ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
+        """Give the edits that put what `text` says at a place."""
         ...
 
     def word(self, part: ArtifactPart) -> str:

@@ -41,6 +41,7 @@ from lamplighter.ports.artifact_form import (
     ArtifactForm,
     NewPartId,
     PartDraft,
+    Place,
     Unreadable,
     added,
 )
@@ -151,6 +152,8 @@ from lamplighter.ports.credential_broker import (
 )
 from lamplighter.ports.derived_ids import (
     approval_code,
+    artifact_id_for,
+    artifact_part_id_for,
     automatic_answer_id,
     closed_answer_out_id,
     closed_out_id,
@@ -715,6 +718,7 @@ __all__ = [
     "ArtifactForm",
     "NewPartId",
     "PartDraft",
+    "Place",
     "Unreadable",
     "added",
     "ArtifactAt",
@@ -1023,6 +1027,8 @@ __all__ = [
     "turned_away_out_id",
     "sub_session_id",
     "approval_code",
+    "artifact_id_for",
+    "artifact_part_id_for",
     "read_jobs_file",
     "is_zone",
     "file_hash",
