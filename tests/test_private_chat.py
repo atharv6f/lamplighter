@@ -154,6 +154,7 @@ def test_a_private_chat_says_so_and_uses_only_this_mac(tmp_path: Path) -> None:
         "explore",
         "research_web",
         "ask_you",
+        "connect_app",
         "hand_over",
     }
     assert started(made.events()) == [True]
@@ -176,6 +177,7 @@ def test_a_private_session_stays_private_without_the_flag(tmp_path: Path) -> Non
         "explore",
         "research_web",
         "ask_you",
+        "connect_app",
         "hand_over",
     }
     assert started(made.events()) == [True, True]
@@ -193,6 +195,7 @@ def test_an_ordinary_chat_says_nothing_and_has_the_same_tools(tmp_path: Path) ->
         "explore",
         "research_web",
         "ask_you",
+        "connect_app",
         "hand_over",
     }
     assert started(made.events()) == [False]
