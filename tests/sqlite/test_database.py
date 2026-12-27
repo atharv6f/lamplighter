@@ -662,13 +662,18 @@ def test_a_version_10_store_gains_the_links_of_the_folders_chats_are_in(
     }
 
 
-def test_a_version_12_store_gains_the_saved_jobs_and_keeps_its_ledger_rows(
+def test_a_version_13_store_gains_the_saved_jobs_and_keeps_its_ledger_rows(
     tmp_path: Path,
 ) -> None:
     path = tmp_path / "state.db"
     version_1_store(path)
     old = sqlite3.connect(path)
-    for step in (*_STEPS_TO_10, database.LINKS_LAYOUT, database.CHANGES_LAYOUT):
+    for step in (
+        *_STEPS_TO_10,
+        database.LINKS_LAYOUT,
+        database.CHANGES_LAYOUT,
+        database.ARTIFACTS_LAYOUT,
+    ):
         for statement in step:
             old.execute(statement)
     old.execute(
@@ -679,7 +684,7 @@ def test_a_version_12_store_gains_the_saved_jobs_and_keeps_its_ledger_rows(
         " 'phone', ?, ?, '{}', '2026-12-01T09:00:00.000Z', NULL, 2)",
         ("a" * 64, "b" * 64),
     )
-    old.execute("PRAGMA user_version = 12")
+    old.execute("PRAGMA user_version = 13")
     old.commit()
     old.close()
     moved = opened(path)

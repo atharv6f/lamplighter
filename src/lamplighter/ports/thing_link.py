@@ -7,10 +7,10 @@ from lamplighter.ports.failure import Failure
 from lamplighter.ports.thing_name import ThingName
 
 # How one thing is linked to another, read from the first to the second. A
-# chat is `in` a folder. A job was `set_up_in` a chat, `works_by` a skill and
-# works `with` an account. An artifact is `made_in` a chat, and `made_from`
-# what its text was taken from.
-type HowLinked = Literal["in", "set_up_in", "works_by", "with", "made_in", "made_from"]
+# chat is `in` a folder. An artifact is `made_in` a chat, and `made_from` what
+# its text was taken from. A job was `set_up_in` a chat, `works_by` a skill and
+# works `with` an account.
+type HowLinked = Literal["in", "made_in", "made_from", "set_up_in", "works_by", "with"]
 
 
 @dataclass(frozen=True, slots=True)

@@ -59,12 +59,13 @@ class ThingChange:
 
 
 class ChangeStore(Protocol):
-    """Reads what changed of folders, of jobs and of artifacts.
+    """Reads what changed of folders, jobs and artifacts.
 
-    The act store saves a folder's and a job's with its act, and the artifact
-    store an artifact's with its save. The other kinds are not here: a fact's changes
-    are in the memory store, a chat's are its own events, and no other kind
-    keeps a list yet. For a thing of those kinds `of` gives none.
+    The act store saves a folder's with its act, the job store a job's with
+    its setup, and the artifact store an artifact's with its save. The other
+    kinds are not here: a fact's changes are in the memory store, a chat's are
+    its own events, and no other kind keeps a list yet. For a thing of those
+    kinds `of` gives none.
 
     Callers can rely on this:
     - `of` gives every change of the thing, oldest first, a deleted one's
