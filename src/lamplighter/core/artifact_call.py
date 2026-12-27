@@ -1,0 +1,470 @@
+"""Carries out one call of an artifact tool: make, read, change or find.
+
+A kill can come between a save and its result. The call then runs once more,
+and must ask the store for exactly the save it asked for before, which the
+store answers with what it did then. So every id is worked out from the call,
+and a change is worked out on the version the first run saw, which is saved
+with the call's intent.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+
+from lamplighter.core import artifact_replies as replies
+from lamplighter.core.artifact_changes import (
+    Edited,
+    Refused,
+    Since,
+    edits_for,
+    part_ids,
+    since,
+)
+from lamplighter.core.artifact_edits import with_edits
+from lamplighter.core.artifact_looks import (
+    PLAIN,
+    look_changed,
+    look_faults,
+    look_with,
+)
+from lamplighter.core.artifact_parts import ArtifactParts
+from lamplighter.core.artifact_tools import (
+    CHANGE_ARTIFACT,
+    FIND_ARTIFACTS,
+    MAKE_ARTIFACT,
+)
+from lamplighter.core.core_call import CoreCall, CoreDone, run_in_core
+from lamplighter.core.run_deps import Deps
+from lamplighter.core.run_events import open_run_id
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_view import OpenCall, RunView
+from lamplighter.core.tool_step import tool_payload
+from lamplighter.core.your_words import tainted_at
+from lamplighter.ports import (
+    ArtifactAt,
+    ArtifactChange,
+    ArtifactEdit,
+    ArtifactForm,
+    ArtifactHead,
+    ByRun,
+    Failure,
+    JsonObject,
+    JsonValue,
+    Look,
+    NewArtifact,
+    SavedVersion,
+    SetLook,
+    SetTitle,
+    ToolEntry,
+    ToolResult,
+    Unreadable,
+    artifact_id_for,
+    artifact_part_id_for,
+    effect_key,
+    may_know,
+    run_asker,
+)
+
+# The most a search or a list gives.
+_MOST_FOUND = 20
+_VERSION, _TITLE = "artifact_version", "artifact_title"
+
+
+@dataclass(frozen=True, slots=True)
+class _Call:
+    """What the work of one call reads, worked out once.
+
+    `outside` says the session had read text from outside before the call, so
+    what the call saves may hold some.
+    """
+
+    key: str
+    by: ByRun
+    arguments: JsonObject
+    private: bool
+    outside: bool
+    view: RunView
+    artifacts: ArtifactParts
+
+    def said(self, name: str) -> str | None:
+        """Give one of the call's texts, or None when it was left out."""
+        value = self.arguments.get(name)
+        return value if isinstance(value, str) else None
+
+    def look(self) -> JsonObject:
+        """Give what the call asks of the look, which is empty for nothing."""
+        asked = self.arguments.get("look")
+        return asked if isinstance(asked, dict) else {}
+
+    def part_id(self, count: int) -> str:
+        """Give the id of the call's new part number `count`."""
+        return artifact_part_id_for(self.key, count)
+
+
+@dataclass(frozen=True, slots=True)
+class _Did:
+    """What a call gave, and the version it saved when it saved one."""
+
+    result: ToolResult | Failure
+    saved: JsonObject | None = None
+
+
+async def run_artifact_call(
+    session_id: str,
+    view: RunView,
+    call: OpenCall,
+    entry: ToolEntry,
+    spec: RunSpec,
+    deps: Deps,
+    decision: JsonObject,
+) -> Failure | None:
+    """Save `tool_intent`, do the tool's work, and save its result.
+
+    A result of a call that saved something has a field `artifact` with the
+    `id`, the `version` and whether it was `made` or `changed`, so a client
+    can show it without reading the text.
+    """
+    arguments, artifacts = call.call.arguments, deps.artifacts
+    if arguments is None or artifacts is None:
+        raise ValueError("an artifact call needs the stores and parsed arguments")
+    work = _Call(
+        key=effect_key(session_id, call.reply_seq, call.place, 0),
+        by=ByRun(session_id, open_run_id(view)),
+        arguments=arguments,
+        private=spec.private or view.private,
+        outside=tainted_at(view.tainted_from, call.reply_seq),
+        view=view,
+        artifacts=artifacts,
+    )
+    kept = await _kept(call, work)
+    if isinstance(kept, Failure):
+        return kept
+
+    async def done() -> CoreDone:
+        did = await _work(call.call.name, work, kept)
+        payload = await tool_payload(view, call, entry, did.result, deps)
+        if did.saved is not None:
+            payload = {**payload, "artifact": did.saved}
+        return CoreDone(payload)
+
+    asked = CoreCall(session_id, call, entry, decision, kept)
+    return await run_in_core(asked, view, deps, done)
+
+
+async def _kept(call: OpenCall, work: _Call) -> JsonObject | Failure:
+    """Give what a change is worked out on: the version and the title now.
+
+    A call that ran before a kill has them in its intent.
+    """
+    if call.call.name != CHANGE_ARTIFACT:
+        return {}
+    if call.intents:
+        first = call.intents[0].payload
+        return {name: first[name] for name in (_VERSION, _TITLE) if name in first}
+    head = await _head(work)
+    if isinstance(head, str):
+        return {}
+    if isinstance(head, Failure):
+        return head
+    return {_VERSION: head.version, _TITLE: head.title}
+
+
+async def _work(name: str, work: _Call, kept: JsonObject) -> _Did:
+    if name == MAKE_ARTIFACT:
+        return await _make(work)
+    if name == CHANGE_ARTIFACT:
+        return await _change(work, kept)
+    if name == FIND_ARTIFACTS:
+        return _Did(await _find(work))
+    return _Did(await _read(work))
+
+
+def _told(text: str, outside: bool = False) -> ToolResult:
+    return ToolResult(text, is_error=False, effect="none", clean=not outside)
+
+
+def _no(text: str) -> ToolResult:
+    # Every such text is the harness's own, but for words the model itself
+    # just sent and the ids it asked for.
+    return ToolResult(text, is_error=True, effect="none", clean=True)
+
+
+async def _head(work: _Call) -> ArtifactHead | str | Failure:
+    """Give what the call's artifact is, or the words for one it can't have.
+
+    A private one looks to a run that isn't as if it had never been made.
+    """
+    artifact_id = work.said("id") or ""
+    head = await work.artifacts.library.head(artifact_id)
+    if isinstance(head, Failure):
+        return head
+    if head is None or not may_know(run_asker(work.private), head.private):
+        return replies.NO_SUCH.format(id=artifact_id)
+    if head.deleted_at is not None:
+        return replies.DELETED.format(id=artifact_id)
+    return head
+
+
+async def _opened(
+    work: _Call,
+) -> tuple[ArtifactHead, ArtifactForm] | str | Failure:
+    """Give the call's artifact with its form, or why it can't be opened."""
+    head = await _head(work)
+    if isinstance(head, str | Failure):
+        return head
+    form = work.artifacts.forms.get(head.type)
+    if form is None:
+        return replies.NO_FORM.format(type=head.type)
+    return head, form
+
+
+# --- make
+
+
+async def _make(work: _Call) -> _Did:
+    form = next(
+        each
+        for name, each in work.artifacts.forms.items()
+        if name == work.arguments["type"]
+    )
+    title, text = work.said("title"), work.said("text")
+    if text is None:
+        return _Did(_told(form.how_to))
+    if title is None:
+        return _not_made("Give it a title.")
+    look = _look(PLAIN, work)
+    if isinstance(look, str):
+        return _not_made(look)
+    parts = form.read(text, part_ids(work.part_id))
+    if isinstance(parts, Unreadable):
+        return _not_made("\n".join(parts.problems))
+    artifact_id = artifact_id_for(work.key)
+    new = NewArtifact(
+        artifact_id=artifact_id,
+        type=form.type,
+        title=_one_line(title),
+        look=look,
+        parts=parts,
+        by=work.by,
+        asker=run_asker(work.private),
+        outside=work.outside,
+    )
+    saved = await work.artifacts.store.make(new)
+    if isinstance(saved, Failure):
+        return _failed(saved, replies.NOTHING_MADE)
+    return await _saved(work, form, artifact_id, saved, "made", ())
+
+
+def _not_made(why: str) -> _Did:
+    return _Did(_no(replies.refused(why, replies.NOTHING_MADE)))
+
+
+def _look(look: Look, work: _Call) -> Look | str:
+    return look_with(look, work.look())
+
+
+def _one_line(title: str) -> str:
+    return " ".join(title.split())
+
+
+# --- change
+
+
+async def _change(work: _Call, kept: JsonObject) -> _Did:
+    opened = await _opened(work)
+    if isinstance(opened, Failure):
+        return _Did(opened)
+    if isinstance(opened, str):
+        return _not_changed(opened)
+    head, form = opened
+    read = await _versions(work, head, kept)
+    if isinstance(read, Failure):
+        return _Did(read)
+    if isinstance(read, str):
+        return _not_changed(read)
+    now, apart = read
+    edited = await _edited(work, form, now, apart)
+    if isinstance(edited, Failure):
+        return _failed(edited, replies.NOTHING_CHANGED)
+    if isinstance(edited, Refused):
+        return _not_changed(edited.why)
+    if not edited.edits:
+        return _not_changed(replies.SAYS_THAT_ALREADY)
+    changed = _written(edited.edits)
+    saved = await work.artifacts.store.save(
+        ArtifactChange(
+            artifact_id=head.artifact_id,
+            change_id=work.key,
+            edits=edited.edits,
+            by=work.by,
+            asker=run_asker(work.private),
+            outside=work.outside,
+            line=replies.version_line(edited.at, form, changed),
+        )
+    )
+    if isinstance(saved, Failure):
+        return _failed(saved, replies.NOTHING_CHANGED)
+    if not (saved.parts or saved.title or saved.look):
+        return _not_changed(replies.SAYS_THAT_ALREADY)
+    theirs = sorted(apart.changed)
+    return await _saved(work, form, head.artifact_id, saved, "changed", theirs)
+
+
+def _not_changed(why: str) -> _Did:
+    return _Did(_no(replies.refused(why, replies.NOTHING_CHANGED)))
+
+
+async def _versions(
+    work: _Call, head: ArtifactHead, kept: JsonObject
+) -> tuple[ArtifactAt, Since] | str | Failure:
+    """Give the artifact to change, and what others did since the model read it."""
+    library, read = work.artifacts.library, work.arguments["version"]
+    version = kept.get(_VERSION, head.version)
+    if type(read) is not int or type(version) is not int:
+        raise ValueError("a version is a whole number")
+    if read > version:
+        return f"There is no version {read}. The newest is {version}."
+    now = await library.get_at(head.artifact_id, version)
+    before = now if read == version else await library.get_at(head.artifact_id, read)
+    for each in (now, before):
+        if isinstance(each, Failure):
+            return each
+    if not isinstance(now, ArtifactAt) or not isinstance(before, ArtifactAt):
+        return replies.CHANGED_MEANWHILE
+    # The title is not kept by version, so the one of the first run is used.
+    title = str(kept.get(_TITLE, head.title))
+    now = replace(now, head=replace(now.head, title=title))
+    return now, since(before, now)
+
+
+async def _edited(
+    work: _Call, form: ArtifactForm, now: ArtifactAt, apart: Since
+) -> Edited | Refused | Failure:
+    changes, title = work.arguments.get("changes"), work.said("title")
+    asked = changes if isinstance(changes, list) else []
+    edits, read_at = list[ArtifactEdit](), apart.before.version
+    if title is not None and _one_line(title) != now.head.title:
+        renamed = await _renamed(work, now, apart)
+        if renamed is not None:
+            return renamed
+        edits.append(SetTitle(now.head.title, _one_line(title)))
+    look = _look(now.look, work)
+    if isinstance(look, str):
+        return Refused(look)
+    if other := look_changed(apart.before.look, now.look, work.look()):
+        return Refused(replies.LOOK_CHANGED.format(name=other, version=read_at))
+    if look != now.look:
+        edits.append(SetLook(now.version, look))
+    done = await edits_for(
+        form,
+        with_edits(now, edits),
+        apart,
+        [each for each in asked if isinstance(each, dict)],
+        part_ids(work.part_id),
+    )
+    if isinstance(done, Edited):
+        return replace(done, edits=(*edits, *done.edits))
+    return done
+
+
+async def _renamed(
+    work: _Call, now: ArtifactAt, apart: Since
+) -> Refused | Failure | None:
+    """Refuse a new title when the artifact got another since the model read it."""
+    versions = await work.artifacts.library.versions(now.head.artifact_id)
+    if isinstance(versions, Failure):
+        return versions
+    read_at = apart.before.version
+    # A version after `now` is this very call's, saved before a kill.
+    if not any(read_at < v.version <= now.version and v.titled for v in versions):
+        return None
+    return Refused(replies.RENAMED.format(version=read_at))
+
+
+def _written(edits: Sequence[ArtifactEdit]) -> tuple[str, ...]:
+    ids = (getattr(edit, "part_id", None) for edit in edits)
+    return tuple(each for each in ids if isinstance(each, str))
+
+
+# --- after a save
+
+
+def _failed(failure: Failure, nothing: str) -> _Did:
+    # The store names what a model can put right, such as a part too large. A
+    # part changed since the read is told in words that say what to do.
+    if (failure.detail or {}).get("check") == "part_changed":
+        return _Did(_no(replies.refused(replies.CHANGED_MEANWHILE, nothing)))
+    if failure.kind in ("invalid_input", "too_large"):
+        return _Did(_no(replies.refused(failure.message, nothing)))
+    return _Did(failure)
+
+
+async def _saved(
+    work: _Call,
+    form: ArtifactForm,
+    artifact_id: str,
+    saved: SavedVersion,
+    what: str,
+    theirs: Sequence[str],
+) -> _Did:
+    """Say what was saved, and what code finds wrong in it."""
+    fact: dict[str, JsonValue] = {
+        "id": artifact_id,
+        "version": saved.version,
+        "what": what,
+    }
+    at = await work.artifacts.library.get_at(artifact_id, saved.version)
+    if not isinstance(at, ArtifactAt):
+        # It is saved all the same, and the model must know that.
+        text = f"Saved {artifact_id} as version {saved.version}. Read it for the ids."
+        return _Did(_told(text), fact)
+    lines = [replies.saved_text(at, form, saved.parts, theirs)]
+    lines.append(await _faults(work, form, at))
+    text = "\n".join(filter(None, lines))
+    return _Did(_told(text, at.head.outside), fact)
+
+
+async def _faults(work: _Call, form: ArtifactForm, at: ArtifactAt) -> str:
+    found = await form.faults(at)
+    if isinstance(found, Failure):
+        return replies.not_checked_text(found.kind)
+    rounds = replies.rounds_told(work.view.calls, at.head.artifact_id)
+    return replies.faults_text((*look_faults(at.look), *found), rounds)
+
+
+# --- read and find
+
+
+async def _read(work: _Call) -> ToolResult | Failure:
+    opened = await _opened(work)
+    if isinstance(opened, Failure):
+        return opened
+    if isinstance(opened, str):
+        return _no(opened)
+    head, form = opened
+    at = await work.artifacts.library.get(head.artifact_id)
+    if isinstance(at, Failure):
+        return at
+    part = work.said("part")
+    if at is None:
+        return _no(replies.DELETED.format(id=head.artifact_id))
+    if part is not None and all(each.part_id != part for each in at.parts):
+        return _no(replies.NO_PART.format(id=head.artifact_id, part=part))
+    shown = await form.shown(at, part)
+    if isinstance(shown, Failure):
+        return shown
+    return _told(f"{replies.headed(at)}\n\n{shown}", at.head.outside)
+
+
+async def _find(work: _Call) -> ToolResult | Failure:
+    words, library = work.said("words"), work.artifacts.library
+    if words is None or not words.strip():
+        heads = await library.all(work.private)
+        if isinstance(heads, Failure):
+            return heads
+        heads = heads[:_MOST_FOUND]
+        return _told(replies.heads_text(heads), any(each.outside for each in heads))
+    found = await library.find(words, _MOST_FOUND, work.private)
+    if isinstance(found, Failure):
+        return found
+    outside = any(each.head.outside for each in found)
+    return _told(replies.found_text(found), outside)
