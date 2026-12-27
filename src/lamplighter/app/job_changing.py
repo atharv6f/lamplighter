@@ -5,7 +5,7 @@ has moved since the plan. The question shows the job as it is and as it would be
 """
 
 import dataclasses
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import datetime
 from typing import cast
 from zoneinfo import ZoneInfo
@@ -103,7 +103,8 @@ _SPEC = ToolSpec(
             _ACCOUNTS: {
                 "type": "array",
                 "description": "All the connected accounts it may use from now on,"
-                " such as gmail, or [] for none.",
+                " such as gmail, or [] for none. Of two of one app, each has a name,"
+                " such as Gmail: Work.",
             },
             "skill": {
                 "type": "string",
@@ -263,7 +264,7 @@ class JobChanges:
         before = job_named(self._parts, jobs, job_id)
         if before is None:
             return no_such_job(self._parts, jobs, job_id)
-        tools = self._tools_of(arguments)
+        tools = self._tools_of(arguments, before)
         if isinstance(tools, str):
             return refused(tools)
         given = {key: arguments[key] for key in _FIELDS if key in arguments}
@@ -286,12 +287,15 @@ class JobChanges:
             return refused(TIME_PASSED)
         return _Change(before, after)
 
-    def _tools_of(self, arguments: JsonObject) -> Sequence[str] | None | str:
+    def _tools_of(
+        self, arguments: JsonObject, job: ScheduledJob
+    ) -> Sequence[str] | None | str:
         # The tools of every account named, None when none was given, or why
-        # an account can't be used.
+        # an account can't be used. The job's own privacy decides, not this
+        # chat's: an account only for private chats would stop any other job.
         if _ACCOUNTS not in arguments:
             return None
-        connected: Mapping[str, Sequence[str]] = self._parts.account_tools()
+        connected = self._parts.account_tools(job.private)
         names = [str(each) for each in cast(list[JsonValue], arguments[_ACCOUNTS])]
         for name in names:
             if name not in connected:

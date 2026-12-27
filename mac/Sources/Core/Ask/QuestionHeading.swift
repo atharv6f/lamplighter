@@ -54,7 +54,7 @@ extension Question {
     public var changes: [AskedChange] {
         let first = AskedChange(
             step: step, tool: tool, heading: ownHeading ?? namedBy(target, tool: tool),
-            label: label, arguments: arguments)
+            account: account, label: label, arguments: arguments)
         return [first]
             + (also ?? []).map { more in
                 let heading = calledFor(
@@ -62,7 +62,7 @@ extension Question {
                 return AskedChange(
                     step: more.step, tool: more.tool,
                     heading: heading ?? namedBy(more.target, tool: more.tool),
-                    label: more.label, arguments: more.arguments)
+                    account: more.account, label: more.label, arguments: more.arguments)
             }
     }
 }

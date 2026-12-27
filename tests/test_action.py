@@ -23,6 +23,7 @@ def open_call(arguments: dict[str, str] | None = ARGUMENTS) -> OpenCall:
         reply_seq=4,
         reply_at="2026-11-28T10:04:12.311Z",
         place=1,
+        asked_place=1,
         intents=(),
         cut=False,
     )

@@ -53,7 +53,13 @@ EVERY_SESSION = [(False, False), (False, True), (True, False), (True, True)]
 
 def job_tool(store: Path, saved: JobStore) -> JobProposals:
     return JobProposals(
-        store, saved, lambda: "UTC", lambda: True, dict, any_skill, JumpingClock()
+        store,
+        saved,
+        lambda: "UTC",
+        lambda: True,
+        lambda private: {},
+        any_skill,
+        JumpingClock(),
     )
 
 

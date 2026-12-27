@@ -9,6 +9,7 @@ from lamplighter.adapters.sqlite.artifact_comments import SqliteArtifactComments
 from lamplighter.adapters.sqlite.artifact_library import SqliteArtifactLibrary
 from lamplighter.adapters.sqlite.artifact_store import SqliteArtifactStore
 from lamplighter.adapters.sqlite.change_store import SqliteChangeStore
+from lamplighter.adapters.sqlite.changes_made import SqliteChangesMade
 from lamplighter.adapters.sqlite.conversations import SqliteConversations
 from lamplighter.adapters.sqlite.copied_blobs import hashes_in_copies, sessions_running
 from lamplighter.adapters.sqlite.database import open_database, open_read_only
@@ -42,6 +43,7 @@ from lamplighter.adapters.sqlite.retention import (
 from lamplighter.adapters.sqlite.session_search import SqliteSessionSearch
 
 __all__ = [
+    "SqliteChangesMade",
     "SqliteArtifactComments",
     "SqliteArtifactLibrary",
     "SqliteArtifactStore",

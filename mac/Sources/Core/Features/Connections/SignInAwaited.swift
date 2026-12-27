@@ -9,7 +9,9 @@ public struct SignInAwaited: Sendable, Equatable {
     /// The account's server, whose page has the sign-in.
     public let server: String
     /// Its name in plain words.
-    var name: JobsLine { JobsLine([.record(RecordText(ToolNames.readable(server)))]) }
+    var name: JobsLine {
+        JobsLine([.record(RecordText(ToolNames.readable(serviceOfAccount(server))))])
+    }
     /// What the chat says while its run waits.
     public var line: JobsLine { JobsLine(ChatWords.waitsForSignIn) + name + ChatWords.again }
 }
