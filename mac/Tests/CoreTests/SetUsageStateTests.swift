@@ -148,7 +148,7 @@ private func page(
     #expect(bars.map(\.name) == ["Nov", "Dec", "Jan"])
     #expect(bars.map(\.height) == [0, 1, 0])
     #expect(bars[1].said == "December 2026, $0.40, 1 h")
-    #expect(bars[0].said == "Nov 20 to Nov 30, $0.00, 0 s")
+    #expect(bars[0].said == "Nov 20 to 30, $0.00, 0 seconds")
     choice.press(bars[1], today: today)
     #expect(choice.span == days("2026-12-01", "2026-12-31"))
 }
