@@ -25,12 +25,13 @@ public enum JobsCardValue: Sendable, Equatable {
 }
 
 /// The lines of a drafted job's card. `brief` is the job's words once they
-/// were read whole, in place of the ones the draft came with.
+/// were read whole, in place of the ones the draft came with. `accounts` are
+/// the owner's accounts, so that one of several of an app is said by name.
 public func jobsCardLines(
-    _ draft: JobDraft, brief: MarkedText? = nil, zone: DrawingZone
+    _ draft: JobDraft, brief: MarkedText? = nil, accounts: [Connector] = [], zone: DrawingZone
 ) -> [JobsCardLine] {
     if let before = draft.before {
-        return jobsChangeLines(draft, before: before, brief: brief, zone: zone)
+        return jobsChangeLines(draft, before: before, brief: brief, accounts: accounts, zone: zone)
     }
     let job = draft.job
     var lines = [
@@ -46,7 +47,7 @@ public func jobsCardLines(
         lines.append(JobsCardLine(name: "Skill", value: .line(jobsCardSkill(job))))
     }
     // One line for each account, so that what each allows is read by itself.
-    lines += jobsCardAccounts(job.connectorTools).map {
+    lines += jobsCardAccounts(job.connectorTools, among: accounts).map {
         JobsCardLine(name: "May use", value: .line($0))
     }
     if let addresses = job.firstLook?.addresses, !addresses.isEmpty {

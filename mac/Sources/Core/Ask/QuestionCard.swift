@@ -52,6 +52,8 @@ public struct AskedChange: Sendable, Equatable {
     public let tool: String
     /// What would be done, and to what: "Change this file?" and its name.
     public let heading: QuestionHeading
+    /// The account it would be made in. Nil for a change in no account.
+    public let account: AskedAccount?
     /// The fixed name for what the call would do.
     let label: String?
     /// Every argument, each replaced by its whole once read.

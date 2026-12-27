@@ -14,7 +14,7 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from typing import Any, cast
 
@@ -22,9 +22,11 @@ from lamplighter.ports import (
     OAuthSignIn,
     Secret,
     ServerTransport,
+    SignedInAs,
     SignIn,
     StaticSignIn,
     saved_json,
+    signed_in_as,
     utc_text,
     where_to_sign_in,
 )
@@ -64,6 +66,7 @@ class OAuthItem:
     access_expires_at: str | None
     scopes: tuple[str, ...]
     signed_in_at: str
+    who: SignedInAs | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +77,7 @@ class StaticItem:
     token: Secret
     expires_on: str | None
     signed_in_at: str
+    who: SignedInAs | None = None
 
 
 type Item = OAuthItem | StaticItem
@@ -222,7 +226,7 @@ def _plain(item: Item) -> dict[str, Any]:
         }
         if item.expires_on is not None:
             plain["expires_on"] = item.expires_on
-        return plain
+        return plain | _who_plain(item)
     plain = {
         "v": _VERSION,
         "kind": "oauth",
@@ -241,7 +245,12 @@ def _plain(item: Item) -> dict[str, Any]:
     for key, held in optional.items():
         if held is not None:
             plain[key] = held.reveal() if isinstance(held, Secret) else held
-    return plain
+    return plain | _who_plain(item)
+
+
+def _who_plain(item: Item) -> dict[str, Any]:
+    # A sign-in at a service that says nobody's name has no such key.
+    return {} if item.who is None else {"who": asdict(item.who)}
 
 
 def _item(server: str, found: object) -> Item | None:
@@ -261,7 +270,7 @@ def _item(server: str, found: object) -> Item | None:
 def _static(
     server: str, table: dict[str, object], bound: dict[str, str]
 ) -> StaticItem | None:
-    keys = {"v", "kind", "bound", "token", "expires_on", "signed_in_at"}
+    keys = {"v", "kind", "bound", "token", "expires_on", "signed_in_at", "who"}
     token = table.get("token")
     expires_on = table.get("expires_on")
     signed_in_at = table.get("signed_in_at")
@@ -270,6 +279,7 @@ def _static(
         or not _filled(token)
         or not _time(signed_in_at)
         or (expires_on is not None and not _day(expires_on))
+        or not _who_reads(table)
     ):
         return None
     return StaticItem(
@@ -277,6 +287,7 @@ def _static(
         token=Secret(f"{item_name(server)}_token", cast(str, token)),
         expires_on=cast(str | None, expires_on),
         signed_in_at=cast(str, signed_in_at),
+        who=signed_in_as(table.get("who")),
     )
 
 
@@ -295,6 +306,7 @@ def _oauth(
         "access_expires_at",
         "scopes",
         "signed_in_at",
+        "who",
     }
     texts = ("client_id", "refresh_token")
     maybe_texts = ("client_secret", "access_token")
@@ -314,6 +326,7 @@ def _oauth(
         or not all(_filled(scope) for scope in cast(list[object], scopes))
         or (table.get("access_token") is None)
         != (table.get("access_expires_at") is None)
+        or not _who_reads(table)
     ):
         return None
     name = item_name(server)
@@ -327,7 +340,12 @@ def _oauth(
         access_expires_at=cast(str | None, table.get("access_expires_at")),
         scopes=tuple(cast(list[str], scopes)),
         signed_in_at=cast(str, table["signed_in_at"]),
+        who=signed_in_as(table.get("who")),
     )
+
+
+def _who_reads(table: dict[str, object]) -> bool:
+    return "who" not in table or signed_in_as(table["who"]) is not None
 
 
 def _secret(name: str, value: object) -> Secret | None:

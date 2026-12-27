@@ -6,6 +6,7 @@ reply that made the call, and the question's own event.
 
 from dataclasses import replace
 
+from lamplighter.core.account_picks import SavedPick
 from lamplighter.core.kind_of_yes import CANNOT_UNDO
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_session import place_of_channel
@@ -13,6 +14,7 @@ from lamplighter.core.link.project_step import step_label, step_target, steps_as
 from lamplighter.core.link.proposed_job import proposed_job
 from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import Folded, SessionFold
+from lamplighter.core.pick_account import PickRule
 from lamplighter.ports import Event, ToolCallPart, saved_json
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject, JsonValue
@@ -25,6 +27,16 @@ _CODE_REASONS: tuple[records.StrongReason, ...] = (
     "standing_change",
     "others_see",
 )
+
+# What is said of why a call has its account. A job's own tools were given to it
+# by name, and a change is never made in every account.
+_WHY: dict[PickRule, records.AccountWhy] = {
+    "named": "named",
+    "there": "there",
+    "chat": "chat",
+    "people": "people",
+    "main": "main",
+}
 
 # The fields of a question saved as text, in the order they are read.
 _TEXT_KEYS = (
@@ -63,9 +75,9 @@ def approval_asked(fold: SessionFold, event: Event) -> Folded | None:
     found = _call_of(fold, payload)
     question = None if found is None else _question(session, run, found, payload, event)
     also = _also(fold, payload)
-    if question is None or also is None:
+    if question is None or found is None or also is None:
         return None
-    question = replace(question, also=also or None)
+    question = replace(question, account=_account_of(fold, found[2]), also=also or None)
     session = replace(session, question=question.id)
     run = replace(run, state="asking")
     fold = replace(fold, session=session, run=run, question=question)
@@ -160,6 +172,7 @@ def _also(
                 tool=call.name,
                 label=step_label(call.name),
                 target=step_target(own.get("target")),
+                account=_account_of(fold, call),
                 action_class=action_class,
                 arguments=_arguments(call),
                 can_undo=action_class not in CANNOT_UNDO,
@@ -250,6 +263,23 @@ def _question(
 
 def _command(saved: JsonValue) -> tuple[str, ...] | None:
     return tuple(str(word) for word in saved) if isinstance(saved, list) else None
+
+
+def _account_of(fold: SessionFold, call: ToolCallPart) -> records.AskedAccount | None:
+    # The account the call goes to, as its pick was saved with the reply.
+    return None if fold.reply is None else _account(fold.reply.picks.get(call.id))
+
+
+def _account(pick: SavedPick | None) -> records.AskedAccount | None:
+    if pick is None or pick.account is None:
+        return None
+    return records.AskedAccount(
+        id=pick.account,
+        app=pick.app,
+        name=pick.name,
+        address=pick.address,
+        why=_WHY.get(pick.rule) if pick.several else None,
+    )
 
 
 def _saved_texts(payload: JsonObject) -> tuple[str, ...] | None:

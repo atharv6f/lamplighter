@@ -67,7 +67,16 @@ _ASK_REASON = "this session's mode asks before each change"
 WRONG_DAY = "wrong_day"
 # The tools that write what a job is told.
 _JOB_WORDS = frozenset({"propose_job", "change_job"})
+# What you said of a tool on its account's page, that a change in an account asks
+# as others see it or nothing puts it back, and that every change asks in an
+# account an organization runs.
+ACCOUNT_ANSWER = "account_answer"
+ALWAYS_ASKS = "always_asks"
+COMPANY_ACCOUNT = "company_account"
 RESERVED_IDS = (
+    ACCOUNT_ANSWER,
+    ALWAYS_ASKS,
+    COMPANY_ACCOUNT,
     PROTECTED_PATH,
     FROZEN_PATH,
     TAINTED_OUTWARD,

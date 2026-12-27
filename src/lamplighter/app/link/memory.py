@@ -18,12 +18,16 @@ from lamplighter.app.memory_writes import (
 from lamplighter.core import (
     Decision,
     approved,
+    brought_back,
     confirmed,
     forgotten,
     gate,
     outside_text,
     refused,
     retired,
+    said_in,
+    status_before,
+    twin_in_use,
 )
 from lamplighter.core.link import (
     FORGOTTEN_IN_APP,
@@ -37,7 +41,15 @@ from lamplighter.core.link import (
     marked,
     memory_mark,
 )
-from lamplighter.ports import MOST_TEXT_CHARS, ByYou, Failure, MemoryItem, utc_text
+from lamplighter.ports import (
+    KEPT_STATUSES,
+    MOST_TEXT_CHARS,
+    ByYou,
+    Event,
+    Failure,
+    MemoryItem,
+    utc_text,
+)
 from lamplighter.ports.owner_link import PAGE, TEXT_CHARS, Refusal, refusal
 from lamplighter.ports.owner_records import (
     AttentionEntry,
@@ -46,6 +58,8 @@ from lamplighter.ports.owner_records import (
     MarkedText,
     MemoryAddParams,
     MemoryAddReturns,
+    MemoryBringBackParams,
+    MemoryBringBackReturns,
     MemoryConfirmParams,
     MemoryConfirmReturns,
     MemoryDecideParams,
@@ -124,7 +138,7 @@ async def _looked_up(
 async def memory_get(
     context: LinkContext, params: MemoryGetParams
 ) -> MemoryGetReturns | Refusal | Failure:
-    """Give one fact, the outside text it came after, and the runs that had it."""
+    """Give one fact, where it came from, and the runs that had it."""
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
@@ -132,14 +146,21 @@ async def memory_get(
     item = await _item(parts, params.memory)
     if isinstance(item, Refusal | Failure):
         return item
-    source = await _source(context, item)
-    if isinstance(source, Failure):
-        return source
+    events = await _chat_of(context, item)
+    if isinstance(events, Failure):
+        return events
     uses = await parts.uses.of(item.id)
     if isinstance(uses, Failure):
         return uses
     return MemoryGetReturns(
-        fact=fact_of(item), source=source, used_in=uses, at_pos=at_pos
+        fact=fact_of(item),
+        said_in=said_in(item, events),
+        # A chat with no events left was deleted: it had some when the fact
+        # was made in it.
+        chat_deleted=item.session_id is not None and not events,
+        source=_source(item, events),
+        used_in=uses,
+        at_pos=at_pos,
     )
 
 
@@ -281,6 +302,44 @@ async def memory_forget(
     return Plan(way=Written(write), state="")
 
 
+async def memory_bring_back(
+    context: LinkContext, params: MemoryBringBackParams, client: str
+) -> Plan | Refusal | Failure:
+    """Plan to undo a forget, so the fact is again in use or held, as it was.
+
+    When a fact in use says the same by now, that one is given back and
+    nothing changes. A fact that is there already, as a repeat after a kill
+    finds it, is given back as it is.
+    """
+    by = ByYou(client)
+    parts = context.own.get(MemoryParts)
+    item = await _item(parts, params.memory)
+    if isinstance(item, Refusal | Failure):
+        return item
+    if item.status not in ("forgotten", *KEPT_STATUSES):
+        return refusal("changed_since_shown", _FACT_CHANGED)
+
+    async def write() -> MemoryBringBackReturns | Refusal | Failure:
+        if item.status in KEPT_STATUSES:
+            return MemoryBringBackReturns(fact=fact_of(item), at_pos=0)
+        stored = await parts.store.items()
+        if isinstance(stored, Failure):
+            return stored
+        twin = twin_in_use(item, stored.items)
+        if twin is not None:
+            return MemoryBringBackReturns(fact=fact_of(twin), at_pos=0)
+        changes = await parts.store.changes(item.id)
+        if isinstance(changes, Failure):
+            return changes
+        after = brought_back(item, status_before(changes), _now(context))
+        changed = await parts.store.change(item, after, by)
+        if isinstance(changed, Failure):
+            return _changed_or(changed)
+        return MemoryBringBackReturns(fact=fact_of(after), at_pos=0)
+
+    return Plan(way=Written(write), state=fact_of(item).fact_rev)
+
+
 async def held_facts(context: LinkContext) -> Sequence[AttentionEntry] | Failure:
     """Give an entry for each fact that waits for your yes before it is used.
 
@@ -298,17 +357,16 @@ async def held_facts(context: LinkContext) -> Sequence[AttentionEntry] | Failure
     )
 
 
-async def _source(
-    context: LinkContext, item: MemoryItem
-) -> MarkedText | None | Failure:
-    # Only a fact that came after outside text has one (`outside_text`
-    # gives None for any other), and its session's log holds that text,
-    # unless the session was deleted since.
+async def _chat_of(context: LinkContext, item: MemoryItem) -> Sequence[Event] | Failure:
+    # A fact you typed as one came from no chat.
     if item.session_id is None:
-        return None
-    events = await context.log.read(item.session_id, 0)
-    if isinstance(events, Failure):
-        return events
+        return ()
+    return await context.log.read(item.session_id, 0)
+
+
+def _source(item: MemoryItem, events: Sequence[Event]) -> MarkedText | None:
+    # Only a fact that came after outside text has one, and the log holds it
+    # unless the chat was deleted since.
     text = outside_text(item, events)
     if not text:
         return None
@@ -422,6 +480,7 @@ ACTS: Mapping[str, ActRow] = {
     "memory.decide": ActRow(handler=memory_decide),
     "memory.confirm": ActRow(handler=memory_confirm),
     "memory.forget": ActRow(handler=memory_forget),
+    "memory.bring_back": ActRow(handler=memory_bring_back),
 }
 
 MARKS: Mapping[CollectionName, MarkOf] = {"memory": _memory_rev}
