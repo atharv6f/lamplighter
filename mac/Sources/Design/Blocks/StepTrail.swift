@@ -51,7 +51,7 @@ public struct StepTrail: View {
                 number
                     .foregroundStyle(Palette.white)
                     .frame(width: 22, height: 22)
-                    .background(Circle().fill(Palette.ink))
+                    .background(Circle().fill(Palette.teal))
             } else {
                 number
                     .foregroundStyle(Palette.ink3)

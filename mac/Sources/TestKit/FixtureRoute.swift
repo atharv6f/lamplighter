@@ -73,10 +73,8 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
                 ArtifactId(rawValue: try field["artifact"]))
         case .folder: return .folder(FolderId(rawValue: try field["folder"]))
         case .leaveSafeMode: return .leaveSafeMode
-        case .activity: return .activity
         case .questionHistory: return .questionHistory
         case .audit: return .audit
-        case .dashboard: return .dashboard(try field.page(DashboardView.self))
         case .jobs: return .jobs
         case .job: return .job(JobId(rawValue: try field["job"]))
         case .jobEdit: return .jobEdit(JobId(rawValue: try field["job"]))
@@ -104,7 +102,7 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
             .settingsPermissions,
             .settingsRuleTry, .settingsUsage, .settingsLimits, .settingsPrivacy,
             .settingsPrivacyLeft, .settingsProtections, .settingsSignedConfirmation,
-            .settingsSecrets, .settingsSecretAdd, .settingsPhone, .settingsDeveloper:
+            .settingsSecrets, .settingsSecretAdd, .settingsDeveloper:
             throw field.problem(#"A settings page is written {"settings": {"page": ...}}"#)
         case .developer: return .developer
         case .recordSent: return .recordSent(RunId(rawValue: try field["run"]))
@@ -197,7 +195,6 @@ private func pageName(_ page: SettingsPage) -> String {
     case .signedConfirmation: "signedConfirmation"
     case .secrets: "secrets"
     case .secretAdd: "secretAdd"
-    case .phone: "phone"
     case .developer: "developer"
     }
 }

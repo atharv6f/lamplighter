@@ -1,5 +1,5 @@
-// What the side menu shows: the lamp, the places, how many things need the
-// owner today, and the chats, filed in their folders or not. It is built from
+// What the side menu shows: the lamp, what needs the owner, the places, and
+// the chats, filed in their folders or not. It is built from
 // the stores each time what it read changes, and keeps nothing. While the
 // service is not up, what it shows is what the main store held when the
 // service stopped, and the chats come from the reader's store when the reader
@@ -11,7 +11,7 @@ import Words
 
 /// A place of the side menu, in the canvas's order.
 public enum SidePlace: Sendable, Hashable, CaseIterable {
-    case activity, dashboard, jobs, memory, skills, connections
+    case jobs, memory, skills, connections
     /// Listed only while the app's own switch for it is on.
     case developer
 }
@@ -22,6 +22,8 @@ public enum SideRow: Sendable, Hashable {
     case brand
     case newChat
     case search
+    /// A line of what needs the owner.
+    case needsYou(NeedsYouPlace)
     case place(SidePlace)
     case folder(FolderId)
     case chat(SessionId)
@@ -44,7 +46,8 @@ public struct SideChat: Sendable, Equatable {
     public let id: SessionId
     /// Its name, as the row shows it.
     public let name: SideChatName
-    /// Whether it is asking the owner something.
+    /// Whether it needs the owner. Only the open chat, which keeps its row
+    /// here until it is left: any other is among what needs the owner.
     public let asking: Bool
     /// Whether it is private, which a lock shows.
     public let isPrivate: Bool
@@ -58,9 +61,6 @@ public struct SideFolder: Sendable, Equatable {
     public let name: RecordText
     /// Whether it is open, with its chats under it.
     public let isOpen: Bool
-    /// A closed folder carries the dot of a chat inside it that is asking,
-    /// so filing a chat hides nothing.
-    public let asking: Bool
     /// Its chats while it is open, and only those that stay listed while it
     /// is closed.
     public let chats: [SideChat]
@@ -70,15 +70,16 @@ public struct SideFolder: Sendable, Equatable {
 public struct SideMenuState: Sendable, Equatable {
     /// The lamp beside the app's name.
     public let lamp: Lamp
-    /// False while the service is not up: the counts and dots are what was
-    /// saved when it stopped, drawn in grey.
+    /// False while the service is not up: what needs the owner is what was
+    /// saved when it stopped, its dots drawn in grey.
     public let live: Bool
     /// The row whose page is shown, if the page has one.
     public let here: SideRow?
+    /// What needs the owner, the most urgent first. Each stands here and not
+    /// among the chats.
+    public let needsYou: [NeedsYouRow]
     /// The places listed, in order.
     public let places: [SidePlace]
-    /// How many things need the owner today: the count beside "Activity".
-    public let needsYou: Int
     /// The folders, by name.
     public let folders: [SideFolder]
     /// The chats in no folder, the most recent first.
@@ -128,31 +129,39 @@ public struct SideMenuSources {
 
 /// Builds the side menu from its stores, the time now, the lamp, the route
 /// shown, the app's switch for the developer's place, the chats that stay
-/// listed when their folder closes, and whether the gate opens a route.
+/// listed when their folder closes, the open chat when it keeps its row among
+/// the chats, and whether the gate opens a route.
 @MainActor public func sideMenuState(
-    from sources: SideMenuSources, now: Date, zone: DrawingZone, lamp: Lamp, live: Bool,
+    from sources: SideMenuSources, now: Date, lamp: Lamp, live: Bool,
     route: Route, showsDeveloper: Bool,
-    staying: Set<SessionId> = [], opens: (Route) -> Bool
+    staying: Set<SessionId> = [], keepsItsRow: SessionId? = nil, opens: (Route) -> Bool
 ) -> SideMenuState {
-    let listed = sources.chats.sessions.values.filter { listedKinds.contains($0.sessionKind) }
-    let here = sideRow(of: route)
-    let open = openFolder(here: here, sessions: sources.chats.sessions)
+    let waiting = needsYouRows(sources.main, now: now)
+    let needsYou = waiting.filter { $0.place != keepsItsRow.map { .chat($0) } }
+    let above = Set(needsYou.map(\.place))
+    let asking = Set(waiting.map(\.place)).subtracting(above)
+    let listed = sources.chats.sessions.values.filter {
+        listedKinds.contains($0.sessionKind) && !above.contains(.chat($0.id))
+    }
+    let open = openFolder(route, sessions: sources.chats.sessions)
     let folders = sources.main.folders.values.sorted(by: inMenuOrder).map { folder in
         let inside = listed.filter { $0.folder == folder.id }
         return SideFolder(
             id: folder.id, name: RecordText(folder.name), isOpen: folder.id == open,
-            asking: folder.id != open && inside.contains { $0.question != nil },
-            chats: sideChats(inside.filter { folder.id == open || staying.contains($0.id) }))
+            chats: sideChats(
+                inside.filter { folder.id == open || staying.contains($0.id) }, asking: asking))
     }
     let filed = Set(folders.map(\.id))
     let places = SidePlace.allCases.filter { $0 != .developer || showsDeveloper }
     let fixedRows = [SideRow.brand, .newChat, .search, .settings] + places.map(SideRow.place)
     return SideMenuState(
-        lamp: lamp, live: live, here: here,
+        lamp: lamp, live: live,
+        here: rowAbove(route, among: above) ?? sideRow(of: route),
+        needsYou: needsYou,
         places: places,
-        needsYou: activityTodayCount(sources.main, now: now, zone: zone),
         folders: folders,
-        chats: sideChats(listed.filter { $0.folder.map { !filed.contains($0) } ?? true }),
+        chats: sideChats(
+            listed.filter { $0.folder.map { !filed.contains($0) } ?? true }, asking: asking),
         showsChats: sources.chats.facts?.offers("sessions") == true,
         chatsRead: chatsRead(sources.chatsRead),
         showsFolders: sources.main.facts?.offers("folders") == true,
@@ -169,6 +178,16 @@ private func chatsRead(_ state: ReadState<PagedList<InTheStore>>) -> ChatsRead {
     }
 }
 
+/// The chat a route opens, when it needs nothing as it opens: it keeps its
+/// row among the chats until it is left.
+@MainActor public func chatThatKeepsItsRow(
+    _ route: Route, store: Store, now: Date
+) -> SessionId? {
+    guard let session = route.session else { return nil }
+    let waits = needsYouRows(store, now: now).contains { $0.place == .chat(session) }
+    return waits ? nil : session
+}
+
 /// The kinds of session the owner talks in. A job's sessions are under
 /// "Jobs", and a helper under the chat that started it.
 private let listedKinds: Set<SessionKind> = [.chat, .coding, .review]
@@ -180,8 +199,7 @@ private func pageRoute(of row: SideRow) -> Route {
     case .newChat: .home
     case .search: .search
     case .settings: .settings(.general)
-    case .place(.activity): .activity
-    case .place(.dashboard): .dashboard(.jobs)
+    case .needsYou(let place): place.page
     case .place(.jobs): .jobs
     case .place(.memory): .memory
     case .place(.skills): .skills
@@ -196,10 +214,12 @@ private func inMenuOrder(_ left: Folder, _ right: Folder) -> Bool {
     (left.name, left.id.rawValue) < (right.name, right.id.rawValue)
 }
 
-private func sideChats(_ sessions: [Session]) -> [SideChat] {
+private func sideChats(
+    _ sessions: [Session], asking: Set<NeedsYouPlace>
+) -> [SideChat] {
     sessions.sorted { ($0.lastAt, $0.id.rawValue) > ($1.lastAt, $1.id.rawValue) }.map { session in
         SideChat(
-            id: session.id, name: chatName(session), asking: session.question != nil,
+            id: session.id, name: chatName(session), asking: asking.contains(.chat(session.id)),
             isPrivate: session.private)
     }
 }
@@ -240,12 +260,21 @@ func firstWords(of text: MarkedText, within most: Int) -> MarkedText {
 
 /// The folder shown open: the one whose page is shown, or the one that holds
 /// the chat shown.
-private func openFolder(here: SideRow?, sessions: [SessionId: Session]) -> FolderId? {
-    switch here {
-    case .folder(let folder): folder
-    case .chat(let session): sessions[session]?.folder
-    default: nil
-    }
+private func openFolder(_ route: Route, sessions: [SessionId: Session]) -> FolderId? {
+    if case .folder(let folder) = route { return folder }
+    return route.session.flatMap { sessions[$0]?.folder }
+}
+
+/// The row of the open page among what needs the owner, if it is there: that
+/// one is marked, and not the place the page belongs to.
+private func rowAbove(_ route: Route, among above: Set<NeedsYouPlace>) -> SideRow? {
+    let place: NeedsYouPlace? =
+        switch route {
+        case .job(let job, _): .job(job)
+        case .connector(let server): .account(server)
+        default: route.session.map { .chat($0) }
+        }
+    return place.flatMap { above.contains($0) ? .needsYou($0) : nil }
 }
 
 /// The row of the side menu that leads to the route's page.
@@ -266,8 +295,6 @@ private func sideRow(of route: Route) -> SideRow? {
 /// The place a route's page belongs to.
 private func sidePlace(of route: RouteName) -> SidePlace? {
     switch route {
-    case .activity: .activity
-    case .dashboard: .dashboard
     case .jobs, .job, .jobEdit, .jobCheck, .jobRehearse, .jobForm: .jobs
     case .memory, .memoryFact: .memory
     case .skills, .skill, .addSkill, .newSkill, .candidate: .skills

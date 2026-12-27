@@ -14,8 +14,7 @@ public struct SetPermissionsState: Sendable, Equatable {
     public let rules: SetPermissionsRules
     /// The standing instructions.
     public let instructions: SetPermissionsInstructions
-    /// The note under the stronger confirmation's group, with whether the
-    /// phone can give it once the service has said.
+    /// The note under the stronger confirmation's group.
     public let strongerNote: AppWords
 }
 
@@ -148,18 +147,7 @@ public struct SetPermissionsInputs: Sendable {
         mode: mode(inputs, presses),
         rules: rules(inputs, presses),
         instructions: instructions(inputs, presses),
-        strongerNote: strongerNote(inputs.facts))
-}
-
-/// The stronger confirmation's note: the phone's code stopped counting when
-/// a signing key was anchored.
-private func strongerNote(_ facts: LinkFacts?) -> AppWords {
-    switch phoneGivesStrongerYes(facts) {
-    case nil: SetPermissionsWords.strongerNote
-    case true?: SetPermissionsWords.strongerNote + " " + SetPermissionsWords.strongerByCode
-    case false?:
-        SetPermissionsWords.strongerNote + " " + SetPermissionsWords.strongerOnThisMacOnly
-    }
+        strongerNote: SetPermissionsWords.strongerNote)
 }
 
 @MainActor private func mode(_ inputs: SetPermissionsInputs, _ presses: SetPermissionsPresses)

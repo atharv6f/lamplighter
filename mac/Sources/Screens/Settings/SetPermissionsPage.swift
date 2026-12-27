@@ -47,8 +47,8 @@ struct SetPermissionsPage: View {
             if context.opens(.questionHistory) {
                 SettingsGroup {
                     SettingsLinkRow(
-                        title: { Phrase(ActivityWords.pastQuestionsTitle, .itemTitle) },
-                        detail: { Phrase(ActivityWords.pastQuestionsLink, .itemDetail) },
+                        title: { Phrase(LookingBackWords.pastQuestionsTitle, .itemTitle) },
+                        detail: { Phrase(LookingBackWords.pastQuestionsLink, .itemDetail) },
                         action: { context.navigation.open(.questionHistory) })
                 }
             }

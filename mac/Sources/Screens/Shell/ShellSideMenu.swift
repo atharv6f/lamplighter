@@ -1,9 +1,9 @@
 // The window's side menu, drawn from its state: the app's name with the lamp,
-// a new chat and search, the places, the chats in their folders, and the
-// settings. Under "Chats" it says when there are none, that they could not
+// a new chat and search, what needs the owner, the places, the chats in their
+// folders, and the settings. Under "Chats" it says when there are none, that they could not
 // be read, or that they are loading while none is in yet. A row picks a top route; a row whose route the gate refuses is
-// drawn disabled. While the service is not up, its counts and dots are the
-// ones saved when it stopped, in grey.
+// drawn disabled. While the service is not up, what needs the owner
+// is what was saved when it stopped, its dots in grey.
 
 import Core
 import Design
@@ -21,22 +21,25 @@ struct ShellSideMenu: View {
     let parts: [PartLine]
     let context: ScreenContext
     let readChatsAgain: @MainActor () -> Void
+    /// Whether the rows past the first few of what needs the owner are shown.
+    @State private var showsEveryNeed = false
 
     var body: some View {
         SideMenu(shown: state.here) {
             SideBrand(
                 ShellWords.appName, line: state.lamp.line, lamp: state.lamp.light.dot,
-                tone: state.lamp.tone.brand, isHere: state.here == .brand
+                isHere: state.here == .brand
             ) { navigation.openTop(.status) }
             .disabled(state.closed.contains(.brand))
         } top: {
             fixedRow(ShellWords.newChat, icon: .newChat, row: .newChat, to: .home)
             fixedRow(ShellWords.search, icon: .search, row: .search, to: .search)
+        } needs: {
+            if !state.needsYou.isEmpty { needs }
         } places: {
             ForEach(state.places, id: \.self) { place in
                 fixedRow(
-                    ShellWords.place(place), icon: place.icon, row: .place(place), to: place.route,
-                    mark: placeMark(place))
+                    ShellWords.place(place), icon: place.icon, row: .place(place), to: place.route)
             }
         } chats: {
             if state.showsChats || state.showsFolders {
@@ -54,6 +57,34 @@ struct ShellSideMenu: View {
         }
     }
 
+    /// What needs the owner: the first few rows, and the rest once asked for.
+    /// The row of the open page is always among those shown.
+    private var needs: some View {
+        let first = state.needsYou.prefix(needsShownAtFirst)
+        let opened = state.needsYou.dropFirst(needsShownAtFirst).contains {
+            state.here == .needsYou($0.place)
+        }
+        let shown = showsEveryNeed || opened ? state.needsYou[...] : first
+        return SideNeeds(NeedsYouWords.needsYou) {
+            ForEach(shown, id: \.place) { row in
+                SideNeedItem(isHere: state.here == .needsYou(row.place), live: state.live) {
+                    navigation.openTop(row.place.page)
+                } name: {
+                    ChatName(name: row.name, role: .sideNeedName)
+                } need: {
+                    NeedsYouTextView(text: row.need, role: .sideNeed, inRow: true)
+                }
+                .sideMenuRow(SideRow.needsYou(row.place))
+            }
+            if shown.count < state.needsYou.count {
+                TextLink(NeedsYouWords.more(state.needsYou.count - shown.count)) {
+                    showsEveryNeed = true
+                }
+                .padding(.leading, Space.blocks + 16 + Space.blocks)
+            }
+        }
+    }
+
     @ViewBuilder private var chatRows: some View {
         let folders = state.showsFolders ? state.folders : []
         let chats = state.showsChats ? state.chats : []
@@ -68,8 +99,7 @@ struct ShellSideMenu: View {
         }
         ForEach(folders, id: \.id) { folder in
             SideItem(
-                icon: .folder, level: .chat, isHere: state.here == .folder(folder.id),
-                mark: folder.asking ? askingMark : .none
+                icon: .folder, level: .chat, isHere: state.here == .folder(folder.id)
             ) {
                 navigation.openTop(.folder(folder.id))
             } label: {
@@ -137,18 +167,12 @@ struct ShellSideMenu: View {
     }
 
     private func fixedRow(
-        _ words: AppWords, icon: Icon, row: SideRow, to route: Route, mark: SideMark = .none
+        _ words: AppWords, icon: Icon, row: SideRow, to route: Route
     ) -> some View {
-        SideItem(words, icon: icon, isHere: state.here == row, mark: mark) {
+        SideItem(words, icon: icon, isHere: state.here == row) {
             navigation.openTop(route)
         }
         .disabled(state.closed.contains(row))
-    }
-
-    private func placeMark(_ place: SidePlace) -> SideMark {
-        guard place == .activity, state.needsYou > 0 else { return .none }
-        let count = AppWords(state.needsYou)
-        return state.live ? .count(count) : .savedCount(count)
     }
 
     /// The dot of something asking, with what VoiceOver says for it.
@@ -157,7 +181,10 @@ struct ShellSideMenu: View {
     }
 }
 
-/// A chat's name in its row: the name the owner gave it, its first words, or
+/// How many rows of what needs the owner show before the rest are asked for.
+private let needsShownAtFirst = 5
+
+/// A chat's name, a job's or an account's in its row: the name the owner gave it, its first words, or
 /// the app's own words when it has neither.
 private struct ChatName: View {
     let name: SideChatName
@@ -185,24 +212,10 @@ extension LampLight {
     }
 }
 
-extension LampTone {
-    /// The tone of the line under the app's name.
-    var brand: BrandTone {
-        switch self {
-        case .quiet: .quiet
-        case .second: .kept
-        case .amber: .needs
-        case .failure: .down
-        }
-    }
-}
-
 extension SidePlace {
     /// The place's icon.
     fileprivate var icon: Icon {
         switch self {
-        case .activity: .activity
-        case .dashboard: .dashboard
         case .jobs: .clock
         case .memory: .memory
         case .skills: .book
@@ -214,8 +227,6 @@ extension SidePlace {
     /// The top route the place opens.
     var route: Route {
         switch self {
-        case .activity: .activity
-        case .dashboard: .dashboard(.jobs)
         case .jobs: .jobs
         case .memory: .memory
         case .skills: .skills

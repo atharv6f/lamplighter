@@ -1,5 +1,5 @@
 // The app's type: Newsreader loads, and loading twice is no failure; words
-// are set in SF Pro and code in SF Mono; the eight styles hold six sizes and
+// are set in SF Pro and code in SF Mono; the eight styles and the app's name hold seven sizes and
 // two weights; Newsreader's optical size follows its size. A page's title
 // from a record is set in the same style as one in the app's words.
 
@@ -28,7 +28,7 @@ private let opsz: UInt32 = 0x6F70_737A
     // By the font's own name: once in some thirty runs macOS gave no family
     // name for this font.
     let mono = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular).fontName
-    for style in [TextStyle.title, .heading, .reading, .body, .small, .body.semibold] {
+    for style in [TextStyle.heading, .reading, .body, .small, .body.semibold] {
         #expect(style.appKitFont().familyName == system, "\(style)")
     }
     #expect(TextStyle.code.appKitFont().fontName == mono)
@@ -37,7 +37,7 @@ private let opsz: UInt32 = 0x6F70_737A
 
 @Test func theTitlesAreSetInNewsreader() throws {
     _ = Typefaces.load()
-    for style in [TextStyle.greeting, .pageTitle, .brand] {
+    for style in [TextStyle.greeting, .pageTitle, .title, .brand] {
         let font = try #require(style.carriedFont(), "Newsreader did not load")
         #expect((CTFontCopyFamilyName(font) as String).hasPrefix("Newsreader"))
         #expect(style.appKitFont().familyName?.hasPrefix("Newsreader") == true)
@@ -46,8 +46,8 @@ private let opsz: UInt32 = 0x6F70_737A
     #expect(TextStyle.reading.carriedFont() == nil)
 }
 
-@Test func theStylesHoldSixSizesAndTwoWeights() {
-    #expect(Set(TextStyle.all.map(\.size)) == [34, 26, 17, 15, 13, 12])
+@Test func theStylesHoldSevenSizesAndTwoWeights() {
+    #expect(Set(TextStyle.all.map(\.size)) == [38, 31, 20, 19, 15, 13, 12])
     #expect(Set(TextStyle.all.map(\.weight)) == [.regular, .semibold])
     // A semibold style keeps its size and its line.
     #expect(TextStyle.body.semibold.size == TextStyle.body.size)
@@ -67,8 +67,8 @@ private let opsz: UInt32 = 0x6F70_737A
     // Newsreader's own optical size is 18, so these two show the axis was set.
     let page = try #require(TextStyle.pageTitle.carriedFont())
     let greeting = try #require(TextStyle.greeting.carriedFont())
-    #expect(axis(opsz, of: page) == 26)
-    #expect(axis(opsz, of: greeting) == 34)
+    #expect(axis(opsz, of: page) == 31)
+    #expect(axis(opsz, of: greeting) == 38)
 }
 
 @Test func aStyleWithNoTrackingLeavesTheTypefacesKerningOn() {

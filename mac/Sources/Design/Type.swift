@@ -1,8 +1,8 @@
 // The app's text styles. Words are set in SF Pro and code in SF Mono, the
 // Mac's own typefaces, so the app reads like Finder and Settings beside it.
 // Newsreader, which the app carries under its SIL Open Font Licence and never
-// fetches, sets only the biggest lines: the greeting, a page's title and the
-// app's name. If Newsreader fails to load, the system's serif sets them.
+// fetches, sets names and titles: the greeting, a page's title, a card's or a
+// part's, and the app's name. If Newsreader fails to load, the system's serif sets them.
 
 import AppKit
 import CoreText
@@ -37,7 +37,7 @@ enum Weight: CGFloat, Sendable {
 enum Family: Sendable {
     /// SF Pro, the Mac's own typeface, for words.
     case words
-    /// Newsreader, for the biggest lines.
+    /// Newsreader, for names and titles.
     case titles
     /// SF Mono, the Mac's own typeface for code.
     case code
@@ -63,18 +63,19 @@ public struct TextStyle: Sendable, Equatable {
 
     // The eight styles. Each has one job, so a screen picks the job, not a
     // size, and two screens that show the same kind of thing cannot drift
-    // apart. Six sizes and two weights in all, as Apple's own scale for the
-    // Mac: body text 13, titles 26, 17 and 15, small text 12.
+    // apart. Seven sizes and two weights in all: titles 38, 31 and 20, a
+    // group's heading and long text 15, body text 13, small text 12, and the
+    // app's name 19.
 
     /// The home page's greeting and each step of setting up.
     public static let greeting = TextStyle(
-        family: .titles, weight: .regular, size: 34, lineHeight: 40, tracking: -0.01)
+        family: .titles, weight: .regular, size: 38, lineHeight: 46, tracking: -0.005)
     /// The title at the top of a page.
     public static let pageTitle = TextStyle(
-        family: .titles, weight: .regular, size: 26, lineHeight: 32, tracking: -0.01)
+        family: .titles, weight: .regular, size: 31, lineHeight: 38, tracking: -0.005)
     /// A card's, a drawer's or a panel's title, and a reply's first heading.
     public static let title = TextStyle(
-        family: .words, weight: .semibold, size: 17, lineHeight: 22, tracking: 0)
+        family: .titles, weight: .regular, size: 20, lineHeight: 26, tracking: 0)
     /// A group inside a page, and a reply's smaller headings.
     public static let heading = TextStyle(
         family: .words, weight: .semibold, size: 15, lineHeight: 20, tracking: 0)
@@ -93,10 +94,9 @@ public struct TextStyle: Sendable, Equatable {
     public static let code = TextStyle(
         family: .code, weight: .regular, size: 13, lineHeight: 20, tracking: 0)
 
-    /// The app's name at the top of the side menu: Newsreader at the title's
-    /// size, the one line the app signs with its own typeface.
+    /// The app's name at the top of the side menu.
     public static let brand = TextStyle(
-        family: .titles, weight: .regular, size: 17, lineHeight: 22, tracking: 0)
+        family: .titles, weight: .regular, size: 19, lineHeight: 24, tracking: 0)
 
     /// The eight styles and the app's name, for the tests and the gallery.
     public static let all: [TextStyle] = [
@@ -277,7 +277,7 @@ private struct TextStyleLook: ViewModifier {
 
 /// Draws each line as it is, with room under it for the tails of its g, p and
 /// y. SwiftUI cuts what a text draws outside its lines, and Newsreader's tails
-/// reach under its two big styles' lines. No letter moves and no height
+/// reach under its styles' lines. No letter moves and no height
 /// changes.
 private struct WholeTails: TextRenderer {
     let below: CGFloat

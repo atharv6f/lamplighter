@@ -29,7 +29,7 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
 
 @Test @MainActor func theAskCardsTextCanBeRead() throws {
     // Every line of the card sits on the card's ground.
-    let ground = Palette.bg
+    let ground = Palette.sheet
     #expect(try contrast(TextRole.askTitle.colour, on: ground) >= 4.5, "the title")
     #expect(try contrast(TextRole.askWhy.colour, on: ground) >= 4.5, "the lines after it")
     for kind in [ButtonKind.ink, .line, .remove] {
@@ -81,8 +81,10 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
         ("failInk", Palette.failInk),
     ]
     let grounds: [(String, Color)] = [
-        ("bg", Palette.bg), ("side", Palette.side), ("fill", Palette.fill),
-        ("hover", Palette.hover), ("amberBg", Palette.amberBg), ("failBg", Palette.failBg),
+        ("bg", Palette.bg), ("sheet", Palette.sheet), ("side", Palette.side),
+        ("fill", Palette.fill),
+        ("hover", Palette.hover), ("picked", Palette.picked), ("bubble", Palette.bubble),
+        ("amberBg", Palette.amberBg), ("failBg", Palette.failBg),
         ("rowTint", Palette.rowTint), ("addedBg", Palette.addedBg),
     ]
     for (textName, text) in texts {

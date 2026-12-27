@@ -1,34 +1,40 @@
-// The side menu at the window's left: the name and the service's state at
-// the top, then new chat and search, the places, the chats with their
-// folders, and settings at the foot. The menu is a frame and its parts. The
+// The side menu at the window's left: the name and the service's lamp at
+// the top, then new chat and search, what needs the owner, the places, the
+// chats with their folders, and settings at the foot. The menu is a frame and its parts. The
 // window's shell decides which parts show and what each one opens, since
 // that comes from the service's records and the app's routes.
 
 import SwiftUI
 import Words
 
-/// The least height of the side menu's chats: their heading and three rows.
-let sideMenuChatsLeastHeight: CGFloat = 148
+/// The least height of the part of the side menu that scrolls: the places,
+/// and the chats' heading with three rows.
+let sideMenuListLeastHeight: CGFloat = 300
 
-/// How tall the fade at the foot of the side menu's chats is.
-let sideMenuChatsFade: CGFloat = 18
+/// How tall the fade at the foot of that part is.
+let sideMenuListFade: CGFloat = 18
 
-/// The side menu's frame: its five parts, top to bottom.
-public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: View>: View {
+/// The side menu's frame: its six parts, top to bottom.
+public struct SideMenu<Brand: View, Top: View, Needs: View, Places: View, Chats: View, Foot: View>:
+    View
+{
     let shown: AnyHashable?
     let brand: Brand
     let top: Top
+    let needs: Needs
     let places: Places
     let chats: Chats
     let foot: Foot
 
-    /// The menu, each part handed in. `chats` is the chats' heading and
-    /// their rows. `shown` is the id of the row among the chats that is
-    /// kept on screen, the page the window has open, if it is one of them.
+    /// The menu, each part handed in. `needs` is what needs the owner, left
+    /// out while nothing does, and `chats` is the chats' heading and their
+    /// rows. `shown` is the id of the row that is kept on screen, the page the
+    /// window has open, if it is one of those that scroll.
     public init(
         shown: AnyHashable? = nil,
         @ViewBuilder brand: () -> Brand,
         @ViewBuilder top: () -> Top,
+        @ViewBuilder needs: () -> Needs = { EmptyView() },
         @ViewBuilder places: () -> Places,
         @ViewBuilder chats: () -> Chats,
         @ViewBuilder foot: () -> Foot
@@ -36,25 +42,31 @@ public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: 
         self.shown = shown
         self.brand = brand()
         self.top = top()
+        self.needs = needs()
         self.places = places()
         self.chats = chats()
         self.foot = foot()
     }
 
-    /// The parts, with the chats taking the room between the places and the
-    /// foot. The chats are the one part that grows with use, so they scroll.
+    /// The parts, with those between search and the foot taking the room there
+    /// is. What needs the owner and the chats grow with use, so they scroll,
+    /// and the places between them do too.
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             brand
             VStack(alignment: .leading, spacing: Space.inControl) { top }.padding(
                 .top, Space.inCard)
-            VStack(alignment: .leading, spacing: Space.inControl) { places }.padding(
-                .top, Space.inCard)
             ScrollViewReader { scroller in
                 ScrollView {
                     // Room under the last row, so it can scroll clear of the fade.
-                    VStack(alignment: .leading, spacing: Space.inControl) { chats }
-                        .padding(.bottom, sideMenuChatsFade)
+                    VStack(alignment: .leading, spacing: Space.inCard) {
+                        needs
+                        VStack(alignment: .leading, spacing: Space.inControl) { places }
+                        VStack(alignment: .leading, spacing: Space.inControl) { chats }
+                            .padding(.top, Space.blocks)
+                    }
+                    .padding(.top, Space.inCard)
+                    .padding(.bottom, sideMenuListFade)
                 }
                 // The open chat's row is scrolled to, as little as it takes,
                 // so the owner sees where they are: an older chat's row is
@@ -78,15 +90,14 @@ public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: 
                 VStack(spacing: 0) {
                     Rectangle()
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: sideMenuChatsFade)
+                        .frame(height: sideMenuListFade)
                 }
             }
             // A scroll view gives up all its height first, so in a short
-            // window the chats were squeezed to nothing, heading and all.
+            // window the lists were squeezed to nothing, heading and all.
             // This floor keeps them on screen, and the window, which takes
             // its least size from its content, can be made no shorter.
-            .frame(minHeight: sideMenuChatsLeastHeight)
-            .padding(.top, Space.parts)
+            .frame(minHeight: sideMenuListLeastHeight)
             VStack(alignment: .leading, spacing: Space.inControl) { foot }.padding(
                 .top, Space.inCard)
         }
@@ -141,61 +152,44 @@ extension View {
     }
 }
 
-/// The colour of the line under the name, by how the service is.
-public enum BrandTone: Sendable {
-    /// Running, starting, or not set up: quiet.
-    case quiet
-    /// Running, and kept on this Mac: a step less quiet.
-    case kept
-    /// The service needs the owner: safe mode, or a part is down.
-    case needs
-    /// Not running.
-    case down
-}
-
-/// The name and the service's state, one control at the top of the side
-/// menu, which opens the status page.
+/// The name and the service's lamp, one control at the top of the side menu,
+/// which opens the status page.
 public struct SideBrand: View {
     let name: AppWords
     let line: AppWords
     let lamp: DotKind
-    let tone: BrandTone
     let isHere: Bool
     let action: () -> Void
 
-    /// The control: the name, the line under it in its tone, the lamp beside
-    /// both, whether the status page is open, and what pressing it does.
+    /// The control: the name, the line that says what the lamp does, which
+    /// only VoiceOver and the pointer's help say, the lamp, whether the status
+    /// page is open, and what pressing it does.
     public init(
-        _ name: AppWords, line: AppWords, lamp: DotKind, tone: BrandTone, isHere: Bool,
+        _ name: AppWords, line: AppWords, lamp: DotKind, isHere: Bool,
         action: @escaping () -> Void
     ) {
         self.name = name
         self.line = line
         self.lamp = lamp
-        self.tone = tone
         self.isHere = isHere
         self.action = action
     }
 
-    /// The lamp, then the name over the line. VoiceOver hears the name and
-    /// the line as one, as the canvas labels the control.
+    /// The lamp, then the name. VoiceOver hears the name and the line as one,
+    /// as the canvas labels the control.
     public var body: some View {
         Button(action: action) {
             HStack(spacing: Space.blocks) {
                 Dot(lamp, size: .size10).frame(width: 16)
-                VStack(alignment: .leading, spacing: Space.inControl) {
-                    Text(verbatim: name.text).textStyle(.brand).foregroundStyle(Palette.ink)
-                    Text(verbatim: line.text)
-                        .textStyle(.small)
-                        .foregroundStyle(toneColour)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: name.text).textStyle(.brand).foregroundStyle(Palette.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.top, Space.related)
             .padding(.horizontal, Space.blocks)
             .padding(.bottom, Space.blocks)
             .background(
-                RoundedRectangle(cornerRadius: Radius.control).fill(isHere ? Palette.hover : .clear)
+                RoundedRectangle(cornerRadius: Radius.control).fill(
+                    isHere ? Palette.picked : .clear)
             )
             .contentShape(RoundedRectangle(cornerRadius: Radius.control))
         }
@@ -203,15 +197,7 @@ public struct SideBrand: View {
         // The button's own label for VoiceOver: made a new element instead,
         // the control lost its press for VoiceOver and Voice Control.
         .accessibilityLabel(Text(verbatim: "\(name.text). \(line.text)"))
-    }
-
-    private var toneColour: Color {
-        switch tone {
-        case .quiet: Palette.ink3
-        case .kept: Palette.ink2
-        case .needs: Palette.amberInk
-        case .down: Palette.fail
-        }
+        .help(Text(verbatim: line.text))
     }
 }
 
@@ -231,10 +217,6 @@ public enum SideItemLevel: Sendable {
 public enum SideMark: Sendable {
     /// Nothing.
     case none
-    /// How many things wait there.
-    case count(AppWords)
-    /// How many things waited there when the service stopped.
-    case savedCount(AppWords)
     /// A dot: something there is asking the owner. The words are what
     /// VoiceOver says for the dot.
     case asking(AppWords)
@@ -294,7 +276,8 @@ public struct SideItem<Label: View>: View {
             .padding(.leading, sideItemLeading(level))
             .padding(.trailing, Space.blocks)
             .background(
-                RoundedRectangle(cornerRadius: Radius.control).fill(isHere ? Palette.hover : .clear)
+                RoundedRectangle(cornerRadius: Radius.control).fill(
+                    isHere ? Palette.picked : .clear)
             )
             .contentShape(RoundedRectangle(cornerRadius: Radius.control))
         }
@@ -345,23 +328,12 @@ private struct SideMarkView: View {
     var body: some View {
         switch mark {
         case .none: EmptyView()
-        case .count(let count): countPill(count, ground: Palette.amberBg, words: Palette.amberInk)
-        case .savedCount(let count): countPill(count, ground: Palette.fill, words: Palette.ink3)
         case .asking(let said): askingDot(said, colour: Palette.amber)
         case .wasAsking(let said): askingDot(said, colour: Palette.soft)
         }
     }
 
-    private func countPill(_ count: AppWords, ground: Color, words: Color) -> some View {
-        Text(verbatim: count.text)
-            .textStyle(.small.semibold)
-            .foregroundStyle(words)
-            .padding(.horizontal, Space.related)
-            .frame(minWidth: 20)
-            .background(RoundedRectangle(cornerRadius: Radius.control).fill(ground))
-    }
-
-    /// The dot of a place where something asks. With the Mac's
+    /// The dot of a chat that asks. With the Mac's
     /// Differentiate Without Color on, it is a diamond, so it is not told
     /// apart by its colour alone.
     private func askingDot(_ said: AppWords, colour: Color) -> some View {

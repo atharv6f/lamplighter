@@ -4,6 +4,7 @@
 
 import Core
 import Design
+import LinkRecords
 import SwiftUI
 import Words
 
@@ -23,11 +24,20 @@ struct Router: View {
         if let (line, parts) = Self.drawing(
             route.name, lines: lines, views: views, offered: offered, built: built)
         {
-            line.draw(route, parts, context)
+            line.draw(route, parts, context).environment(\.pageFoot, pageBox(route))
         } else {
             NeedsNewerPage(
                 why: Self.why(route.name, lines: lines, views: views, built: built),
                 context: context)
+        }
+    }
+
+    /// The message box at the page's foot, for a page with none of its own.
+    private func pageBox(_ route: Route) -> PageFoot? {
+        guard let prompt = pageBoxPrompt(route) else { return nil }
+        let folder: FolderId? = if case .folder(let folder) = route { folder } else { nil }
+        return PageFoot(id: PageBoxKey(route: route, source: ObjectIdentifier(context.source))) {
+            ListPageChatBox(prompt, in: folder, context: context)
         }
     }
 
@@ -51,6 +61,13 @@ struct Router: View {
         let drawn = built.filter { name in views.contains { $0.route == name } }
         return whyShut(route, lines: lines, built: drawn)
     }
+}
+
+/// What makes a page's box another one: a box keeps what was typed in it, and
+/// sends through the source it was made for.
+private struct PageBoxKey: Hashable {
+    let route: Route
+    let source: ObjectIdentifier
 }
 
 /// In place of a route this service or this build cannot draw: which of
