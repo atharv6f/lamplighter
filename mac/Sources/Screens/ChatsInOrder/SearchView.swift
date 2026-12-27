@@ -251,7 +251,6 @@ private func icon(of kind: FoundKind) -> Icon {
 /// A page's icon, as the side menu draws it for a place.
 private func icon(of page: SearchPage) -> Icon {
     switch page.route {
-    case .activity: .activity
     case .jobs: .clock
     case .memory: .memory
     case .skills: .book
