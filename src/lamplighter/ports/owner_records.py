@@ -315,6 +315,13 @@ TOOL_CHANGE_VALUES: tuple[ToolChange, ...] = (
     "gone",
 )
 
+# What the file tools may do in a folder of the Mac the owner opened.
+type FolderAccess = Literal["read", "change"]
+FOLDER_ACCESS_VALUES: tuple[FolderAccess, ...] = (
+    "read",
+    "change",
+)
+
 # What kind of thing a candidate changes.
 type Surface = Literal["skill", "tool_description", "instructions", "settings"]
 SURFACE_VALUES: tuple[Surface, ...] = (
@@ -432,6 +439,7 @@ type CollectionName = Literal[
     "improvement",
     "experiments",
     "connectors",
+    "disk_folders",
     "sites",
     "copies",
     "models",
@@ -452,6 +460,7 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
     "improvement",
     "experiments",
     "connectors",
+    "disk_folders",
     "sites",
     "copies",
     "models",
@@ -1797,6 +1806,32 @@ class ConnectionPoint:
 
     # How many tests the point has.
     tests: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolder:
+    """A folder of the Mac, beside the work folder, that the owner opened to the file
+    tools."""
+
+    # Its whole path.
+    path: str
+
+    # What the file tools may do there.
+    access: FolderAccess
+
+    # When it was opened, or its access last changed.
+    opened_at: Time
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderAsked:
+    """The folder of the Mac a question would open."""
+
+    # Its whole path.
+    path: str
+
+    # What was asked for.
+    access: FolderAccess
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -3625,6 +3660,10 @@ class Question:
     # chat that has read text from outside.
     always: tuple[str, ...] | None = None
 
+    # The folder of the Mac its yes opens to the file tools, in later chats and jobs
+    # too. Null for every other question.
+    opens: DiskFolderAsked | None = None
+
     # The proofs the service takes for a yes, when it is strong.
     accepts: tuple[ProofKind, ...]
 
@@ -3681,6 +3720,10 @@ class Question:
     # lists `signature` and `always` is not null. It is another text than `sign`, so a
     # yes can never be made into an "always".
     sign_always: str | None = None
+
+    # The exact text a `signature` proof signs for a yes with `read_only`, when
+    # `accepts` lists `signature` and `opens` asks for `change`.
+    sign_read_only: str | None = None
 
     # The four digits a client that asks for a typed code shows and takes back, when
     # `accepts` lists `code`. It is worked out from the question's id, as today, so it
@@ -6539,6 +6582,55 @@ class SelftestPartReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderListParams:
+    """The folders opened, by path."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderListReturns:
+    """The folders opened, by path."""
+
+    # The folders.
+    folders: tuple[DiskFolder, ...]
+
+    # The mark of the `disk_folders` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderCloseParams:
+    """Close a folder. It is closed for the next step of a run that is going, too.
+    Nothing in the folder changes, and what was changed there can be undone again
+    once it is open to change."""
+
+    # Its whole path, as the list gives it.
+    path: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderCloseReturns:
+    """Close a folder. It is closed for the next step of a run that is going, too.
+    Nothing in the folder changes, and what was changed there can be undone again
+    once it is open to change."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class FolderListParams:
     """The folders, in the owner's order."""
 
@@ -9018,6 +9110,10 @@ class QuestionAnswerParams:
     # not taken.
     always: bool | None = None
 
+    # With a yes to a question whose `opens` asks for `change`: open the folder only to
+    # read. A `signature` is then over `sign_read_only`.
+    read_only: bool | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -10465,6 +10561,26 @@ CALLS = {
         safe_mode="refused",
         reasons=("no_trial_copy",),
     ),
+    "disk_folder.list": CallRow(
+        name="disk_folder.list",
+        kind="read",
+        capability="disk_folders",
+        params=DiskFolderListParams,
+        returns=DiskFolderListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "disk_folder.close": CallRow(
+        name="disk_folder.close",
+        kind="act",
+        capability="disk_folders",
+        params=DiskFolderCloseParams,
+        returns=DiskFolderCloseReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
+    ),
     "folder.list": CallRow(
         name="folder.list",
         kind="read",
@@ -11835,6 +11951,14 @@ CAPABILITIES = {
             "developer",
             "operations",
         ),
+    ),
+    "disk_folders": CapabilityRow(
+        "disk_folders",
+        (
+            "disk_folder.list",
+            "disk_folder.close",
+        ),
+        ("sessions",),
     ),
     "folders": CapabilityRow(
         "folders",

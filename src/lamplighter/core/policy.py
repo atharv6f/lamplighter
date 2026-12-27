@@ -352,12 +352,12 @@ def _standing_ask(context: PolicyContext) -> Decision:
             "ask",
             TAINTED_STANDING,
             "this session has read text from outside, and this call sets up or changes"
-            " a job or a skill",
+            " a job, a skill or a folder of this Mac",
         )
     return Decision(
         "ask",
         STANDING_CHANGE,
-        "a job or a skill outlasts this session, so it always asks",
+        "a job, skill or open folder outlasts this session, so it always asks",
     )
 
 

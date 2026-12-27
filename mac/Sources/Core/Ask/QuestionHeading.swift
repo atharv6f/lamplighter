@@ -93,6 +93,9 @@ private let questionsNamingArgument = [
 /// The label of a change to a line of a skill.
 let changedSkillLabel = "changed_skill"
 
+/// The label of an ask for one folder of the Mac.
+let folderAskedLabel = "asked_for_folder"
+
 /// The label of a press on a page.
 let questionsPressLabel = "pressed_on_page"
 
@@ -120,6 +123,7 @@ extension QuestionWords {
         case "proposed_skill": "Keep this new skill?"
         case changedSkillLabel: "Change this skill from now on?"
         case questionsPressLabel: "Press this on the page?"
+        case folderAskedLabel: "Open this folder to Lamplighter?"
         default: nil
         }
     }

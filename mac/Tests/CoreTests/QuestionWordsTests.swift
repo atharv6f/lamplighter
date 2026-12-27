@@ -126,6 +126,26 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
     #expect(read.sentence.text.hasPrefix("Lamplighter read text from outside before it asked"))
 }
 
+@Test func aFolderSaysHowMuchItsYesOpens() {
+    func words(_ access: String) -> AskWords {
+        askWords(
+            for: asked([
+                "label": .string("asked_for_folder"), "action_class": .string("irreversible"),
+                "level": .string("strong"), "why_strong": .string("standing_change"),
+                "opens": .object(["path": .string("/made-up"), "access": .string(access)]),
+            ]),
+            now: askedOn, in: london)
+    }
+    #expect(words("read").yes.text == "Read only, with Touch ID")
+    #expect(words("change").yes.text == "Read and change, with Touch ID")
+    #expect(words("change").no.text == "Not now")
+    #expect(
+        words("change").sentence.text
+            == "It stays open in later chats and jobs, so this yes needs the stronger"
+            + " confirmation. You can close it again at any time."
+            + " No answer by 2:41 PM means no.")
+}
+
 @Test func aPressSaysWhetherAnUndoCanPutItBack() {
     let undone = askWords(
         for: asked(["action_class": .string("reversible_write"), "can_undo": .bool(true)]),

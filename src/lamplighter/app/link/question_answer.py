@@ -7,6 +7,9 @@ again as it does. The act then waits a moment for the lane, and answers
 with the question as it then is: closed, or still open with the answer
 waiting.
 
+A yes to a question that asks for a folder of this Mac opens it, in the same
+transaction, so the tool that asked can open nothing itself.
+
 A yes with `always` also adds a rule for the command. The rule is put in
 use first, and the press saved with the act after it, so a kill in between
 leaves the question open: the same answer sent again finds the rule there.
@@ -25,9 +28,10 @@ from lamplighter.core import ProofsNow
 from lamplighter.core.event_types import ANSWER_SAVED, READ_VERSION
 from lamplighter.core.kept_yes import may_be_kept
 from lamplighter.core.link import SessionFold, now_of, question_as_sent, timeline_of
-from lamplighter.core.signed_texts import always_text, question_text
+from lamplighter.core.signed_texts import always_text, question_text, read_only_text
 from lamplighter.ports import (
     ActChange,
+    DiskFolder,
     Failure,
     Inbound,
     NewEvent,
@@ -49,6 +53,7 @@ _ALREADY_SAVED = (
 )
 _CHANGED = "The question changed since you saw it. Look again."
 _NOT_OFFERED = "That question does not offer to always allow it."
+_NOT_A_FOLDER = "That question does not open a folder."
 _PROOF_NEEDED = "A yes to this question needs its proof."
 _PROOF_REFUSED = "That proof is not one this service takes for this question."
 # How long the act waits for a lane to take the answer, in seconds.
@@ -91,7 +96,9 @@ async def question_answer(
         return problem
     saved = _answer_saved(params, question, now)
     change = ActChange(
-        accept=(press,), side_logs=(SideLogEvents(question.session, (saved,)),)
+        accept=(press,),
+        side_logs=(SideLogEvents(question.session, (saved,)),),
+        open_on_disk=_opened(params, question, now),
     )
     # What the answer is if no lane takes the press in time.
     waiting = records.WaitingAnswer(answer=params.answer, at=now)
@@ -158,13 +165,27 @@ def _not_this_question(
 ) -> Refusal | None:
     if params.shown != question.shown:
         return refusal("changed_since_shown", _CHANGED)
-    if not params.always:
-        return None
-    if params.answer != "yes" or not may_be_kept(question.always or ()):
+    if params.always and (
+        params.answer != "yes" or not may_be_kept(question.always or ())
+    ):
         return refusal("bad_setting", _NOT_OFFERED)
-    # The lane drops an answer that comes too late, but the rule is in use
-    # before a lane sees it.
-    return refusal("not_open", _NOT_OPEN) if now >= question.expires_at else None
+    if params.read_only and (params.answer != "yes" or question.opens is None):
+        return refusal("bad_setting", _NOT_A_FOLDER)
+    # The lane drops an answer that comes too late, but a rule is in use, and a
+    # folder open, before a lane sees it.
+    lasts = params.always or question.opens is not None
+    late = lasts and now >= question.expires_at
+    return refusal("not_open", _NOT_OPEN) if late else None
+
+
+def _opened(
+    params: records.QuestionAnswerParams, question: records.Question, now: str
+) -> tuple[DiskFolder, ...]:
+    # A yes to a folder's question opens it, in the one save with the answer.
+    if params.answer != "yes" or question.opens is None:
+        return ()
+    access = "read" if params.read_only else question.opens.access
+    return (DiskFolder(question.opens.path, access, now),)
 
 
 async def _with_its_rule(
@@ -195,14 +216,11 @@ def _proof_of(
         return refusal("proof_needed", _PROOF_NEEDED)
     if proof.kind not in proofs.for_questions:
         return refusal("proof_refused", _PROOF_REFUSED)
-    asked = (question.id, question.shown, question.expires_at)
-    signed = question_text(*asked)
-    if params.always and question.always is not None:
-        # A rule gives more power, which is said yes to on the Mac: the code is
-        # for a channel with no touch.
-        if proof.kind == "code":
-            return refusal("proof_refused", _PROOF_REFUSED)
-        signed = always_text(*asked, question.always)
+    if proof.kind == "code" and (params.always or question.opens is not None):
+        # Each gives more power, which is said yes to on the Mac: the code is for
+        # a channel with no touch.
+        return refusal("proof_refused", _PROOF_REFUSED)
+    signed = _signed_text(params, question)
     match proof:
         case records.PresenceProof():
             return SavedProof(kind="presence", by=proof.by)
@@ -220,6 +238,16 @@ def _proof_of(
         case _:
             # A wrong code, or a signature that is not good for this question.
             return refusal("proof_refused", _PROOF_REFUSED)
+
+
+def _signed_text(
+    params: records.QuestionAnswerParams, question: records.Question
+) -> str:
+    # A yes to more, or to less, than what was asked signs a text of its own.
+    asked = (question.id, question.shown, question.expires_at)
+    if params.always and question.always is not None:
+        return always_text(*asked, question.always)
+    return read_only_text(*asked) if params.read_only else question_text(*asked)
 
 
 async def _answer_waits(context: LinkContext, question_id: str) -> bool | Failure:

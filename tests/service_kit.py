@@ -36,6 +36,7 @@ from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketSer
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
+    SqliteDiskFolderStore,
     SqliteJobLedger,
     SqliteSessionSearch,
     open_database,
@@ -297,6 +298,7 @@ def served(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
+            SqliteDiskFolderStore(connection),
         )
 
     def telegram(

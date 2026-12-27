@@ -169,4 +169,10 @@ TABLES = (
     Table("folders", json=(), plain=("folder_id", "name", "created_at"), of_chat=None),
     Table("job_skips", json=(), plain=("job_id", "due_at", "saved_at"), of_chat=None),
     Table("put_off", json=(), plain=("entry_id", "since", "until"), of_chat=None),
+    Table(
+        "disk_folders",
+        json=(),
+        plain=("path", "access", "opened_at"),
+        of_chat=None,
+    ),
 )

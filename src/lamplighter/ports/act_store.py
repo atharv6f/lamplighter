@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
+from lamplighter.ports.disk_folder_store import DiskFolder
 from lamplighter.ports.event_log import NewEvent
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.folder_store import FolderRow
@@ -170,7 +171,8 @@ class ActChange:
     outbox rows to enqueue, the row to mark sent, the conversation's
     current session, the folders to save and to remove, what the act changed
     of saved things with who changed it, what is put off and what is brought
-    back by its entry id, the due times to skip, the job
+    back by its entry id, the folders of this Mac to open and to close, the due
+    times to skip, the job
     ledger's row, the long work to start, then the long work to cancel.
     `holds` are checked before any of it.
 
@@ -192,6 +194,8 @@ class ActChange:
     changes: tuple[ThingChange, ...] = ()
     put_off: tuple[PutOffRow, ...] = ()
     bring_back: tuple[str, ...] = ()
+    open_on_disk: tuple[DiskFolder, ...] = ()
+    close_on_disk: tuple[str, ...] = ()
     skips: tuple[JobSkip, ...] = ()
     ledger_row: OccurrenceRow | None = None
     operations: tuple[OperationStart, ...] = ()

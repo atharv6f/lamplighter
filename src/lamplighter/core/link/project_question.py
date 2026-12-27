@@ -6,6 +6,7 @@ reply that made the call, and the question's own event.
 
 from dataclasses import replace
 
+from lamplighter.core.disk_folders import folder_asked
 from lamplighter.core.kind_of_yes import CANNOT_UNDO
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_session import place_of_channel
@@ -225,6 +226,7 @@ def _question(
         why_strong=reason,
         only_on_mac=payload.get("only_on_mac") is True,
         always=_command(payload.get("always")),
+        opens=_opened(payload.get("whole")),
         accepts=(),
         summary=marked(summary, "harness"),
         tool=call.name,
@@ -246,6 +248,14 @@ def _question(
             payload.get("whole"), (approval_id, shown, level), session.id, event.at
         ),
     )
+
+
+def _opened(whole: JsonValue) -> records.DiskFolderAsked | None:
+    found = folder_asked(whole)
+    if found is None:
+        return None
+    path, access = found
+    return records.DiskFolderAsked(path=path, access=access)
 
 
 def _command(saved: JsonValue) -> tuple[str, ...] | None:

@@ -117,6 +117,7 @@ OFFERED = (
     "chat_model",
     "safe_mode_messages",
     "folders",
+    "disk_folders",
     "jobs",
     "job_edit",
     "checks",

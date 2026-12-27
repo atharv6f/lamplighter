@@ -416,6 +416,26 @@ public struct ToolChange: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ToolChange] = [ToolChange.same, ToolChange.changed, ToolChange.new, ToolChange.gone]
 }
 
+/// What the file tools may do in a folder of the Mac the owner opened.
+public struct FolderAccess: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Read what is in it, and change nothing.
+    public static let read = FolderAccess(rawValue: "read")
+
+    /// Read and change what is in it.
+    public static let change = FolderAccess(rawValue: "change")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [FolderAccess] = [FolderAccess.read, FolderAccess.change]
+}
+
 /// What kind of thing a candidate changes.
 public struct Surface: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -720,6 +740,9 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     /// Connector servers and their tools.
     public static let connectors = CollectionName(rawValue: "connectors")
 
+    /// The folders of the Mac the owner opened.
+    public static let diskFolders = CollectionName(rawValue: "disk_folders")
+
     /// The web sites the browser may read signed in.
     public static let sites = CollectionName(rawValue: "sites")
 
@@ -751,7 +774,7 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     public static let operations = CollectionName(rawValue: "operations")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations]
+    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.diskFolders, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations]
 }
 
 /// Where a piece of work stands.

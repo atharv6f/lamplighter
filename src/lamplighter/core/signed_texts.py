@@ -36,6 +36,16 @@ def always_text(
     return "\n".join((CONFIRMATION_LINE, question_id, kept, shown, expires_at))
 
 
+def read_only_text(question_id: str, shown: str, expires_at: str) -> str:
+    """Give the text that says yes to a folder's question, but only to read in it.
+
+    It is another text than the whole yes signs, so no client can make more of
+    your touch than you gave.
+    """
+    given = "yes, only to read"
+    return "\n".join((CONFIRMATION_LINE, question_id, given, shown, expires_at))
+
+
 def enrolment_text(enrolment_id: str, key_id: str, expires_at: str) -> str:
     """Give the text a new key signs to show the app holds it: the try and the key."""
     return "\n".join((ENROLMENT_LINE, enrolment_id, key_id, expires_at))

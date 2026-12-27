@@ -37,6 +37,7 @@ from lamplighter.app.copies_at_start import (
     log_unused,
 )
 from lamplighter.app.draft_in_use import VersionStores
+from lamplighter.app.folder_handles import undoer_on
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
@@ -85,6 +86,13 @@ from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ServerPlace
+from lamplighter.app.open_folder_tool import OpenFolderTool
+from lamplighter.app.opened_folders import (
+    FileToolsInFolders,
+    OpenedFolders,
+    ToolsOn,
+    UndoInFolders,
+)
 from lamplighter.app.other_version import other_version
 from lamplighter.app.owner import (
     Owner,
@@ -166,6 +174,7 @@ from lamplighter.core import (
     undo_deps,
     workspaces_text,
 )
+from lamplighter.core.disk_folders import Places
 from lamplighter.core.link import (
     LEVELS,
     Challenges,
@@ -181,6 +190,7 @@ from lamplighter.ports import (
     Clock,
     ConfigStore,
     Conversations,
+    DiskFolderStore,
     Event,
     Failure,
     HealthCheck,
@@ -256,7 +266,7 @@ class ServiceStores:
     reads through its own adapter, such as the folders. `chat_search` is the
     tool that searches your past chats, but the private ones, and
     `private_chat_search` the one a private session has, which searches
-    those too.
+    those too. `disk_folders` says which folders of this Mac you opened.
     """
 
     stores: Stores
@@ -269,6 +279,7 @@ class ServiceStores:
     connection: sqlite3.Connection
     chat_search: ToolProvider
     private_chat_search: ToolProvider
+    disk_folders: DiskFolderStore
 
 
 @dataclass(frozen=True)
@@ -280,10 +291,12 @@ class StoreTools:
     model and to the proposer. Only a private one's
     chat search reads private chats, and only its tools on the jobs see the
     private jobs, since an ordinary session's model may not be on this Mac.
+    `folders` says which folders of this Mac you opened, for both.
     """
 
     ordinary: tuple[ToolProvider, ...]
     private: tuple[ToolProvider, ...]
+    folders: DiskFolderStore
 
 
 async def _no_swap() -> Connectors | None:
@@ -365,7 +378,8 @@ class ServiceParts:
     strong yes as a service with no key does. `trace_viewer` builds what
     asks the trace viewer at an address for a span, or is None when traces
     go nowhere, and in a service a test builds, whose link then gives no
-    trace.
+    trace. `folder_tools` builds the file tools on one folder of this Mac you
+    opened, or is None in a service a test builds, which then asks for none.
     """
 
     models: Callable[[Config], ModelSet]
@@ -409,6 +423,7 @@ class ServiceParts:
     coming: Callable[[], frozenset[str]] = none_coming
     not_fetched: Callable[[], frozenset[str]] = none_coming
     trace_viewer: Callable[[str], TraceViewer] | None = None
+    folder_tools: Callable[[Config, BlobStore], ToolsOn] | None = None
 
 
 @dataclass(frozen=True)
@@ -657,6 +672,7 @@ def store_tools(
     return StoreTools(
         (jobs, *ordinary, opened.chat_search, parts.skill_tools, *skill_changes),
         (jobs, *tools_on_jobs(on_jobs), opened.private_chat_search),
+        opened.disk_folders,
     )
 
 
@@ -667,11 +683,42 @@ def session_toolings(
     on_store: StoreTools,
 ) -> tuple[Tooling, Tooling]:
     """Give the tools of an ordinary session and of a private one, on `config`."""
-    tooling = parts.tooling(config, blobs)
+    tooling = with_opened_folders(parts, config, blobs, on_store.folders)(
+        parts.tooling(config, blobs)
+    )
     return (
         _with_store_tools(tooling, on_store.ordinary),
         _with_store_tools(tooling, on_store.private),
     )
+
+
+def with_opened_folders(
+    parts: ServiceParts, config: Config, blobs: BlobStore, folders: DiskFolderStore
+) -> Callable[[Tooling], Tooling]:
+    """Give what lets a set of tools reach the folders you opened, and ask for one.
+
+    What it changes there, its undoer puts back.
+    """
+
+    def reaching(tooling: Tooling) -> Tooling:
+        if parts.folder_tools is None:
+            return tooling
+        home = str(Path.home().resolve())
+        closed = (*config.protected, config.store.dir, config.tools.scratch_dir)
+        reach = FileToolsInFolders(
+            tooling.tools,
+            OpenedFolders(folders, home),
+            parts.folder_tools(config, blobs),
+        )
+        asks = OpenFolderTool(folders, Places(home, config.tools.work_dir, closed))
+        undoer = tooling.undoer
+        return replace(
+            tooling,
+            tools=JoinedTools(reach, asks),
+            undoer=undoer and UndoInFolders(undoer, folders, undoer_on(blobs)),
+        )
+
+    return reaching
 
 
 def _with_store_tools(tooling: Tooling, tools: Sequence[ToolProvider]) -> Tooling:
@@ -1438,7 +1485,11 @@ class _Service:
                     # hidden characters.
                     shown = VisibleResults(copy.tooling.tools)
                     return replace(copy, tooling=replace(copy.tooling, tools=shown))
-                return replace(copy, tooling=_with_store_tools(copy.tooling, tools))
+                reaching = with_opened_folders(
+                    self._parts, config, blobs, on_store.folders
+                )
+                shown = _with_store_tools(reaching(copy.tooling), tools)
+                return replace(copy, tooling=shown)
 
             return made
 

@@ -177,6 +177,52 @@ private let offersARule: [String: Json] = [
     #expect(params["always"] == nil)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func openingAFolderOnlyToReadSignsItsOwnText() async {
+    let keys = KeysInMemory()
+    guard case .made(let key) = await keys.makeKey() else {
+        Issue.record("no key")
+        return
+    }
+    let rig = ActRig(keys: keys)
+    let farEnd = await rig.link.connect()
+    let asks: [String: Json] = [
+        "level": .string("strong"), "sign": .string("made-up yes"),
+        "sign_read_only": .string("made-up yes, only to read"),
+        "opens": .object(["path": .string("/made-up"), "access": .string("change")]),
+    ]
+    let card = rig.card(question(asks))
+    #expect(card.opensOnlyToRead)
+    let pick = ProofPick.signature(key: key.id)
+    await card.pressReadOnly(proving: pick, reason: "Open a folder only to read")
+    #expect(await rig.link.nextIsOnlyARead(farEnd), "before armed")
+    await rig.arm(card)
+    async let pressed: Void = card.pressReadOnly(proving: pick, reason: "Open a folder")
+    let sent = await sentCall(farEnd)
+    await farEnd.write(
+        resultLine(callNumber(sent), QuestionAnswerReturns(question: question(), atPos: 2)))
+    await pressed
+    guard case .object(let params) = sent["params"] else {
+        Issue.record("no params")
+        return
+    }
+    #expect(params["answer"] == .string("yes"))
+    #expect(params["read_only"] == .bool(true))
+    let signature = Data(Array("\(key.id):made-up yes, only to read".utf8)).base64EncodedString()
+    #expect(
+        params["proof"]
+            == .object([
+                "kind": .string("signature"), "key": .string(key.id),
+                "signature": .string(signature),
+            ]))
+}
+
+@MainActor @Test func onlyAnAskToChangeCanBeAnsweredWithLess() {
+    let read: Json = .object(["path": .string("/made-up"), "access": .string("read")])
+    let rig = ActRig()
+    #expect(!rig.card(question(["level": .string("strong"), "opens": read])).opensOnlyToRead)
+    #expect(!rig.card(question(["level": .string("strong")])).opensOnlyToRead)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aQuestionThatOffersNoRuleTakesNoAlways() async {
     let sips: Json = .array([.string("sips"), .string("*")])
     let another: Json = .array([.string("sips"), .string("-z")])

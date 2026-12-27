@@ -174,6 +174,7 @@ struct AskCardView: View {
                 // card, so the main act always stands in the same place.
                 FlowRow(spacing: Space.blocks, packedTo: .trailing) {
                     noButton(words.no, control: controls.no)
+                    if card.opensOnlyToRead { readOnlyButton(control: controls.yes) }
                     yesButton(words.yes, control: controls.yes)
                 }
                 if let program = card.alwaysAllows {
@@ -212,6 +213,18 @@ struct AskCardView: View {
             } else {
                 Task { await card.pressYes() }
             }
+        }
+        .disabled(control != .enabled || !answerIsAtAnEnd)
+    }
+
+    /// Beside the whole yes, since it is the same yes with less in it.
+    private func readOnlyButton(control: AnswerControl) -> some View {
+        ActButton(QuestionWords.onlyToRead, kind: .line, height: .small) {
+            guard control == .enabled, answerIsAtAnEnd, let pick = facts.pick else { return }
+            pressedYes = true
+            let reason = reasonLine(
+                nil, otherwise: QuestionWords.onlyToReadPromptReason, source: facts.source)
+            Task { await card.pressReadOnly(proving: pick, reason: reason) }
         }
         .disabled(control != .enabled || !answerIsAtAnEnd)
     }

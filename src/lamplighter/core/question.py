@@ -172,10 +172,10 @@ def _why(decision: Decision) -> str:
     if decision.rule_id == TAINTED_STANDING:
         return (
             "This session has read text from outside, and this sets up or changes"
-            " a job or a skill."
+            " a job, a skill or a folder of this Mac."
         )
     if decision.rule_id == STANDING_CHANGE:
-        return "A job or a skill outlasts this session, so it always asks."
+        return "A job, skill or open folder outlasts this session, so it always asks."
     if decision.rule_id == READER_CHANGE:
         return "A reader asks before each step that can act as you."
     if decision.rule_id == REPEATED_CHANGE:

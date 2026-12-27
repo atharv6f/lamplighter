@@ -120,6 +120,11 @@ from lamplighter.ports.derived_ids import (
     turned_away_out_id,
     workspace_notice_out_id,
 )
+from lamplighter.ports.disk_folder_store import (
+    DiskFolder,
+    DiskFolderStore,
+    FolderAccess,
+)
 from lamplighter.ports.effect_check import (
     check_begin,
     check_finish,
@@ -639,6 +644,9 @@ from lamplighter.ports.workspace_rules import (
 __all__ = [
     "MODEL_LABEL_ATTRIBUTE",
     "SESSION_ATTRIBUTE",
+    "DiskFolder",
+    "DiskFolderStore",
+    "FolderAccess",
     "FolderRow",
     "FolderStore",
     "PutOffRow",

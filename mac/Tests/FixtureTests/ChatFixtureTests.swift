@@ -406,6 +406,11 @@ private struct FixtureNotAChat: Error {}
         return
     }
     #expect(command.always == ["sips", "*"])
+    guard case .question(let folder) = try need("ChatAsk.folder") else {
+        Issue.record("The folder's card is missing")
+        return
+    }
+    #expect(folder.opens?.access == .change)
     #expect(choice.answers.count == 2)
     #expect(try need("Chat.handed") == nil)
     let handed = try chat("Chat.handed").rows.contains { row in

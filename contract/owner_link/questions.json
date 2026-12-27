@@ -95,6 +95,11 @@
      "The `command` of the rule that \"Always allow\" would add, such as `sips`, `*`. Offered only for one plain command of a program on a short list that the service holds, where no rule but the missing one makes it ask. Null otherwise, and in a chat that has read text from outside."
     ],
     [
+     "opens",
+     "DiskFolderAsked?",
+     "The folder of the Mac its yes opens to the file tools, in later chats and jobs too. Null for every other question."
+    ],
+    [
      "accepts",
      "[ProofKind]",
      "The proofs the service takes for a yes, when it is strong."
@@ -168,6 +173,11 @@
      "sign_always",
      "string?",
      "The exact text a `signature` proof signs for a yes with `always`, when `accepts` lists `signature` and `always` is not null. It is another text than `sign`, so a yes can never be made into an \"always\"."
+    ],
+    [
+     "sign_read_only",
+     "string?",
+     "The exact text a `signature` proof signs for a yes with `read_only`, when `accepts` lists `signature` and `opens` asks for `change`."
     ],
     [
      "code",
@@ -342,6 +352,11 @@
      "always",
      "bool?",
      "With a yes to a question whose `always` is not null: also add that rule, in force from the next run. A `signature` is then over `sign_always`, and a typed code is not taken."
+    ],
+    [
+     "read_only",
+     "bool?",
+     "With a yes to a question whose `opens` asks for `change`: open the folder only to read. A `signature` is then over `sign_read_only`."
     ]
    ],
    "result": [

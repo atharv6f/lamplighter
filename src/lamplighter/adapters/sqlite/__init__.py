@@ -9,6 +9,7 @@ from lamplighter.adapters.sqlite.change_store import SqliteChangeStore
 from lamplighter.adapters.sqlite.conversations import SqliteConversations
 from lamplighter.adapters.sqlite.copied_blobs import hashes_in_copies, sessions_running
 from lamplighter.adapters.sqlite.database import open_database, open_read_only
+from lamplighter.adapters.sqlite.disk_folder_store import SqliteDiskFolderStore
 from lamplighter.adapters.sqlite.effect_ledger import SqliteEffectLedger
 from lamplighter.adapters.sqlite.event_log import SqliteEventLog
 from lamplighter.adapters.sqlite.folder_store import SqliteFolderStore
@@ -42,6 +43,7 @@ from lamplighter.adapters.sqlite.session_search import SqliteSessionSearch
 __all__ = [
     "SqliteActStore",
     "SqliteChangeStore",
+    "SqliteDiskFolderStore",
     "SqliteFolderStore",
     "SqliteSessionSearch",
     "SqliteMissedRunSearch",

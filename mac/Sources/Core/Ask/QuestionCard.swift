@@ -300,6 +300,27 @@ public struct AskedChange: Sendable, Equatable {
         noteNotOpen()
     }
 
+    /// Whether the yes can be to less: a folder that was asked for to change can
+    /// be opened only to read.
+    public var opensOnlyToRead: Bool {
+        question.level == .strong && question.opens?.access == .change
+    }
+
+    /// The owner pressed the yes that opens the folder only to read. It signs a text
+    /// of its own, so it can never become the yes to change what is in it.
+    public func pressReadOnly(proving pick: ProofPick, reason: String) async {
+        guard opensOnlyToRead, armed.isArmed, let answer else { return }
+        let drawn = question
+        let ask = ProofAsk(pick: pick, signing: drawn.signReadOnly, reason: reason)
+        let withProof: @MainActor (Proof) -> QuestionAnswerParams = {
+            QuestionAnswerParams(
+                question: drawn.id, answer: .yes, shown: drawn.shown, proof: $0, readOnly: true)
+        }
+        await answer.press(
+            proving: ask, until: drawn.expiresAt, withProof, stillAsShown: stillAsShown)
+        noteNotOpen()
+    }
+
     /// The owner pressed "Always allow": the proof first, over the rule as well,
     /// then a yes that also adds the rule. `reason` is the Mac's prompt's line.
     public func pressAlways(proving pick: ProofPick, reason: String) async {

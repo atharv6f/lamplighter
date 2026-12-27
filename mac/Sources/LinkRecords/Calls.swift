@@ -693,6 +693,29 @@ public enum Calls {
             safeMode: "refused",
             reasons: ["no_trial_copy"]))
 
+    /// The folders opened, by path.
+    public static let diskFolderList =
+        Call<DiskFolderListParams, DiskFolderListReturns>(
+        row: CallRow(
+            name: "disk_folder.list",
+            kind: CallKind.read,
+            capability: "disk_folders",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Close a folder. It is closed for the next step of a run that is going, too. Nothing in the
+    /// folder changes, and what was changed there can be undone again once it is open to change.
+    public static let diskFolderClose =
+        Call<DiskFolderCloseParams, DiskFolderCloseReturns>(
+        row: CallRow(
+            name: "disk_folder.close",
+            kind: CallKind.act,
+            capability: "disk_folders",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
     /// The folders, in the owner's order.
     public static let folderList =
         Call<FolderListParams, FolderListReturns>(
@@ -2066,6 +2089,8 @@ public enum Calls {
         selftestKill.row,
         selftestPoints.row,
         selftestPart.row,
+        diskFolderList.row,
+        diskFolderClose.row,
         folderList.row,
         folderCreate.row,
         folderRename.row,

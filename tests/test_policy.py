@@ -384,7 +384,7 @@ def test_a_job_the_table_allows_or_asks_about_always_asks() -> None:
     asking = Decision(
         "ask",
         STANDING_CHANGE,
-        "a job or a skill outlasts this session, so it always asks",
+        "a job, skill or open folder outlasts this session, so it always asks",
     )
     ask_jobs = (Rule(id="jobs", decision="ask", tool="propose_job"),)
     for rules in (ALLOW_JOBS, ask_jobs, ()):
@@ -398,7 +398,7 @@ def test_a_job_from_a_tainted_session_asks_and_says_why() -> None:
         "ask",
         TAINTED_STANDING,
         "this session has read text from outside, and this call sets up or changes"
-        " a job or a skill",
+        " a job, a skill or a folder of this Mac",
     )
 
 

@@ -5,6 +5,7 @@ from lamplighter.core.signed_texts import (
     always_text,
     enrolment_text,
     question_text,
+    read_only_text,
 )
 
 AT = "2026-12-18T10:00:00.000Z"
@@ -26,6 +27,12 @@ def test_an_always_names_the_command_and_is_no_plain_yes() -> None:
     text = always_text("q-1", "cd34", AT, ("sips", "*"))
     assert text == (
         "Lamplighter confirmation\nq-1\nyes, and always: sips *\ncd34\n" + AT
+    )
+
+
+def test_a_yes_only_to_read_is_no_plain_yes() -> None:
+    assert read_only_text("q-1", "cd34", AT) == (
+        "Lamplighter confirmation\nq-1\nyes, only to read\ncd34\n" + AT
     )
 
 

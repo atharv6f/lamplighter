@@ -2570,6 +2570,71 @@ public struct SelftestPartReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The folders opened, by path.
+public struct DiskFolderListParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// The folders opened, by path.
+public struct DiskFolderListReturns: Codable, Sendable, Equatable {
+    /// The folders.
+    public let folders: [DiskFolder]
+
+    /// The mark of the `disk_folders` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(folders: [DiskFolder], rev: Rev, atPos: Pos) {
+        self.folders = folders
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case folders
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// Close a folder. It is closed for the next step of a run that is going, too. Nothing in the
+/// folder changes, and what was changed there can be undone again once it is open to change.
+public struct DiskFolderCloseParams: Codable, Sendable, Equatable {
+    /// Its whole path, as the list gives it.
+    public let path: String
+
+    /// Makes the record from its fields.
+    public init(path: String) {
+        self.path = path
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case path
+    }
+}
+
+/// Close a folder. It is closed for the next step of a run that is going, too. Nothing in the
+/// folder changes, and what was changed there can be undone again once it is open to change.
+public struct DiskFolderCloseReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// The folders, in the owner's order.
 public struct FolderListParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.
@@ -6068,13 +6133,18 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
     /// next run. A `signature` is then over `sign_always`, and a typed code is not taken.
     public let always: Bool?
 
+    /// With a yes to a question whose `opens` asks for `change`: open the folder only to read. A
+    /// `signature` is then over `sign_read_only`.
+    public let readOnly: Bool?
+
     /// Makes the record from its fields.
-    public init(question: QuestionId, answer: Answer, shown: Hash, proof: Proof? = nil, always: Bool? = nil) {
+    public init(question: QuestionId, answer: Answer, shown: Hash, proof: Proof? = nil, always: Bool? = nil, readOnly: Bool? = nil) {
         self.question = question
         self.answer = answer
         self.shown = shown
         self.proof = proof
         self.always = always
+        self.readOnly = readOnly
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -6083,6 +6153,7 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
         case shown
         case proof
         case always
+        case readOnly = "read_only"
     }
 }
 

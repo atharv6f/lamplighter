@@ -12,6 +12,7 @@ from lamplighter.core.attempts import (
     earlier_attempts,
     earlier_events,
 )
+from lamplighter.core.disk_folders import folder_asked
 from lamplighter.core.event_types import (
     APPROVAL_ANSWERED,
     APPROVAL_ASKED,
@@ -223,6 +224,11 @@ class Request:
         """Give the command "Always allow" would allow, None when not offered."""
         words = self.payload.get("always")
         return tuple(str(word) for word in words) if isinstance(words, list) else None
+
+    @property
+    def opens_folder(self) -> bool:
+        """Say whether its yes opens a folder of the Mac."""
+        return folder_asked(self.payload.get("whole")) is not None
 
     @property
     def only_on_mac(self) -> bool:
