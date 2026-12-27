@@ -1,15 +1,32 @@
 """An item's file: a header of `key: value` lines between two `---`, then the fact.
 
-Pure. `parse(render(item), item.id)` gives the item back for every item
-that `item_problem` passes. The reader checks the header's rules and the
-port's item rules, never the gate's: a hand edit bypasses the gate on
-purpose, and `lamplighter memory check` reports what it lets through.
+The header's last lines are `change: ` and one change of the item each, as
+JSON, oldest first. They sit in the item's own file so that one rename saves
+an item together with who changed it.
+
+Pure. `parse(render(item, changes), item.id)` gives both back for every item
+that `item_problem` passes and every list its writes make. The reader checks the
+header's rules and the port's item rules, never the gate's: a hand edit
+bypasses the gate on purpose, and `lamplighter memory check` reports what it
+lets through.
 """
 
+import json
 import re
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any, cast
 
-from lamplighter.ports import MemoryItem, item_problem
+from lamplighter.ports import (
+    ChangeWord,
+    MemoryItem,
+    ThingChange,
+    ThingName,
+    by_from_json,
+    by_json,
+    item_problem,
+    read_saved_json,
+)
 
 _FENCE = "---"
 _LINE = re.compile(r"([a-z_]+): (.*)")
@@ -55,21 +72,37 @@ _REQUIRED = (
 _WHOLE = frozenset({"v", "reply_seq", "call_index"})
 _YES_NO = frozenset({"tainted", "private"})
 
+_CHANGE = "change: "
+_CHANGE_WORDS: Mapping[str, ChangeWord] = {
+    "made": "made",
+    "changed": "changed",
+    "deleted": "deleted",
+}
+
 type _Value = int | bool | str
 
 
-def render(item: MemoryItem) -> str:
-    """Give the file's text: the header in the order of the fields, then the fact."""
+@dataclass(frozen=True, slots=True)
+class ItemFile:
+    """What one file holds: the item, and what changed of it, oldest first."""
+
+    item: MemoryItem
+    changes: tuple[ThingChange, ...]
+
+
+def render(item: MemoryItem, changes: tuple[ThingChange, ...]) -> str:
+    """Give the file's text: the item's fields, its changes, then the fact."""
     lines = [_FENCE]
     for key in _KEYS:
         value = cast(_Value | None, getattr(item, key))
         if value is not None:
             lines.append(f"{key}: {_written(value)}")
+    lines += [_CHANGE + _change_text(change) for change in changes]
     lines += [_FENCE, item.text]
     return "\n".join(lines) + "\n"
 
 
-def parse(text: str, item_id: str) -> MemoryItem | str:
+def parse(text: str, item_id: str) -> ItemFile | str:
     """Read an item from its file's text, or give the first rule the text breaks.
 
     `item_id` is the id the file's name gives, which its `id` must equal.
@@ -81,11 +114,54 @@ def parse(text: str, item_id: str) -> MemoryItem | str:
         close = lines.index(_FENCE, 1)
     except ValueError:
         return "header not closed"
-    header = _header(lines[1:close])
+    fields = [line for line in lines[1:close] if not line.startswith(_CHANGE)]
+    header = _header(fields)
     if isinstance(header, str):
         return header
     body = "\n".join(lines[close + 1 :]).strip("\n")
-    return _item(header, body, item_id)
+    item = _item(header, body, item_id)
+    if isinstance(item, str):
+        return item
+    written = [line for line in lines[1:close] if line.startswith(_CHANGE)]
+    try:
+        changes = tuple(
+            _change(line.removeprefix(_CHANGE), item_id) for line in written
+        )
+    except (ValueError, RecursionError):
+        # A line nested without end is damage too, and no reason to read nothing.
+        return "bad change"
+    return ItemFile(item, changes)
+
+
+def _change_text(change: ThingChange) -> str:
+    # In ASCII, so no character in a name can break the header's line.
+    return json.dumps(
+        {
+            "what": change.what,
+            "at": change.at,
+            "by": by_json(change.by),
+            "before": change.before,
+            "after": change.after,
+        },
+        separators=(",", ":"),
+    )
+
+
+def _change(text: str, item_id: str) -> ThingChange:
+    """Read one change. Raises ValueError for text this file never wrote."""
+    match read_saved_json(text):
+        case {
+            "what": str(word),
+            "at": str(at),
+            "by": by,
+            "before": (dict() | None) as before,
+            "after": (dict() | None) as after,
+        } if word in _CHANGE_WORDS:
+            thing = ThingName("fact", item_id)
+            what = _CHANGE_WORDS[word]
+            return ThingChange(thing, what, at, by_from_json(by), before, after)
+        case _:
+            raise ValueError("not a change of an item")
 
 
 def _written(value: _Value) -> str:

@@ -10,10 +10,20 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import drive
-from lamplighter.adapters.memory_files import FileMemoryStore, append_change
+from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.adapters.memory_files.item_file import render
-from lamplighter.ports import Failure, MemoryItem
-from tests.memory_kit import LATER, failed, found, got, item, run, stored
+from lamplighter.ports import MOST_CHANGES, ByYou, Failure, MemoryItem, fact_change
+from tests.memory_kit import (
+    LATER,
+    YOU,
+    changes_of,
+    failed,
+    found,
+    got,
+    item,
+    run,
+    stored,
+)
 
 FISH = item("m-3f2a9c1e5b7d", "Sam is vegetarian and does not eat fish.")
 SISTER = item("m-91f0e5c2b8a4", "Sam's sister is called Maya and lives in Lisbon.")
@@ -24,7 +34,7 @@ def folder_with(tmp_path: Path, *items: MemoryItem) -> Path:
     store = FileMemoryStore(memory)
     assert not isinstance(run(store.items()), Failure)
     for each in items:
-        assert run(store.put(each)) is None
+        assert run(store.put(each, YOU)) is None
     return memory
 
 
@@ -34,18 +44,18 @@ def test_each_item_is_one_file_named_by_its_id(tmp_path: Path) -> None:
         "m-3f2a9c1e5b7d.md",
         "m-91f0e5c2b8a4.md",
     ]
-    assert (memory / "items" / "m-3f2a9c1e5b7d.md").read_text() == render(FISH)
+    assert (memory / "items" / "m-3f2a9c1e5b7d.md").read_text() == render(
+        FISH, (fact_change(None, FISH, YOU),)
+    )
 
 
 def test_the_folders_are_0700_and_each_file_0600(tmp_path: Path) -> None:
     memory = folder_with(tmp_path, FISH)
-    append_change(memory, {"v": 1, "id": FISH.id})
     for path in (memory, memory / "items"):
         assert stat.S_IMODE(path.stat().st_mode) == 0o700, path
     for path in (
         memory / "items" / "m-3f2a9c1e5b7d.md",
         memory / ".lock",
-        memory / "changes.jsonl",
     ):
         assert stat.S_IMODE(path.stat().st_mode) == 0o600, path
 
@@ -56,7 +66,7 @@ def test_the_folders_are_0700_and_each_file_0600(tmp_path: Path) -> None:
         ("m-000000000001.md", b"no header at all\n", "m-000000000001.md: no header"),
         ("notes.md", b"anything\n", "notes.md: not named by an id"),
         ("m-000000000002.md", b"\xff\xfe broken", "m-000000000002.md: not UTF-8"),
-        ("m-000000000003.md", b"x" * 8193, "m-000000000003.md: over 8 KiB"),
+        ("m-000000000003.md", b"x" * 262_145, "m-000000000003.md: over 256 KiB"),
     ],
 )
 def test_a_file_that_cannot_be_read_is_skipped_with_its_line(
@@ -73,7 +83,7 @@ def test_a_file_that_cannot_be_read_is_skipped_with_its_line(
 
 def test_a_file_whose_id_is_not_its_name_is_skipped(tmp_path: Path) -> None:
     memory = folder_with(tmp_path, FISH)
-    (memory / "items" / "m-000000000000.md").write_text(render(SISTER))
+    (memory / "items" / "m-000000000000.md").write_text(render(SISTER, ()))
     listed = stored(run(FileMemoryStore(memory).items()))
     assert listed.items == (FISH,)
     assert listed.skipped == ("m-000000000000.md: bad id",)
@@ -82,7 +92,7 @@ def test_a_file_whose_id_is_not_its_name_is_skipped(tmp_path: Path) -> None:
 def test_a_link_and_a_folder_among_the_items_are_skipped(tmp_path: Path) -> None:
     memory = folder_with(tmp_path, FISH)
     outside = tmp_path / "elsewhere.md"
-    outside.write_text(render(SISTER))
+    outside.write_text(render(SISTER, ()))
     (memory / "items" / "m-91f0e5c2b8a4.md").symlink_to(outside)
     (memory / "items" / "m-000000000004.md").mkdir()
     listed = stored(run(FileMemoryStore(memory).items()))
@@ -96,7 +106,7 @@ def test_a_link_and_a_folder_among_the_items_are_skipped(tmp_path: Path) -> None
 def test_dot_files_and_tmp_files_are_passed_over_with_no_line(tmp_path: Path) -> None:
     memory = folder_with(tmp_path, FISH)
     (memory / "items" / ".DS_Store").write_bytes(b"\0\0\0\1Bud1")
-    (memory / "items" / "m-91f0e5c2b8a4.md.tmp").write_text(render(SISTER))
+    (memory / "items" / "m-91f0e5c2b8a4.md.tmp").write_text(render(SISTER, ()))
     listed = stored(run(FileMemoryStore(memory).items()))
     assert listed == stored(run(FileMemoryStore(memory).items()))
     assert listed.items == (FISH,)
@@ -106,8 +116,8 @@ def test_dot_files_and_tmp_files_are_passed_over_with_no_line(tmp_path: Path) ->
 def test_a_tmp_file_left_by_a_kill_is_gone_after_the_next_write(tmp_path: Path) -> None:
     memory = folder_with(tmp_path, FISH)
     left = memory / "items" / "m-91f0e5c2b8a4.md.tmp"
-    left.write_text(render(SISTER)[:40])
-    assert run(FileMemoryStore(memory).put(SISTER)) is None
+    left.write_text(render(SISTER, ())[:40])
+    assert run(FileMemoryStore(memory).put(SISTER, YOU)) is None
     assert not left.exists()
     assert got(run(FileMemoryStore(memory).get(SISTER.id))) == SISTER
 
@@ -130,7 +140,7 @@ def test_get_of_a_name_that_is_not_an_id_is_invalid_input(tmp_path: Path) -> Non
 def test_put_over_a_broken_file_is_a_conflict(tmp_path: Path) -> None:
     memory = folder_with(tmp_path)
     (memory / "items" / "m-3f2a9c1e5b7d.md").write_text("hand made\n")
-    assert failed(run(FileMemoryStore(memory).put(FISH))).kind == "conflict"
+    assert failed(run(FileMemoryStore(memory).put(FISH, YOU))).kind == "conflict"
     assert (memory / "items" / "m-3f2a9c1e5b7d.md").read_text() == "hand made\n"
 
 
@@ -138,7 +148,9 @@ def test_a_change_of_a_broken_file_is_a_conflict(tmp_path: Path) -> None:
     memory = folder_with(tmp_path, FISH)
     (memory / "items" / "m-3f2a9c1e5b7d.md").write_text("hand made\n")
     after = dataclasses.replace(FISH, status="forgotten")
-    assert failed(run(FileMemoryStore(memory).change(FISH, after))).kind == "conflict"
+    assert (
+        failed(run(FileMemoryStore(memory).change(FISH, after, YOU))).kind == "conflict"
+    )
 
 
 @pytest.mark.parametrize("which", ["memory", "items"])
@@ -156,7 +168,7 @@ def test_a_memory_folder_that_is_a_link_is_unavailable(
     store = FileMemoryStore(memory)
     for result in (
         run(store.items()),
-        run(store.put(FISH)),
+        run(store.put(FISH, YOU)),
         run(store.get(FISH.id)),
         run(store.recall("fish", 5, False)),
     ):
@@ -171,7 +183,7 @@ def test_a_folder_that_cannot_be_made_is_unavailable(tmp_path: Path) -> None:
     blocker.write_text("a file where the folder should be\n")
     store = FileMemoryStore(blocker)
     assert failed(run(store.items())).kind == "unavailable"
-    assert failed(run(store.put(FISH))).kind == "unavailable"
+    assert failed(run(store.put(FISH, YOU))).kind == "unavailable"
 
 
 def test_two_stores_on_one_folder_see_each_others_writes_at_once(
@@ -179,10 +191,10 @@ def test_two_stores_on_one_folder_see_each_others_writes_at_once(
 ) -> None:
     memory = tmp_path / "memory"
     first, second = FileMemoryStore(memory), FileMemoryStore(memory)
-    assert run(first.put(FISH)) is None
+    assert run(first.put(FISH, YOU)) is None
     assert got(run(second.get(FISH.id))) == FISH
     gone = dataclasses.replace(FISH, status="forgotten", changed_at=LATER)
-    assert run(second.change(FISH, gone)) is None
+    assert run(second.change(FISH, gone, YOU)) is None
     assert stored(run(first.items())).items == (gone,)
     assert found(run(first.recall("fish", 5, False))) == ()
 
@@ -196,7 +208,7 @@ def test_two_stores_made_from_the_same_files_answer_the_same(tmp_path: Path) -> 
 
 
 def _put_from_another_process(folder: str) -> None:
-    assert run(FileMemoryStore(Path(folder)).put(SISTER)) is None
+    assert run(FileMemoryStore(Path(folder)).put(SISTER, YOU)) is None
 
 
 def test_an_item_another_process_saved_is_found_by_the_next_call(
@@ -228,7 +240,7 @@ def _change_many(folder: str, who: str, rounds: int, out: str, ready: Any) -> No
         # The writer's name makes each change's result its own, so one
         # writer's change never reads as already made by the other's.
         after = dataclasses.replace(before, reason=f"n{count} {who}")
-        result = run(store.change(before, after))
+        result = run(store.change(before, after, YOU))
         if result is None:
             applied.append(f"{who} n{count}")
         else:
@@ -275,16 +287,14 @@ def test_every_write_goes_to_the_drive_through_the_full_flush(
     memory = folder_with(tmp_path)
     seen = flushes(monkeypatch)
     store = FileMemoryStore(memory)
-    assert run(store.put(FISH)) is None
+    assert run(store.put(FISH, YOU)) is None
     assert seen == ["file", "folder"]
     seen.clear()
     assert (
-        run(store.change(FISH, dataclasses.replace(FISH, confirmed_at=LATER))) is None
+        run(store.change(FISH, dataclasses.replace(FISH, confirmed_at=LATER), YOU))
+        is None
     )
     assert seen == ["file", "folder"]
-    seen.clear()
-    append_change(memory, {"v": 1, "id": FISH.id})
-    assert seen == ["file"]
 
 
 def test_a_put_that_changes_nothing_writes_nothing(
@@ -292,18 +302,34 @@ def test_a_put_that_changes_nothing_writes_nothing(
 ) -> None:
     memory = folder_with(tmp_path, FISH)
     seen = flushes(monkeypatch)
-    assert run(FileMemoryStore(memory).put(FISH)) is None
+    assert run(FileMemoryStore(memory).put(FISH, YOU)) is None
     assert seen == []
 
 
-def test_changes_are_appended_one_saved_json_line_each(tmp_path: Path) -> None:
-    memory = folder_with(tmp_path)
-    append_change(memory, {"v": 1, "id": FISH.id, "to": "forgotten"})
-    append_change(memory, {"v": 1, "id": SISTER.id, "to": "active"})
-    assert (memory / "changes.jsonl").read_text() == (
-        '{"id":"m-3f2a9c1e5b7d","to":"forgotten","v":1}\n'
-        '{"id":"m-91f0e5c2b8a4","to":"active","v":1}\n'
-    )
+def test_an_item_and_its_change_are_saved_in_one_file(tmp_path: Path) -> None:
+    memory = folder_with(tmp_path, FISH)
+    gone = dataclasses.replace(FISH, status="forgotten", changed_at=LATER)
+    assert run(FileMemoryStore(memory).change(FISH, gone, YOU)) is None
+    assert os.listdir(memory / "items") == [f"{FISH.id}.md"]
+    changes = (fact_change(None, FISH, YOU), fact_change(FISH, gone, YOU))
+    text = (memory / "items" / f"{FISH.id}.md").read_text()
+    assert text == render(gone, changes)
+
+
+def test_the_longest_list_of_changes_is_read_back(tmp_path: Path) -> None:
+    memory = folder_with(tmp_path, FISH)
+    store = FileMemoryStore(memory)
+    # The longest name, of characters that take the most room in the file.
+    longest = ByYou("\U0001f600" * 256)
+    before = FISH
+    for minute in range(60):
+        after = dataclasses.replace(
+            before, confirmed_at=f"2026-11-29T08:{minute:02}:00.000Z"
+        )
+        assert run(store.change(before, after, longest)) is None
+        before = after
+    assert got(run(store.get(FISH.id))) == before
+    assert len(changes_of(run(store.changes(FISH.id)))) == MOST_CHANGES
 
 
 def failing_flush(monkeypatch: pytest.MonkeyPatch, of: str) -> None:
@@ -323,10 +349,10 @@ def test_a_write_that_fails_after_its_rename_may_have_happened(
     memory = folder_with(tmp_path, SISTER)
     failing_flush(monkeypatch, "folder")
     store = FileMemoryStore(memory)
-    put = failed(run(store.put(FISH)))
+    put = failed(run(store.put(FISH, YOU)))
     assert (put.kind, put.effect) == ("unavailable", "unknown")
     later = dataclasses.replace(SISTER, confirmed_at=LATER)
-    changed = failed(run(store.change(SISTER, later)))
+    changed = failed(run(store.change(SISTER, later, YOU)))
     assert (changed.kind, changed.effect) == ("unavailable", "unknown")
     # Readers see both writes, as the effect says they may.
     assert got(run(store.get(FISH.id))) == FISH
@@ -339,24 +365,13 @@ def test_a_write_that_fails_before_its_rename_did_not_happen(
     memory = folder_with(tmp_path)
     failing_flush(monkeypatch, "file")
     store = FileMemoryStore(memory)
-    put = failed(run(store.put(FISH)))
+    put = failed(run(store.put(FISH, YOU)))
     assert (put.kind, put.effect) == ("unavailable", "none")
     assert failed(run(store.get(FISH.id))).kind == "invalid_input"
-
-
-def test_a_line_whose_flush_fails_after_its_bytes_may_have_been_added(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    memory = folder_with(tmp_path)
-    failing_flush(monkeypatch, "file")
-    appended = append_change(memory, {"v": 1, "id": FISH.id})
-    assert isinstance(appended, Failure)
-    assert (appended.kind, appended.effect) == ("unavailable", "unknown")
-    assert (memory / "changes.jsonl").read_text().count("\n") == 1
 
 
 def test_a_folder_another_process_made_first_is_used(tmp_path: Path) -> None:
     memory = tmp_path / "memory"
     memory.mkdir(mode=0o700)
     (memory / "items").mkdir(mode=0o700)
-    assert run(FileMemoryStore(memory).put(FISH)) is None
+    assert run(FileMemoryStore(memory).put(FISH, YOU)) is None

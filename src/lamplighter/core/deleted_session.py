@@ -1,8 +1,11 @@
 """What the service's own session saves when a session is deleted."""
 
+from collections.abc import Iterable
+
 from lamplighter.core.event_types import READ_VERSION, SESSION_DELETED, SESSION_STARTED
 from lamplighter.core.harness_texts import session_deleted
 from lamplighter.ports import (
+    Event,
     NewEvent,
     Outbound,
     deleted_notice_id,
@@ -64,4 +67,12 @@ def deleted_event(session_id: str, events: int, exported_to: str, at: str) -> Ne
             "out_id": deleted_notice(session_id, exported_to).out_id,
         },
         at=at,
+    )
+
+
+def is_deleted_in(events: Iterable[Event], session_id: str) -> bool:
+    """Say whether the service's own events say that the session was deleted."""
+    return any(
+        event.type == SESSION_DELETED and event.payload.get("session") == session_id
+        for event in events
     )

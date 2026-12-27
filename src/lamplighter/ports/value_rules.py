@@ -15,6 +15,10 @@ _JOB_ID = re.compile(r"[a-z][a-z0-9-]{0,39}")
 # Skills specification has it. It is also the name of the skill's folder.
 _SKILL_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 _LONGEST_SKILL_NAME = 64
+# Small letters and digits, a letter first: a connected account's id, which
+# also begins the names its tools have for the model.
+_ACCOUNT_ID = re.compile(r"[a-z][a-z0-9]{0,15}")
+_ITEM_ID = re.compile(r"m-[0-9a-f]{12}")
 _HASH = re.compile(r"[0-9a-f]{64}")
 _TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z")
 
@@ -34,6 +38,16 @@ def is_job_id(text: str) -> bool:
 def is_skill_name(text: str) -> bool:
     """Say whether the text is a valid skill's name: 1 to 64 of a-z, 0-9 and -."""
     return len(text) <= _LONGEST_SKILL_NAME and _SKILL_NAME.fullmatch(text) is not None
+
+
+def is_account_id(text: str) -> bool:
+    """Say whether the text is a valid account's id: 1 to 16 of a-z and 0-9."""
+    return _ACCOUNT_ID.fullmatch(text) is not None
+
+
+def is_item_id(text: str) -> bool:
+    """Say whether the text is a memory item's id: `m-` and 12 small hex digits."""
+    return _ITEM_ID.fullmatch(text) is not None
 
 
 def is_event_type(text: str) -> bool:

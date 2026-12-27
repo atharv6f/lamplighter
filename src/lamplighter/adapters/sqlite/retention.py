@@ -21,6 +21,7 @@ from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.event_log import insert_events, last_seq
 from lamplighter.adapters.sqlite.outbox import insert_outbound
 from lamplighter.adapters.sqlite.saved_handle import handle_of
+from lamplighter.adapters.sqlite.tables import INBOX_OF, TABLES, UNROUTED_FOR
 from lamplighter.adapters.sqlite.transaction import read, write
 from lamplighter.ports import (
     RUN_END,
@@ -50,61 +51,28 @@ EXPORT_FORMAT = 5
 
 MANIFEST = "manifest.json"
 
-# An inbox row not yet routed that is for a session: its conversation is the
-# session, as a terminal's message names it, or a chat whose current session
-# it is. Both "?" stand for the session's id.
-_UNROUTED_FOR = (
-    "routed_session_id IS NULL AND (json_extract(inbound, '$.conversation') = ?"
-    " OR EXISTS (SELECT 1 FROM conversations AS c WHERE c.session_id = ?"
-    " AND c.channel = inbox.channel"
-    " AND c.conversation = json_extract(inbox.inbound, '$.conversation')))"
-)
-
 # How many of the session's messages wait to be read, not taken back.
-_WAITING = f"SELECT count(*) FROM inbox WHERE taken_back = 0 AND {_UNROUTED_FOR}"
+_WAITING = f"SELECT count(*) FROM inbox WHERE taken_back = 0 AND {UNROUTED_FOR}"
 
-# The session's inbox rows: those routed to it, and those taken back that
-# no run has used up yet, which hold its words too.
-_INBOX_OF = f"routed_session_id = ? OR (taken_back = 1 AND {_UNROUTED_FOR})"
-
-# Each table's rows of one session, and the columns that hold saved JSON.
-# An export writes those columns as nested values, not as text inside text.
-# The side log's rows are read by its own id, which `_id_of` gives.
+# The rows an export writes, a file each. The side log's are read by its own
+# id, which `_ids_of` gives.
 _SESSION_ROWS = {
-    "events.jsonl": "SELECT * FROM events WHERE session_id = ? ORDER BY seq",
-    "side_log.jsonl": "SELECT * FROM events WHERE session_id = ? ORDER BY seq",
-    "effects.jsonl": "SELECT * FROM effects WHERE session_id = ? ORDER BY effect_id",
-    "inbox.jsonl": f"SELECT * FROM inbox WHERE {_INBOX_OF} ORDER BY inbox_id",
-    "outbox.jsonl": "SELECT * FROM outbox WHERE session_id = ? ORDER BY outbox_id",
+    "events.jsonl": "SELECT * FROM events WHERE session_id = :chat ORDER BY seq",
+    "side_log.jsonl": "SELECT * FROM events WHERE session_id = :side_log ORDER BY seq",
+    "effects.jsonl": "SELECT * FROM effects WHERE session_id = :chat"
+    " ORDER BY effect_id",
+    "inbox.jsonl": f"SELECT * FROM inbox WHERE {INBOX_OF} ORDER BY inbox_id",
+    "outbox.jsonl": "SELECT * FROM outbox WHERE session_id = :chat ORDER BY outbox_id",
 }
-_JSON_COLUMNS = frozenset(
-    {
-        "payload",
-        "action",
-        "probe",
-        "undo",
-        "result",
-        "resolution",
-        "inbound",
-        "outbound",
-        "receipt",
-        "last_failure",
-    }
-)
+# An export writes these columns as nested values, not as text inside text.
+_JSON_COLUMNS = frozenset(column for table in TABLES for column in table.json)
 
 # Every saved JSON value in the file, for the list of blob hashes in use.
-_EVERY_JSON = """
-SELECT payload FROM events
-UNION ALL SELECT action FROM effects
-UNION ALL SELECT probe FROM effects WHERE probe IS NOT NULL
-UNION ALL SELECT undo FROM effects WHERE undo IS NOT NULL
-UNION ALL SELECT result FROM effects WHERE result IS NOT NULL
-UNION ALL SELECT resolution FROM effects WHERE resolution IS NOT NULL
-UNION ALL SELECT inbound FROM inbox
-UNION ALL SELECT outbound FROM outbox
-UNION ALL SELECT receipt FROM outbox WHERE receipt IS NOT NULL
-UNION ALL SELECT last_failure FROM outbox WHERE last_failure IS NOT NULL
-"""
+_EVERY_JSON = " UNION ALL ".join(
+    f"SELECT {column} FROM {table.name} WHERE {column} IS NOT NULL"
+    for table in TABLES
+    for column in table.json
+)
 
 _HEX_RUN = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
 
@@ -482,19 +450,11 @@ def remove_session(
             source=_SOURCE,
             detail={"check": "changed_since_export"},
         )
-    side_log = side_log_id(session_id)
-    c.execute("DELETE FROM events WHERE session_id IN (?, ?)", (session_id, side_log))
-    c.execute("DELETE FROM effects WHERE session_id = ?", (session_id,))
-    # Before the conversations go, since a taken-back row is found by them.
-    c.execute(f"DELETE FROM inbox WHERE {_INBOX_OF}", (session_id,) * 3)
-    c.execute("DELETE FROM outbox WHERE session_id = ?", (session_id,))
-    # The native ids are a copy of what the outbox's receipts hold.
-    c.execute("DELETE FROM sent_native_ids WHERE session_id = ?", (session_id,))
-    # A conversation whose current session goes starts a new one. The
-    # phone's current session is one of these rows.
-    c.execute("DELETE FROM conversations WHERE session_id = ?", (session_id,))
-    c.execute("DELETE FROM act_requests WHERE session_id = ?", (session_id,))
-    c.execute("DELETE FROM operations WHERE session_id = ?", (session_id,))
+    for table in TABLES:
+        if table.of_chat is not None:
+            c.execute(
+                f"DELETE FROM {table.name} WHERE {table.of_chat}", _ids_of(session_id)
+            )
     return now.last_seq
 
 
@@ -630,8 +590,7 @@ def _refusal(
             "open_run", f"The session {session_id} has a run that did not end."
         )
     for check, sql, message in _OPEN_WORK:
-        # Each "?" of a check stands for the session's id.
-        (count,) = c.execute(sql, (session_id,) * sql.count("?")).fetchone()
+        (count,) = c.execute(sql, _ids_of(session_id)).fetchone()
         if count:
             return _refused(check, message.format(session_id))
     if _has_unsent(c, session_id, unshown):
@@ -657,7 +616,7 @@ def _has_unsent(c: sqlite3.Connection, session_id: str, unshown: Set[str]) -> bo
 _OPEN_WORK = (
     (
         "effects",
-        "SELECT count(*) FROM effects WHERE session_id = ?"
+        "SELECT count(*) FROM effects WHERE session_id = :chat"
         " AND state IN ('intended', 'unknown')",
         "The session {} has effects not yet settled.",
     ),
@@ -665,7 +624,7 @@ _OPEN_WORK = (
     # so deleting it before its row settles would run it twice.
     (
         "occurrences",
-        "SELECT count(*) FROM occurrences WHERE session_id = ?"
+        "SELECT count(*) FROM occurrences WHERE session_id = :chat"
         " AND state IN ('running', 'waiting')",
         "The session {} is a job run not yet settled.",
     ),
@@ -687,7 +646,7 @@ def has_waiting_message(c: sqlite3.Connection, session_id: str) -> bool:
     It is the delete's own `waiting_message` check, for a caller that must
     know it inside its transaction.
     """
-    (count,) = c.execute(_WAITING, (session_id,) * _WAITING.count("?")).fetchone()
+    (count,) = c.execute(_WAITING, _ids_of(session_id)).fetchone()
     return count > 0
 
 
@@ -698,8 +657,7 @@ def _session_texts(c: sqlite3.Connection, session_id: str) -> _SessionTexts | Fa
     recipes: list[object] = []
     last_seq = 0
     for name, sql in _SESSION_ROWS.items():
-        # Each "?" of a query stands for the stream's id.
-        cursor = c.execute(sql, (_id_of(name, session_id),) * sql.count("?"))
+        cursor = c.execute(sql, _ids_of(session_id))
         columns = [description[0] for description in cursor.description]
         try:
             rows = [_plain_row(columns, row) for row in cursor.fetchall()]
@@ -723,10 +681,10 @@ def _session_texts(c: sqlite3.Connection, session_id: str) -> _SessionTexts | Fa
     )
 
 
-def _id_of(name: str, session_id: str) -> str:
+def _ids_of(session_id: str) -> dict[str, str]:
     # The side log is a stream of its own, kept under an id worked out from
     # the session's.
-    return side_log_id(session_id) if name == "side_log.jsonl" else session_id
+    return {"chat": session_id, "side_log": side_log_id(session_id)}
 
 
 def _plain_row(columns: list[str], row: tuple[Any, ...]) -> dict[str, Any]:

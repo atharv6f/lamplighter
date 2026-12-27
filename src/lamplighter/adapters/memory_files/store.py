@@ -17,30 +17,33 @@ from collections.abc import Generator
 from pathlib import Path
 
 from lamplighter.adapters import drive
-from lamplighter.adapters.memory_files.item_file import parse, render
+from lamplighter.adapters.memory_files.item_file import ItemFile, parse, render
 from lamplighter.adapters.memory_files.ranking import rank
 from lamplighter.ports import (
+    ChangedBy,
     Failure,
     FailureKind,
-    JsonObject,
     MemoryItem,
     StoredItems,
+    ThingChange,
+    by_problem,
     change_problem,
+    fact_change,
     in_use_items,
     is_item_id,
     item_problem,
-    saved_json,
+    with_change,
 )
 
 _SOURCE = "MemoryStore/files"
 _ITEM_NAME = re.compile(r"m-[0-9a-f]{12}\.md")
 _TMP = ".tmp"
-# The largest file the gate can make is about 4 KiB: a quote of 500 and a
-# text of 300 characters of 4 bytes each. A larger file is not a memory.
-_MOST_FILE_BYTES = 8_192
+# The largest file a write can make is about 170 KiB: an item of 4 KiB and its
+# longest list of changes, each naming a client of 256 characters of 12 bytes.
+# A larger file is not a memory.
+_MOST_FILE_BYTES = 262_144
 _FOLDER_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 _FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
-_APPEND_FLAGS = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC
 
 
 class _Unusable(Exception):
@@ -66,37 +69,42 @@ class FileMemoryStore:
         self._folder = folder
         self._items = folder / "items"
 
-    async def put(self, item: MemoryItem) -> None | Failure:
+    async def put(self, item: MemoryItem, by: ChangedBy) -> None | Failure:
         """Save a new item, or change nothing when the same item is saved already."""
-        problem = item_problem(item)
+        problem = item_problem(item) or by_problem(by)
         if problem is not None:
             return _refused("invalid_input", f"This item cannot be saved: {problem}.")
         try:
             with _locked(self._folder) as items:
                 saved = _read(items, f"{item.id}.md")
                 if saved is None:
-                    _write(self._items, item)
+                    changes = (fact_change(None, item, by),)
+                    _write(self._items, ItemFile(item, changes))
                     return None
         except (OSError, _Unusable, _Landed) as error:
             return _unavailable(error)
-        if saved == item:
+        if isinstance(saved, ItemFile) and saved.item == item:
             return None
         return _refused(
             "conflict", f"An item with the id {item.id} holds other fields."
         )
 
-    async def change(self, before: MemoryItem, after: MemoryItem) -> None | Failure:
+    async def change(
+        self, before: MemoryItem, after: MemoryItem, by: ChangedBy
+    ) -> None | Failure:
         """Replace the saved item with `after`, only when it is still `before`."""
-        refused = change_problem(before, after)
+        refused = change_problem(before, after) or by_problem(by)
         if refused is not None:
             return _refused("invalid_input", refused)
         try:
             with _locked(self._folder) as items:
                 saved = _read(items, f"{after.id}.md")
-                if saved == after:
+                if isinstance(saved, ItemFile) and saved.item == after:
                     return None
-                if saved == before:
-                    _write(self._items, after)
+                if isinstance(saved, ItemFile) and saved.item == before:
+                    change = fact_change(before, after, by)
+                    changes = with_change(saved.changes, change)
+                    _write(self._items, ItemFile(after, changes))
                     return None
         except (OSError, _Unusable, _Landed) as error:
             return _unavailable(error)
@@ -104,6 +112,15 @@ class FileMemoryStore:
 
     async def get(self, item_id: str) -> MemoryItem | Failure:
         """Give the saved item with this id, whatever its status."""
+        found = self._file(item_id)
+        return found if isinstance(found, Failure) else found.item
+
+    async def changes(self, item_id: str) -> tuple[ThingChange, ...] | Failure:
+        """Give what changed of the saved item and by whom, oldest first."""
+        found = self._file(item_id)
+        return found if isinstance(found, Failure) else found.changes
+
+    def _file(self, item_id: str) -> ItemFile | Failure:
         if not is_item_id(item_id):
             return _refused("invalid_input", f"No item has the id {item_id}.")
         try:
@@ -137,25 +154,6 @@ class FileMemoryStore:
         return rank(query, in_use_items(stored.items, private), k) if k >= 1 else ()
 
 
-def append_change(folder: Path, line: JsonObject) -> None | Failure:
-    """Add one line to `changes.jsonl` in `folder`, under the lock, forced to the drive.
-
-    A line is never changed. Nothing in the code reads the file: it is the
-    record of your own changes made outside any session.
-    """
-    data = (saved_json(line) + "\n").encode("utf-8")
-    try:
-        with _locked(folder):
-            descriptor = os.open(folder / "changes.jsonl", _APPEND_FLAGS, 0o600)
-            try:
-                _append(descriptor, data)
-            finally:
-                os.close(descriptor)
-    except (OSError, _Unusable, _Landed) as error:
-        return _unavailable(error)
-    return None
-
-
 @contextlib.contextmanager
 def _opened(folder: Path) -> Generator[int]:
     """Give a descriptor of `items/`, made with its folder if missing, never a link."""
@@ -183,20 +181,6 @@ def _locked(folder: Path) -> Generator[int]:
             yield items
         finally:
             os.close(lock)
-
-
-def _append(descriptor: int, data: bytes) -> None:
-    view = memoryview(data)
-    written = False
-    try:
-        while view:
-            view = view[os.write(descriptor, view) :]
-            written = True
-        drive.flush(descriptor)
-    except OSError as error:
-        if written:
-            raise _Landed(error) from error
-        raise
 
 
 def _made(path: Path) -> None:
@@ -233,15 +217,15 @@ def _all(items: int) -> StoredItems:
             skipped.append(f"{name}: not named by an id")
             continue
         read = _read(items, name)
-        if isinstance(read, MemoryItem):
-            found.append(read)
+        if isinstance(read, ItemFile):
+            found.append(read.item)
         elif read is not None:
             skipped.append(f"{name}: {read}")
     return StoredItems(tuple(found), tuple(skipped))
 
 
-def _read(items: int, name: str) -> MemoryItem | str | None:
-    """Read one item file: the item, the first rule it breaks, or None when missing."""
+def _read(items: int, name: str) -> ItemFile | str | None:
+    """Give what one item file holds, the first rule it breaks, or None if missing."""
     try:
         descriptor = os.open(name, _FILE_FLAGS, dir_fd=items)
     except FileNotFoundError:
@@ -257,7 +241,7 @@ def _read(items: int, name: str) -> MemoryItem | str | None:
     finally:
         os.close(descriptor)
     if len(data) > _MOST_FILE_BYTES:
-        return "over 8 KiB"
+        return "over 256 KiB"
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
@@ -265,12 +249,11 @@ def _read(items: int, name: str) -> MemoryItem | str | None:
     return parse(text, name.removesuffix(".md"))
 
 
-def _write(path: Path, item: MemoryItem) -> None:
-    final = path / f"{item.id}.md"
-    temporary = path / f"{item.id}.md{_TMP}"
-    drive.write_flushed(
-        temporary, render(item).encode("utf-8"), os.O_EXCL | os.O_NOFOLLOW
-    )
+def _write(path: Path, file: ItemFile) -> None:
+    final = path / f"{file.item.id}.md"
+    temporary = path / f"{file.item.id}.md{_TMP}"
+    data = render(file.item, file.changes).encode("utf-8")
+    drive.write_flushed(temporary, data, os.O_EXCL | os.O_NOFOLLOW)
     os.rename(temporary, final)
     # Every reader sees the new file from here, so a failure now is not
     # a write that did not happen.

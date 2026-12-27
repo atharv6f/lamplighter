@@ -75,7 +75,6 @@ from lamplighter.ports import (
     Check,
     ConfirmRule,
     Failure,
-    JsonObject,
     Secret,
     ServerTransport,
     SignIn,
@@ -266,11 +265,7 @@ async def _nothing_built() -> None:
 
 
 def _memory(loop: Loop) -> MemoryParts:
-    # The laws read what the store holds; the record of changes has its
-    # own tests (`tests/link/test_memory_acts.py`), so here it keeps nothing.
-    return MemoryParts(
-        loop.memory, _kept_nowhere, lambda _text: None, FactUses(loop.log)
-    )
+    return MemoryParts(loop.memory, lambda _text: None, FactUses(loop.log))
 
 
 def _memory_test(loop: Loop) -> MemoryTestParts:
@@ -295,10 +290,6 @@ def _secrets(loop: Loop) -> SecretsParts:
         folder=Path("/var/empty"),
         checks=no_checks(),
     )
-
-
-def _kept_nowhere(line: JsonObject) -> None | Failure:
-    return None
 
 
 TEST_WIRES: tuple[Callable[[Loop], object], ...] = (

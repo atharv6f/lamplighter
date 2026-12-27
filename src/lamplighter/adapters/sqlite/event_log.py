@@ -6,7 +6,9 @@ from collections.abc import Sequence
 from typing import Any
 
 from lamplighter.adapters.sqlite.errors import damaged
+from lamplighter.adapters.sqlite.link_store import set_links
 from lamplighter.adapters.sqlite.transaction import read, write
+from lamplighter.core.links_in_events import links_in
 from lamplighter.ports import (
     RUN_STARTED,
     UNDO_PLANNED,
@@ -231,13 +233,16 @@ def insert_events(
 
     It runs inside a transaction the caller holds, and the caller has read
     `after_seq` in it. Every writer of events in this package uses it, so
-    each row is made one way.
+    each row is made one way, and no event is saved without its links.
     """
     rows = [
         _row(session_id, after_seq + 1 + place, event)
         for place, event in enumerate(events)
     ]
     connection.executemany(_INSERT, rows)
+    for event in events:
+        for links in links_in(event):
+            set_links(connection, links)
     return after_seq + len(rows)
 
 
