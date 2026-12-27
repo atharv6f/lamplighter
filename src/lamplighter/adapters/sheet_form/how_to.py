@@ -39,9 +39,9 @@ To change a sheet, use the id of the smallest part that holds the change.
 - A row: write only the cells that change, {"Amount": 48}. null empties a cell.
 - One rule for all rows: write to the column {"set": "=[Amount]*1.05"}, and to \
 change only some of them add "where": "=[What for]=\\"Meals\\"".
-- A new row: add it to its table as {"rows": [{ ... }]}. One with the same key as a \
-row that is there changes that row.
-- A new column or number: add it to its table as {"columns": [{ ... }]} or \
-{"numbers": [{ ... }]}.
+- A new row: add {"rows": [{ ... }]} after its table or after another row. One with \
+the same key as a row that is there changes that row.
+- A new column or number: add {"columns": [{ ... }]} or {"numbers": [{ ... }]} after \
+its table, or after the column or number it goes beside.
 - A table: what you leave out stays, so leave out "rows" to keep the rows.
 """

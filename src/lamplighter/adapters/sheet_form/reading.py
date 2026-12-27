@@ -34,7 +34,7 @@ from lamplighter.core.sheet_formula import (
     read_formula,
     saved_formula,
 )
-from lamplighter.ports import JsonObject, JsonValue, NewPartId
+from lamplighter.ports import FIRST, JsonObject, JsonValue, NewPartId
 
 SOURCE = "_from"
 # A table of more rows is shown to a model in pieces, so it hasn't read them all.
@@ -101,6 +101,21 @@ def as_list(value: JsonValue, what: str) -> Sequence[JsonValue]:
     return value
 
 
+def place_after(
+    ids: Sequence[str],
+    after: str,
+    ahead: Sequence[SheetColumn | SheetNumber] = (),
+) -> int:
+    """Give the place in a list for what goes after one of it, or first or last.
+
+    `ahead` are the table's parts that come before the whole list, so what goes
+    after one of them is first in it.
+    """
+    if after == FIRST or any(part.part_id == after for part in ahead):
+        return 0
+    return ids.index(after) + 1 if after in ids else len(ids)
+
+
 def key_of(cells: JsonObject, columns: Iterable[SheetColumn]) -> tuple[str, ...]:
     """Give what a row is found again by. It is empty when the row has no key."""
     kept = [cells.get(column.part_id) for column in columns if column.key]
@@ -158,8 +173,7 @@ class TableReader:
         def among(read: tuple[SheetColumn, ...]) -> tuple[SheetColumn, ...]:
             again = {column.part_id for column in read}
             left = [each for each in table.columns if each.part_id not in again]
-            places = [each.part_id for each in left]
-            here = places.index(after) + 1 if after in places else len(left)
+            here = place_after([each.part_id for each in left], after)
             return (*left[:here], *read, *left[here:])
 
         return self._columns_read(table, values, among)
@@ -324,9 +338,8 @@ class TableReader:
                 holds = rows if part_id in rows else more
                 holds[part_id] = _joined(holds[part_id], said)
         ordered = list(rows.values())
-        place = next(
-            (at + 1 for at, row in enumerate(ordered) if row.part_id == after),
-            len(ordered),
+        place = place_after(
+            [row.part_id for row in ordered], after, (*table.columns, *table.numbers)
         )
         ordered[place:place] = more.values()
         if len(ordered) > _MOST_ROWS:

@@ -8,6 +8,7 @@ import pytest
 
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.sheet_form import SheetForm
+from lamplighter.core.artifact_changes import Edited, edits_for, since
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.core.sheet import SheetTable, read_sheet
 from lamplighter.ports import (
@@ -19,6 +20,7 @@ from lamplighter.ports import (
     ArtifactForm,
     ArtifactHead,
     Failure,
+    JsonObject,
     JsonValue,
     MovePart,
     NewPartId,
@@ -594,3 +596,44 @@ def test_a_number_goes_where_it_is_put() -> None:
         now = after(at, inserted(at, Place(table, place), more))
         names = [number.name for number in tables(now)[0].numbers]
         assert names == (order or ["Most", "Least"])
+
+
+def test_what_is_no_table_and_goes_beside_one_goes_into_it() -> None:
+    # A change names a part to put things after, and none to put them in.
+    at = made(RECEIPTS)
+    table = tables(at)[0].part_id
+    for place, order in (
+        (table, [0, 1, 2, 3]),
+        (LAST, [0, 1, 2, 3]),
+        (FIRST, [3, 0, 1, 2]),
+    ):
+        now = after(at, inserted(at, Place(None, place), {"rows": [["", "Bar", 4]]}))
+        assert len(tables(now)) == 1
+        places = ["Alma", "City Taxi", "Rail", "Bar"]
+        assert [line[1] for line in cells(now)] == [places[each] for each in order]
+    second = {"name": "Plan", "columns": ["Shop"]}
+    assert len(tables(after(at, inserted(at, Place(None, table), second)))) == 2
+
+
+def test_a_chat_adds_to_a_table_by_the_shared_changes() -> None:
+    at = made(RECEIPTS)
+    table = tables(at)[0].part_id
+    changes: list[JsonObject] = [
+        {"do": "add", "after": table, "text": '{"rows": [["2026-01-12", "Bar", 4]]}'},
+        {
+            "do": "add",
+            "before": the(at, "Most"),
+            "text": """{"numbers": [
+            {"name": "All", "formula": "=SUM([Amount])"}]}""",
+        },
+        {"do": "remove", "part": row(at, 0)},
+        {"do": "write", "part": row(at, 1), "text": '{"Amount": 5}'},
+    ]
+    done = run(edits_for(FORM, at, since(at, at), changes, ids_from(500)))
+    assert isinstance(done, Edited), done
+    assert [line[1:3] for line in cells(done.at)] == [
+        ["City Taxi", 5],
+        ["Rail", 64],
+        ["Bar", 4],
+    ]
+    assert [number.name for number in tables(done.at)[0].numbers] == ["All", "Most"]

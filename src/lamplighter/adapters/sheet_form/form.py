@@ -13,6 +13,7 @@ from lamplighter.adapters.sheet_form.reading import (
     Unfit,
     as_list,
     as_object,
+    place_after,
     read_json,
 )
 from lamplighter.adapters.sheet_form.rule import RowRule, read_rule
@@ -28,6 +29,7 @@ from lamplighter.core.sheet_values import work_out
 from lamplighter.ports import (
     COLUMN,
     FIRST,
+    LAST,
     ROW,
     AddPart,
     ArtifactAt,
@@ -160,23 +162,28 @@ class SheetForm:
     ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
         """Give the edits that add tables, or columns, numbers and rows to a table.
 
-        A row whose key is there already is written over that row.
+        A row whose key is there already is written over that row. What is no
+        table and is put beside one goes into that table: a change can name
+        only a part to put things after, and not one to put them in.
         """
         tables = read_sheet(at.parts)
 
         def read(problems: Problems) -> tuple[SheetTable, ...]:
             value = read_json(text)
-            if place.parent is None:
+            into = place
+            if place.parent is None and tables and not _is_table(value):
+                into = _inside(tables, place.after)
+            if into.parent is None:
                 more = _tables(value, (), new_id, problems)
                 ids = [table.part_id for table in tables]
                 here = ids.index(place.after) + 1 if place.after in ids else None
                 here = len(tables) if here is None else here
                 return (*tables[:here], *more, *tables[here:])
-            table = _table_with(tables, place.parent)
-            if table is None or table.part_id != place.parent:
+            table = _table_with(tables, into.parent)
+            if table is None or table.part_id != into.parent:
                 raise Unfit("Only a table has parts under it.")
             reader = TableReader(table, new_id, problems)
-            return _swapped(tables, _with_more(reader, place.after, value))
+            return _swapped(tables, _with_more(reader, into.after, value))
 
         found = _read(read)
         if isinstance(found, Unreadable):
@@ -274,6 +281,21 @@ def _part_again(
     return reader.with_row(row, value), None
 
 
+def _is_table(value: JsonValue) -> bool:
+    """Say whether a text to add is whole tables, and not parts of one."""
+    return isinstance(value, Mapping) and (
+        "tables" in value or {"name", "columns"} <= value.keys()
+    )
+
+
+def _inside(tables: Sequence[SheetTable], after: str) -> Place:
+    """Give the place in a table for what was put after it, or first or last."""
+    if after == FIRST:
+        return Place(tables[0].part_id, FIRST)
+    ids = [table.part_id for table in tables]
+    return Place(after if after in ids else ids[-1], LAST)
+
+
 def _with_more(reader: TableReader, after: str, value: JsonValue) -> SheetTable:
     """Read parts to add to a table: `columns`, `numbers` and `rows`, or rows alone."""
     table = reader.known
@@ -304,8 +326,7 @@ def _with_numbers(
     again = {number.part_id for number in more}
     left = [number for number in table.numbers if number.part_id not in again]
     places = [number.part_id for number in left]
-    here = places.index(after) + 1 if after in places else len(left)
-    here = 0 if after == FIRST else here
+    here = place_after(places, after, table.columns)
     return replace(table, numbers=(*left[:here], *more, *left[here:]))
 
 
