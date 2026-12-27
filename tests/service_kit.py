@@ -18,6 +18,7 @@ from lamplighter.adapters import (
     ChatSearch,
     CountingIds,
     FakeNameFinder,
+    FakeWordReader,
     FakeWorkbookReader,
     JobProposals,
     NotifyingInbox,
@@ -322,6 +323,7 @@ def served(
                 NO_SHEETS,
                 PageLayouts(CountingIds()),
                 FakeWorkbookReader(),
+                FakeWordReader(),
             ),
         )
 

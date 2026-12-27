@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters import FakeWorkbookReader
+from lamplighter.adapters import FakeWordReader, FakeWorkbookReader
 from lamplighter.core import ArtifactParts
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.core.artifact_looks import PLAIN
@@ -592,7 +592,12 @@ def killed_in(chat: ArtifactChat, asked: Any, meanwhile: Any = None) -> JsonObje
     world = chat.world
     store: Any = DiesOnce(world.store)
     chat.loop.artifacts = ArtifactParts(
-        store, world.library, world.comments, FORMS, FakeWorkbookReader()
+        store,
+        world.library,
+        world.comments,
+        FORMS,
+        FakeWorkbookReader(),
+        FakeWordReader(),
     )
     with pytest.raises(Killed):
         chat.run(asked)

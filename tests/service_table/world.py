@@ -48,6 +48,7 @@ from lamplighter.adapters import (
     FakeExecutor,
     FakeNameFinder,
     FakeProofs,
+    FakeWordReader,
     FakeWorkbookReader,
     FileLedger,
     HeldCheck,
@@ -1334,6 +1335,7 @@ def _parts(
                 NO_SHEETS,
                 PageLayouts(HexIds()),
                 FakeWorkbookReader(),
+                FakeWordReader(),
             ),
         )
 

@@ -16,7 +16,7 @@ from typing import Any, Literal, cast
 
 import pytest
 
-from lamplighter.adapters import FakeWorkbookReader, FileBlobStore
+from lamplighter.adapters import FakeWordReader, FakeWorkbookReader, FileBlobStore
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.in_memory.memory_store import InMemoryMemoryStore
@@ -333,6 +333,7 @@ def chats_bench(tmp_path: Path) -> Bench:
             artifacts.comments,
             forms,
             FakeWorkbookReader(),
+            FakeWordReader(),
         ),
         lambda: None,
     )

@@ -103,6 +103,8 @@ from lamplighter.adapters.chatgpt import (
 )
 from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
+from lamplighter.adapters.docx_reader import CHILD as WORD_CHILD
+from lamplighter.adapters.docx_reader import DocxReader
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.github_account import TokenOwner, github_token_owner
@@ -602,6 +604,7 @@ from lamplighter.ports import (
     TraceCursor,
     TraceSink,
     Undoer,
+    WordReader,
     WorkbookReader,
     WorkspaceHandle,
     canonical_json,
@@ -1968,6 +1971,21 @@ def workbook_reader(config: Config) -> OpenpyxlReader:
     return OpenpyxlReader(wall)
 
 
+def word_reader(config: Config) -> DocxReader:
+    """Give what opens every Word file you add, each in a walled program."""
+    return DocxReader(opener_wall(str(WORD_CHILD), config.store.dir, config.protected))
+
+
+def file_readers(config: Config) -> FileReaders:
+    """Give what opens the files you add to a message."""
+    return FileReaders(
+        pdf_reader(config),
+        workbook_reader(config),
+        word_reader(config),
+        MarkdownDocuments(),
+    )
+
+
 def sheet_source(config: Config) -> SheetSource:
     """Give what works out a sheet, in a walled program, and what writes Excel files."""
     wall = opener_wall(str(SHEET_CHILD), config.store.dir, config.protected)
@@ -2024,7 +2042,7 @@ def link_wired(
             key_checks(parts.held.keys.plan),
             hosted_clients(clock, config.store),
             ImageSource(image_preparer(config)),
-            FileSource(FileReaders(pdf_reader(config), workbook_reader(config))),
+            FileSource(file_readers(config)),
             sheet_source(config),
             WordSource(WordDocuments()),
             _link_reader(),
@@ -2327,6 +2345,7 @@ def service_parts(
                 ),
                 pages,
                 workbook_reader(config),
+                word_reader(config),
             ),
         )
 
@@ -3772,6 +3791,7 @@ def artifact_parts(
     sheets: SheetForm,
     pages: PageLayouts,
     workbooks: WorkbookReader,
+    words: WordReader,
 ) -> ArtifactParts:
     """Give what a run makes artifacts with: the stores, and a form for each type.
 
@@ -3792,6 +3812,7 @@ def artifact_parts(
         stores.comments,
         {each.type: each for each in forms},
         workbooks,
+        words,
         breaks,
     )
 

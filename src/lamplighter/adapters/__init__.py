@@ -22,6 +22,7 @@ from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.fake_skill_source import FakeSkillSource
 from lamplighter.adapters.fake_wall_processes import FakeWallProcesses
 from lamplighter.adapters.fake_web_search import FakeWebSearch
+from lamplighter.adapters.fake_word_reader import FakeWordReader, fake_word_file
 from lamplighter.adapters.fake_workbook_reader import (
     FakeWorkbookReader,
     fake_workbook,
@@ -104,6 +105,8 @@ __all__ = [
     "FakeScreen",
     "FakeWebSearch",
     "FakeWorkbookReader",
+    "FakeWordReader",
+    "fake_word_file",
     "fake_workbook",
     "SearchInTurn",
     "FakeBroker",
