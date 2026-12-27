@@ -496,7 +496,7 @@ echo "$@" >> "$HOME/calls"
 machine="$HOME/machine"
 case "$1" in
 clone) test ! -e "$machine" && mkdir "$machine" ;;
-delete) test -e "$machine" && rm -r "$machine" ;;
+delete) rm -f "$HOME/shared"; test -e "$machine" && rm -r "$machine" ;;
 run)
     for option; do
         case "$option" in
