@@ -137,7 +137,7 @@ A run started under some texts is never carried on under others. The texts that 
 
 ## What a chat makes for you to keep
 
-In the service, a chat or a job can make a document and change it later, with `make_artifact`, `read_artifact`, `change_artifact` and `find_artifacts`. None of them asks you: each version is kept, and nothing leaves this Mac. The model writes a document as Markdown. The code keeps it in parts, a paragraph, a list item or a table each by itself, so a change touches only the parts it is about.
+In the service, a chat or a job can make a document and change it later, with `make_artifact`, `read_artifact`, `change_artifact` and `find_artifacts`. None of them asks you: each version is kept, and nothing leaves this Mac. The model writes a document as Markdown. The code keeps it in parts, a paragraph, a list item or a table each by itself, so a change touches only the parts it is about. The Mac app shows a card for it in the chat, which opens it beside the chat.
 
 Each type of artifact has its own form, which turns text into parts and back. The port is in `src/lamplighter/ports/artifact_form.py`, and the form of a document in `src/lamplighter/adapters/markdown_documents/`.
 

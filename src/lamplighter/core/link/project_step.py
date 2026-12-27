@@ -50,6 +50,10 @@ LABELS = {
     "ask_you": "asked_you",
     "hand_over": "handed_over",
     "read_chat": "read_chat",
+    "make_artifact": "made_artifact",
+    "read_artifact": "read_artifact",
+    "change_artifact": "changed_artifact",
+    "find_artifacts": "looked_for_artifacts",
     "shell": "ran_command",
     "read_only_shell": "ran_command",
     "read_output": "read_output",
@@ -106,6 +110,8 @@ _ASKED_FOR = {
     # A chat's id, which the app turns into its title.
     "read_chat": "chat",
     "browser_press": "element",
+    "make_artifact": "title",
+    "find_artifacts": "words",
     "load_skill": "name",
     "remember": "text",
     "recall": "query",
@@ -123,6 +129,9 @@ _ASKED_FOR = {
 # What a call to `remember` did, when it didn't put its fact in use: the fact
 # waits for your yes on the Memory page, or none was saved.
 _NOT_IN_USE = {"quarantined": "held_fact", "rejected": "saved_no_fact"}
+# A call that made no artifact, though it did not fail: the model's first call
+# of the kind asks only how one is written.
+_READ_HOW_TO_MAKE = "read_how_to_make"
 # Enough for a step's one line. The step in full holds every argument whole.
 _ASKED_FOR_CHARS = 200
 # The target of a call that names nothing in particular, as a command does:
@@ -240,10 +249,16 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
     step = known or _refused_step(fold, place, call_name, event)
     if step is None:
         return None
+    artifact = _artifact(payload.get("artifact"))
+    state = _state_of(harness, is_error)
+    label = _label_once_done(step, payload.get("memory"))
+    if label == LABELS["make_artifact"] and state == "done" and artifact is None:
+        label = _READ_HOW_TO_MAKE
     step = replace(
         step,
-        state=_state_of(harness, is_error),
-        label=_label_once_done(step, payload.get("memory")),
+        state=state,
+        label=label,
+        artifact=artifact,
         ended_at=event.at,
         read_outside=payload.get("outside") is True or payload.get("tainted") is True,
     )
@@ -403,6 +418,11 @@ def _with_changed(
 def _label_once_done(step: records.StepItem, memory: JsonValue) -> str:
     outcome = memory.get("outcome") if isinstance(memory, dict) else None
     return _NOT_IN_USE.get(str(outcome), step.label)
+
+
+def _artifact(saved: JsonValue) -> str | None:
+    found = saved.get("id") if isinstance(saved, dict) else None
+    return found if isinstance(found, str) else None
 
 
 def step_label(tool: str) -> str:

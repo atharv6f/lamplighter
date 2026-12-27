@@ -15,6 +15,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case notice(NoticeRow)
     /// The quiet line under a run that ended.
     case runLine(RunLine)
+    /// The card of an artifact a run made or changed, which opens it.
+    case artifact(ArtifactId)
     /// The steps a run made one after another.
     case work(WorkRow)
     /// The line that says a run is at work, with the reply as it is written.
@@ -39,6 +41,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .reply(let row): "reply:" + row.id.rawValue
         case .notice(let row): "notice:" + row.id
         case .runLine(let line): "run:" + line.run.rawValue
+        case .artifact(let id): "artifact:" + id.rawValue
         case .work(let row): "work:" + row.id.rawValue
         case .working(let working): "working:" + working.run.rawValue
         case .divider(let id, _), .undone(let id, _): "line:" + id.rawValue
@@ -59,7 +62,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .handed(let shown): shown.id == item
         case .handedOn(let shown): shown.idText == item.rawValue
         case .work(let row): row.holds(item)
-        case .runLine, .working: false
+        case .runLine, .working, .artifact: false
         }
     }
 
@@ -94,7 +97,9 @@ extension ChatRow {
         case (.work, .working(let working)) where !working.showsText: .nextStep
         case (.work, .work), (.work, .reply), (.work, .notice), (.work, .runLine),
             (.work, .working), (.reply, .work), (.reply, .reply), (.reply, .notice),
-            (.reply, .runLine), (.reply, .working), (.notice, .runLine):
+            (.reply, .runLine), (.reply, .working), (.notice, .runLine),
+            (.work, .artifact), (.reply, .artifact), (.notice, .artifact),
+            (.artifact, .artifact), (.artifact, .runLine), (.artifact, .working):
             .sameAnswer
         default: .apart
         }
@@ -240,6 +245,8 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     var firstRowOfRun: [RunId: Int] = [:]
     var steps: [StepItem] = []
     var said: Set<ItemId> = []
+    /// The artifacts whose card stands already.
+    var carded: Set<ArtifactId> = []
     /// Ends the steps gathered so far, as a row; `atWork` when the run is
     /// still at them.
     func endSteps(atWork: Bool = false) {
@@ -278,6 +285,13 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
         }
         if let id = item.run, lastOfRun[id] == index, let run = input.runs[id] {
             endSteps(atWork: run.state != .ended)
+            // An artifact has one card in a chat, under the first run that
+            // saved it. The card shows it as it is now, so a second one under
+            // each later change would show the same.
+            for artifact in (ofRuns.steps[id] ?? []).compactMap(\.artifact)
+            where carded.insert(artifact).inserted {
+                rows.append(.artifact(artifact))
+            }
             afterRun(
                 run, rows: &rows, from: firstRowOfRun[id] ?? 0, items: ofRuns, input: input)
         }

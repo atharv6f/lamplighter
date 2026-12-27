@@ -222,6 +222,40 @@ def test_what_a_chat_does_with_jobs_and_skills_has_a_name(
     assert _step(fold(state, _intent(log, call))).label == label
 
 
+@pytest.mark.parametrize(
+    ("tool", "saved", "label"),
+    [
+        ("make_artifact", "a-00000000000a", "made_artifact"),
+        # The first call of the kind asks only how one is written.
+        ("make_artifact", None, "read_how_to_make"),
+        ("change_artifact", "a-00000000000a", "changed_artifact"),
+        ("read_artifact", None, "read_artifact"),
+        ("find_artifacts", None, "looked_for_artifacts"),
+    ],
+)
+def test_a_step_says_which_artifact_it_saved_and_never_one_it_did_not(
+    tool: str, saved: str | None, label: str
+) -> None:
+    log = Log()
+    call = ToolCallPart(id="call-4", name=tool, arguments={"type": "document"})
+    state, _ = _replied(log, call)
+    state = fold(state, _intent(log, call)).fold
+    more: JsonObject = (
+        {} if saved is None else {"artifact": {"id": saved, "version": 1}}
+    )
+    step = _step(fold(state, _result(log, call, **more)))
+    assert (step.artifact, step.label) == (saved, label)
+
+
+def test_a_failed_call_to_make_an_artifact_keeps_its_name() -> None:
+    log = Log()
+    call = ToolCallPart(id="call-4", name="make_artifact", arguments={"title": "Trip"})
+    state, _ = _replied(log, call)
+    state = fold(state, _intent(log, call)).fold
+    step = _step(fold(state, _result(log, call, is_error=True)))
+    assert (step.artifact, step.label, step.state) == (None, "made_artifact", "failed")
+
+
 def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
     # A command's target is `.`, its work folder, which names nothing.
     log = Log()
@@ -248,6 +282,8 @@ def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
         ("research_web", {"task": "Compare ferries"}, "Compare ferries"),
         ("search_chats", {"words": "ferry"}, "ferry"),
         ("read_chat", {"chat": "sess-b", "turn": 2}, "sess-b"),
+        ("make_artifact", {"type": "page", "title": "Rent or buy"}, "Rent or buy"),
+        ("find_artifacts", {"words": "rent"}, "rent"),
         # Its target says it already.
         ("read_file", {"path": "notes.txt"}, None),
         # A call the argument check refused may hold anything.

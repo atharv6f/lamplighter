@@ -9389,6 +9389,7 @@
   "result_failed": true,
   "step": {
    "action_class": "external_message",
+   "artifact": "made-up ArtifactId",
    "asked_for": {
     "cut": true,
     "source": "outside",
@@ -12536,6 +12537,7 @@
  },
  "StepItem": {
   "action_class": "external_message",
+  "artifact": "made-up ArtifactId",
   "asked_for": {
    "cut": true,
    "source": "outside",
