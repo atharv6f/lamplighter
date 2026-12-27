@@ -10,6 +10,7 @@ from lamplighter.core.link import (
     Outside,
     SessionFold,
     fold,
+    is_waiting,
     new_fold,
     waiting_message,
 )
@@ -18,10 +19,12 @@ from lamplighter.core.link.project_session import first_words
 from lamplighter.core.routing import session_started
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
+    COMMENT_CHANNEL,
     USER_MESSAGE,
     AboutThing,
     Event,
     Inbound,
+    InboxEntry,
     Sender,
     inbound_event_id,
     out_id_for,
@@ -407,3 +410,19 @@ def test_a_reply_says_what_the_model_wrote_after_the_words_its_steps_hold() -> N
 def test_a_reply_of_a_run_whose_steps_hold_no_words_is_all_answer() -> None:
     log = Log()
     assert _item(fold(_started(log), _ready(log)), ReplyItem).answer is None
+
+
+def test_what_a_comments_helper_is_told_is_no_waiting_message() -> None:
+    message = Inbound(
+        channel="mac",
+        native_id="made-up-1",
+        conversation=SESSION,
+        sender=Sender(id="owner", verified=True),
+        kind="message",
+        text="Shorter",
+        sent_at=at(1),
+        received_at=at(1),
+    )
+    told = replace(message, channel=COMMENT_CHANNEL)
+    assert is_waiting(InboxEntry(inbox_id=1, inbound=message))
+    assert not is_waiting(InboxEntry(inbox_id=2, inbound=told))

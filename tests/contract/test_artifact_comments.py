@@ -299,3 +299,21 @@ def test_comments_go_and_come_back_with_a_deleted_artifact(world: World) -> None
     assert run(world.store.bring_back(ARTIFACT, YOU, "you")) is None
     assert waiting(world) == [FIRST_COMMENT]
     assert in_chat(world, "s-lunch") == [FIRST_COMMENT]
+
+
+def test_the_mark_differs_after_each_new_line_and_only_then(world: World) -> None:
+    marks = [run(world.comments.mark())]
+
+    def marked() -> None:
+        marks.append(run(world.comments.mark()))
+
+    assert run(world.comments.add(ASKED)) is None
+    marked()
+    assert answer(world) is None
+    marked()
+    undone = NewCommentLine(FIRST_COMMENT, 2, "undone", "")
+    assert run(world.comments.add_line(undone, YOU, "you", False)) is None
+    marked()
+    assert all(isinstance(mark, str) for mark in marks), marks
+    assert len(set(marks)) == 4
+    assert run(world.comments.mark()) == marks[-1]
