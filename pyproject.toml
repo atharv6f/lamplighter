@@ -118,6 +118,7 @@ modules = [
     "lamplighter.adapters.model_servers",
     "lamplighter.adapters.ollama",
     "lamplighter.adapters.openai_chat",
+    "lamplighter.adapters.page_form",
     "lamplighter.adapters.pdfium_reader",
     "lamplighter.adapters.phoenix",
     "lamplighter.adapters.pillow_images",

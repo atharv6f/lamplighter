@@ -1643,6 +1643,44 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// The rows a page may show: every table of the one sheet it names, with every formula worked
+    /// out. It comes in pieces as `artifact.get` does. `no_such` when the artifact is no page,
+    /// names no sheet, or names one that is gone or that a page may not show.
+    public static let pageRows =
+        Call<PageRowsParams, PageRowsReturns>(
+        row: CallRow(
+            name: "page.rows",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Save a row the owner changed on a page, in the sheet the page names. It changes rows alone,
+    /// never a column or a formula.
+    public static let pageSave =
+        Call<PageSaveParams, PageSaveReturns>(
+        row: CallRow(
+            name: "page.save",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_change", "changed_since_shown"]))
+
+    /// Tell the service that a page broke while it was open, for the chat that mends it. It is kept
+    /// only while the service runs. What the error said is left out, since it can hold words of a
+    /// row.
+    public static let pageBroke =
+        Call<PageBrokeParams, PageBrokeReturns>(
+        row: CallRow(
+            name: "page.broke",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
     /// The phone's pairing.
     public static let phoneGet =
         Call<PhoneGetParams, PhoneGetReturns>(
@@ -2279,6 +2317,9 @@ public enum Calls {
         modelStopTest.row,
         pageLayoutWanted.row,
         pageLayoutAnswer.row,
+        pageRows.row,
+        pageSave.row,
+        pageBroke.row,
         phoneGet.row,
         phonePair.row,
         phoneUnpair.row,
