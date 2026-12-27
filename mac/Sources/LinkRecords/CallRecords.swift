@@ -7070,10 +7070,10 @@ public struct SheetValuesReturns: Codable, Sendable, Equatable {
 
     /// A piece of the tables as JSON text. Whole, it is a list. A table has `id`, `name`, `note`,
     /// `columns`, `numbers`, `rows` and `rows_left`, how many rows are not in it. A column has
-    /// `id`, `name`, `type`, `right` (whether it stands on the right), `worked` (whether a formula
-    /// fills it) and `total` (null, or a value). A number has `id`, `name` and `value`, which is a
-    /// value too. A row has `id` and `cells`, a value for each column. A value has `text`, and
-    /// `wrong` when its formula has no answer.
+    /// `id`, `name`, `type`, `choices`, `right` (whether it stands on the right), `worked` (whether
+    /// a formula fills it) and `total` (null, or a value). A number has `id`, `name` and `value`,
+    /// which is a value too. A row has `id` and `cells`, a value for each column. A value has
+    /// `text`, `wrong` when its formula has no answer, and `day` when it is one, as 2026-01-31.
     public let tables: String
 
     /// Where the next piece starts. Null at the end.

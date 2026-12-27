@@ -58,14 +58,16 @@ import Observation
         guard let first = firstPiece, first.version != whole?.version else { return }
         couldNotJoin = false
         let parts = await parts(startingWith: first)
+        let tables = first.artifact.type == .sheet ? await tables(at: first.version) : []
         // A newer version came in meanwhile, and is being read.
         guard !Task.isCancelled, firstPiece?.version == first.version else { return }
-        guard let parts else {
+        guard let parts, let tables else {
             couldNotJoin = true
             return
         }
         whole = ShownArtifact(
-            artifact: first.artifact, version: first.version, look: first.look, parts: parts)
+            artifact: first.artifact, version: first.version, look: first.look, parts: parts,
+            tables: tables)
     }
 
     /// The owner pressed "Try again".
@@ -93,5 +95,23 @@ import Observation
             next = piece.nextOffset
         }
         return try? JSONDecoder().decode([ArtifactPart].self, from: Data(text.utf8))
+    }
+
+    /// What a sheet shows at a version, or nil when it couldn't be read or
+    /// worked out.
+    private func tables(at version: Int) async -> [ShownTable]? {
+        var text = ""
+        var offset: Int?
+        repeat {
+            let params = SheetValuesParams(
+                artifact: read.artifact, version: version, offset: offset)
+            let answer = await loader.client.read(Calls.sheetValues, params) { _ in }
+            guard case .answered(let piece) = answer else { return nil }
+            // A service that sends the same piece for ever is not followed.
+            if let next = piece.nextOffset, next <= offset ?? 0 { return nil }
+            text += piece.tables
+            offset = piece.nextOffset
+        } while offset != nil
+        return try? JSONDecoder().decode([ShownTable].self, from: Data(text.utf8))
     }
 }

@@ -22,6 +22,9 @@ def table_view(
         said: dict[str, JsonValue] = {"text": shown(worked, form, this_year, sign)}
         if isinstance(worked, CellError):
             said["wrong"] = True
+        elif form.type == "date" and isinstance(worked, str):
+            # A field for a day takes it in this form only.
+            said["day"] = worked
         return said
 
     columns: list[JsonValue] = [
@@ -29,6 +32,7 @@ def table_view(
             "id": column.part_id,
             "name": column.name,
             "type": column.form.type,
+            "choices": list(column.form.choices),
             "right": column.form.type in AMOUNTS,
             "worked": column.formula is not None,
             "total": None

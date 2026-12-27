@@ -31,9 +31,15 @@ public struct ShownArtifact: Sendable, Equatable {
     public let look: ArtifactLook
     /// Its parts in reading order, each before the parts under it.
     public let parts: [ArtifactPart]
+    /// A sheet's tables with their numbers worked out. Empty for other types.
+    public let tables: [ShownTable]
 
     /// Makes the value.
-    public init(artifact: Artifact, version: Int, look: ArtifactLook, parts: [ArtifactPart]) {
+    public init(
+        artifact: Artifact, version: Int, look: ArtifactLook, parts: [ArtifactPart],
+        tables: [ShownTable] = []
+    ) {
+        self.tables = tables
         self.artifact = artifact
         self.version = version
         self.look = look

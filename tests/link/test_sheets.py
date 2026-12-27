@@ -157,6 +157,7 @@ def test_a_sheet_comes_with_every_value_as_it_is_read(world: World) -> None:
         "id": the(world, "Amount"),
         "name": "Amount",
         "type": "money",
+        "choices": [],
         "right": True,
         "worked": False,
         "total": {"text": "$1,077.70"},
@@ -166,7 +167,8 @@ def test_a_sheet_comes_with_every_value_as_it_is_read(world: World) -> None:
     ]
     rows = table["rows"]
     first = rows[0]["cells"]
-    assert [first[0]["text"], first[1]["text"]] == ["Alma", "December 30, 2025"]
+    assert first[0] == {"text": "Alma"}
+    assert first[1] == {"text": "December 30, 2025", "day": "2025-12-30"}
     assert rows[1]["cells"][2:] == [
         {"text": "22.00"},
         {"text": "Divides by zero", "wrong": True},
