@@ -9,6 +9,8 @@ import sqlite3
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 
+import pytest
+
 from lamplighter.adapters import (
     FakeCheck,
     FakeSecrets,
@@ -18,7 +20,12 @@ from lamplighter.adapters import (
     ScriptedTools,
 )
 from lamplighter.adapters.in_memory import InMemoryJobLedger
-from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, open_database
+from lamplighter.adapters.sqlite import (
+    SqliteEventLog,
+    SqliteJobLedger,
+    open_database,
+    open_read_only,
+)
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.job_ticker import (
@@ -38,7 +45,7 @@ from lamplighter.app.service import (
 )
 from lamplighter.app.skill_changing import SkillChanges
 from lamplighter.app.tool_folders import make_tool_folders
-from lamplighter.core import UPCASTERS
+from lamplighter.core import UPCASTERS, worker
 from lamplighter.core.event_types import READ_VERSION, REPLY_READY
 from lamplighter.ports import (
     NOTHING_NEW,
@@ -72,15 +79,18 @@ from tests.service_kit import (
     ZONE,
     Served,
     answers,
+    deps_given,
     ended,
     place_of,
     sent_starting,
     served,
     service_config,
     stop_politely,
+    until,
     until_in_time,
     wired_as_main,
 )
+from tests.waiting_clock import settle
 
 # Every five minutes, so one is due within minutes of the clock's start.
 JOBS = (
@@ -100,6 +110,21 @@ def ledger_rows(folder: Path) -> tuple[OccurrenceRow, ...]:
         connection.close()
     assert not isinstance(found, Failure), found
     return found
+
+
+def claimed(folder: Path) -> bool:
+    """Say whether the ledger has a row, read with SQL from inside a test's loop."""
+    connection = open_read_only(folder / "state.db", 5.0)
+    if isinstance(connection, Failure):
+        return False
+    try:
+        rows = connection.execute("SELECT 1 FROM occurrences").fetchall()
+    except sqlite3.OperationalError:
+        # The service has not made its tables yet.
+        return False
+    finally:
+        connection.close()
+    return bool(rows)
 
 
 def session_events(folder: Path, session_id: str) -> tuple[Event, ...]:
@@ -168,6 +193,54 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert str(brief.payload["told_time"]).endswith(", 21:25, Pacific/Chatham")
     (end,) = [e for e in events if e.type == RUN_END]
     assert end.payload["job_ending"] == {"ending": "done", "headline": "Notes read"}
+
+
+def test_the_service_answers_a_chat_while_a_job_s_call_is_out(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = deps_given(monkeypatch)
+
+    async def scene(made: Served) -> int:
+        (made.folder / JOBS_FILE).write_text(JOBS)
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until_in_time(lambda: made.model.begun == 1, made.clock, "run the job")
+        made.api.message("Hello.")
+        # The chat's call goes out with the job's still held.
+        await until(lambda: made.model.begun == 2, "call the model for the chat")
+        made.model.release()
+        await until_in_time(
+            lambda: len(sent_starting(made.api, "Answer 1.")) == 2, made.clock, "answer"
+        )
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene(served(short_tmp, held=True))) == 0
+    # Both change the one work folder, so both take their turns in it.
+    job, chat = (deps.folder_turns for deps in given)
+    assert job is not None and job is chat
+
+
+def test_a_job_waits_for_the_undos_a_kill_cut_off(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scene(made: Served) -> int:
+        finished = asyncio.Event()
+
+        async def undone(_: worker.Worker) -> None:
+            await finished.wait()
+
+        monkeypatch.setattr(worker.Worker, "undos_finished", undone)
+        (made.folder / JOBS_FILE).write_text(JOBS)
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until_in_time(lambda: claimed(made.folder), made.clock, "claim the job")
+        await settle()
+        assert made.model.begun == 0
+        finished.set()
+        await until(lambda: made.model.begun == 1, "run the job")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene(served(short_tmp))) == 0
 
 
 SCRIPT = b"#!/bin/sh\nexit 1\n"

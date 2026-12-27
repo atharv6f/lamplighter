@@ -28,7 +28,7 @@ async def undo_plan(
     after it for `and_later`, else the newest run. A plan with an action
     to put back is kept as shown, so `undo.apply` can name it by its hash.
     The plan reads the work folder and other runs' effects, which a turn
-    may be writing, so it waits for both lanes, as `undo.apply` does.
+    may be writing, so it waits for every lane, as `undo.apply` does.
     """
     if not is_id(params.session):
         return refusal("no_such", NO_SESSION)

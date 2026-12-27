@@ -15,6 +15,7 @@ from lamplighter.core.job_runs import (
     repair_inbound,
     repair_refusal_notice,
 )
+from lamplighter.core.session_lanes import BACKGROUND_LANE, CHAT_LANE
 from lamplighter.ports import (
     Event,
     Failure,
@@ -60,7 +61,7 @@ def _service(taken_back: frozenset[str] = frozenset()) -> _Unchosen:
     loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), JumpingClock())
     assert isinstance(loop.inbox, InMemoryInbox)
     loop.inbox = TakingBack(loop.inbox, set(taken_back))
-    return _Unchosen(loop)
+    return _Unchosen(loop, lanes=(CHAT_LANE, BACKGROUND_LANE))
 
 
 def _notices(made: Service) -> list[str]:
@@ -290,7 +291,7 @@ def test_a_job_s_other_needs_user_still_ends_the_worker() -> None:
     async def scenario() -> Failure:
         assert await made.ledger.record_tick((row,), {}, ()) is None
         await made.say(job_inbound(row, None))
-        return await asyncio.wait_for(made.worker.run(), _REAL_BOUND_S)
+        return await asyncio.wait_for(made.workers[1].run(), _REAL_BOUND_S)
 
     assert asyncio.run(scenario()) == other
     assert made.phone.sent == []
