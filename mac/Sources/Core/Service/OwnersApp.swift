@@ -27,6 +27,8 @@ public struct AppPorts {
     public let presence: any PresenceCheck
     /// This Mac's signing keys.
     public let signer: any KeySigner
+    /// The finger a card waits for by itself.
+    public let finger: any FingerWait
     /// The Mac's sleep and waking, and the window's.
     public let events: any MacEvents
     /// The app's own switches.
@@ -44,7 +46,8 @@ public struct AppPorts {
     public init(
         transport: any LineTransport, clock: any Clock, ids: any IdSource, log: any EventLog,
         commands: any CommandRunner, files: any FileFacts, presence: any PresenceCheck,
-        signer: any KeySigner, events: any MacEvents, settings: any AppSettings,
+        signer: any KeySigner, finger: any FingerWait, events: any MacEvents,
+        settings: any AppSettings,
         notifier: any Notifier, opener: any Opener, icons: any AppIcons,
         copies: any PreviewCopies
     ) {
@@ -56,6 +59,7 @@ public struct AppPorts {
         self.files = files
         self.presence = presence
         self.signer = signer
+        self.finger = finger
         self.events = events
         self.settings = settings
         self.notifier = notifier
@@ -100,6 +104,8 @@ public struct BuiltWith: Sendable, Equatable {
     public let steps: StepRunner
     /// The main source's act runner.
     public let acts: ActRunner
+    /// The one turn to wait for a finger, for the cards of every source.
+    private let finger: FingerTurn
     /// Where the shell is in the window.
     public let navigation: Navigation
     /// The app's own switches, which the views read.
@@ -193,9 +199,11 @@ public struct BuiltWith: Sendable, Equatable {
         trial = TrialKeeper(
             steps: steps, files: ports.files, clock: ports.clock,
             makeSource: { Self.source(.trial, ports: ports, built: built, navigation: navigation) })
+        let finger = FingerTurn(finger: ports.finger, clock: ports.clock)
+        self.finger = finger
         acts = ActRunner(
             client: main.client, ids: ports.ids, clock: ports.clock, log: ports.log,
-            presence: ports.presence, signer: ports.signer,
+            presence: ports.presence, signer: ports.signer, finger: finger,
             maySend: { [watcher, main] act in
                 watcher.state.maySend(act, offered: main.store.facts).sends
             })
@@ -338,7 +346,7 @@ public struct BuiltWith: Sendable, Equatable {
         if let trialActs, trialActs.source === source { return trialActs.runner }
         let runner = ActRunner(
             client: source.client, ids: ports.ids, clock: ports.clock, log: ports.log,
-            presence: ports.presence, signer: ports.signer,
+            presence: ports.presence, signer: ports.signer, finger: finger,
             maySend: { [source] act in
                 WatcherState.linkedState(of: source.store).maySend(
                     act, offered: source.store.facts
