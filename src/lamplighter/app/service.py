@@ -122,6 +122,7 @@ from lamplighter.core import (
     LANES,
     NO_KEY,
     PHONE_CHANNEL,
+    ArtifactParts,
     ChatIntake,
     CodingParts,
     ConfigRunParts,
@@ -159,6 +160,7 @@ from lamplighter.core import (
     Worker,
     WorkerParts,
     account_tools,
+    artifact_run_spec,
     held_to,
     none_coming,
     project_while_open,
@@ -257,7 +259,7 @@ class ServiceStores:
     reads through its own adapter, such as the folders. `chat_search` is the
     tool that searches your past chats, but the private ones, and
     `private_chat_search` the one a private session has, which searches
-    those too.
+    those too. `artifacts` is what a run makes and changes artifacts with.
     """
 
     stores: Stores
@@ -270,6 +272,7 @@ class ServiceStores:
     connection: sqlite3.Connection
     chat_search: ToolProvider
     private_chat_search: ToolProvider
+    artifacts: ArtifactParts
 
 
 @dataclass(frozen=True)
@@ -1573,8 +1576,8 @@ class _Service:
             _log.warning("A connector is left out: %s", line)
         revision = parts.code_revision
         specs = {
-            False: run_spec(config, tooling, revision, False),
-            True: run_spec(config, private, revision, True),
+            False: self._with_artifacts(run_spec(config, tooling, revision, False)),
+            True: self._with_artifacts(run_spec(config, private, revision, True)),
         }
 
         def spec_of_chat(private: bool) -> RunSpec:
@@ -1583,9 +1586,10 @@ class _Service:
 
         def spec_of_job(row: OccurrenceRow, session_private: bool) -> RunSpec:
             yours = self._run_limits.get()
-            return job_spec(
+            spec = job_spec(
                 config, row, tooling, private, revision, session_private, yours
             )
+            return self._with_artifacts(spec)
 
         def spec_of_rehearsal(row: OccurrenceRow, private: bool) -> RunSpec:
             return dataclasses.replace(spec_of_job(row, private), kind="shadow")
@@ -1599,6 +1603,10 @@ class _Service:
             shadow_spec=spec_of_rehearsal,
             copies=self._copy_parts(specs[False].portable_config_id, config, models),
         )
+
+    def _with_artifacts(self, spec: RunSpec) -> RunSpec:
+        # A run in a copy of a repository gets none: its work is the code.
+        return artifact_run_spec(spec, self._opened.artifacts.forms)
 
     def _deps(
         self,
@@ -1641,6 +1649,7 @@ class _Service:
             zone=self._told_zone,
             name_finder=parts.name_finder,
             folder_turns=self._folder_turns,
+            artifacts=self._opened.artifacts,
         )
 
     def _tasks(

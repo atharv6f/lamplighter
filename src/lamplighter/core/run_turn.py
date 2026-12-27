@@ -13,6 +13,7 @@ from lamplighter.core.approval_step import (
     make_way,
     save_answer,
 )
+from lamplighter.core.artifact_tools import with_artifacts
 from lamplighter.core.check_step import run_check
 from lamplighter.core.connector_grant import (
     loaded_before_reply,
@@ -220,6 +221,8 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
     )
     if spec.for_job:
         provided = with_end_job(provided)
+    if spec.artifact_types:
+        provided = with_artifacts(provided, spec.artifact_types)
     listed = described(provided, dict(spec.tool_descriptions))
     return rehearsal_tools(listed) if shadow else listed
 
