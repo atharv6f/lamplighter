@@ -14,6 +14,7 @@ struct ArtifactPanel: View {
 
     let close: () -> Void
     @State private var open: OpenArtifact
+    @State private var slides = SlidesShown()
     private let loader: ReadLoader
     private let acts: ActRunner?
 
@@ -37,6 +38,14 @@ struct ArtifactPanel: View {
         .task(id: open.moment) { await open.follow() }
     }
 
+    /// The text of the page, when the artifact is slides.
+    private var slidesText: String? {
+        guard case .shown(let shown) = open.state, shown.artifact.type == .slides else {
+            return nil
+        }
+        return ArtifactPages.text(of: shown)
+    }
+
     private var head: some View {
         HStack(spacing: Space.inCard) {
             if case .shown(let shown) = open.state {
@@ -46,6 +55,7 @@ struct ArtifactPanel: View {
             if case .shown(let shown) = open.state {
                 SaveAsMenu(files: ArtifactFileKind.fromService(shown, loader: loader))
             }
+            if let html = slidesText { SlidesHead(html: html, shown: slides) }
             IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
         }
         .frame(height: 56)
@@ -70,6 +80,8 @@ struct ArtifactPanel: View {
                     sheet: SheetOnPage(shown, loader: loader, acts: acts) { [open] in
                         await open.tryAgain()
                     })
+            } else if let html = slidesText {
+                SlidesView(html: html, shown: slides)
             } else if let html = ArtifactPages.text(of: shown) {
                 WalledPageView(html: html)
             } else {

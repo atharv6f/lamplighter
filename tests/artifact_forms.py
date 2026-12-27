@@ -7,6 +7,7 @@ from datetime import date
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.adapters.sheet_form import SheetForm
+from lamplighter.adapters.slides import SlidesForm
 from lamplighter.core.artifact_changes import part_ids
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.core.artifact_looks import PLAIN
@@ -17,6 +18,7 @@ from lamplighter.ports import (
     ArtifactHead,
     NewPartId,
 )
+from tests.slides.kit import DECK, MadeUpLayout
 
 DOCUMENT = """\
 # Lunch club
@@ -91,6 +93,13 @@ CASES: dict[str, Callable[[], FormCase]] = {
         "22.5",
         "24.5",
         '{"name": "Plan", "columns": ["Shop"], "rows": [["Alma"]]}',
+    ),
+    "slides": lambda: FormCase(
+        SlidesForm(MadeUpLayout()),
+        DECK,
+        "On 9 of 10",
+        "On 8 of 10",
+        "<section><h1>Bake more</h1></section>",
     ),
 }
 

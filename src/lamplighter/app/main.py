@@ -185,6 +185,7 @@ from lamplighter.adapters.seatbelt import (
     server_wall,
 )
 from lamplighter.adapters.sheet_form import SheetForm
+from lamplighter.adapters.slides import AppSlidesLayout, SlidesForm
 from lamplighter.adapters.sqlite import (
     DeletedNotice,
     ExportReport,
@@ -532,10 +533,12 @@ from lamplighter.core import (
 )
 from lamplighter.core.kept_file import keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
+from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     AUDIT_FOLDER,
     ActStore,
     Anchor,
+    ArtifactForm,
     BlobStore,
     Check,
     ChildStart,
@@ -2000,6 +2003,7 @@ def link_wired(
                 config,
             ),
             files,
+            *(() if parts.page_layouts is None else (parts.page_layouts,)),
         ]
     )
     wiring = LinkWiring(
@@ -2246,6 +2250,8 @@ def service_parts(
     None for a config with no browser.
     """
     held = HeldSecrets(keys, Held(token), Held(ping_url))
+    ids = SystemIds()
+    pages = PageLayouts(ids)
 
     def open_stores(folder: Path) -> ServiceStores | Failure:
         connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
@@ -2279,6 +2285,7 @@ def service_parts(
                     sheet_source(config).calculator,
                     lambda: today_for_you(folder, clock),
                 ),
+                pages,
             ),
         )
 
@@ -2288,7 +2295,6 @@ def service_parts(
         keep = image_keeper(config, blobs)
         return TelegramChannel(token, user_id, zone, clock, keep)
 
-    ids = SystemIds()
     connectors = ProcessConnectors(secrets, redaction.add)
     # Every config's tools work in the place's one folder, through one
     # handle, so a new config adds none.
@@ -2343,6 +2349,7 @@ def service_parts(
         swap_connectors=connectors.swap,
         connector_swaps=connectors.swaps,
         signing=_signing_keys(config),
+        page_layouts=pages,
     )
 
 
@@ -3601,13 +3608,20 @@ def artifact_stores_on(
     )
 
 
-def artifact_parts(stores: ArtifactStores, sheets: SheetForm) -> ArtifactParts:
-    """Give what a run makes artifacts with: the stores, and a form for each type."""
-    documents = MarkdownDocuments()
+def artifact_parts(
+    stores: ArtifactStores, sheets: SheetForm, pages: PageLayouts
+) -> ArtifactParts:
+    """Give what a run makes artifacts with: the stores, and a form for each type.
+
+    A deck is checked as it is seen, so its form waits in `pages` for the app.
+    """
+    forms: tuple[ArtifactForm, ...] = (
+        MarkdownDocuments(),
+        SlidesForm(AppSlidesLayout(pages.measured)),
+        sheets,
+    )
     return ArtifactParts(
-        stores.store,
-        stores.library,
-        {documents.type: documents, sheets.type: sheets},
+        stores.store, stores.library, {each.type: each for each in forms}
     )
 
 

@@ -138,7 +138,7 @@ func aLongArtifactsPiecesAreJoinedAtTheVersionOfTheFirst() async {
     let opened = await Opened()
     await opened.answerFirst(piece("[", next: 1))
     async let rest: Void = opened.open.follow()
-    for start in 2...OpenArtifact.mostPieces {
+    for start in 2...ArtifactPieces.most {
         _ = await opened.answerNext(piece("", next: start))
     }
     await rest

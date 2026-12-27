@@ -1251,7 +1251,7 @@ def _parts(
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
             artifact_parts(
                 artifact_stores_on(connection, config, clock, world.redaction),
-                NO_SHEETS,
+                NO_SHEETS, PageLayouts(CountingIds("layout"))
             ),
         )
 

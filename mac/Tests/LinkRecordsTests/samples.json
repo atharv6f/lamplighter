@@ -5505,6 +5505,30 @@
   "trace_viewer_up": true,
   "zone": "made-up text"
  },
+ "PageLayoutAnswerParams": {
+  "found": "made-up text",
+  "layout": "made-up PageLayoutId"
+ },
+ "PageLayoutAnswerReturns": {
+  "at_pos": 7
+ },
+ "PageLayoutWanted": {
+  "artifact": "made-up ArtifactId",
+  "id": "made-up PageLayoutId",
+  "version": 7
+ },
+ "PageLayoutWantedParams": {},
+ "PageLayoutWantedReturns": {
+  "at_pos": 7,
+  "rev": "made-up Rev",
+  "wanted": [
+   {
+    "artifact": "made-up ArtifactId",
+    "id": "made-up PageLayoutId",
+    "version": 7
+   }
+  ]
+ },
  "PartOfNumber": {
   "count": 7,
   "rows": [

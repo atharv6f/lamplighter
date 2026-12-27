@@ -99,6 +99,9 @@ type OperationId = str
 # A fact's id. Example: m-0a1b2c3d4e5f.
 type MemoryId = str
 
+# The id of one page the service waits for the app to lay out.
+type PageLayoutId = str
+
 # A question's id: the `approval_id` the harness saved when it asked.
 type QuestionId = str
 
@@ -460,6 +463,7 @@ type CollectionName = Literal[
     "secrets",
     "phone",
     "folders",
+    "page_layouts",
     "operations",
 ]
 COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
@@ -480,6 +484,7 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
     "secrets",
     "phone",
     "folders",
+    "page_layouts",
     "operations",
 )
 
@@ -3524,6 +3529,21 @@ class ComparisonRow:
 
     # The unit.
     unit: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageLayoutWanted:
+    """An artifact the service waits for the app to lay out, since only the app has a
+    browser's eye for where things stand."""
+
+    # The wait's id, which the answer names.
+    id: PageLayoutId
+
+    # The artifact's id.
+    artifact: ArtifactId
+
+    # The version to lay out.
+    version: int
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -8886,6 +8906,59 @@ class ModelStopTestReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class PageLayoutWantedParams:
+    """The pages the service waits for now, the longest wait first. A page nobody
+    lays out leaves the list by itself after some seconds."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageLayoutWantedReturns:
+    """The pages the service waits for now, the longest wait first. A page nobody
+    lays out leaves the list by itself after some seconds."""
+
+    # The pages.
+    wanted: tuple[PageLayoutWanted, ...]
+
+    # The mark of the `page_layouts` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageLayoutAnswerParams:
+    """Tell the service where everything on a page stands. The first answer counts.
+    One for a page nobody waits for any more changes nothing."""
+
+    # Which.
+    layout: PageLayoutId
+
+    # What was measured, as JSON in the form of the artifact's type. Null when the page
+    # could not be laid out, or the artifact has another version by now.
+    found: str | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PageLayoutAnswerReturns:
+    """Tell the service where everything on a page stands. The first answer counts.
+    One for a page nobody waits for any more changes nothing."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class PhoneGetParams:
     """The phone's pairing."""
 
@@ -11551,6 +11624,26 @@ CALLS = {
         safe_mode="works",
         reasons=(),
     ),
+    "page_layout.wanted": CallRow(
+        name="page_layout.wanted",
+        kind="read",
+        capability="page_layouts",
+        params=PageLayoutWantedParams,
+        returns=PageLayoutWantedReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "page_layout.answer": CallRow(
+        name="page_layout.answer",
+        kind="act",
+        capability="page_layouts",
+        params=PageLayoutAnswerParams,
+        returns=PageLayoutAnswerReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
     "phone.get": CallRow(
         name="phone.get",
         kind="read",
@@ -12328,6 +12421,17 @@ CAPABILITIES = {
             "model.stop_test",
         ),
         ("settings",),
+    ),
+    "page_layouts": CapabilityRow(
+        "page_layouts",
+        (
+            "page_layout.wanted",
+            "page_layout.answer",
+        ),
+        (
+            "artifacts",
+            "watch",
+        ),
     ),
     "phone": CapabilityRow(
         "phone",

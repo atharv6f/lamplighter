@@ -50,7 +50,11 @@ import WebKit
         defer { endTurn() }
         if let pdf = kept[key] { return pdf }
         guard !Task.isCancelled, !failed.contains(key) else { return nil }
-        guard let pdf = await withinTimeLimit({ await self.draw(code, night: night) }) else {
+        // A page that took too long is stopped and dropped, so the next draw
+        // opens a fresh one.
+        let drawn = await within(
+            Self.timeLimit, { await self.draw(code, night: night) }, late: { self.dropPage() })
+        guard let pdf = drawn else {
             if failed.count >= Self.keptLimit { failed.removeAll() }
             failed.insert(key)
             return nil
@@ -129,23 +133,6 @@ import WebKit
         return opening
     }
 
-    /// The draw's answer, or nil once the time limit passes first. A page
-    /// that took too long is stopped and dropped, so the next draw opens a
-    /// fresh one.
-    private func withinTimeLimit(_ work: @escaping @MainActor @Sendable () async -> Data?) async
-        -> Data?
-    {
-        let answer = FirstAnswer()
-        return await withCheckedContinuation { continuation in
-            answer.continuation = continuation
-            Task { @MainActor in answer.give(await work()) }
-            Task { @MainActor in
-                try? await Task.sleep(for: Self.timeLimit)
-                if answer.give(nil) { self.dropPage() }
-            }
-        }
-    }
-
     /// Stops the page and lets it go. Loading a blank page in its place ends
     /// a draw still running in it, which then lets go of the page too.
     private func dropPage() {
@@ -222,17 +209,4 @@ import WebKit
     private static let pageSide: CGFloat = 2000
     /// How many drawn diagrams are kept.
     private static let keptLimit = 32
-}
-
-/// The first of two answers to a wait: the draw's, or the time limit's.
-@MainActor private final class FirstAnswer {
-    var continuation: CheckedContinuation<Data?, Never>?
-
-    /// Gives the answer, and whether it was the first.
-    @discardableResult func give(_ answer: Data?) -> Bool {
-        guard let continuation else { return false }
-        self.continuation = nil
-        continuation.resume(returning: answer)
-        return true
-    }
 }

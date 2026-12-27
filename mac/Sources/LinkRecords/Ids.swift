@@ -292,6 +292,17 @@ public struct MemoryId: RawRepresentable, Codable, Sendable, Hashable {
     }
 }
 
+/// The id of one page the service waits for the app to lay out.
+public struct PageLayoutId: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value, as the service wrote it.
+    public let rawValue: String
+
+    /// Makes the value.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+}
+
 /// A question's id: the `approval_id` the harness saved when it asked.
 public struct QuestionId: RawRepresentable, Codable, Sendable, Hashable {
     /// The value, as the service wrote it.

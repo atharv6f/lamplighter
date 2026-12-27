@@ -305,7 +305,7 @@ def served(
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
             artifact_parts(
-                artifact_stores_on(connection, config, clock, redaction), NO_SHEETS
+                artifact_stores_on(connection, config, clock, redaction), NO_SHEETS, PageLayouts(CountingIds("layout"))
             ),
         )
 
