@@ -21,7 +21,7 @@ from lamplighter.ports import (
     WorkspaceHandle,
 )
 
-type RunKind = Literal["chat", "trial", "shadow"]
+type RunKind = Literal["chat", "trial", "shadow", "comment"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,7 +107,9 @@ class RunSpec:
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `kind` says whether you answer the
     questions at a chat, or the bench answers them in a trial, or the run
-    is a shadow rehearsal of a candidate config, which changes nothing.
+    is a shadow rehearsal of a candidate config, which changes nothing, or
+    it works on a comment of yours: its answer goes to the comment, so it
+    puts nothing in the outbox.
 
     In a coding session, `workspace` is the handle of the copy the run
     works in, `asked` the ask it was made from, `frozen` the paths of the

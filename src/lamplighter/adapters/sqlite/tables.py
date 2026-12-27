@@ -9,7 +9,12 @@ here fails it.
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from lamplighter.ports import ThingKind, side_log_id
+from lamplighter.ports import (
+    COMMENT_CHANNEL,
+    ThingKind,
+    comment_session_id,
+    side_log_id,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,23 +25,30 @@ class Table:
     its hash. `plain` names every other text column, and none of them names
     a blob. `rows_of` holds, for each kind with rows here that go with it
     when it is deleted, the condition that finds them, with `:id` for the
-    thing's id and `:side_log` for a chat's side log's. `ids_of` gives both.
-    A table without one keeps its rows whatever is deleted.
+    thing's id, `:side_log` for a chat's side log's and `:helper` for the
+    session of a comment's helper. `ids_of` gives all three.
+    A table without one keeps its rows whatever is deleted. `in_order` is the
+    column that says in which order rows were added, for putting them back.
     """
 
     name: str
     json: tuple[str, ...]
     plain: tuple[str, ...]
     rows_of: Mapping[ThingKind, str] = field(default_factory=dict[ThingKind, str])
+    in_order: str = "rowid"
 
 
 def ids_of(thing_id: str) -> dict[str, str]:
     """Give what the conditions of a table's rows name, for one thing.
 
     A chat's side log is a stream of its own, kept under an id worked out
-    from the chat's.
+    from the chat's, and so is the session of the helper of a comment.
     """
-    return {"id": thing_id, "side_log": side_log_id(thing_id)}
+    return {
+        "id": thing_id,
+        "side_log": side_log_id(thing_id),
+        "helper": comment_session_id(thing_id),
+    }
 
 
 # An inbox row not yet routed that is for a chat: its conversation is the
@@ -51,6 +63,18 @@ UNROUTED_FOR = (
 # A chat's inbox rows: those routed to it, and those taken back that no run
 # has used up yet, which hold its words too.
 INBOX_OF = f"routed_session_id = :id OR (taken_back = 1 AND {UNROUTED_FOR})"
+# What a comment's helper was sent: the comment, with the part it is on. One
+# stopped before its run began leaves a row not yet routed.
+_HELPERS_INBOX = (
+    "routed_session_id = :helper OR (routed_session_id IS NULL"
+    f" AND channel = '{COMMENT_CHANNEL}'"
+    " AND json_extract(inbound, '$.conversation') = :helper)"
+)
+# Each act on a comment answered with the comment as it then was.
+_ACTS_ON_COMMENT = (
+    "call LIKE 'artifact.comment%'"
+    " AND json_extract(result, '$.result.comment.id') = :id"
+)
 _BY_SESSION = "session_id = :id"
 
 # In the order a delete goes through them.
@@ -59,7 +83,10 @@ TABLES = (
         "events",
         json=("payload",),
         plain=("session_id", "type", "event_id", "run_id", "at", "cause"),
-        rows_of={"chat": "session_id IN (:id, :side_log)"},
+        rows_of={
+            "chat": "session_id IN (:id, :side_log)",
+            "comment": "session_id = :helper",
+        },
     ),
     Table(
         "effects",
@@ -80,7 +107,7 @@ TABLES = (
         "inbox",
         json=("inbound",),
         plain=("channel", "native_id", "routed_session_id"),
-        rows_of={"chat": INBOX_OF},
+        rows_of={"chat": INBOX_OF, "comment": _HELPERS_INBOX},
     ),
     Table(
         "outbox",
@@ -115,7 +142,7 @@ TABLES = (
         "act_requests",
         json=("result", "proof"),
         plain=("request_id", "call", "args_hash", "session_id", "saved_at"),
-        rows_of={"chat": _BY_SESSION},
+        rows_of={"chat": _BY_SESSION, "comment": _ACTS_ON_COMMENT},
     ),
     Table(
         "operations",
@@ -238,11 +265,14 @@ TABLES = (
         "artifact_comments",
         json=("marked",),
         plain=("comment_id", "artifact_id", "part_id", "session_id"),
+        rows_of={"comment": "comment_id = :id"},
     ),
     Table(
         "artifact_comment_lines",
         json=("made_by",),
         plain=("comment_id", "at", "state", "text"),
+        rows_of={"comment": "comment_id = :id"},
+        in_order="number",
     ),
     Table(
         "deleted_things",
@@ -251,4 +281,9 @@ TABLES = (
     ),
     # A kept row is JSON whole, so a blob it names stays until it is emptied.
     Table("deleted_rows", json=("row",), plain=("kind", "thing_id", "from_table")),
+    Table(
+        "disk_folders",
+        json=(),
+        plain=("path", "access", "opened_at"),
+    ),
 )

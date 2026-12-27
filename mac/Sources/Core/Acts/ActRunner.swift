@@ -15,6 +15,9 @@ import Ports
     private let log: any EventLog
     let presence: any PresenceCheck
     let signer: any KeySigner
+    /// The turn to wait for a finger on a card. Nil where no card waits, as in
+    /// the trial app: every strong yes there asks through a prompt.
+    let finger: FingerTurn?
     /// Whether an act may be sent now. The app reads it from the source's
     /// state, so with no link nothing is sent and nothing is kept to send.
     let maySend: @MainActor (CallRow) -> Bool
@@ -28,7 +31,7 @@ import Ports
     /// Makes the runner of the source whose client this is.
     public init(
         client: LinkClient, ids: any IdSource, clock: any Clock, log: any EventLog,
-        presence: any PresenceCheck, signer: any KeySigner,
+        presence: any PresenceCheck, signer: any KeySigner, finger: FingerTurn? = nil,
         maySend: @escaping @MainActor (CallRow) -> Bool
     ) {
         self.client = client
@@ -37,6 +40,7 @@ import Ports
         self.log = log
         self.presence = presence
         self.signer = signer
+        self.finger = finger
         self.maySend = maySend
     }
 
@@ -90,6 +94,13 @@ import Ports
     /// A new request id, made at the press.
     func newRequest() -> RequestId {
         RequestId(rawValue: ids.newId())
+    }
+
+    /// The id of a new comment: `c-` and twelve hex digits.
+    func newComment() -> CommentId {
+        let digits = ids.newId().filter { "0123456789abcdef".contains($0) }
+        return CommentId(
+            rawValue: "c-" + String((String(repeating: "0", count: 12) + digits).suffix(12)))
     }
 
     /// Logs a refusal that means the app sent what it should not have, with
@@ -212,7 +223,28 @@ public final class ActControl<
         guard let proof = await prove(ask, until: expiresAt, backTo: .ended(.cancelled)) else {
             return
         }
-        pressed = PressedAct(params: params(proof), request: request, confirm: nil)
+        await sendProved(params(proof), request: request)
+    }
+
+    /// The owner touched the key while their card waited for it, so the proof
+    /// is there and the touch is the press.
+    public func press(
+        proved params: Params, stillAsShown: @escaping @MainActor () -> Bool = { true }
+    ) async {
+        guard state.isAtAnEnd else { return }
+        result = nil
+        guard runner.maySend(act.row) else {
+            enter(.ended(.notSent))
+            return
+        }
+        self.stillAsShown = stillAsShown
+        newAct()
+        await sendProved(params, request: runner.newRequest())
+    }
+
+    /// Sends an act with a new proof in its own params.
+    private func sendProved(_ params: Params, request: RequestId) async {
+        pressed = PressedAct(params: params, request: request, confirm: nil)
         holdProof(in: .params)
         firstSentAt = runner.clock.elapsed()
         await sendOnItsOwn()
@@ -475,6 +507,12 @@ public final class ActControl<
         provings += 1
         let number = provings
         enter(.proving)
+        // macOS asks for one finger at a time, so no card waits beside a prompt.
+        await runner.finger?.promptGoesUp()
+        defer { runner.finger?.promptEnded() }
+        // The act may have ended while the card's wait did. Nothing would then
+        // take the prompt back.
+        guard number == provings, state == .proving else { return nil }
         let result = await obtainProof(ask, presence: runner.presence, signer: runner.signer)
         guard number == provings, state == .proving else { return nil }
         switch result {

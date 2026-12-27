@@ -30,6 +30,7 @@ from lamplighter.ports import (
     ArtifactPart,
     ArtifactType,
     Failure,
+    JsonObject,
     NewPartId,
     PartDraft,
     Place,
@@ -111,6 +112,10 @@ class MarkdownDocuments:
         first = ids.index(part_id)
         return ids[first : _end(at.parts, first)]
 
+    def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
+        """Give the parts that go with this one: those a change of it may touch."""
+        return self.scope(at, part_id)
+
     def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
         """Give the parts of a scope as Markdown."""
         parts = _of(at, scope)
@@ -152,6 +157,10 @@ class MarkdownDocuments:
         beside = next((p for p in at.parts if p.part_id == place.beside), None)
         return added(_as_deep(drafts, beside), place.parent, place.after, new_id)
 
+    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+        """Give None: nothing in it is laid out by hand."""
+        return None
+
     def word(self, part: ArtifactPart) -> str:
         """Give the plain word for what a part is."""
         return _WORDS.get(part.kind, part.kind)
@@ -167,6 +176,10 @@ class MarkdownDocuments:
     async def faults(self, at: ArtifactAt) -> tuple[str, ...] | Failure:
         """Give what is wrong in its tables and charts."""
         return tuple(part_faults(at.parts))
+
+    async def results(self, at: ArtifactAt) -> tuple[str, ...]:
+        """Give nothing: a document works out nothing."""
+        return ()
 
     def _listed(
         self, at: ArtifactAt, parts: Sequence[ArtifactPart], texts: Sequence[str]

@@ -30,6 +30,7 @@ from lamplighter.app.chat import (
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild
 from lamplighter.app.children import session_children
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
+from lamplighter.app.comment_delete import CommentDelete, CommentHelpers
 from lamplighter.app.config import Config, Place
 from lamplighter.app.config_record import DraftReader
 from lamplighter.app.connector_limits import connector_limits
@@ -40,6 +41,7 @@ from lamplighter.app.copies_at_start import (
 )
 from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.file_sweep import FileSweep
+from lamplighter.app.folder_handles import undoer_on
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
@@ -91,7 +93,14 @@ from lamplighter.app.link.wire_deleted import kept_things
 from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.model_settings import ServerPlace
+from lamplighter.app.model_settings import MODELS_FOLDER, ServerPlace
+from lamplighter.app.open_folder_tool import OpenFolderTool
+from lamplighter.app.opened_folders import (
+    FileToolsInFolders,
+    OpenedFolders,
+    ToolsOn,
+    UndoInFolders,
+)
 from lamplighter.app.other_version import other_version
 from lamplighter.app.owner import (
     Owner,
@@ -134,6 +143,8 @@ from lamplighter.core import (
     ArtifactParts,
     ChatIntake,
     CodingParts,
+    CommentDesk,
+    CommentParts,
     ConfigRunParts,
     CopyDeps,
     CopyParts,
@@ -180,6 +191,7 @@ from lamplighter.core import (
     undo_deps,
     workspaces_text,
 )
+from lamplighter.core.disk_folders import Places
 from lamplighter.core.link import (
     LEVELS,
     Challenges,
@@ -188,6 +200,7 @@ from lamplighter.core.link import (
     is_waiting,
     outside_of,
 )
+from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     ActChange,
     ActStore,
@@ -196,6 +209,7 @@ from lamplighter.ports import (
     Clock,
     ConfigStore,
     Conversations,
+    DiskFolderStore,
     Event,
     Failure,
     HealthCheck,
@@ -303,10 +317,12 @@ class StoreTools:
     model and to the proposer. Only a private one's
     tools on chats read private chats, and only its tools on the jobs see the
     private jobs, since an ordinary session's model may not be on this Mac.
+    `folders` says which folders of this Mac you opened, for both.
     """
 
     ordinary: tuple[ToolProvider, ...]
     private: tuple[ToolProvider, ...]
+    folders: DiskFolderStore
 
 
 async def _no_swap() -> Connectors | None:
@@ -388,8 +404,12 @@ class ServiceParts:
     strong yes as a service with no key does. `trace_viewer` builds what
     asks the trace viewer at an address for a span, or is None when traces
     go nowhere, and in a service a test builds, whose link then gives no
-    trace. `keep_awake` keeps the Mac from sleeping on power until what it
+    trace. `page_layouts` holds the pages that wait for the app to lay them
+    out, or is None in a service a test builds, whose link then offers none.
+    `keep_awake` keeps the Mac from sleeping on power until what it
     gives is called, and does nothing in a service a test builds.
+    `folder_tools` builds the file tools on one folder of this Mac you
+    opened, or is None in a service a test builds, which then asks for none.
     """
 
     models: Callable[[Config], ModelSet]
@@ -433,7 +453,9 @@ class ServiceParts:
     coming: Callable[[], frozenset[str]] = none_coming
     not_fetched: Callable[[], frozenset[str]] = none_coming
     trace_viewer: Callable[[str], TraceViewer] | None = None
+    page_layouts: PageLayouts | None = None
     keep_awake: Callable[[], Callable[[], None]] = lambda: lambda: None
+    folder_tools: Callable[[Config, BlobStore], ToolsOn] | None = None
 
 
 @dataclass(frozen=True)
@@ -464,7 +486,8 @@ class RunningService:
     builds your connectors again after a change to one, for the runs that
     start from then on. `sign_in_seen` has the runs that wait for a sign-in
     look for it at once. `wake_lanes` wakes the sender and the workers, as
-    a message saved for them does. `end_safe_mode` stops the service in
+    a message saved for them does. `comment_helpers` stops the helper of a
+    comment you delete. `end_safe_mode` stops the service in
     safe mode with `EXIT_LEFT_SAFE_MODE`, once the count of starts is
     empty, so launchd starts it again. `undo` gives what the service's
     undo works with, made with the workers, so None in safe mode, before
@@ -501,6 +524,7 @@ class RunningService:
     connectors_changed: Callable[[], Awaitable[None]]
     sign_in_seen: Callable[[], None]
     wake_lanes: Callable[[], None]
+    comment_helpers: CommentHelpers
     pause_changed: Callable[[], None]
     undo: Callable[[], UndoDeps | None]
     holders: Callable[[], Mapping[str, str] | None]
@@ -693,6 +717,7 @@ def store_tools(
     return StoreTools(
         (jobs, *ordinary, *chats, parts.skill_tools, *skill_changes),
         (jobs, *tools_on_jobs(on_jobs), *private_chats),
+        opened.stores.disk_folders,
     )
 
 
@@ -703,11 +728,59 @@ def session_toolings(
     on_store: StoreTools,
 ) -> tuple[Tooling, Tooling]:
     """Give the tools of an ordinary session and of a private one, on `config`."""
-    tooling = parts.tooling(config, blobs)
+    tooling = with_opened_folders(parts, config, blobs, on_store.folders)(
+        parts.tooling(config, blobs)
+    )
     return (
         _with_store_tools(tooling, on_store.ordinary),
         _with_store_tools(tooling, on_store.private),
     )
+
+
+def never_opened(config: Config, home: Path) -> tuple[str, ...]:
+    """Give the folders of Lamplighter's own, which no yes opens to the file tools.
+
+    A coding session's copy has a wall and frozen files of its own, and the
+    programs and weights of a local model run outside every wall, so a change
+    to one through a folder you opened would pass them all.
+    """
+    code = () if config.code is None else (config.code.dir,)
+    return (
+        *config.protected,
+        config.tools.scratch_dir,
+        config.checks.scratch_dir,
+        str(home / MODELS_FOLDER.removeprefix("~/")),
+        *code,
+    )
+
+
+def with_opened_folders(
+    parts: ServiceParts, config: Config, blobs: BlobStore, folders: DiskFolderStore
+) -> Callable[[Tooling], Tooling]:
+    """Give what lets a set of tools reach the folders you opened, and ask for one.
+
+    What it changes there, its undoer puts back.
+    """
+
+    def reaching(tooling: Tooling) -> Tooling:
+        if parts.folder_tools is None:
+            return tooling
+        home = Path.home().resolve()
+        places = Places(str(home), config.tools.work_dir, never_opened(config, home))
+        reach = FileToolsInFolders(
+            tooling.tools,
+            OpenedFolders(folders, places),
+            parts.folder_tools(config, blobs),
+        )
+        asks = OpenFolderTool(folders, places)
+        undoer = tooling.undoer
+        return replace(
+            tooling,
+            tools=JoinedTools(reach, asks),
+            undoer=undoer and UndoInFolders(undoer, folders, undoer_on(blobs)),
+        )
+
+    return reaching
 
 
 def _with_store_tools(tooling: Tooling, tools: Sequence[ToolProvider]) -> Tooling:
@@ -819,6 +892,8 @@ class _Service:
         self._running = RunningSessions()
         # Made only outside safe mode, where something may run.
         self._workers: WorkerLanes | None = None
+        # What works on your comments on artifacts, made with the workers.
+        self._comments: CommentDesk | None = None
         # Coding as the workers were made with it, the git checked: a git
         # that refuses coding sessions refuses a discard too.
         self._coding: CodingBuild | NoCoding = parts.coding
@@ -851,12 +926,14 @@ class _Service:
                 acts=opened.acts, operations=opened.operations, clock=parts.clock
             )
         )
+        self._comment_helpers = CommentHelpers(self._let_go, self._take_up)
         self._emptier = DailyEmptier(
             EmptierParts(
                 things=kept_things(
                     opened.connection,
                     stores.memory,
                     opened.artifact_stores,
+                    CommentDelete(self._comment_helpers, stores.log, opened.acts),
                     parts.file_sweep,
                     Path(self._config.store.dir),
                 ),
@@ -1053,6 +1130,7 @@ class _Service:
             connectors_changed=self._connectors_changed,
             sign_in_seen=self._sign_in_seen,
             wake_lanes=self._woken,
+            comment_helpers=self._comment_helpers,
             pause_changed=self._pause_changed,
             undo=lambda: self._undo,
             holders=self._holders,
@@ -1491,6 +1569,18 @@ class _Service:
             }
         )
         self._workers = workers
+        self._comments = CommentDesk(
+            CommentParts(
+                deps=first.deps,
+                run_parts=lambda events, private: configs(events, None, private),
+                artifacts=self._opened.artifacts,
+                way=self._way,
+                changed=partial(
+                    self._opened.signals.collections_changed,
+                    ("artifacts", "comments"),
+                ),
+            )
+        )
         # Undo puts back the work folder, which is the place's and not a
         # config's, and makes up for a connector change over the links that
         # every config shares, so the first config's undoers serve every run
@@ -1523,7 +1613,10 @@ class _Service:
                     # hidden characters.
                     shown = VisibleResults(copy.tooling.tools)
                     return replace(copy, tooling=replace(copy.tooling, tools=shown))
-                return replace(copy, tooling=_with_store_tools(copy.tooling, tools))
+                # It gets no folder you opened: a repository's own files may
+                # lie in one, and a coding run writes only its copy.
+                shown = _with_store_tools(copy.tooling, tools)
+                return replace(copy, tooling=shown)
 
             return made
 
@@ -1735,6 +1828,9 @@ class _Service:
         workers: WorkerLanes,
         link_failed: asyncio.Task[Failure | None],
     ) -> dict[str, asyncio.Task[Failure | None]]:
+        comments = self._comments
+        if comments is None:
+            raise ValueError("the comments' desk is made with the workers")
         parts = self._parts
         sink = SinkAtAddress(self._trace_url, parts.sink)
         stores = self._opened.stores
@@ -1750,6 +1846,7 @@ class _Service:
             "background worker": asyncio.ensure_future(
                 _failure_of(partial(workers.run_after_undos, BACKGROUND_LANE))
             ),
+            "comments": asyncio.ensure_future(_failure_of(comments.run)),
             "projector": asyncio.ensure_future(_projecting(projector, parts.clock)),
             "owner link": link_failed,
             "notices": asyncio.ensure_future(self._saying()),
@@ -2042,6 +2139,17 @@ class _Service:
     def _woken(self) -> None:
         self._sender.wake.wake()
         self._wake_worker()
+        if self._comments is not None:
+            self._comments.wake.wake()
+
+    async def _let_go(self, comment_id: str) -> None:
+        # In safe mode there is no desk, and so no helper.
+        if self._comments is not None:
+            await self._comments.let_go(comment_id)
+
+    def _take_up(self, comment_id: str) -> None:
+        if self._comments is not None:
+            self._comments.take_up(comment_id)
 
     async def _status(self, safe: bool) -> str:
         # Only the phone asks for the status as text, and it is off this Mac.
@@ -2129,7 +2237,13 @@ class _Service:
         await socket.close()
         # The copies' start step waits for the coding lane, so it ends with
         # it; a discard it cut off is finished at the next start.
-        workers = ("chat worker", "coding worker", "background worker", "copies")
+        workers = (
+            "chat worker",
+            "coding worker",
+            "background worker",
+            "comments",
+            "copies",
+        )
         await _cancel([tasks[name] for name in workers], clock)
         _kill_all(self._toolings)
         await self._sender_stopped(tasks["sender"])

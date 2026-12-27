@@ -1,0 +1,71 @@
+"""What a slide's style may hold.
+
+The safe view already keeps a page from loading anything. This is the wall
+before it: a style with an address in it is never saved at all.
+"""
+
+import re
+
+_COMMENT = re.compile(r"/\*.*?(\*/|\Z)", re.DOTALL)
+# A function that takes an address. `image(` also ends `-webkit-image(`.
+_ADDRESS = re.compile(r"(url|image|image-set|cross-fade|src|element)\s*\(", re.I)
+_DRAWN = re.compile(r"::?(before|after|marker)\b", re.I)
+# A move is measured as it is seen. A turned or stretched text is not.
+_TURNED = re.compile(
+    r"\b(rotate|scale|skew|matrix)(x|y|z|3d)?\s*\("
+    r"|(?<![\w-])(rotate|scale|zoom|writing-mode)\s*:",
+    re.I,
+)
+_FIXED = re.compile(r"position\s*:\s*(fixed|sticky)", re.I)
+_FONT = re.compile(r"var\(\s*--(heading|text)-font\b", re.I)
+
+
+def clean_css(css: str) -> str:
+    """Give a style without its comments, which can hide a word from a check."""
+    return _COMMENT.sub(" ", css).strip()
+
+
+def wrong_in_css(css: str) -> tuple[str, ...]:
+    """Say what a style without comments may not hold, in words for the model."""
+    found: list[str] = []
+    if "\\" in css:
+        found.append("Write the style without backslashes.")
+    if "<" in css:
+        found.append("The style can't hold a <.")
+    if "@" in css:
+        found.append("Leave out every @ rule, such as @import and @media.")
+    if _ADDRESS.search(css):
+        found.append("The style can't use a picture or an address, such as url().")
+    if css.count("{") != css.count("}"):
+        found.append("A { or a } is missing in the style.")
+    return tuple(found)
+
+
+def css_faults(css: str) -> tuple[str, ...]:
+    """Say what a deck's saved style should do otherwise. None of it is unsafe."""
+    found: list[str] = []
+    if _DRAWN.search(css):
+        found.append(
+            "Don't draw with ::before, ::after or ::marker: a file would lose it. "
+            "Write the number or the sign as text in its own element."
+        )
+    found += turned(css)
+    if _FIXED.search(css):
+        found.append("Use position: absolute or relative, not fixed or sticky.")
+    if {each.lower() for each in _FONT.findall(css)} != {"heading", "text"}:
+        found.append(
+            "Set font-family from var(--heading-font) for headings and from "
+            "var(--text-font) for the rest. Without that a new look can't "
+            "change the letters."
+        )
+    return tuple(found)
+
+
+def turned(css: str) -> tuple[str, ...]:
+    """Say so when a style turns or stretches something."""
+    if not _TURNED.search(css):
+        return ()
+    return (
+        "Don't turn or stretch anything with rotate, scale, skew, zoom or "
+        "writing-mode: a file would lose it. Set its size and place instead.",
+    )

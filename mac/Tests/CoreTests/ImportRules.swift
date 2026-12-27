@@ -30,9 +30,11 @@ private let allowedImports: [String: Set<String>] = [
     // diagrams in a hidden page that may load nothing, and shows an
     // artifact's page, which may load nothing either. QuickLook opens a
     // chat's file in the Mac's own preview, in a program apart from this one.
+    // PDFKit takes the links out of a page saved as a PDF.
     "Screens": [
         "Core", "Design", "LinkRecords", "Words", "SwiftUI", "AppKit", "Observation", "Foundation",
-        "ImageIO", "JavaScriptCore", "QuickLook", "UniformTypeIdentifiers", "WebKit",
+        "ImageIO", "JavaScriptCore", "PDFKit", "QuickLook", "UniformTypeIdentifiers",
+        "WebKit",
     ],
 ]
 
@@ -52,6 +54,15 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     // that names who may use the key. The system's own call reads the home
     // folder from the user's record.
     "EnclaveKey.swift": ("EnclaveKey", ["CryptoKit", "Darwin", "LocalAuthentication", "Security"]),
+    // LocalAuthenticationEmbeddedUI holds the mark that stands in the app's
+    // own card, and AppKit says whether its window is in front.
+    "FingerMark.swift": (
+        "FingerMark",
+        ["AppKit", "LocalAuthentication", "LocalAuthenticationEmbeddedUI", "Security"]
+    ),
+    // No adapter, but what those that wait on macOS end their wait with. The
+    // answer may come on any thread, and Synchronization guards it.
+    "FirstAnswer.swift": ("", ["Synchronization"]),
     "MacAdapters.swift": ("", []),
     // The system's own `posix_spawn` starts a program in a group of its own,
     // which Foundation's `Process` cannot.

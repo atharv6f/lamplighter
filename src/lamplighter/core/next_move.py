@@ -91,7 +91,7 @@ from lamplighter.core.run_view import (
 from lamplighter.core.screen_pending import UnscreenedResult
 from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.core.sign_in_wait import SignInState
-from lamplighter.core.signed_texts import question_text
+from lamplighter.core.signed_texts import always_text, question_text, read_only_text
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
@@ -1107,9 +1107,15 @@ def _for_mac_press(
 
 def _proof_holds(proofs: ProofsNow, proof: SavedProof, request: Request) -> bool:
     # The text a signature says yes to: the question's id, the hash of all it
-    # shows, and its expiry.
-    text = question_text(request.approval_id, request.shown, request.expires_at)
-    return saved_proof_holds(proofs, proof, text)
+    # shows, and its expiry. "Always allow" signs a text of its own, and so does a
+    # yes that opens a folder only to read. Each says yes to this call as well.
+    asked = (request.approval_id, request.shown, request.expires_at)
+    texts = [question_text(*asked)]
+    if request.opens_folder:
+        texts.append(read_only_text(*asked))
+    if request.always is not None:
+        texts.append(always_text(*asked, request.always))
+    return any(saved_proof_holds(proofs, proof, text) for text in texts)
 
 
 def _for_press(first: OpenCall, request: Request, row: InboxEntry) -> Move:
@@ -1213,7 +1219,9 @@ def _before_the_call(
         return spent
     if spec.kind == "shadow":
         return CallModel(spent=spent)
-    if caps.runs is not None and view.step == 0:
+    # A comment is held to none either: it isn't counted, as a few of them
+    # would else use up the runs of your chats.
+    if caps.runs is not None and view.step == 0 and spec.kind != "comment":
         notice = daily_runs_notice(caps.runs, caps.zone)
         return EndRun("limit", "daily_cap", "notice", notice)
     if spec.screen is not None and view.unscreened:
