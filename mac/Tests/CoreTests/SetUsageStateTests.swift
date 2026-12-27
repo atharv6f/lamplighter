@@ -108,6 +108,14 @@ private func page(
     #expect(name(days("2026-12-05", "2027-01-02")) == "Dec 5 to Jan 2")
 }
 
+@Test func aDayPickedWhereTheBarsAreMonthsHasTheBarsOfItsWeek() {
+    var choice = UsageChoice()
+    choice.show(days("2026-08-01", "2027-01-04"), today: today)
+    choice.show(one("2026-12-10"), today: today)
+    #expect(choice.picked == day("2026-12-10"))
+    #expect(choice.span == days("2026-12-07", "2026-12-13"))
+}
+
 @Test func aDayIsPickedAmongTheBarsOfItsWeek() {
     var choice = UsageChoice()
     choice.show(one("2027-01-02"), today: today)
@@ -413,4 +421,12 @@ private func limits(in sent: [String: Json]) -> Json? {
     await farEnd.write(resultLine(callNumber(next), UsageSetLimitsReturns(atPos: 5)))
     await second
     #expect(presses.pressedLast == .dayCost)
+}
+
+@MainActor @Test func whatTheDaysTookIsCountedAgainAsRunsGoOn() throws {
+    let row = try #require(readFeedRows.first { $0.read == "usage.view" })
+    let run = ReadArrival.run(MadeUp.run("r1", session: "s1"))
+    #expect(row.feeds(run, .object([:]), Store()))
+    #expect(row.feeds(.marksMoved(["deleted"]), .object([:]), Store()))
+    #expect(!row.feeds(.marksMoved(["settings"]), .object([:]), Store()))
 }
