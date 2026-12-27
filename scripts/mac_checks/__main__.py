@@ -91,8 +91,30 @@ def _the_one_run(place: Place) -> Generator[bool]:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             yield False
-        else:
+            return
+        with _going_file(place).open("w") as going:
+            # Waits out a `show` that is looking, which takes no time.
+            fcntl.flock(going, fcntl.LOCK_EX)
             yield True
+
+
+def _is_going_on(place: Place) -> bool:
+    """Say whether a run holds the place, and never stand in the way of one.
+
+    A look has to take a lock itself. Were it the runs' own lock, a run that
+    starts at that moment would take the look for another run, and leave.
+    """
+    with _going_file(place).open("w") as going:
+        try:
+            # Shared, so two looks do not take each other for a run.
+            fcntl.flock(going, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+def _going_file(place: Place) -> Path:
+    return HOME / f"{place}.going"
 
 
 def _check_all(place: Place) -> None:
@@ -111,8 +133,7 @@ def _check_all(place: Place) -> None:
 def show(place: Place) -> int:
     """Print what the place is checking, what waits, and the newest results."""
     line = line_of(place)
-    with _the_one_run(place) as held:
-        state = "stopped, and waits for a run" if held else "running"
+    state = "running" if _is_going_on(place) else "stopped, and waits for a run"
     for request in line.running():
         print(f"{described(place, request)}: {state}")
     for request in line.waiting():
