@@ -64,11 +64,11 @@ public struct SkillSaved: Sendable, Equatable {
     }
 }
 
-/// The page from its read. `saved` is the owner's save of
-/// this page, or nil when the page has not saved. The save is said, and the
-/// earlier text offered back, only while the answer holds the text the save
-/// made: an answer from before it names another earlier text, and one from
-/// after a later change marks lines against the wrong one.
+/// The page from its read. `saved` is the owner's save of this page, or nil
+/// when the page has not saved. The save is said, and the earlier text offered
+/// back, only while the answer holds the text the save made: an answer from
+/// before it names another earlier text, and one from after a later change
+/// marks lines against the wrong one.
 public func skillPageState(
     _ read: ReadState<SkillGetReturns>, saved: SkillSaved?, zone: DrawingZone
 ) -> SkillPageState {

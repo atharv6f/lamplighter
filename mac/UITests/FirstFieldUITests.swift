@@ -1,7 +1,7 @@
 // The first field of a form the owner opens to type into takes the keys as
-// it opens: a rule's form, a new skill's name, a skill's link, the day's spend limit, and a new
-// folder's name in the side menu and in a chat's menu. Typing straight away,
-// with no click on the field, puts the words in it.
+// it opens: a rule's form, a new skill's name, a skill's link, the day's
+// spend limit, and a new folder's name in the side menu and in a chat's menu.
+// Typing straight away, with no click on the field, puts the words in it.
 
 import XCTest
 
