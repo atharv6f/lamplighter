@@ -20,7 +20,12 @@ from lamplighter.core.artifact_changes import (
     since,
 )
 from lamplighter.core.artifact_edits import with_edits
-from lamplighter.core.artifact_looks import PLAIN, look_faults, look_with
+from lamplighter.core.artifact_looks import (
+    PLAIN,
+    look_changed,
+    look_faults,
+    look_with,
+)
 from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.artifact_tools import (
     CHANGE_ARTIFACT,
@@ -84,6 +89,11 @@ class _Call:
         """Give one of the call's texts, or None when it was left out."""
         value = self.arguments.get(name)
         return value if isinstance(value, str) else None
+
+    def look(self) -> JsonObject:
+        """Give what the call asks of the look, which is empty for nothing."""
+        asked = self.arguments.get("look")
+        return asked if isinstance(asked, dict) else {}
 
     def part_id(self, count: int) -> str:
         """Give the id of the call's new part number `count`."""
@@ -249,8 +259,7 @@ def _not_made(why: str) -> _Did:
 
 
 def _look(look: Look, work: _Call) -> Look | str:
-    asked = work.arguments.get("look")
-    return look_with(look, asked) if isinstance(asked, dict) else look
+    return look_with(look, work.look())
 
 
 def _one_line(title: str) -> str:
@@ -332,12 +341,17 @@ async def _edited(
 ) -> Edited | Refused | Failure:
     changes, title = work.arguments.get("changes"), work.said("title")
     asked = changes if isinstance(changes, list) else []
-    edits: list[ArtifactEdit] = []
+    edits, read_at = list[ArtifactEdit](), apart.before.version
     if title is not None and _one_line(title) != now.head.title:
+        renamed = await _renamed(work, now, apart)
+        if renamed is not None:
+            return renamed
         edits.append(SetTitle(now.head.title, _one_line(title)))
     look = _look(now.look, work)
     if isinstance(look, str):
         return Refused(look)
+    if other := look_changed(apart.before.look, now.look, work.look()):
+        return Refused(replies.LOOK_CHANGED.format(name=other, version=read_at))
     if look != now.look:
         edits.append(SetLook(now.version, look))
     done = await edits_for(
@@ -350,6 +364,20 @@ async def _edited(
     if isinstance(done, Edited):
         return replace(done, edits=(*edits, *done.edits))
     return done
+
+
+async def _renamed(
+    work: _Call, now: ArtifactAt, apart: Since
+) -> Refused | Failure | None:
+    """Refuse a new title when the artifact got another since the model read it."""
+    versions = await work.artifacts.library.versions(now.head.artifact_id)
+    if isinstance(versions, Failure):
+        return versions
+    read_at = apart.before.version
+    # A version after `now` is this very call's, saved before a kill.
+    if not any(read_at < v.version <= now.version and v.titled for v in versions):
+        return None
+    return Refused(replies.RENAMED.format(version=read_at))
 
 
 def _written(edits: Sequence[ArtifactEdit]) -> tuple[str, ...]:

@@ -1472,7 +1472,10 @@ class _Service:
             # job's check uses it: other runs are judged by their claims.
             deps = self._deps(tooling, models, reader)
             # The copy is this run's alone, so its changes wait for no other's.
-            deps = dataclasses.replace(deps, tests=coding.tests, folder_turns=None)
+            # It makes no artifacts, and what it reads may be a stranger's.
+            deps = dataclasses.replace(
+                deps, tests=coding.tests, folder_turns=None, artifacts=None
+            )
             return CopyDeps(deps, tooling.executor.wall())
 
         return CopyParts(partial(ports, shown), partial(ports, private))
@@ -1596,7 +1599,6 @@ class _Service:
         )
 
     def _with_artifacts(self, spec: RunSpec) -> RunSpec:
-        # A run in a copy of a repository gets none: its work is the code.
         return artifact_run_spec(spec, self._opened.artifacts.forms)
 
     def _deps(

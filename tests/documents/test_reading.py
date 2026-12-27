@@ -1,20 +1,20 @@
 """Markdown as the parts of a document, and back."""
 
+import asyncio
 import random
 from dataclasses import replace
 
 import pytest
 
-from lamplighter.adapters.markdown_documents.reading import read_parts
 from lamplighter.adapters.markdown_documents.runs import plain, saved_runs
 from lamplighter.core.artifact_edits import with_edits
-from lamplighter.ports import ArtifactAt, JsonObject, PartDraft, added
+from lamplighter.ports import ArtifactAt, JsonObject, PartDraft, Unreadable, added
 from tests.artifact_forms import bare, ids_from, made
-from tests.documents.kit import FORM, kinds, words_of
+from tests.documents.kit import FORM, drafts, kinds, words_of
 
 
 def only(text: str) -> PartDraft:
-    (part,) = read_parts(text)
+    (part,) = drafts(text)
     return part
 
 
@@ -66,7 +66,7 @@ def test_html_stays_plain_text() -> None:
 
 
 def test_an_item_knows_how_deep_it_is_and_its_box() -> None:
-    parts = read_parts("3. One\n4. Two\n    - [ ] Under\n\n      Still under")
+    parts = drafts("3. One\n4. Two\n    - [ ] Under\n\n      Still under")
     settings = [part.settings for part in parts]
     assert settings == [
         {"mark": "number", "depth": 0, "start": 3},
@@ -102,17 +102,61 @@ def test_a_chart_is_read_with_its_numbers() -> None:
     }
 
 
-def test_a_chart_with_no_line_of_names_is_read_all_the_same() -> None:
-    assert only("```chart\ntype: line\nSat, 120\nSun, 95\n```").body["columns"] == [
-        "",
-        "",
+@pytest.mark.parametrize("names", ["Sat, 120", "Team, 2023, 2024"])
+def test_a_chart_whose_first_line_could_be_numbers_is_not_guessed(names: str) -> None:
+    part = only(f"```chart\ntype: line\n{names}\nSun, 95\n```")
+    assert list(part.body) == ["broken"]
+
+
+@pytest.mark.parametrize(
+    "cell", ["9" * 5_000, "9" * 400 + ".5", "x" * 140_000, '"open']
+)
+def test_a_chart_a_model_got_stuck_in_is_kept_as_it_was_written(cell: str) -> None:
+    block = f"```chart\ntype: bar\nDay, Cups\nSat, {cell}\n```"
+    assert list(only(block).body) == ["broken"]
+
+
+def test_a_whole_answer_in_a_block_is_the_document() -> None:
+    parts = made(FORM, "```markdown\n# Plan\n\n- One\n```").parts
+    assert [part.kind for part in parts] == ["heading", "item"]
+
+
+def test_a_document_that_starts_and_ends_with_code_is_no_answer_in_a_block() -> None:
+    parts = made(FORM, "```markdown\n# Hi\n```\n\nSo.\n\n```python\n1\n```").parts
+    assert [part.kind for part in parts] == ["code", "paragraph", "code"]
+
+
+def test_the_ids_a_list_was_shown_with_come_off_and_its_depths_stay() -> None:
+    at = made(FORM, "- Soup\n    - In a flask\n        - The red one\n\n# Plan")
+    shown = asyncio.run(FORM.shown(at, None))
+    assert isinstance(shown, str)
+    assert [part.settings for part in drafts(shown)] == [p.settings for p in at.parts]
+    assert "p-0000" not in str(drafts(shown))
+
+
+def test_a_list_nested_too_deep_is_refused_and_not_cut_short() -> None:
+    def nested(levels: int) -> str:
+        lines = [f"{'    ' * level}- L{level}" for level in range(levels)]
+        return "\n".join((*lines, "", "End"))
+
+    assert drafts(nested(20))[-1].words == "End"
+    assert len(drafts(nested(20))) == 21
+    refused = FORM.read(nested(40), ids_from(0))
+    assert isinstance(refused, Unreadable) and "levels" in refused.problems[0]
+
+
+@pytest.mark.parametrize("before", ["```x``` is code.", "~~~\n```\n~~~"])
+def test_a_wide_row_is_kept_whatever_code_stands_before(before: str) -> None:
+    table = drafts(f"{before}\n\n| a | b |\n|---|---|\n| 1 | 2 | 3 |")[-1]
+    assert words_of(table.body["columns"]) == ["a", "b", ""]
+
+
+def test_a_line_end_at_the_end_or_in_a_heading_is_none() -> None:
+    assert [part.words for part in drafts("Hello<br>\n\n# A<br>B\n\n- x<br>")] == [
+        "Hello",
+        "A B",
+        "x",
     ]
-
-
-def test_a_whole_answer_in_a_block_and_the_ids_it_was_shown_are_taken_off() -> None:
-    text = "```markdown\n[p-0123456789ab] # Plan\n\n[p-0123456789ac]\n- One\n```"
-    assert kinds(text) == ["heading", "item"]
-    assert "p-0123" not in str(read_parts(text))
 
 
 @pytest.mark.parametrize(

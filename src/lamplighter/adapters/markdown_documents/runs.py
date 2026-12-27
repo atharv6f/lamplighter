@@ -21,6 +21,8 @@ type Run = dict[str, JsonValue]
 _MARKS = {"strong": "bold", "em": "italic", "s": "strike"}
 # Models write this in the cells of a table, where a real line end can't be.
 _LINE_BREAK = re.compile(r"\s*<br\s*/?>\s*", re.IGNORECASE)
+_ENDS = " \t\n"
+_AROUND_LINE_END = re.compile(r"[ \t]*\n[ \t]*")
 _ADDRESS = re.compile(r"(?:https?://|mailto:)[^\s<>]+", re.IGNORECASE)
 
 
@@ -39,6 +41,25 @@ def runs_of(tokens: Sequence[Token]) -> list[Run]:
         else:
             text, more = _text_of(token)
             runs.append({"text": text, **marks, **more})
+    return _with_no_open_end([with_bare_line_ends(run) for run in tidy(runs)])
+
+
+def with_bare_line_ends(run: Run) -> Run:
+    """Give the run without the spaces beside a line end, which Markdown drops."""
+    if "code" in run:
+        return run
+    return {**run, "text": _AROUND_LINE_END.sub("\n", str(run["text"]))}
+
+
+def _with_no_open_end(runs: list[Run]) -> list[Run]:
+    # Markdown has no line end at the start or the end of a text.
+    if runs and "code" not in runs[0]:
+        runs[0] = {**runs[0], "text": str(runs[0]["text"]).lstrip(_ENDS)}
+    while runs and "code" not in runs[-1]:
+        runs[-1] = {**runs[-1], "text": str(runs[-1]["text"]).rstrip(_ENDS)}
+        if runs[-1]["text"]:
+            break
+        runs.pop()
     return tidy(runs)
 
 

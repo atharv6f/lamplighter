@@ -60,6 +60,7 @@ class ArtifactVersion:
     """One version: who made it, when, and the line that says what it was.
 
     `layout` says that it changed the layout or the look, not only contents.
+    `titled` says that it gave the artifact its title or another one.
     """
 
     version: int
@@ -67,6 +68,7 @@ class ArtifactVersion:
     by: ChangedBy
     line: str
     layout: bool
+    titled: bool
 
 
 @dataclass(frozen=True, slots=True)

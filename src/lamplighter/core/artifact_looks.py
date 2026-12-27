@@ -37,6 +37,11 @@ def look_with(look: Look, asked: JsonObject) -> Look | str:
     return look_problem(changed) or changed
 
 
+def look_changed(before: Look, now: Look, asked: JsonObject) -> str | None:
+    """Give a field of the look that is asked for and changed between the two."""
+    return next((n for n in asked if getattr(before, n) != getattr(now, n)), None)
+
+
 def look_faults(look: Look) -> tuple[str, ...]:
     """Say which colors of a look are hard to read on its page.
 
