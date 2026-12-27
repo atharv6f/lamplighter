@@ -59,7 +59,7 @@ def run_command(
             stdin=subprocess.DEVNULL,
             stdout=file,
             stderr=subprocess.STDOUT,
-            # A group of its own, so a stop reaches what the command started.
+            # A group of its own, apart from the queue's.
             process_group=0,
         )
         try:
@@ -69,15 +69,45 @@ def run_command(
         finally:
             # Also when the queue itself is stopped: a build left running
             # would write into the copy the next check gets.
-            _stop_group(running)
+            _stop_all(running)
     seconds = clocks.awake() - awake
     slept = clocks.wall() - wall - seconds
     return Ended(outcome, round(seconds), round(slept) if slept > SLEPT_AT_LEAST else 0)
 
 
-def _stop_group(running: subprocess.Popen[bytes]) -> None:
-    # Nothing of the group may be left. macOS answers with the second error
-    # when what is left has ended and was not yet collected.
+def _stop_all(running: subprocess.Popen[bytes]) -> None:
+    """End the command and everything it started.
+
+    The Swift build puts each compiler in a group of its own, so ending the
+    command's group leaves compilers writing. Each process is held still
+    before the next look, so none starts another unseen.
+    """
+    family: set[int] = set()
+    # A command that has ended has no children to find, and its number may
+    # already be another's.
+    found = {running.pid} if running.poll() is None else set[int]()
+    while found:
+        for pid in found:
+            _signal(pid, signal.SIGSTOP)
+        family |= found
+        found = _children(family) - family
+    for pid in family:
+        _signal(pid, signal.SIGKILL)
+    # What a command that ended by itself left in its group.
     with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(running.pid, signal.SIGKILL)
     running.wait()
+
+
+def _signal(pid: int, number: signal.Signals) -> None:
+    # One that ended since the look needs no signal.
+    with contextlib.suppress(ProcessLookupError):
+        os.kill(pid, number)
+
+
+def _children(parents: set[int]) -> set[int]:
+    listed = subprocess.run(
+        ["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, check=True
+    )
+    pairs = (line.split() for line in listed.stdout.splitlines())
+    return {int(pid) for pid, parent in pairs if int(parent) in parents}

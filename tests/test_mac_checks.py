@@ -255,11 +255,17 @@ def test_a_number_is_never_used_again(tmp_path: Path) -> None:
 def test_a_command_past_its_limit_is_stopped_with_all_it_started(
     tmp_path: Path,
 ) -> None:
+    # Each child leads a group of its own, as the Swift build's compilers do.
     child = tmp_path / "child"
+    started = (
+        "import subprocess, sys, time;"
+        "child = subprocess.Popen(['sleep', '60'], process_group=0);"
+        "open(sys.argv[1], 'w').write(str(child.pid)); time.sleep(60)"
+    )
     ended = run_command(
-        ["/bin/sh", "-c", f"sleep 60 & echo $! > {child}; wait"],
+        [sys.executable, "-c", started, str(child)],
         tmp_path,
-        limit_seconds=0.5,
+        limit_seconds=2,
         env=environment(os.environ, {}),
         output=tmp_path / "output.txt",
         clocks=REAL,
@@ -267,6 +273,20 @@ def test_a_command_past_its_limit_is_stopped_with_all_it_started(
     assert ended.outcome == "stopped at its limit"
     pid = int(child.read_text())
     wait_for(lambda: not is_running(pid))
+
+
+def test_what_a_command_leaves_running_when_it_ends_is_stopped(tmp_path: Path) -> None:
+    child = tmp_path / "child"
+    ended = run_command(
+        ["/bin/sh", "-c", f"sleep 60 & echo $! > {child}"],
+        tmp_path,
+        limit_seconds=20,
+        env=environment(os.environ, {}),
+        output=tmp_path / "output.txt",
+        clocks=REAL,
+    )
+    assert ended.outcome == "passed"
+    wait_for(lambda: not is_running(int(child.read_text())))
 
 
 def test_time_the_mac_slept_is_told_apart_from_time_it_ran(tmp_path: Path) -> None:
