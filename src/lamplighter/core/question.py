@@ -14,6 +14,7 @@ from lamplighter.core.policy import (
     ALWAYS_ASKS,
     COMPANY_ACCOUNT,
     NO_RULE,
+    OTHERS_SKILL,
     PRIVATE_DETAIL,
     READER_CHANGE,
     REPEATED_CHANGE,
@@ -57,6 +58,22 @@ _PICKED_FOR: dict[PickRule, str] = {
 }
 _OUTWARD_READ = "a read that sends something off this Mac"
 _NAMED = {"\\": "\\\\", "\n": "\\n", "\t": "\\t", "\r": "\\r"}
+# Why a rule of the policy's own asks, where the rule alone says it.
+_FIXED_WHYS = {
+    TAINTED_OUTWARD: "This session has read text from outside.",
+    OTHERS_SKILL: "This session uses a skill someone else wrote.",
+    TAINTED_STANDING: (
+        "This session has read text from outside, and this sets up or changes"
+        " a job or a skill."
+    ),
+    STANDING_CHANGE: "A job or a skill outlasts this session, so it always asks.",
+    READER_CHANGE: "A reader asks before each step that can act as you.",
+    REPEATED_CHANGE: "An earlier try of this job already did this.",
+    ACCOUNT_ANSWER: "You said to ask first in this account.",
+    ALWAYS_ASKS: "Others see this change, or nothing can put it back.",
+    COMPANY_ACCOUNT: "An organization runs this account, so every change in it asks.",
+    NO_RULE: "No rule allows it.",
+}
 
 
 def escaped(text: str) -> str:
@@ -184,23 +201,8 @@ def stays_open_text(expires_at: str) -> str:
     )
 
 
-# What the question says when one of these rules asks, whatever the call is.
-_SAID_BY_RULE = {
-    TAINTED_OUTWARD: "This session has read text from outside.",
-    TAINTED_STANDING: "This session has read text from outside, and this sets up or"
-    " changes a job or a skill.",
-    STANDING_CHANGE: "A job or a skill outlasts this session, so it always asks.",
-    READER_CHANGE: "A reader asks before each step that can act as you.",
-    REPEATED_CHANGE: "An earlier try of this job already did this.",
-    ACCOUNT_ANSWER: "You said to ask first in this account.",
-    ALWAYS_ASKS: "Others see this change, or nothing can put it back.",
-    COMPANY_ACCOUNT: "An organization runs this account, so every change in it asks.",
-    NO_RULE: "No rule allows it.",
-}
-
-
 def _why(decision: Decision) -> str:
-    said = _SAID_BY_RULE.get(decision.rule_id)
+    said = _FIXED_WHYS.get(decision.rule_id)
     if said is not None:
         return said
     if decision.rule_id == PRIVATE_DETAIL:

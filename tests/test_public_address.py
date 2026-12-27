@@ -4,7 +4,7 @@ import ipaddress
 
 import pytest
 
-from lamplighter.adapters.builtin_tools.public_address import is_public
+from lamplighter.adapters.public_address import is_public
 
 REFUSED = [
     "127.0.0.1",

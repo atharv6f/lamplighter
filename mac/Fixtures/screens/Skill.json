@@ -378,7 +378,9 @@
               "session": "ses_made_up_1",
               "at": "2026-12-08T10:12:00Z",
               "asked": false
-            }
+            },
+            "on": true,
+            "chats": 3
           },
           "text": {
             "source": "model",
@@ -386,8 +388,33 @@
             "cut": false,
             "unseen": []
           },
-          "versions": [],
-          "at_pos": 40
+          "versions": [
+            {
+              "skill_rev": "rev_made_up_invoice_earlier",
+              "saved_at": "2026-11-23T09:00:00Z",
+              "author": "lamplighter",
+              "text": {
+                "source": "model",
+                "text": "Name the file as date, sender, amount: 2026-03-14 Brightwater 84.20.pdf\nTake the date from the invoice itself, not from the day the file was saved.\nWrite the sender as the invoice does, without Ltd or Inc.\nIf the amount cannot be read, leave it out and say which file.\nNever rename a file that is not an invoice.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "skill_rev": "rev_made_up_invoice_first",
+              "saved_at": "2026-11-02T16:40:00Z",
+              "author": "lamplighter",
+              "text": {
+                "source": "model",
+                "text": "Name the file as date, sender, amount.\nNever rename a file that is not an invoice.",
+                "cut": false,
+                "unseen": []
+              }
+            }
+          ],
+          "at_pos": 40,
+          "files": [],
+          "websites": []
         }
       }
     },

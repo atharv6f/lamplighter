@@ -70,4 +70,5 @@ public let reasonRows: [ReasonRow] = [
     ReasonRow(name: "bad_setting", kind: FailureKind.invalidInput, anyCall: false),
     ReasonRow(name: "no_key", kind: FailureKind.invalidInput, anyCall: false),
     ReasonRow(name: "bad_skill", kind: FailureKind.invalidInput, anyCall: false),
+    ReasonRow(name: "no_skill_there", kind: FailureKind.invalidInput, anyCall: false),
 ]
