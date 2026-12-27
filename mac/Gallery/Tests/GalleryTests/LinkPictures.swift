@@ -1,4 +1,4 @@
-// A picture of the chats and saved facts linked in a draft: their chips, a
+// A picture of the chats, jobs and saved facts linked in a draft: their chips, a
 // private one and one with a long name among them, and the line that says a
 // private one needs a private chat.
 

@@ -379,6 +379,14 @@ def linked_fact() -> str:
     )
 
 
+def linked_job() -> str:
+    """Give the note beside a job you linked, whose name follows it."""
+    return (
+        "The user linked this job of theirs, which runs on its own at set times."
+        " look_at_jobs gives its setup and its results."
+    )
+
+
 def newer_turns(chat: str, count: int, first: int) -> str:
     """Tell the model that a chat linked by an earlier message has gone on since."""
     turns, gives = ("turn", "it") if count == 1 else ("turns", "them")

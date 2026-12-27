@@ -1,7 +1,7 @@
 """What you linked in a message, looked up as the message is saved.
 
 The app sends only links. What the model is told comes from the service's own
-stores, so nothing a client sends passes for a chat's or a fact's words.
+stores, so nothing a client sends passes for the words of a chat, fact or job.
 """
 
 from collections.abc import Sequence
@@ -23,7 +23,7 @@ from lamplighter.ports import (
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal, refusal
 
-NOT_A_LINK = "That isn't a link to a chat or a saved fact."
+NOT_A_LINK = "That isn't a link to a chat, a saved fact or a job."
 GONE = "What you linked is not there any more, so nothing was sent."
 PRIVATE_THING = "What you linked is private and this session isn't. Nothing was sent."
 ITSELF = "A chat can't be linked in itself."
@@ -59,7 +59,7 @@ async def links_named(
     kept = {(link.kind, link.id): link for link in held}
     for text in dict.fromkeys(links or ()):
         name = read_thing_link(text)
-        if name is None or name.kind not in ("chat", "fact"):
+        if name is None or name.kind not in ("chat", "fact", "job"):
             return refusal("bad_request", NOT_A_LINK)
         if any((name.kind, name.id) == (f.link.kind, f.link.id) for f in found):
             continue
@@ -142,6 +142,9 @@ async def _found(context: LinkContext, name: ThingName) -> FoundLink | None | Fa
         link = SentLink(
             "fact", name.id, words[:_FACT_TITLE], thing.title, thing.outside
         )
+        return FoundLink(link, (), len(thing.title), thing.private)
+    if name.kind == "job":
+        link = SentLink("job", name.id, thing.title, thing.title, thing.outside)
         return FoundLink(link, (), len(thing.title), thing.private)
     events = await context.log.read(name.id, 0)
     if isinstance(events, Failure):

@@ -367,8 +367,8 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     /// `file.blob.id`.
     public let files: [String]?
 
-    /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat or
-    /// a saved fact. The model is told what each says now. One that is not there any more is
+    /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a
+    /// saved fact or a job. The model is told what each says now. One that is not there any more is
     /// `no_such`. A private one makes the chat private.
     public let links: [String]?
 
@@ -462,8 +462,8 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// `file.blob.id`.
     public let files: [String]?
 
-    /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat or
-    /// a saved fact. The model is told what each says now. One that is not there any more is
+    /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a
+    /// saved fact or a job. The model is told what each says now. One that is not there any more is
     /// `no_such`. A private one in a session that is not private is `private_thing`.
     public let links: [String]?
 
@@ -1187,8 +1187,8 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
     /// `file.blob.id`.
     public let files: [String]?
 
-    /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat or
-    /// a saved fact. The model is told what each says now. One that is not there any more is
+    /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a
+    /// saved fact or a job. The model is told what each says now. One that is not there any more is
     /// `no_such`. A private one in a session that is not private is `private_thing`.
     public let links: [String]?
 

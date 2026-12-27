@@ -1,4 +1,4 @@
-// The chats and saved facts linked in a message the owner has not sent, and
+// The chats, jobs and saved facts linked in a message the owner has not sent, and
 // the list an "@" opens over the message box to pick them from. The message
 // names each by its link alone: what the model is told of it comes from the
 // service.
@@ -6,7 +6,7 @@
 import LinkRecords
 import Observation
 
-/// One chat or saved fact linked in a draft.
+/// One chat, job or saved fact linked in a draft.
 public struct DraftLink: Sendable, Equatable, Identifiable {
     /// What it is, with its name.
     public let thing: MessageLink

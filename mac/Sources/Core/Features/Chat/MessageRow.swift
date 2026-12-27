@@ -15,7 +15,7 @@ public struct MessageRow: Sendable, Equatable {
     public let images: [MessageImage]
     /// Its files, in order.
     public let files: [MessageFile]
-    /// The chats and saved facts it links, as they were named when it was
+    /// The chats, jobs and saved facts it links, as they were named when it was
     /// sent.
     public let links: [MessageLink]
     /// Where it is.

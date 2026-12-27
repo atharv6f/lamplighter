@@ -468,10 +468,11 @@ OPERATION_STATE_VALUES: tuple[OperationState, ...] = (
 )
 
 # What a message can link.
-type LinkedKind = Literal["chat", "fact"]
+type LinkedKind = Literal["chat", "fact", "job"]
 LINKED_KIND_VALUES: tuple[LinkedKind, ...] = (
     "chat",
     "fact",
+    "job",
 )
 
 # Whether a linked thing can still be shown.
@@ -3125,7 +3126,8 @@ class MessageLink:
     # Its id.
     id: str
 
-    # A chat's name then, or the start of its first message, or the start of the fact.
+    # A chat's name then, or the start of its first message, or the start of the fact,
+    # or the job's name.
     title: str
 
 
@@ -3145,7 +3147,7 @@ class LinkChoice:
     # Its name, or the start of what it says.
     title: str
 
-    # When it last changed.
+    # When it last changed, or when a job was set up.
     at: Time
 
     # Whether it is private, or was once: linked in a new session, it makes that
@@ -5089,8 +5091,8 @@ class SessionStartParams:
     files: tuple[str, ...] | None = None
 
     # The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`:
-    # a chat or a saved fact. The model is told what each says now. One that is not
-    # there any more is `no_such`. A private one makes the chat private.
+    # a chat, a saved fact or a job. The model is told what each says now. One that is
+    # not there any more is `no_such`. A private one makes the chat private.
     links: tuple[str, ...] | None = None
 
     # The name in the settings of the model that answers it, as `session.set_model` sets
@@ -5153,8 +5155,8 @@ class SessionSendParams:
     files: tuple[str, ...] | None = None
 
     # The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`:
-    # a chat or a saved fact. The model is told what each says now. One that is not
-    # there any more is `no_such`. A private one in a session that is not private is
+    # a chat, a saved fact or a job. The model is told what each says now. One that is
+    # not there any more is `no_such`. A private one in a session that is not private is
     # `private_thing`.
     links: tuple[str, ...] | None = None
 
@@ -5688,8 +5690,8 @@ class CodeStartParams:
     files: tuple[str, ...] | None = None
 
     # The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`:
-    # a chat or a saved fact. The model is told what each says now. One that is not
-    # there any more is `no_such`. A private one in a session that is not private is
+    # a chat, a saved fact or a job. The model is told what each says now. One that is
+    # not there any more is `no_such`. A private one in a session that is not private is
     # `private_thing`.
     links: tuple[str, ...] | None = None
 

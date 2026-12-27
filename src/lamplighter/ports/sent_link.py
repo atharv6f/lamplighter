@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 # What a message can link so far.
-type LinkedKind = Literal["chat", "fact"]
+type LinkedKind = Literal["chat", "fact", "job"]
 # The most things one message links. Each is shown beside the others in one
 # room, so more of them would each show too little to be of use.
 MOST_MESSAGE_LINKS = 10
@@ -12,12 +12,12 @@ MOST_MESSAGE_LINKS = 10
 
 @dataclass(frozen=True, slots=True)
 class SentLink:
-    """A chat or a fact in a message, as it was when the message was sent.
+    """A chat, a fact or a job in a message, as it was when the message was sent.
 
     `title` is a chat's name then, and `shown` the part of it the message
-    shows, or a fact's words. They are saved with the message, so it reads
-    the same in every later request. `outside` says that some of the thing
-    came from outside this Mac.
+    shows, or a fact's words, or a job's name. They are saved with the
+    message, so it reads the same in every later request. `outside` says that
+    some of the thing came from outside this Mac.
 
     The rest is for a chat only: `at` is the number of its last event then,
     `turns` how many turns it had, and `full_from` the first of the newest

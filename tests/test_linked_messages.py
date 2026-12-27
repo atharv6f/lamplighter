@@ -25,6 +25,7 @@ from tests.test_context_build import CONTEXT, FRONT, MODEL
 
 CHAT = SentLink("chat", "sess-b", "The trip", "Turn 1\nUser: Go?\n", False, 9, 1)
 FACT = SentLink("fact", "m-0123456789ab", "Tea is", "Tea is green.", False)
+JOB = SentLink("job", "trip-prices", "Trip prices", "Trip prices", False)
 NOTE = harness_texts.linked_chat(1, None, shown=True)
 
 
@@ -77,6 +78,20 @@ def test_a_linked_fact_says_its_words_and_whether_they_came_from_outside(
     }
 
 
+@pytest.mark.parametrize(("outside", "key"), [(False, "name"), (True, "outside_text")])
+def test_a_linked_job_says_its_id_its_name_and_how_to_look_at_it(
+    outside: bool, key: str
+) -> None:
+    history = History()
+    linking(history, dataclasses.replace(JOB, outside=outside), text="")
+    (link,) = shown(history)
+    assert json.loads(link) == {
+        "from": "job trip-prices",
+        "note": harness_texts.linked_job(),
+        key: "Trip prices",
+    }
+
+
 def test_the_note_says_which_turns_are_here() -> None:
     whole = harness_texts.linked_chat(3, None, shown=True)
     assert whole.endswith("When turns disagree, the later one holds.")
@@ -103,7 +118,7 @@ def test_what_a_linked_chat_gained_is_told_with_its_id() -> None:
     ]
 
 
-@pytest.mark.parametrize("link", [CHAT, FACT])
+@pytest.mark.parametrize("link", [CHAT, FACT, JOB])
 def test_a_link_with_outside_text_in_it_marks_the_session(link: SentLink) -> None:
     history = History()
     clean = linking(history, link)

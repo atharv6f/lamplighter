@@ -16,6 +16,7 @@ from lamplighter.core.live_path import live_path
 from lamplighter.ports import (
     Event,
     Failure,
+    JobStore,
     LinkedKind,
     LinkStore,
     MemoryStore,
@@ -39,16 +40,17 @@ _TITLE_CHARS = 80
 
 @dataclass(frozen=True)
 class ChatLinkParts:
-    """What the links of a chat are read from: their index, and your saved facts."""
+    """What the links of a chat are read from: their index, and what can be linked."""
 
     links: LinkStore
     facts: MemoryStore
+    jobs: JobStore
 
 
 async def link_find(
     context: LinkContext, params: records.LinkFindParams
 ) -> records.LinkFindReturns | Refusal | Failure:
-    """Give the chats and facts whose name has every word typed, newest first.
+    """Give the chats, facts and jobs whose name has every word typed, newest first.
 
     A link typed in place of words gives the one thing it names.
     """
@@ -70,10 +72,13 @@ async def link_find(
     facts = await _facts(context)
     if isinstance(facts, Failure):
         return facts
+    jobs = await _jobs(context)
+    if isinstance(jobs, Failure):
+        return jobs
     fits = _fitting(params.words)
     fitting = [
         choice
-        for choice in (*chats, *facts)
+        for choice in (*chats, *facts, *jobs)
         if may_know(run_asker(may_be_private), choice.private)
         and choice.id != params.session
         and fits(choice)
@@ -102,8 +107,8 @@ async def link_list(
     uses: list[records.LinkInUse] = []
     told = told_of(live_path(events))
     for (kind, thing_id), at in linked_in(events).items():
-        name = ThingName(kind, thing_id)
-        used = await _used(context, session, name, at, told.get(thing_id, 0))
+        newest = told.get(thing_id, 0)
+        used = await _used(context, session, (kind, thing_id), at, newest)
         if isinstance(used, Failure):
             return used
         uses.append(used)
@@ -137,7 +142,8 @@ async def _chats(context: LinkContext) -> list[records.LinkChoice] | Failure:
         return folds
     return [
         _choice(
-            ThingName("chat", fold.session.id),
+            "chat",
+            fold.session.id,
             title_of(fold.session),
             fold.session.last_at,
             fold.session.private or fold.once_private,
@@ -154,7 +160,8 @@ async def _facts(context: LinkContext) -> list[records.LinkChoice] | Failure:
         return saved
     return [
         _choice(
-            ThingName("fact", item.id),
+            "fact",
+            item.id,
             item.text,
             item.changed_at,
             item.private,
@@ -164,12 +171,29 @@ async def _facts(context: LinkContext) -> list[records.LinkChoice] | Failure:
     ]
 
 
-def _choice(name: ThingName, title: str, at: str, private: bool) -> records.LinkChoice:
-    kind: LinkedKind = "chat" if name.kind == "chat" else "fact"
+async def _jobs(context: LinkContext) -> list[records.LinkChoice] | Failure:
+    saved = await context.own.get(ChatLinkParts).jobs.all()
+    if isinstance(saved, Failure):
+        return saved
+    return [
+        _choice(
+            "job",
+            each.job.id,
+            each.job.name,
+            each.made_at,
+            each.job.private,
+        )
+        for each in saved
+    ]
+
+
+def _choice(
+    kind: LinkedKind, thing_id: str, title: str, at: str, private: bool
+) -> records.LinkChoice:
     return records.LinkChoice(
         thing_kind=kind,
-        id=name.id,
-        link=thing_link(name),
+        id=thing_id,
+        link=thing_link(ThingName(kind, thing_id)),
         title=title,
         at=at,
         private=private,
@@ -196,12 +220,13 @@ def _has_words(title: str, words: Iterable[str]) -> bool:
 async def _used(
     context: LinkContext,
     session: records.Session,
-    name: ThingName,
+    linked: tuple[LinkedKind, str],
     at: str,
     told: int,
 ) -> records.LinkInUse | Failure:
     # `told` is the last event of a chat that this session's model has read.
-    kind: LinkedKind = "chat" if name.kind == "chat" else "fact"
+    kind, thing_id = linked
+    name = ThingName(kind, thing_id)
     thing = await context.own.get(Things).look(name, "you")
     if isinstance(thing, Failure):
         return thing

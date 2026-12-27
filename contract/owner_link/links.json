@@ -4,7 +4,8 @@
    "doc": "What a message can link.",
    "values": {
     "chat": "A chat, or the session of a job's run.",
-    "fact": "A saved fact."
+    "fact": "A saved fact.",
+    "job": "A job."
    }
   },
   "LinkedState": {
@@ -33,7 +34,7 @@
     [
      "title",
      "string",
-     "A chat's name then, or the start of its first message, or the start of the fact."
+     "A chat's name then, or the start of its first message, or the start of the fact, or the job's name."
     ]
    ]
   },
@@ -63,7 +64,7 @@
     [
      "at",
      "Time",
-     "When it last changed."
+     "When it last changed, or when a job was set up."
     ],
     [
      "private",
@@ -110,7 +111,7 @@
  },
  "capability": {
   "links": {
-   "doc": "Link a chat or a saved fact in a message, and see what a session uses and where it is used.",
+   "doc": "Link a chat, a saved fact or a job in a message, and see what a session uses and where it is used.",
    "after": [
     "sessions",
     "manage_sessions",

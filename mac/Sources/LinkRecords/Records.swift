@@ -4024,7 +4024,8 @@ public struct MessageLink: Codable, Sendable, Equatable {
     /// Its id.
     public let id: String
 
-    /// A chat's name then, or the start of its first message, or the start of the fact.
+    /// A chat's name then, or the start of its first message, or the start of the fact, or the
+    /// job's name.
     public let title: String
 
     /// Makes the record from its fields.
@@ -4055,7 +4056,7 @@ public struct LinkChoice: Codable, Sendable, Equatable {
     /// Its name, or the start of what it says.
     public let title: String
 
-    /// When it last changed.
+    /// When it last changed, or when a job was set up.
     public let at: Time
 
     /// Whether it is private, or was once: linked in a new session, it makes that private.

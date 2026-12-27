@@ -1,4 +1,4 @@
-// The list an "@" opens over the message box, of the chats and saved facts to
+// The list an "@" opens over the message box, of the chats, jobs and saved facts to
 // link in the message ("Mention"). The owner types on while it is open: Down
 // and Up move the highlight, Return picks, and Escape closes it.
 
@@ -145,5 +145,11 @@ struct PrivateMark: View {
 
 extension LinkedKind {
     /// The icon of a thing of this kind.
-    var icon: Icon { self == .fact ? .memory : .talk }
+    var icon: Icon {
+        switch self {
+        case .fact: .memory
+        case .job: .clock
+        default: .talk
+        }
+    }
 }

@@ -2734,7 +2734,7 @@
    "links": [
     {
      "id": "made-up text",
-     "thing_kind": "fact",
+     "thing_kind": "job",
      "title": "made-up text"
     }
    ],
@@ -4424,7 +4424,7 @@
   "id": "made-up text",
   "link": "made-up text",
   "private": true,
-  "thing_kind": "fact",
+  "thing_kind": "job",
   "title": "made-up text"
  },
  "LinkFindParams": {
@@ -4440,7 +4440,7 @@
     "id": "made-up text",
     "link": "made-up text",
     "private": true,
-    "thing_kind": "fact",
+    "thing_kind": "job",
     "title": "made-up text"
    }
   ]
@@ -4480,7 +4480,7 @@
   "id": "made-up text",
   "newer_turns": 7,
   "state": "hidden",
-  "thing_kind": "fact",
+  "thing_kind": "job",
   "title": "made-up text"
  },
  "LinkLimits": {
@@ -4499,7 +4499,7 @@
     "id": "made-up text",
     "newer_turns": 7,
     "state": "hidden",
-    "thing_kind": "fact",
+    "thing_kind": "job",
     "title": "made-up text"
    }
   ],
@@ -4509,7 +4509,7 @@
     "id": "made-up text",
     "newer_turns": 7,
     "state": "hidden",
-    "thing_kind": "fact",
+    "thing_kind": "job",
     "title": "made-up text"
    }
   ]
@@ -5199,7 +5199,7 @@
   "links": [
    {
     "id": "made-up text",
-    "thing_kind": "fact",
+    "thing_kind": "job",
     "title": "made-up text"
    }
   ],
@@ -5227,7 +5227,7 @@
  },
  "MessageLink": {
   "id": "made-up text",
-  "thing_kind": "fact",
+  "thing_kind": "job",
   "title": "made-up text"
  },
  "Model": {
@@ -10012,7 +10012,7 @@
     "links": [
      {
       "id": "made-up text",
-      "thing_kind": "fact",
+      "thing_kind": "job",
       "title": "made-up text"
      }
     ],
@@ -11531,7 +11531,7 @@
    "links": [
     {
      "id": "made-up text",
-     "thing_kind": "fact",
+     "thing_kind": "job",
      "title": "made-up text"
     }
    ],
