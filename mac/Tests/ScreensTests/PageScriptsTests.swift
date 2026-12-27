@@ -2,6 +2,7 @@
 // other, and the page's code can neither see them nor speak for them.
 
 import AppKit
+import SwiftUI
 import Testing
 import WebKit
 
@@ -15,21 +16,24 @@ import WebKit
 
 /// Says each press on the page, and whether it was a real one.
 private let presses = """
-    addEventListener('click', event => say(event.isTrusted ? 'real' : 'made up'), true)
+    addEventListener('mousedown', event => say(event.isTrusted ? 'real' : 'made up'), true)
     return {
         double: text => text + text,
+        endless: () => new Promise(() => {}),
         fail: () => { throw new Error('no') },
+        answer: size => 'x'.repeat(Number(size)),
         long: size => say('x'.repeat(Number(size))),
+        often: times => { for (let i = 0; i < Number(times); i++) say('again') },
         words: () => document.body.innerText.trim(),
     }
     """
 
 /// An open page with the script in it, in a window.
-@MainActor private func opened(_ html: String, _ heard: Heard) async throws -> (
-    WalledPage, WKWebView, NSWindow
-) {
+@MainActor private func opened(
+    _ html: String, _ heard: Heard, timeLimit: Duration = .seconds(10)
+) async throws -> (WalledPage, WKWebView, NSWindow) {
     let script = PageScript(name: "presses", source: presses) { heard.texts.append($0) }
-    let page = WalledPage(scripts: [script])
+    let page = WalledPage(scripts: [script], timeLimit: timeLimit)
     await page.show(html)
     let view = try #require(page.view)
     let window = window(showing: view)
@@ -67,10 +71,16 @@ private let presses = """
         #expect(answers[0] as? Bool == false)
         #expect(answers[1] as? String == "() => 'mine'")
         #expect(try await page.call("double", of: "presses", with: "a") == "aa")
-        // A press the page makes up is known as one.
+        // A press the page makes up is known as one, and a label it presses
+        // passes on a click only.
         _ = try await view.callAsyncJavaScript(
-            "document.querySelector('p').click()", arguments: [:], contentWorld: .page)
-        #expect(try await comesTrue { heard.texts == ["made up"] })
+            """
+            document.body.innerHTML = '<label for="b">Label</label><button id="b">Press</button>'
+            document.querySelector('label').click()
+            document.querySelector('button').dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))
+            """, arguments: [:], contentWorld: .page)
+        #expect(try await comesTrue { !heard.texts.isEmpty })
+        #expect(heard.texts == ["made up"])
     }
 
     @Test(.timeLimit(.minutes(1))) func noFrameInThePageHasTheScripts() async throws {
@@ -88,8 +98,13 @@ private let presses = """
                     "return up", arguments: [:], contentWorld: .page) as? Bool == true
             })
         _ = try await view.callAsyncJavaScript(
-            "frames[0].document.querySelector('button').click()", arguments: [:],
+            "frames[0].document.querySelector('button').dispatchEvent(new Event('mousedown', {bubbles: true}))",
+            arguments: [:],
             contentWorld: .page)
+        let own = view.configuration.userContentController.userScripts.filter {
+            $0.source.contains("lamplighter")
+        }
+        #expect(own.count == 1 && own.allSatisfy(\.isForMainFrameOnly))
         // The script's own word comes after anything the frame's would say.
         _ = try await page.call("long", of: "presses", with: "3")
         #expect(try await comesTrue { !heard.texts.isEmpty })
@@ -106,6 +121,76 @@ private let presses = """
         #expect(heard.texts == ["xx"])
     }
 
+    @Test(.timeLimit(.minutes(1))) func aPageThatNamesAnElementLikeTheScriptsTakesNothingOver()
+        async throws
+    {
+        let (page, view, window) = try await opened("<p>Moving day</p>", Heard())
+        defer { window.close() }
+        // The page puts another one in its own place, whose first element has
+        // the name the scripts are kept under.
+        _ = try await view.callAsyncJavaScript(
+            """
+            document.open()
+            document.write('<html id="lamplighter"><p id="webkit">Receipts</p></html>')
+            document.close()
+            """, arguments: [:], contentWorld: .page)
+        #expect(try await page.call("words", of: "presses") == "Receipts")
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aLoopInAPageDoesNotFloodTheApp() async throws {
+        let heard = Heard()
+        let (page, _, window) = try await opened("<p>Moving day</p>", heard)
+        defer { window.close() }
+        _ = try await page.call("often", of: "presses", with: "20000")
+        // A new second begins, and the script is heard again.
+        #expect(
+            try await comesTrue {
+                _ = try await page.call("long", of: "presses", with: "1")
+                return heard.texts.contains("x")
+            })
+        // The loop may run into a second or two more.
+        #expect(heard.texts.filter { $0 == "again" }.count <= PageScripts.mostSaid * 3)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPageThatIsBusyForGoodHoldsNobodyUp() async throws {
+        let (page, view, window) = try await opened(
+            "<p>Moving day</p>", Heard(), timeLimit: .seconds(1))
+        defer { window.close() }
+        await #expect(throws: PageScriptError.failed) {
+            try await page.call("endless", of: "presses")
+        }
+        // Nothing waits for the answer: there will be none.
+        view.callAsyncJavaScript("while (true) {}", arguments: [:], in: nil, in: .page)
+        await #expect(throws: PageScriptError.failed) {
+            try await page.call("double", of: "presses")
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func anotherTextEndsWhatTheOldOneWasAsked() async throws {
+        let heard = Heard()
+        let (page, first, window) = try await opened("<p>Moving day</p>", heard)
+        defer { window.close() }
+        let asked = Task { try await page.call("endless", of: "presses") }
+        // The call has to be on its way before the page goes.
+        try await Task.sleep(for: .milliseconds(200))
+        await page.show("<p>Receipts</p>")
+        await #expect(throws: PageScriptError.noPage) { try await asked.value }
+        #expect(page.view !== first)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func theViewShowsThePageItIsGiven() async throws {
+        let page = WalledPage()
+        let window = NSWindow(
+            contentRect: NSRect(x: -9000, y: -9000, width: 400, height: 300),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(
+            rootView: WalledPageView(html: "<p>Moving day</p>", page: page))
+        window.orderFrontRegardless()
+        #expect(try await comesTrue { page.state == .open })
+    }
+
     @Test(.timeLimit(.minutes(1))) func aCallWithNoAnswerSaysSo() async throws {
         let none = WalledPage()
         await #expect(throws: PageScriptError.noPage) {
@@ -118,6 +203,10 @@ private let presses = """
         }
         await #expect(throws: PageScriptError.failed) {
             try await page.call("gone", of: "presses")
+        }
+        let tooLong = String(PageScripts.longestSaid + 1)
+        await #expect(throws: PageScriptError.failed) {
+            try await page.call("answer", of: "presses", with: tooLong)
         }
     }
 
