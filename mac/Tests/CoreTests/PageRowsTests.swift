@@ -1,0 +1,182 @@
+// The rows of an open page: read from the service, and saved only right after
+// the owner pressed or typed something.
+
+import Foundation
+import LinkRecords
+import TestKit
+import Testing
+
+@testable import Core
+
+private let page = ArtifactId(rawValue: "a-00000000000a")
+private let row = "p-000000000021"
+
+private func piece(_ text: String, version: Int = 3, next: Int? = nil) -> PageRowsReturns {
+    PageRowsReturns(
+        sheet: ArtifactId(rawValue: "a-00000000000b"), version: version, tables: text,
+        nextOffset: next, atPos: 1)
+}
+
+private let asksForRows = #"{"what": "rows"}"#
+private let writes =
+    #"{"what": "write", "table": "Log", "row": "p-000000000021", "cells": "{\"Weight\":1}"}"#
+private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"#
+
+/// An open page, a service the test plays, and a clock it moves.
+@MainActor private final class Rig {
+    let acts = ActRig(capabilities: ["link", "watch", "sessions", "artifacts"])
+    let farEnd: PipeFarEnd
+    var rows: PageRows!
+    var time = ContinuousClock.now
+    var changes = 0
+
+    init() async {
+        farEnd = await acts.link.connect()
+        rows = PageRows(page, loader: acts.link.loader, acts: acts.runner) { [unowned self] in time
+        }
+        rows.changed = { [unowned self] in changes += 1 }
+    }
+
+    /// Answers the next call, which must be of this method, and gives its
+    /// params.
+    @discardableResult
+    func answer(_ method: String, _ line: (Int) -> [UInt8]) async -> [String: Json] {
+        let call = await sentCall(farEnd)
+        #expect(call["method"] == .string(method))
+        await farEnd.write(line(callNumber(call)))
+        guard case .object(let params) = call["params"] else { return [:] }
+        return params
+    }
+
+    /// Asks for the rows, and has the service give this version of them.
+    func reads(version: Int) async {
+        async let answer = rows.answer(asksForRows)
+        await self.answer("page.rows") { resultLine($0, piece("{}", version: version)) }
+        _ = await answer
+    }
+
+    /// Presses, saves, and gives the version the save was made on.
+    func saves(_ ask: String, savedAs version: Int) async -> Json? {
+        rows.pressed()
+        async let answer = rows.answer(ask)
+        let params = await self.answer("page.save") {
+            resultLine($0, PageSaveReturns(version: version, row: row, atPos: 1))
+        }
+        #expect(await answer == .done(#""p-000000000021""#))
+        return params["version"]
+    }
+}
+
+@MainActor @Suite struct PageRowsTests {
+    @Test(.timeLimit(.minutes(1))) func longRowsAreJoinedAtOneVersion() async {
+        let rig = await Rig()
+        async let answer = rig.rows.answer(asksForRows)
+        let first = await rig.answer("page.rows") {
+            resultLine($0, piece(#"{"Log":"#, next: 7))
+        }
+        #expect(first["page"] == .string(page.rawValue) && first["version"] == nil)
+        let second = await rig.answer("page.rows") { resultLine($0, piece("[]}")) }
+        #expect(second["version"] == .int(3) && second["offset"] == .int(7))
+        #expect(await answer == .done(#"{"Log":[]}"#))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func asksAtOnceShareOneRead() async {
+        let rig = await Rig()
+        async let one = rig.rows.answer(asksForRows)
+        async let two = rig.rows.answer(asksForRows)
+        await rig.acts.link.loaderWaits()
+        while rig.rows.waiting < 2 { await Task.yield() }
+        await rig.answer("page.rows") { resultLine($0, piece("{}")) }
+        #expect(await [one, two] == [.done("{}"), .done("{}")])
+    }
+
+    @Test func nothingIsSavedWithNoPressOrLongAfterOne() async {
+        let rig = await Rig()
+        let no = PageAnswer.refused(MadePageWords.savesAfterAPress.text)
+        #expect(await rig.rows.answer(writes) == no)
+        rig.rows.pressed()
+        rig.time += PageRows.savesFor + .milliseconds(1)
+        #expect(await rig.rows.answer(writes) == no)
+    }
+
+    @Test func aPageThatOnlyReadsSavesNothing() async {
+        let rig = await Rig()
+        let rows = PageRows(page, loader: rig.acts.link.loader, acts: nil)
+        rows.pressed()
+        #expect(await rows.answer(adds) == .refused(MadePageWords.savesAfterAPress.text))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aSaveNamesTheVersionThePageHas() async {
+        let rig = await Rig()
+        await rig.reads(version: 3)
+        rig.time += .seconds(5)
+        #expect(await rig.saves(writes, savedAs: 4) == .int(3))
+        #expect(rig.changes == 1)
+        // The next one builds on the page's own save.
+        #expect(await rig.saves(writes, savedAs: 6) == .int(4))
+        // Version 5 was somebody else's, and the page hasn't read it.
+        #expect(await rig.saves(writes, savedAs: 7) == .int(4))
+        await rig.reads(version: 7)
+        #expect(await rig.saves(writes, savedAs: 7) == .int(7))
+        #expect(rig.changes == 3)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aRowIsAddedBeforeAnyWasAskedFor() async {
+        let rig = await Rig()
+        rig.rows.pressed()
+        async let answer = rig.rows.answer(adds)
+        await rig.answer("page.rows") { resultLine($0, piece("{}", version: 9)) }
+        let sent = await rig.answer("page.save") {
+            resultLine($0, PageSaveReturns(version: 10, row: row, atPos: 1))
+        }
+        #expect(sent["version"] == .int(9) && sent["kind"] == .string("add"))
+        #expect(sent["cells"] == .string(#"{"Weight":1}"#) && sent["row"] == nil)
+        #expect(await answer == .done(#""p-000000000021""#))
+    }
+
+    @Test func whatIsNoAskIsRefused() async {
+        let rig = await Rig()
+        rig.rows.pressed()
+        for ask in ["", "[]", #"{"what": "sheet"}"#, #"{"what": "add"}"#] {
+            #expect(await rig.rows.answer(ask) == .refused(MadePageWords.cannotAsk.text))
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPageInALoopFillsNothing() async {
+        let rig = await Rig()
+        let asks = (0..<PageRows.mostWaiting).map { _ in
+            Task { await rig.rows.answer(asksForRows) }
+        }
+        while rig.rows.waiting < PageRows.mostWaiting { await Task.yield() }
+        #expect(await rig.rows.answer(asksForRows) == .refused(MadePageWords.cannotAsk.text))
+        await rig.answer("page.rows") { resultLine($0, piece("{}")) }
+        for ask in asks { #expect(await ask.value == .done("{}")) }
+        #expect(rig.rows.waiting == 0)
+    }
+}
+
+@MainActor @Suite struct PageBreaksTests {
+    private let stopped = #"{"what":"broke","kind":"stopped","line":4,"error":"TypeError"}"#
+
+    @Test func eachThingThatGoesWrongIsKeptOnce() {
+        let breaks = PageBreaks()
+        #expect(breaks.hear(stopped) && breaks.hear(stopped))
+        #expect(breaks.found == [PageBreak(kind: "stopped", line: 4, error: "TypeError")])
+        #expect(!breaks.hear(asksForRows))
+        #expect(breaks.hear(#"{"kind":"else"}"#))
+        #expect(breaks.found.count == 1)
+        for line in 10..<30 { _ = breaks.hear(#"{"kind":"stopped","line":\#(line)}"#) }
+        #expect(breaks.found.count == PageBreaks.most)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func theServiceIsToldOfEach() async {
+        let rig = await Rig()
+        let breaks = PageBreaks()
+        _ = breaks.hear(stopped)
+        async let told: Void = breaks.tell(of: page, version: 2, through: rig.acts.runner)
+        let sent = await rig.answer("page.broke") { resultLine($0, PageBrokeReturns(atPos: 1)) }
+        await told
+        #expect(sent["version"] == .int(2) && sent["line"] == .int(4))
+        #expect(sent["kind"] == .string("stopped") && sent["error"] == .string("TypeError"))
+    }
+}

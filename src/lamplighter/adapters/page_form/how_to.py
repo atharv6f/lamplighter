@@ -53,6 +53,11 @@ def told(fault: PageFault, html: str, when: str) -> str:
             )
         case "blocked":
             what = "something from an address was blocked. Put it in the page."
+        case "stuck":
+            what = (
+                f"the page was still busy after seconds when {when}, so nothing on it"
+                " can be pressed. Look for a loop that doesn't end."
+            )
         case "empty":
             what = f"the page shows nothing when {when}."
         case "wide":

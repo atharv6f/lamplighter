@@ -10,10 +10,11 @@ from typing import Literal, Protocol, cast, get_args
 from lamplighter.ports.failure import Failure
 
 # A script that stopped. A call to the app for rows that was refused. Something
-# the walls round the page blocked. A page that shows nothing, that is wider
+# the walls round the page blocked. A page still busy with itself after seconds,
+# so nothing on it can be pressed. One that shows nothing, that is wider
 # than a narrow window, or that shows a word such as `undefined` or `NaN`.
 type PageFaultKind = Literal[
-    "stopped", "refused", "blocked", "empty", "wide", "no_value"
+    "stopped", "refused", "blocked", "stuck", "empty", "wide", "no_value"
 ]
 # The errors a browser itself raises. A page can name an error after a row of
 # yours, so no other name goes any further.

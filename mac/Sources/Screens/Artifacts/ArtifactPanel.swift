@@ -15,11 +15,20 @@ struct ArtifactPanel: View {
     let close: () -> Void
     @State private var open: OpenArtifact
     @State private var slides = SlidesShown()
+    @State private var page: ShownPage
+    private let ask: (@MainActor (AppWords) async -> Void)?
     private let loader: ReadLoader
     private let acts: ActRunner?
 
-    init(artifact: ArtifactId, context: ScreenContext, close: @escaping () -> Void) {
+    /// `ask` says something in the chat beside the artifact.
+    init(
+        artifact: ArtifactId, context: ScreenContext,
+        ask: @escaping @MainActor (AppWords) async -> Void, close: @escaping () -> Void
+    ) {
         self.close = close
+        self.ask = context.acts == nil ? nil : ask
+        _page = State(
+            initialValue: ShownPage(loader: context.source.loader, acts: context.acts))
         loader = context.source.loader
         acts = context.acts
         _open = State(initialValue: OpenArtifact(artifact, loader: context.source.loader))
@@ -46,6 +55,16 @@ struct ArtifactPanel: View {
         return ArtifactPages.text(of: shown)
     }
 
+    /// The files the app makes from a page as it is on the screen.
+    private func pageFiles(_ shown: ShownArtifact) -> [ArtifactFileKind] {
+        guard shown.artifact.type == .page else { return [] }
+        return [
+            ArtifactFileKind(MadePageWords.pdf, of: shown.artifact, ending: "pdf") { [page] in
+                await page.page?.pdf()
+            }
+        ]
+    }
+
     private var head: some View {
         HStack(spacing: Space.inCard) {
             if case .shown(let shown) = open.state {
@@ -53,7 +72,8 @@ struct ArtifactPanel: View {
             }
             Spacer(minLength: 0)
             if case .shown(let shown) = open.state {
-                SaveAsMenu(files: ArtifactFileKind.fromService(shown, loader: loader))
+                SaveAsMenu(
+                    files: pageFiles(shown) + ArtifactFileKind.fromService(shown, loader: loader))
             }
             if let html = slidesText { SlidesHead(html: html, shown: slides) }
             IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
@@ -82,8 +102,8 @@ struct ArtifactPanel: View {
                     })
             } else if let html = slidesText {
                 SlidesView(html: html, shown: slides)
-            } else if let html = ArtifactPages.text(of: shown) {
-                WalledPageView(html: html)
+            } else if shown.artifact.type == .page, ArtifactPages.text(of: shown) != nil {
+                PageView(artifact: shown, shown: page, ask: ask)
             } else {
                 Phrase(ArtifactWords.cannotShowYet, .chatDetailText)
             }

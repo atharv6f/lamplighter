@@ -280,7 +280,7 @@ struct ChatView: View {
             }
         } panel: {
             if let artifact {
-                ArtifactPanel(artifact: artifact, context: context) {
+                ArtifactPanel(artifact: artifact, context: context, ask: { await chat.ask($0) }) {
                     context.navigation.closeChatPanel(of: state.session)
                 }
                 // Another artifact starts afresh.

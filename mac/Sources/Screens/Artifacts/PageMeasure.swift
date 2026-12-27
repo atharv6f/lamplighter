@@ -7,8 +7,12 @@ import WebKit
 
 /// Answers the service's asks for a layout, for the app's whole run.
 @MainActor func layPagesOut(for app: OwnersApp) async {
+    let loader = app.main.loader
     await PageLayoutDesk(
-        loader: app.main.loader, acts: app.acts, measure: { await measured($0) }
+        loader: loader, acts: app.acts,
+        measure: {
+            $0.artifact.type == .page ? await tried($0, loader: loader) : await measured($0)
+        }
     ).run()
 }
 

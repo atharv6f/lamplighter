@@ -49,6 +49,7 @@ public struct ArtifactFileKind {
                 Self("Excel", .excel, of: shown, loader: loader),
                 Self("CSV", .csv, of: shown, loader: loader),
             ]
+        case .page: [Self(MadePageWords.webPage, .webPage, of: shown, loader: loader)]
         default: []
         }
     }
