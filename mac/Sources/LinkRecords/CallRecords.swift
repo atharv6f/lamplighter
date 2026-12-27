@@ -7154,6 +7154,12 @@ public struct SkillGetReturns: Codable, Sendable, Equatable {
     /// Its text, whole.
     public let text: MarkedText
 
+    /// Its other texts, which its instructions can name.
+    public let files: [SkillFile]
+
+    /// For a skill someone else wrote, the sites its texts name. Empty for any other.
+    public let websites: [MarkedText]
+
     /// Its earlier texts, newest first.
     public let versions: [SkillVersion]
 
@@ -7161,9 +7167,11 @@ public struct SkillGetReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(skill: Skill, text: MarkedText, versions: [SkillVersion], atPos: Pos) {
+    public init(skill: Skill, text: MarkedText, files: [SkillFile], websites: [MarkedText], versions: [SkillVersion], atPos: Pos) {
         self.skill = skill
         self.text = text
+        self.files = files
+        self.websites = websites
         self.versions = versions
         self.atPos = atPos
     }
@@ -7171,14 +7179,16 @@ public struct SkillGetReturns: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case skill
         case text
+        case files
+        case websites
         case versions
         case atPos = "at_pos"
     }
 }
 
 /// Save a skill the owner wrote or edited by hand. It is in use at once, and its earlier text is
-/// kept. The text is the owner's own words; a skill pasted in from someone else is not supported,
-/// and the app says so.
+/// kept. The text is the owner's own words; one from someone else comes in by `skill.add`. An edit
+/// keeps the marks of who wrote the skill, and keeps one turned off as it is.
 public struct SkillSaveParams: Codable, Sendable, Equatable {
     /// The skill. A new name makes a new skill.
     public let name: SkillName
@@ -7209,8 +7219,8 @@ public struct SkillSaveParams: Codable, Sendable, Equatable {
 }
 
 /// Save a skill the owner wrote or edited by hand. It is in use at once, and its earlier text is
-/// kept. The text is the owner's own words; a skill pasted in from someone else is not supported,
-/// and the app says so.
+/// kept. The text is the owner's own words; one from someone else comes in by `skill.add`. An edit
+/// keeps the marks of who wrote the skill, and keeps one turned off as it is.
 public struct SkillSaveReturns: Codable, Sendable, Equatable {
     /// The skill as it now is.
     public let skill: Skill
@@ -7272,6 +7282,47 @@ public struct SkillGoBackReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Turn a skill on or off. One turned off is kept, and no chat or job uses it.
+public struct SkillSwitchParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let name: SkillName
+
+    /// Whether it is to be used.
+    public let on: Bool
+
+    /// Makes the record from its fields.
+    public init(name: SkillName, on: Bool) {
+        self.name = name
+        self.on = on
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case on
+    }
+}
+
+/// Turn a skill on or off. One turned off is kept, and no chat or job uses it.
+public struct SkillSwitchReturns: Codable, Sendable, Equatable {
+    /// The skill as it now is.
+    public let skill: Skill
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(skill: Skill, atPos: Pos) {
+        self.skill = skill
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case skill
+        case atPos = "at_pos"
+    }
+}
+
 /// Remove a skill from use. It takes power away, so it is a press. It is kept for 30 days, and
 /// `deleted.bring_back` puts it back in use.
 public struct SkillRemoveParams: Codable, Sendable, Equatable {
@@ -7301,6 +7352,156 @@ public struct SkillRemoveReturns: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Read the skill a link leads to, from GitHub or any public site, and say what it is. Nothing in
+/// it is run, and nothing is added. The service holds what it read for a while, so that `skill.add`
+/// adds the same.
+public struct SkillLookLinkParams: Codable, Sendable, Equatable {
+    /// The link, as pasted.
+    public let link: String
+
+    /// Makes the record from its fields.
+    public init(link: String) {
+        self.link = link
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case link
+    }
+}
+
+/// Read the skill a link leads to, from GitHub or any public site, and say what it is. Nothing in
+/// it is run, and nothing is added. The service holds what it read for a while, so that `skill.add`
+/// adds the same.
+public struct SkillLookLinkReturns: Codable, Sendable, Equatable {
+    /// The skill, when it can be added.
+    public let skill: FoundSkill?
+
+    /// Why it can't be, when it asks for something no skill may.
+    public let refused: RefusedSkill?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(skill: FoundSkill? = nil, refused: RefusedSkill? = nil, atPos: Pos) {
+        self.skill = skill
+        self.refused = refused
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case skill
+        case refused
+        case atPos = "at_pos"
+    }
+}
+
+/// Read the skill in a file, given in pieces small enough for one line each: a SKILL.md, or a zip
+/// or .skill file that holds one. The last piece reads it, as `skill.look_link` reads a link.
+public struct SkillLookFileParams: Codable, Sendable, Equatable {
+    /// An id the client makes for this file, the same for each of its pieces.
+    public let upload: String
+
+    /// The file's name.
+    public let name: String
+
+    /// The size of the whole file, in bytes.
+    public let size: Int
+
+    /// Where this piece starts, in bytes. The pieces are sent in order, and one at 0 starts the
+    /// file over.
+    public let offset: Int
+
+    /// The piece.
+    public let base64: String
+
+    /// Makes the record from its fields.
+    public init(upload: String, name: String, size: Int, offset: Int, base64: String) {
+        self.upload = upload
+        self.name = name
+        self.size = size
+        self.offset = offset
+        self.base64 = base64
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case upload
+        case name
+        case size
+        case offset
+        case base64
+    }
+}
+
+/// Read the skill in a file, given in pieces small enough for one line each: a SKILL.md, or a zip
+/// or .skill file that holds one. The last piece reads it, as `skill.look_link` reads a link.
+public struct SkillLookFileReturns: Codable, Sendable, Equatable {
+    /// How many bytes of it are here now.
+    public let received: Int
+
+    /// The skill, when it can be added.
+    public let skill: FoundSkill?
+
+    /// Why it can't be, when it asks for something no skill may.
+    public let refused: RefusedSkill?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(received: Int, skill: FoundSkill? = nil, refused: RefusedSkill? = nil, atPos: Pos) {
+        self.received = received
+        self.skill = skill
+        self.refused = refused
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case received
+        case skill
+        case refused
+        case atPos = "at_pos"
+    }
+}
+
+/// Add a skill that was looked at, and put it in use at once. Refused with `no_such` when the
+/// service no longer holds it: look again.
+public struct SkillAddParams: Codable, Sendable, Equatable {
+    /// The mark the look gave.
+    public let found: Rev
+
+    /// Makes the record from its fields.
+    public init(found: Rev) {
+        self.found = found
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case found
+    }
+}
+
+/// Add a skill that was looked at, and put it in use at once. Refused with `no_such` when the
+/// service no longer holds it: look again.
+public struct SkillAddReturns: Codable, Sendable, Equatable {
+    /// The skill as it now is.
+    public let skill: Skill
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(skill: Skill, atPos: Pos) {
+        self.skill = skill
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case skill
         case atPos = "at_pos"
     }
 }

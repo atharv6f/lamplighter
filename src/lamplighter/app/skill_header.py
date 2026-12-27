@@ -22,6 +22,14 @@ _LONGEST_COMPATIBILITY = 500
 # into each stored config, back to an earlier text, and through your own edits.
 _OUTSIDE_KEY = "written-after-outside-text"
 _OUTSIDE_LINE = f'  {_OUTSIDE_KEY}: "yes"'
+# The marks of a skill someone else wrote: where it was added from, and the
+# author its own text named. They stand in its metadata for the same reason.
+_CAME_FROM_KEY = "added-from"
+_WRITTEN_BY_KEY = "written-by"
+# The mark of a skill you turned off. It is part of the text, so a config says
+# by itself which of its skills are used.
+_OFF_KEY = "turned-off"
+_OFF_LINE = f'  {_OFF_KEY}: "yes"'
 _METADATA = "metadata:"
 _KEYS = frozenset(
     {"name", "description", "license", "compatibility", "allowed-tools", "metadata"}
@@ -58,13 +66,19 @@ class SkillFile:
     """A SKILL.md read whole: the header values the harness uses, and the body.
 
     `outside` says some of its words were written after a chat had read text
-    from outside, as its metadata says.
+    from outside, as its metadata says. `came_from` is where a skill someone
+    else wrote was added from, and None for any other, and `written_by` the
+    author that skill's own text named. `on` is False for a skill you turned
+    off.
     """
 
     name: str
     description: str
     body: str
     outside: bool = False
+    came_from: str | None = None
+    written_by: str | None = None
+    on: bool = True
 
 
 def read_skill_file(text: str) -> SkillFile | str:
@@ -90,8 +104,15 @@ def read_skill_file(text: str) -> SkillFile | str:
     if problem is not None:
         return problem
     body = "\n".join(lines[ends[0] + 1 :])
-    outside = metadata.get(_OUTSIDE_KEY) == "yes"
-    return SkillFile(values["name"], values["description"], body, outside)
+    return SkillFile(
+        values["name"],
+        values["description"],
+        body,
+        outside=metadata.get(_OUTSIDE_KEY) == "yes",
+        came_from=metadata.get(_CAME_FROM_KEY),
+        written_by=metadata.get(_WRITTEN_BY_KEY),
+        on=metadata.get(_OFF_KEY) != "yes",
+    )
 
 
 def skill_file_text(
@@ -104,9 +125,19 @@ def skill_file_text(
     quotes, so a value YAML would read as something other than text is
     still text, and no character of it is read as one of YAML's marks.
     """
-    quoted = description.replace("\\", "\\\\").replace('"', '\\"')
-    header = [_DELIMITER, f"name: {name}", f'description: "{quoted}"', *other]
-    return "\n".join([*header, _DELIMITER, body])
+    header = [_DELIMITER, f"name: {name}", f"description: {_quoted(description)}"]
+    return "\n".join([*header, *other, _DELIMITER, body])
+
+
+def others_header_lines(came_from: str, written_by: str | None) -> tuple[str, ...]:
+    """Give the header lines that mark a skill as one someone else wrote.
+
+    Its words are text from outside, so it has that mark too.
+    """
+    lines = [_METADATA, _OUTSIDE_LINE, f"  {_CAME_FROM_KEY}: {_quoted(came_from)}"]
+    if written_by is not None:
+        lines.append(f"  {_WRITTEN_BY_KEY}: {_quoted(written_by)}")
+    return tuple(lines)
 
 
 def other_header_lines(text: str) -> tuple[str, ...]:
@@ -128,15 +159,36 @@ def with_outside_mark(text: str) -> str:
 
     A file that has the mark is given as it is.
     """
+    return _with_mark(text, _OUTSIDE_LINE)
+
+
+def turned_off(text: str) -> str:
+    """Give a SKILL.md that reads with the mark of a skill you turned off.
+
+    A file that has the mark is given as it is.
+    """
+    return _with_mark(text, _OFF_LINE)
+
+
+def turned_on(text: str) -> str:
+    """Give a SKILL.md that reads without the mark of a skill you turned off.
+
+    A metadata map that held only the mark goes with it, so turning a skill
+    off and on again gives back the same text. A file without the mark is
+    given as it is.
+    """
     lines = text.split("\n")
-    header = [_line(line).rstrip() for line in lines[1 : _header_end(lines)]]
-    if _OUTSIDE_LINE in header:
-        return text
-    if _METADATA in header:
-        place = header.index(_METADATA) + 2
-        return "\n".join([*lines[:place], _OUTSIDE_LINE, *lines[place:]])
     end = _header_end(lines)
-    return "\n".join([*lines[:end], _METADATA, _OUTSIDE_LINE, *lines[end:]])
+    if not any(_line(line).rstrip() == _OFF_LINE for line in lines[1:end]):
+        return text
+    header = [line for line in lines[1:end] if _line(line).rstrip() != _OFF_LINE]
+    kept = [
+        line
+        for place, line in enumerate(header)
+        if _line(line).rstrip() != _METADATA
+        or (place + 1 < len(header) and header[place + 1].startswith("  "))
+    ]
+    return "\n".join([lines[0], *kept, *lines[end:]])
 
 
 def name_problem(name: str) -> str | None:
@@ -147,6 +199,23 @@ def name_problem(name: str) -> str | None:
             " start or the end and no --"
         )
     return None
+
+
+def _with_mark(text: str, mark: str) -> str:
+    lines = text.split("\n")
+    header = [_line(line).rstrip() for line in lines[1 : _header_end(lines)]]
+    if mark in header:
+        return text
+    if _METADATA in header:
+        place = header.index(_METADATA) + 2
+        return "\n".join([*lines[:place], mark, *lines[place:]])
+    end = _header_end(lines)
+    return "\n".join([*lines[:end], _METADATA, mark, *lines[end:]])
+
+
+def _quoted(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
 
 
 def _header_end(lines: Sequence[str]) -> int:

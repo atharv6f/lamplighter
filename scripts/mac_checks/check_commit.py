@@ -60,7 +60,7 @@ def check_commit(
         start_clean()
         for name in request.checks:
             printed = output / f"{name}.txt"
-            run = partial(_run, name, copy, pictures, printed, given, clocks)
+            run = partial(_run, name, request, copy, pictures, printed, given, clocks)
             ended[name] = run_until_awake(run, start_clean)
             _keep_new_pictures(copy, pictures / "new")
             if name == "pictures":
@@ -77,6 +77,7 @@ def check_commit(
 
 def _run(
     name: str,
+    request: Request,
     copy: Path,
     pictures: Path,
     printed: Path,
@@ -84,7 +85,11 @@ def _run(
     clocks: Clocks,
 ) -> Ended:
     check = CHECKS[name]
-    added = {"UV_PYTHON": PYTHON, "SNAPSHOT_ARTIFACTS": str(pictures / "differing")}
+    added = {
+        "UV_PYTHON": PYTHON,
+        "SNAPSHOT_ARTIFACTS": str(pictures / "differing"),
+        "SCREEN_TESTS": " ".join(request.screen_tests),
+    }
     return run_command(
         (*STAY_AWAKE, *check.command),
         copy / check.folder,
@@ -118,7 +123,7 @@ def _draw_before(
         folder.mkdir(exist_ok=True)
         start_clean = partial(make_copy, clone, copy, point)
         start_clean()
-        run = partial(_run, "pictures", copy, folder, printed, given, clocks)
+        run = partial(_run, "pictures", request, copy, folder, printed, given, clocks)
         ended = run_until_awake(run, start_clean)
         if ended.outcome != "passed" and issues(printed) is None:
             return NoComparison(f"the branch point's drawing broke, see {printed}")

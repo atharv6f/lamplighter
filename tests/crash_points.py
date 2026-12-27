@@ -230,6 +230,7 @@ READS: Mapping[str, frozenset[str]] = {
     "RolloutLedger": frozenset({"rows"}),
     "Workspace": frozenset({"newest", "workspaces", "base_entries"}),
     "RepoHost": frozenset({"repos"}),
+    "SkillSource": frozenset({"read"}),
     "RepoRemote": frozenset({"branches", "not_on_remote", "push_commit"}),
     # The screen changes nothing: a kill during a score is a kill before
     # the batch of screen results.

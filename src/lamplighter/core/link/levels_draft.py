@@ -235,6 +235,8 @@ DRAFT_ACTS = (
     "instructions.save",
     "skill.save",
     "skill.go_back",
+    "skill.switch",
+    "skill.add",
     "skill.remove",
     "deleted.bring_back",
     "model.choose",

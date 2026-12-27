@@ -166,3 +166,22 @@ def test_the_reader_reads_on_from_where_it_was_to_the_logs_end() -> None:
         return await counted(first, 0), await counted(rest, len(first))
 
     assert asyncio.run(scenario()) == (1, 150)
+
+
+def test_a_chat_counts_once_and_a_jobs_run_not_at_all() -> None:
+    log = MadeUpLog()
+    log.add("sess-job", None, "session_started", {"job": "job-1"})
+    for session, run_id in (
+        ("sess-a", "run-1"),
+        ("sess-a", "run-2"),
+        ("sess-b", "run-3"),
+        ("sess-job", "run-4"),
+    ):
+        run = log.run(session, run_id)
+        run.start()
+        loads(run, "trips")
+        run.end()
+    tally = tallied(log.events)
+    assert len(tally.uses_of("trips")) == 4
+    assert tally.chats_of("trips") == 2
+    assert tally.chats_of("never-used") == 0

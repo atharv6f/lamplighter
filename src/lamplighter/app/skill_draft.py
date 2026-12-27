@@ -22,17 +22,15 @@ def skill_files(record: JsonObject, name: str) -> dict[str, str]:
 
 def with_skill_text(record: JsonObject, name: str, text: str) -> JsonObject:
     """Give the record with the skill's SKILL.md as `text`, its other files kept."""
-    return with_skill_files(
-        record, name, {**skill_files(record, name), SKILL_FILE: text}
-    )
+    return with_skill_files(record, name, {SKILL_FILE: text})
 
 
 def with_skill_files(
-    record: JsonObject, name: str, files: Mapping[str, str]
+    record: JsonObject, name: str, changed: Mapping[str, str]
 ) -> JsonObject:
-    """Give the record with these as the skill's files, each by its path."""
-    skill: JsonObject = {"files": dict(files)}
-    return {**record, "skills": {**_skills_of(record), name: skill}}
+    """Give the record with these files of the skill changed, its others kept."""
+    files = {**skill_files(record, name), **changed}
+    return {**record, "skills": {**_skills_of(record), name: {"files": files}}}
 
 
 def without_skill(record: JsonObject, name: str) -> JsonObject:

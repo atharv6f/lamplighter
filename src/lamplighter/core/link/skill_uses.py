@@ -27,7 +27,7 @@ class _OpenRun:
 class SkillUseTally:
     """A fold over events: each skill's uses, in the order they were saved."""
 
-    __slots__ = ("_named", "_open", "_parents", "_uses")
+    __slots__ = ("_named", "_of_jobs", "_open", "_parents", "_uses")
 
     def __init__(self) -> None:
         """Start with no use counted."""
@@ -37,6 +37,7 @@ class SkillUseTally:
         # The session that started each helper's.
         self._parents: dict[str, str] = {}
         self._uses: dict[str, list[records.SkillUse]] = {}
+        self._of_jobs: set[str] = set()
 
     def add(self, events: Sequence[Event]) -> None:
         """Count the uses these events show, given in the log's order."""
@@ -55,6 +56,11 @@ class SkillUseTally:
     def uses_of(self, name: str) -> tuple[records.SkillUse, ...]:
         """Give the skill's uses, the newest first."""
         return tuple(reversed(self._uses.get(name, [])))
+
+    def chats_of(self, name: str) -> int:
+        """Count the chats that used the skill. A session a job started is none."""
+        used = {use.session for use in self._uses.get(name, [])}
+        return len(used - self._of_jobs)
 
     def _in_run(self, event: Event, run_id: str) -> None:
         if event.type == RUN_STARTED:
@@ -78,6 +84,8 @@ class SkillUseTally:
         self._uses.setdefault(skill, []).append(use)
 
     def _started_by(self, event: Event) -> None:
+        if isinstance(event.payload.get("job"), str):
+            self._of_jobs.add(event.session_id)
         parent = event.payload.get("parent")
         found = parent.get("session_id") if isinstance(parent, dict) else None
         if isinstance(found, str):

@@ -70,14 +70,16 @@ async def skill_not_kept(
 
 
 async def refused_as_deleted(
-    context: LinkContext, name: str
+    context: LinkContext, now: VersionNow, name: str
 ) -> Refusal | None | Failure:
     """Refuse a skill that isn't in use under the name of one you deleted.
 
     A name is a skill's id, and an id is never used for another thing.
     """
     skill = thing_name("skill", name)
-    if skill is None:
+    # One you made again by hand, in its folder, is in use and yours to change.
+    in_use = now.active is not None and name in skill_texts(now.active)
+    if skill is None or in_use:
         return None
     known = await context.own.get(KeptThings).store.get(skill)
     if known is None or isinstance(known, Failure):

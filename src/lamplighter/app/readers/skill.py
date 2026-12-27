@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from lamplighter.app.skill_header import SkillFile, read_skill_file
 from lamplighter.app.skill_history import read_skill_history
 from lamplighter.core import Deleted, Thing
 from lamplighter.ports import ConfigStore, Failure, RolloutLedger, ThingName
@@ -28,4 +29,6 @@ class SkillReader:
         text = found.current
         if text is None:
             return Deleted(name, private=False)
-        return Thing(name, name.id, False, text.from_outside, text.rev)
+        read = read_skill_file(text.text)
+        outside = text.from_outside or (isinstance(read, SkillFile) and read.outside)
+        return Thing(name, name.id, False, outside, text.rev)

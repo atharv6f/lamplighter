@@ -1,7 +1,7 @@
 // The first field of a form the owner opens to type into takes the keys as
-// it opens: a rule's form, a new skill's name, the day's spend limit, and a new
-// folder's name in the side menu and in a chat's menu. Typing straight away,
-// with no click on the field, puts the words in it.
+// it opens: a rule's form, a new skill's name, a skill's link, the day's
+// spend limit, and a new folder's name in the side menu and in a chat's menu.
+// Typing straight away, with no click on the field, puts the words in it.
 
 import XCTest
 
@@ -62,6 +62,20 @@ final class FirstFieldUITests: XCTestCase {
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
         typeIntoTheFocus("made-up-skill", of: app, reaching: field)
+    }
+
+    @MainActor func testASkillsLinkTakesTheKeysAndTurnsOnLook() throws {
+        // From the three ways, since the field comes in place of them.
+        let app = launched(on: "SkillAdd")
+        let paste = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Paste a link'"))
+            .firstMatch
+        XCTAssertTrue(paste.waitForExistence(timeout: drawn))
+        paste.click()
+        let field = app.textFields["Link"]
+        XCTAssertTrue(field.waitForExistence(timeout: drawn))
+        XCTAssertFalse(app.buttons["Look"].isEnabled)
+        typeIntoTheFocus("https://example.com/made-up", of: app, reaching: field)
+        XCTAssertTrue(app.buttons["Look"].isEnabled)
     }
 
     @MainActor func testANewFoldersNameTakesTheKeysInTheSideMenu() throws {

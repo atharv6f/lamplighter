@@ -55,7 +55,9 @@ class ReadSkill:
     `files` are pairs of a path relative to your own folder and the SHA-256
     of that file's bytes, for the config id. `text` is the whole of
     SKILL.md, header and body, as a stored config keeps it. `outside` says
-    some of it was written after a chat had read text from outside.
+    some of it was written after a chat had read text from outside,
+    `by_others` that someone else wrote it, and `on` is False for one you
+    turned off, which is kept and never offered to a model.
     """
 
     name: str
@@ -65,6 +67,8 @@ class ReadSkill:
     files: tuple[FileHash, ...]
     text: str
     outside: bool = False
+    by_others: bool = False
+    on: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -302,6 +306,8 @@ def _read_skill(
         tuple(files),
         data.decode("utf-8"),
         read.outside,
+        by_others=read.came_from is not None,
+        on=read.on,
     )
 
 
