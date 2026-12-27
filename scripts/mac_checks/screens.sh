@@ -47,7 +47,8 @@ passed=yes
 tart exec "$machine" zsh -lc \
     "cd check && make mac-ui-test SCREEN_TESTS='${SCREEN_TESTS:-}'" || passed=no
 # The tests run quietly, and what they left says how many ran, which failed
-# and why.
+# and why. The commit could hold a link of this name that leads out of here.
+rm -f screens-summary.json
 tart exec "$machine" zsh -lc \
     'cd check && xcrun xcresulttool get test-results summary --path mac/build/ui-test.xcresult' \
     >screens-summary.json

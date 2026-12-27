@@ -545,6 +545,20 @@ def test_the_screen_tests_run_in_a_machine_made_for_them_and_deleted_after(
     assert calls[-2:] == ["stop screen-check", "delete screen-check"]
 
 
+def test_a_link_in_the_commit_leads_the_summary_nowhere_else(queue: Queue) -> None:
+    program(queue.home / "programs", "tart", TART)
+    (queue.home / "summary").write_text('"totalTestCount" : 47,')
+    kept = queue.home / "kept"
+    kept.write_text("as it was")
+    (queue.github / "screens-summary.json").symlink_to(kept)
+    commit = queue.commit("mac-ui-test:\n")
+    queue.ask("add", commit, "screens", "--asked-by", "A thread")
+
+    assert "screens: passed" in queue.ask("run", "machine")
+
+    assert kept.read_text() == "as it was"
+
+
 def test_the_screen_tests_hold_up_no_other_check(queue: Queue) -> None:
     commit = queue.commit("mac-check:\n")
     said = queue.ask("add", commit, "screens", "app", "--asked-by", "A thread")
