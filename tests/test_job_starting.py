@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.job_starting import RUN_JOB, RUNNING, STARTED, JobStarts
-from lamplighter.app.job_tools_parts import any_job
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import run_turn
 from lamplighter.ports import (
@@ -94,7 +93,9 @@ def test_only_a_private_chat_can_run_a_private_job(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
     found = planned(JobStarts(bench.parts()), "old-letters")
     assert str(found).startswith("No job has the id old-letters.")
-    assert isinstance(planned(JobStarts(bench.parts(any_job)), "old-letters"), Plan)
+    assert isinstance(
+        planned(JobStarts(bench.parts("private_run")), "old-letters"), Plan
+    )
 
 
 def test_the_run_is_the_plan_s_however_long_the_answer_took(tmp_path: Path) -> None:

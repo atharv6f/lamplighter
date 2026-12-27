@@ -5,10 +5,21 @@ import dataclasses
 from collections.abc import Coroutine
 from typing import Any
 
-from lamplighter.ports import Failure, MemoryItem, MemoryStatus, StoredItems
+from lamplighter.adapters.in_memory import InMemoryMemoryStore
+from lamplighter.ports import (
+    ByYou,
+    Failure,
+    JsonObject,
+    JsonValue,
+    MemoryItem,
+    MemoryStatus,
+    StoredItems,
+    ThingChange,
+)
 
 AT = "2026-11-28T10:04:12.311Z"
 LATER = "2026-11-29T08:15:40.020Z"
+YOU = ByYou("made-up app")
 
 
 def run[T](call: Coroutine[Any, Any, T]) -> T:
@@ -59,6 +70,27 @@ def by_command(item_id: str, text: str, **fields: Any) -> MemoryItem:
         reason="command",
     )
     return dataclasses.replace(made, **fields)
+
+
+def moves_of(store: InMemoryMemoryStore) -> list[tuple[str, JsonValue, JsonValue]]:
+    """Give each change saved in the store as its item, its status before and after.
+
+    A change that moved no status gives None twice: the item was confirmed.
+    """
+
+    def status(fields: JsonObject | None) -> JsonValue:
+        return None if fields is None else fields.get("status")
+
+    return [
+        (change.thing.id, status(change.before), status(change.after))
+        for item_id in store.by_id
+        for change in changes_of(run(store.changes(item_id)))
+    ]
+
+
+def changes_of(result: tuple[ThingChange, ...] | Failure) -> tuple[ThingChange, ...]:
+    assert not isinstance(result, Failure), result
+    return result
 
 
 def stored(result: StoredItems | Failure) -> StoredItems:

@@ -3,6 +3,7 @@
 import sqlite3
 from collections.abc import Sequence
 
+from lamplighter.adapters.sqlite.change_store import insert_changes
 from lamplighter.adapters.sqlite.conversations import put_current
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.event_log import head_pos, insert_events, last_seq
@@ -209,6 +210,7 @@ def _write_rows(c: sqlite3.Connection, change: ActChange, at: str) -> Failure | 
         gone = c.execute("DELETE FROM folders WHERE folder_id = ?", (folder_id,))
         if gone.rowcount == 0:
             return _unknown(f"No folder has the id {folder_id}.")
+    insert_changes(c, change.changes)
     save_put_off(c, change.put_off, change.bring_back, at)
     # A due time skipped twice is skipped once.
     c.executemany(

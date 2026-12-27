@@ -23,6 +23,7 @@ from lamplighter.ports.job_ledger import OccurrenceRow, check_tick_rows
 from lamplighter.ports.json_text import saved_size
 from lamplighter.ports.operation_store import OperationStart
 from lamplighter.ports.outbox_check import check_enqueue, check_receipt
+from lamplighter.ports.thing_change import by_problem
 from lamplighter.ports.value_rules import (
     is_hash,
     is_id,
@@ -110,7 +111,12 @@ def _check_sizes(
 ) -> Failure | None:
     # Each row is measured as JSON, so text that cannot be written as UTF-8
     # is refused here and never reaches the file.
-    rows: list[object] = [*change.folders, *change.put_off, *change.operations]
+    rows: list[object] = [
+        *change.folders,
+        *change.changes,
+        *change.put_off,
+        *change.operations,
+    ]
     if change.ledger_row is not None:
         rows.append(change.ledger_row)
     for row in rows:
@@ -175,6 +181,11 @@ def _rows_problem(change: ActChange) -> str | None:
             return "A folder's time must be in the saved form, and v 1 or more."
     if not all(map(is_id, (*change.remove_folders, *change.cancel_asked))):
         return "A folder or long work to change must be named by the id rule."
+    if not all(is_time_text(each.at) for each in change.changes):
+        return "A change's time must be in the saved form."
+    refused = next(filter(None, (by_problem(each.by) for each in change.changes)), None)
+    if refused is not None:
+        return refused
     for skip in change.skips:
         if not (is_job_id(skip.job_id) and is_time_text(skip.due_at)):
             return "A skip names a job id and a due time in the saved form."

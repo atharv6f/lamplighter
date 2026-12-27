@@ -2,7 +2,7 @@
 
 from lamplighter.adapters.admin_key_folder import ADMIN_KEY_FOLDER, AdminKeyFolder
 from lamplighter.adapters.apple_names import AppleNameFinder
-from lamplighter.adapters.chat_search import ChatSearch, any_chat, not_private
+from lamplighter.adapters.chat_search import ChatSearch
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.drive import flush_folder, replace_flushed, write_flushed
 from lamplighter.adapters.ecdsa_proofs import EcdsaProofs
@@ -63,8 +63,6 @@ from lamplighter.adapters.toml_tables import (
 
 __all__ = [
     "AppleNameFinder",
-    "any_chat",
-    "not_private",
     "AIMED_MARKER",
     "flush_folder",
     "replace_flushed",

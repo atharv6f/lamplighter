@@ -34,6 +34,7 @@ from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.tool_step import harness_result, warned_if_repeated
 from lamplighter.core.your_words import tainted_at
 from lamplighter.ports import (
+    ByRun,
     Failure,
     FailureKind,
     JsonObject,
@@ -75,6 +76,7 @@ class _Call:
     """Everything the work of one call reads, worked out once."""
 
     session_id: str
+    by: ByRun
     call: OpenCall
     arguments: JsonObject
     private: bool
@@ -129,7 +131,14 @@ async def run_memory_call(
         private = spec.private or view.private
         tainted = tainted_at(view.tainted_from, call.reply_seq)
         work = _Call(
-            session_id, call, part.arguments, private, tainted, spec.memory, deps
+            session_id=session_id,
+            by=ByRun(session_id, run_id),
+            call=call,
+            arguments=part.arguments,
+            private=private,
+            tainted=tainted,
+            settings=spec.memory,
+            deps=deps,
         )
         done = await _work(view, work)
         payload = _payload(view, call, done)
@@ -197,12 +206,12 @@ async def _remember(view: RunView, work: _Call) -> _Done:
         return _Done(text, True, not_saved)
     decided = gate(made, stored.items, work.deps.looks_secret)
     if _is_new(decided) and decided.item is not None:
-        failed = await _put(decided.item, work.deps)
+        failed = await _put(decided.item, work)
         if failed is not None:
             return failed
     # The result and the candidate say what was written, not what the gate
     # asked for: a move passed over or not reached is left out.
-    done = await _moves(decided, stored.items, made.at, work.deps)
+    done = await _moves(decided, stored.items, made.at, work)
     item_id = decided.item.id if decided.item is not None else None
     text = remember_text(done.decision, made.replaces, made.max_per_run)
     if done.unfinished is not None:
@@ -240,9 +249,9 @@ def _is_new(decision: Decision) -> bool:
     return decision.outcome != "rejected" and decision.reason != "already_saved"
 
 
-async def _put(item: MemoryItem, deps: Deps) -> _Done | None:
+async def _put(item: MemoryItem, work: _Call) -> _Done | None:
     """Save the decided item, and give the call's result if that failed."""
-    put = await deps.memory.put(item)
+    put = await work.deps.memory.put(item, work.by)
     if not isinstance(put, Failure):
         return None
     not_saved: JsonObject = {"item_id": None, "outcome": "not_saved"}
@@ -270,7 +279,7 @@ class _Moved:
 
 
 async def _moves(
-    decision: Decision, stored: tuple[MemoryItem, ...], at: str, deps: Deps
+    decision: Decision, stored: tuple[MemoryItem, ...], at: str, work: _Call
 ) -> _Moved:
     """Make the retirements and the confirm the decision names, in order.
 
@@ -291,7 +300,7 @@ async def _moves(
     made: list[str] = []
     unfinished: FailureKind | None = None
     for before, after in moves:
-        changed = await deps.memory.change(before, after)
+        changed = await work.deps.memory.change(before, after, work.by)
         if changed is None:
             made.append(before.id)
         elif changed.kind != "conflict":
@@ -379,7 +388,7 @@ async def _forget(work: _Call) -> _Done:
         status = "replaced" if found.status == "active" else found.status
         return refused(not_in_use_text(item_id, status))
     after = forgotten(found, why, work.call.reply_at)
-    changed = await work.deps.memory.change(found, after)
+    changed = await work.deps.memory.change(found, after, work.by)
     if isinstance(changed, Failure):
         if changed.kind == "conflict":
             return refused(
