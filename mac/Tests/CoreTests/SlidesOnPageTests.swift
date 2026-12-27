@@ -157,9 +157,9 @@ private func typed(_ words: String, as change: String = "write", on version: Int
 
     @Test(.timeLimit(.minutes(1))) func aMoveLeavesTheDraftOfTheSameBox() async throws {
         let byHand = await ByHand()
+        #expect(try await byHand.say(typed("Rolls", as: "draft")) == nil)
         async let told = byHand.say(moved)
         let call = await sentCall(byHand.farEnd)
-        #expect(try await byHand.say(typed("Rolls", as: "draft")) == nil)
         async let left: Void = byHand.slides.leaves()
         await byHand.farEnd.write(
             resultLine(callNumber(call), ArtifactChangeReturns(version: 7, atPos: 1)))

@@ -80,6 +80,8 @@ def test_a_card_moves_with_what_is_in_it() -> None:
     card = '<div class="big" style="translate:40px -20px"><p>9/10</p></div>'
     assert card in text_of(now, SLIDE)
     assert text_of(now, HEADING) == text_of(at, HEADING)
+    # Put where it is already, it makes no new version.
+    assert arranged(now, BIG, asked) == ()
     both: JsonObject = {"style": MOVED, "up": 1, "holds": [UNDER, HEADING]}
     assert '<div style="translate:40px -20px"><h1>' in text_of(
         after(at, UNDER, both), SLIDE
