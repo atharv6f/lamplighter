@@ -41,6 +41,13 @@ import Testing
     address: String, inPageItself: Bool, isItsFirstLoad: Bool, allowed: Bool
 ) {
     #expect(
-        WalledMoves.allows(address, inPageItself: inPageItself, isItsFirstLoad: isItsFirstLoad)
+        WalledMoves.allows(
+            address, inPageItself: inPageItself, isItsFirstLoad: isItsFirstLoad, isReload: false)
             == allowed)
+}
+
+@Test func aPageDoesNotLoadItselfAgainAfterAJump() {
+    #expect(
+        !WalledMoves.allows(
+            "about:blank#rent", inPageItself: true, isItsFirstLoad: false, isReload: true))
 }
