@@ -38,9 +38,11 @@ from lamplighter.core.link import job_differences, save_lines
 from lamplighter.ports import (
     CLAIMS,
     ActChange,
+    ByYou,
     Failure,
     FailureEffect,
     JobPut,
+    JobRemoval,
     JsonObject,
     SavedJob,
     job_hash,
@@ -105,7 +107,7 @@ async def job_save(
         return refusal("check_not_ready", NOT_READY)
     differences = job_differences(before, shown.job)
     put = Saved(
-        ActChange(put_job=JobPut(draft.job, draft.replaces)),
+        ActChange(put_job=JobPut(draft.job, draft.replaces, ByYou(client))),
         result,
         clash=_no_longer(draft),
     )
@@ -217,7 +219,7 @@ async def job_remove(
     if saved_as(saved, params.job) is None:
         return Unchanged(result)
     removal = Saved(
-        ActChange(remove_job=params.job),
+        ActChange(remove_job=JobRemoval(params.job, ByYou(client))),
         result,
         clash=refusal("job_running", JOB_RUNNING),
     )

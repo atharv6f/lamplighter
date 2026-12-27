@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 11
+LAYOUT_VERSION = 13
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -249,7 +249,58 @@ PUT_OFF_LAYOUT = (
 ) STRICT""",
 )
 
-# What layout version 11 added to version 10: your jobs, each with its setup
+# What layout version 11 added to version 10: the links between saved things.
+# A link's how-word is not in a CHECK, as for an effect's states. The last
+# statement fills the table from the folders the chats are in already: each
+# side log's newest `session_named` that has a `folder` key names the chat's
+# folder, or takes it out of one with a null.
+LINKS_LAYOUT = (
+    """CREATE TABLE links (
+  link_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_kind  TEXT    NOT NULL,
+  from_id    TEXT    NOT NULL,
+  from_part  TEXT,
+  how        TEXT    NOT NULL,
+  to_kind    TEXT    NOT NULL,
+  to_id      TEXT    NOT NULL,
+  to_part    TEXT,
+  to_at      INTEGER,
+  saved_at   TEXT    NOT NULL
+) STRICT""",
+    "CREATE INDEX links_from ON links (from_kind, from_id, how)",
+    "CREATE INDEX links_to ON links (to_kind, to_id)",
+    """INSERT INTO links (from_kind, from_id, how, to_kind, to_id, saved_at)
+SELECT 'chat', json_extract(e.payload, '$.session'), 'in',
+  'folder', json_extract(e.payload, '$.folder'), e.at
+FROM events AS e
+WHERE e.type = 'session_named' AND json_type(e.payload, '$.folder') = 'text'
+  AND json_type(e.payload, '$.session') = 'text'
+  AND e.seq = (
+    SELECT max(x.seq) FROM events AS x
+    WHERE x.session_id = e.session_id AND x.type = 'session_named'
+      AND json_type(x.payload, '$.folder') IS NOT NULL
+  )
+ORDER BY e.pos""",
+)
+
+# What layout version 12 added to version 11: what changed of each saved
+# thing, and who changed it.
+CHANGES_LAYOUT = (
+    """CREATE TABLE changes (
+  change_id  INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind       TEXT    NOT NULL,
+  thing_id   TEXT    NOT NULL,
+  what       TEXT    NOT NULL,
+  made_at    TEXT    NOT NULL,
+  made_by    TEXT    NOT NULL,
+  was        TEXT,
+  became     TEXT,
+  v          INTEGER NOT NULL CHECK (v >= 1)
+) STRICT""",
+    "CREATE INDEX changes_thing ON changes (kind, thing_id, change_id)",
+)
+
+# What layout version 13 added to version 12: your jobs, each with its setup
 # and where it stands. A row of the run ledger no longer holds the hash of
 # the file jobs were once kept in.
 SAVED_JOBS_LAYOUT = (
@@ -509,6 +560,8 @@ _STEPS = (
     RUN_LOOKUP_LAYOUT,
     BY_HAND_PLACE_LAYOUT,
     PUT_OFF_LAYOUT,
+    LINKS_LAYOUT,
+    CHANGES_LAYOUT,
     SAVED_JOBS_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))

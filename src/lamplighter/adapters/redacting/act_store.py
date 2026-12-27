@@ -1,16 +1,22 @@
 """An act store that scrubs the secrets in use out of every value it saves."""
 
 import dataclasses
+from typing import cast
 
+from lamplighter.adapters.redacting.changed_by import scrubbed_by
 from lamplighter.adapters.redacting.forms import Redaction
 from lamplighter.ports import (
     ActChange,
     ActStore,
     Failure,
+    JobPut,
+    JobRemoval,
+    JsonObject,
     NewEvent,
     OperationStart,
     SavedAct,
     SideLogEvents,
+    ThingChange,
 )
 
 _STORE = "act store"
@@ -21,8 +27,9 @@ class RedactingActStore:
 
     The act store writes events and inbox rows without the log's and the
     inbox's own scrubbing stores, so it scrubs them here the same way: each
-    event's payload and each message's text. It scrubs a folder's name and
-    long work's arguments too, which no other store holds. The outbox rows
+    event's payload and each message's text. It scrubs a folder's name, what
+    changed of a thing and long work's arguments too, which no other store
+    holds. The outbox rows
     are the harness's own words, which the outbox does not scrub either.
     """
 
@@ -88,6 +95,9 @@ class RedactingActStore:
             dataclasses.replace(f, name=self._redaction.text(_STORE, f.name))
             for f in change.folders
         )
+        changes = self._changes(change.changes)
+        if isinstance(changes, Failure):
+            return changes
         operations: list[OperationStart] = []
         for start in change.operations:
             params = self._redaction.json(_STORE, start.params)
@@ -100,8 +110,48 @@ class RedactingActStore:
             service=service,
             accept=accept,
             folders=folders,
+            changes=changes,
+            put_job=self._put_job(change.put_job),
+            remove_job=self._remove_job(change.remove_job),
             operations=tuple(operations),
         )
+
+    def _put_job(self, put: JobPut | None) -> JobPut | None:
+        # A job's own words are saved as you were shown them: a yes is bound
+        # to them, so a scrub here would save another job than the one shown.
+        if put is None:
+            return None
+        by = scrubbed_by(self._redaction, _STORE, put.by)
+        return dataclasses.replace(put, by=by)
+
+    def _remove_job(self, removal: JobRemoval | None) -> JobRemoval | None:
+        if removal is None:
+            return None
+        by = scrubbed_by(self._redaction, _STORE, removal.by)
+        return dataclasses.replace(removal, by=by)
+
+    def _changes(
+        self, changes: tuple[ThingChange, ...]
+    ) -> tuple[ThingChange, ...] | Failure:
+        scrubbed: list[ThingChange] = []
+        for change in changes:
+            # The scrub takes an object, so the two go in one and back out.
+            fields = self._redaction.json(
+                _STORE, {"before": change.before or {}, "after": change.after or {}}
+            )
+            if isinstance(fields, Failure):
+                return fields
+            before = None if change.before is None else fields["before"]
+            after = None if change.after is None else fields["after"]
+            scrubbed.append(
+                dataclasses.replace(
+                    change,
+                    by=scrubbed_by(self._redaction, _STORE, change.by),
+                    before=cast(JsonObject | None, before),
+                    after=cast(JsonObject | None, after),
+                )
+            )
+        return tuple(scrubbed)
 
     def _events(self, events: tuple[NewEvent, ...]) -> tuple[NewEvent, ...] | Failure:
         scrubbed: list[NewEvent] = []

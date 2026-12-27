@@ -9,11 +9,12 @@ from lamplighter.ports.failure import Failure
 from lamplighter.ports.folder_store import FolderRow
 from lamplighter.ports.inbound import Inbound, SavedProof
 from lamplighter.ports.job_ledger import JobSkip, OccurrenceRow
-from lamplighter.ports.job_store import JobPut
+from lamplighter.ports.job_store import JobPut, JobRemoval
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.operation_store import OperationStart
 from lamplighter.ports.outbound import DeliveryReceipt, Outbound
 from lamplighter.ports.put_off_store import PutOffRow
+from lamplighter.ports.thing_change import ThingChange
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,10 +169,12 @@ class ActChange:
     The parts are written in this order: the delete, the side logs' and the
     service's events, the inbox rows to accept, the rows to take back, the
     outbox rows to enqueue, the row to mark sent, the conversation's
-    current session, the folders to save and to remove, what is put off and
-    what is brought back by its entry id, the due times to skip, the job
-    to save, the job to remove by its id, the job ledger's row, the long work
-    to start, then the long work to cancel. `holds` are checked before any of it.
+    current session, the folders to save and to remove, what the act changed
+    of saved things with who changed it, what is put off and what is brought
+    back by its entry id, the due times to skip, the job to save and the job
+    to remove, each with its links and its change, the job ledger's row, the
+    long work to start, then the long work to cancel. `holds` are checked
+    before any of it.
 
     A folder saved under an id it already has is renamed and keeps its
     time. `ledger_row` is a job's run you started by hand: `running`, with
@@ -188,11 +191,12 @@ class ActChange:
     delete: SessionDelete | None = None
     folders: tuple[FolderRow, ...] = ()
     remove_folders: tuple[str, ...] = ()
+    changes: tuple[ThingChange, ...] = ()
     put_off: tuple[PutOffRow, ...] = ()
     bring_back: tuple[str, ...] = ()
     skips: tuple[JobSkip, ...] = ()
     put_job: JobPut | None = None
-    remove_job: str | None = None
+    remove_job: JobRemoval | None = None
     ledger_row: OccurrenceRow | None = None
     operations: tuple[OperationStart, ...] = ()
     cancel_asked: tuple[str, ...] = ()

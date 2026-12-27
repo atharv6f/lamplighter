@@ -17,6 +17,7 @@ from lamplighter.core.job_state import job_state
 from lamplighter.core.link import resume_lines
 from lamplighter.ports import (
     ActChange,
+    ByYou,
     Failure,
     JobPut,
     SavedJob,
@@ -60,7 +61,9 @@ async def job_pause(
         return Unchanged(JobPauseReturns(at_pos=0))
     if job_state(paused, now) != "paused":
         return refusal("bad_job", DAY_PASSED)
-    return Plan(_put(found.job, paused, JobPauseReturns(at_pos=0)), state=params.job)
+    return Plan(
+        _put(found.job, paused, JobPauseReturns(at_pos=0), client), state=params.job
+    )
 
 
 async def job_end(
@@ -76,7 +79,9 @@ async def job_end(
     over = ended(found.job, context.clock.now())
     if over == found.job:
         return Unchanged(JobEndReturns(at_pos=0))
-    return Plan(_put(found.job, over, JobEndReturns(at_pos=0)), state=params.job)
+    return Plan(
+        _put(found.job, over, JobEndReturns(at_pos=0), client), state=params.job
+    )
 
 
 async def job_resume(
@@ -100,7 +105,7 @@ async def job_resume(
     if isinstance(facts, Failure):
         return facts
     return Plan(
-        _put(job, turned_on(job, now), JobResumeReturns(at_pos=0)),
+        _put(job, turned_on(job, now), JobResumeReturns(at_pos=0), client),
         state=job_hash(job_json(job)),
         shown=params.job_hash,
         statement=resume_lines(job, facts),
@@ -108,10 +113,12 @@ async def job_resume(
     )
 
 
-def _put(before: ScheduledJob, after: ScheduledJob, result: object) -> Saved:
+def _put(
+    before: ScheduledJob, after: ScheduledJob, result: object, client: str
+) -> Saved:
     # The save of the job as it would be, if it is still as it was read.
     return Saved(
-        ActChange(put_job=JobPut(after, job_hash(job_json(before)))),
+        ActChange(put_job=JobPut(after, job_hash(job_json(before)), ByYou(client))),
         result,
         clash=refusal("changed_since_shown", CHANGED),
     )

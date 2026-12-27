@@ -26,6 +26,7 @@ from lamplighter.ports import (
     told_text,
 )
 from lamplighter.ports.job_check import check_job_put
+from tests.memory_kit import YOU
 
 TIMES_RULE = "times must be a list of 1 to 24 different times HH:MM, 00:00 to 23:59"
 DAYS_RULE = (
@@ -340,7 +341,7 @@ FULL = ScheduledJob(
 )
 def test_a_job_reads_back_from_its_json_as_it_was(job: ScheduledJob) -> None:
     assert job_from_json(job_json(job)) == job
-    assert check_job_put(JobPut(job, None), "test") is None
+    assert check_job_put(JobPut(job, None, YOU), "test") is None
 
 
 def test_every_field_of_a_job_is_in_its_json() -> None:
@@ -431,7 +432,7 @@ def test_a_text_job_json_did_not_make_raises(text: str) -> None:
 def test_no_store_may_save_a_setup_that_would_not_read_back(
     job: ScheduledJob, was: str | None, said: str
 ) -> None:
-    refused = check_job_put(JobPut(job, was), "test")
+    refused = check_job_put(JobPut(job, was, YOU), "test")
     assert refused is not None and refused.kind == "invalid_input"
     assert said in refused.message
 

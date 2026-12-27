@@ -46,8 +46,6 @@ from lamplighter.app.job_ticker import JobParts, JobTicker, code_repos, job_spec
 from lamplighter.app.job_tools import tools_on_jobs
 from lamplighter.app.job_tools_parts import (
     JobToolsParts,
-    any_job,
-    not_private,
     skill_not_in_use,
 )
 from lamplighter.app.joined_tools import JoinedTools
@@ -661,7 +659,7 @@ def store_tools(
         on_jobs.account_tools,
         on_jobs.skill_problem,
     )
-    ordinary = tools_on_jobs(replace(on_jobs, may_see=not_private))
+    ordinary = tools_on_jobs(replace(on_jobs, asker="run"))
     return StoreTools(
         (jobs, *ordinary, opened.chat_search, parts.skill_tools, *skill_changes),
         (jobs, *tools_on_jobs(on_jobs), opened.private_chat_search),
@@ -1855,7 +1853,7 @@ class _Service:
                 clock=self._parts.clock,
                 account_tools=lambda: account_tools(self._connectors.sets),
                 skill_problem=self._skill_problem,
-                may_see=any_job,
+                asker="private_run",
             ),
             self._skill_changes(),
         )

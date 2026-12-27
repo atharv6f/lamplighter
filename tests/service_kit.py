@@ -20,8 +20,6 @@ from lamplighter.adapters import (
     NotifyingInbox,
     NotifyingLog,
     ScriptedReply,
-    any_chat,
-    not_private,
 )
 from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.fake_images import FakeImagePreparer
@@ -286,8 +284,8 @@ def served(
             flag,
             signals,
             connection,
-            ChatSearch(SqliteSessionSearch(connection), not_private),
-            ChatSearch(SqliteSessionSearch(connection), any_chat),
+            ChatSearch(SqliteSessionSearch(connection), "run"),
+            ChatSearch(SqliteSessionSearch(connection), "private_run"),
         )
 
     def telegram(

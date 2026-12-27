@@ -3,15 +3,24 @@
 import sqlite3
 from typing import cast
 
+from lamplighter.adapters.sqlite.change_store import insert_changes
 from lamplighter.adapters.sqlite.errors import damaged
+from lamplighter.adapters.sqlite.link_store import set_links
 from lamplighter.adapters.sqlite.transaction import read, write
+from lamplighter.core.links_in_jobs import links_of_job, no_links_of_job
 from lamplighter.ports import (
+    ChangeWord,
     Failure,
     JobPut,
+    JobRemoval,
+    JsonObject,
     SavedJob,
     Standing,
+    ThingChange,
+    ThingName,
     check_job_put,
     is_time_text,
+    job_fields,
     job_from_json,
     job_hash,
     job_json,
@@ -31,6 +40,13 @@ _RUN_GOING_ON = (
     " coalesce(reason, '') NOT LIKE ? OR EXISTS ("
     " SELECT 1 FROM events WHERE events.session_id = occurrences.session_id))))"
     " LIMIT 1"
+)
+
+# A job that was removed is known by its changes, and one that was due by its
+# runs, which may be older than the list of changes.
+_USED_IDS = (
+    "SELECT job_id FROM jobs UNION SELECT job_id FROM occurrences"
+    " UNION SELECT thing_id FROM changes WHERE kind = 'job'"
 )
 
 
@@ -90,50 +106,83 @@ class SqliteJobStore:
         return write(self._connection, _SOURCE, body)
 
     async def used_ids(self) -> frozenset[str] | Failure:
-        """Give every id a job has, or that a run was ever due for."""
+        """Give every id a job has or had, or that a run was ever due for."""
         rows = read(
-            self._connection,
-            _SOURCE,
-            lambda c: c.execute(
-                "SELECT job_id FROM jobs UNION SELECT job_id FROM occurrences"
-            ).fetchall(),
+            self._connection, _SOURCE, lambda c: c.execute(_USED_IDS).fetchall()
         )
         return rows if isinstance(rows, Failure) else frozenset(row[0] for row in rows)
 
 
 def put_job(c: sqlite3.Connection, put: JobPut, at: str) -> Failure | None:
-    """Save a checked setup inside a transaction the caller holds."""
-    text = job_json(put.job)
+    """Save a checked setup inside a transaction the caller holds.
+
+    Its links and the line of what changed are saved with it.
+    """
+    job, text = put.job, job_json(put.job)
+    before: JsonObject | None = None
     if put.was is None:
-        used = c.execute(
-            "SELECT job_id FROM jobs WHERE job_id = :id"
-            " UNION SELECT job_id FROM occurrences WHERE job_id = :id",
-            {"id": put.job.id},
-        ).fetchone()
-        if used is not None:
-            return _conflict("job_id_unused", f"The id {put.job.id} was used before.")
+        used = f"SELECT 1 FROM ({_USED_IDS}) WHERE job_id = ?"
+        if c.execute(used, (job.id,)).fetchone() is not None:
+            return _conflict("job_id_unused", f"The id {job.id} was used before.")
         c.execute(
             "INSERT INTO jobs (job_id, made_at, setup, standing, v)"
             " VALUES (?, ?, ?, NULL, 1)",
-            (put.job.id, at, text),
+            (job.id, at, text),
         )
-        return None
-    found = c.execute(
-        "SELECT setup FROM jobs WHERE job_id = ?", (put.job.id,)
-    ).fetchone()
-    if found is None or job_hash(found[0]) != put.was:
-        return _conflict("job_unchanged", f"The job {put.job.id} was changed since.")
-    c.execute("UPDATE jobs SET setup = ? WHERE job_id = ?", (text, put.job.id))
+    else:
+        found = _setup_of(c, job.id)
+        if found is None or job_hash(found) != put.was:
+            return _conflict("job_unchanged", f"The job {job.id} was changed since.")
+        if found == text:
+            return None
+        before = job_fields(job_from_json(found))
+        c.execute("UPDATE jobs SET setup = ? WHERE job_id = ?", (text, job.id))
+    for links in links_of_job(job, at):
+        set_links(c, links)
+    what: ChangeWord = "made" if before is None else "changed"
+    was, became = _that_changed(before, job_fields(job))
+    name = ThingName("job", job.id)
+    insert_changes(c, (ThingChange(name, what, at, put.by, was, became),))
     return None
 
 
-def remove_job(c: sqlite3.Connection, job_id: str) -> Failure | None:
-    """Take a job away inside a transaction the caller holds."""
+def remove_job(c: sqlite3.Connection, removal: JobRemoval, at: str) -> Failure | None:
+    """Take a job away inside a transaction the caller holds.
+
+    Its links go with it, and all its changes said of it.
+    """
+    job_id = removal.job_id
     going_on = c.execute(_RUN_GOING_ON, (job_id, f"{SIGN_IN_NEEDED}:%")).fetchone()
     if going_on is not None:
         return _conflict("job_run_ended", f"A run of the job {job_id} is going on.")
-    c.execute("DELETE FROM jobs WHERE job_id = ?", (job_id,))
+    if c.execute("DELETE FROM jobs WHERE job_id = ?", (job_id,)).rowcount == 0:
+        return None
+    for links in no_links_of_job(job_id, at):
+        set_links(c, links)
+    name = ThingName("job", job_id)
+    insert_changes(c, (ThingChange(name, "deleted", at, removal.by, None, None),))
     return None
+
+
+def _setup_of(c: sqlite3.Connection, job_id: str) -> str | None:
+    row = c.execute("SELECT setup FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+    return None if row is None else row[0]
+
+
+def _that_changed(
+    before: JsonObject | None, after: JsonObject
+) -> tuple[JsonObject | None, JsonObject]:
+    # The fields that differ, as they were and as they are. One that a side
+    # does not have is left out there.
+    if before is None:
+        return None, after
+    moved = [
+        key for key in before.keys() | after.keys() if before.get(key) != after.get(key)
+    ]
+    return (
+        {key: before[key] for key in moved if key in before},
+        {key: after[key] for key in moved if key in after},
+    )
 
 
 def _saved_job(row: tuple[object, ...]) -> SavedJob | Failure:

@@ -16,6 +16,7 @@ from typing import Any
 
 from lamplighter.adapters.sqlite import SqliteJobStore, open_database
 from lamplighter.ports import (
+    ByYou,
     Failure,
     JobPut,
     SavedJob,
@@ -95,7 +96,7 @@ async def set_jobs(
             )
             continue
         was = None if old is None else job_hash(job_json(old))
-        saved = await store.put(JobPut(job, was), at)
+        saved = await store.put(JobPut(job, was, ByYou("a script")), at)
         if isinstance(saved, Failure):
             raise RuntimeError(saved.message)
 

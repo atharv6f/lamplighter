@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from lamplighter.app.connector_changed import LiveRead
-from lamplighter.app.connector_file import SERVER_NAME, MappingFile, server_names
+from lamplighter.app.connector_file import MappingFile, server_names
 from lamplighter.app.connector_review import (
     LinkFor,
     NotListed,
@@ -42,7 +42,7 @@ from lamplighter.app.link.wire_connectors import (
     FolderBroker,
     SignInFound,
 )
-from lamplighter.ports import Failure, canonical_json
+from lamplighter.ports import Failure, canonical_json, is_account_id
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     CollectionName,
@@ -165,9 +165,7 @@ class _Folder:
 async def _folder(parts: ConnectorParts) -> _Folder:
     # A file not named as a server is never read, and `connectors list`
     # says so at the Mac.
-    names = [
-        name for name in server_names(parts.own_dir) if SERVER_NAME.fullmatch(name)
-    ]
+    names = [name for name in server_names(parts.own_dir) if is_account_id(name)]
     limits = parts.sources.limits
     servers = [
         server_files(parts.own_dir, parts.store_dir, name, limits) for name in names

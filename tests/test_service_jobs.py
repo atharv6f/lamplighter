@@ -25,7 +25,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
-from lamplighter.app.job_tools_parts import JobToolsParts, any_job
+from lamplighter.app.job_tools_parts import JobToolsParts
 from lamplighter.app.main import service_parts
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.service import (
@@ -469,6 +469,8 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
         "accounts": ["mail"],
         "private": False,
         "outside": False,
+        "from_chat": "chat-1",
+        "from_run": "run-1",
     }
 
     async def proposed(fields: JsonObject) -> object:
@@ -499,7 +501,7 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
         clock=made.parts.clock,
         account_tools=dict,
         skill_problem=any_skill,
-        may_see=any_job,
+        asker="private_run",
     )
     changes = SkillChanges(version_stores(made.folder), lambda: None)
     on_store = store_tools(

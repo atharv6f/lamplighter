@@ -6,6 +6,7 @@ from typing import Protocol
 
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.scheduled_job import ScheduledJob, Standing
+from lamplighter.ports.thing_change import ChangedBy
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,10 +20,22 @@ class SavedJob:
 
 @dataclass(frozen=True, slots=True)
 class JobPut:
-    """A setup to save. `was` is the hash of the one it replaces, None for a new job."""
+    """A setup to save. `was` is the hash of the one it replaces, None for a new job.
+
+    `by` is who decided it.
+    """
 
     job: ScheduledJob
     was: str | None
+    by: ChangedBy
+
+
+@dataclass(frozen=True, slots=True)
+class JobRemoval:
+    """A job to take away, by its id, and who decided it."""
+
+    job_id: str
+    by: ChangedBy
 
 
 class JobStore(Protocol):
@@ -33,14 +46,17 @@ class JobStore(Protocol):
       does not read as a job is a `fatal` failure, and not a job left out.
     - `put` saves a setup if the saved one still has the hash `was`. When it
       has another, or the job is gone, it gives `conflict` with
-      `detail["check"]` `job_unchanged`. A new job whose id a job has, or
-      a run was ever due for, is `conflict` with `job_id_unused`. Neither
-      writes anything. Where the job stands is left as it is.
+      `detail["check"]` `job_unchanged`. A new job whose id a job has or
+      had, or a run was ever due for, is `conflict` with `job_id_unused`.
+      Neither writes anything. Where the job stands is left as it is.
+    - A setup is saved together with its links to its chat, its skill and
+      its accounts, and with a line in the list of changes that holds the
+      fields that changed. A setup that is as it was adds no line.
     - `stand` saves where a job stands. One of a run due earlier than the
       saved one's changes nothing, and neither does one for a job that is
       gone.
-    - `used_ids` gives every id that a job has, or that a run was ever due
-      for.
+    - `used_ids` gives every id that a job has or had, or that a run was
+      ever due for.
     - A setup or a standing that breaks a rule of its form is
       `invalid_input`, and nothing is written.
     - Each call that writes is one transaction, forced to the drive before
@@ -61,7 +77,7 @@ class JobStore(Protocol):
         ...
 
     async def used_ids(self) -> frozenset[str] | Failure:
-        """Give every id a job has, or that a run was ever due for."""
+        """Give every id a job has or had, or that a run was ever due for."""
         ...
 
 

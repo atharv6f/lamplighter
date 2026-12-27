@@ -30,6 +30,7 @@ from lamplighter.core.job_words import (
 from lamplighter.core.link.due_times import day_span
 from lamplighter.core.question import CLASS_WORDS
 from lamplighter.core.schedule import next_after
+from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import (
     RUN_END,
@@ -47,6 +48,7 @@ from lamplighter.ports import (
     ToolSpec,
     awaited_account,
     from_stored,
+    may_know,
     told_text,
     utc_text,
 )
@@ -185,7 +187,7 @@ class JobLookup:
                 f"{_INDENT}Last run: {time_words(row.due_at, zone)}, {outcome}."
             )
             if row.state == "waiting" and awaited_account(row) is None:
-                hidden = not self._may_see_run(job, events)
+                hidden = not self._may_see_run(events)
                 asks = "" if hidden else _asked(events)
                 lines.append(f"{_INDENT}{asks}{WAITS}")
         return lines if newest else [*lines, f"{_INDENT}It has not run yet."]
@@ -241,7 +243,7 @@ class JobLookup:
             reply = _reply_of(events)
             if reply is None:
                 continue
-            if not self._may_see_run(job, events):
+            if not self._may_see_run(events):
                 lines.append("This run was private, so what it said is left out here.")
                 continue
             clean = clean and not any(map(holds_outside_text, events))
@@ -249,13 +251,9 @@ class JobLookup:
             room = OLDER_REPLY_CHARS
         return ToolResult("\n".join(lines), is_error=False, effect="none", clean=clean)
 
-    def _may_see_run(self, job: ScheduledJob, events: Sequence[Event]) -> bool:
+    def _may_see_run(self, events: Sequence[Event]) -> bool:
         # What was said in a private run stays private after the job no longer is.
-        was_private = any(
-            event.type == RUN_STARTED and event.payload.get("private") is True
-            for event in events
-        )
-        return self._parts.may_see(replace(job, private=was_private))
+        return may_know(self._parts.asker, session_is_private(events))
 
     async def _events_of(self, row: OccurrenceRow) -> Sequence[Event] | Failure:
         # A time that was skipped has no session, so nothing was said.

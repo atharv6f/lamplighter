@@ -5,6 +5,7 @@ delete a session from every table in one transaction.
 """
 
 from lamplighter.adapters.sqlite.act_store import SqliteActStore
+from lamplighter.adapters.sqlite.change_store import SqliteChangeStore
 from lamplighter.adapters.sqlite.conversations import SqliteConversations
 from lamplighter.adapters.sqlite.copied_blobs import hashes_in_copies, sessions_running
 from lamplighter.adapters.sqlite.database import open_database, open_read_only
@@ -14,6 +15,7 @@ from lamplighter.adapters.sqlite.folder_store import SqliteFolderStore
 from lamplighter.adapters.sqlite.inbox import SqliteInbox
 from lamplighter.adapters.sqlite.job_ledger import SqliteJobLedger
 from lamplighter.adapters.sqlite.job_store import SqliteJobStore
+from lamplighter.adapters.sqlite.link_store import SqliteLinkStore
 from lamplighter.adapters.sqlite.missed_run_search import SqliteMissedRunSearch
 from lamplighter.adapters.sqlite.operation_store import SqliteOperationStore
 from lamplighter.adapters.sqlite.outbox import SqliteOutbox
@@ -40,6 +42,7 @@ from lamplighter.adapters.sqlite.session_search import SqliteSessionSearch
 
 __all__ = [
     "SqliteActStore",
+    "SqliteChangeStore",
     "SqliteFolderStore",
     "SqliteSessionSearch",
     "SqliteMissedRunSearch",
@@ -55,6 +58,7 @@ __all__ = [
     "SqliteEventLog",
     "SqliteInbox",
     "SqliteJobLedger",
+    "SqliteLinkStore",
     "SqliteOutbox",
     "SqliteJobStore",
     "SqlitePutOffStore",

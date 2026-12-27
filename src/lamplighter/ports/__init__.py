@@ -275,7 +275,13 @@ from lamplighter.ports.job_starts import (
     start_fields,
     start_from_fields,
 )
-from lamplighter.ports.job_store import JobPut, JobStore, SavedJob, job_with_id
+from lamplighter.ports.job_store import (
+    JobPut,
+    JobRemoval,
+    JobStore,
+    SavedJob,
+    job_with_id,
+)
 from lamplighter.ports.json_text import (
     as_saved,
     canonical_json,
@@ -298,8 +304,10 @@ from lamplighter.ports.ledger_check import (
     row_text,
 )
 from lamplighter.ports.memory_store import (
+    KEPT_STATUSES,
     MEMORY_STATUSES,
     MEMORY_TYPES,
+    MOST_CHANGES,
     MOST_QUOTE_CHARS,
     MOST_REASON_CHARS,
     MOST_TEXT_CHARS,
@@ -311,11 +319,12 @@ from lamplighter.ports.memory_store import (
     MemoryVia,
     StoredItems,
     change_problem,
+    fact_change,
     in_use,
     in_use_items,
-    is_item_id,
     item_problem,
     visible,
+    with_change,
 )
 from lamplighter.ports.missed_run_search import FoundMissed, MissedRunSearch
 from lamplighter.ports.model import (
@@ -387,6 +396,7 @@ from lamplighter.ports.pdf_reader import (
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.proof_check import ProofCheck
 from lamplighter.ports.put_off_store import PutOffRow, PutOffStore
+from lamplighter.ports.read_gate import Asker, may_know, run_asker
 from lamplighter.ports.repo_host import HostedRepo, RepoHost
 from lamplighter.ports.repo_names import (
     MOST_TOGETHER,
@@ -537,6 +547,27 @@ from lamplighter.ports.tests_verdict import (
     verdict_before_tests,
     verdict_on_tests,
 )
+from lamplighter.ports.thing_change import (
+    ByRun,
+    ByYou,
+    ChangedBy,
+    ChangeStore,
+    ChangeWord,
+    ThingChange,
+    by_from_json,
+    by_json,
+    by_problem,
+    run_that_calls,
+)
+from lamplighter.ports.thing_link import HowLinked, LinksSet, LinkStore, ThingLink
+from lamplighter.ports.thing_name import (
+    THING_KINDS,
+    ThingKind,
+    ThingName,
+    read_thing_link,
+    thing_link,
+    thing_name,
+)
 from lamplighter.ports.tool_provider import (
     Plan,
     ServerQuestion,
@@ -574,9 +605,11 @@ from lamplighter.ports.undoer import (
 )
 from lamplighter.ports.upcast import upcast
 from lamplighter.ports.value_rules import (
+    is_account_id,
     is_branch_name,
     is_hash,
     is_id,
+    is_item_id,
     is_job_id,
     is_skill_name,
     is_time_text,
@@ -846,7 +879,34 @@ __all__ = [
     "Measured",
     "Strength",
     "is_check_name",
+    "is_account_id",
     "is_job_id",
+    "THING_KINDS",
+    "ThingKind",
+    "ThingName",
+    "read_thing_link",
+    "thing_link",
+    "ByRun",
+    "ByYou",
+    "ChangedBy",
+    "ChangeStore",
+    "ChangeWord",
+    "ThingChange",
+    "by_from_json",
+    "by_json",
+    "by_problem",
+    "KEPT_STATUSES",
+    "MOST_CHANGES",
+    "fact_change",
+    "with_change",
+    "HowLinked",
+    "LinksSet",
+    "LinkStore",
+    "ThingLink",
+    "thing_name",
+    "Asker",
+    "may_know",
+    "run_asker",
     "is_skill_name",
     "is_branch_name",
     "verdict_problems",
@@ -875,6 +935,8 @@ __all__ = [
     "start_fields",
     "start_from_fields",
     "JobPut",
+    "JobRemoval",
+    "run_that_calls",
     "JobStore",
     "SavedJob",
     "job_with_id",

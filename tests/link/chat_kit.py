@@ -65,6 +65,7 @@ from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
 from tests.link.test_status_record import FACTS
 from tests.link.version_kit import put_in_use, version_stores
+from tests.no_links import NoLinks
 from tests.settings_text import with_local_first
 from tests.sqlite.helpers import opened
 
@@ -309,7 +310,7 @@ def chat_bench(tmp_path: Path) -> ChatBench:
         own=OwnParts(
             [
                 parts,
-                FolderParts(store=MadeUpFolders(service), ids=CountingIds("f")),
+                FolderParts(MadeUpFolders(service), NoLinks(), CountingIds("f")),
                 ImageParts(FakeImagePreparer(), InMemoryBlobStore(MOST_PREPARED_BYTES)),
                 FileParts(FakePdfReader(), InMemoryBlobStore(MOST_FILE_BYTES)),
                 version_stores(tmp_path / "version"),

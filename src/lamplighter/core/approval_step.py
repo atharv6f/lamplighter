@@ -63,7 +63,7 @@ from lamplighter.core.question import (
     summary_of,
 )
 from lamplighter.core.run_deps import Deps
-from lamplighter.core.run_events import in_run
+from lamplighter.core.run_events import in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, Request, RunView, SavedCopy
 from lamplighter.core.saved_change_text import saved_change_text
@@ -291,7 +291,7 @@ def _with_session_marks(
     marked = with_marks(
         part.name,
         part.arguments,
-        session_id,
+        (session_id, open_run_id(view)),
         _message_before(view, move.call.reply_seq),
         _is_private(view, spec),
         view.tainted,

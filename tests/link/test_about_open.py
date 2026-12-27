@@ -7,9 +7,10 @@ from typing import Any, cast
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
-from lamplighter.adapters.sqlite import SqliteJobLedger
+from lamplighter.adapters.sqlite import SqliteChangeStore, SqliteJobLedger
 from lamplighter.app.link import ACTS, JobsParts, OwnParts
 from lamplighter.app.link.wire_memory import MemoryParts
+from lamplighter.app.readers import FactReader, JobReader
 from lamplighter.ports import (
     AboutThing,
     Failure,
@@ -26,6 +27,7 @@ from tests.link.memory_link import memory_bench
 from tests.memory_kit import by_command
 from tests.saved_jobs_kit import store_of
 from tests.schedule_kit import NO_REPOS, job
+from tests.things_kit import things_with
 
 NOTES = job("notes", every_minutes=60)
 FACT_ID = "m-0123456789ab"
@@ -39,12 +41,14 @@ def _with(bench: ChatBench, *parts: object) -> None:
 
 def _jobs(bench: ChatBench, *jobs: ScheduledJob) -> None:
     ledger = SqliteJobLedger(bench.connection)
-    rollout = InMemoryRolloutLedger()
-    _with(bench, JobsParts(ledger, store_of(*jobs), Path(), NO_REPOS, rollout))
+    changes, saved = SqliteChangeStore(bench.connection), store_of(*jobs)
+    parts = JobsParts(ledger, saved, Path(), NO_REPOS, InMemoryRolloutLedger())
+    _with(bench, parts, things_with({"job": JobReader(saved, ledger, changes)}))
 
 
 def _facts(bench: ChatBench, *items: MemoryItem) -> None:
-    _with(bench, memory_bench(*items).context.own.get(MemoryParts))
+    memory = memory_bench(*items).context.own.get(MemoryParts)
+    _with(bench, memory, things_with({"fact": FactReader(memory.store)}))
 
 
 def _start(

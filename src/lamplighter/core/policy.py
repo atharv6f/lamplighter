@@ -307,7 +307,7 @@ def _moded(table: Decision, action: Action, mode: PermissionMode) -> Decision:
 def with_marks(
     name: str,
     arguments: JsonObject,
-    session_id: str,
+    run: tuple[str, str],
     message: int | None,
     private: bool,
     tainted: bool,
@@ -317,16 +317,17 @@ def with_marks(
     A job run later keeps the marks of the session that made it, so a
     private session's job stays private and a tainted one's starts tainted.
     A skill's candidate keeps the outside mark, so the loop treats its
-    text as from outside. A job keeps the session too, and `message`, the
-    seq of your message the call answers, so its page can show where you
-    told it. The chat a job was set up in never changes.
+    text as from outside. `run` is the session's id and the run's. A job
+    keeps the session, and `message`, the seq of your message the call
+    answers, so its page can show where you told it. The chat a job was set up
+    in never changes. The list of a job's changes keeps the run.
     """
     marked = {**arguments, "private": private, "outside": tainted}
     if name not in _JOB_WORDS:
         return marked
     # A number the model gave is never kept, also when there is none to put in.
     marked.pop("message", None)
-    marked["from_chat"] = session_id
+    marked["from_chat"], marked["from_run"] = run
     return marked if message is None else {**marked, "message": message}
 
 

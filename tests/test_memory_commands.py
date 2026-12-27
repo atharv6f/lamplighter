@@ -13,16 +13,18 @@ from lamplighter.app.memory_command import add_memory_parts, run_memory
 from lamplighter.app.memory_parts import MemoryParts
 from lamplighter.core import secret_shape
 from lamplighter.ports import (
+    ByYou,
+    ChangedBy,
     Event,
     Failure,
-    JsonObject,
+    JsonValue,
     MemoryItem,
     MemoryStatus,
     StoredItems,
     utc_text,
 )
 from tests.fake_clock import FakeClock
-from tests.memory_kit import by_command, item
+from tests.memory_kit import by_command, changes_of, item, moves_of
 from tests.run_history import History, call
 
 # A moment two days after the made-up items were saved.
@@ -48,11 +50,13 @@ class Ran:
     out: str
     errors: str
     store: InMemoryMemoryStore
-    lines: list[JsonObject] = field(default_factory=list[JsonObject])
     asked: list[str] = field(default_factory=list[str])
 
     def item(self, item_id: str) -> MemoryItem:
         return self.store.by_id[item_id]
+
+    def moves(self) -> list[tuple[str, JsonValue, JsonValue]]:
+        return moves_of(self.store)
 
 
 class Answers:
@@ -87,19 +91,14 @@ def run(
         store.by_id[each.id] = each
     clock = FakeClock()
     clock.wall = now
-    lines: list[JsonObject] = []
     answers = Answers(typed or ())
     out, errors = io.StringIO(), io.StringIO()
 
     async def read_session(session_id: str) -> tuple[Event, ...] | Failure:
         return tuple(event for event in events if event.session_id == session_id)
 
-    def record(line: JsonObject) -> None:
-        lines.append(line)
-
     parts = MemoryParts(
         store=store,
-        record=record,
         read_session=read_session,
         looks_secret=secret_shape,
         clock=clock,
@@ -108,7 +107,7 @@ def run(
         errors=errors,
     )
     code = asyncio.run(run_memory(parsed(argv), parts))
-    return Ran(code, out.getvalue(), errors.getvalue(), store, lines, answers.asked)
+    return Ran(code, out.getvalue(), errors.getvalue(), store, answers.asked)
 
 
 # list and show
@@ -215,20 +214,12 @@ def test_review_yes_approves_the_item_and_retires_the_one_it_replaces() -> None:
     assert approved.confirmed_at == utc_text(NOW)
     retired = ran.item(OLD.id)
     assert (retired.status, retired.replaced_by) == ("replaced", HELD.id)
-    assert [(line["id"], line["from"], line["to"]) for line in ran.lines] == [
-        (HELD.id, "quarantined", "active"),
+    assert ran.moves() == [
         (OLD.id, "active", "replaced"),
+        (HELD.id, "quarantined", "active"),
     ]
-    assert ran.lines[0] == {
-        "v": 1,
-        "at": utc_text(NOW),
-        "id": HELD.id,
-        "from": "quarantined",
-        "to": "active",
-        "by": "you",
-        "reason": "approved",
-        "command": "review",
-    }
+    (change,) = changes_of(asyncio.run(ran.store.changes(HELD.id)))
+    assert (change.at, change.by) == (utc_text(NOW), ByYou("terminal"))
     assert ran.code == 0
 
 
@@ -259,7 +250,7 @@ def test_review_no_refuses_and_skip_or_any_other_line_leaves_it() -> None:
     for line in ("skip", "", "yes please", "y\u0435s", "\u00a0yes", "yes\r"):
         ran = run(["review"], (OLD, HELD), typed=[line])
         assert ran.item(HELD.id) == HELD, line
-        assert ran.lines == []
+        assert ran.moves() == []
 
 
 def test_review_refuses_an_item_held_more_than_thirty_days_without_asking() -> None:
@@ -293,14 +284,16 @@ def test_review_needs_a_terminal() -> None:
 class ChangedBetween(InMemoryMemoryStore):
     """A store where the service changes an item between the read and the write."""
 
-    async def change(self, before: MemoryItem, after: MemoryItem) -> None | Failure:
+    async def change(
+        self, before: MemoryItem, after: MemoryItem, by: ChangedBy
+    ) -> None | Failure:
         return Failure("conflict", "none", "Made up.", "test")
 
 
 def test_a_change_made_while_you_looked_is_said_and_not_made() -> None:
     ran = run(["review"], (OLD, HELD), typed=["yes"], store=ChangedBetween())
     assert ran.errors == CHANGED
-    assert ran.item(HELD.id) == HELD and ran.lines == []
+    assert ran.item(HELD.id) == HELD and ran.moves() == []
     assert ran.code == 1
 
 
@@ -319,7 +312,7 @@ def test_a_yes_killed_between_its_writes_is_finished_by_check() -> None:
         HELD.id,
     )
     assert f"Finished: {OLD.id} is replaced by {HELD.id}." in ran.out
-    assert ran.lines[0]["command"] == "check"
+    assert ran.moves() == [(OLD.id, "active", "replaced")]
     assert ran.code == 0
 
 
@@ -342,9 +335,9 @@ def test_add_saves_your_fact_and_retires_a_held_copy() -> None:
         new_id,
     )
     assert ran.out.startswith(f"Saved {new_id}.")
-    assert [(line["id"], line["from"], line["to"]) for line in ran.lines] == [
-        (new_id, None, "active"),
+    assert ran.moves() == [
         (held.id, "quarantined", "replaced"),
+        (new_id, None, "active"),
     ]
 
 
@@ -455,7 +448,7 @@ def test_upkeep_asks_about_old_items_and_does_what_you_say() -> None:
     assert ran.item(FISH.id).confirmed_at == utc_text(later)
     gone = ran.item(other.id)
     assert (gone.status, gone.reason) == ("forgotten", "forgotten: upkeep")
-    assert [line["reason"] for line in ran.lines] == ["forgotten: upkeep", "confirmed"]
+    assert [now for _, _, now in ran.moves()] == [None, "forgotten"]
 
 
 def test_upkeep_asks_only_about_items_in_use() -> None:

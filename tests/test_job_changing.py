@@ -21,7 +21,6 @@ from lamplighter.app.job_changing import (
     WORDS_STAY_PRIVATE,
     JobChanges,
 )
-from lamplighter.app.job_tools_parts import any_job
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import run_turn
 from lamplighter.core.harness_texts import SHOWN_HAS_CHANGED
@@ -55,7 +54,12 @@ from tests.run_history import SESSION, SPEC, inbound
 from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
 
-MARKS: JsonObject = {"private": False, "outside": False}
+MARKS: JsonObject = {
+    "private": False,
+    "outside": False,
+    "from_chat": "chat-1",
+    "from_run": "run-1",
+}
 
 
 def planned(tool: JobChanges, job: str, **fields: JsonValue) -> Plan | str:
@@ -261,7 +265,9 @@ def test_an_ordinary_chat_cannot_change_a_private_job(tmp_path: Path) -> None:
     found = planned(ordinary, "old-letters", paused=True)
     assert str(found).startswith("No job has the id old-letters.")
     private: JsonObject = {"private": True}
-    changed(JobChanges(bench.parts(any_job)), "old-letters", paused=True, **private)
+    changed(
+        JobChanges(bench.parts("private_run")), "old-letters", paused=True, **private
+    )
     assert bench.job("old-letters").paused_at is not None
 
 
@@ -269,7 +275,7 @@ def test_a_private_chat_s_words_never_reach_a_job_that_is_not_private(
     tmp_path: Path,
 ) -> None:
     bench = JobsBench(tmp_path)
-    tool = JobChanges(bench.parts(any_job))
+    tool = JobChanges(bench.parts("private_run"))
     found = planned(tool, "tide-watch", brief="Hers is 14.", private=True)
     assert found == WORDS_STAY_PRIVATE.format(field="brief")
     found = planned(tool, "tide-watch", name="Hers is 14", private=True)
@@ -491,8 +497,7 @@ def test_a_name_written_after_outside_text_marks_the_job(tmp_path: Path) -> None
 
 def test_the_new_brief_keeps_the_message_it_came_from(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
-    came: JsonObject = {"from_chat": "chat-1", "message": 3}
-    changed(JobChanges(bench.parts()), "tide-watch", brief="Say when.", **came)
+    changed(JobChanges(bench.parts()), "tide-watch", brief="Say when.", message=3)
     assert bench.job("tide-watch").told == (ToldLine("Say when.", "chat-1", 3),)
 
 

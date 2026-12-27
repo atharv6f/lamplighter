@@ -11,6 +11,7 @@ import pytest
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
+    SqliteFolderStore,
     SqliteJobLedger,
     SqliteOutbox,
     database,
@@ -30,7 +31,7 @@ from lamplighter.ports import (
     saved_json,
 )
 from tests.fake_clock import FakeClock
-from tests.sqlite.helpers import failure_of, opened
+from tests.sqlite.helpers import AT, failure_of, opened
 from tests.store_samples import DONE, action
 
 
@@ -613,26 +614,64 @@ def test_a_version_8_store_s_ledger_rows_are_not_kept_on_this_mac(
     assert [row.on_this_mac for row in rows] == [False]
 
 
-def test_a_version_10_store_gains_the_saved_jobs_and_keeps_its_ledger_rows(
+_STEPS_TO_10 = (
+    database.OUTBOX_LAYOUT,
+    database.JOBS_LAYOUT,
+    database.LOOKUPS_LAYOUT,
+    database.UNDONE_LAYOUT,
+    database.CHECKED_JOBS_LAYOUT,
+    database.LINK_LAYOUT,
+    database.RUN_LOOKUP_LAYOUT,
+    database.BY_HAND_PLACE_LAYOUT,
+    database.PUT_OFF_LAYOUT,
+)
+
+
+def test_a_version_10_store_gains_the_links_of_the_folders_chats_are_in(
     tmp_path: Path,
 ) -> None:
     path = tmp_path / "state.db"
     version_1_store(path)
-    connection = sqlite3.connect(path)
-    steps = (
-        *database.OUTBOX_LAYOUT,
-        *database.JOBS_LAYOUT,
-        *database.LOOKUPS_LAYOUT,
-        *database.UNDONE_LAYOUT,
-        *database.CHECKED_JOBS_LAYOUT,
-        *database.LINK_LAYOUT,
-        *database.RUN_LOOKUP_LAYOUT,
-        *database.BY_HAND_PLACE_LAYOUT,
-        *database.PUT_OFF_LAYOUT,
-    )
-    for statement in steps:
-        connection.execute(statement)
-    connection.execute(
+    old = sqlite3.connect(path)
+    for step in _STEPS_TO_10:
+        for statement in step:
+            old.execute(statement)
+    named = [
+        ("side-a", {"session": "sess-a", "folder": "fold-1"}),
+        ("side-a", {"session": "sess-a", "folder": "fold-2"}),
+        ("side-a", {"session": "sess-a", "name": "Trips"}),
+        ("side-b", {"session": "sess-b", "folder": "fold-1"}),
+        ("side-b", {"session": "sess-b", "folder": None}),
+        ("side-c", {"session": "sess-c", "folder": "fold-1"}),
+        # A damaged row names no chat, and must not keep the store shut.
+        ("side-d", {"folder": "fold-1"}),
+    ]
+    for place, (stream, payload) in enumerate(named, start=1):
+        old.execute(
+            "INSERT INTO events (session_id, seq, type, v, event_id, at, payload)"
+            " VALUES (?, ?, 'session_named', 1, ?, ?, ?)",
+            (stream, place, f"e-{place}", AT, saved_json(payload)),
+        )
+    old.execute("PRAGMA user_version = 10")
+    old.commit()
+    old.close()
+    moved = opened(path)
+    assert asyncio.run(SqliteFolderStore(moved).filed()) == {
+        "sess-a": "fold-2",
+        "sess-c": "fold-1",
+    }
+
+
+def test_a_version_12_store_gains_the_saved_jobs_and_keeps_its_ledger_rows(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "state.db"
+    version_1_store(path)
+    old = sqlite3.connect(path)
+    for step in (*_STEPS_TO_10, database.LINKS_LAYOUT, database.CHANGES_LAYOUT):
+        for statement in step:
+            old.execute(statement)
+    old.execute(
         "INSERT INTO occurrences (key, job_id, due_at, state, reason, mode,"
         " session_id, deliver_to, jobs_hash, job_hash, job_json, claimed_at,"
         " ended_at, v) VALUES ('notes@2026-12-01T09:00:00Z', 'notes',"
@@ -640,9 +679,9 @@ def test_a_version_10_store_gains_the_saved_jobs_and_keeps_its_ledger_rows(
         " 'phone', ?, ?, '{}', '2026-12-01T09:00:00.000Z', NULL, 2)",
         ("a" * 64, "b" * 64),
     )
-    connection.execute("PRAGMA user_version = 10")
-    connection.commit()
-    connection.close()
+    old.execute("PRAGMA user_version = 12")
+    old.commit()
+    old.close()
     moved = opened(path)
     assert moved.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
     rows = asyncio.run(SqliteJobLedger(moved).unsettled())

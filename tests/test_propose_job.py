@@ -80,6 +80,8 @@ def proposed(**fields: JsonValue) -> JsonObject:
         "brief": "Remind me to walk.",
         "private": False,
         "outside": False,
+        "from_chat": "chat-1",
+        "from_run": "run-1",
     }
     return {**made_up, **fields}
 
@@ -175,7 +177,7 @@ def test_a_job_has_the_name_given_or_one_made_from_its_id(tmp_path: Path) -> Non
 
 
 def test_the_brief_keeps_the_message_it_came_from(tmp_path: Path) -> None:
-    told = proposed(from_chat="chat-1", message=3)
+    told = proposed(message=3)
     assert propose(tool(tmp_path), told) == saved("evening-walk")
     (job,) = jobs_saved(tmp_path)
     assert job.told == (ToldLine("Remind me to walk.", "chat-1", 3),)
@@ -297,7 +299,7 @@ def test_a_job_with_a_skill_no_job_can_work_by_is_not_asked_about(
 
 def test_a_job_keeps_the_chat_that_set_it_up(tmp_path: Path) -> None:
     made = tool(tmp_path)
-    arguments = proposed(from_chat="chat-1")
+    arguments = proposed()
     plan = asyncio.run(made.plan(PROPOSE_JOB, arguments))
     assert isinstance(plan, Plan) and plan.whole is not None
     assert json.loads(str(plan.whole["job"]))["from_chat"] == "chat-1"
@@ -451,7 +453,7 @@ def test_the_probe_finds_the_job_once_it_is_saved(tmp_path: Path) -> None:
 
 def asked_for(**fields: JsonValue) -> JsonObject:
     """Give the job as the model asks for it, with no marks."""
-    marks = ("private", "outside")
+    marks = ("private", "outside", "from_chat", "from_run")
     asked: JsonObject = {"accounts": [], **proposed(**fields)}
     return {k: v for k, v in asked.items() if k not in marks}
 

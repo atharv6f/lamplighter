@@ -1,17 +1,17 @@
 """`lamplighter memory` from the command line, on a real folder, with the key read."""
 
 import asyncio
-import json
 from pathlib import Path
 
 import pytest
 
 from lamplighter.adapters import FakeSecrets
+from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.app.config import load_config
 from lamplighter.app.main import guarded, main, memory_parts
-from lamplighter.ports import Failure
+from lamplighter.ports import ByYou, Failure
 from tests.fake_clock import FakeClock
-from tests.memory_kit import item
+from tests.memory_kit import YOU, changes_of, item
 from tests.redaction_kit import MADE_UP_KEY, made_up_key
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
@@ -33,7 +33,7 @@ def memory(tmp_path: Path, *argv: str) -> int:
     return main(["--config", str(settings_in(tmp_path)), "memory", *argv], store)
 
 
-def test_add_then_list_on_the_store_folder_with_a_line_in_changes(
+def test_add_then_list_on_the_store_folder_saved_as_your_change(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert memory(tmp_path, "add", "user", "Sam", "plays", "the", "cello.") == 0
@@ -41,8 +41,8 @@ def test_add_then_list_on_the_store_folder_with_a_line_in_changes(
     item_id = said.split()[1].rstrip(".")
     folder = tmp_path / "store" / "memory"
     assert (folder / "items" / f"{item_id}.md").is_file()
-    (line,) = (folder / "changes.jsonl").read_text().splitlines()
-    assert json.loads(line)["command"] == "add"
+    (change,) = changes_of(asyncio.run(FileMemoryStore(folder).changes(item_id)))
+    assert (change.what, change.by) == ("made", ByYou("terminal"))
     assert memory(tmp_path, "list") == 0
     assert capsys.readouterr().out.endswith("Sam plays the cello.\n")
 
@@ -87,7 +87,7 @@ def test_the_commands_store_refuses_a_secret_in_use_as_a_second_wall(
     config = load_config(settings_in(tmp_path))
     (tmp_path / "store").mkdir()
     parts = memory_parts(config, guarded(made_up_key()), FakeClock(), None)
-    refused = asyncio.run(parts.store.put(item(text=f"The key is {MADE_UP_KEY}.")))
+    refused = asyncio.run(parts.store.put(item(text=f"The key is {MADE_UP_KEY}."), YOU))
     assert isinstance(refused, Failure) and refused.kind == "invalid_input"
     assert parts.looks_secret(f"it is {MADE_UP_KEY}") == "known_secret"
 

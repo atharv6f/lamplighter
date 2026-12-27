@@ -41,7 +41,7 @@ from scripts.made_up_jobs import jobs_in, set_jobs, write_jobs
 from tests.check_draft_kit import USAGE
 from tests.config_kit import loaded, put_in_use
 from tests.fake_clock import FakeClock
-from tests.memory_kit import item
+from tests.memory_kit import YOU, item
 from tests.model_by_request import Choose, ModelByRequest
 from tests.offer_log import FRIDAY, OfferLog, before, choosing
 from tests.settings_text import with_local
@@ -352,7 +352,7 @@ def test_the_command_is_built_on_what_the_app_has_around_your_chats(
     saved(tmp_path, [])
     put_in_use(Path(path))
     write_jobs(store, JOBS)
-    asyncio.run(FileMemoryStore(store / "memory").put(item()))
+    asyncio.run(FileMemoryStore(store / "memory").put(item(), YOU))
     write_owner(store, Owner(zone="Asia/Tokyo"))
     built: list[OfferParts] = []
     told: list[bool] = []

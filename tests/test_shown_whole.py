@@ -123,7 +123,12 @@ def test_a_call_that_words_a_job_is_given_your_message_it_answers() -> None:
         events = after_a_yes(tool, lambda: None)
         # The message that asked for it, and not the later one that says yes.
         asked = of_type(events, "user_message")[0]
-        assert tool.marks == [{**marks, "from_chat": SESSION, "message": asked.seq}]
+        came_from: JsonObject = {
+            "from_chat": SESSION,
+            "from_run": of_type(events, "tool_result")[0].run_id,
+            "message": asked.seq,
+        }
+        assert tool.marks == [{**marks, **came_from}]
     other = Watering("rename_job")
     after_a_yes(other, lambda: None)
     assert other.marks == [marks]

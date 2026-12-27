@@ -25,8 +25,6 @@ from lamplighter.adapters import (
     NotifyingInbox,
     NotifyingLog,
     WorldTools,
-    any_chat,
-    not_private,
 )
 from lamplighter.adapters.fake_images import FakeImagePreparer
 from lamplighter.adapters.fake_secrets import FakeSecrets
@@ -184,8 +182,8 @@ def service_parts(
             flag,
             signals,
             connection,
-            ChatSearch(SqliteSessionSearch(connection), not_private),
-            ChatSearch(SqliteSessionSearch(connection), any_chat),
+            ChatSearch(SqliteSessionSearch(connection), "run"),
+            ChatSearch(SqliteSessionSearch(connection), "private_run"),
         )
         held.append(built)
         return built

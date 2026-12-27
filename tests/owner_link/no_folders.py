@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.ports import Failure, FolderRow
 from tests.loop_kit import Loop
+from tests.no_links import NoLinks
 
 
 class NoFolders:
@@ -21,4 +22,4 @@ class NoFolders:
 
 def folder_parts(loop: Loop) -> FolderParts:
     """Give the folders' parts of a link with no folder, with the loop's ids."""
-    return FolderParts(store=NoFolders(), ids=loop.ids)
+    return FolderParts(store=NoFolders(), links=NoLinks(), ids=loop.ids)

@@ -361,7 +361,9 @@ def test_a_job_whose_marks_are_not_the_session_s_is_denied() -> None:
 def test_the_session_s_marks_go_over_any_a_call_holds() -> None:
     given: JsonObject = {"id": "made-up-job", "private": False, "outside": "no"}
     for private, tainted in ((True, True), (True, False), (False, True)):
-        assert with_marks("propose_skill", given, "chat-1", 7, private, tainted) == {
+        assert with_marks(
+            "propose_skill", given, ("chat-1", "run-1"), 7, private, tainted
+        ) == {
             "id": "made-up-job",
             "private": private,
             "outside": tainted,
@@ -370,11 +372,16 @@ def test_the_session_s_marks_go_over_any_a_call_holds() -> None:
 
 @pytest.mark.parametrize("name", ["propose_job", "change_job"])
 def test_a_job_s_words_keep_the_chat_and_the_message_they_came_from(name: str) -> None:
-    given: JsonObject = {"from_chat": "chat-of-the-model", "message": 99}
-    marked = with_marks(name, given, "chat-1", 7, False, False)
-    assert (marked["from_chat"], marked["message"]) == ("chat-1", 7)
+    given: JsonObject = {
+        "from_chat": "chat-of-the-model",
+        "from_run": "run-of-the-model",
+        "message": 99,
+    }
+    marked = with_marks(name, given, ("chat-1", "run-1"), 7, False, False)
+    came_from = (marked["from_chat"], marked["from_run"], marked["message"])
+    assert came_from == ("chat-1", "run-1", 7)
     # With no message known, a number the model gave is not kept either.
-    unknown = with_marks(name, given, "chat-1", None, False, False)
+    unknown = with_marks(name, given, ("chat-1", "run-1"), None, False, False)
     assert "message" not in unknown
 
 

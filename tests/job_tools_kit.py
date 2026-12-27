@@ -2,15 +2,15 @@
 
 import asyncio
 import dataclasses
-from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteJobStore
-from lamplighter.app.job_tools_parts import JobToolsParts, not_private, skill_not_in_use
+from lamplighter.app.job_tools_parts import JobToolsParts, skill_not_in_use
 from lamplighter.core.event_types import REPLY_READY, RUN_END, TOOL_RESULT
 from lamplighter.ports import (
+    Asker,
     Event,
     OccurrenceRow,
     ScheduledJob,
@@ -69,9 +69,7 @@ class JobsBench:
         self.saved = SqliteJobStore(self.connection)
         self.save(*jobs_in(text))
 
-    def parts(
-        self, may_see: Callable[[ScheduledJob], bool] = not_private
-    ) -> JobToolsParts:
+    def parts(self, asker: Asker = "run") -> JobToolsParts:
         return JobToolsParts(
             folder=self.store,
             saved=self.saved,
@@ -80,7 +78,7 @@ class JobsBench:
             clock=self.clock,
             account_tools=lambda: self.accounts,
             skill_problem=self.skill_problem,
-            may_see=may_see,
+            asker=asker,
         )
 
     async def skill_problem(self, name: str) -> str | None:

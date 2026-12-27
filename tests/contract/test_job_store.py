@@ -12,8 +12,14 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.sqlite import SqliteJobLedger, SqliteJobStore
+from lamplighter.adapters.sqlite import (
+    SqliteChangeStore,
+    SqliteJobLedger,
+    SqliteJobStore,
+    SqliteLinkStore,
+)
 from lamplighter.ports import (
+    ByRun,
     Failure,
     JobPut,
     JobStore,
@@ -21,10 +27,14 @@ from lamplighter.ports import (
     SavedJob,
     ScheduledJob,
     Standing,
+    ThingChange,
+    ThingName,
+    job_fields,
     job_hash,
     job_json,
 )
 from tests.contract.test_job_ledger import row
+from tests.memory_kit import YOU
 from tests.schedule_kit import job
 from tests.sqlite.helpers import AT, failure_of, opened, run
 
@@ -68,7 +78,7 @@ def all_of(jobs: JobStore) -> tuple[SavedJob, ...]:
 
 def added(world: World, *made: ScheduledJob) -> None:
     for each in made:
-        assert run(world.jobs.put(JobPut(each, None), AT)) is None
+        assert run(world.jobs.put(JobPut(each, None, YOU), AT)) is None
 
 
 def refusal(world: World, put: JobPut) -> object:
@@ -95,7 +105,7 @@ def test_a_saved_job_is_there_after_the_file_is_opened_again(world: World) -> No
 
 
 def test_the_job_set_up_first_comes_first_whatever_its_id(world: World) -> None:
-    assert run(world.jobs.put(JobPut(job("a-second"), None), LATER)) is None
+    assert run(world.jobs.put(JobPut(job("a-second"), None, YOU), LATER)) is None
     added(world, job("z-first"))
     assert [each.job.id for each in all_of(world.jobs)] == ["z-first", "a-second"]
 
@@ -106,7 +116,7 @@ def test_a_change_replaces_the_setup_it_was_made_from_and_no_other(
     added(world, job(), job("other"))
     assert run(world.jobs.stand("morning-notes", STANDS)) is None
     after = dataclasses.replace(job(), name="My notes")
-    assert run(world.jobs.put(JobPut(after, hashed(job())), LATER)) is None
+    assert run(world.jobs.put(JobPut(after, hashed(job()), YOU), LATER)) is None
     # When it was made and where it stands stay as they were.
     assert all_of(world.jobs) == (
         SavedJob(after, AT, STANDS),
@@ -118,21 +128,92 @@ def test_a_change_of_a_job_that_moved_since_is_refused(world: World) -> None:
     added(world, job())
     first = dataclasses.replace(job(), name="First")
     second = dataclasses.replace(job(), name="Second")
-    assert run(world.jobs.put(JobPut(first, hashed(job())), LATER)) is None
-    assert refusal(world, JobPut(second, hashed(job()))) == "job_unchanged"
-    assert refusal(world, JobPut(job("gone"), hashed(job("gone")))) == "job_unchanged"
+    assert run(world.jobs.put(JobPut(first, hashed(job()), YOU), LATER)) is None
+    assert refusal(world, JobPut(second, hashed(job()), YOU)) == "job_unchanged"
+    assert (
+        refusal(world, JobPut(job("gone"), hashed(job("gone")), YOU)) == "job_unchanged"
+    )
     assert [each.job for each in all_of(world.jobs)] == [first]
+
+
+def changes_of(world: World, job_id: str) -> tuple[ThingChange, ...]:
+    found = run(SqliteChangeStore(world.connection).of(ThingName("job", job_id)))
+    assert not isinstance(found, Failure), found
+    return found
+
+
+def linked_to(world: World, name: ThingName) -> list[tuple[str, str]]:
+    found = run(SqliteLinkStore(world.connection).linked_to(name))
+    assert not isinstance(found, Failure), found
+    return [(link.source.id, link.how) for link in found]
+
+
+def test_each_save_of_a_setup_adds_what_changed_and_who_changed_it(
+    world: World,
+) -> None:
+    by_chat = ByRun("sess-a", "run-1")
+    assert run(world.jobs.put(JobPut(job(), None, by_chat), AT)) is None
+    after = dataclasses.replace(job(), name="My notes", skill="tidy")
+    assert run(world.jobs.put(JobPut(after, hashed(job()), YOU), LATER)) is None
+    # The same setup saved again is no change.
+    assert run(world.jobs.put(JobPut(after, hashed(after), YOU), LATER)) is None
+    name = ThingName("job", "morning-notes")
+    assert changes_of(world, "morning-notes") == (
+        ThingChange(name, "made", AT, by_chat, None, job_fields(job())),
+        ThingChange(
+            name,
+            "changed",
+            LATER,
+            YOU,
+            {"name": "Morning notes"},
+            {"name": "My notes", "skill": "tidy"},
+        ),
+    )
+
+
+def test_a_setup_that_is_refused_adds_no_change_and_no_link(world: World) -> None:
+    added(world, job())
+    wrong = dataclasses.replace(job(), skill="tidy")
+    assert refusal(world, JobPut(wrong, hashed(wrong), YOU)) == "job_unchanged"
+    assert len(changes_of(world, "morning-notes")) == 1
+    assert linked_to(world, ThingName("skill", "tidy")) == []
+
+
+def test_a_job_is_linked_to_its_chat_its_skill_and_its_accounts(world: World) -> None:
+    first = dataclasses.replace(
+        job(),
+        from_chat="sess-a",
+        skill="tidy",
+        connector_tools=("gmail__open_mail", "gmail__send_mail", "notion__find"),
+    )
+    added(world, first)
+    names = {
+        "set_up_in": ThingName("chat", "sess-a"),
+        "works_by": ThingName("skill", "tidy"),
+        "with": ThingName("account", "gmail"),
+    }
+    for how, name in names.items():
+        assert linked_to(world, name) == [("morning-notes", how)]
+    # A change takes off the links the job no longer has.
+    after = dataclasses.replace(first, skill=None, connector_tools=("notion__find",))
+    assert run(world.jobs.put(JobPut(after, hashed(first), YOU), LATER)) is None
+    assert linked_to(world, names["works_by"]) == []
+    assert linked_to(world, names["with"]) == []
+    assert linked_to(world, ThingName("account", "notion")) == [
+        ("morning-notes", "with")
+    ]
+    assert linked_to(world, names["set_up_in"]) == [("morning-notes", "set_up_in")]
 
 
 def test_an_id_is_never_used_again(world: World) -> None:
     added(world, job())
-    assert refusal(world, JobPut(job(), None)) == "job_id_unused"
+    assert refusal(world, JobPut(job(), None, YOU)) == "job_id_unused"
     # A job that is gone and ran keeps its rows, and they are its own.
     assert (
         run(world.ledger.record_tick((row("old@2026-11-30T06:30:00Z"),), {}, ()))
         is None
     )
-    assert refusal(world, JobPut(job("old"), None)) == "job_id_unused"
+    assert refusal(world, JobPut(job("old"), None, YOU)) == "job_id_unused"
     assert run(world.jobs.used_ids()) == {"morning-notes", "old"}
     assert [each.job.id for each in all_of(world.jobs)] == ["morning-notes"]
 
@@ -140,9 +221,9 @@ def test_an_id_is_never_used_again(world: World) -> None:
 def test_a_setup_that_breaks_a_rule_is_not_saved(world: World) -> None:
     wrong = dataclasses.replace(job(), zone="Mars/Olympus")
     for put, at in (
-        (JobPut(wrong, None), AT),
-        (JobPut(job(), "abc"), AT),
-        (JobPut(job(), None), "today"),
+        (JobPut(wrong, None, YOU), AT),
+        (JobPut(job(), "abc", YOU), AT),
+        (JobPut(job(), None, YOU), "today"),
     ):
         failure = failure_of(run(world.jobs.put(put, at)))
         assert (failure.kind, failure.effect) == ("invalid_input", "none")
@@ -220,7 +301,7 @@ def test_a_store_another_program_writes_to_is_unavailable(world: World) -> None:
     other.execute("BEGIN IMMEDIATE")
     changed = dataclasses.replace(job(), name="My notes")
     for call in (
-        world.jobs.put(JobPut(changed, hashed(job())), LATER),
+        world.jobs.put(JobPut(changed, hashed(job()), YOU), LATER),
         world.jobs.stand("morning-notes", STANDS),
     ):
         failure = failure_of(run(call))

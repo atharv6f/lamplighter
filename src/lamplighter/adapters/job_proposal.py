@@ -44,6 +44,7 @@ from lamplighter.ports import (
     job_json,
     micro_dollars,
     name_from_id,
+    run_that_calls,
     start_asked,
     utc_text,
 )
@@ -406,7 +407,7 @@ class JobProposals:
         if linked is not None:
             return linked
         saved = await self._saved.put(
-            JobPut(job, was=None), utc_text(self._clock.now())
+            JobPut(job, None, run_that_calls(arguments)), utc_text(self._clock.now())
         )
         if isinstance(saved, Failure):
             used = saved.kind == "conflict"

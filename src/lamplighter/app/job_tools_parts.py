@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.ports import (
+    Asker,
     Clock,
     EventLog,
     Failure,
@@ -13,23 +14,13 @@ from lamplighter.ports import (
     ScheduledJob,
     ToolResult,
     job_with_id,
+    may_know,
 )
 
 NO_SUCH_SKILL = "No skill named {name} is in use. The ones in use: {others}."
 SOME_PRIVATE = (
     "Private jobs are left out here. The person can ask about those in a private chat."
 )
-
-
-def not_private(job: ScheduledJob) -> bool:
-    """Say whether a job may be seen by a chat whose model may be off this Mac."""
-    return not job.private
-
-
-def any_job(job: ScheduledJob) -> bool:
-    """Let every job through, a private one too."""
-    del job
-    return True
 
 
 @dataclass(frozen=True)
@@ -39,9 +30,9 @@ class JobToolsParts:
     `folder` is the store's, which holds the checks folder. `saved` keeps the
     jobs. `account_tools` gives the names of the tools
     of each account connected now, by the account's name. `skill_problem`
-    says why no job can work by a skill, or None when one can. `may_see` says
-    whether this chat may know of a job: `not_private` for an ordinary chat,
-    whose model may be off this Mac, and `any_job` for a private one.
+    says why no job can work by a skill, or None when one can. `asker` is
+    the kind of run the chat has, which says whether it may know of a private
+    job.
     """
 
     folder: Path
@@ -51,7 +42,11 @@ class JobToolsParts:
     clock: Clock
     account_tools: Callable[[], Mapping[str, Sequence[str]]]
     skill_problem: Callable[[str], Awaitable[str | Failure | None]]
-    may_see: Callable[[ScheduledJob], bool]
+    asker: Asker
+
+    def may_see(self, job: ScheduledJob) -> bool:
+        """Say whether this chat may know of the job."""
+        return may_know(self.asker, job.private)
 
 
 def job_named(

@@ -35,6 +35,7 @@ from lamplighter.ports import (
     job_hash,
     job_json,
     job_with_id,
+    run_that_calls,
     told_text,
     utc_text,
 )
@@ -218,7 +219,8 @@ class JobChanges:
         if hashes != [probe.get("before"), probe.get("after")]:
             return refused(MOVED)
         saved = await self._parts.saved.put(
-            JobPut(after, hashes[0]), utc_text(self._parts.clock.now())
+            JobPut(after, hashes[0], run_that_calls(arguments)),
+            utc_text(self._parts.clock.now()),
         )
         if isinstance(saved, Failure):
             return refused(MOVED) if saved.kind == "conflict" else saved

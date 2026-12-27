@@ -7,7 +7,7 @@ was written through the tables' own ports.
 
 import dataclasses
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Coroutine, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -18,10 +18,12 @@ from lamplighter.adapters import FileBlobStore
 from lamplighter.adapters.redacting import RedactingActStore, Redaction
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
+    SqliteChangeStore,
     SqliteConversations,
     SqliteEventLog,
     SqliteInbox,
     SqliteJobLedger,
+    SqliteLinkStore,
     SqliteOutbox,
     export_session,
 )
@@ -30,6 +32,8 @@ from lamplighter.ports import (
     RUN_STARTED,
     ActChange,
     ActStore,
+    ByRun,
+    ByYou,
     CurrentSession,
     DeliveryReceipt,
     Event,
@@ -38,6 +42,7 @@ from lamplighter.ports import (
     InboxEntry,
     JobNotRunning,
     JobPut,
+    JobRemoval,
     JobSkip,
     LogUnchanged,
     NewEvent,
@@ -56,6 +61,7 @@ from lamplighter.ports import (
     ServiceEvents,
     SessionDelete,
     SideLogEvents,
+    ThingName,
     event_id_for,
     job_hash,
     job_json,
@@ -65,6 +71,7 @@ from lamplighter.ports import (
 )
 from tests.contract.test_job_ledger import row as ledger_row
 from tests.fake_clock import FakeClock
+from tests.memory_kit import YOU
 from tests.saved_jobs_kit import jobs_on
 from tests.schedule_kit import job
 from tests.sqlite.helpers import AT, failure_of, opened, run
@@ -705,21 +712,74 @@ def refused_check(world: World, change: ActChange) -> object:
 
 def test_an_act_sets_up_changes_and_removes_a_job(world: World) -> None:
     first = job()
-    saved(world, act("req-1"), ActChange(put_job=JobPut(first, None)))
+    saved(world, act("req-1"), ActChange(put_job=JobPut(first, None, YOU)))
     after = dataclasses.replace(first, name="My notes")
-    put = JobPut(after, job_hash(job_json(first)))
+    put = JobPut(after, job_hash(job_json(first)), YOU)
     saved(world, act("req-2", HASH_B), ActChange(put_job=put))
     assert jobs_of(world) == [("morning-notes", "My notes")]
-    saved(world, act("req-3"), ActChange(remove_job="morning-notes"))
+    saved(world, act("req-3"), ActChange(remove_job=JobRemoval("morning-notes", YOU)))
     assert jobs_of(world) == []
 
 
-def test_an_act_whose_job_is_refused_writes_nothing_at_all(world: World) -> None:
-    saved(world, act("req-1"), ActChange(put_job=JobPut(job(), None)))
-    named_too = side("Plans")
-    again = dataclasses.replace(named_too, put_job=JobPut(job(), None))
+def found[T](awaited: Coroutine[Any, Any, T | Failure]) -> T:
+    got = run(awaited)
+    assert not isinstance(got, Failure), got
+    return got
+
+
+def test_a_removed_job_leaves_who_did_what_and_none_of_its_words_or_links(
+    world: World,
+) -> None:
+    first = dataclasses.replace(job(), skill="tidy", from_chat="sess-a")
+    chat = ByRun("sess-a", "run-1")
+    saved(world, act("req-1"), ActChange(put_job=JobPut(first, None, chat)))
+    links = SqliteLinkStore(world.connection)
+    skill = ThingName("skill", "tidy")
+    assert len(found(links.linked_to(skill))) == 1
+    gone = ActChange(remove_job=JobRemoval(first.id, YOU))
+    saved(world, act("req-2", HASH_B), gone)
+    assert found(links.linked_to(skill)) == ()
+    assert found(links.linked_to(ThingName("chat", "sess-a"))) == ()
+    changes = found(SqliteChangeStore(world.connection).of(ThingName("job", first.id)))
+    assert [(each.what, each.by) for each in changes] == [
+        ("made", chat),
+        ("deleted", YOU),
+    ]
+    assert all(each.before is None and each.after is None for each in changes)
+    # It never ran, and its id is used all the same.
+    again = ActChange(put_job=JobPut(first, None, YOU))
     assert refused_check(world, again) == "job_id_unused"
-    moved = dataclasses.replace(named_too, put_job=JobPut(job(), HASH_A))
+
+
+def test_a_job_is_not_changed_or_removed_by_nobody(world: World) -> None:
+    nobody = ByYou("")
+    for change in (
+        ActChange(put_job=JobPut(job(), None, nobody)),
+        ActChange(remove_job=JobRemoval("morning-notes", nobody)),
+    ):
+        failure = failure_of(run(world.acts.save(act(), change)))
+        assert failure.kind == "invalid_input"
+
+
+def test_a_secret_in_the_name_of_what_changed_a_job_is_scrubbed(world: World) -> None:
+    redaction = Redaction((SECRET,), lambda _store, _name: None)
+    acts = RedactingActStore(world.acts, redaction)
+    app = ByYou(f"app {SECRET.reveal()}")
+    for request, change in (
+        ("req-1", ActChange(put_job=JobPut(job(), None, app))),
+        ("req-2", ActChange(remove_job=JobRemoval(job().id, app))),
+    ):
+        assert not isinstance(run(acts.save(act(request), change)), Failure)
+    changes = found(SqliteChangeStore(world.connection).of(ThingName("job", job().id)))
+    assert [SECRET.reveal() in str(each.by) for each in changes] == [False, False]
+
+
+def test_an_act_whose_job_is_refused_writes_nothing_at_all(world: World) -> None:
+    saved(world, act("req-1"), ActChange(put_job=JobPut(job(), None, YOU)))
+    named_too = side("Plans")
+    again = dataclasses.replace(named_too, put_job=JobPut(job(), None, YOU))
+    assert refused_check(world, again) == "job_id_unused"
+    moved = dataclasses.replace(named_too, put_job=JobPut(job(), HASH_A, YOU))
     assert refused_check(world, moved) == "job_unchanged"
     assert events(world, side_log_id(SESSION)) == ()
     assert jobs_of(world) == [("morning-notes", "Morning notes")]
@@ -728,7 +788,7 @@ def test_an_act_whose_job_is_refused_writes_nothing_at_all(world: World) -> None
 def test_a_job_that_breaks_a_rule_is_not_saved_by_an_act(world: World) -> None:
     wrong = dataclasses.replace(job(), zone="Mars/Olympus")
     failure = failure_of(
-        run(world.acts.save(act(), ActChange(put_job=JobPut(wrong, None))))
+        run(world.acts.save(act(), ActChange(put_job=JobPut(wrong, None, YOU))))
     )
     assert failure.kind == "invalid_input"
     assert jobs_of(world) == []
@@ -751,7 +811,7 @@ NOTES = "morning-notes@2026-11-30T06:30:00Z"
 def test_a_job_is_not_removed_while_a_run_of_it_goes_on(
     world: World, state: Any, reason: str | None, begun: bool, check: str | None
 ) -> None:
-    saved(world, act("req-1"), ActChange(put_job=JobPut(job(), None)))
+    saved(world, act("req-1"), ActChange(put_job=JobPut(job(), None, YOU)))
     running = ledger_row(NOTES)
     ledger = SqliteJobLedger(world.connection)
     assert run(ledger.record_tick((running,), {}, ())) is None
@@ -761,7 +821,7 @@ def test_a_job_is_not_removed_while_a_run_of_it_goes_on(
         assert running.session_id is not None
         first = run(world.log.append(running.session_id, (started(),), 0))
         assert not isinstance(first, Failure), first
-    gone = ActChange(remove_job="morning-notes")
+    gone = ActChange(remove_job=JobRemoval("morning-notes", YOU))
     if check is not None:
         assert refused_check(world, gone) == check
         assert len(jobs_of(world)) == 1
@@ -769,10 +829,10 @@ def test_a_job_is_not_removed_while_a_run_of_it_goes_on(
     saved(world, act("req-2", HASH_B), gone)
     assert jobs_of(world) == []
     # Its runs stay, so its id is never used again.
-    again = ActChange(put_job=JobPut(job(), None))
+    again = ActChange(put_job=JobPut(job(), None, YOU))
     assert refused_check(world, again) == "job_id_unused"
 
 
 def test_a_job_that_is_gone_is_removed_already(world: World) -> None:
-    saved(world, act(), ActChange(remove_job="gone"))
+    saved(world, act(), ActChange(remove_job=JobRemoval("gone", YOU)))
     assert run(world.acts.find("req-1")) == act()

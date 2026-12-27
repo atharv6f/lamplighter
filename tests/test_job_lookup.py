@@ -19,7 +19,6 @@ from lamplighter.app.job_lookup import (
 from lamplighter.app.job_ticker import REFUSAL_REASONS
 from lamplighter.app.job_tools_parts import (
     SOME_PRIVATE,
-    any_job,
 )
 from lamplighter.ports import Failure, Plan, ToolResult, Until
 from tests.job_tools_kit import JOBS, JobsBench
@@ -57,7 +56,7 @@ def test_every_job_is_told_with_its_times_and_how_its_last_run_went(
 def test_only_a_private_chat_is_told_of_a_private_job(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
     ordinary = JobLookup(bench.parts())
-    private = JobLookup(bench.parts(any_job))
+    private = JobLookup(bench.parts("private_run"))
     assert "old-letters" not in look(ordinary, "all").text
     told = look(private, "all").text
     assert "old-letters" in told and SOME_PRIVATE not in told
@@ -123,7 +122,10 @@ def test_what_a_private_run_asks_stays_out_of_an_ordinary_chat(tmp_path: Path) -
     asyncio.run(save_made(bench.log, *run))
     text = look(JobLookup(bench.parts()), "all").text
     assert WAITS in text and "asks for a yes" not in text
-    assert "asks for a yes to put" in look(JobLookup(bench.parts(any_job)), "all").text
+    assert (
+        "asks for a yes to put"
+        in look(JobLookup(bench.parts("private_run")), "all").text
+    )
 
 
 @pytest.mark.parametrize(
@@ -248,7 +250,7 @@ def test_what_a_private_run_said_stays_out_of_an_ordinary_chat(tmp_path: Path) -
     bench.said(bench.row("morning-mail", 23), "A made-up secret.", private=True)
     ordinary = look(JobLookup(bench.parts()), "results", job="morning-mail")
     assert "secret" not in ordinary.text and "was private" in ordinary.text
-    private = look(JobLookup(bench.parts(any_job)), "results", job="morning-mail")
+    private = look(JobLookup(bench.parts("private_run")), "results", job="morning-mail")
     assert "A made-up secret." in private.text
 
 
