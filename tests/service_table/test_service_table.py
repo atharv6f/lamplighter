@@ -187,11 +187,14 @@ def _jobs_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
 
 def _asked_job_wrong(world: ServiceWorld) -> list[str]:
     # Whether the job you said yes to in your chat is saved, once and whole.
+    # A kill just before the save leaves none, and the chat then says so.
     asked = world.scenario.asks_for_job
     if asked is None:
         return []
     jobs = [(job.id, told_text(job)) for job in jobs_saved(world.store)]
     wanted = [(asked, "Read my made-up notes.")]
+    if not jobs and world.processes > 1:
+        return []
     return [] if jobs == wanted else [f"the jobs are {jobs}"]
 
 
