@@ -25,14 +25,16 @@ from lamplighter.ports import (
     Inbound,
     JsonObject,
     OccurrenceRow,
+    Once,
     Outbound,
     Sender,
     event_id_for,
     inbound_event_id,
+    job_from_json,
+    job_json,
     out_id_for,
     session_id_for,
 )
-from lamplighter.ports.jobs_file import JobsFile, read_jobs_file
 from lamplighter.ports.owner_link import Refusal
 from scripts.trial.clocks import Clocks
 from scripts.trial.link_client import CHANNEL, Talk
@@ -83,7 +85,6 @@ from scripts.trial.sessions.attended_on_mac import (
 from tests.invariants import InboxRow, OutboxRow, Saved
 from tests.made_up_link import MadeUpConnection, MadeUpLink
 from tests.scaled_clock import WALL, ScaledClock
-from tests.test_job_runs import REPOS
 
 STAMP = "20261205T010000Z"
 # The script's session, which its first line, the lid's, starts.
@@ -511,7 +512,6 @@ def _occurrence(at: datetime, session: str = JOB_SESSION) -> OccurrenceRow:
         mode="on_time",
         session_id=session,
         deliver_to="telegram",
-        jobs_hash="a" * 64,
         job_hash="b" * 64,
         job_json="{}",
         claimed_at=AT,
@@ -1159,18 +1159,16 @@ def test_a_phone_message_with_a_row_unsent_is_not_answered() -> None:
         assert answered(with_row, saved.inbox[0]) is said
 
 
-# The Mac side: the jobs file, the rules and the sleep model.
+# The Mac side: the job, the rules and the sleep model.
 
 
-def test_the_once_job_is_one_the_service_reads() -> None:
+def test_the_once_job_is_due_at_its_minute_in_utc() -> None:
     # 17:07 on the US west coast is 01:07 the next day in UTC.
     at = datetime(2026, 12, 4, 17, 7, tzinfo=ZoneInfo("America/Los_Angeles"))
-    read = read_jobs_file(once_job(at).encode(), REPOS)
-    assert isinstance(read, JobsFile)
-    assert read.zone == "UTC"
-    assert [(job.id, job.once, job.channel) for job in read.jobs] == [
-        (JOB_ID, "2026-12-05 01:07", "telegram")
-    ]
+    job = once_job(at)
+    assert (job.id, job.zone, job.channel) == (JOB_ID, "UTC", "telegram")
+    assert job.starts == (Once("2026-12-05 01:07"),)
+    assert job_from_json(job_json(job)) == job
 
 
 def test_what_was_typed_before_a_prompt_is_dropped() -> None:

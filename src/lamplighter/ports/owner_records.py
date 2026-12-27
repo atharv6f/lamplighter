@@ -87,7 +87,7 @@ type FolderId = str
 # A stored config's id: the hash of its text.
 type ConfigId = str
 
-# A job's id, as the jobs file names it.
+# A job's id, which it keeps for good.
 type JobId = str
 
 # The key of one occurrence of a job in the run ledger.
@@ -189,7 +189,6 @@ ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
 type NoticeKind = Literal[
     "safe_mode",
     "program_down",
-    "jobs_file",
     "connector",
     "improvement",
     "was_off",
@@ -201,7 +200,6 @@ type NoticeKind = Literal[
 NOTICE_KIND_VALUES: tuple[NoticeKind, ...] = (
     "safe_mode",
     "program_down",
-    "jobs_file",
     "connector",
     "improvement",
     "was_off",
@@ -411,6 +409,14 @@ type Telling = Literal["always", "news_or_problem"]
 TELLING_VALUES: tuple[Telling, ...] = (
     "always",
     "news_or_problem",
+)
+
+# What starts a job.
+type JobStartKind = Literal["times", "every", "once"]
+JOB_START_KIND_VALUES: tuple[JobStartKind, ...] = (
+    "times",
+    "every",
+    "once",
 )
 
 # Where the service reads the owner's public keys from. The anchor is what makes a key
@@ -2268,6 +2274,101 @@ class FirstLook:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ToldLine:
+    """One thing a job was told."""
+
+    # The words.
+    text: MarkedText
+
+    # The chat they came from. Null for words typed in the form.
+    chat: SessionId | None = None
+
+    # The place of the message in that chat's log.
+    message: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AtTimesStart:
+    """A job starts at times of the day."""
+
+    # `times`.
+    kind: Literal["times"] = "times"
+
+    # Local times, as 07:30.
+    times: tuple[str, ...]
+
+    # The days, all seven for every day.
+    days: tuple[Weekday, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EveryStart:
+    """A job starts every so many minutes."""
+
+    # `every`.
+    kind: Literal["every"] = "every"
+
+    # How many.
+    minutes: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OnceStart:
+    """A job starts once."""
+
+    # `once`.
+    kind: Literal["once"] = "once"
+
+    # The local time, as 2027-01-04 09:00.
+    at: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobUntil:
+    """When a job is over. It has a day, words, or both."""
+
+    # The last local day, as 2027-01-04.
+    date: str | None = None
+
+    # Words that say when, which a run of the job reads.
+    words: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobNextStep:
+    """One thing that comes next in a job."""
+
+    # What.
+    text: MarkedText
+
+    # Its local day, when it has one.
+    date: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobStanding:
+    """Where a job stands, as one of its runs wrote it."""
+
+    # It in a few words.
+    headline: MarkedText
+
+    # A line under it.
+    line: MarkedText | None = None
+
+    # What comes next, soonest first.
+    next: tuple[JobNextStep, ...]
+
+    # When the run that wrote it was due.
+    due_at: Time
+
+    # The session of that run.
+    session: SessionId
+
+    # Whether that run was private.
+    private: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Job:
     """One job in force, with every default filled in. It follows the code's
     `ScheduledJob`."""
@@ -2278,22 +2379,32 @@ class Job:
     # The hash of this exact job. A change passes it back.
     job_hash: Hash
 
+    # What the owner calls it.
+    name: str | None = None
+
     # Its instructions, as the owner confirmed them.
     brief: MarkedText
 
-    # Times of day, as 07:30, in the jobs file's zone.
+    # What it was told, a line for each time. `brief` is all of them, one under the
+    # other.
+    told: tuple[ToldLine, ...] | None = None
+
+    # What starts it. Any of them does.
+    starts: tuple[JobStart, ...] | None = None
+
+    # Times of day, as 07:30, for a job whose one start is at times of the day.
     times: tuple[str, ...] | None = None
 
-    # The days it runs. Null means every day.
+    # The days of `times`. Null means every day.
     days: tuple[Weekday, ...] | None = None
 
-    # Or: every this many minutes.
+    # For a job whose one start is every so many minutes: how many.
     every_minutes: int | None = None
 
-    # Or: once, at this local time.
+    # For a job whose one start is once: the local time.
     once: str | None = None
 
-    # The zone its times are in.
+    # The zone its times and dates are in.
     zone: str
 
     # Where its result goes. A private job may use only `mac`.
@@ -2315,8 +2426,23 @@ class Job:
     # Its own limits.
     limits: JobLimits
 
-    # False while it is paused.
+    # False while it is paused, and once it has ended.
     enabled: bool
+
+    # The local day it goes on again, as 2027-01-04, for a pause with a date.
+    paused_until: str | None = None
+
+    # When it is over, when the owner said so.
+    until: JobUntil | None = None
+
+    # When the owner ended it. A job also ends once the day of `until` is over.
+    ended_at: Time | None = None
+
+    # The model of the settings it runs on. Null for the main one.
+    model: str | None = None
+
+    # Where it stands, as its newest run wrote it.
+    standing: JobStanding | None = None
 
     # The id of its check.
     check: str
@@ -2342,8 +2468,8 @@ class Job:
     # The skill its runs work by. Without it in use, the job does not run.
     skill: SkillName | None = None
 
-    # The chat that set it up. It may be deleted since. Absent for a job the owner
-    # wrote.
+    # The chat that set it up. It may be deleted since. Absent for a job set up on the
+    # form.
     from_chat: SessionId | None = None
 
     # When it is next due.
@@ -2369,10 +2495,11 @@ class Occurrence:
 
     # Why it was skipped or refused, or waits for a new sign-in. Known values:
     # `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`,
-    # `skill_missing`, `no_config`, `local_model_down`, `connector_missing`,
-    # `connector_held_back`, `sign_in_needed`, `called_off` for one the owner paused or
-    # removed while it waited, and `you` for one the owner skipped. One that waits for a
-    # sign-in has `sign_in_needed:` and the account's name.
+    # `skill_missing`, `repo_missing`, `model_missing`, `no_config`, `local_model_down`,
+    # `connector_missing`, `connector_held_back`, `sign_in_needed`, `called_off` for one
+    # the owner paused, ended or removed while it waited, and `you` for one the owner
+    # skipped. One that waits for a sign-in has `sign_in_needed:` and the account's
+    # name.
     reason: str | None = None
 
     # True when it ran as a catch-up after its time.
@@ -2400,8 +2527,7 @@ class ResumeFacts:
     """What turning a paused job back on would do, so that the owner's yes is a yes
     to all of it. The challenge of `job.resume` says the same in words. New to build."""
 
-    # When it was paused. Null when the jobs file was changed by hand and no time was
-    # saved.
+    # When it was paused or ended. Null for a job that ended on its last day.
     paused_since: Time | None = None
 
     # The missed time that would run straight away, because it is still inside the job's
@@ -2410,8 +2536,8 @@ class ResumeFacts:
 
     # What changed around the job since it last ran, each in the harness's words: its
     # check, a connector's tools, the version in use, the rules. Empty when nothing did.
-    # The last run is the measure, not the pause, because each run already saves the
-    # hashes it ran under and a pause made by hand saves no time.
+    # The last run is the measure, not the pause, because each run saves the hashes it
+    # ran under.
     changed: tuple[MarkedText, ...]
 
     # True when the job has no run yet, so there is nothing to compare with.
@@ -2426,7 +2552,8 @@ class JobForm:
     # The job to change. Left out for a new job.
     id: JobId | None = None
 
-    # A name for a new job, from which its id is made.
+    # What the owner calls it. A new job needs one, and its id is made from it. Left
+    # out, a change keeps the job's.
     name: str | None = None
 
     # What to do.
@@ -2468,6 +2595,14 @@ class JobForm:
     # The skill its runs work by. An empty text for none. Left out, a change keeps the
     # job's.
     skill: str | None = None
+
+    # When it is over. One with no day and no words for never. Left out, a change keeps
+    # the job's.
+    until: JobUntil | None = None
+
+    # The model of the settings it runs on. An empty text for the main one. Left out, a
+    # change keeps the job's.
+    model: str | None = None
 
     # The connector tools it may use.
     connector_tools: tuple[str, ...] | None = None
@@ -2818,10 +2953,6 @@ class Status:
 
     # The next few occurrences of jobs.
     next_jobs: tuple[NextJob, ...]
-
-    # What is wrong with the jobs file, when it did not load. The jobs of the last good
-    # read stay in force.
-    jobs_problem: MarkedText | None = None
 
     # Working copies no open run works in. Null when they have not been counted since
     # the start.
@@ -4825,6 +4956,10 @@ type Item = (
     | MarkerItem
 )
 
+# One thing that starts a job. A client that does not know a value of `kind` says that
+# the job starts in a way it cannot show.
+type JobStart = AtTimesStart | EveryStart | OnceStart
+
 # One thing a saved event changed. A client replaces what it holds under the same id. A
 # client that does not know a value of `kind` skips that change.
 type Change = SessionChange | RunChange | ItemChange | NoticeChange | SessionDeleted
@@ -4857,6 +4992,9 @@ UNIONS = {
             "fact": FactItem,
             "marker": MarkerItem,
         },
+    ),
+    "JobStart": Tagged(
+        "kind", {"times": AtTimesStart, "every": EveryStart, "once": OnceStart}
     ),
     "Change": Tagged(
         "kind",
@@ -7285,14 +7423,11 @@ class JobListParams:
 class JobListReturns:
     """The jobs in force, and any draft not yet saved."""
 
-    # In the jobs file's order.
+    # The job set up first comes first.
     jobs: tuple[Job, ...]
 
     # Drafts the owner has not confirmed yet.
     drafts: tuple[JobDraft, ...]
-
-    # What is wrong with the jobs file, when it did not load.
-    problem: MarkedText | None = None
 
     # The mark of the `jobs` collection.
     rev: Rev
@@ -7495,6 +7630,10 @@ class JobPauseParams:
     # Which.
     job: JobId
 
+    # The local day it goes on again by itself, as 2027-01-04. Left out, it stays
+    # paused.
+    until: str | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -7513,8 +7652,35 @@ class JobPauseReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobEndParams:
+    """End a job. It starts no more, and its runs and all it made stay. It takes
+    power away, so it is a press."""
+
+    # Which.
+    job: JobId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobEndReturns:
+    """End a job. It starts no more, and its runs and all it made stay. It takes
+    power away, so it is a press."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class JobResumeParams:
-    """Turn a paused job back on. It always takes the stronger confirmation."""
+    """Turn a job that is paused or has ended back on. It always takes the stronger
+    confirmation."""
 
     # Which.
     job: JobId
@@ -7532,7 +7698,8 @@ class JobResumeParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobResumeReturns:
-    """Turn a paused job back on. It always takes the stronger confirmation."""
+    """Turn a job that is paused or has ended back on. It always takes the stronger
+    confirmation."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -7602,8 +7769,8 @@ class JobDraftReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobSaveParams:
-    """Put a draft in force, exactly as it was shown. The service writes the jobs
-    file. A job cannot be saved without a check."""
+    """Put a draft in force, exactly as it was shown. A job cannot be saved without a
+    check."""
 
     # The draft.
     draft: str
@@ -7621,8 +7788,8 @@ class JobSaveParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobSaveReturns:
-    """Put a draft in force, exactly as it was shown. The service writes the jobs
-    file. A job cannot be saved without a check."""
+    """Put a draft in force, exactly as it was shown. A job cannot be saved without a
+    check."""
 
     # The job now in force.
     job: Job
@@ -11154,7 +11321,20 @@ CALLS = {
         returns=JobPauseReturns,
         confirm="press",
         safe_mode="works",
-        reasons=(),
+        reasons=(
+            "bad_job",
+            "changed_since_shown",
+        ),
+    ),
+    "job.end": CallRow(
+        name="job.end",
+        kind="act",
+        capability="jobs",
+        params=JobEndParams,
+        returns=JobEndReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
     ),
     "job.resume": CallRow(
         name="job.resume",
@@ -12373,6 +12553,7 @@ CAPABILITIES = {
             "job.run_now",
             "job.skip",
             "job.pause",
+            "job.end",
             "job.resume",
         ),
         ("sessions",),

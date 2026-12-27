@@ -20,25 +20,22 @@ import random
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import pytest
 
 from lamplighter.adapters import JobProposals
-from lamplighter.adapters.in_memory import InMemoryJobLedger
+from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.chat import Connectors, run_spec
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
-from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import TurnEnd, account_tools, narrowed_sets
 from lamplighter.core.connector_grant import server_of
 from lamplighter.core.job_runs import first_line
 from lamplighter.ports import (
     WEEKDAYS,
-    Failure,
     ScheduledJob,
     Secret,
-    read_jobs_file,
+    told_text,
     utc_text,
 )
 from tests.any_skill import any_skill
@@ -52,6 +49,8 @@ from tests.live.test_account_questions import (
     settings_with,
     usages,
 )
+from tests.saved_jobs_kit import day_times, jobs_saved
+from tests.sqlite.helpers import opened
 from tests.test_job_runs import row_of
 
 ZONE = "America/Los_Angeles"
@@ -125,12 +124,12 @@ def connect(chat: LiveChat, worlds: ConnectedWorlds, job: ScheduledJob | None) -
         connectors = Connectors(own, preloaded=tuple(each.name for each in own))
     proposals = JobProposals(
         Path(chat.config.store.dir),
+        SqliteJobStore(opened(Path(chat.config.store.dir) / "state.db")),
         lambda: ZONE,
         lambda: False,
         lambda private: account_tools(sets, private),
         any_skill,
-        code_repos(chat.config),
-        InMemoryJobLedger(),
+        chat.clock,
     )
     tools = JoinedTools(JoinedTools(chat.tooling.tools, worlds.tools), proposals)
     chat.tooling = dataclasses.replace(chat.tooling, tools=tools, connectors=connectors)
@@ -166,12 +165,8 @@ async def one_run(
         "wrote": sum(each.output or 0 for each in usages(events)),
         "seconds": round(time.monotonic() - started, 1),
     }
-    file = Path(chat.config.store.dir) / "jobs.toml"
-    if not file.exists():
-        return row, None
-    read = read_jobs_file(file.read_bytes(), code_repos(chat.config))
-    assert not isinstance(read, Failure), read
-    return row, read.jobs[-1]
+    jobs = jobs_saved(Path(chat.config.store.dir))
+    return row, jobs[-1] if jobs else None
 
 
 async def asked_and_run(folder: Path, model: str, asked: AskedJob) -> dict[str, object]:
@@ -185,13 +180,14 @@ async def asked_and_run(folder: Path, model: str, asked: AskedJob) -> dict[str, 
     accounts = sorted({server_of(tool) for tool in job.connector_tools})
     now = utc_text(datetime.now(UTC))
     due = dataclasses.replace(row_of(mode="on_time"), due_at=now, claimed_at=now)
-    brief = f"{first_line(due, job, ZoneInfo(ZONE), None)}\n{job.brief}"
+    brief = f"{first_line(due, job, None)}\n{told_text(job)}"
     ran, _ = await one_run(folder / "run", model, job, brief)
-    when_right = (job.times, job.days) == ((asked.time,), asked.days)
+    when = day_times(job)
+    when_right = (when.times, when.days) == ((asked.time,), asked.days)
     return {
         **row,
         "right": when_right and accounts == sorted(asked.accounts),
-        "job": {"times": job.times, "days": job.days, "brief": job.brief},
+        "job": {"times": when.times, "days": when.days, "brief": told_text(job)},
         "accounts": accounts,
         "ran": ran,
     }

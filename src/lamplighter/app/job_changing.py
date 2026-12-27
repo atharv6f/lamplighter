@@ -1,32 +1,31 @@
 """The `change_job` tool: changes, pauses or turns back on one job, after your yes.
 
-It writes the jobs file as a press on the Jobs page does: under the same
-lock, only the lines of what changes, and never when the job has moved
-since the plan. The question shows the job as it is and as it would be.
+It saves the job as a press on the Jobs page does, and never when the job
+has moved since the plan. The question shows the job as it is and as it would be.
 """
 
 import dataclasses
 from collections.abc import Sequence
+from datetime import datetime
 from typing import cast
 from zoneinfo import ZoneInfo
 
 from lamplighter.app.job_tools_parts import (
     JobToolsParts,
     job_named,
-    jobs_now,
     no_such_job,
     refused,
 )
-from lamplighter.app.jobs_file_lock import JOBS_FILE, jobs_file_held, write_jobs_file
-from lamplighter.core import with_job_keys
-from lamplighter.core.job_change import SCHEDULE, changed_job, only_pauses
-from lamplighter.core.job_table import changed_keys, job_keys
-from lamplighter.core.job_words import schedule_words, time_words
+from lamplighter.app.saved_jobs import set_up_jobs
+from lamplighter.core.job_change import changed_job, only_pauses, turned_on
+from lamplighter.core.job_state import job_state
+from lamplighter.core.job_words import off_words, schedule_words, time_words
 from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
     CLAIMS,
+    START_FIELDS,
     Failure,
-    JobsFile,
+    JobPut,
     JsonObject,
     JsonValue,
     Plan,
@@ -36,6 +35,9 @@ from lamplighter.ports import (
     ToolSpec,
     job_hash,
     job_json,
+    job_with_id,
+    run_that_calls,
+    told_text,
     utc_text,
 )
 
@@ -46,18 +48,20 @@ TIME_PASSED = "That time has passed, so the job would never run."
 REST_KEPT = "Everything else about it, and every other job, is as it was."
 CHECK_TAKEN_OFF = "Its check was made for the old brief, so it was taken off."
 MOVED = "The job was changed by someone else just now. Look at it again."
-NOT_CLEAN = (
-    "jobs.toml could not be changed without touching other lines. The person"
-    " can change the job there by hand."
+LAST_DAY_PASSED = (
+    "Its last day, {day}, has passed. Turning it back on takes that day away, so the"
+    " person does it on the Jobs page, which says so."
 )
-BRIEF_STAYS_PRIVATE = (
-    "This chat is private and that job is not, so its brief can't be written from"
+WORDS_STAY_PRIVATE = (
+    "This chat is private and that job is not, so its {field} can't be written from"
     " here: another model than this Mac's would read it."
 )
 _PROBE_KIND = "job_changed"
 _ACCOUNTS = "accounts"
-# What a call may change, beside the accounts, which the file holds as tools.
-_FIELDS = (*SCHEDULE, "brief", "skill", "paused")
+# What a call may change, beside the accounts, which a job holds as tools.
+_FIELDS = (*START_FIELDS, "name", "brief", "skill", "paused")
+# Where a new brief came from, as the harness puts it in the call.
+_CAME_FROM = ("from_chat", "message")
 _OUTPUT_CAP = 2_000
 _SPEC = ToolSpec(
     CHANGE_JOB,
@@ -69,6 +73,11 @@ _SPEC = ToolSpec(
         "type": "object",
         "properties": {
             "job": {"type": "string", "description": "The job's id."},
+            "name": {
+                "type": "string",
+                "description": "What the person calls it from now on, at most 60"
+                " characters. Its id stays.",
+            },
             "brief": {
                 "type": "string",
                 "description": "The whole new brief. It replaces the old one, so"
@@ -115,8 +124,7 @@ _SPEC = ToolSpec(
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class _Change:
-    # The file as it was read, the job in it, and the job as it would be.
-    jobs: JobsFile
+    # The job as it is saved, and as it would be.
     before: ScheduledJob
     after: ScheduledJob
 
@@ -167,102 +175,90 @@ class JobChanges:
             unknown = await self._parts.skill_problem(str(skill))
             if unknown is not None:
                 return refused(unknown) if isinstance(unknown, str) else unknown
-        change = self._change(arguments, utc_text(self._parts.clock.now()))
+        now = self._parts.clock.now()
+        change = await self._change(arguments, now)
         if not isinstance(change, _Change):
             return change
-        zone = change.jobs.zone
-        before, after = job_json(change.before, zone), job_json(change.after, zone)
-        shown = after
-        if change.before.enabled and not change.after.enabled:
+        before, after = job_json(change.before), job_json(change.after)
+        shown = change.after
+        states = [job_state(job, now) for job in (change.before, change.after)]
+        pauses = states == ["on", "paused"]
+        if pauses:
             # The time of a pause is the yes's, which the question can't know.
-            shown = job_json(dataclasses.replace(change.after, paused_at=None), zone)
+            shown = dataclasses.replace(shown, paused_at=None)
         return Plan(
             target=self.target(name, arguments),
             probe={
                 "kind": _PROBE_KIND,
-                "path": str(self._parts.folder / JOBS_FILE),
+                "store": str(self._parts.folder),
                 "id": change.before.id,
                 "before": job_hash(before),
                 "after": job_hash(after),
-                "paused_at": change.after.paused_at,
+                "at": utc_text(now),
             },
             undo=None,
             whole={
-                "job": shown,
+                "job": job_json(shown),
+                "pauses": pauses,
                 "check": None,
                 "first_look": None,
                 "replaces": before,
             },
-            press_is_enough=only_pauses(change.before, change.after),
+            press_is_enough=only_pauses(change.before, change.after, now),
         )
 
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
-        """Write the change, or change nothing and say why.
-
-        Nothing waits between the file's read and its write, and the lock is
-        held from one to the other, so no other save falls between them.
-        """
+        """Save the change, or change nothing and say why."""
         del name, confirmed
         probe = plan.probe or {}
-        try:
-            with jobs_file_held(self._parts.folder):
-                return self._changed(arguments, probe)
-        except OSError as error:
-            return Failure(
-                kind="unavailable",
-                effect="unknown",
-                message=f"jobs.toml could not be changed: {error.strerror}.",
-                source=CHANGE_JOB,
-            )
-
-    async def check(self, probe: JsonObject) -> bool | None:
-        """Say whether the file holds the probe's job as changed, or as it was.
-
-        None for another tool's probe, and when the job is neither: it was
-        changed again since, or taken away.
-        """
-        path = str(self._parts.folder / JOBS_FILE)
-        if probe.get("kind") != _PROBE_KIND or probe.get("path") != path:
-            return None
-        jobs = jobs_now(self._parts)
-        if not isinstance(jobs, JobsFile):
-            return None
-        job = next((one for one in jobs.jobs if one.id == probe.get("id")), None)
-        now = None if job is None else job_hash(job_json(job, jobs.zone))
-        if now == probe.get("after"):
-            return True
-        return False if now == probe.get("before") else None
-
-    def _changed(
-        self, arguments: JsonObject, probe: JsonObject
-    ) -> ToolResult | Failure:
-        # Worked out again under the lock. The pause keeps the plan's time,
-        # so the job saved is the one the probe looks for.
-        change = self._change(arguments, str(probe.get("paused_at")))
+        # Worked out again from the job as it is now, at the plan's time, so
+        # a pause saves the job the probe looks for.
+        change = await self._change(
+            arguments, datetime.fromisoformat(str(probe.get("at")))
+        )
         if not isinstance(change, _Change):
             return change
-        jobs, before, after = change.jobs, change.before, change.after
-        hashes = [job_hash(job_json(job, jobs.zone)) for job in (before, after)]
+        before, after = change.before, change.after
+        hashes = [job_hash(job_json(job)) for job in (before, after)]
         # The accounts' tools may have changed since the plan, and the job not.
         if hashes != [probe.get("before"), probe.get("after")]:
             return refused(MOVED)
-        repos = self._parts.repos
-        keys = changed_keys(job_keys(before), job_keys(after))
-        text = (self._parts.folder / JOBS_FILE).read_bytes().decode("utf-8")
-        new = with_job_keys(text, jobs, after, keys, repos)
-        if new is None:
-            return refused(NOT_CLEAN)
-        write_jobs_file(self._parts.folder, new)
-        told = [f"Changed job {after.id}.", self._runs_words(after, jobs.zone)]
+        saved = await self._parts.saved.put(
+            JobPut(after, hashes[0], run_that_calls(arguments)),
+            utc_text(self._parts.clock.now()),
+        )
+        if isinstance(saved, Failure):
+            return refused(MOVED) if saved.kind == "conflict" else saved
+        told = [f"Changed job {after.id}.", self._runs_words(after)]
         if after.check != before.check:
             told.append(CHECK_TAKEN_OFF)
         return ToolResult(" ".join((*told, REST_KEPT)), is_error=False, effect="done")
 
-    def _change(self, arguments: JsonObject, at: str) -> _Change | ToolResult | Failure:
-        jobs = jobs_now(self._parts)
-        if not isinstance(jobs, JobsFile):
+    async def check(self, probe: JsonObject) -> bool | None:
+        """Say whether the probe's job is saved as changed, or as it was.
+
+        None for another tool's probe, and when the job is neither: it was
+        changed again since, or taken away.
+        """
+        store = str(self._parts.folder)
+        if probe.get("kind") != _PROBE_KIND or probe.get("store") != store:
+            return None
+        jobs = await set_up_jobs(self._parts.saved)
+        if isinstance(jobs, Failure):
+            return None
+        job = job_with_id(jobs, str(probe.get("id")))
+        now = None if job is None else job_hash(job_json(job))
+        if now == probe.get("after"):
+            return True
+        return False if now == probe.get("before") else None
+
+    async def _change(
+        self, arguments: JsonObject, now: datetime
+    ) -> _Change | ToolResult | Failure:
+        jobs = await set_up_jobs(self._parts.saved)
+        if isinstance(jobs, Failure):
             return jobs
         job_id = str(arguments.get("job"))
         before = job_named(self._parts, jobs, job_id)
@@ -272,27 +268,24 @@ class JobChanges:
         if isinstance(tools, str):
             return refused(tools)
         given = {key: arguments[key] for key in _FIELDS if key in arguments}
-        reader = (jobs.zone, self._parts.repos)
-        after = changed_job(before, given, tools, reader, at)
+        if told_text(before) == str(given.get("brief", "")).strip():
+            # The same words back keep the lines they are, and their check.
+            del given["brief"]
+        came_from = {key: arguments[key] for key in _CAME_FROM if key in arguments}
+        after = changed_job(before, {**given, **came_from}, tools, now)
         if isinstance(after, str):
             return refused(after)
-        if after.brief != before.brief:
-            if arguments.get("private") is True and not before.private:
-                return refused(BRIEF_STAYS_PRIVATE)
-            # A brief written after the chat read outside text may hold it,
-            # so the job's runs start as ones that read it too.
-            outside = before.outside or arguments.get("outside") is True
-            # A check judges whether a run did what the brief asks. The old
-            # brief's would fail good runs of the new one, or pass bad ones.
-            after = dataclasses.replace(after, outside=outside, check=CLAIMS)
+        after = _with_words(before, after, arguments)
+        if isinstance(after, str):
+            return refused(after)
         if after == before:
             return refused(NOTHING_NEW)
-        if any(key in given for key in SCHEDULE) and self._never_runs(after, jobs):
+        if before.until is not None and after.until != before.until:
+            # The question would show only that the job is turned on.
+            return refused(LAST_DAY_PASSED.format(day=before.until.date))
+        if any(key in given for key in START_FIELDS) and _never_runs(after, now):
             return refused(TIME_PASSED)
-        return _Change(jobs, before, after)
-
-    def _never_runs(self, job: ScheduledJob, jobs: JobsFile) -> bool:
-        return next_after(job, jobs.zone, self._parts.clock.now()) is None
+        return _Change(before, after)
 
     def _tools_of(
         self, arguments: JsonObject, job: ScheduledJob
@@ -310,13 +303,40 @@ class JobChanges:
                 return NO_SUCH_ACCOUNT.format(name=name, others=others)
         return sorted({tool for name in names for tool in connected[name]})
 
-    def _runs_words(self, job: ScheduledJob, zone: str) -> str:
+    def _runs_words(self, job: ScheduledJob) -> str:
         # Said back, so the model tells the person what was saved and not what
         # it meant to save.
-        if not job.enabled:
-            return "It is paused and doesn't run until it is turned back on."
-        at = next_after(job, zone, self._parts.clock.now())
-        runs = f"It runs {schedule_words(job)} ({zone})."
+        now = self._parts.clock.now()
+        off = off_words(job, now)
+        if off is not None:
+            return off
+        at = next_after(job, now)
+        runs = f"It runs {schedule_words(job)} ({job.zone})."
         if at is None:
             return runs
-        return f"{runs} Next: {time_words(utc_text(at), ZoneInfo(zone))}."
+        return f"{runs} Next: {time_words(utc_text(at), ZoneInfo(job.zone))}."
+
+
+def _with_words(
+    before: ScheduledJob, after: ScheduledJob, arguments: JsonObject
+) -> ScheduledJob | str:
+    # The changed job with the marks its new words give it, or why this chat
+    # may not write them. Nothing to do when none of its words are new.
+    named, told = after.name != before.name, after.told != before.told
+    if not named and not told:
+        return after
+    if arguments.get("private") is True and not before.private:
+        return WORDS_STAY_PRIVATE.format(field="brief" if told else "name")
+    # Words written after the chat read outside text may hold it, so the
+    # job's runs start as ones that read it too.
+    outside = before.outside or arguments.get("outside") is True
+    # A check judges whether a run did what the brief asks. The old
+    # brief's would fail good runs of the new one, or pass bad ones.
+    check = CLAIMS if told else before.check
+    return dataclasses.replace(after, outside=outside, check=check)
+
+
+def _never_runs(job: ScheduledJob, now: datetime) -> bool:
+    # One that is paused or over is asked about as if it were on: its new
+    # times are for when it is.
+    return next_after(turned_on(job, now), now) is None

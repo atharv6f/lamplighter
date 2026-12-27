@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import JobProposals
-from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.job_proposal import PROPOSE_JOB
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.skill_proposal import PROPOSE_SKILL
@@ -16,10 +15,10 @@ from lamplighter.core.arguments_check import problems
 from lamplighter.ports import (
     Event,
     Failure,
+    JobStore,
     JsonObject,
     ToolCallPart,
     ToolProvider,
-    read_jobs_file,
     utc_text,
 )
 from tests.any_skill import any_skill
@@ -28,11 +27,11 @@ from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import DONE, asks, of_type, results, typed
 from tests.run_history import PRICES, SESSION, SPEC, inbound, open_run
+from tests.saved_jobs_kit import store_of
 from tests.stub_tools import StubTools
 from tests.test_skill_proposal import kit_of
 from tests.waiting_clock import JumpingClock
 
-REPOS = None
 JOB: JsonObject = {
     "id": "evening-walk",
     "times": ["18:00"],
@@ -52,10 +51,15 @@ ON_THIS_MAC = dataclasses.replace(
 EVERY_SESSION = [(False, False), (False, True), (True, False), (True, True)]
 
 
-def job_tool(store: Path) -> JobProposals:
-    ledger = InMemoryJobLedger()
+def job_tool(store: Path, saved: JobStore) -> JobProposals:
     return JobProposals(
-        store, lambda: "UTC", lambda: True, lambda private: {}, any_skill, REPOS, ledger
+        store,
+        saved,
+        lambda: "UTC",
+        lambda: True,
+        lambda private: {},
+        any_skill,
+        JumpingClock(),
     )
 
 
@@ -98,12 +102,19 @@ def test_a_job_takes_its_session_s_marks(
     tmp_path: Path, private: bool, outside: bool
 ) -> None:
     call = ToolCallPart(id="j1", name=PROPOSE_JOB, arguments=JOB)
-    events = run_to_a_yes(job_tool(tmp_path), call, private, outside)
+    saved = store_of()
+    events = run_to_a_yes(job_tool(tmp_path, saved), call, private, outside)
     check_question(events, private, outside)
-    found = read_jobs_file((tmp_path / "jobs.toml").read_bytes(), REPOS)
-    assert not isinstance(found, Failure), found
-    (job,) = found.jobs
+    held = asyncio.run(saved.all())
+    assert not isinstance(held, Failure), held
+    (job,) = [each.job for each in held]
     assert (job.private, job.outside) == (private, outside)
+    # It keeps the message you asked in, by its place in the chat. Text that
+    # came from outside is no message of yours.
+    (line,) = job.told
+    asked_in = of_type(events, "user_message")[0].seq
+    from_you = (None, None) if outside else (SESSION, asked_in)
+    assert (line.chat, line.message) == from_you
     assert not results(events)[-1]["is_error"]
 
 
@@ -114,7 +125,7 @@ def test_a_job_takes_the_mark_of_the_run_that_proposes_it(
     # A chat is made private by its switch, with settings that are not.
     call = ToolCallPart(id="j1", name=PROPOSE_JOB, arguments=JOB)
     clock = JumpingClock()
-    tools = JoinedTools(StubTools(clock), job_tool(tmp_path))
+    tools = JoinedTools(StubTools(clock), job_tool(tmp_path, store_of()))
     loop = in_memory(ModelByRequest(in_order(DONE)), clock, tools)
 
     async def body() -> tuple[Event, ...]:
@@ -138,7 +149,10 @@ def test_a_skill_takes_its_session_s_outside_mark(
 
 
 def test_a_model_may_give_neither_mark(tmp_path: Path) -> None:
-    for tool, given in ((job_tool(tmp_path), JOB), (kit_of(tmp_path).tool, SKILL)):
+    for tool, given in (
+        (job_tool(tmp_path, store_of()), JOB),
+        (kit_of(tmp_path).tool, SKILL),
+    ):
         (entry,) = tool.list_tools()
         assert problems(entry.spec.arguments_schema, given) == ()
         for mark in ("private", "outside"):

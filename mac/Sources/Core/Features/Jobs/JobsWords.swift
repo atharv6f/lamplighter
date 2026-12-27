@@ -32,14 +32,9 @@ public enum JobsWords {
     public static let resting: AppWords = "Not coming up"
     /// Over the jobs the owner filled in and has not saved.
     public static let notSaved: AppWords = "Not saved yet"
-    /// Over what is wrong with the jobs file.
-    public static let jobsFileProblem: AppWords =
-        "The jobs file did not load. The jobs below are from its last good read, and stay in force."
     /// Where the message of a failed read came from, should it be from
     /// outside.
     public static let fromTheService: AppWords = "From the service"
-    /// Where the jobs file's problem came from, should it be from outside.
-    public static let jobsFile: AppWords = "From the jobs file"
     /// Where a text in a job's page came from, should it be from outside.
     public static let fromOutside: AppWords = "From outside"
     /// The link that runs a job once now.

@@ -1,6 +1,6 @@
 // A line of the jobs pages that mixes the app's own words with a record's
 // strings: "Every day at 2:15 PM (Asia/Tokyo). Next: tomorrow 2:15 PM", where
-// "Asia/Tokyo" is the job's own zone as the jobs file writes it. The words stay the app's and the
+// "Asia/Tokyo" is the job's own zone as the link gives it. The words stay the app's and the
 // strings stay the record's, so the view draws each piece through its own
 // kind of text and a string from the link never becomes words the app wrote.
 

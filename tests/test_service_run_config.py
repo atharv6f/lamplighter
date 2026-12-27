@@ -15,7 +15,6 @@ from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
-from lamplighter.app.job_ticker import JOBS_FILE
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry, ServerPlace, YourServer
 from lamplighter.app.own_files import ReadSkill
@@ -28,11 +27,12 @@ from lamplighter.ports import (
     BlobStore,
     Event,
     Failure,
-    JobLedger,
+    JobStore,
     ModelRequest,
     ToolProvider,
     config_record_id,
 )
+from scripts.made_up_jobs import write_jobs
 from tests.ladder_kit import DOWN, SteeredHealth
 from tests.model_by_request import assistant_turns
 from tests.rollout_kit import override, reverted
@@ -328,7 +328,7 @@ def test_a_polite_stop_ends_the_commands_of_every_config_built(
 
 # Every five minutes, so one is due within minutes of the clock's start.
 PRIVATE_JOB = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "diary"\nevery_minutes = 5\n'
+    'zone = "UTC"\n[[jobs]]\nid = "diary"\nevery_minutes = 5\n'
     'brief = "Read my made-up diary."\nprivate = true\nchannel = "terminal"\n'
 )
 
@@ -353,7 +353,7 @@ def test_a_private_job_may_start_when_the_active_configs_local_model_answers(
     )
 
     async def scene() -> int:
-        (made.folder / JOBS_FILE).write_text(PRIVATE_JOB)
+        write_jobs(made.folder, PRIVATE_JOB)
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         # Past the job's due time, and a while more for its run.
         for _ in range(400):
@@ -420,7 +420,7 @@ def test_a_run_open_on_a_config_a_revert_takes_out_of_use_ends(
 
 # Two jobs due within minutes, one by the skill in use and one by a gone one.
 SKILL_JOBS = (
-    'v = 1\nzone = "UTC"\n'
+    'zone = "UTC"\n'
     '[[jobs]]\nid = "notes"\nevery_minutes = 5\nbrief = "Read my made-up notes."\n'
     'skill = "weekly-report"\n'
     '[[jobs]]\nid = "trips"\nevery_minutes = 5\nbrief = "Read my made-up trips."\n'
@@ -445,7 +445,7 @@ def test_a_job_s_run_is_told_its_skill_and_one_with_a_gone_skill_does_not_run(
     short_tmp: Path,
 ) -> None:
     made = with_a_skill(served(short_tmp))
-    (made.folder / JOBS_FILE).write_text(SKILL_JOBS)
+    write_jobs(made.folder, SKILL_JOBS)
 
     async def scene() -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
@@ -477,14 +477,14 @@ def test_a_chat_s_job_tools_know_the_skills_of_the_config_in_use(
     checks: list[Callable[[str], Awaitable[str | Failure | None]]] = []
 
     def job_tools(
-        ledger: JobLedger,
+        saved: JobStore,
         zone: Callable[[], str | None],
         phone: Callable[[], bool],
         accounts: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
     ) -> ToolProvider:
         checks.append(skill_problem)
-        return made.parts.job_tools(ledger, zone, phone, accounts, skill_problem)
+        return made.parts.job_tools(saved, zone, phone, accounts, skill_problem)
 
     parts = dataclasses.replace(made.parts, job_tools=job_tools)
 

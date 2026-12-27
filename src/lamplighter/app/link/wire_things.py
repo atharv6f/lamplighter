@@ -4,10 +4,10 @@ from lamplighter.adapters.sqlite import (
     SqliteArtifactLibrary,
     SqliteChangeStore,
     SqliteFolderStore,
+    SqliteJobStore,
 )
 from lamplighter.app.connector_limits import connector_limits
 from lamplighter.app.link.own_parts import WireSources
-from lamplighter.app.link.wire_jobs import wire_jobs
 from lamplighter.app.link.wire_memory import wire_memory
 from lamplighter.app.readers import (
     AccountReader,
@@ -27,7 +27,11 @@ def wire_things(sources: WireSources) -> Things:
     return Things(
         {
             "chat": ChatReader(stores.log),
-            "job": JobReader(wire_jobs(sources).reading, stores.jobs),
+            "job": JobReader(
+                SqliteJobStore(stores.connection),
+                stores.jobs,
+                SqliteChangeStore(stores.connection),
+            ),
             "fact": FactReader(wire_memory(sources).store),
             "skill": SkillReader(sources.configs, sources.rollout),
             "folder": FolderReader(

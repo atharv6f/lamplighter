@@ -381,7 +381,7 @@
       {
         "id": "ntc_made_up_4",
         "at": "2026-12-07T09:00:00Z",
-        "notice_kind": "jobs_file",
+        "notice_kind": "program_down",
         "text": {
           "source": "harness",
           "text": "bills-reminder, due 9:00 AM: not run, because its check could not be read.",
@@ -423,10 +423,10 @@
       {
         "id": "ntc_made_up_7",
         "at": "2026-12-03T09:00:00Z",
-        "notice_kind": "jobs_file",
+        "notice_kind": "program_down",
         "text": {
           "source": "harness",
-          "text": "The jobs file has a problem, so the last good version stays in force.",
+          "text": "The model on this Mac took too long to start, so it was started again.",
           "cut": false,
           "unseen": []
         },
@@ -535,7 +535,7 @@
             {
               "id": "ntc_made_up_4",
               "at": "2026-12-07T09:00:00Z",
-              "notice_kind": "jobs_file",
+              "notice_kind": "program_down",
               "text": {
                 "source": "harness",
                 "text": "bills-reminder, due 9:00 AM: not run, because its check could not be read.",
@@ -577,10 +577,10 @@
             {
               "id": "ntc_made_up_7",
               "at": "2026-12-03T09:00:00Z",
-              "notice_kind": "jobs_file",
+              "notice_kind": "program_down",
               "text": {
                 "source": "harness",
-                "text": "The jobs file has a problem, so the last good version stays in force.",
+                "text": "The model on this Mac took too long to start, so it was started again.",
                 "cut": false,
                 "unseen": []
               },

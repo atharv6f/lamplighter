@@ -16,17 +16,17 @@ from lamplighter.adapters import KeychainSecrets, SystemClock
 from lamplighter.adapters.heartbeat_ping import PING_NAME
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.git_output import git_output
-from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.service_log import log_folder
 from lamplighter.app.trial_secrets import keychain_service
-from lamplighter.ports import JobsFile, Secret, SecretStore, read_jobs_file
+from lamplighter.ports import Secret, SecretStore
 from scripts.numbers import read_store, reply_lines
 from scripts.trial.clocks import read_clocks
 from scripts.trial.config_in_use import in_use_wrong
 from scripts.trial.day_caps import day_cap_reached
 from scripts.trial.escape_plan import EscapePlan, Target, draw_escape
 from scripts.trial.first_reply_plan import draw_first_reply
-from scripts.trial.kills_plan import JOBS_FILE, draw_kills
+from scripts.trial.kills_plan import JOB as KILLS_JOB
+from scripts.trial.kills_plan import draw_kills
 from scripts.trial.macos import pid_in, print_trial, run_command, wifi_device
 from scripts.trial.marker import (
     MARKER_ADDED,
@@ -67,7 +67,6 @@ from scripts.trial.sessions.first_reply_judged import (
 )
 from scripts.trial.sessions.kills import play_kills
 from scripts.trial.sessions.kills_on_mac import (
-    JOBS_NAME,
     OnMac,
     barrier_of,
     kills_wrong,
@@ -117,7 +116,7 @@ from scripts.trial.sessions.soak_on_mac import (
 )
 from scripts.trial.sessions.soak_on_mac import barrier_of as barrier_of_soak
 from scripts.trial.soak_bounds import judged_line
-from scripts.trial.soak_plan import JOBS_FILE as SOAK_JOBS
+from scripts.trial.soak_plan import JOB as SOAK_JOB
 from scripts.trial.soak_plan import SoakPlan, arm_line, cancel_lines, draw_soak
 from scripts.trial.soak_wakes import zone_of
 from tests.live.replay_child import SESSION as REPLAY_SESSION
@@ -243,7 +242,7 @@ def kills(seed: int) -> int:
 def _kills_in(mac: OnMac, seed: int, stamp: str, report: Report) -> int:
     plan = draw_kills(seed, stamp)
     report.add({"seed": seed, "kill_windows": [list(w) for w in plan.kill_windows]})
-    put_jobs(mac.store, JOBS_FILE)
+    put_jobs(mac.store, KILLS_JOB)
     # The trial is stopped and its job taken away however the session ends,
     # so a script that fails part way leaves nothing running or due.
     try:
@@ -257,7 +256,7 @@ def _kills_in(mac: OnMac, seed: int, stamp: str, report: Report) -> int:
         played = asyncio.run(play_kills(trial_of(mac), plan, barrier, written))
     finally:
         stopped = _stopped(report, LOCAL_SETTINGS)
-        (mac.store / JOBS_NAME).unlink(missing_ok=True)
+        put_jobs(mac.store)
     write_played(report, played)
     found = write_checked(report, read_saved(mac.store), played.talk)
     return _verdict(report, stopped, [*kills_wrong(played, first_at), *found])
@@ -296,7 +295,7 @@ def _attended_in(mac: OnMac, stamp: str, report: Report) -> int:
         )
     finally:
         stopped = _stopped(report, SETTINGS)
-        (mac.store / JOBS_NAME).unlink(missing_ok=True)
+        put_jobs(mac.store)
     report.add({"quiet": played.quiet, "barrier_ended": played.barrier_ended})
     for line in sleep_model_said(played.steps):
         print(line)
@@ -371,7 +370,7 @@ def _soak_in(
     # As in `kills`, the trial is stopped and its job taken away however
     # the session ends, from the moment its job is written.
     try:
-        put_jobs(mac.store, SOAK_JOBS)
+        put_jobs(mac.store, SOAK_JOB)
         put_check(mac.store)
         aside = log_aside(Path(config.tools.work_dir), stamp)
         report.add({"kind": "log", "set_aside": aside is not None})
@@ -387,7 +386,7 @@ def _soak_in(
         soaking.let_sleep()
         stopped = _stopped(report, LOCAL_SETTINGS)
         stopped_at = datetime.now(UTC)
-        (mac.store / JOBS_NAME).unlink(missing_ok=True)
+        put_jobs(mac.store)
     report.add(played_line(played))
     soaked = _soaked(mac, config, plan, played, first_at or plan.began, stopped_at)
     judged = soak_rules(soaked)
@@ -420,9 +419,9 @@ def first_reply(seed: int) -> int:
 def _first_reply_in(mac: OnMac, seed: int, stamp: str, report: Report) -> int:
     plan = draw_first_reply(seed, stamp)
     report.add({"seed": seed, "messages": sum(len(chat) for chat in plan.chats)})
-    # A jobs file a session killed part way left would run its job beside
+    # The job a session killed part way left would run beside
     # the messages, on the same model.
-    (mac.store / JOBS_NAME).unlink(missing_ok=True)
+    put_jobs(mac.store)
     # The trial is stopped however the session ends, so a script that fails
     # part way leaves nothing running.
     try:
@@ -734,14 +733,11 @@ def _soaked(
     stopped_at: datetime,
 ) -> Soaked:
     log = Path(config.tools.work_dir) / LOG
-    jobs = read_jobs_file(SOAK_JOBS.encode(), code_repos(config))
-    # The soak's own jobs file, which its tests read, is a bug if refused.
-    assert isinstance(jobs, JobsFile)
     power = run_command(["pmset", "-g", "log"], 120.0).output
     return Soaked(
         saved=read_saved(mac.store),
         played=played,
-        job=jobs.jobs[0],
+        job=SOAK_JOB,
         began=plan.began,
         up_at=up_at,
         stopped_at=stopped_at,

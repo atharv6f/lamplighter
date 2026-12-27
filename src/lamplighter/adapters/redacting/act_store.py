@@ -9,6 +9,8 @@ from lamplighter.ports import (
     ActChange,
     ActStore,
     Failure,
+    JobPut,
+    JobRemoval,
     JsonObject,
     NewEvent,
     OperationStart,
@@ -109,8 +111,24 @@ class RedactingActStore:
             accept=accept,
             folders=folders,
             changes=changes,
+            put_job=self._put_job(change.put_job),
+            remove_job=self._remove_job(change.remove_job),
             operations=tuple(operations),
         )
+
+    def _put_job(self, put: JobPut | None) -> JobPut | None:
+        # A job's own words are saved as you were shown them: a yes is bound
+        # to them, so a scrub here would save another job than the one shown.
+        if put is None:
+            return None
+        by = scrubbed_by(self._redaction, _STORE, put.by)
+        return dataclasses.replace(put, by=by)
+
+    def _remove_job(self, removal: JobRemoval | None) -> JobRemoval | None:
+        if removal is None:
+            return None
+        by = scrubbed_by(self._redaction, _STORE, removal.by)
+        return dataclasses.replace(removal, by=by)
 
     def _changes(
         self, changes: tuple[ThingChange, ...]

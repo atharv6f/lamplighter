@@ -194,6 +194,7 @@ from lamplighter.adapters.sqlite import (
     SqliteEventLog,
     SqliteInbox,
     SqliteJobLedger,
+    SqliteJobStore,
     SqliteOperationStore,
     SqliteOutbox,
     SqliteSessionSearch,
@@ -327,8 +328,7 @@ from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.github_accounts import GitHubAccounts
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.held_secrets import HeldSecrets
-from lamplighter.app.job_ticker import code_repos
-from lamplighter.app.jobs_commands import jobs_check, jobs_list
+from lamplighter.app.jobs_commands import jobs_list
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.json_line import failed, step_line, worked
 from lamplighter.app.keep_awake import keep_awake, keep_awake_on_power
@@ -1001,10 +1001,6 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
 
 def _without_store(args: argparse.Namespace, config: Config) -> int | None:
     # The exit code of a command that opens no store, or None for one that does.
-    if args.command == "jobs" and args.action == "check":
-        # The file is read as the service reads it, with no store opened.
-        folder, repos = Path(config.store.dir), code_repos(config)
-        return jobs_check(folder, repos, connector_rows(config), sys.stdout, sys.stderr)
     if args.command != "traces":
         return None
     if args.action == "viewer":
@@ -1136,8 +1132,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     jobs = commands.add_parser("jobs", help="the jobs that run on their own")
     job_steps = jobs.add_subparsers(dest="action", required=True)
-    job_steps.add_parser("list", help="list the jobs in force and the last runs")
-    job_steps.add_parser("check", help="read jobs.toml as the service would")
+    job_steps.add_parser("list", help="list your jobs and the last runs")
     reader = commands.add_parser(
         "reader", help="answer the app from the store while the service is down"
     )
@@ -1435,14 +1430,6 @@ def connector_sources(
     # A listing's refusal is in the answer, so a link says nothing.
     link_for = connector_link_for(config, lambda server, text: None)
     return ConnectorSources(brokers, link_for, connector_limits(config))
-
-
-def connector_rows(config: Config) -> frozenset[str]:
-    """Give the model name of every row of each server that passed its checks."""
-    ready = ready_servers(
-        config.context.own_dir, config.store.dir, connector_limits(config)
-    )
-    return frozenset(row.model_name for server in ready.servers for row in server.rows)
 
 
 def connector_link_for(
@@ -2254,6 +2241,7 @@ def service_parts(
             dataclasses.replace(stores, log=log, inbox=inbox),
             SqliteConversations(connection),
             SqliteJobLedger(connection),
+            SqliteJobStore(connection),
             act_store_on(connection, config, clock, redaction),
             operation_store_on(connection, config, redaction),
             feed_flag,
@@ -2288,14 +2276,8 @@ def service_parts(
         tooling=lambda each, blobs: connectors.joined(
             each, blobs, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
-        job_tools=lambda ledger, zone, phone, accounts, skill_problem: JobProposals(
-            Path(config.store.dir),
-            zone,
-            phone,
-            accounts,
-            skill_problem,
-            code_repos(config),
-            ledger,
+        job_tools=lambda saved, zone, phone, accounts, skill_problem: JobProposals(
+            Path(config.store.dir), saved, zone, phone, accounts, skill_problem, clock
         ),
         skill_tools=skills,
         clock=clock,
@@ -4449,7 +4431,7 @@ def _offers(config: Config) -> int:
 async def _offers_marked(
     config: Config, store: Path, connection: sqlite3.Connection
 ) -> int:
-    around = await _around_chats(config, store)
+    around = await _around_chats(config, store, connection)
     if isinstance(around, Failure):
         return _failed(around)
     owner = read_owner(store)
@@ -4478,8 +4460,10 @@ async def _offers_marked(
         await models.close()
 
 
-async def _around_chats(config: Config, store: Path) -> Around | Failure:
-    jobs = known_jobs(store, code_repos(config))
+async def _around_chats(
+    config: Config, store: Path, connection: sqlite3.Connection
+) -> Around | Failure:
+    jobs = await known_jobs(SqliteJobStore(connection))
     if isinstance(jobs, Failure):
         return jobs
     facts = await FileMemoryStore(store / "memory").items()
@@ -4767,9 +4751,8 @@ async def _store_command(
         return await _report(log, config, ledger, day, states, args.config)
     if args.command == "jobs":
         ledger = SqliteJobLedger(connection)
-        folder, repos = Path(config.store.dir), code_repos(config)
-        now = clock.now()
-        return await jobs_list(folder, repos, ledger, now, sys.stdout, sys.stderr)
+        saved = SqliteJobStore(connection)
+        return await jobs_list(saved, ledger, clock.now(), sys.stdout, sys.stderr)
     match args.action:
         case "sessions":
             return await _sessions(config, connection)
