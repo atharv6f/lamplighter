@@ -64,14 +64,33 @@ private struct MadeUpPage: View {
     }
 
     /// Turns a mouse's wheel over the talk, toward its top, or toward its
-    /// end for less than nothing. The page tells the owner's own scroll from
-    /// one that code makes, so the tests scroll as the owner does.
+    /// end for less than nothing, and comes back once the talk has moved.
+    /// The page tells the owner's own scroll from one that code makes, so
+    /// the tests scroll as the owner does.
+    ///
+    /// The page takes a turn of the wheel at once and moves on a later turn
+    /// of the main loop. The move was lost when the main thread was held for
+    /// long in between, as another test may hold it. So the main loop turns
+    /// in here, where no other test gets the main thread.
     func turnWheel(by points: Int32) throws {
         let made = try #require(
             CGEvent(
                 scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: points,
                 wheel2: 0, wheel3: 0))
-        try talk().scrollWheel(with: #require(NSEvent(cgEvent: made)))
+        let talk = try talk()
+        let before = try below()
+        // The talk stops at its top and at its end, so it may move by less
+        // than asked, or stand there already and not move.
+        let after = min(max(before + CGFloat(points), 0), before + talk.documentVisibleRect.minY)
+        try talk.scrollWheel(with: #require(NSEvent(cgEvent: made)))
+        let latest = Date.now.addingTimeInterval(5)
+        while try abs(below() - after) > 1, Date.now < latest {
+            RunLoop.main.run(mode: .default, before: .now.addingTimeInterval(0.01))
+        }
+        let now = try below()
+        try #require(
+            abs(now - after) <= 1,
+            "5 s after the wheel turned by \(points), \(now) is below the talk, not \(after).")
     }
 
     /// Clicks where the round arrow stands when there is one: just under the
