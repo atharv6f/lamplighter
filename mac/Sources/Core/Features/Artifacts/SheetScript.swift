@@ -85,7 +85,9 @@ public enum SheetScript {
 
     private static func encoded(_ value: Json) -> String {
         // A value made of texts always has a JSON text.
-        (try? JSONEncoder().encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
 
     /// The script. It acts only on real presses and keys, and puts every text

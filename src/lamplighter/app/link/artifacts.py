@@ -23,8 +23,9 @@ from lamplighter.ports.owner_records import (
 )
 
 # The most characters of the parts in one answer. On the link one character
-# takes at most 12 bytes, so this stays inside one line of it.
-MOST_PIECE_CHARS = 80_000
+# takes at most 4 bytes, so this stays inside one line of it. Each piece reads
+# the whole artifact again, so there should be few.
+MOST_PIECE_CHARS = 250_000
 
 _NONE_THERE = "No artifact has that id."
 _NO_VERSION = "The artifact has no such version."

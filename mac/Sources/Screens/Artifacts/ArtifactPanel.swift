@@ -31,7 +31,7 @@ struct ArtifactPanel: View {
         .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: 1) }
         .accessibilityElement(children: .contain)
         .holdingRead(Calls.artifactGet, open.read, in: loader)
-        .task(id: open.firstPiece) { await open.readTheRest() }
+        .task(id: open.moment) { await open.follow() }
     }
 
     private var head: some View {
@@ -58,7 +58,9 @@ struct ArtifactPanel: View {
                 TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await open.tryAgain() } }
             }
         case .shown(let shown):
-            if let html = ArtifactPages.text(of: shown) {
+            if shown.artifact.type == .sheet {
+                SheetView(shown: shown, loader: loader)
+            } else if let html = ArtifactPages.text(of: shown) {
                 WalledPageView(html: html)
             } else {
                 Phrase(ArtifactWords.cannotShowYet, .chatDetailText)

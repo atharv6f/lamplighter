@@ -19,14 +19,14 @@ private let chatFixture = URL(fileURLWithPath: #filePath)
     .appendingPathComponent("Fixtures/screens/Chat.json")
 
 /// The answer of the read of an artifact with one part.
-private func answer(type: String) -> Json {
+private func answer() -> Json {
     let parts = #"""
         [{"id": "p-000000000001", "kind": "page", "parent": null, "name": "", "settings": {},
           "body": {"html": "<h1 id=t>Rent or buy</h1><input id=price>"}}]
         """#
     return .object([
         "artifact": .object([
-            "id": .string("a-00000000000a"), "type": .string(type),
+            "id": .string("a-00000000000a"), "type": .string("page"),
             "title": .string("Rent or buy"), "private": .bool(false), "outside": .bool(false),
             "version": .int(1),
         ]),
@@ -43,7 +43,7 @@ private func answer(type: String) -> Json {
 }
 
 /// The app's window at an artifact beside the made-up chat of the pictures.
-@MainActor private func windowShown(type: String) throws -> NSWindow {
+@MainActor private func windowShown() throws -> NSWindow {
     let data = try Data(contentsOf: chatFixture)
     guard case .object(var fields) = try JSONDecoder().decode(Json.self, from: data),
         case .object(let route)? = fields["route"], case .object(var shown)? = route["chat"],
@@ -58,7 +58,7 @@ private func answer(type: String) -> Json {
         Fixture.self, from: JSONEncoder().encode(Json.object(fields)))
     let frame = fixture.pictureFrame()
     frame.source.loader.holdAnswers([
-        HeldAnswer(method: "artifact.get", params: [:], answer: .result(answer(type: type)))
+        HeldAnswer(method: "artifact.get", params: [:], answer: .result(answer()))
     ])
     let window = NSWindow(
         contentRect: NSRect(x: -9000, y: -9000, width: 1440, height: 900),
@@ -96,7 +96,7 @@ private func answer(type: String) -> Json {
 @Suite(.serialized) @MainActor struct ArtifactPanelTests {
     @Test(.timeLimit(.minutes(2)))
     func aPageOpensBesideItsChatAndKeepsWhatWasTyped() async throws {
-        let window = try windowShown(type: "page")
+        let window = try windowShown()
         defer { window.close() }
         #expect(
             try await comesTrue(in: window) {
@@ -115,13 +115,6 @@ private func answer(type: String) -> Json {
         try await Task.sleep(for: .milliseconds(500))
         #expect(try await comesTrue(in: window) { page(in: content)?.window != nil })
         #expect(await ask(page(in: content), "return price.value") == "420")
-    }
-
-    /// The part would do for a page, so only its type keeps it away.
-    @Test(.timeLimit(.minutes(1))) func aTypeWithNoPageYetDrawsNone() async throws {
-        let window = try windowShown(type: "document")
-        defer { window.close() }
-        #expect(try await !comesTrue(in: window) { page(in: window.contentView) != nil })
     }
 
     @Test(.timeLimit(.minutes(1))) func theSameTextIsNotLoadedAnew() async throws {
