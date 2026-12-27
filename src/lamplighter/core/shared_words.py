@@ -3,8 +3,9 @@
 What you typed may go out: you chose to say it. So may what a page or a
 search gave, since it is on the web already, and what you said yes to
 sending. Everything else the model has read is private: your files, those you
-added to a message too, your saved facts, your mail, your other chats, a
-message you forwarded and your standing instructions.
+added to a message too, your saved facts, your mail, your other chats, what
+you linked in a message, a message you forwarded and your standing
+instructions.
 """
 
 import json
@@ -20,6 +21,7 @@ from lamplighter.core.private_names import may_be_names
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.session_files import files_of
+from lamplighter.core.session_links import links_of
 from lamplighter.core.sub_run_kinds import READ_PAGES, RESEARCH
 from lamplighter.core.user_message import about_of, is_typed
 from lamplighter.ports import (
@@ -129,6 +131,8 @@ class SessionWords:
                 for sent in files_of(payload):
                     # What more a tool reads of it is a result of its own.
                     self._put(False, {"text": f"{sent.file.name}\n{sent.shown}"})
+                for link in links_of(payload):
+                    self._put(False, {"text": f"{link.title}\n{link.shown}"})
             case event_types.MEMORY_SNAPSHOT:
                 self._put(False, payload)
             case event_types.APPROVAL_ASKED:

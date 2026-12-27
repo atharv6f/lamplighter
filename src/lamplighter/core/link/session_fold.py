@@ -76,6 +76,9 @@ class SessionFold:
 
     `choice` is what a run asked you and nothing has answered yet, and
     `after_choice` the messages you sent since that left it open.
+
+    `once_private` says that a run of it was private, whatever Private is
+    set to now.
     """
 
     session_id: records.SessionId
@@ -106,6 +109,7 @@ class SessionFold:
     waiting_press: str | None = None
     choice: records.ChoiceItem | None = None
     after_choice: tuple[records.ItemId, ...] = ()
+    once_private: bool = False
 
 
 @dataclass(frozen=True, slots=True)

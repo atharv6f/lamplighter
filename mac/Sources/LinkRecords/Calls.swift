@@ -173,7 +173,7 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "kept",
-            reasons: ["local_model_down", "cap_reached", "changed_since_shown", "session_gone", "not_open"]))
+            reasons: ["local_model_down", "cap_reached", "changed_since_shown", "session_gone", "not_open", "private_thing"]))
 
     /// Add an image, in pieces small enough for one line each. The last piece opens it and makes
     /// the picture the model will see. Nothing else is changed: the image is part of a chat only
@@ -354,7 +354,7 @@ public enum Calls {
             capability: "coding",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["no_such_repo", "cap_reached", "local_model_down", "copy_problem", "no_key"]))
+            reasons: ["no_such_repo", "cap_reached", "local_model_down", "copy_problem", "no_key", "private_thing"]))
 
     /// Start a review of one pull request, or of a branch against a base. It needs no message.
     public static let codeReview =
@@ -1337,6 +1337,29 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// Find what the owner can link, as they type its name. With no words, what changed last.
+    public static let linkFind =
+        Call<LinkFindParams, LinkFindReturns>(
+        row: CallRow(
+            name: "link.find",
+            kind: CallKind.read,
+            capability: "links",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What a session uses, and the sessions it is used in. A private session is left out of what
+    /// one that is not private is used in, and is not counted.
+    public static let linkList =
+        Call<LinkListParams, LinkListReturns>(
+        row: CallRow(
+            name: "link.list",
+            kind: CallKind.read,
+            capability: "links",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// The facts, held ones first.
     public static let memoryList =
         Call<MemoryListParams, MemoryListReturns>(
@@ -2260,6 +2283,8 @@ public enum Calls {
         operationList.row,
         operationGet.row,
         operationCancel.row,
+        linkFind.row,
+        linkList.row,
         memoryList.row,
         memoryGet.row,
         memoryAdd.row,

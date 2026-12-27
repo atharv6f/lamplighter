@@ -477,6 +477,10 @@ public struct MessageItem: Codable, Sendable, Equatable {
     /// Its files, in order. Left out when it has none.
     public let files: [MessageFile]?
 
+    /// The things it links, in order, as they were when it was sent. Left out when it has none.
+    /// `link.list` says what each is now.
+    public let links: [MessageLink]?
+
     /// What was open where it was typed, which it is about. Left out when nothing was.
     public let about: OpenThing?
 
@@ -490,7 +494,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
     public let answers: ItemId?
 
     /// Makes the record from its fields.
-    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil, files: [MessageFile]? = nil, about: OpenThing? = nil, replaces: ItemId? = nil, answers: ItemId? = nil) {
+    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil, files: [MessageFile]? = nil, links: [MessageLink]? = nil, about: OpenThing? = nil, replaces: ItemId? = nil, answers: ItemId? = nil) {
         self.id = id
         self.at = at
         self.text = text
@@ -501,6 +505,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.skill = skill
         self.images = images
         self.files = files
+        self.links = links
         self.about = about
         self.replaces = replaces
         self.answers = answers
@@ -518,6 +523,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         case skill
         case images
         case files
+        case links
         case about
         case replaces
         case answers
@@ -536,6 +542,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.skill = try container.decodeIfPresent(SkillName.self, forKey: .skill)
         self.images = try container.decodeIfPresent([MessageImage].self, forKey: .images)
         self.files = try container.decodeIfPresent([MessageFile].self, forKey: .files)
+        self.links = try container.decodeIfPresent([MessageLink].self, forKey: .links)
         self.about = try container.decodeIfPresent(OpenThing.self, forKey: .about)
         self.replaces = try container.decodeIfPresent(ItemId.self, forKey: .replaces)
         self.answers = try container.decodeIfPresent(ItemId.self, forKey: .answers)
@@ -555,6 +562,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         try container.encodeIfPresent(skill, forKey: .skill)
         try container.encodeIfPresent(images, forKey: .images)
         try container.encodeIfPresent(files, forKey: .files)
+        try container.encodeIfPresent(links, forKey: .links)
         try container.encodeIfPresent(about, forKey: .about)
         try container.encodeIfPresent(replaces, forKey: .replaces)
         try container.encodeIfPresent(answers, forKey: .answers)
@@ -4307,6 +4315,113 @@ public struct LinkOperation: Codable, Sendable, Equatable {
         case line
         case failure
         case result
+    }
+}
+
+/// A thing a message links, as it was when the message was sent.
+public struct MessageLink: Codable, Sendable, Equatable {
+    /// What it is.
+    public let thingKind: LinkedKind
+
+    /// Its id.
+    public let id: String
+
+    /// A chat's name then, or the start of its first message, or the start of the fact, or the
+    /// job's name.
+    public let title: String
+
+    /// Makes the record from its fields.
+    public init(thingKind: LinkedKind, id: String, title: String) {
+        self.thingKind = thingKind
+        self.id = id
+        self.title = title
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case thingKind = "thing_kind"
+        case id
+        case title
+    }
+}
+
+/// A thing the owner can link.
+public struct LinkChoice: Codable, Sendable, Equatable {
+    /// What it is.
+    public let thingKind: LinkedKind
+
+    /// Its id.
+    public let id: String
+
+    /// Its link, which the message names it by.
+    public let link: String
+
+    /// Its name, or the start of what it says.
+    public let title: String
+
+    /// When it last changed, or when a job was set up.
+    public let at: Time
+
+    /// Whether it is private, or was once: linked in a new session, it makes that private.
+    public let `private`: Bool
+
+    /// Makes the record from its fields.
+    public init(thingKind: LinkedKind, id: String, link: String, title: String, at: Time, `private`: Bool) {
+        self.thingKind = thingKind
+        self.id = id
+        self.link = link
+        self.title = title
+        self.at = at
+        self.`private` = `private`
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case thingKind = "thing_kind"
+        case id
+        case link
+        case title
+        case at
+        case `private`
+    }
+}
+
+/// A thing linked to a session, as it is now.
+public struct LinkInUse: Codable, Sendable, Equatable {
+    /// What it is.
+    public let thingKind: LinkedKind
+
+    /// Its id.
+    public let id: String
+
+    /// Whether it can be shown.
+    public let state: LinkedState
+
+    /// Its name now. Left out unless its state is `there`.
+    public let title: String?
+
+    /// When it was linked last.
+    public let at: Time
+
+    /// For a chat the session uses: how many turns it has that the session's model has not been
+    /// told of. 0 otherwise.
+    public let newerTurns: Int
+
+    /// Makes the record from its fields.
+    public init(thingKind: LinkedKind, id: String, state: LinkedState, title: String? = nil, at: Time, newerTurns: Int) {
+        self.thingKind = thingKind
+        self.id = id
+        self.state = state
+        self.title = title
+        self.at = at
+        self.newerTurns = newerTurns
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case thingKind = "thing_kind"
+        case id
+        case state
+        case title
+        case at
+        case newerTurns = "newer_turns"
     }
 }
 
