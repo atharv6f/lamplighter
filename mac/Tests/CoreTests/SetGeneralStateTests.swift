@@ -14,12 +14,12 @@ import Words
 
 private let everything = LinkFacts(hello: MadeUp.hello(["link", "watch", "settings"]))
 
-private func settings(zone: String?) -> ReadState<SettingsGetReturns> {
+private func settings(zone: String?, stayAwake: Bool? = nil) -> ReadState<SettingsGetReturns> {
     .loaded(
         SettingsGetReturns(
             settings: OwnerSettings(
                 zone: zone, defaultMode: .auto, noticesToPhone: true, traceViewerUp: false,
-                dayFollowsZone: false),
+                dayFollowsZone: false, stayAwake: stayAwake),
             rev: Rev(rawValue: "made-up-rev"), atPos: 3))
 }
 
@@ -70,6 +70,40 @@ private func working(_ session: String, job: String? = nil) -> Working {
     #expect(page(inputs(macZone: nil)).zone.pick == .leftOut)
     #expect(page(inputs(settings: .loading)).zone.pick == .leftOut)
     #expect(page(inputs(state: .reconnecting)).zone.pick == .disabled(.reconnecting))
+}
+
+@MainActor @Test func stayingAwakeIsDrawnOnlyOnceTheServiceSaysIt() {
+    func row(_ on: Bool?, state: WatcherState = .serving) -> SetGeneralStayAwake? {
+        page(inputs(state: state, settings: settings(zone: nil, stayAwake: on))).stayAwake
+    }
+    #expect(row(nil) == nil)
+    #expect(page(inputs(settings: .loading)).stayAwake == nil)
+    #expect(row(true) == SetGeneralStayAwake(on: true, flip: .yes))
+    #expect(
+        row(false, state: .reconnecting)
+            == SetGeneralStayAwake(on: false, flip: .disabled(.reconnecting)))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func stayingAwakeIsSentAloneWithTheMark() async {
+    let rig = ActRig(capabilities: ["link", "settings"])
+    let farEnd = await rig.link.connect()
+    let presses = SetGeneralPresses(
+        acts: rig.runner, steps: nil, source: .main,
+        switches: AppSwitches(settings: SettingsTable()), alerting: nil)
+    async let flipped: Void = presses.keepAwake(
+        true, shownRev: Rev(rawValue: "made-up-rev"), stillAsShown: { true })
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("settings.set"))
+    guard case .object(let params) = line["params"] else {
+        Issue.record("no params")
+        return
+    }
+    #expect(params["stay_awake"] == .bool(true))
+    #expect(params["rev"] == .string("made-up-rev"))
+    #expect(params["zone"] == nil)
+    await farEnd.write(resultLine(callNumber(line), settingsSet))
+    await flipped
+    #expect(presses.stayAwake?.state == .done)
 }
 
 @MainActor @Test func theStepsAreDrawnOnlyWhereTheirSourceMayRunThem() {
