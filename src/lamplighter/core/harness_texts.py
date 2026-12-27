@@ -498,6 +498,14 @@ def newer_turns(chat: str, count: int, first: int) -> str:
     )
 
 
+# Said over the comments that helpers answered since your last message.
+ANSWERED_NOTE = (
+    "[Note from the harness: since the last message, the user left comments on"
+    " artifacts of this chat, and helpers answered them. A change that a helper made"
+    " is in the artifact already. This is for you to know. Do nothing about it unless"
+    " the user's message asks.]"
+)
+
 # Said after a message's images, since an image can hold words that look like
 # an instruction, and the one who sent it may not have seen them.
 IMAGE_WORDS_NOTE = (

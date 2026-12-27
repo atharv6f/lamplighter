@@ -20,6 +20,9 @@ JOBS_CHANNEL = "jobs"
 # The channel of a rehearsal's brief: a job's, put again for a shadow
 # session of the candidate in rollout. Its native id is the occurrence's key.
 SHADOW_CHANNEL = "shadow"
+# The channel of the messages to the helper that works on one comment of
+# yours. The channel alone tells such a session from a chat.
+COMMENT_CHANNEL = "comment"
 
 
 # The most images one message holds, the pages shown of its files among them. At
@@ -148,6 +151,20 @@ class AboutThing:
 
 
 @dataclass(frozen=True, slots=True)
+class CommentedText:
+    """What a helper is shown of an artifact beside the words of your comment.
+
+    `shown` is the artifact's text and the part your comment is on, as they
+    read at `version`. `outside` is set when the artifact holds text from
+    outside this Mac, so `shown` is read as that text is.
+    """
+
+    version: int
+    shown: str
+    outside: bool
+
+
+@dataclass(frozen=True, slots=True)
 class Inbound:
     """One message from a channel.
 
@@ -179,10 +196,12 @@ class Inbound:
     are the model's, which you chose. `links` are the saved
     things you linked in a message, at most `MOST_MESSAGE_LINKS`, and `newer`
     says which chats the session's messages linked before have gone on since.
-    A row saved before these existed reads as your own words, answering nothing,
-    not private, no child's, no coding session's, no images or files, no repair,
+    `commented` is set on a message to the helper of a comment. A row saved
+    before these existed reads as your own words, answering nothing, not
+    private, no child's, no coding session's, no images or files, no repair,
     no proof, no skill, about nothing open, not kept on this Mac, replacing
-    nothing, no pressed answer, linking nothing and changing nothing.
+    nothing, no pressed answer, linking nothing, changing nothing and to no
+    comment's helper.
     """
 
     channel: str
@@ -214,4 +233,5 @@ class Inbound:
     links: tuple[SentLink, ...] = ()
     newer: tuple[NewerTurns, ...] = ()
     changes: tuple[ChangedCall, ...] = ()
+    commented: CommentedText | None = None
     v: int = 1

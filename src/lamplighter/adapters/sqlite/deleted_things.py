@@ -11,7 +11,7 @@ import sqlite3
 from typing import cast
 
 from lamplighter.adapters.sqlite.errors import damaged
-from lamplighter.adapters.sqlite.tables import TABLES, ids_of
+from lamplighter.adapters.sqlite.tables import TABLES, Table, ids_of
 from lamplighter.adapters.sqlite.transaction import read
 from lamplighter.ports import (
     DeletedThing,
@@ -119,7 +119,7 @@ def set_aside(c: sqlite3.Connection, thing: DeletedThing) -> None:
         condition = table.rows_of.get(name.kind)
         if condition is None:
             continue
-        _keep_rows(c, name, table.name, condition, ids)
+        _keep_rows(c, name, table, condition, ids)
         c.execute(f"DELETE FROM {table.name} WHERE {condition}", ids)
 
 
@@ -164,13 +164,15 @@ def empty(c: sqlite3.Connection, name: ThingName, at: str) -> Failure | None:
 def _keep_rows(
     c: sqlite3.Connection,
     name: ThingName,
-    table: str,
+    table: Table,
     condition: str,
     ids: dict[str, str],
 ) -> None:
     # A column's own JSON is kept as the text it is, so it comes back byte
     # for byte and an event's hash still fits it.
-    cursor = c.execute(f"SELECT * FROM {table} WHERE {condition} ORDER BY rowid", ids)
+    cursor = c.execute(
+        f"SELECT * FROM {table.name} WHERE {condition} ORDER BY {table.in_order}", ids
+    )
     columns = [description[0] for description in cursor.description]
     c.executemany(
         "INSERT INTO deleted_rows (kind, thing_id, from_table, row)"
@@ -179,7 +181,7 @@ def _keep_rows(
             (
                 name.kind,
                 name.id,
-                table,
+                table.name,
                 saved_json(dict(zip(columns, row, strict=True))),
             )
             for row in cursor.fetchall()
