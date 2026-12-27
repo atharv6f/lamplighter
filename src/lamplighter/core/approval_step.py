@@ -16,7 +16,9 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from lamplighter.core import harness_texts
+from lamplighter.core.accounts import is_connector_name
 from lamplighter.core.action import action_for, question_bound_hash, save_bound_hash
+from lamplighter.core.changed_call import may_change, read_may_change, your_version
 from lamplighter.core.effect_step import nothing_to_change, run_change
 from lamplighter.core.event_types import (
     APPROVAL_ANSWERED,
@@ -241,7 +243,7 @@ def _change(
     call: OpenCall, action: Action, entry: ToolEntry, decision: Decision, view: RunView
 ) -> Change:
     needed = yes_needed(_asked_call(action, entry, view, plan=None))
-    return Change(call, action, decision, needed.reason)
+    return Change(call, action, entry, decision, needed.reason)
 
 
 def _asked_call(
@@ -325,7 +327,42 @@ async def _on_your_yes(
             "confirmed_action": action.action_hash,
         }
         fields = {**fields, **answered}
-    return await _run(session_id, view, call, entry, spec, deps, fields)
+    if request.changed is None:
+        return await _run(session_id, view, call, entry, spec, deps, fields)
+    yours = _your_version(call, request, spec, deps)
+    if isinstance(yours, Decision):
+        return await deny(session_id, view, (call, action.target), yours, deps)
+    call, entry = yours
+    # The rules are asked again, since your version may touch something else.
+    # What they would ask, you have said yes to.
+    action = _action(session_id, call, entry, spec, deps)
+    decision = _decided(action, entry, view, spec, mode, Leaving())
+    if decision.decision not in ("allow", "ask"):
+        return await deny(session_id, view, (call, action.target), decision, deps)
+    ran: JsonObject = {"name": action.tool, "arguments": action.args}
+    return await _run(session_id, view, call, entry, spec, deps, {**fields, "ran": ran})
+
+
+def _your_version(
+    call: OpenCall, request: Request, spec: RunSpec, deps: Deps
+) -> tuple[OpenCall, ToolEntry] | Decision:
+    # The call with your changes in it and its tool's entry, or why it can't be
+    # run: the link checked the changes, and an account can go since then.
+    changed = request.changed
+    if changed is None:
+        raise ValueError("only a call you changed has a version of yours")
+    part = your_version(call.call, read_may_change(request.may_change), changed)
+    if isinstance(part, str):
+        return Decision("deny", APPROVAL_MISMATCH, part)
+    gone = is_connector_name(part.name) and not any(
+        part.name in each.tools for each in spec.connector_sets
+    )
+    entry = next(
+        (each for each in deps.tools.list_tools() if each.spec.name == part.name), None
+    )
+    if entry is None or gone:
+        return Decision("deny", APPROVAL_MISMATCH, harness_texts.ACCOUNT_IS_GONE)
+    return replace(call, call=part), entry
 
 
 async def decide_and_run_reads(
@@ -651,6 +688,8 @@ async def _look_first(
     waited = deps.clock.now() - datetime.fromisoformat(request.at)
     hours = round(waited / timedelta(hours=1))
     text = harness_texts.late_yes(call.call.name, hours)
+    if request.changed is not None:
+        text = f"{text} {harness_texts.LATE_YES_CHANGED}"
     payload = {**harness_result(call, "late_yes", text), "name": call.call.name}
     return await _append(session_id, view, (_result(view, call, payload, deps),), deps)
 
@@ -720,7 +759,7 @@ async def ask_together(
         "expires_at": utc_text(now + timedelta(milliseconds=spec.approval_ms)),
         "only_on_mac": False,
         **_told(first.action, first.decision),
-        **shared_fields(changes),
+        **shared_fields(changes, spec),
     }
     cause = first.call.reply_id
     event = in_run(view, utc_text(now), APPROVAL_ASKED, asked, cause=cause)
@@ -813,6 +852,10 @@ async def ask(
         asked = {**asked, "question_hash": server_asked.hash}
     if plan is not None and plan.whole is not None:
         asked = {**asked, "whole": plan.whole}
+    # Its server asked about the very call it was sent, so no other will do.
+    changeable = may_change(call.pick, entry, spec) if server_asked is None else None
+    if changeable is not None:
+        asked = {**asked, "may_change": changeable}
     batch = [in_run(view, at, APPROVAL_ASKED, asked, cause=call.reply_id)]
     refused = steered or server_asked is not None
     answered = _answered_at_once(approval_id, decision, refused, spec)
@@ -943,6 +986,8 @@ async def save_answer(
         "unexpected": move.answer == "no" and inbound.unexpected,
         "proof": None if move.proof is None else to_plain(move.proof),
     }
+    if inbound.changes:
+        answered = {**answered, "changes": to_plain(inbound.changes)}
     event = in_run(
         view,
         utc_text(deps.clock.now()),

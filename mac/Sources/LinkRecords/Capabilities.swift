@@ -18,7 +18,7 @@ public struct CapabilityRow: Sendable, Equatable {
 public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "artifacts", calls: ["artifact.get"], after: ["sessions"]),
     CapabilityRow(name: "notices", calls: ["notice.list"], after: ["watch"]),
-    CapabilityRow(name: "sessions", calls: ["session.list", "session.get", "session.timeline", "session.start", "session.send", "session.stop", "session.waiting", "question.answer", "question.history", "run.get", "run.mark_seen", "run.again"], after: ["watch"]),
+    CapabilityRow(name: "sessions", calls: ["session.list", "session.get", "session.timeline", "session.start", "session.send", "session.stop", "session.waiting", "question.answer", "question.with_changes", "question.history", "run.get", "run.mark_seen", "run.again"], after: ["watch"]),
     CapabilityRow(name: "images", calls: ["image.add"], after: ["sessions", "run_record"]),
     CapabilityRow(name: "files", calls: ["file.add"], after: ["sessions", "run_record"]),
     CapabilityRow(name: "reply_place", calls: ["session.move"], after: ["sessions"]),

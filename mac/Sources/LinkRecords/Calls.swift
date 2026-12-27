@@ -1833,7 +1833,8 @@ public enum Calls {
     /// answer, because it ran out or an earlier message set it aside, that ending stands and the
     /// answer is not used. In safe mode nothing can act on an answer, so it is refused: a question
     /// left open by a kill is closed with its run when the service next starts normally, and no
-    /// answer means no.
+    /// answer means no. A yes may carry the owner's own changes, and then what runs is the call
+    /// with those in it.
     public static let questionAnswer =
         Call<QuestionAnswerParams, QuestionAnswerReturns>(
         row: CallRow(
@@ -1842,7 +1843,19 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown"]))
+            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown", "changes_do_not_fit"]))
+
+    /// Check what the owner changed in an open question, and give what a yes to their version is a
+    /// yes to. It saves nothing.
+    public static let questionWithChanges =
+        Call<QuestionWithChangesParams, QuestionWithChangesReturns>(
+        row: CallRow(
+            name: "question.with_changes",
+            kind: CallKind.read,
+            capability: "sessions",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["not_open", "changed_since_shown", "changes_do_not_fit"]))
 
     /// Past questions with how each ended, newest first.
     public static let questionHistory =
@@ -2348,6 +2361,7 @@ public enum Calls {
         protectionList.row,
         protectionDrill.row,
         questionAnswer.row,
+        questionWithChanges.row,
         questionHistory.row,
         runGet.row,
         runStep.row,

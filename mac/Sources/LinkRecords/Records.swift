@@ -5467,6 +5467,10 @@ public struct Question: Codable, Sendable, Equatable {
     /// a question about one change.
     public let also: [AlsoAsked]?
 
+    /// The changes the owner may write themselves before saying yes, one for each call that can be
+    /// changed. Left out when none can.
+    public let mayChange: [ChangeableCall]?
+
     /// Whether an undo would put it back.
     public let canUndo: Bool
 
@@ -5529,6 +5533,10 @@ public struct Question: Codable, Sendable, Equatable {
     /// For a signed yes: the id of the key that signed.
     public let answeredKey: String?
 
+    /// Whether the owner changed what it asks for before saying yes. The fields above stay as it
+    /// was asked.
+    public let changed: Bool?
+
     /// When it ended.
     public let endedAt: Time?
 
@@ -5536,7 +5544,7 @@ public struct Question: Codable, Sendable, Equatable {
     public let endedOn: Place?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, mayChange: [ChangeableCall]? = nil, canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, changed: Bool? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -5555,6 +5563,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.actionClass = actionClass
         self.arguments = arguments
         self.also = also
+        self.mayChange = mayChange
         self.canUndo = canUndo
         self.outward = outward
         self.rule = rule
@@ -5573,6 +5582,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.ending = ending
         self.answeredWith = answeredWith
         self.answeredKey = answeredKey
+        self.changed = changed
         self.endedAt = endedAt
         self.endedOn = endedOn
     }
@@ -5597,6 +5607,7 @@ public struct Question: Codable, Sendable, Equatable {
         case actionClass = "action_class"
         case arguments
         case also
+        case mayChange = "may_change"
         case canUndo = "can_undo"
         case outward
         case rule
@@ -5615,6 +5626,7 @@ public struct Question: Codable, Sendable, Equatable {
         case ending
         case answeredWith = "answered_with"
         case answeredKey = "answered_key"
+        case changed
         case endedAt = "ended_at"
         case endedOn = "ended_on"
     }
@@ -5640,6 +5652,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.actionClass = try container.decode(ActionClass.self, forKey: .actionClass)
         self.arguments = try container.decode([Argument].self, forKey: .arguments)
         self.also = try container.decodeIfPresent([AlsoAsked].self, forKey: .also)
+        self.mayChange = try container.decodeIfPresent([ChangeableCall].self, forKey: .mayChange)
         self.canUndo = try container.decode(Bool.self, forKey: .canUndo)
         self.outward = try container.decode(Bool.self, forKey: .outward)
         self.rule = try container.decode(String.self, forKey: .rule)
@@ -5658,6 +5671,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.ending = try container.decodeIfPresent(QuestionEnding.self, forKey: .ending)
         self.answeredWith = try container.decodeIfPresent(ProofKind.self, forKey: .answeredWith)
         self.answeredKey = try container.decodeIfPresent(String.self, forKey: .answeredKey)
+        self.changed = try container.decodeIfPresent(Bool.self, forKey: .changed)
         self.endedAt = try container.decodeIfPresent(Time.self, forKey: .endedAt)
         self.endedOn = try container.decodeIfPresent(Place.self, forKey: .endedOn)
     }
@@ -5684,6 +5698,7 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encode(actionClass, forKey: .actionClass)
         try container.encode(arguments, forKey: .arguments)
         try container.encodeIfPresent(also, forKey: .also)
+        try container.encodeIfPresent(mayChange, forKey: .mayChange)
         try container.encode(canUndo, forKey: .canUndo)
         try container.encode(outward, forKey: .outward)
         try container.encode(rule, forKey: .rule)
@@ -5702,6 +5717,7 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encodeIfPresent(ending, forKey: .ending)
         try container.encodeIfPresent(answeredWith, forKey: .answeredWith)
         try container.encodeIfPresent(answeredKey, forKey: .answeredKey)
+        try container.encodeIfPresent(changed, forKey: .changed)
         try container.encodeIfPresent(endedAt, forKey: .endedAt)
         try container.encodeIfPresent(endedOn, forKey: .endedOn)
     }
@@ -5816,6 +5832,96 @@ public struct AskedAccount: Codable, Sendable, Equatable {
         case name
         case address
         case why
+    }
+}
+
+/// How one change of a question may be changed before the yes.
+public struct ChangeableCall: Codable, Sendable, Equatable {
+    /// The step that asks for it.
+    public let step: ItemId
+
+    /// The arguments that take a new value. The value now is the question's own.
+    public let arguments: [ChangeableArgument]
+
+    /// The other accounts it could be made in.
+    public let accounts: [AskedAccount]
+
+    /// Makes the record from its fields.
+    public init(step: ItemId, arguments: [ChangeableArgument], accounts: [AskedAccount]) {
+        self.step = step
+        self.arguments = arguments
+        self.accounts = accounts
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case step
+        case arguments
+        case accounts
+    }
+}
+
+/// An argument the owner may write themselves.
+public struct ChangeableArgument: Codable, Sendable, Equatable {
+    /// Its name.
+    public let name: String
+
+    /// How a new value is written.
+    public let form: ArgumentForm
+
+    /// Makes the record from its fields.
+    public init(name: String, form: ArgumentForm) {
+        self.name = name
+        self.form = form
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case form
+    }
+}
+
+/// What the owner changed in one change of a question.
+public struct CallChanges: Codable, Sendable, Equatable {
+    /// The step that asks for it.
+    public let step: ItemId
+
+    /// The arguments with a new value.
+    public let arguments: [ChangedArgument]
+
+    /// The id of the account to make it in, when it is another.
+    public let account: String?
+
+    /// Makes the record from its fields.
+    public init(step: ItemId, arguments: [ChangedArgument], account: String? = nil) {
+        self.step = step
+        self.arguments = arguments
+        self.account = account
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case step
+        case arguments
+        case account
+    }
+}
+
+/// An argument's new value.
+public struct ChangedArgument: Codable, Sendable, Equatable {
+    /// Its name.
+    public let name: String
+
+    /// The value, written in the argument's form.
+    public let text: String
+
+    /// Makes the record from its fields.
+    public init(name: String, text: String) {
+        self.name = name
+        self.text = text
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case text
     }
 }
 
@@ -6367,6 +6473,9 @@ public struct StepItem: Codable, Sendable, Equatable {
     /// What the rules decided.
     public let decision: Decision
 
+    /// Whether the owner changed the call before saying yes to it. The step then says what ran.
+    public let changed: Bool?
+
     /// The id of the rule that decided.
     public let rule: String
 
@@ -6391,7 +6500,7 @@ public struct StepItem: Codable, Sendable, Equatable {
     public let said: MarkedText?
 
     /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil, said: MarkedText? = nil) {
+    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, changed: Bool? = nil, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil, said: MarkedText? = nil) {
         self.id = id
         self.run = run
         self.at = at
@@ -6405,6 +6514,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.actionClass = actionClass
         self.outward = outward
         self.decision = decision
+        self.changed = changed
         self.rule = rule
         self.ruleReason = ruleReason
         self.state = state
@@ -6429,6 +6539,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         case actionClass = "action_class"
         case outward
         case decision
+        case changed
         case rule
         case ruleReason = "rule_reason"
         case state
@@ -6454,6 +6565,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.actionClass = try container.decode(ActionClass.self, forKey: .actionClass)
         self.outward = try container.decode(Bool.self, forKey: .outward)
         self.decision = try container.decode(Decision.self, forKey: .decision)
+        self.changed = try container.decodeIfPresent(Bool.self, forKey: .changed)
         self.rule = try container.decode(String.self, forKey: .rule)
         self.ruleReason = try container.decode(MarkedText.self, forKey: .ruleReason)
         self.state = try container.decode(StepState.self, forKey: .state)
@@ -6480,6 +6592,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         try container.encode(actionClass, forKey: .actionClass)
         try container.encode(outward, forKey: .outward)
         try container.encode(decision, forKey: .decision)
+        try container.encodeIfPresent(changed, forKey: .changed)
         try container.encode(rule, forKey: .rule)
         try container.encode(ruleReason, forKey: .ruleReason)
         try container.encode(state, forKey: .state)

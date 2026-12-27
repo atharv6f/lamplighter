@@ -17,15 +17,16 @@ from lamplighter.core.accounts import (
     server_of,
     tool_of,
 )
+from lamplighter.core.answered_calls import as_it_ran
 from lamplighter.core.connector_grant import opens_account
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_choice import asked_or_handed
 from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import Folded, NewestReply, SessionFold
 from lamplighter.core.progress_text import steps_in
-from lamplighter.ports import Event
+from lamplighter.ports import Event, ToolCallPart
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports.json_value import JsonObject, JsonValue
 
 # Why a call its own tool refused, before any question, did not run. No
 # rule decided it, and the tool's own words are in its result.
@@ -199,6 +200,8 @@ def tool_intent(fold: SessionFold, event: Event) -> Folded | None:
     step = known or _new_step(
         fold, _step_id(fold, place), call_name, event.at, action_class
     )
+    if payload.get("ran") is not None:
+        step = _as_you_changed_it(fold, place, payload, step)
     step = replace(
         step,
         state="running",
@@ -335,7 +338,7 @@ def _new_step(
         step=steps_in(fold.run_events),
         tool=tool,
         label=step_label(tool),
-        asked_for=_asked_for(fold, step_id, tool),
+        asked_for=_asked_for(_call_at(fold, step_id)),
         action_class=action_class,
         outward=False,
         decision="skipped",
@@ -345,6 +348,22 @@ def _new_step(
         read_outside=False,
         flagged=False,
         said=_said(fold),
+    )
+
+
+def _as_you_changed_it(
+    fold: SessionFold, place: int, intent: JsonObject, step: records.StepItem
+) -> records.StepItem:
+    # You changed the call before your yes, so the step says what ran.
+    if fold.reply is None:
+        raise ValueError("a step belongs to a reply")
+    ran = as_it_ran(fold.reply.calls[place], intent)
+    return replace(
+        step,
+        tool=ran.name,
+        label=step_label(ran.name),
+        asked_for=_asked_for(ran),
+        changed=True,
     )
 
 
@@ -432,13 +451,18 @@ def step_target(target: JsonValue) -> records.MarkedText | None:
     return marked(target, "model")
 
 
-def _asked_for(fold: SessionFold, step_id: str, tool: str) -> records.MarkedText | None:
+def _call_at(fold: SessionFold, step_id: str) -> ToolCallPart:
+    if fold.reply is None:
+        raise ValueError("a step belongs to a reply")
+    return fold.reply.calls[int(step_id.rsplit("/", 1)[1])]
+
+
+def _asked_for(call: ToolCallPart) -> records.MarkedText | None:
     # The start of the one argument that says what the call asked for. The
     # model wrote it, so it is marked as the model's words.
-    argument = _ASKED_FOR.get(_by_its_app(tool))
-    if argument is None or fold.reply is None:
+    argument = _ASKED_FOR.get(_by_its_app(call.name))
+    if argument is None:
         return None
-    call = fold.reply.calls[int(step_id.rsplit("/", 1)[1])]
     text = (call.arguments or {}).get(argument)
     if not isinstance(text, str) or not text:
         return None

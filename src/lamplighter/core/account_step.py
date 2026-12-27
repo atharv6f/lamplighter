@@ -30,7 +30,7 @@ from lamplighter.core.accounts import (
     server_of,
 )
 from lamplighter.core.answered_calls import AnsweredCall, answered_calls
-from lamplighter.core.connector_grant import accounts_in, loaded_sets
+from lamplighter.core.connector_grant import accounts_in, has_tool, loaded_sets
 from lamplighter.core.event_types import ACCOUNT_PICKED
 from lamplighter.core.offer_replay import typed_part
 from lamplighter.core.pick_account import (
@@ -204,7 +204,9 @@ async def _placed(
         return (part,), ()
     app = accounts[0].service
     having = frozenset(
-        each.id for each in accounts if _has(each, asked.tool, placing.spec)
+        each.id
+        for each in accounts
+        if has_tool(placing.spec.connector_sets, each, asked.tool)
     )
     if not having or app not in placing.opened:
         name = full_name(app, asked.tool)
@@ -294,11 +296,6 @@ def _given(part: ToolCallPart, placing: _Placing, ids: _Ids) -> _Placed:
     part = replace(part, id=ids.own(part.id))
     pick = saved_pick(part.id, whose, "given", several=several, asked_as=part.id)
     return (part,), (pick,)
-
-
-def _has(account: Account, tool: str, spec: RunSpec) -> bool:
-    name = full_name(account.id, tool)
-    return any(name in each.tools for each in spec.connector_sets)
 
 
 async def _written(

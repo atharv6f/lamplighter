@@ -16,12 +16,15 @@ from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold, session_events
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, MAC_SENDER, unfit
+from lamplighter.app.link.question_changes import changes_in
 from lamplighter.core import ProofsNow
+from lamplighter.core.changed_call import changed_hash
 from lamplighter.core.event_types import ANSWER_SAVED, READ_VERSION
 from lamplighter.core.link import SessionFold, now_of, question_as_sent, timeline_of
 from lamplighter.core.signed_texts import question_text
 from lamplighter.ports import (
     ActChange,
+    ChangedCall,
     Failure,
     Inbound,
     NewEvent,
@@ -42,6 +45,7 @@ _ALREADY_SAVED = (
     " Your answer changed nothing."
 )
 _CHANGED = "The question changed since you saw it. Look again."
+_ONLY_A_YES = "changes: only a yes takes them."
 _PROOF_NEEDED = "A yes to this question needs its proof."
 _PROOF_REFUSED = "That proof is not one this service takes for this question."
 # How long the act waits for a lane to take the answer, in seconds.
@@ -63,8 +67,9 @@ async def question_answer(
     if isinstance(asked, Refusal | Failure):
         return asked
     fold, question = asked
-    if params.shown != question.shown:
-        return refusal("changed_since_shown", _CHANGED)
+    changes = _changes_of(params, fold, question)
+    if isinstance(changes, Refusal):
+        return changes
     service = await context.feed.parts.service_now()
     if isinstance(service, Failure):
         return service
@@ -77,7 +82,7 @@ async def question_answer(
     if waits:
         return refusal("not_open", _ALREADY_SAVED)
     now = utc_text(context.clock.now())
-    press = _press(params, question, proof, now)
+    press = _press(params, question, (proof, changes), now)
     problem = unfit(press, context.own.get(ChatParts).max_record_bytes)
     if problem is not None:
         return problem
@@ -92,11 +97,36 @@ async def question_answer(
     )
     # What the answer is if no lane takes the press in time.
     waiting = records.WaitingAnswer(answer=params.answer, at=now)
-    shown = question_as_sent(
+    sent = question_as_sent(
         replace(question, answer_waiting=waiting), now_of(service, (fold,))
     )
-    result = records.QuestionAnswerReturns(question=shown, at_pos=0)
+    result = records.QuestionAnswerReturns(question=sent, at_pos=0)
     return Plan(Saved(change, result), state="", session_id=question.session)
+
+
+async def question_with_changes(
+    context: LinkContext, params: records.QuestionWithChangesParams
+) -> records.QuestionWithChangesReturns | Refusal | Failure:
+    """Give what a yes to your version of an open question is bound to."""
+    head = await context.log.head()
+    if isinstance(head, Failure):
+        return head
+    asked = await _open_question(context, params.question)
+    if isinstance(asked, Refusal | Failure):
+        return asked
+    fold, question = asked
+    if params.shown != question.shown:
+        return refusal("changed_since_shown", _CHANGED)
+    changes = changes_in(fold, params.changes)
+    if isinstance(changes, Refusal):
+        return changes
+    shown = changed_hash(question.shown, changes)
+    signs = question.level == "strong" and "signature" in context.proofs().for_questions
+    return records.QuestionWithChangesReturns(
+        shown=shown,
+        sign=question_text(question.id, shown, question.expires_at) if signs else None,
+        at_pos=head,
+    )
 
 
 async def after_answer(
@@ -144,6 +174,21 @@ async def _open_question(
     return fold, question
 
 
+def _changes_of(
+    params: records.QuestionAnswerParams, fold: SessionFold, question: records.Question
+) -> tuple[ChangedCall, ...] | Refusal:
+    # What you changed first, once the answer is known to be to what was shown
+    # with those changes in it.
+    changes = changes_in(fold, params.changes or ())
+    if isinstance(changes, Refusal):
+        return changes
+    if changes and params.answer != "yes":
+        return refusal("bad_request", _ONLY_A_YES)
+    if params.shown != changed_hash(question.shown, changes):
+        return refusal("changed_since_shown", _CHANGED)
+    return changes
+
+
 def _proof_of(
     params: records.QuestionAnswerParams,
     question: records.Question,
@@ -160,7 +205,8 @@ def _proof_of(
         return refusal("proof_needed", _PROOF_NEEDED)
     if proof.kind not in proofs.for_questions:
         return refusal("proof_refused", _PROOF_REFUSED)
-    signed = question_text(question.id, question.shown, question.expires_at)
+    # Over what was shown, which was checked to hold what you changed.
+    signed = question_text(question.id, params.shown, question.expires_at)
     match proof:
         case records.PresenceProof():
             return SavedProof(kind="presence", by=proof.by)
@@ -196,9 +242,10 @@ async def _answer_waits(context: LinkContext, question_id: str) -> bool | Failur
 def _press(
     params: records.QuestionAnswerParams,
     question: records.Question,
-    proof: SavedProof | None,
+    given: tuple[SavedProof | None, tuple[ChangedCall, ...]],
     now: str,
 ) -> Inbound:
+    proof, changes = given
     # "I did not expect this" is a no that says so.
     unexpected = params.answer == "unexpected"
     answer: Literal["yes", "no"] = "yes" if params.answer == "yes" else "no"
@@ -215,6 +262,7 @@ def _press(
         answer=answer,
         proof=proof,
         unexpected=unexpected,
+        changes=changes,
     )
 
 

@@ -632,6 +632,11 @@
      "What the rules decided."
     ],
     [
+     "changed",
+     "bool?",
+     "Whether the owner changed the call before saying yes to it. The step then says what ran."
+    ],
+    [
      "rule",
      "string",
      "The id of the rule that decided."
@@ -844,6 +849,11 @@
      "arguments",
      "[Argument]",
      "Every argument of the call, each with its marks."
+    ],
+    [
+     "asked_arguments",
+     "[Argument]?",
+     "For a call the owner changed before saying yes: what the model had asked for."
     ],
     [
      "result",

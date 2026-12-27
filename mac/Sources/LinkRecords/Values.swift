@@ -1465,6 +1465,32 @@ public struct AccountWhy: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [AccountWhy] = [AccountWhy.named, AccountWhy.there, AccountWhy.chat, AccountWhy.people, AccountWhy.main]
 }
 
+/// How the owner writes a new value for an argument.
+public struct ArgumentForm: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// As a text.
+    public static let text = ArgumentForm(rawValue: "text")
+
+    /// One text on each line. An empty line is left out.
+    public static let lines = ArgumentForm(rawValue: "lines")
+
+    /// As a number.
+    public static let number = ArgumentForm(rawValue: "number")
+
+    /// As `true` or `false`.
+    public static let yesNo = ArgumentForm(rawValue: "yes_no")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ArgumentForm] = [ArgumentForm.text, ArgumentForm.lines, ArgumentForm.number, ArgumentForm.yesNo]
+}
+
 /// What started a run. These are the values `_trigger` in `core/routing.py` saves on `run_started`.
 public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

@@ -729,6 +729,15 @@ ACCOUNT_WHY_VALUES: tuple[AccountWhy, ...] = (
     "main",
 )
 
+# How the owner writes a new value for an argument.
+type ArgumentForm = Literal["text", "lines", "number", "yes_no"]
+ARGUMENT_FORM_VALUES: tuple[ArgumentForm, ...] = (
+    "text",
+    "lines",
+    "number",
+    "yes_no",
+)
+
 # What started a run. These are the values `_trigger` in `core/routing.py` saves on
 # `run_started`.
 type RunTrigger = Literal["message", "job", "repair", "sub_run", "shadow"]
@@ -4067,6 +4076,10 @@ class Question:
     # them all. Null for a question about one change.
     also: tuple[AlsoAsked, ...] | None = None
 
+    # The changes the owner may write themselves before saying yes, one for each call
+    # that can be changed. Left out when none can.
+    may_change: tuple[ChangeableCall, ...] | None = None
+
     # Whether an undo would put it back.
     can_undo: bool
 
@@ -4131,6 +4144,10 @@ class Question:
 
     # For a signed yes: the id of the key that signed.
     answered_key: str | None = None
+
+    # Whether the owner changed what it asks for before saying yes. The fields above
+    # stay as it was asked.
+    changed: bool | None = None
 
     # When it ended.
     ended_at: Time | None = None
@@ -4202,6 +4219,56 @@ class AskedAccount:
 
     # Why this one. Left out when the app has no other, or the job was given it by name.
     why: AccountWhy | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ChangeableCall:
+    """How one change of a question may be changed before the yes."""
+
+    # The step that asks for it.
+    step: ItemId
+
+    # The arguments that take a new value. The value now is the question's own.
+    arguments: tuple[ChangeableArgument, ...]
+
+    # The other accounts it could be made in.
+    accounts: tuple[AskedAccount, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ChangeableArgument:
+    """An argument the owner may write themselves."""
+
+    # Its name.
+    name: str
+
+    # How a new value is written.
+    form: ArgumentForm
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CallChanges:
+    """What the owner changed in one change of a question."""
+
+    # The step that asks for it.
+    step: ItemId
+
+    # The arguments with a new value.
+    arguments: tuple[ChangedArgument, ...]
+
+    # The id of the account to make it in, when it is another.
+    account: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ChangedArgument:
+    """An argument's new value."""
+
+    # Its name.
+    name: str
+
+    # The value, written in the argument's form.
+    text: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4558,6 +4625,10 @@ class StepItem:
 
     # What the rules decided.
     decision: Decision
+
+    # Whether the owner changed the call before saying yes to it. The step then says
+    # what ran.
+    changed: bool | None = None
 
     # The id of the rule that decided.
     rule: str
@@ -9855,7 +9926,8 @@ class QuestionAnswerParams:
     ran out or an earlier message set it aside, that ending stands and the answer is
     not used. In safe mode nothing can act on an answer, so it is refused: a question
     left open by a kill is closed with its run when the service next starts normally,
-    and no answer means no."""
+    and no answer means no. A yes may carry the owner's own changes, and then what
+    runs is the call with those in it."""
 
     # Which.
     question: QuestionId
@@ -9863,8 +9935,12 @@ class QuestionAnswerParams:
     # Yes, no, or "I did not expect this".
     answer: Answer
 
-    # The `shown` value of the question as the owner saw it.
+    # The `shown` value of the question as the owner saw it. With `changes`, the one
+    # `question.with_changes` gave for them.
     shown: Hash
+
+    # For a yes: what the owner changed first.
+    changes: tuple[CallChanges, ...] | None = None
 
     # For a yes to a `strong` question.
     proof: Proof | None = None
@@ -9889,7 +9965,8 @@ class QuestionAnswerReturns:
     ran out or an earlier message set it aside, that ending stands and the answer is
     not used. In safe mode nothing can act on an answer, so it is refused: a question
     left open by a kill is closed with its run when the service next starts normally,
-    and no answer means no."""
+    and no answer means no. A yes may carry the owner's own changes, and then what
+    runs is the call with those in it."""
 
     # The question as it now is: closed, or still open with `answer_waiting` set. A
     # repeat sent after a worker turned the answer down gives it open with
@@ -9898,6 +9975,36 @@ class QuestionAnswerReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class QuestionWithChangesParams:
+    """Check what the owner changed in an open question, and give what a yes to their
+    version is a yes to. It saves nothing."""
+
+    # Which.
+    question: QuestionId
+
+    # The question's own `shown` value, as the owner saw it.
+    shown: Hash
+
+    # What the owner changed.
+    changes: tuple[CallChanges, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class QuestionWithChangesReturns:
+    """Check what the owner changed in an open question, and give what a yes to their
+    version is a yes to. It saves nothing."""
+
+    # The hash of the owner's version. `question.answer` takes it with the same changes.
+    shown: Hash
+
+    # The exact text a `signature` proof of the yes signs, when the question takes one.
+    sign: str | None = None
+
+    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -9968,6 +10075,9 @@ class RunStepReturns:
 
     # Every argument of the call, each with its marks.
     arguments: tuple[Argument, ...]
+
+    # For a call the owner changed before saying yes: what the model had asked for.
+    asked_arguments: tuple[Argument, ...] | None = None
 
     # What the tool gave back. Outside text is marked as such.
     result: MarkedText | None = None
@@ -12503,6 +12613,21 @@ CALLS = {
             "proof_needed",
             "proof_refused",
             "changed_since_shown",
+            "changes_do_not_fit",
+        ),
+    ),
+    "question.with_changes": CallRow(
+        name="question.with_changes",
+        kind="read",
+        capability="sessions",
+        params=QuestionWithChangesParams,
+        returns=QuestionWithChangesReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(
+            "not_open",
+            "changed_since_shown",
+            "changes_do_not_fit",
         ),
     ),
     "question.history": CallRow(
@@ -12863,6 +12988,7 @@ CAPABILITIES = {
             "session.stop",
             "session.waiting",
             "question.answer",
+            "question.with_changes",
             "question.history",
             "run.get",
             "run.mark_seen",
@@ -13358,6 +13484,7 @@ REASONS = {
     "no_token": ReasonRow("no_token", "invalid_input", False),
     "not_open": ReasonRow("not_open", "conflict", False),
     "proof_needed": ReasonRow("proof_needed", "needs_user", False),
+    "changes_do_not_fit": ReasonRow("changes_do_not_fit", "invalid_input", False),
     "confirmation_needed": ReasonRow("confirmation_needed", "needs_user", True),
     "proof_refused": ReasonRow("proof_refused", "denied", True),
     "challenge_gone": ReasonRow("challenge_gone", "conflict", True),

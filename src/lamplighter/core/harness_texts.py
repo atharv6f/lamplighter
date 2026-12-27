@@ -353,6 +353,22 @@ def late_yes(name: str, hours: int) -> str:
     )
 
 
+def changed_by_you(changes: str) -> str:
+    """Tell the model what you changed in its call before you said yes to it."""
+    return (
+        "The person changed this call before saying yes. These values of theirs took"
+        f" the place of yours: {changes}. Go by what they wrote, and do not change it"
+        " back."
+    )
+
+
+# Ends the text of a late yes to a call you changed.
+LATE_YES_CHANGED = (
+    "Make it with the arguments you wrote the first time: the person's changes are"
+    " put in again."
+)
+
+
 def superseded(name: str) -> str:
     """Tell the model a message of yours came before the call could run."""
     return (
@@ -364,6 +380,7 @@ def superseded(name: str) -> str:
 # The reasons of the refusals the loop itself gives, beside the policy's.
 SAFETY_CHECK_FAILED = "the safety check failed"
 CHANGED_AFTER_YES = "the call changed after it was approved"
+ACCOUNT_IS_GONE = "the account the person moved it to can't be used now"
 SHOWN_HAS_CHANGED = (
     "Nothing was changed. After the person was asked, something else changed what"
     " this call would save, so their yes was for something else. Look at it as it"
