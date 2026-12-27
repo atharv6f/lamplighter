@@ -296,6 +296,9 @@ def builtin_entries(
             # What is outward here is a page's fetch or a search. Each has a
             # connection of its own and waits on a site.
             beside_others=outward,
+            # The three tools here that change something are a command and
+            # the two that write a file.
+            in_work_folder=action_class != "read",
         )
         for spec, action_class, taints, outward, outside in kinds
     )

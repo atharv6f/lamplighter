@@ -1,6 +1,13 @@
 """What each check in the queue runs, as GitHub's job of the same work does."""
 
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal, get_args
+
+# Where a check runs. Each place has a line of its own, so the long screen tests
+# in the virtual machine hold up no build on the Mac itself.
+Place = Literal["mac", "machine"]
+PLACES: tuple[Place, ...] = get_args(Place)
 
 
 @dataclass(frozen=True)
@@ -14,6 +21,7 @@ class Check:
     command: tuple[str, ...]
     minutes: int
     folder: str = "."
+    place: Place = "mac"
 
 
 CHECKS = {
@@ -34,5 +42,10 @@ CHECKS = {
         + ("-o", "faulthandler_timeout=300")
         + ("-o", "faulthandler_exit_on_timeout=true"),
         minutes=20,
+    ),
+    # Starts the app and presses its buttons, on the desktop of a virtual
+    # machine. The queue's own script is used, not the commit's.
+    "screens": Check(
+        (str(Path(__file__).with_name("screens.sh")),), minutes=45, place="machine"
     ),
 }

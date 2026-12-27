@@ -132,8 +132,8 @@ class Worker:
     Callers can rely on this:
 
     - It carries on only the sessions of its lane, as `lanes` tells them
-      at each pick, and a child's work in its root's lane. A session the
-      other lane is carrying on is never picked. One session is carried on
+      at each pick, and a child's work in its root's lane. A session
+      another lane is carrying on is never picked. One session is carried on
       at a time, and the next is picked by the queue's rules each time,
       from the inbox as it is then.
     - A session with a message waiting is ready, even a parked one, but
@@ -147,7 +147,7 @@ class Worker:
     - A parked session whose run's config is taken out of use is ready at
       the next pick, so its run ends then and not when its question closes.
     - A session whose undo a kill cut off is carried on before any other,
-      so its undo is finished first.
+      so its undo is finished first, and `undos_finished` waits for them all.
     - A coding session's turn runs in its copy. One whose copy cannot be
       had now is held back, and one whose copy cannot be had at all is
       closed, as `CodingStarts` says.
@@ -192,6 +192,8 @@ class Worker:
         self._due: dict[str, str] = {}
         # The sessions found at the start with an undo not finished.
         self._undoing: set[str] = set()
+        self._no_undo_left = asyncio.Event()
+        self._no_undo_left.set()
         # The child whose question, held call or model each parked root waits on.
         self._child_asking: dict[str, str] = {}
         # The parked sessions that hold a call while you keep all work on
@@ -297,8 +299,18 @@ class Worker:
             return undoing
         if undoing:
             self._undoing.add(session_id)
+            self._no_undo_left.clear()
         self._coding.note_open(session_id, events)
         return None
+
+    async def undos_finished(self) -> None:
+        """Wait until each undo of this lane that a kill cut off has had its turn."""
+        await self._no_undo_left.wait()
+
+    def _undo_had_its_turn(self, session_id: str) -> None:
+        self._undoing.discard(session_id)
+        if not self._undoing:
+            self._no_undo_left.set()
 
     async def between_turns[T](self, work: Callable[[], Awaitable[T]]) -> T:
         """Do `work` once the turn going on, if any, ends, with no turn begun in it."""
@@ -353,10 +365,7 @@ class Worker:
         held = await self._hold_early_rehearsals(rows)
         if held is not None:
             return held
-        found = await self._next_of_lane(rows)
-        if isinstance(found, Failure) or found is None:
-            return found
-        return found, rows.get(found, ())
+        return await self._next_of_lane(rows)
 
     async def _lane_rows(
         self, pending: Sequence[InboxEntry]
@@ -387,12 +396,13 @@ class Worker:
 
     async def _next_of_lane(
         self, rows: Mapping[str, Sequence[InboxEntry]]
-    ) -> str | None | Failure:
-        # The ready session to carry on next, claimed for this lane. One
-        # made ready while its lane could not be told, and told since as the
-        # other lane's, is dropped: its rows make it ready in its own lane.
-        # One the other lane is carrying on is passed over and stays ready;
-        # it is picked within a look once that turn is over.
+    ) -> tuple[str, Sequence[InboxEntry]] | None | Failure:
+        # The ready session to carry on next, claimed for this lane, with its
+        # rows. One made ready here and told since as another lane's, as a
+        # job's session is once your message starts its next run, is
+        # dropped: its rows make it ready in its own lane. One another lane
+        # is carrying on is passed over and stays ready; it is picked within
+        # a look once that turn is over.
         lanes = self._parts.lanes
         while True:
             found = self._parts.ready.next_session(
@@ -405,17 +415,41 @@ class Worker:
             )
             if found is None:
                 return None
-            # Claimed before the read below, so the other lane cannot take
-            # it meanwhile. Its rows, if any, were read above, which keeps
-            # its lane once told, so no rows are needed to tell it now.
+            # Claimed before the reads below, so no other lane can take it
+            # meanwhile. Its rows are read again: the lane that carried it on
+            # until now may have used some of them up since the pick began.
             lanes.claim(found)
-            mine = await self._is_mine(found, ())
-            if mine is True:
-                return found
+            try:
+                entries = await self._rows_if_mine(found)
+            except BaseException:
+                # Cancelled as the service stops, or a bug: no turn follows
+                # that would let the session go.
+                lanes.release(found)
+                raise
+            if isinstance(entries, list):
+                return found, entries
             lanes.release(found)
-            if isinstance(mine, Failure):
-                return mine
+            if entries is not None:
+                return entries
             self._parts.ready.drop(found)
+
+    async def _rows_if_mine(self, root: str) -> list[InboxEntry] | None | Failure:
+        # The pending rows of a root and its children now, oldest first, or
+        # None when the root is another lane's.
+        pending = await self._parts.deps.inbox.pending()
+        if isinstance(pending, Failure):
+            return pending
+        rows: list[InboxEntry] = []
+        for entry in pending:
+            found = await self._roots.root_of_row(entry.inbound)
+            if isinstance(found, Failure):
+                return found
+            if found == root:
+                rows.append(entry)
+        mine = await self._is_mine(root, _own(root, rows))
+        if isinstance(mine, Failure):
+            return mine
+        return rows if mine else None
 
     async def _is_mine(self, root: str, rows: Sequence[InboxEntry]) -> bool | Failure:
         lane = await self._parts.lanes.lane(root, rows)
@@ -600,6 +634,9 @@ class Worker:
         told = await tell_not_run(
             session_id, events, own, failed.message, self._parts.deps
         )
+        # An undo that a kill cut off waits here for your next message, and
+        # the work that waits for it goes on.
+        self._undo_had_its_turn(session_id)
         # Ended as any turn is, so the session is not picked again with
         # nothing left to carry on.
         ended = await self._after(session_id, told)
@@ -650,7 +687,7 @@ class Worker:
             await self._coding.end_processes(coding)
         if not isinstance(turned, Failure):
             # A turn finishes a pending undo before anything else.
-            self._undoing.discard(session_id)
+            self._undo_had_its_turn(session_id)
             self._coding.after_turn(session_id, turned)
         if isinstance(turned, TurnEnd) or turned is None:
             # Its run is over, or none was left to run, as when a wake test

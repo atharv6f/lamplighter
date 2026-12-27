@@ -2,14 +2,16 @@
 
 import asyncio
 import dataclasses
-from collections.abc import AsyncGenerator, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
+from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core.coding_start import (
     NO_CODE_SETTINGS,
     CodingParts,
@@ -34,7 +36,12 @@ from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_spec import NamedModel, RunSpec
 from lamplighter.core.sender import Sender, SenderParts
-from lamplighter.core.session_lanes import CHAT_LANE, Lane, SessionLanes
+from lamplighter.core.session_lanes import (
+    BACKGROUND_LANE,
+    CHAT_LANE,
+    Lane,
+    SessionLanes,
+)
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.core.worker import Worker, WorkerParts
 from lamplighter.core.worker_queue import ReadySessions
@@ -57,6 +64,7 @@ from lamplighter.ports import (
     TextPart,
     ToolCallPart,
     inbound_event_id,
+    job_session_id,
     rehearsal_session_id,
     shadow_session_id,
     side_log_id,
@@ -150,7 +158,8 @@ class Service:
         self.yours: dict[str, OccurrenceRow] = {}
         # Whether a rehearsal still has a candidate in shadow to run on.
         self.in_shadow = True
-        channels = ReplyPlaces(self.loop.log, JobSessions(self.ledger))
+        jobs = JobSessions(self.ledger)
+        channels = ReplyPlaces(self.loop.log, jobs)
         self.sender = Sender(
             SenderParts(
                 self.loop.outbox, self.loop.log, self.loop.clock, channels, self.pick
@@ -164,7 +173,7 @@ class Service:
         )
         self._yielding_inbox()
         self.deps = self.loop.deps
-        self.session_lanes = SessionLanes(self.loop.log)
+        self.session_lanes = SessionLanes(self.loop.log, jobs)
         self.workers = [
             Worker(
                 WorkerParts(
@@ -172,7 +181,7 @@ class Service:
                     run_parts=self.run_parts,
                     rehearsal_parts=self.rehearsal_parts,
                     rehearsal_row=self.rehearsal_row,
-                    jobs=JobSessions(self.ledger),
+                    jobs=jobs,
                     settled=self.settle,
                     ready=ready,
                     questions=self.questions,
@@ -191,6 +200,9 @@ class Service:
 
     async def rehearsal_row(self, key: str) -> OccurrenceRow | None:
         return self.yours.get(key)
+
+    def worker_lanes(self) -> WorkerLanes:
+        return WorkerLanes(dict(zip(self.lanes, self.workers, strict=True)))
 
     async def run_parts(
         self, events: Sequence[Event], job: OccurrenceRow | None, private: bool
@@ -251,7 +263,7 @@ class Service:
         a bound on turns of the event loop, and the test then fails.
         """
         tasks = [
-            *(asyncio.ensure_future(worker.run()) for worker in self.workers),
+            *(asyncio.ensure_future(run()) for run in self._runs()),
             asyncio.ensure_future(self.sender.run()),
         ]
         clock = self.loop.clock
@@ -267,6 +279,17 @@ class Service:
             task.cancel()
         await asyncio.wait(tasks)
         await settle()
+
+    def _runs(self) -> list[Callable[[], Awaitable[Failure]]]:
+        # As the service runs them: background work waits for the chat
+        # lane's undos, where there is a chat lane.
+        lanes = self.worker_lanes()
+        return [
+            partial(lanes.run_after_undos, lane)
+            if lane == BACKGROUND_LANE and CHAT_LANE in self.lanes
+            else worker.run
+            for lane, worker in lanes.by_lane.items()
+        ]
 
     async def events(self, session_id: str) -> tuple[Event, ...]:
         return await self.loop.events(session_id)
@@ -286,9 +309,11 @@ AT_2 = "2026-11-26T07:31:00.000Z"
 AT_3 = "2026-11-26T07:32:00.000Z"
 
 
-def service() -> Service:
+def service(*lanes: Lane) -> Service:
+    """Give a service whose model says it is done, with these lanes or the chat's."""
     clock = JumpingClock()
-    return Service(in_memory(ModelByRequest(in_order(*[DONE] * 10)), clock))
+    loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), clock)
+    return Service(loop, lanes=lanes or (CHAT_LANE,))
 
 
 def run_order(events_by_session: dict[str, tuple[Event, ...]]) -> list[str]:
@@ -691,23 +716,18 @@ def test_a_run_shown_working_before_it_waits_shows_its_end_after_the_answer() ->
 AFTER_CLAIM = "2026-11-26T09:10:00.000Z"
 
 
-def test_a_job_s_brief_runs_on_its_job_s_spec_after_other_work_and_is_settled() -> None:
-    made = service()
+def test_a_job_s_brief_runs_on_its_job_s_spec_and_is_settled() -> None:
+    made = service(CHAT_LANE, BACKGROUND_LANE)
     row = job_row()
 
-    async def scenario() -> list[str]:
+    async def scenario() -> None:
         assert await made.ledger.record_tick((row,), {}, ()) is None
         await made.say(
             job_inbound(row, None), chat("n1", "sess-other", "elsewhere", AFTER_CLAIM)
         )
-        await made.work_until(
-            lambda: len(made.phone.sent) == 1 and len(made.screen.sent) == 1
-        )
-        return run_order(
-            {sid: await made.events(sid) for sid in (JOB_SESSION, "sess-other")}
-        )
+        await made.work_until(lambda: bool(made.settled and made.screen.sent))
 
-    assert asyncio.run(scenario()) == ["sess-other", JOB_SESSION]
+    asyncio.run(scenario())
     # The job's reply goes where its job says, on its job's spec.
     assert [out.session_id for out in made.phone.sent] == [JOB_SESSION]
     assert made.job_specs == [(row, False)]
@@ -716,7 +736,7 @@ def test_a_job_s_brief_runs_on_its_job_s_spec_after_other_work_and_is_settled() 
 
 
 def test_a_private_line_in_a_job_s_session_makes_its_run_private() -> None:
-    made = service()
+    made = service(BACKGROUND_LANE)
     row = job_row()
 
     async def scenario() -> None:
@@ -749,7 +769,11 @@ def test_a_private_job_s_long_run_shows_no_progress() -> None:
     local = dataclasses.replace(
         entry, profile=dataclasses.replace(entry.profile, stays_on_mac=True)
     )
-    made = PrivateJobs(loop, spec=dataclasses.replace(SPEC, models=(local,)))
+    made = PrivateJobs(
+        loop,
+        spec=dataclasses.replace(SPEC, models=(local,)),
+        lanes=(BACKGROUND_LANE,),
+    )
     row = job_row()
 
     async def scenario() -> None:
@@ -764,12 +788,22 @@ def test_a_private_job_s_long_run_shows_no_progress() -> None:
     assert made.phone.progress == []
 
 
-def test_a_job_s_session_left_open_by_a_kill_still_goes_after_other_work() -> None:
-    made = service()
+EARLIER_KEY = "morning-notes@2026-11-26T07:00:00Z"
+EARLIER_JOB = dataclasses.replace(
+    job_row(),
+    key=EARLIER_KEY,
+    due_at="2026-11-26T07:00:00.000Z",
+    session_id=job_session_id(EARLIER_KEY),
+)
+
+
+def test_a_job_s_session_left_open_by_a_kill_keeps_its_due_time_s_place() -> None:
+    made = service(BACKGROUND_LANE)
     row = job_row()
+    earlier = job_session_id(EARLIER_KEY)
 
     async def scenario() -> list[str]:
-        assert await made.ledger.record_tick((row,), {}, ()) is None
+        assert await made.ledger.record_tick((row, EARLIER_JOB), {}, ()) is None
         at = utc_text(made.loop.clock.now())
         started = NewEvent(
             SESSION_STARTED,
@@ -777,23 +811,23 @@ def test_a_job_s_session_left_open_by_a_kill_still_goes_after_other_work() -> No
             {"channel": "jobs", "mode": None},
             at,
         )
-        cut_off = NewEvent(RUN_STARTED, 4, OPEN_RUN, at, run_id="r1")
+        opened = {**OPEN_RUN, "trigger": "job"}
+        cut_off = NewEvent(RUN_STARTED, 4, opened, at, run_id="r1")
         saved = await made.loop.log.append(JOB_SESSION, (started, cut_off), 0)
         assert not isinstance(saved, Failure), saved
         assert await made.worker.mark_unfinished() is None
-        await made.say(chat("n1", "sess-other", "elsewhere", AFTER_CLAIM))
-        await made.work_until(
-            lambda: len(made.phone.sent) == 1 and len(made.screen.sent) == 1
-        )
+        # Due before the one cut off, so it still goes first.
+        await made.say(job_inbound(EARLIER_JOB, None))
+        await made.work_until(lambda: len(made.phone.sent) == 2)
         ends = [
             (event.pos, session_id)
-            for session_id in (JOB_SESSION, "sess-other")
+            for session_id in (JOB_SESSION, earlier)
             for event in await made.events(session_id)
             if event.type == RUN_END
         ]
         return [session_id for _, session_id in sorted(ends)]
 
-    assert asyncio.run(scenario()) == ["sess-other", JOB_SESSION]
+    assert asyncio.run(scenario()) == [earlier, JOB_SESSION]
 
 
 SHADOW_SESSION = shadow_session_id(CANDIDATE, job_row().key)
@@ -812,7 +846,8 @@ def test_a_rehearsal_goes_after_every_job_shows_nothing_and_settles_nothing() ->
     note = ToolCallPart(id="c1", name="note", arguments={"n": 1})
     played = in_order(DONE, asks(note), DONE, DONE)
     made = EditingEverywhere(
-        in_memory(ModelByRequest(played), clock, note_tools(clock, 30))
+        in_memory(ModelByRequest(played), clock, note_tools(clock, 30)),
+        lanes=(BACKGROUND_LANE,),
     )
     row = job_row()
     # Who your /stop on the job's channel reaches while the rehearsal runs.
@@ -842,7 +877,7 @@ def test_a_rehearsal_goes_after_every_job_shows_nothing_and_settles_nothing() ->
 
 
 def test_a_rehearsal_whose_job_s_brief_is_not_in_yet_waits_for_it() -> None:
-    made = service()
+    made = service(BACKGROUND_LANE)
     row = job_row()
 
     async def scenario() -> tuple[tuple[Event, ...], list[str]]:
@@ -863,7 +898,7 @@ def test_a_rehearsal_whose_job_s_brief_is_not_in_yet_waits_for_it() -> None:
 
 
 def test_a_rehearsal_whose_shadow_is_over_uses_up_its_brief_with_no_run() -> None:
-    made = service()
+    made = service(BACKGROUND_LANE)
     made.in_shadow = False
     row = job_row()
 
@@ -883,7 +918,7 @@ def test_a_rehearsal_whose_shadow_is_over_uses_up_its_brief_with_no_run() -> Non
 
 
 def test_a_rehearsal_left_open_by_a_kill_is_known_at_the_start_and_goes_last() -> None:
-    made = service()
+    made = service(BACKGROUND_LANE)
     row = job_row()
 
     async def scenario() -> list[str]:
@@ -939,7 +974,7 @@ def your_rehearsal() -> OccurrenceRow:
 
 
 def test_a_rehearsal_you_asked_for_runs_with_no_job_s_session() -> None:
-    made = service()
+    made = service(BACKGROUND_LANE)
     row = your_rehearsal()
     made.yours[row.key] = row
     session_id = rehearsal_session_id(row.key)
@@ -960,7 +995,7 @@ def test_a_rehearsal_you_asked_for_runs_with_no_job_s_session() -> None:
 
 
 def test_a_rehearsal_you_asked_for_whose_job_is_gone_uses_up_its_brief() -> None:
-    made = service()
+    made = service(BACKGROUND_LANE)
     row = your_rehearsal()
 
     async def scenario() -> tuple[tuple[Event, ...], tuple[InboxEntry, ...]]:
@@ -977,7 +1012,7 @@ def test_a_rehearsal_you_asked_for_whose_job_is_gone_uses_up_its_brief() -> None
 
 
 def test_a_re_run_whose_first_run_is_gone_uses_up_its_brief() -> None:
-    made = service()
+    made = service(BACKGROUND_LANE)
     asked_at = datetime(2026, 11, 26, 7, 35, 12, tzinfo=UTC)
     key = from_step_key("chat", asked_at, FromStep("run-gone", 2))
     session_id = rehearsal_session_id(key)

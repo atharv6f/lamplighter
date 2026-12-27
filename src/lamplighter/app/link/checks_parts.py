@@ -36,7 +36,7 @@ class CheckRunning:
 class CheckTrying:
     """What only the running service gives a try: the check, ids, the code, the lanes.
 
-    `lanes` gives both workers' lanes, which a try holds while it runs,
+    `lanes` gives the workers' lanes, which a try holds while it runs,
     or None where there are none yet.
     """
 

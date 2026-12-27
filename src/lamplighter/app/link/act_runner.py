@@ -14,7 +14,7 @@ lock:
 3. Ask the handler for its plan: what the act would change, and the mark
    of the state it read. A handler that finds the act's end state already
    holds says so, and only the request is saved, with its result. An act
-   that must not run beside a turn first waits for both lanes, and holds
+   that must not run beside a turn first waits for every lane, and holds
    them until its change in 6 is made.
 4. Check the mark the client passed back against that state.
 5. Work out how much a yes takes. Make a challenge, or check the one the
@@ -242,7 +242,7 @@ class ActRow:
     and gives the answer. It runs after a saved refusal too, given the
     refusal's wire form under `refusal`, and what it gives is dropped: the
     client gets the saved refusal. `on_repeat` answers a repeat in place
-    of the saved result. `quiet_lanes` holds both lanes from the plan to
+    of the saved result. `quiet_lanes` holds every lane from the plan to
     the change, for an act that must not run beside a turn: it waits for
     a turn going on, and is refused with `work_going_on` with nothing
     saved when the turn goes on too long.
