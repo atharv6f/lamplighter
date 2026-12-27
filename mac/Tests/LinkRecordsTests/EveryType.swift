@@ -349,6 +349,8 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "JobPauseReturns": { try JSONEncoder().encode(try JSONDecoder().decode(JobPauseReturns.self, from: $0)) },
     "JobEndParams": { try JSONEncoder().encode(try JSONDecoder().decode(JobEndParams.self, from: $0)) },
     "JobEndReturns": { try JSONEncoder().encode(try JSONDecoder().decode(JobEndReturns.self, from: $0)) },
+    "JobKeepOnParams": { try JSONEncoder().encode(try JSONDecoder().decode(JobKeepOnParams.self, from: $0)) },
+    "JobKeepOnReturns": { try JSONEncoder().encode(try JSONDecoder().decode(JobKeepOnReturns.self, from: $0)) },
     "JobResumeParams": { try JSONEncoder().encode(try JSONDecoder().decode(JobResumeParams.self, from: $0)) },
     "JobResumeReturns": { try JSONEncoder().encode(try JSONDecoder().decode(JobResumeReturns.self, from: $0)) },
     "JobRemoveParams": { try JSONEncoder().encode(try JSONDecoder().decode(JobRemoveParams.self, from: $0)) },

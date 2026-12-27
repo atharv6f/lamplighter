@@ -1,5 +1,7 @@
 """Where a job stands as JSON: how it is written, and the one reader that checks it."""
 
+from dataclasses import replace
+
 from lamplighter.ports.job_starts import is_date
 from lamplighter.ports.json_text import read_saved_json, saved_json
 from lamplighter.ports.plain import from_stored
@@ -10,6 +12,8 @@ MOST_HEADLINE_CHARS = 80
 MOST_LINE_CHARS = 240
 MOST_NEXT = 5
 MOST_NEXT_CHARS = 120
+# What a job says of itself when its run gave no headline that can be shown.
+NO_HEADLINE = "The job ran."
 
 
 def standing_json(standing: Standing) -> str:
@@ -40,6 +44,40 @@ def standing_problem(standing: Standing) -> str | None:
     if not is_time_text(standing.due_at) or not is_id(standing.session_id):
         return "Where a job stands names the run that wrote it and when it was due."
     return None
+
+
+def fitting_standing(standing: Standing) -> Standing:
+    """Give where a job stands with its texts made to fit the rules above.
+
+    A model wrote them, and may have copied a mail's subject with a hidden
+    character in it. What can't be printed goes, a long text is cut at a word,
+    and a step with no text left goes. A date that is none goes, and its text
+    stays.
+    """
+    steps = [
+        replace(
+            step,
+            text=_fitting(step.text, MOST_NEXT_CHARS),
+            date=step.date if is_date(step.date) else None,
+        )
+        for step in standing.next
+    ]
+    return replace(
+        standing,
+        headline=_fitting(standing.headline, MOST_HEADLINE_CHARS) or NO_HEADLINE,
+        line=_fitting(standing.line, MOST_LINE_CHARS),
+        next=tuple(step for step in steps if step.text)[:MOST_NEXT],
+    )
+
+
+def _fitting(text: str, most: int) -> str:
+    spaced = " ".join(text.split())
+    line = "".join(c for c in spaced if c.isprintable()).strip()
+    if len(line) <= most:
+        return line
+    # One character is left for the mark that says it was cut.
+    words, _, _ = line[:most].rpartition(" ")
+    return f"{(words or line)[: most - 1]}…"
 
 
 def _is_step(step: NextStep) -> bool:

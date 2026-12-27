@@ -7,6 +7,7 @@
     "choice": "Lamplighter asked the owner something only they know. It stays until they answer or skip it.",
     "failed_run": "A run failed, or its check failed.",
     "unfinished_run": "A job's run ended and said it couldn't finish. It stays until the owner marks it as seen or the job runs again.",
+    "job_over": "A job's newest run said that the words which end the job hold now. It stays until the owner ends the job or keeps it going, or a later run no longer says so.",
     "unchecked_run": "A run ended and could not be checked. It stays until the owner marks it as seen, runs it again or labels it. New to build.",
     "candidate_ready": "A change Lamplighter suggests has finished its trial and waits for the owner.",
     "held_fact": "A fact is held until the owner says it may be used.",
@@ -81,7 +82,7 @@
     [
      "job",
      "JobId?",
-     "The job, when it is about one."
+     "The job, when it is about one: a job's run, a question a job's run asked, or a job that may be over."
     ],
     [
      "question",

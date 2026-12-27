@@ -9,18 +9,22 @@ world, nor a helper's, whose end its parent run takes up. Pure.
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
+from lamplighter.core.job_run_before import JOB_TRIGGERS
+from lamplighter.core.job_state import job_state
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.session_fold import SessionFold
+from lamplighter.ports import ScheduledJob, utc_text
 from lamplighter.ports import owner_records as records
-from lamplighter.ports import utc_text
 
 CHOICE_LINE = "Lamplighter asked you something."
+JOB_CHOICE_LINE = "A job asked you something."
+OVER_LINE = "A job says it is finished."
 # How long a failed run stays in the list when you do not mark it seen.
 FAILED_SHOWN = timedelta(days=30)
 
 
 def run_entries(
-    folds: Sequence[SessionFold], now: datetime
+    folds: Sequence[SessionFold], now: datetime, jobs: Sequence[ScheduledJob] = ()
 ) -> tuple[records.AttentionEntry, ...]:
     """Give an entry for each session's newest run that needs you, and each open choice.
 
@@ -29,15 +33,18 @@ def run_entries(
     what it said was missing, whatever its check found. A run not checked is
     one that ended with a verdict of `unknown`, and that you did not stop
     yourself. The last two, of a job, stop being entries once a later run of
-    the same job has started.
+    the same job has started. A run that asked you something is listed by its
+    question alone.
+
+    `jobs` are the jobs you have. A question of a job's run is listed while its
+    job has not ended, and only the job's newest one. A job whose newest run
+    said that the job is over is listed until you end it or keep it going.
     """
     newest_of_job = _newest_starts(folds)
     since = utc_text(now - FAILED_SHOWN)
-    entries: list[records.AttentionEntry] = []
+    entries = _asked_entries(folds, jobs, now) + _over_entries(folds, jobs, now)
     for fold in folds:
-        session, run, choice = fold.session, fold.run, fold.choice
-        if choice is not None:
-            entries.append(_choice_entry(choice))
+        session, run = fold.session, fold.run
         if session is None or run is None or run.seen or run.ended_at is None:
             continue
         job = session.job
@@ -45,13 +52,75 @@ def run_entries(
             continue
         if _failed(run) and run.ended_at >= since:
             entries.append(_entry("failed_run", session, run))
-        elif _run_again(run, job, newest_of_job):
+        elif _run_again(run, job, newest_of_job) or _asks(fold, run):
             continue
         elif _unfinished(run):
             entries.append(_entry("unfinished_run", session, run))
         elif _unchecked(run):
             entries.append(_entry("unchecked_run", session, run))
     return tuple(entries)
+
+
+def _asked_entries(
+    folds: Sequence[SessionFold], jobs: Sequence[ScheduledJob], now: datetime
+) -> list[records.AttentionEntry]:
+    entries: list[records.AttentionEntry] = []
+    of_job: dict[str, records.ChoiceItem] = {}
+    going_on = {job.id for job in jobs if job_state(job, now) != "ended"}
+    for fold in folds:
+        choice, job = fold.choice, _asking_job(fold)
+        if choice is None:
+            continue
+        if job is None:
+            entries.append(_choice_entry(choice, None))
+        elif job in going_on and (job not in of_job or of_job[job].at < choice.at):
+            of_job[job] = choice
+    return entries + [_choice_entry(choice, job) for job, choice in of_job.items()]
+
+
+def _asks(fold: SessionFold, run: records.Run) -> bool:
+    return fold.choice is not None and fold.choice.run == run.id
+
+
+def _asking_job(fold: SessionFold) -> str | None:
+    # A chat of yours under a job's result may ask you something too, and that
+    # is no question of the job.
+    session, choice = fold.session, fold.choice
+    if session is None or session.job is None or choice is None:
+        return None
+    asked_by = {
+        run.trigger for run in (fold.run, fold.job_run) if run and run.id == choice.run
+    }
+    return session.job.job if asked_by & set(JOB_TRIGGERS) else None
+
+
+def _over_entries(
+    folds: Sequence[SessionFold], jobs: Sequence[ScheduledJob], now: datetime
+) -> list[records.AttentionEntry]:
+    newest: dict[str, records.Run] = {}
+    for fold in folds:
+        run = fold.job_run
+        if run is None or fold.session is None or fold.session.job is None:
+            continue
+        name = fold.session.job.job
+        if name not in newest or newest[name].started_at < run.started_at:
+            newest[name] = run
+    return [
+        _over_entry(job, newest[job.id])
+        for job in jobs
+        if job.id in newest and _is_over(job, newest[job.id], now)
+    ]
+
+
+def _is_over(job: ScheduledJob, run: records.Run, now: datetime) -> bool:
+    # Words you changed since say another thing than the run looked for.
+    words = None if job.until is None else job.until.words
+    said = None if run.job_ending is None else run.job_ending.over
+    return said is not None and said == words != job.kept_on and _on(job, now)
+
+
+def _on(job: ScheduledJob, now: datetime) -> bool:
+    return job_state(job, now) == "on"
 
 
 def _failed(run: records.Run) -> bool:
@@ -110,15 +179,31 @@ def _entry(
     )
 
 
-def _choice_entry(choice: records.ChoiceItem) -> records.AttentionEntry:
+def _over_entry(job: ScheduledJob, run: records.Run) -> records.AttentionEntry:
+    assert run.ended_at is not None
+    return records.AttentionEntry(
+        id=f"job_over:{run.id}",
+        kind="job_over",
+        since=run.ended_at,
+        line=marked(OVER_LINE, "harness"),
+        session=run.session,
+        run=run.id,
+        job=job.id,
+    )
+
+
+def _choice_entry(
+    choice: records.ChoiceItem, job: str | None
+) -> records.AttentionEntry:
     # The question is not said: a private chat's would reach the menu bar.
     return records.AttentionEntry(
         id=f"choice:{choice.id}",
         kind="choice",
         since=choice.at,
-        line=marked(CHOICE_LINE, "harness"),
+        line=marked(CHOICE_LINE if job is None else JOB_CHOICE_LINE, "harness"),
         session=choice.session,
         run=choice.run,
+        job=job,
     )
 
 

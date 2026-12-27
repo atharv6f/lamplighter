@@ -79,6 +79,10 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// the job runs again.
     public static let unfinishedRun = AttentionKind(rawValue: "unfinished_run")
 
+    /// A job's newest run said that the words which end the job hold now. It stays until the owner
+    /// ends the job or keeps it going, or a later run no longer says so.
+    public static let jobOver = AttentionKind(rawValue: "job_over")
+
     /// A run ended and could not be checked. It stays until the owner marks it as seen, runs it
     /// again or labels it. New to build.
     public static let uncheckedRun = AttentionKind(rawValue: "unchecked_run")
@@ -99,7 +103,7 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let keptMessage = AttentionKind(rawValue: "kept_message")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.choice, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
+    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.choice, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.jobOver, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
 }
 
 /// What a notice is about.

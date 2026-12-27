@@ -3943,6 +3943,39 @@ public struct JobEndReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Keep a job going after a run said that it is over. The same words are not brought up again. It
+/// gives the job no power, so it is a press.
+public struct JobKeepOnParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let job: JobId
+
+    /// Makes the record from its fields.
+    public init(job: JobId) {
+        self.job = job
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+    }
+}
+
+/// Keep a job going after a run said that it is over. The same words are not brought up again. It
+/// gives the job no power, so it is a press.
+public struct JobKeepOnReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Turn a job that is paused or has ended back on. It always takes the stronger confirmation.
 public struct JobResumeParams: Codable, Sendable, Equatable {
     /// Which.

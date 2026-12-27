@@ -111,6 +111,7 @@ def job_fields(job: ScheduledJob) -> JsonObject:
             paused_at=job.paused_at,
             paused_until=job.paused_until,
             ended_at=job.ended_at,
+            kept_on=job.kept_on,
         )
     )
     return fields
@@ -256,6 +257,7 @@ def _filled(fields: Mapping[str, object]) -> ScheduledJob:
         paused_at=values.get("paused_at"),
         paused_until=values.get("paused_until"),
         ended_at=values.get("ended_at"),
+        kept_on=values.get("kept_on"),
     )
 
 
@@ -509,6 +511,13 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("paused_at", _where(_text(is_time_text), f"paused_at {_A_TIME}")),
     ("paused_until", _where(is_date, "paused_until must be a date YYYY-MM-DD")),
     ("ended_at", _where(_text(is_time_text), f"ended_at {_A_TIME}")),
+    (
+        "kept_on",
+        _where(
+            _is_until_words,
+            f"kept_on must be words of 1 to {MOST_UNTIL_CHARS} characters on a line",
+        ),
+    ),
 )
 _KEYS = frozenset(key for key, _ in _CHECKS)
 _REQUIRED = frozenset({"id", "name", "zone", "starts", "told"})

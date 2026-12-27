@@ -7,6 +7,7 @@ from lamplighter.core.asking import ASKED
 from lamplighter.core.copy_footer import tests_said
 from lamplighter.core.event_types import TOOL_RESULT
 from lamplighter.core.job_ending import JobEnding
+from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_undo import can_undo
 from lamplighter.core.link.question_end import end_question
@@ -269,7 +270,8 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
         # It ended to ask you something, so there was no work to check yet.
         verdict=None if detail == ASKED else run.verdict,
     )
-    ended = replace(fold, run=run)
+    job_run = run if run.trigger in JOB_TRIGGERS else fold.job_run
+    ended = replace(fold, run=run, job_run=job_run)
     changes: list[records.Change] = [records.RunChange(run=run)]
     if ended.question is not None:
         closed = end_question(ended, "run_ended", event.at)
@@ -285,7 +287,7 @@ def _job_ending(saved: JsonValue) -> records.JobEnding | None:
         return None
     said = from_stored(JobEnding, saved)
     return records.JobEnding(
-        ending=said.ending, headline=marked(said.headline, "model")
+        ending=said.ending, headline=marked(said.headline, "model"), over=said.over
     )
 
 

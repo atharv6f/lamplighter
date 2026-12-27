@@ -8,9 +8,10 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from lamplighter.core.asking import ASKED, Asked, asked_text
+from lamplighter.core.job_question import question_in, question_text
 from lamplighter.core.job_runs import brief_alone
 from lamplighter.core.link.marked_text import marked
-from lamplighter.core.link.project_choice import after_message
+from lamplighter.core.link.project_choice import after_message, job_asked
 from lamplighter.core.link.project_session import (
     first_words,
     names_added,
@@ -122,7 +123,15 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
     # The footer is the harness's lines, built from the saved verdict and
     # changes, so it never passes as the model's words.
     words = above_footer(text, footer)
-    if event.payload.get("run_detail") == ASKED and fold.choice is not None:
+    try:
+        question = question_in(event.payload)
+    except ValueError:
+        return None
+    # The question ends the reply's text, for a phone or a terminal. Here it
+    # is an item of its own, so it is not shown twice.
+    if question is not None:
+        words = words.removesuffix(question_text(question)).rstrip()
+    elif event.payload.get("run_detail") == ASKED and fold.choice is not None:
         words = _above_question(words, fold.choice)
     reply = records.ReplyItem(
         id=event.event_id,
@@ -141,7 +150,10 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
         run = replace(run, differs=True)
         fold = replace(fold, run=run)
         changes.append(records.RunChange(run=run))
-    return Folded(fold, tuple(changes), True)
+    folded = Folded(fold, tuple(changes), True)
+    if question is None or event.run_id is None:
+        return folded
+    return job_asked(folded, question, event)
 
 
 def model_reply(event: Event) -> records.MarkedText | None:
@@ -156,8 +168,6 @@ def model_reply(event: Event) -> records.MarkedText | None:
 
 
 def _above_question(words: str, choice: records.ChoiceItem) -> str:
-    # The question ends the reply's text, for a phone or a terminal. Here it
-    # is an item of its own, so it is not shown twice.
     asked = Asked(
         choice.question.text,
         tuple(answer.text for answer in choice.answers),

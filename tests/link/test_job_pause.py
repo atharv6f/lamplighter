@@ -146,7 +146,7 @@ def test_a_pause_up_to_no_day_to_come_is_refused(
     assert bench.job("water") == WATER
 
 
-@pytest.mark.parametrize("call", ["job.pause", "job.end"])
+@pytest.mark.parametrize("call", ["job.pause", "job.end", "job.keep_on"])
 def test_a_job_that_is_not_there_is_refused(bench: Bench, call: str) -> None:
     refused = bench.refused(call, job="tea")
     assert (refused.reason, refused.message.text) == ("no_such", NO_SUCH_JOB)
@@ -166,6 +166,29 @@ def test_an_ended_job_stays_and_says_when_it_ended(bench: Bench) -> None:
     bench.answered("job.pause", "req-3", job="water")
     assert bench.job("water").ended_at == at
     assert bench.job("water").paused_at is None
+
+
+def test_a_job_you_keep_going_saves_the_words_it_was_over_by(bench: Bench) -> None:
+    words = "when I drink enough"
+    going = dataclasses.replace(WATER, until=Until("2027-01-04", words))
+    bench.save(NOTES, going)
+    answer = bench.answered("job.keep_on", job="water")
+    assert isinstance(answer["at_pos"], int)
+    kept = dataclasses.replace(going, kept_on=words)
+    assert bench.job("water") == kept
+    # Pressed once more, it changes nothing.
+    bench.answered("job.keep_on", "req-2", job="water")
+    assert bench.job("water") == kept
+
+
+def test_a_job_with_no_words_that_end_it_has_nothing_to_keep_it_going_on(
+    bench: Bench,
+) -> None:
+    dated = dataclasses.replace(NOTES, until=Until("2027-01-04"))
+    bench.save(dated, WATER)
+    bench.answered("job.keep_on", "req-1", job="notes")
+    bench.answered("job.keep_on", "req-2", job="water")
+    assert (bench.job("notes"), bench.job("water")) == (dated, WATER)
 
 
 def test_an_ended_job_turned_back_on_has_no_last_day_that_passed(bench: Bench) -> None:

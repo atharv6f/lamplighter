@@ -62,7 +62,8 @@ class ScheduledJob:
     says whether a run that passed with nothing to look at again is still
     pushed to you. `skill` is the name of the skill its runs work by, or None.
     `from_chat` is the session of the chat that set it up, or None. That chat
-    may be deleted since.
+    may be deleted since. `kept_on` holds the words of `until` that a run said
+    hold, when you chose to keep the job going all the same.
     """
 
     id: str
@@ -93,6 +94,7 @@ class ScheduledJob:
     paused_at: str | None = None
     paused_until: str | None = None
     ended_at: str | None = None
+    kept_on: str | None = None
 
 
 def told_text(job: ScheduledJob) -> str:

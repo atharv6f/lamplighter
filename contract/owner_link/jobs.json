@@ -92,6 +92,11 @@
      "headline",
      "MarkedText",
      "What it did, or what was missing, in one line of at most 120 characters. The model wrote it, so its source is `model`."
+    ],
+    [
+     "over",
+     "string?",
+     "The words that end the job, when the run said that they hold now."
     ]
    ]
   },
@@ -1272,6 +1277,23 @@
    "kind": "act",
    "needs": "jobs",
    "doc": "End a job. It starts no more, and its runs and all it made stay. It takes power away, so it is a press.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
+  },
+  "job.keep_on": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Keep a job going after a run said that it is over. The same words are not brought up again. It gives the job no power, so it is a press.",
    "params": [
     [
      "job",

@@ -19,8 +19,14 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.footer_undo import undo_lines
-from lamplighter.core.job_ending import job_ending
+from lamplighter.core.job_ending import (
+    JobEnding,
+    job_ending,
+    saved_ending,
+)
+from lamplighter.core.job_question import question_text
 from lamplighter.core.job_run_before import job_facts
+from lamplighter.core.job_stand import RunToStand, ended_well, write_standing
 from lamplighter.core.next_move import EndRun
 from lamplighter.core.reply_footer import footer_of, with_footer
 from lamplighter.core.run_changes import changes_of_chain
@@ -38,9 +44,11 @@ from lamplighter.ports import (
     JsonObject,
     JsonValue,
     NewEvent,
+    OccurrenceRow,
     Outbound,
     TestRules,
     event_id_for,
+    job_from_json,
     out_id_for,
     to_plain,
     utc_text,
@@ -76,7 +84,8 @@ async def end_run(
 
     A question still open is closed in the batch, as set aside by the run's
     end. One you answered is closed already and gets nothing more, so no
-    question is closed twice.
+    question is closed twice. What a job's own run asks you is saved with its
+    reply, and stays open after it.
 
     First the ledger row of each open call that was begun and never started
     is closed as failed, with the call's `not_run` payload. Nothing is sent
@@ -121,7 +130,7 @@ async def end_run(
     footed = await _footed(session_id, view, move, rules, deps)
     if isinstance(footed, Failure):
         return footed
-    ready = {
+    ready: dict[str, JsonValue] = {
         "text": footed.text,
         # Kept apart too, so nothing has to tell the harness's lines from
         # the model's by how they look.
@@ -137,6 +146,9 @@ async def end_run(
         # held, for the report of a later repair to bring back.
         "own_text": move.text if move.repair else None,
     }
+    if move.question is not None:
+        # The text holds it too, for a phone or a terminal.
+        ready["question"] = to_plain(move.question)
     batch.append(in_run(view, at, REPLY_READY, ready))
     saved = await deps.log.append(session_id, batch, view.last_seq)
     return saved if isinstance(saved, Failure) else None
@@ -168,6 +180,8 @@ async def _footed(
     if view.earlier:
         report = attempts_report(view.earlier, effects, move.reason == "done")
         text = f"{text}\n\n{report}"
+    if move.question is not None:
+        text = f"{text}\n\n{question_text(move.question)}"
     # A run in a copy ends with a save, so its newest save is the copy as
     # the run leaves it.
     under = list(undo)
@@ -198,7 +212,8 @@ async def close_run(
     reply is, and nobody is sent it. A held reply is not enqueued either:
     it stays in the log, and the repair that follows it answers instead.
     `run_end` holds why a run that passed is worth a second look, and how a
-    job's own run said the job went, or None when it never said.
+    job's own run said the job went, or None when it never said. Before it,
+    where the job stands is written, when that run ended well.
     """
     run_id = open_run_id(view)
     for stop in stops:
@@ -208,7 +223,10 @@ async def close_run(
     looked = await _second_look(session_id, view, spec, deps)
     if isinstance(looked, Failure):
         return looked
-    said = job_ending(view.calls) if spec.for_job else None
+    row = await _job_row(session_id, spec, deps)
+    if isinstance(row, Failure):
+        return row
+    said = job_ending(view.calls, _until_words(row)) if spec.for_job else None
     # A child's reply is its parent's report, so it goes to no outbox.
     if view.parent_session is None and not ending.held and spec.kind != "shadow":
         # A quiet reply names the Mac as its place, which comes before its
@@ -218,11 +236,15 @@ async def close_run(
         queued = await _enqueue_ending(session_id, view, ending, place, deps)
         if queued is not None:
             return queued
+    if row is not None and said is not None:
+        failed = await _stand(row, view, ending, said, deps)
+        if failed is not None:
+            return failed
     payload: JsonObject = {
         "reason": ending.run_reason,
         "detail": ending.run_detail,
         "second_look": list[JsonValue](looked.looks),
-        "job_ending": None if said is None else to_plain(said),
+        "job_ending": None if said is None else saved_ending(said),
     }
     end = in_run(view, utc_text(deps.clock.now()), RUN_END, payload)
     seq = await deps.log.append(session_id, (end,), view.last_seq)
@@ -256,6 +278,32 @@ async def _second_look(
         if isinstance(job, Failure):
             return job
     return _Looked(looks=second_look(events, view, spec, job), job=job)
+
+
+async def _job_row(
+    session_id: str, spec: RunSpec, deps: Deps
+) -> OccurrenceRow | None | Failure:
+    # A rehearsal's session has no row: it is no run of the job.
+    if not spec.for_job or deps.jobs is None:
+        return None
+    return await deps.jobs.of_session(session_id)
+
+
+def _until_words(row: OccurrenceRow | None) -> str | None:
+    until = None if row is None else job_from_json(row.job_json).until
+    return None if until is None else until.words
+
+
+async def _stand(
+    row: OccurrenceRow, view: RunView, ending: Ending, said: JobEnding, deps: Deps
+) -> Failure | None:
+    if deps.saved_jobs is None or not ended_well(view, ending.run_reason, said):
+        return None
+    events = await deps.log.read(row.session_id or "", 0)
+    if isinstance(events, Failure):
+        return events
+    run = RunToStand(row, events, view.private, said)
+    return await write_standing(run, deps.saved_jobs, deps.log)
 
 
 async def _enqueue_ending(

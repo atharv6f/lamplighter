@@ -23,7 +23,7 @@ from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.session_files import files_of
 from lamplighter.core.session_links import links_of
 from lamplighter.core.sub_run_kinds import READ_PAGES, RESEARCH
-from lamplighter.core.user_message import about_of, is_typed
+from lamplighter.core.user_message import about_of, before_of, is_typed
 from lamplighter.ports import (
     Event,
     Failure,
@@ -121,18 +121,7 @@ class SessionWords:
         payload = event.payload
         match event.type:
             case event_types.USER_MESSAGE:
-                # A repair's first message quotes the reply it repairs.
-                typed = is_typed(payload) and payload.get("repair") is None
-                self._put(typed, payload)
-                about = about_of(payload)
-                if about is not None and about.words is not None:
-                    # A saved fact's words, which you did not type here.
-                    self._put(False, {"text": about.words})
-                for sent in files_of(payload):
-                    # What more a tool reads of it is a result of its own.
-                    self._put(False, {"text": f"{sent.file.name}\n{sent.shown}"})
-                for link in links_of(payload):
-                    self._put(False, {"text": f"{link.title}\n{link.shown}"})
+                self._read_message(payload)
             case event_types.MEMORY_SNAPSHOT:
                 self._put(False, payload)
             case event_types.APPROVAL_ASKED:
@@ -145,6 +134,24 @@ class SessionWords:
                 self._read_result(event)
             case _:
                 pass
+
+    def _read_message(self, payload: JsonObject) -> None:
+        # A repair's first message quotes the reply it repairs.
+        typed = is_typed(payload) and payload.get("repair") is None
+        self._put(typed, payload)
+        about = about_of(payload)
+        if about is not None and about.words is not None:
+            # A saved fact's words, which you did not type here.
+            self._put(False, {"text": about.words})
+        for sent in files_of(payload):
+            # What more a tool reads of it is a result of its own.
+            self._put(False, {"text": f"{sent.file.name}\n{sent.shown}"})
+        before = before_of(payload)
+        if before is not None:
+            # Your words in it were typed in another chat.
+            self._put(False, {"text": f"{before.told}\n{before.said}"})
+        for link in links_of(payload):
+            self._put(False, {"text": f"{link.title}\n{link.shown}"})
 
     def _read_result(self, event: Event) -> None:
         intent = self._intents.get(event.cause or "", {})

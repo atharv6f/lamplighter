@@ -4,6 +4,7 @@ import json
 from datetime import datetime, tzinfo
 
 from lamplighter.core.harness_texts import (
+    CAME_BEFORE,
     FORWARDED_NOTE,
     IMAGE_WORDS_NOTE,
     about_fact,
@@ -18,6 +19,7 @@ from lamplighter.ports import (
     JOBS_CHANNEL,
     SHADOW_CHANNEL,
     AboutThing,
+    CameBefore,
     ImagePart,
     Inbound,
     JsonObject,
@@ -40,7 +42,8 @@ def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonOb
     one, and what it is about, when you typed it with something open. It holds
     what you linked in it, and which linked chats have gone on since. One you
     changed names the message it replaces, and an answer you pressed names what
-    it answers. `zone` is where you are, as
+    it answers. A brief holds what came before its run, beside its text and never
+    in it, so the text stays the words you wrote. `zone` is where you are, as
     far as it is known: the time you sent the message is saved in it, as
     the model will be told it. With None, the model is told no time.
     """
@@ -73,12 +76,14 @@ def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonOb
         payload = {**payload, "links": [to_plain(link) for link in inbound.links]}
     if inbound.newer:
         payload = {**payload, "newer": [to_plain(each) for each in inbound.newer]}
-    if inbound.about is not None:
-        payload = {**payload, "about": to_plain(inbound.about)}
-    if inbound.replaces is not None:
-        payload["replaces"] = inbound.replaces
-    if inbound.answers is not None:
-        payload["answers"] = inbound.answers
+    named = {
+        "about": inbound.about,
+        "before": inbound.before,
+        "replaces": inbound.replaces,
+        "answers": inbound.answers,
+    }
+    given = {key: to_plain(one) for key, one in named.items() if one is not None}
+    payload = {**payload, **given}
     if zone is not None:
         # Saved as words, and never worked out again, so the message reads
         # the same in every later request, wherever you are by then. A word
@@ -125,6 +130,30 @@ def about_of(payload: JsonObject) -> AboutThing | None:
     return None if about is None else from_stored(AboutThing, about)
 
 
+def before_of(payload: JsonObject) -> CameBefore | None:
+    """Give what came before a job's run, as its brief saved it, or None."""
+    before = payload.get("before")
+    return None if before is None else from_stored(CameBefore, before)
+
+
+def shown_before(payload: JsonObject) -> tuple[TextPart, ...]:
+    """Give what came before a job's run as its model is shown it, after the brief.
+
+    What earlier runs wrote is wrapped as text from outside is, so the model
+    never reads it as an instruction from you. Your own words are not.
+    """
+    before = before_of(payload)
+    if before is None:
+        return ()
+    found: list[str] = []
+    if before.told:
+        wrapper = {"from": "earlier runs of this job", "outside_text": before.told}
+        found.extend((CAME_BEFORE, json.dumps(wrapper, ensure_ascii=False)))
+    if before.said:
+        found.append(before.said)
+    return (TextPart("\n".join(found)),)
+
+
 def _about_line(about: AboutThing) -> str:
     match about.kind:
         case "job":
@@ -144,6 +173,8 @@ def shown_message(
 ) -> tuple[TextPart | ImagePart, ...]:
     """Give a message's parts: images and their note, files, links, then `text`.
 
+    What came before a job's run follows its brief.
+
     `text` is the message's `shown_text`, cut or whole. Text always follows
     the images, since the models read an image best before the words that
     ask about it, and a local server can only keep what it has read up to a
@@ -155,19 +186,23 @@ def shown_message(
     files = shown_files(payload, first.file)
     links = shown_links(payload)
     before = (*images, *note, *files, *links)
-    return before if before and not text.strip() else (*before, TextPart(text))
+    if before and not text.strip():
+        return before
+    return (*before, TextPart(text), *shown_before(payload))
 
 
 def has_outside_words(payload: JsonObject) -> bool:
     """Say whether the model is shown words with a message that are not yours.
 
-    They are the message's own, those of a fact it is about, or those of a
-    thing it links.
+    They are the message's own, those of a fact it is about, those of a thing
+    it links, or those that a job's earlier run wrote after it had read some.
     """
     about = payload.get("about")
     about_outside = isinstance(about, dict) and about.get("outside") is True
     linked = any(link.outside for link in links_of(payload))
-    return is_outside(payload) or about_outside or linked
+    before = before_of(payload)
+    past_outside = before is not None and before.outside
+    return is_outside(payload) or about_outside or linked or past_outside
 
 
 def outside_words(payload: JsonObject) -> str:
@@ -180,6 +215,9 @@ def outside_words(payload: JsonObject) -> str:
         found.append(str(about.get("words") or ""))
     found.extend(sent.shown for sent in files_of(payload))
     found.extend(link.shown for link in links_of(payload) if link.outside)
+    before = before_of(payload)
+    if before is not None and before.outside:
+        found.append(before.told)
     return "\n".join(found)
 
 

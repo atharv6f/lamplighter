@@ -11,21 +11,23 @@ import hashlib
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from typing import Literal
+from typing import Literal, cast
 
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import CallRecord
 from lamplighter.ports import (
     Failure,
     JsonObject,
+    NextStep,
     Plan,
     ServerQuestion,
     ToolEntry,
     ToolProvider,
     ToolResult,
     ToolSpec,
-    from_plain,
+    from_stored,
     saved_json,
+    to_plain,
 )
 
 END_JOB = "end_job"
@@ -41,7 +43,9 @@ END_JOB_SPEC = ToolSpec(
         " you found is bad news. It is nothing_new when you looked and there is"
         " nothing to report. It is could_not_finish when any part of it couldn't be"
         " done, such as an account, a page or a file you couldn't reach, and the"
-        " headline then names what was missing."
+        " headline then names what was missing. The rest is for a job that goes on"
+        " over many runs. Leave out each that has nothing new to say, and write"
+        ' each to the person, as "you".'
     ),
     arguments_schema={
         "type": "object",
@@ -51,6 +55,58 @@ END_JOB_SPEC = ToolSpec(
                 "enum": ["done", "nothing_new", "could_not_finish"],
             },
             "headline": {"type": "string", "description": "At most eight words."},
+            "stands": {
+                "type": "string",
+                "description": (
+                    "Where the whole job stands now, in one or two sentences: what is"
+                    " settled and what is still open. Only when that changed."
+                ),
+            },
+            "next": {
+                "type": "array",
+                "description": (
+                    "All that comes next in this job, soonest first. Only when that"
+                    " changed. An empty list says that nothing does."
+                ),
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "text": {"type": "string"},
+                        "date": {
+                            "type": "string",
+                            "description": "Its day, as 2027-01-04, when it has one.",
+                        },
+                    },
+                    "required": ["text"],
+                    "additionalProperties": False,
+                },
+            },
+            "question": {
+                "type": "object",
+                "description": (
+                    "One question that only the person can answer and that the job"
+                    " can't go on without. It is shown under your reply, so don't ask"
+                    " it there too. Never ask again what is still open."
+                ),
+                "properties": {
+                    "text": {"type": "string", "minLength": 1, "maxLength": 300},
+                    "answers": {
+                        "type": "array",
+                        "description": "Ready answers they can press.",
+                        "items": {"type": "string", "minLength": 1, "maxLength": 80},
+                        "minItems": 2,
+                        "maxItems": 3,
+                    },
+                },
+                "required": ["text", "answers"],
+                "additionalProperties": False,
+            },
+            "over": {
+                "type": "boolean",
+                "description": (
+                    "True only when the words that say when this job is over hold now."
+                ),
+            },
         },
         "required": ["ending", "headline"],
         "additionalProperties": False,
@@ -75,11 +131,39 @@ _ENTRY = ToolEntry(
 
 
 @dataclass(frozen=True, slots=True)
+class JobQuestion:
+    """What a job's run asks you and only you know, with its ready answers."""
+
+    text: str
+    answers: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class JobEnding:
-    """How a job's run said it went, in the model's own words. Nothing checked it."""
+    """How a job's run said it went, in the model's own words. Nothing checked it.
+
+    `stands` and `next` say where the whole job stands, each None when the run
+    left it as it was. `question` is what it asks you. `over` holds the words
+    that say when the job is over, when the run said that they hold now.
+    """
 
     ending: JobEndingKind
     headline: str
+    stands: str | None = None
+    next: tuple[NextStep, ...] | None = None
+    question: JobQuestion | None = None
+    over: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _Given:
+    # The arguments of a call of `end_job`, which the schema has checked.
+    ending: JobEndingKind
+    headline: str
+    stands: str | None = None
+    next: tuple[NextStep, ...] | None = None
+    question: JobQuestion | None = None
+    over: bool = False
 
 
 def job_run_spec(spec: RunSpec) -> RunSpec:
@@ -107,19 +191,51 @@ def with_end_job(entries: Sequence[ToolEntry]) -> tuple[ToolEntry, ...]:
     return tuple(sorted((*entries, _ENTRY), key=lambda entry: entry.spec.name))
 
 
-def job_ending(calls: Sequence[CallRecord]) -> JobEnding | None:
+def job_ending(
+    calls: Sequence[CallRecord], until: str | None = None
+) -> JobEnding | None:
     """Give what the run said last of how its job went, or None when it never did.
 
     `calls` are the run's, oldest first. A call that failed, as when its
-    arguments were wrong, said nothing.
+    arguments were wrong, said nothing. `until` are the words that say when
+    the job is over: a job with none is never said to be over.
     """
     for call in reversed(calls):
         name, _, arguments = call.key
         if name == END_JOB and call.result is not None and not call.is_error:
-            said = from_plain(JobEnding, json.loads(arguments))
-            line = " ".join(said.headline.split())
-            return replace(said, headline=line[:MOST_HEADLINE_CHARS])
+            return _said_in(json.loads(arguments), until)
     return None
+
+
+def saved_ending(said: JobEnding) -> JsonObject:
+    """Give what a run said as its end saves it, without what it left out."""
+    fields = cast(JsonObject, to_plain(said))
+    return {name: value for name, value in fields.items() if value is not None}
+
+
+def _said_in(arguments: JsonObject, until: str | None) -> JobEnding:
+    # Each text becomes one line, since each is shown as one.
+    given = from_stored(_Given, arguments)
+    asked = given.question
+    if asked is not None:
+        answers = tuple(map(_one_line, asked.answers))
+        asked = JobQuestion(_one_line(asked.text), answers)
+        # The schema counts characters, so one of blanks only gets here.
+        asked = asked if all((asked.text, *answers)) else None
+    return JobEnding(
+        ending=given.ending,
+        headline=_one_line(given.headline)[:MOST_HEADLINE_CHARS],
+        stands=None if given.stands is None else _one_line(given.stands),
+        next=None
+        if given.next is None
+        else tuple(replace(step, text=_one_line(step.text)) for step in given.next),
+        question=asked,
+        over=until if given.over else None,
+    )
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
 
 
 class WithJobEnd:

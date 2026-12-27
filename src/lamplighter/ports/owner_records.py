@@ -167,6 +167,7 @@ type AttentionKind = Literal[
     "choice",
     "failed_run",
     "unfinished_run",
+    "job_over",
     "unchecked_run",
     "candidate_ready",
     "held_fact",
@@ -179,6 +180,7 @@ ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
     "choice",
     "failed_run",
     "unfinished_run",
+    "job_over",
     "unchecked_run",
     "candidate_ready",
     "held_fact",
@@ -1048,7 +1050,8 @@ class AttentionEntry:
     # The run, when it is about one.
     run: RunId | None = None
 
-    # The job, when it is about one.
+    # The job, when it is about one: a job's run, a question a job's run asked, or a job
+    # that may be over.
     job: JobId | None = None
 
     # The question, when it is one.
@@ -2276,6 +2279,9 @@ class JobEnding:
     # What it did, or what was missing, in one line of at most 120 characters. The model
     # wrote it, so its source is `model`.
     headline: MarkedText
+
+    # The words that end the job, when the run said that they hold now.
+    over: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -7876,6 +7882,32 @@ class JobEndReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobKeepOnParams:
+    """Keep a job going after a run said that it is over. The same words are not
+    brought up again. It gives the job no power, so it is a press."""
+
+    # Which.
+    job: JobId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobKeepOnReturns:
+    """Keep a job going after a run said that it is over. The same words are not
+    brought up again. It gives the job no power, so it is a press."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class JobResumeParams:
     """Turn a job that is paused or has ended back on. It always takes the stronger
     confirmation."""
@@ -11648,6 +11680,16 @@ CALLS = {
         safe_mode="works",
         reasons=("changed_since_shown",),
     ),
+    "job.keep_on": CallRow(
+        name="job.keep_on",
+        kind="act",
+        capability="jobs",
+        params=JobKeepOnParams,
+        returns=JobKeepOnReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
     "job.resume": CallRow(
         name="job.resume",
         kind="act",
@@ -12904,6 +12946,7 @@ CAPABILITIES = {
             "job.skip",
             "job.pause",
             "job.end",
+            "job.keep_on",
             "job.resume",
         ),
         ("sessions",),

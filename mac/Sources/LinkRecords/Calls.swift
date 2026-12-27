@@ -1051,6 +1051,18 @@ public enum Calls {
             safeMode: "works",
             reasons: ["changed_since_shown"]))
 
+    /// Keep a job going after a run said that it is over. The same words are not brought up again.
+    /// It gives the job no power, so it is a press.
+    public static let jobKeepOn =
+        Call<JobKeepOnParams, JobKeepOnReturns>(
+        row: CallRow(
+            name: "job.keep_on",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
     /// Turn a job that is paused or has ended back on. It always takes the stronger confirmation.
     public static let jobResume =
         Call<JobResumeParams, JobResumeReturns>(
@@ -2268,6 +2280,7 @@ public enum Calls {
         jobSkip.row,
         jobPause.row,
         jobEnd.row,
+        jobKeepOn.row,
         jobResume.row,
         jobRemove.row,
         jobDraft.row,

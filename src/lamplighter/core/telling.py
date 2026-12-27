@@ -3,8 +3,8 @@
 A job set to tell only news or a problem keeps a run's reply off the
 phone when the run said it found nothing new, passed its check and carries
 no reason for a second look. A run that never said how the job went is
-told, since it may hold either. The reply is still saved, and the app
-shows it.
+told, since it may hold either, and so is one that asks you something. The
+reply is still saved, and the app shows it.
 """
 
 from collections.abc import Sequence
@@ -29,6 +29,8 @@ def stays_on_the_mac(
     claimed.
     """
     if job is None or looks or said is None or said.ending != "nothing_new":
+        return False
+    if said.question is not None:
         return False
     if view.verdict is None or view.verdict.outcome != "pass":
         return False

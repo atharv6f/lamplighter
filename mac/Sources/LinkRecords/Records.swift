@@ -141,7 +141,8 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     /// The run, when it is about one.
     public let run: RunId?
 
-    /// The job, when it is about one.
+    /// The job, when it is about one: a job's run, a question a job's run asked, or a job that may
+    /// be over.
     public let job: JobId?
 
     /// The question, when it is one.
@@ -2397,15 +2398,20 @@ public struct JobEnding: Codable, Sendable, Equatable {
     /// so its source is `model`.
     public let headline: MarkedText
 
+    /// The words that end the job, when the run said that they hold now.
+    public let over: String?
+
     /// Makes the record from its fields.
-    public init(ending: JobEndingKind, headline: MarkedText) {
+    public init(ending: JobEndingKind, headline: MarkedText, over: String? = nil) {
         self.ending = ending
         self.headline = headline
+        self.over = over
     }
 
     private enum CodingKeys: String, CodingKey {
         case ending
         case headline
+        case over
     }
 }
 

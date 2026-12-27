@@ -40,6 +40,7 @@ from lamplighter.core.harness_texts import (
     repeated_call_notice,
     reply_cut_notice,
 )
+from lamplighter.core.job_ending import JobQuestion, job_ending
 from lamplighter.core.ladder_share import share_used
 from lamplighter.core.limits import (
     MOST_CALLS_OF_A_REPLY,
@@ -207,7 +208,8 @@ class EndRun:
 
     `repair` says a repair of the job's attempt follows this end, and
     `held` that the reply is saved and not sent, since that repair answers
-    instead.
+    instead. `question` is what a job's run asks you, which its end leaves
+    open.
     """
 
     reason: RunReason
@@ -217,6 +219,7 @@ class EndRun:
     limit: LimitHit | None = None
     repair: bool = False
     held: bool = False
+    question: JobQuestion | None = None
 
 
 # The detail of a run ended for calling the same tool the same way again.
@@ -1315,7 +1318,13 @@ def _done_end(view: RunView, spec: RunSpec, text: str) -> EndRun:
         and view.attempt < spec.max_repairs
     )
     held = repair and not view.took_yours
-    return EndRun("done", "", "reply", text, repair=repair, held=held)
+    # A repair may find the answer by itself, or asks for itself.
+    asks = spec.for_job and view.trigger in ("job", "repair") and not repair
+    said = job_ending(view.calls) if asks else None
+    question = None if said is None else said.question
+    return EndRun(
+        "done", "", "reply", text, repair=repair, held=held, question=question
+    )
 
 
 def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:

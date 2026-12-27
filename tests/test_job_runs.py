@@ -87,7 +87,7 @@ def test_a_job_that_is_over_when_something_holds_has_its_runs_look_for_it() -> N
         "[Scheduled job morning-notes, due 2026-11-26 21:15 Pacific/Chatham, run at"
         " 22:50 as a catch-up. Nobody is watching. A question for a yes waits up to"
         " 72 hours. The job is over when this holds: the parcel is here. If it holds"
-        " now, say so in your reply.]",
+        " now, set over in end_job, and the person is asked to end it.]",
         "Read my made-up notes.",
     ]
     # You are still shown the brief alone.

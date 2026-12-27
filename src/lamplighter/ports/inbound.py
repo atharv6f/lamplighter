@@ -133,6 +133,23 @@ class AboutThing:
 
 
 @dataclass(frozen=True, slots=True)
+class CameBefore:
+    """What a run of a job is told of the job's past, put together by code.
+
+    `told` is what earlier runs did and wrote, which is given to the model as
+    text from outside. `said` is what you wrote in the chats of those runs, in
+    your own words. `outside` says that a run whose words are in `told` had
+    read text from outside. `asks_in` is the session of the run whose question
+    to you is still open, which is in `told`.
+    """
+
+    told: str = ""
+    said: str = ""
+    outside: bool = False
+    asks_in: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Inbound:
     """One message from a channel.
 
@@ -163,10 +180,11 @@ class Inbound:
     are the model's, which you chose. `links` are the saved
     things you linked in a message, at most `MOST_MESSAGE_LINKS`, and `newer`
     says which chats the session's messages linked before have gone on since.
+    `before` is set on a job's brief: what came before this run of the job.
     A row saved before these existed reads as your own words, answering nothing,
     not private, no child's, no coding session's, no images or files, no repair,
     no proof, no skill, about nothing open, not kept on this Mac, replacing
-    nothing, no pressed answer and linking nothing.
+    nothing, no pressed answer, linking nothing and told nothing of a past.
     """
 
     channel: str
@@ -197,4 +215,5 @@ class Inbound:
     answers: str | None = None
     links: tuple[SentLink, ...] = ()
     newer: tuple[NewerTurns, ...] = ()
+    before: CameBefore | None = None
     v: int = 1

@@ -270,6 +270,7 @@ from lamplighter.ports.inbound import (
     SUB_RUN_CHANNEL,
     AboutKind,
     AboutThing,
+    CameBefore,
     Inbound,
     PullAsk,
     RepairOf,
@@ -581,6 +582,7 @@ from lamplighter.ports.session_search import (
 )
 from lamplighter.ports.skill_source import SkillFolder, SkillSource, SourceFile
 from lamplighter.ports.standing_fields import (
+    fitting_standing,
     standing_from_json,
     standing_json,
     standing_problem,
@@ -1063,6 +1065,7 @@ __all__ = [
     "told_text",
     "standing_from_json",
     "standing_json",
+    "fitting_standing",
     "standing_problem",
     "zone_names",
     "job_hash",
@@ -1243,6 +1246,7 @@ __all__ = [
     "FailureKind",
     "AboutKind",
     "AboutThing",
+    "CameBefore",
     "Inbound",
     "SavedProof",
     "JOBS_CHANNEL",

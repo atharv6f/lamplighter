@@ -1,8 +1,9 @@
 """The fold's cases for what a run asked you, and for what it handed you.
 
 Each is made by the result of the call that asked or handed over, beside the
-call's step. The run of a question ends with it, so what closes the question
-is your next message, a newer question, or a change to an earlier message.
+call's step. The question of a job's run is made by its reply instead. The run
+of a question ends with it, so what closes the question is your next message,
+a newer question, or a change to an earlier message.
 """
 
 from dataclasses import replace
@@ -12,9 +13,12 @@ from lamplighter.core.asking import (
     ASK_YOU,
     HAND_OVER,
     SKIPPED,
+    Asked,
     asked_of,
     handed_of,
 )
+from lamplighter.core.job_ending import JobQuestion
+from lamplighter.core.job_question import as_asked
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.session_fold import Folded, SessionFold
 from lamplighter.ports import Event, ToolCallPart
@@ -33,7 +37,8 @@ def asked_or_handed(folded: Folded, event: Event) -> Folded:
     place, call = found
     base = f"{fold.session_id}/{fold.reply.seq if fold.reply else 0}/{place}"
     if call.name == ASK_YOU:
-        return _asked(folded, call, f"{base}/asked", event)
+        asked = asked_of(call.arguments or {})
+        return _asked(folded, asked, f"{base}/asked", event)
     handed = handed_of(call.arguments or {})
     words = handed.search
     item = records.HandedItem(
@@ -46,6 +51,12 @@ def asked_or_handed(folded: Folded, event: Event) -> Folded:
     )
     change = records.ItemChange(session=fold.session_id, item=item)
     return replace(folded, changes=(*folded.changes, change))
+
+
+def job_asked(folded: Folded, question: JobQuestion, event: Event) -> Folded:
+    """Add what a job's run asks you, once its reply is saved."""
+    item_id = f"{folded.fold.session_id}/{event.seq}/asked"
+    return _asked(folded, as_asked(question), item_id, event)
 
 
 def after_message(folded: Folded, event: Event) -> Folded:
@@ -80,10 +91,10 @@ def _call_done(fold: SessionFold, event: Event) -> tuple[int, ToolCallPart] | No
     return None
 
 
-def _asked(folded: Folded, call: ToolCallPart, item_id: str, event: Event) -> Folded:
+def _asked(folded: Folded, asked: Asked, item_id: str, event: Event) -> Folded:
     if folded.fold.choice is not None:
         folded = _ended(folded, "newer", event.at)
-    fold, asked = folded.fold, asked_of(call.arguments or {})
+    fold = folded.fold
     session = fold.session
     if session is None or event.run_id is None:
         raise ValueError("a run asks inside a session")
