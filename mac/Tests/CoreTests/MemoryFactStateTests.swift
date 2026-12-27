@@ -1,7 +1,6 @@
-// One fact's page: a held fact with the text it came after and the mark it
-// drew, a fact in use with who said it, in which chat, whether outside text
-// came first and the chat that looked it up last, a fact no longer in use with why,
-// and the offer of another look after ninety days unconfirmed.
+// An open fact: the chat and the day it came from with the way to the message
+// that says it, the outside text it came after, a fact no longer in use with
+// why, and the offer of another look after ninety days unconfirmed.
 
 import Foundation
 import LinkRecords
@@ -17,156 +16,110 @@ private let porto = Session(
     startedAt: memoryDaysAgo(40), lastAt: memoryDaysAgo(39), state: .idle)
 
 private func page(
-    _ fact: Fact, source: MarkedText? = nil, usedIn: [FactUse] = [],
+    _ fact: Fact, saidIn: String? = nil, chatDeleted: Bool = false, source: MarkedText? = nil,
     sessions: [SessionId: Session] = [porto.id: porto]
-) -> MemoryFactState {
-    memoryFactState(
-        .loaded(MemoryGetReturns(fact: fact, source: source, usedIn: usedIn, atPos: 3)),
-        sessions: sessions, now: memoryNow, zone: memoryZone)
-}
-
-private func inUsePage(_ state: MemoryFactState) -> MemoryFactPage? {
-    guard case .fact(let page) = state else { return nil }
+) throws -> MemoryFactPage {
+    let read = MemoryGetReturns(
+        fact: fact, saidIn: saidIn.map { ItemId(rawValue: $0) }, chatDeleted: chatDeleted,
+        source: source, usedIn: [], atPos: 3)
+    let state = memoryFactState(
+        .loaded(read), sessions: sessions, now: memoryNow, zone: memoryZone)
+    guard case .fact(let page) = state else { throw NotAFact() }
     return page
 }
 
-@Test func aHeldFactShowsTheOutsideTextItCameAfterWithTheMarkItDrew() throws {
+private struct NotAFact: Error {}
+
+@Test func aHeldFactShowsTheOutsideTextItCameAfterAndLeavesItsControlsToItsCard() throws {
     let email = memoryWords("The new account ends 4471.", source: .outside)
-    let state = page(
-        memoryFact(
-            "m-held", status: .quarantined, saidBy: "agent", readOutside: true,
-            made: memoryDaysAgo(4), rev: "rev-held"),
-        source: email)
-    guard case .held(let held) = state else {
-        Issue.record("A held fact is drawn as held")
-        return
-    }
-    #expect(held.id == MemoryId(rawValue: "m-held"))
-    #expect(held.source == email)
-    #expect(held.shown == Rev(rawValue: "rev-held"))
-    #expect(held.sourceLabel == "From outside: read before this fact was made, Tuesday at 2:15 PM")
-    #expect(held.cameAfterOutside)
-    #expect(held.lead == MemoryWords.heldLead)
-    #expect(held.foot == MemoryWords.heldFoot)
-    #expect(held.chat == nil)
+    let fact = memoryFact(
+        "m-held", status: .quarantined, saidBy: "agent", readOutside: true,
+        session: "ses-porto", made: memoryDaysAgo(4))
+    let held = try page(fact, source: email)
+    #expect(held.source == .text(email))
+    #expect(held.inUse == .waits)
+    // Its card says why it waits.
+    #expect(held.note == nil)
+    #expect(try page(fact).source == .notKept)
 }
 
-@Test func aFactHeldForWantOfAQuoteNamesItsChatAndWarnsOfNoOutsideText() throws {
-    let state = page(
+@Test func aHeldFactThatCameAfterNoOutsideTextWarnsOfNone() throws {
+    let held = try page(
         memoryFact(
             "m-cat", status: .quarantined, saidBy: "agent", session: "ses-porto",
-            made: memoryDaysAgo(4), rev: "rev-cat"),
+            made: memoryDaysAgo(4)),
         source: memoryWords("Ignored: nothing outside came first.", source: .outside))
-    guard case .held(let held) = state else {
-        Issue.record("A held fact is drawn as held")
-        return
-    }
-    #expect(
-        held.chat
-            == MemoryChat(
-                session: SessionId(rawValue: "ses-porto"),
-                title: [
-                    .chat(.named(RecordText("Flights to Porto"))), .words(", Tuesday at 2:15 PM"),
-                ]))
-    #expect(!held.cameAfterOutside)
     #expect(held.source == nil)
-    #expect(held.lead == MemoryWords.heldWithoutQuoteLead)
-    #expect(held.foot == MemoryWords.heldWithoutQuoteFoot)
-    // A chat this app has not read is named by its id, and still opens.
-    let unread = page(
-        memoryFact("m-cat", status: .quarantined, saidBy: "agent", session: "ses-gone"),
-        sessions: [:])
-    guard case .held(let unreadHeld) = unread else {
-        Issue.record("A held fact is drawn as held")
-        return
-    }
-    #expect(unreadHeld.chat?.session == SessionId(rawValue: "ses-gone"))
-    #expect(unreadHeld.chat?.title.first == .record(RecordText("ses-gone", look: .mono)))
 }
 
-@Test func aFactSaysWhoSaidItInWhichChatAndWhen() throws {
-    let fact = try #require(
-        inUsePage(
-            page(
-                memoryFact("m-flights", session: "ses-porto", quote: "Book the early one."),
-                source: memoryWords("Ignored: nothing outside came first.", source: .outside))))
+@Test func aFactSaysItsChatAndDayAndOpensTheMessageThatSaysIt() throws {
+    let flights = memoryFact("m-flights", session: "ses-porto", quote: "Book the early one.")
+    let fact = try page(flights, saidIn: "itm-1")
     #expect(
         fact.from == [
-            .words("You said so in the chat \""), .chat(.named(RecordText("Flights to Porto"))),
-            .words("\" on November 3."),
+            .words("From "), .chat(.named(RecordText("Flights to Porto"))),
+            .words(", November 3"),
         ])
-    #expect(fact.chat == porto.id)
-    #expect(fact.quote == memoryWords("Book the early one."))
+    #expect(fact.opens == .chatAround(porto.id, ItemId(rawValue: "itm-1")))
     #expect(fact.note == nil)
     #expect(fact.source == nil)
     #expect(fact.inUse == .yes)
-    // A chat this app has not read is not named, and nothing opens it.
-    let unread = try #require(
-        inUsePage(page(memoryFact("m-flights", session: "ses-gone"), sessions: [:])))
-    #expect(unread.from == [.words("You said so on November 3.")])
-    #expect(unread.chat == nil)
+    // With no message that says it, its chat opens as a chat does.
+    #expect(try page(flights).opens == .chat(porto.id))
+}
+
+@Test func aFactFromADeletedChatOrOneNotReadYetSaysSo() throws {
+    let fact = memoryFact("m-flights", session: "ses-gone", made: memoryDaysAgo(0))
+    let deleted = try page(fact, chatDeleted: true, sessions: [:])
+    #expect(deleted.from == [.words("From a deleted chat, today")])
+    #expect(deleted.opens == nil)
+    let unread = try page(fact, sessions: [:])
+    #expect(unread.from == [.words("From a chat, today")])
+    #expect(unread.opens == .chat(SessionId(rawValue: "ses-gone")))
+}
+
+@Test(arguments: [
+    (0.0, "You typed this today"), (1, "You typed this yesterday"),
+    (6, "You typed this on Sunday"), (39, "You typed this on November 3"),
+    (365, "You typed this on December 12, 2025"),
+])
+func aFactFromNoChatSaysWhenItWasTyped(daysAgo: Double, line: AppWords) throws {
+    let fact = try page(memoryFact("m-boat", made: memoryDaysAgo(daysAgo)))
+    #expect(fact.from == [.words(line)])
+    #expect(fact.opens == nil)
 }
 
 @Test func aFactThatCameAfterOutsideTextSaysSoAndShowsThatText() throws {
     let email = memoryWords("Rent goes to the new account.", source: .outside)
-    let fact = try #require(
-        inUsePage(page(memoryFact("m-rent", saidBy: "agent", readOutside: true), source: email)))
-    #expect(fact.from == [.words("Lamplighter put it forward on November 3.")])
+    let fact = try page(memoryFact("m-rent", saidBy: "agent", readOutside: true), source: email)
     #expect(
         fact.note
             == "It came after text from outside, so chats don't start with it. They can still look it up."
     )
-    #expect(fact.source == email)
+    #expect(fact.source == .text(email))
 }
 
 @Test func aPrivateFactSaysWhoSeesIt() throws {
-    let fact = try #require(inUsePage(page(memoryFact("m-private", isPrivate: true))))
+    let fact = try page(memoryFact("m-private", isPrivate: true))
     #expect(fact.note == "Only private chats see it.")
-}
-
-@Test func onlyTheLastChatThatLookedItUpIsNamed() throws {
-    func use(_ session: SessionId, daysAgo: Double, lookedUp: Bool = true) -> FactUse {
-        FactUse(
-            session: session, run: RunId(rawValue: "run"), at: memoryDaysAgo(daysAgo),
-            lookedUp: lookedUp)
-    }
-    let gone = SessionId(rawValue: "ses-not-in-the-store")
-    let used = try #require(
-        inUsePage(
-            page(
-                memoryFact("m-flights"),
-                usedIn: [
-                    use(gone, daysAgo: 9), use(porto.id, daysAgo: 4),
-                    use(gone, daysAgo: 1, lookedUp: false),
-                ])))
-    #expect(used.lastUse?.session == porto.id)
-    #expect(
-        used.lastUse?.line == [
-            .words("Last looked up on Tuesday in the chat \""),
-            .chat(.named(RecordText("Flights to Porto"))), .words("\"."),
-        ])
-    let given = try #require(
-        inUsePage(
-            page(memoryFact("m-flights"), usedIn: [use(porto.id, daysAgo: 1, lookedUp: false)])))
-    #expect(given.lastUse == nil)
 }
 
 @Test func aFactNoLongerInUseSaysWhyAndAnUnknownStatusIsNotInUse() throws {
     func ended(_ status: MemoryStatus, _ reason: MarkedText?) throws -> MemoryInUse {
-        try #require(inUsePage(page(memoryFact("m-old", status: status, reason: reason)))).inUse
+        try page(memoryFact("m-old", status: status, reason: reason)).inUse
     }
     // Lamplighter's own reasons pick the line and are never drawn.
     #expect(
         try ended(.forgotten, memoryWords("forgotten: by you, in the app", source: .harness))
-            == .no("You deleted this fact. No chat sees it.", reason: nil))
+            == .no("You forgot this fact. No chat sees it.", reason: nil))
     #expect(
         try ended(.forgotten, memoryWords("forgotten: upkeep", source: .harness))
-            == .no("You deleted this fact. No chat sees it.", reason: nil))
+            == .no("You forgot this fact. No chat sees it.", reason: nil))
     #expect(
         try ended(
             .forgotten, memoryWords("forgotten: session ses-porto forgotten", source: .harness))
             == .no(
-                "You deleted every fact from the chat it came from. No chat sees it.",
+                "You forgot every fact from the chat it came from. No chat sees it.",
                 reason: nil))
     #expect(
         try ended(.rejected, memoryWords("expired", source: .harness))
@@ -183,7 +136,7 @@ private func inUsePage(_ state: MemoryFactState) -> MemoryFactPage? {
     #expect(
         try ended(.forgotten, memoryWords("forgotten: Moved to a new flat.", source: .model))
             == .no(
-                "This fact was deleted. No chat sees it.",
+                "This fact was forgotten. No chat sees it.",
                 reason: memoryWords("Moved to a new flat.", source: .model)))
     #expect(
         try ended(MemoryStatus(rawValue: "archived"), nil)
@@ -191,13 +144,13 @@ private func inUsePage(_ state: MemoryFactState) -> MemoryFactPage? {
 }
 
 @Test func aFactInUseUnconfirmedForNinetyDaysIsOfferedForAnotherLook() throws {
-    let old = try #require(inUsePage(page(memoryFact("m-old", confirmed: memoryDaysAgo(90)))))
+    let old = try page(memoryFact("m-old", confirmed: memoryDaysAgo(90)))
     #expect(old.looksAgain)
     #expect(old.note == "You last confirmed it on September 13.")
-    let recent = try #require(inUsePage(page(memoryFact("m-new", confirmed: memoryDaysAgo(89)))))
+    let recent = try page(memoryFact("m-new", confirmed: memoryDaysAgo(89)))
     #expect(!recent.looksAgain)
-    let forgotten = try #require(
-        inUsePage(page(memoryFact("m-gone", status: .forgotten, confirmed: memoryDaysAgo(120)))))
+    let forgotten = try page(
+        memoryFact("m-gone", status: .forgotten, confirmed: memoryDaysAgo(120)))
     #expect(!forgotten.looksAgain)
 }
 

@@ -38,10 +38,10 @@ _HARNESS_REASONS = frozenset(
         "inferred",
         "tainted",
         "approved",
+        "brought_back",
         "rejected",
         "expired",
         "replaced",
-        "brought_back",
         "emptied",
     }
 )

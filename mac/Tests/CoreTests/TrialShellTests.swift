@@ -70,8 +70,8 @@ private func fixture(
     let shell = fixtureShell(
         try fixture(
             source: "main", watcher: #""serving""#, route: #""memory""#,
-            local: #"{"memory.adding": "A made-up fact."}"#))
-    #expect(shell.frame.local == ["memory.adding": .string("A made-up fact.")])
+            local: #"{"memory.search": "larkspur"}"#))
+    #expect(shell.frame.local == ["memory.search": .string("larkspur")])
 }
 
 @MainActor @Test func aReaderFixtureHasNoRunnerAndSaysWhenTheServiceWasLastAlive() throws {
