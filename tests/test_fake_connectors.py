@@ -234,6 +234,34 @@ def test_a_star_comes_and_goes(tmp_path: Path) -> None:
     assert run(scenario) == [["IMPORTANT", "STARRED"], ["IMPORTANT"]]
 
 
+@pytest.mark.parametrize(
+    ("service", "kind", "make", "named", "unmake"),
+    [
+        ("calendar", "events", "create_event", ("id",), "google_api/delete_event"),
+        ("gmail", "drafts", "create_draft", ("id", "messageId"),
+         "google_api/delete_draft"),
+    ],
+)  # fmt: skip
+def test_a_draft_and_an_event_go_by_what_their_making_gave(
+    service: str, kind: str, make: str, named: tuple[str, ...], unmake: str,
+    tmp_path: Path,
+) -> None:  # fmt: skip
+    fake = Fake(tmp_path, service, "modern")
+
+    async def scenario() -> list[object]:
+        session = await fake.opened()
+        try:
+            made = await call(session, make, {"summary": "Lunch"})
+            there = fake.saved()["items"][kind]
+            known = made["structuredContent"]
+            await call(session, unmake, {name: known[name] for name in named})
+            return [len(there), len(fake.saved()["items"][kind])]
+        finally:
+            await session.close()
+
+    assert run(scenario) == [1, 0]
+
+
 def test_pages_made_go_to_trash_by_their_ids(tmp_path: Path) -> None:
     fake = Fake(tmp_path, "notion", "modern")
     two = {"pages": [{"content": "Made-up one"}, {"content": "Made-up two"}]}

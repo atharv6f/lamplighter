@@ -201,7 +201,7 @@ def _create_event(arguments: Json, items: Json) -> Json:
 
 
 def _delete_event(arguments: Json, items: Json) -> Json:
-    return _gone(items, "events", arguments["eventId"])
+    return _gone(items, "events", arguments["id"])
 
 
 # Gmail
@@ -214,7 +214,7 @@ def _create_draft(arguments: Json, items: Json) -> Json:
 
 
 def _delete_draft(arguments: Json, items: Json) -> Json:
-    return _gone(items, "drafts", arguments["draftId"])
+    return _gone(items, "drafts", arguments["id"])
 
 
 def _send_email(arguments: Json, items: Json) -> Json:
