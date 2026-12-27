@@ -15,7 +15,6 @@ from typing import Any
 
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.fake_images import FakeImagePreparer
-from lamplighter.adapters.fake_pdf_reader import FakePdfReader
 from lamplighter.adapters.in_memory import (
     InMemoryBlobStore,
     InMemoryJobLedger,
@@ -28,6 +27,7 @@ from lamplighter.adapters.sqlite import (
     SqliteInbox,
     SqliteOutbox,
 )
+from lamplighter.app.comment_delete import NO_HELPERS, CommentDelete
 from lamplighter.app.link import (
     ActRow,
     ActRunner,
@@ -73,6 +73,7 @@ from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import Program, Status
 from tests.deleted_kit import deleted_chat
 from tests.fake_clock import FakeClock
+from tests.file_readers import FAKE_READERS
 from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
 from tests.link.test_status_record import FACTS
@@ -338,10 +339,20 @@ def chat_bench(tmp_path: Path) -> ChatBench:
                 FolderParts(MadeUpFolders(service), NoLinks(), CountingIds("f")),
                 DiskFolderParts(SqliteDiskFolderStore(connection)),
                 ImageParts(FakeImagePreparer(), InMemoryBlobStore(MOST_PREPARED_BYTES)),
-                FileParts(FakePdfReader(), InMemoryBlobStore(MOST_FILE_BYTES)),
+                FileParts(
+                    FAKE_READERS,
+                    InMemoryBlobStore(MOST_FILE_BYTES),
+                ),
                 version_stores(tmp_path / "version"),
                 kept_things(
-                    connection, InMemoryMemoryStore(), artifacts, None, tmp_path
+                    connection,
+                    InMemoryMemoryStore(),
+                    artifacts,
+                    CommentDelete(
+                        NO_HELPERS, log, SqliteActStore(connection, clock, LIMIT)
+                    ),
+                    None,
+                    tmp_path,
                 ),
             ]
         ),

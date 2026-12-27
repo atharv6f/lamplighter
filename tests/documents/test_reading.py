@@ -234,3 +234,12 @@ def _random_text(draw: random.Random) -> str:
 def _document(*drafts: PartDraft) -> ArtifactAt:
     empty = replace(made(FORM, "x"), parts=())
     return with_edits(empty, added(drafts, None, "last", ids_from(50)))
+
+
+def test_a_table_written_into_a_table_has_its_names_once() -> None:
+    head = "| What | EUR |\n| --- | ---: |\n"
+    (table,) = drafts(f"{head}{head}| Rope | 14 |\n| --- | --- |")
+    rows = table.body["rows"]
+    assert isinstance(rows, list)
+    # A row of dashes with no names above it is one somebody wrote.
+    assert [words_of(row) for row in rows] == [["Rope", "14"], ["---", "---"]]

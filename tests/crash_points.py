@@ -20,7 +20,7 @@ class Write:
 
     `port` is the Protocol's name, and `short` the name a crash point starts
     with. `on_service_path` is false for a write only the bench or a command
-    makes, which the service never reaches.
+    makes, and for one with a table of its own, named where it is listed.
     """
 
     port: str
@@ -135,8 +135,9 @@ WRITES: tuple[Write, ...] = (
     Write("ActStore", "save", "acts"),
     Write("ActStore", "note", "acts"),
     Write("ActStore", "drop_before", "acts"),
-    # An artifact's edits, and a comment on one, each in one transaction.
-    # No run makes one yet, so the service has none to bring back or empty.
+    # An artifact's edits, and a comment on one, each in one transaction. The
+    # work on comments is killed around each of its writes in
+    # tests/test_comment_kills.py, for no chat's message ever reaches it.
     Write("ArtifactStore", "make", "artifacts", on_service_path=False),
     Write("ArtifactStore", "save", "artifacts", on_service_path=False),
     Write("ArtifactStore", "delete", "artifacts", on_service_path=False),
@@ -170,6 +171,10 @@ READS: Mapping[str, frozenset[str]] = {
     # Each opens a file in a program that ends with the call, and saves nothing.
     "ImagePreparer": frozenset({"prepare", "prepare_part"}),
     "PdfReader": frozenset({"read", "draw"}),
+    "SheetCalculator": frozenset({"work_out"}),
+    "WorkbookReader": frozenset({"read"}),
+    "WorkbookWriter": frozenset({"write"}),
+    "DocumentWriter": frozenset({"write"}),
     "Anchor": frozenset({"kind", "read"}),
     "KeyFile": frozenset({"read"}),
     # Asks the provider for a page that costs nothing.
@@ -179,9 +184,12 @@ READS: Mapping[str, frozenset[str]] = {
     "ArtifactForm": frozenset(
         {
             "type",
+            "results",
             "how_to",
             "read",
             "scope",
+            "carried",
+            "arranged",
             "written",
             "shown",
             "rewrite",
@@ -191,10 +199,26 @@ READS: Mapping[str, frozenset[str]] = {
             "faults",
         }
     ),
+    "TypedText": frozenset({"edits"}),
+    # Each makes something of the slides it is given. Nothing is saved.
+    "SlidesFile": frozenset({"write"}),
+    "SlidesLayout": frozenset({"lay_out"}),
+    # It opens a page to look at it. The page gets its rows and saves none.
+    "PageTrial": frozenset({"try_out"}),
     "ArtifactLibrary": frozenset(
-        {"head", "get", "get_at", "part_at", "versions", "all", "deleted", "find"}
+        {
+            "head",
+            "get",
+            "get_at",
+            "part_at",
+            "versions",
+            "all",
+            "deleted",
+            "find",
+            "mark",
+        }
     ),
-    "ArtifactComments": frozenset({"on"}),
+    "ArtifactComments": frozenset({"on", "get", "waiting", "in_chat", "mark"}),
     "FolderStore": frozenset({"all", "filed"}),
     "DeletedStore": frozenset({"get", "kept", "blobs_of"}),
     # A folder is opened and closed in the service's own transactions.

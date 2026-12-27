@@ -27,10 +27,6 @@ import Observation
         let saysGone: Bool
     }
 
-    /// The most pieces of one artifact the app reads: far more than any page
-    /// it could draw. A broken service that never ends is not followed.
-    static let mostPieces = 100
-
     /// The read of its first piece, which its screen holds.
     public let read: ArtifactGetParams
     /// The artifact, once every piece is in.
@@ -67,10 +63,8 @@ import Observation
     private var saysGone: Bool {
         guard case .failed(.refused(let error)) = loader.state(Calls.artifactGet, read)
         else { return false }
-        return error.reason == Self.gone
+        return error.reason == ArtifactPieces.goneReason
     }
-
-    private static let gone = "no_such"
 
     /// Takes in what came of the read of the first piece: shows the artifact
     /// once the pieces after it are read too, or drops one that is gone.
@@ -81,13 +75,11 @@ import Observation
         // A version never changes, so one that is shown is not read again.
         guard first.version != whole?.version else { return }
         couldNotJoin = false
-        let joined = await join(startingWith: first)
+        let pieces = await ArtifactPieces.all(startingWith: first, loader: loader)
         // The screen went, or asks anew for a later answer.
         guard !Task.isCancelled else { return }
-        switch joined {
-        case .parts(let parts):
-            whole = ShownArtifact(
-                artifact: first.artifact, version: first.version, look: first.look, parts: parts)
+        switch pieces {
+        case .joined(let shown): whole = shown
         case .gone: drop()
         case .failed: couldNotJoin = true
         }
@@ -101,34 +93,5 @@ import Observation
     /// The owner pressed "Try again".
     public func tryAgain() async {
         await loader.tryAgain(Calls.artifactGet, read)
-    }
-
-    private enum Joined {
-        case parts([ArtifactPart])
-        case gone
-        case failed
-    }
-
-    /// Reads the later pieces at the first one's version, since the artifact
-    /// may be changed meanwhile, and joins them.
-    private func join(startingWith first: ArtifactGetReturns) async -> Joined {
-        var text = first.parts
-        var next = first.nextOffset
-        var pieces = 1
-        while let start = next {
-            guard pieces < Self.mostPieces else { return .failed }
-            let params = ArtifactGetParams(
-                artifact: read.artifact, version: first.version, offset: start)
-            switch await loader.client.read(Calls.artifactGet, params, apply: { _ in }) {
-            case .answered(let piece):
-                text += piece.parts
-                next = piece.nextOffset
-                pieces += 1
-            case .refused(let error) where error.reason == Self.gone: return .gone
-            default: return .failed
-            }
-        }
-        let parts = try? JSONDecoder().decode([ArtifactPart].self, from: Data(text.utf8))
-        return parts.map(Joined.parts) ?? .failed
     }
 }

@@ -96,6 +96,13 @@ import Ports
         RequestId(rawValue: ids.newId())
     }
 
+    /// The id of a new comment: `c-` and twelve hex digits.
+    func newComment() -> CommentId {
+        let digits = ids.newId().filter { "0123456789abcdef".contains($0) }
+        return CommentId(
+            rawValue: "c-" + String((String(repeating: "0", count: 12) + digits).suffix(12)))
+    }
+
     /// Logs a refusal that means the app sent what it should not have, with
     /// the call's name and the reason, both words of the contract.
     func logFault(_ act: CallRow, reason: String) {

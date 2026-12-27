@@ -11,7 +11,8 @@
     {"text": "lamplighter://account/gmail", "kind": "account", "id": "gmail", "part": null, "at": null},
     {"text": "lamplighter://artifact/a-5d02c7e19b44", "kind": "artifact", "id": "a-5d02c7e19b44", "part": null, "at": null},
     {"text": "lamplighter://artifact/a-5d02c7e19b44/p-0c8f3a77d215?at=4", "kind": "artifact", "id": "a-5d02c7e19b44", "part": "p-0c8f3a77d215", "at": 4},
-    {"text": "lamplighter://artifact/a-5d02c7e19b44/p-0c8f3a77d215.p-e61b90324cd8", "kind": "artifact", "id": "a-5d02c7e19b44", "part": "p-0c8f3a77d215.p-e61b90324cd8", "at": null}
+    {"text": "lamplighter://artifact/a-5d02c7e19b44/p-0c8f3a77d215.p-e61b90324cd8", "kind": "artifact", "id": "a-5d02c7e19b44", "part": "p-0c8f3a77d215.p-e61b90324cd8", "at": null},
+    {"text": "lamplighter://comment/c-2b7e90d1a6f4", "kind": "comment", "id": "c-2b7e90d1a6f4", "part": null, "at": null}
   ],
   "not_links": [
     "",

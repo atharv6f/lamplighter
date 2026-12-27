@@ -55,6 +55,103 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// Save changes made in the app as the artifact's next version, all of them or none. Two cells
+    /// of one row can be written at once from two places.
+    public static let artifactChange =
+        Call<ArtifactChangeParams, ArtifactChangeReturns>(
+        row: CallRow(
+            name: "artifact.change",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_change", "changed_since_shown"]))
+
+    /// The comments on an artifact. When they are too many for one answer, the oldest that were
+    /// kept or undone are left out first. A deleted artifact is `no_such`.
+    public static let artifactComments =
+        Call<ArtifactCommentsParams, ArtifactCommentsReturns>(
+        row: CallRow(
+            name: "artifact.comments",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// The comments shown in a chat, but those on a deleted artifact. A client sets them among the
+    /// messages by their times. When they are too many for one answer, the oldest that were kept or
+    /// undone are left out first.
+    public static let sessionComments =
+        Call<SessionCommentsParams, SessionCommentsReturns>(
+        row: CallRow(
+            name: "session.comments",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Say what to change in an artifact, or ask about it. It is saved before the call returns, and
+    /// answered by a helper of its own beside the chat. In safe mode it waits. The same comment
+    /// sent again is saved once.
+    public static let artifactComment =
+        Call<ArtifactCommentParams, ArtifactCommentReturns>(
+        row: CallRow(
+            name: "artifact.comment",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["session_gone"]))
+
+    /// Say more under a comment that has its answer. The same helper goes on with it.
+    public static let artifactCommentReply =
+        Call<ArtifactCommentReplyParams, ArtifactCommentReplyReturns>(
+        row: CallRow(
+            name: "artifact.comment_reply",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
+    /// Keep what a comment changed, or put its answer away.
+    public static let artifactCommentKeep =
+        Call<ArtifactCommentKeepParams, ArtifactCommentKeepReturns>(
+        row: CallRow(
+            name: "artifact.comment_keep",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
+    /// Take back all that a comment changed, in one new version. When something in the same place
+    /// changed later, nothing is taken back and `changed_up_to` says so: ask, and send it again as
+    /// `up_to` to lose that too.
+    public static let artifactCommentUndo =
+        Call<ArtifactCommentUndoParams, ArtifactCommentUndoReturns>(
+        row: CallRow(
+            name: "artifact.comment_undo",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
+    /// Delete a comment, answered or not. Its helper stops, and what it changed stays in the
+    /// artifact. It is kept for 30 days, and `deleted.bring_back` puts it back.
+    public static let artifactCommentDelete =
+        Call<ArtifactCommentDeleteParams, ArtifactCommentDeleteReturns>(
+        row: CallRow(
+            name: "artifact.comment_delete",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
     /// Say that a message to the owner has been shown on this Mac. A client sends it for every
     /// message it draws that carries an `out_id`. The first receipt marks the outbox row sent when
     /// the row's place is the Mac. A later one, or one for a row whose place is the phone, changes
@@ -780,6 +877,17 @@ public enum Calls {
             confirm: "press",
             safeMode: "works",
             reasons: []))
+
+    /// Save what was typed into a document in the app as its next version, all of it or none.
+    public static let documentType =
+        Call<DocumentTypeParams, DocumentTypeReturns>(
+        row: CallRow(
+            name: "document.type",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_change", "changed_since_shown"]))
 
     /// The folders, in the owner's order.
     public static let folderList =
@@ -1731,6 +1839,68 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// The pages the service waits for now, the longest wait first. A page nobody lays out leaves
+    /// the list by itself after some seconds.
+    public static let pageLayoutWanted =
+        Call<PageLayoutWantedParams, PageLayoutWantedReturns>(
+        row: CallRow(
+            name: "page_layout.wanted",
+            kind: CallKind.read,
+            capability: "page_layouts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Tell the service where everything on a page stands. The first answer counts. One for a page
+    /// nobody waits for any more changes nothing.
+    public static let pageLayoutAnswer =
+        Call<PageLayoutAnswerParams, PageLayoutAnswerReturns>(
+        row: CallRow(
+            name: "page_layout.answer",
+            kind: CallKind.act,
+            capability: "page_layouts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// The rows a page may show: every table of the one sheet it names, with every formula worked
+    /// out. It comes in pieces as `artifact.get` does. `no_such` when the artifact is no page,
+    /// names no sheet, or names one that is gone or that a page may not show.
+    public static let pageRows =
+        Call<PageRowsParams, PageRowsReturns>(
+        row: CallRow(
+            name: "page.rows",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Save a row the owner changed on a page, in the sheet the page names. It changes rows alone,
+    /// never a column or a formula.
+    public static let pageSave =
+        Call<PageSaveParams, PageSaveReturns>(
+        row: CallRow(
+            name: "page.save",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_change", "changed_since_shown"]))
+
+    /// Tell the service that a page broke while it was open, for the chat that mends it. It is kept
+    /// only while the service runs. What the error said is left out, since it can hold words of a
+    /// row.
+    public static let pageBroke =
+        Call<PageBrokeParams, PageBrokeReturns>(
+        row: CallRow(
+            name: "page.broke",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
     /// Pause all work but the chats: jobs, checks and coding work stop before their next step and
     /// start nothing new. A request to a hosted model, a command or a message already sent is let
     /// finish. Chats, a stop, an undo and an answer still work. It is saved, so it survives a
@@ -2091,6 +2261,43 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "bad_setting"]))
 
+    /// What each cell, total and number of a sheet shows, worked out now. It comes in pieces as
+    /// `artifact.get` does. `no_such` when the artifact is no sheet.
+    public static let sheetValues =
+        Call<SheetValuesParams, SheetValuesReturns>(
+        row: CallRow(
+            name: "sheet.values",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What is behind a number of a sheet: the rows it counts, what it is worked out from, and
+    /// where the rows came from. `no_such` when the artifact is no sheet, or has no such number.
+    public static let sheetBehind =
+        Call<SheetBehindParams, SheetBehindReturns>(
+        row: CallRow(
+            name: "sheet.behind",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// An artifact as a file, in pieces small enough for one line each. Nothing is saved on this
+    /// Mac. Ask again with the `version` of the first answer and its `next_offset`, and join the
+    /// bytes. `no_such` when an artifact of its type can't be made into such a file.
+    public static let artifactFile =
+        Call<ArtifactFileParams, ArtifactFileReturns>(
+        row: CallRow(
+            name: "artifact.file",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Every skill: in use, suggested, on trial, waiting, and left out.
     public static let skillList =
         Call<SkillListParams, SkillListReturns>(
@@ -2225,6 +2432,14 @@ public enum Calls {
     /// Every call's row, in the contract's order.
     public static let all: [CallRow] = [
         artifactGet.row,
+        artifactChange.row,
+        artifactComments.row,
+        sessionComments.row,
+        artifactComment.row,
+        artifactCommentReply.row,
+        artifactCommentKeep.row,
+        artifactCommentUndo.row,
+        artifactCommentDelete.row,
         deliveryShown.row,
         attentionList.row,
         attentionPutOff.row,
@@ -2286,6 +2501,7 @@ public enum Calls {
         selftestPart.row,
         diskFolderList.row,
         diskFolderClose.row,
+        documentType.row,
         folderList.row,
         folderCreate.row,
         folderRename.row,
@@ -2367,6 +2583,11 @@ public enum Calls {
         modelTests.row,
         modelTest.row,
         modelStopTest.row,
+        pageLayoutWanted.row,
+        pageLayoutAnswer.row,
+        pageRows.row,
+        pageSave.row,
+        pageBroke.row,
         workPause.row,
         workResume.row,
         phoneGet.row,
@@ -2397,6 +2618,9 @@ public enum Calls {
         ruleRemove.row,
         instructionsGet.row,
         instructionsSave.row,
+        sheetValues.row,
+        sheetBehind.row,
+        artifactFile.row,
         skillList.row,
         skillGet.row,
         skillSave.row,
