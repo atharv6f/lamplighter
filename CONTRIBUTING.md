@@ -100,6 +100,7 @@ The author of a change checks it, merges it and mends it. Nobody waits for GitHu
 | The sandbox | `uv run pytest -q -m "sandbox and not crash"`, on a Mac | The sandbox changed |
 | Tasks in containers, and the bench's check of its tasks | The pull request's run on GitHub, run again | A bench task, the bench or the container code changed |
 
+- The checks that need a Mac take turns on one, in the queue that "Mac checks" in the README describes. It runs all of them but the screen tests.
 - The pull request's own run skips every job, since the push to `next` runs them all. GitHub shows its commit as `checked by`, pending, and never as passed. A check that could not be run elsewhere must pass on GitHub before the merge: run the pull request's run again and it runs its jobs.
 - A check that passed for the author and fails on GitHub has failed. Find out why before the next join.
 - Text that a model reads may join `next` before the owner has approved it. It cannot pass a gate without that.
