@@ -4,6 +4,77 @@
 
 import Foundation
 
+/// One artifact with its look and its parts, as it is now or as it was at a version. A long one
+/// comes in pieces: ask again with the `version` of the first answer and its `next_offset`, and
+/// join the pieces of `parts`. A deleted artifact is `no_such`.
+public struct ArtifactGetParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version to give. Left out, the newest.
+    public let version: Int?
+
+    /// Where to start in the text of the parts, in Unicode code points. Left out, at its start.
+    public let offset: Int?
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int? = nil, offset: Int? = nil) {
+        self.artifact = artifact
+        self.version = version
+        self.offset = offset
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case offset
+    }
+}
+
+/// One artifact with its look and its parts, as it is now or as it was at a version. A long one
+/// comes in pieces: ask again with the `version` of the first answer and its `next_offset`, and
+/// join the pieces of `parts`. A deleted artifact is `no_such`.
+public struct ArtifactGetReturns: Codable, Sendable, Equatable {
+    /// What it is now.
+    public let artifact: Artifact
+
+    /// The version given.
+    public let version: Int
+
+    /// The look at that version.
+    public let look: ArtifactLook
+
+    /// A piece of the parts as JSON text. Whole, it is a list in reading order, each part before
+    /// the parts under it. A part has `id`, `kind`, `parent` (an id, or null at the top), `name`,
+    /// `settings` and `body`.
+    public let parts: String
+
+    /// Where the next piece starts. Null at the end.
+    public let nextOffset: Int?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(artifact: Artifact, version: Int, look: ArtifactLook, parts: String, nextOffset: Int? = nil, atPos: Pos) {
+        self.artifact = artifact
+        self.version = version
+        self.look = look
+        self.parts = parts
+        self.nextOffset = nextOffset
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case look
+        case parts
+        case nextOffset = "next_offset"
+        case atPos = "at_pos"
+    }
+}
+
 /// Say that a message to the owner has been shown on this Mac. A client sends it for every message
 /// it draws that carries an `out_id`. The first receipt marks the outbox row sent when the row's
 /// place is the Mac. A later one, or one for a row whose place is the phone, changes nothing.

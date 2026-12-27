@@ -8,6 +8,7 @@ from collections.abc import Mapping
 
 from lamplighter.app.link import (
     app_models,
+    artifacts,
     attention,
     audit,
     candidate_moves,
@@ -80,6 +81,7 @@ from lamplighter.core.link import built, listed
 from lamplighter.ports.owner_records import CAPABILITIES, CollectionName
 
 READS: Mapping[str, ReadHandler] = {
+    **artifacts.READS,
     **attention.READS,
     **audit.READS,
     **checks.READS,

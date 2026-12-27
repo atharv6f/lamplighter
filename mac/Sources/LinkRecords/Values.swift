@@ -4,6 +4,58 @@
 
 import Foundation
 
+/// What an artifact is, which says how its parts are read.
+public struct ArtifactType: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Text with headings, tables and charts.
+    public static let document = ArtifactType(rawValue: "document")
+
+    /// Slides.
+    public static let slides = ArtifactType(rawValue: "slides")
+
+    /// Rows and columns.
+    public static let sheet = ArtifactType(rawValue: "sheet")
+
+    /// One web page that does what it was asked for.
+    public static let page = ArtifactType(rawValue: "page")
+
+    /// Boxes and arrows.
+    public static let whiteboard = ArtifactType(rawValue: "whiteboard")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ArtifactType] = [ArtifactType.document, ArtifactType.slides, ArtifactType.sheet, ArtifactType.page, ArtifactType.whiteboard]
+}
+
+/// How much room an artifact's look leaves between things.
+public struct Spacing: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Little.
+    public static let tight = Spacing(rawValue: "tight")
+
+    /// The usual.
+    public static let normal = Spacing(rawValue: "normal")
+
+    /// A lot.
+    public static let airy = Spacing(rawValue: "airy")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [Spacing] = [Spacing.tight, Spacing.normal, Spacing.airy]
+}
+
 /// Why something needs the owner.
 public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
