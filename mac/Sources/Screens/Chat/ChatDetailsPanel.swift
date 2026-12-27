@@ -75,9 +75,7 @@ struct ChatDetailsPanel: View {
         if let tokens = details.tokens {
             LabelledPart(ChatWords.tokens) { TokensView(tokens: tokens) }
         }
-        PhoenixLink(port: details.tracePort, context: context) { press, port, client, opener in
-            await press.open(.run, of: details.run, port: port, client: client, opener: opener)
-        }
+        PhoenixLink(port: details.tracePort, context: context, page: .answer(details.run))
     }
 
     @ViewBuilder private func changesPart(_ changes: ChatChangesPart) -> some View {

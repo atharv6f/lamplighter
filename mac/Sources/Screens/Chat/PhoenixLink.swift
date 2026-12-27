@@ -4,7 +4,6 @@
 import Core
 import Design
 import LinkRecords
-import Ports
 import SwiftUI
 import Words
 
@@ -13,8 +12,7 @@ struct PhoenixLink: View {
     /// Phoenix's port, or nil when there is no page to open.
     let port: Int?
     let context: ScreenContext
-    /// Asks for the page and opens it.
-    let press: @MainActor (TracePress, Int, LinkClient, any Opener) async -> Void
+    let page: PhoenixPage
     @State private var traces = TracePress()
 
     var body: some View {
@@ -39,6 +37,20 @@ struct PhoenixLink: View {
     private func open(_ port: Int) {
         // A picture has no opener: there a press opens nothing.
         guard let opener = context.opener else { return }
-        Task { await press(traces, port, context.source.client, opener) }
+        let client = context.source.client
+        Task {
+            switch page {
+            case .chat(let chat):
+                await traces.open(chat: chat, port: port, client: client, opener: opener)
+            case .answer(let run):
+                await traces.open(.run, of: run, port: port, client: client, opener: opener)
+            }
+        }
     }
+}
+
+/// What the link opens.
+enum PhoenixPage {
+    case chat(SessionId)
+    case answer(RunId)
 }
