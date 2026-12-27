@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-from lamplighter.core.sheet import CellForm
+from lamplighter.core.sheet import MOST_AMOUNT, CellForm
 from lamplighter.ports import CellError, WorkedOut
 
 # Written here and not taken from strftime, whose names follow the machine's
@@ -67,7 +67,11 @@ def shown(value: WorkedOut, form: CellForm, this_year: int, sign: bool = True) -
 
 
 def _amount(value: int | float, form: CellForm, sign: bool) -> str:
-    exact = Decimal(f"{value:.{_DIGITS}g}")
+    digits = f"{value:.{_DIGITS}g}"
+    if abs(value) > MOST_AMOUNT:
+        # A formula can come to a number of 300 digits, most of them made up.
+        return digits.upper()
+    exact = Decimal(digits)
     if form.type == "percent":
         exact *= 100
     # A half goes away from zero, as in Excel, and not to the even digit.

@@ -93,7 +93,9 @@ public enum SheetScript {
     }
 
     /// The script. It acts only on real presses and keys, and puts every text
-    /// in as text.
+    /// in as text. It takes `click`, which a label in a page could pass on to
+    /// another element: every tag in a sheet's page is the app's own, and none
+    /// is a label.
     public static let source = #"""
         let card = null, pressed = null, field = null
         const parted = part => document.querySelector(`[data-part="${CSS.escape(part)}"]`)
@@ -269,8 +271,10 @@ public enum SheetScript {
                 field = null
                 close()
                 document.querySelector('main').innerHTML = text
-                if (typing && parted(typing.part)) edit(parted(typing.part), typing.typed)
-                else if (part) parted(part)?.focus()
+                if (typing && parted(typing.part)) {
+                    edit(parted(typing.part))
+                    if (field) field.input.value = typing.typed
+                } else if (part) parted(part)?.focus()
                 reach()
             },
         }

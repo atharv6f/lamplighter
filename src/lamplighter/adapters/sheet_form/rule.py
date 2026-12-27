@@ -7,7 +7,13 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from lamplighter.adapters.sheet_form.cells import WrongCell, read_cell
 from lamplighter.adapters.sheet_form.reading import Problems
-from lamplighter.core.sheet import CellForm, SheetColumn, SheetRow, SheetTable
+from lamplighter.core.sheet import (
+    MOST_AMOUNT,
+    CellForm,
+    SheetColumn,
+    SheetRow,
+    SheetTable,
+)
 from lamplighter.core.sheet_formula import (
     BadFormula,
     columns_in,
@@ -123,7 +129,8 @@ def _answer(value: WorkedOut, form: CellForm) -> None | bool | int | float | str
         raise WrongCell(f"is missing: {words[0].lower()}{words[1:]}.")
     if not isinstance(value, float):
         return value
-    if form.type == "money":
+    # One that is too large is left for `read_cell` to refuse.
+    if form.type == "money" and abs(value) <= MOST_AMOUNT:
         # An amount that is kept is one that can be paid, so that the total is
         # the sum of what you see. A half goes up, as `shown` writes it.
         cent = Decimal(1).scaleb(-(decimals_of(form) or 0))
