@@ -154,7 +154,7 @@ import Observation
         var text = before
         var next = next
         var pieces = 1
-        while let start = next, !Task.isCancelled {
+        while let start = next {
             guard pieces < Self.mostPieces else { return .failed }
             switch await piece(start) {
             case .answered(let (more, after)):
