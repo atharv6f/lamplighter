@@ -17,10 +17,10 @@ public struct TickBox: View {
     public var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.small)
         shape
-            .fill(isTicked ? Palette.ink : Palette.bg)
-            .overlay(shape.strokeBorder(isTicked ? Palette.ink : Palette.line))
+            .fill(isTicked ? Palette.teal : Palette.sheet)
+            .overlay(shape.strokeBorder(isTicked ? Palette.teal : Palette.line))
             .overlay {
-                if isTicked { IconView(.check, size: .size13).foregroundStyle(Palette.bg) }
+                if isTicked { IconView(.check, size: .size13).foregroundStyle(Palette.sheet) }
             }
             .frame(width: 18, height: 18)
             .accessibilityHidden(true)

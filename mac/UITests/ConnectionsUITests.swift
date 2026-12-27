@@ -21,6 +21,7 @@ final class ConnectionsUITests: XCTestCase {
         let app = launched(on: "ConnectorReview")
         let approve = app.buttons["Allow"]
         XCTAssertTrue(approve.waitForExistence(timeout: drawn))
+        app.bringAboveTheMessageBox(approve)
         approve.click()
 
         let confirm = app.buttons["Confirm, with Touch ID"]

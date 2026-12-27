@@ -71,6 +71,16 @@ public enum MadeUp {
         record(attentionBase, ["id": .string(id), "kind": .string(kind)])
     }
 
+    /// An entry with fields set beyond the made-up ones, as the contract
+    /// writes them.
+    public static func attention(_ id: String, with fields: [String: Json]) -> AttentionEntry {
+        record(
+            attentionBase,
+            ["kind": .string("question")].merging(fields) { $1 }.merging(["id": .string(id)]) {
+                $1
+            })
+    }
+
     /// A run of a session, in the state given.
     public static func run(_ id: String, session: String, state: String = "running") -> Run {
         record(runBase, ["id": .string(id), "session": .string(session), "state": .string(state)])

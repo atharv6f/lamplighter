@@ -35,7 +35,6 @@ struct JobsScreen: View {
 
     private var controls: some View {
         HStack(spacing: Space.blocks) {
-            DashboardLink(view: .jobs, context: context)
             Segments(
                 JobsWords.view,
                 choices: [(false, JobsWords.timeline), (true, JobsWords.week)], picked: asWeek

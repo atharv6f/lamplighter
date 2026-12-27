@@ -11,7 +11,7 @@ import Testing
 @testable import Screens
 
 @MainActor @Test func aMenuItemBringsTheWindowForwardAndOpensItsPage() {
-    let navigation = Navigation(top: .activity)
+    let navigation = Navigation(top: .jobs)
     var broughtForward = 0
     let commands = ShellCommands(
         navigation: { navigation }, bringForward: { broughtForward += 1 },

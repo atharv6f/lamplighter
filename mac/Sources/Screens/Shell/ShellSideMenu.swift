@@ -1,10 +1,11 @@
 // The window's side menu, drawn from its state: the app's name with the lamp,
-// a new chat and search, the places, the chats in their folders, and the
-// settings. Under "Chats" it says when there are none, that they could not
-// be read, or that they are loading while none is in yet. While several are
-// being picked, every chat has a tick box there. A row picks a top route; a
-// row whose route the gate refuses is drawn disabled. While the service is not
-// up, its counts and dots are the ones saved when it stopped, in grey.
+// a new chat and search, what needs the owner, the places, the chats in their
+// folders, and the settings. Under "Chats" it says when there are none, that
+// they could not be read, or that they are loading while none is in yet. While
+// several are being picked, every chat has a tick box there. A row picks a top
+// route; a row whose route the gate refuses is drawn disabled. While the
+// service is not up, what needs the owner is what was saved when it stopped,
+// its dots in grey.
 
 import Core
 import Design
@@ -22,22 +23,25 @@ struct ShellSideMenu: View {
     let parts: [PartLine]
     let context: ScreenContext
     let readChatsAgain: @MainActor () -> Void
+    /// Whether the rows past the first few of what needs the owner are shown.
+    @State private var showsEveryNeed = false
 
     var body: some View {
         SideMenu(shown: state.here) {
             SideBrand(
                 ShellWords.appName, line: state.lamp.line, lamp: state.lamp.light.dot,
-                tone: state.lamp.tone.brand, isHere: state.here == .brand
+                isHere: state.here == .brand
             ) { navigation.openTop(.status) }
             .disabled(state.closed.contains(.brand))
         } top: {
             fixedRow(ShellWords.newChat, icon: .newChat, row: .newChat, to: .home)
             fixedRow(ShellWords.search, icon: .search, row: .search, to: .search)
+        } needs: {
+            if !state.needsYou.isEmpty { needs }
         } places: {
             ForEach(state.places, id: \.self) { place in
                 fixedRow(
-                    ShellWords.place(place), icon: place.icon, row: .place(place), to: place.route,
-                    mark: placeMark(place))
+                    ShellWords.place(place), icon: place.icon, row: .place(place), to: place.route)
             }
         } chats: {
             if state.showsChats || state.showsFolders {
@@ -70,6 +74,45 @@ struct ShellSideMenu: View {
 
     private var isPicking: Bool { context.managesChats && picking.isOn && state.showsChats }
 
+    /// What needs the owner: the first few rows, and the rest once asked for.
+    /// The row of the open page is always among those shown.
+    private var needs: some View {
+        let first = state.needsYou.prefix(needsShownAtFirst)
+        let opened = state.needsYou.dropFirst(needsShownAtFirst).contains {
+            state.here == .needsYou($0.place)
+        }
+        let shown = showsEveryNeed || opened ? state.needsYou[...] : first
+        return SideNeeds(NeedsYouWords.needsYou) {
+            ForEach(shown, id: \.place) { row in
+                needRow(row).sideMenuRow(SideRow.needsYou(row.place))
+            }
+            if shown.count < state.needsYou.count {
+                TextLink(NeedsYouWords.more(state.needsYou.count - shown.count)) {
+                    showsEveryNeed = true
+                }
+                .padding(.leading, sideNeedWordsInset)
+            }
+        }
+    }
+
+    /// One row of what needs the owner. A chat keeps its menu here, so it can
+    /// be renamed or deleted wherever the side menu lists it.
+    @ViewBuilder private func needRow(_ row: NeedsYouRow) -> some View {
+        let isHere = state.here == .needsYou(row.place)
+        let item = SideNeedItem(isHere: isHere, live: state.live) {
+            navigation.openTop(row.place.page)
+        } name: {
+            ChatName(name: row.name, role: .sideNeedName)
+        } need: {
+            NeedsYouTextView(text: row.need, role: .sideNeed, inRow: true)
+        }
+        if case .chat(let chat) = row.place {
+            managed(chat, level: .chat, isHere: isHere) { item }
+        } else {
+            item
+        }
+    }
+
     @ViewBuilder private var chatRows: some View {
         let folders = state.showsFolders ? state.folders : []
         let chats = state.showsChats ? state.chats : []
@@ -84,8 +127,7 @@ struct ShellSideMenu: View {
         }
         ForEach(folders, id: \.id) { folder in
             SideItem(
-                icon: .folder, level: .chat, isHere: state.here == .folder(folder.id),
-                mark: folder.asking ? askingMark : .none
+                icon: .folder, level: .chat, isHere: state.here == .folder(folder.id)
             ) {
                 navigation.openTop(.folder(folder.id))
             } label: {
@@ -113,30 +155,30 @@ struct ShellSideMenu: View {
         }
     }
 
+    private func chatRow(_ chat: SideChat, level: SideItemLevel) -> some View {
+        managed(chat.id, level: level, isHere: state.here == .chat(chat.id)) {
+            chatItem(chat, level: level)
+        }
+        .sideMenuRow(SideRow.chat(chat.id))
+    }
+
     /// A chat's row, with "Rename" and "Delete" in its menu, or the field the
     /// chat is renamed in.
-    @ViewBuilder private func chatRow(_ chat: SideChat, level: SideItemLevel) -> some View {
-        let isHere = state.here == .chat(chat.id)
-        if context.managesChats {
-            if let rename = context.rename(inRowOf: chat.id, pageIsOpen: isHere) {
-                ChatRenameField(
-                    rename: rename, style: isHere ? .body.semibold : .body,
-                    context: context
-                )
-                .sideItemField(level: level)
-                .sideMenuRow(SideRow.chat(chat.id))
-            } else {
-                chatItem(chat, level: level)
-                    .rowMenu(ChatWords.more, inset: Space.related) {
-                        Button(ChatsInOrderWords.rename.text) {
-                            context.beginRenaming(chat.id, in: .row)
-                        }
-                        DeleteEntry { context.askToDelete(chat: chat.id) }
-                    }
-                    .sideMenuRow(SideRow.chat(chat.id))
-            }
+    @ViewBuilder private func managed(
+        _ chat: SessionId, level: SideItemLevel, isHere: Bool, @ViewBuilder row: () -> some View
+    ) -> some View {
+        if !context.managesChats {
+            row()
+        } else if let rename = context.rename(inRowOf: chat, pageIsOpen: isHere) {
+            ChatRenameField(
+                rename: rename, style: isHere ? .body.semibold : .body, context: context
+            )
+            .sideItemField(level: level)
         } else {
-            chatItem(chat, level: level).sideMenuRow(SideRow.chat(chat.id))
+            row().rowMenu(ChatWords.more, inset: Space.related) {
+                Button(ChatsInOrderWords.rename.text) { context.beginRenaming(chat, in: .row) }
+                DeleteEntry { context.askToDelete(chat: chat) }
+            }
         }
     }
 
@@ -153,18 +195,12 @@ struct ShellSideMenu: View {
     }
 
     private func fixedRow(
-        _ words: AppWords, icon: Icon, row: SideRow, to route: Route, mark: SideMark = .none
+        _ words: AppWords, icon: Icon, row: SideRow, to route: Route
     ) -> some View {
-        SideItem(words, icon: icon, isHere: state.here == row, mark: mark) {
+        SideItem(words, icon: icon, isHere: state.here == row) {
             navigation.openTop(route)
         }
         .disabled(state.closed.contains(row))
-    }
-
-    private func placeMark(_ place: SidePlace) -> SideMark {
-        guard place == .activity, state.needsYou > 0 else { return .none }
-        let count = AppWords(state.needsYou)
-        return state.live ? .count(count) : .savedCount(count)
     }
 
     /// The dot of something asking, with what VoiceOver says for it.
@@ -173,8 +209,11 @@ struct ShellSideMenu: View {
     }
 }
 
-/// A chat's name in its row: the name the owner gave it, its first words, or
-/// the app's own words when it has neither.
+/// How many rows of what needs the owner show before the rest are asked for.
+private let needsShownAtFirst = 5
+
+/// A chat's name, a job's or an account's in its row: the name the owner gave
+/// it, its first words, or the app's own words when it has neither.
 private struct ChatName: View {
     let name: SideChatName
     let role: TextRole
@@ -201,24 +240,10 @@ extension LampLight {
     }
 }
 
-extension LampTone {
-    /// The tone of the line under the app's name.
-    var brand: BrandTone {
-        switch self {
-        case .quiet: .quiet
-        case .second: .kept
-        case .amber: .needs
-        case .failure: .down
-        }
-    }
-}
-
 extension SidePlace {
     /// The place's icon.
     fileprivate var icon: Icon {
         switch self {
-        case .activity: .activity
-        case .dashboard: .dashboard
         case .jobs: .clock
         case .memory: .memory
         case .skills: .book
@@ -230,8 +255,6 @@ extension SidePlace {
     /// The top route the place opens.
     var route: Route {
         switch self {
-        case .activity: .activity
-        case .dashboard: .dashboard(.jobs)
         case .jobs: .jobs
         case .memory: .memory
         case .skills: .skills

@@ -24,7 +24,7 @@ _PROMPT_S = 5 * 60
 _WHY: dict[CodeReason, str] = {
     "cannot_undo": "This cannot be undone",
     "outside_text": "This session has read text from outside",
-    "standing_change": "This changes what outlasts this session: a job or a skill",
+    "standing_change": "This outlasts this session: a job, skill or open folder",
     "others_see": "Someone else will see this",
 }
 

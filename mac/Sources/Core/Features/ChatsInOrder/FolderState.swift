@@ -16,9 +16,8 @@ public struct FolderState: Sendable, Equatable {
     /// The name as saved, which the rename field starts from and compares
     /// a new name with. Drawn only inside the owner's own field.
     public let savedName: String
-    /// What its chats wait for, the longest first, as "Activity" says it.
-    /// What the owner put off is left out until it is back.
-    public let openNow: [ActivityRow]
+    /// Its chats that need the owner, as the side menu lists them.
+    public let openNow: [NeedsYouRow]
     /// Its chats, the most recent first. Empty draws "No chats yet".
     public let chats: [FolderChat]
 }
@@ -43,13 +42,10 @@ public struct FolderChat: Sendable, Equatable {
     let newestFirst = inside.sorted {
         ($0.lastAt, $0.id.rawValue) > ($1.lastAt, $1.id.rawValue)
     }
-    let names = ActivityRowNames(store: store, now: now, zone: zone)
-    let open = store.attention.filter {
-        names.folder($0)?.id == folder && !isPutOff($0, now: now)
-    }
+    let filed = Set(inside.map { NeedsYouPlace.chat($0.id) })
     return FolderState(
         id: folder, name: RecordText(held.name), savedName: held.name,
-        openNow: open.sorted { $0.since.date < $1.since.date }.map(names.row),
+        openNow: needsYouRows(store, now: now).filter { filed.contains($0.place) },
         chats: newestFirst.map {
             FolderChat(id: $0.id, name: chatName($0))
         })

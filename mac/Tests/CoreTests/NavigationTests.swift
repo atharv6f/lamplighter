@@ -67,8 +67,8 @@ private let run = RunId(rawValue: "made-up-run")
     // A page of the settings stays among them.
     navigation.openTop(.settings(.privacy))
     navigation.openTop(.search)
-    navigation.open(.settings(.phone))
-    #expect(navigation.trail == [.settings(.privacy), .settings(.phone)])
+    navigation.open(.settings(.usage))
+    #expect(navigation.trail == [.settings(.privacy), .settings(.usage)])
     navigation.leaveSettings()
     #expect(navigation.trail == [.jobs, .chat(chat)])
 }

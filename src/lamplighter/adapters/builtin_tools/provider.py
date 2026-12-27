@@ -86,6 +86,7 @@ class BuiltinTools:
         work: WorkFolder,
         copies: FolderCopies | None,
         images: ImageUse | None,
+        never_searched: tuple[str, ...] = (),
     ) -> None:
         """Work as the settings say. Keep old copies and read cut results in `blobs`.
 
@@ -95,6 +96,7 @@ class BuiltinTools:
         be whole, as in a trial, whose commands write outside the work
         folder in their container. `images` is None where no model can see
         one, and `zoom_image` and `look_at_page` are then not listed.
+        `never_searched` are shell patterns of names a search leaves out.
         """
         if work.root != settings.work_dir:
             raise ValueError(
@@ -109,6 +111,7 @@ class BuiltinTools:
         self._skills = skills
         self._copies = copies
         self._images = images
+        self._never_searched = never_searched
         self._entries = builtin_entries(settings, skills, images is not None)
 
     def is_writing(self) -> bool:
@@ -148,7 +151,7 @@ class BuiltinTools:
             return await look_at_page.look_at_page(self._images, arguments)
         if name == "search_files":
             return await search_files.search_files(
-                self._settings, self._executor, arguments
+                self._settings, self._executor, arguments, self._never_searched
             )
         if name == "web_fetch":
             return await web_fetch.web_fetch(

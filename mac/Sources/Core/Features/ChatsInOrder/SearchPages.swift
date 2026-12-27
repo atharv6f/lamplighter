@@ -21,7 +21,6 @@ private let inPrivacy: AppWords = "Settings, Privacy"
 
 /// Every page and setting search can go to.
 let searchPages: [SearchPage] = [
-    SearchPage(name: "Activity", place: nil, route: .activity),
     SearchPage(name: "Jobs", place: nil, route: .jobs),
     SearchPage(name: "Memory", place: nil, route: .memory),
     SearchPage(name: "Skills", place: nil, route: .skills),
@@ -33,11 +32,9 @@ let searchPages: [SearchPage] = [
     SearchPage(name: "Permissions", place: inSettings, route: .settings(.permissions)),
     SearchPage(name: "Usage", place: inSettings, route: .settings(.usage)),
     SearchPage(name: "Privacy", place: inSettings, route: .settings(.privacy)),
-    SearchPage(name: "Phone", place: inSettings, route: .settings(.phone)),
     SearchPage(name: "Developer", place: inSettings, route: .settings(.developer)),
     SearchPage(name: "Secrets", place: inPrivacy, route: .settings(.secrets)),
     SearchPage(name: "API keys", place: inSettings, route: .settings(.models)),
-    SearchPage(name: "Token for the phone", place: inPrivacy, route: .settings(.secrets)),
     SearchPage(name: "What left this Mac", place: inPrivacy, route: .settings(.privacyLeft)),
     SearchPage(name: "How you are protected", place: inPrivacy, route: .settings(.protections)),
 ]

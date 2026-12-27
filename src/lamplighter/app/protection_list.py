@@ -111,6 +111,11 @@ NETS = (SCAN, RULES, PRIVATE_DETAILS)
 NOT_STOPPED = (
     "A wrong action that is allowed. The model can still write a wrong file in"
     " the work folder, which an undo can put back.",
+    "A change in a folder you opened to change. It asks nothing, even once the"
+    " chat has read text from outside, since it can be undone. So a page can"
+    " have the model change a script or a build file there that you run later,"
+    " outside every wall. Open a folder with code only to read, or read the"
+    " changes before you run it.",
     "A yes you give without reading. The question shows the exact action."
     " Nothing can read it for you.",
     "A page you open from a button. The address was yours or the web's, but a web"
@@ -134,7 +139,8 @@ NOT_STOPPED = (
     " into the work folder with `--no-hardlinks`.",
     "Text you paste. It does not taint, so an injection in a pasted email can"
     " choose the address of the first fetch.",
-    "A private session's files in the shared work folder. A later ordinary"
+    "A private session's files in the shared work folder, or in a folder you"
+    " opened. A later ordinary"
     " session reads them with no question, and its model is not local. Closing"
     " it needs a record of which session wrote each file.",
     "A process that starts its own session. It outlives the call, though it"

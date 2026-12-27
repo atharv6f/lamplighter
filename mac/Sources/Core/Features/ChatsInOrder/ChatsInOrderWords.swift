@@ -81,9 +81,6 @@ public enum ChatsInOrderWords {
     /// The entry of the folder's menu that deletes it, not its chats.
     public static let deleteFolder: AppWords = "Delete folder"
 
-    /// In the empty box of a folder's page.
-    public static let askInFolder: AppWords = "Ask in this folder"
-
     /// Beside the side menu's "Chats": puts a tick box before every chat.
     public static let pick: AppWords = "Pick"
     /// Moves the chats picked to a folder.

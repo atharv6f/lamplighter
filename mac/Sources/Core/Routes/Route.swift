@@ -28,12 +28,9 @@ public enum Route: Sendable, Hashable {
     case artifactAlone(ArtifactId)
     case folder(FolderId)
     case leaveSafeMode
-    // Activity.
-    case activity
+    // What is past.
     case questionHistory
     case audit
-    // Dashboard.
-    case dashboard(DashboardView)
     // Jobs.
     case jobs
     /// A job, at the result of one of its times, or else at the newest one it
@@ -90,11 +87,6 @@ public enum Route: Sendable, Hashable {
     case safetyRecord
 }
 
-/// What the dashboard shows.
-public enum DashboardView: String, Sendable, Hashable, CaseIterable {
-    case jobs, skills, memory
-}
-
 /// A page of the first set-up.
 public enum SetUpPage: String, Sendable, Hashable, CaseIterable {
     case welcome, model, onThisMac, ready
@@ -111,14 +103,14 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
     /// The form that saves a secret: for the one named, whose saved value it
     /// replaces, or with none picked yet.
     case secretAdd(name: String?)
-    case phone, developer
+    case developer
 
     /// Every page, the secret's form with none picked and the rule's trial
     /// with no rule.
     public static let allCases: [SettingsPage] = [
         .general, .deleted, .models, .modelTest, .permissions, .ruleTry(nil), .usage, .limits,
         .privacy,
-        .privacyLeft, .protections, .signedConfirmation, .secrets, .secretAdd(name: nil), .phone,
+        .privacyLeft, .protections, .signedConfirmation, .secrets, .secretAdd(name: nil),
         .developer,
     ]
 }
@@ -129,7 +121,7 @@ public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, artifact,
         artifactAlone
     case folder, leaveSafeMode
-    case activity, questionHistory, audit, dashboard
+    case questionHistory, audit
     case jobs, job, jobEdit, jobCheck, jobRehearse, jobForm
     case memory, memoryFact, memoryTest, connections, connector, addAccount, copyChanges
     case skills, skill, addSkill, newSkill, candidate, improvement, configs, experiments
@@ -139,7 +131,7 @@ public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case settingsGeneral, settingsDeleted, settingsModels, settingsModelTest, settingsPermissions
     case settingsRuleTry, settingsUsage, settingsLimits, settingsPrivacy, settingsPrivacyLeft
     case settingsProtections, settingsSignedConfirmation, settingsSecrets, settingsSecretAdd
-    case settingsPhone, settingsDeveloper
+    case settingsDeveloper
     case developer, recordSent, recordCompare, rerun, words, killTests, parts, machinery
     case safetyRecord
 }
@@ -163,7 +155,6 @@ extension SettingsPage {
         case .signedConfirmation: .settingsSignedConfirmation
         case .secrets: .settingsSecrets
         case .secretAdd: .settingsSecretAdd
-        case .phone: .settingsPhone
         case .developer: .settingsDeveloper
         }
     }
@@ -188,10 +179,8 @@ extension Route {
         case .artifactAlone: .artifactAlone
         case .folder: .folder
         case .leaveSafeMode: .leaveSafeMode
-        case .activity: .activity
         case .questionHistory: .questionHistory
         case .audit: .audit
-        case .dashboard: .dashboard
         case .jobs: .jobs
         case .job: .job
         case .jobEdit: .jobEdit

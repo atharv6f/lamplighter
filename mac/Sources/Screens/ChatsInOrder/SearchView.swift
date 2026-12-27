@@ -97,7 +97,7 @@ private struct SearchSheet<Content: View>: View {
                 .padding(Space.blocks)
                 .frame(width: 644)
                 .background(
-                    RoundedRectangle(cornerRadius: Radius.large).fill(Palette.bg)
+                    RoundedRectangle(cornerRadius: Radius.large).fill(Palette.sheet)
                         .dropShadow(.menu)
                 )
                 .padding(.vertical, Space.page)

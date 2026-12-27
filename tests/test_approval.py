@@ -119,8 +119,10 @@ def test_a_question_is_saved_put_in_the_outbox_once_and_waited_on() -> None:
         "only_on_mac",
         "action_class",
         "outward",
+        "seen_by_others",
         "target",
     }
+    assert payload["seen_by_others"] is False
     # What the call would touch is saved as the rules read it.
     assert payload["target"] == "notes"
     # A change that can be undone, from a session with no outside text,

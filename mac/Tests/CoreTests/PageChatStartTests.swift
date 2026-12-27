@@ -74,7 +74,7 @@ func aMessageOnAPageOfAListStartsAPlainChatAndOpensIt() async {
     let folder = FolderId(rawValue: "fld_made_up_1")
     let navigation = Navigation(top: .folder(folder))
     let start = PageChatStart(
-        on: nil, filedIn: folder, acts: rig.runner, navigation: navigation)
+        on: nil, in: folder, acts: rig.runner, navigation: navigation)
     start.draft = "Plan the made-up release"
     async let sent: Void = start.send()
     let line = await sentCall(farEnd)

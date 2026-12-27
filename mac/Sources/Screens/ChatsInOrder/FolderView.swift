@@ -1,11 +1,10 @@
 // A folder's own page: its name as the title and its menu at the right, then
 // what its chats wait for, the chats themselves, newest first, the artifacts
-// made in them and the facts that came from them. The box at the foot starts a
-// chat in the folder. The chats are those the shell already reads to the end
-// for the side menu; the artifacts and the facts are read here. "Rename" in the
-// menu turns the title into a field, saved with Return and dropped with Escape.
-// "Delete folder" asks first, and deletes only the folder: its chats go back to
-// the list and the page goes home.
+// made in them and the facts that came from them. The chats are those the shell
+// already reads to the end for the side menu; the artifacts and the facts are
+// read here. "Rename" in the menu turns the title into a field, saved with
+// Return and dropped with Escape. "Delete folder" asks first, and deletes only
+// the folder: its chats go back to the list and the page goes home.
 
 import Core
 import Design
@@ -19,7 +18,6 @@ struct FolderView: View {
     let folder: FolderId
     @State private var edits: FolderEdits
     @State private var menuOpen: Bool
-    @State private var start: PageChatStart
 
     /// The route's view line. A new source gets a page of its own, since its
     /// act runner is another.
@@ -44,9 +42,6 @@ struct FolderView: View {
             edits.beginRename(from: page.savedName)
         }
         _edits = State(initialValue: edits)
-        _start = State(
-            initialValue: PageChatStart(
-                on: nil, filedIn: folder, acts: context.acts, navigation: context.navigation))
         _menuOpen = State(initialValue: context.local["folders.menu_open"] == .bool(true))
     }
 
@@ -58,14 +53,10 @@ struct FolderView: View {
                 title(page)
             } action: {
                 actions(page)
-            } foot: {
-                PageChatStartBox(ChatsInOrderWords.askInFolder, start: start, context: context)
             } content: {
                 VStack(alignment: .leading, spacing: Space.parts) {
                     if !page.openNow.isEmpty {
-                        ActivityRowsView(
-                            heading: ChatsInOrderWords.openNow, rows: page.openNow,
-                            context: context, answer: answer)
+                        openNow(page.openNow)
                     }
                     chats(page)
                     if context.source.store.facts?.offers("artifacts") == true {
@@ -79,10 +70,7 @@ struct FolderView: View {
             .overlayPreferenceValue(FolderMenuPlace.self, alignment: .topLeading) { dots in
                 openMenu(page, under: dots)
             }
-            .onDisappear {
-                edits.rename?.leave()
-                start.control?.leave()
-            }
+            .onDisappear { edits.rename?.leave() }
         } else {
             // Deleted from another app, or from the phone. Until the store
             // has caught up it may simply not hold the folders yet.
@@ -154,7 +142,7 @@ struct FolderView: View {
             Phrase(ChatsInOrderWords.noChatsYet, .note)
         } else {
             VStack(alignment: .leading, spacing: Space.blocks) {
-                Phrase(ChatsInOrderWords.folderChats, .activityHead)
+                Phrase(ChatsInOrderWords.folderChats, .partHead)
                 RowList {
                     ForEach(page.chats, id: \.id) { chat in
                         FolderRow {
@@ -172,12 +160,31 @@ struct FolderView: View {
         }
     }
 
-    /// A question or a result is answered in its chat, where what led to it
-    /// is in view.
-    private func answer(_ row: ActivityRow) {
-        switch row.answer {
-        case .page(let route, _): context.navigation.open(route)
-        case .here: if let chat = row.entry.session { context.navigation.open(.chat(chat)) }
+    /// What the folder's chats need. Each is answered in its chat, where what
+    /// led to it is in view.
+    private func openNow(_ rows: [NeedsYouRow]) -> some View {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            Phrase(ChatsInOrderWords.openNow, .partHead)
+            RowList {
+                ForEach(rows, id: \.place) { row in
+                    Button {
+                        context.navigation.open(row.place.page)
+                    } label: {
+                        ListRow {
+                            ChatsInOrderChatName(name: row.name, role: .itemTitle)
+                        } detail: {
+                            NeedsYouTextView(text: row.need, role: .itemDetail, inRow: true)
+                        } mark: {
+                            Dot(.needs)
+                        } trailing: {
+                            Chevron()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.press(.row))
+                }
+            }
+            .rowsOnWhiteSheet()
         }
     }
 }
@@ -199,7 +206,7 @@ private struct FolderArtifacts: View {
                 tryAgain: { Task { await loader.tryAgain(Calls.artifactList, params) } }
             ) { rows in
                 if !rows.isEmpty {
-                    Phrase(ChatsInOrderWords.folderArtifacts, .activityHead)
+                    Phrase(ChatsInOrderWords.folderArtifacts, .partHead)
                     RowList {
                         ForEach(rows, id: \.opens) { row in
                             FolderRow {
@@ -240,7 +247,7 @@ private struct FolderFacts: View {
                 tryAgain: { Task { await loader.tryAgain(Calls.memoryList, MemoryPage.list) } }
             ) { rows in
                 if !rows.isEmpty {
-                    Phrase(ChatsInOrderWords.folderFacts, .activityHead)
+                    Phrase(ChatsInOrderWords.folderFacts, .partHead)
                     RowList {
                         ForEach(rows) { FolderFactRow(row: $0, context: context) }
                     }

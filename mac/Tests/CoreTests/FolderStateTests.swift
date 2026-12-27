@@ -96,7 +96,7 @@ private func waits(
         session: SessionId(rawValue: session))
 }
 
-@MainActor @Test func whatTheFoldersChatsWaitForIsOpenNowTheLongestFirst() throws {
+@MainActor @Test func whatTheFoldersChatsNeedIsOpenNowOneRowForEach() throws {
     let held = store(
         [
             filed("Survey", in: "fld_a", last: "2026-12-09T09:00:00Z"),
@@ -117,7 +117,7 @@ private func waits(
     ]
     let page = try #require(
         folderState(FolderId(rawValue: "fld_a"), store: held, now: wednesday, zone: london))
-    #expect(page.openNow.map(\.id) == ["back", "old", "new"])
+    #expect(page.openNow.map(\.entry.id) == ["back", "new"])
 }
 
 @MainActor @Test func aFolderShowsTheFactsThatCameFromItsChats() {
