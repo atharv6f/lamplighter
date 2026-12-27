@@ -29,6 +29,20 @@ def effect_key(session_id: str, reply_seq: int, call_index: int, attempt: int) -
     return _hash(["effect", session_id, reply_seq, call_index, attempt])
 
 
+def artifact_id_for(key: str) -> str:
+    """Give the id of the artifact that one tool call makes, from its `effect_key`.
+
+    The call run again after a kill then names the same artifact, and the
+    store keeps the one it made.
+    """
+    return "a-" + _hash(["artifact", key])[:12]
+
+
+def artifact_part_id_for(key: str, count: int) -> str:
+    """Give the id of the part a tool call adds as its number `count`."""
+    return "p-" + _hash(["artifact_part", key, count])[:12]
+
+
 def out_id_for(session_id: str, seq: int) -> str:
     """Give the id of the message to you made from the event at `seq`.
 

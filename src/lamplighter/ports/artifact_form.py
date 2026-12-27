@@ -1,0 +1,159 @@
+"""The port that turns an artifact's parts into text a model writes, and back.
+
+There is one form for each type of artifact. The store keeps the parts of
+all types alike and reads none of them, so what a part of a document or of a
+sheet means is known here alone.
+"""
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Protocol
+
+from lamplighter.ports.artifact_library import ArtifactAt, ArtifactPart
+from lamplighter.ports.artifact_store import AddPart, ArtifactEdit, ArtifactType
+from lamplighter.ports.failure import Failure
+from lamplighter.ports.json_value import JsonObject, JsonValue
+
+# Gives the id of one more part. The caller works the ids out from the call
+# they are for, so the same call made again gives its parts the same ones.
+type NewPartId = Callable[[], str]
+
+
+@dataclass(frozen=True, slots=True)
+class PartDraft:
+    """A part with no id yet, and the parts under it. The fields are `AddPart`'s."""
+
+    kind: str
+    body: JsonObject = field(default_factory=dict[str, JsonValue])
+    words: str = ""
+    name: str = ""
+    settings: JsonObject = field(default_factory=dict[str, JsonValue])
+    under: tuple["PartDraft", ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Unreadable:
+    """Text that makes no parts of this type.
+
+    `problems` are whole sentences for the model that wrote it, each saying
+    what is wrong and what would be right.
+    """
+
+    problems: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Place:
+    """Where new parts go: under `parent`, or at the top, after a part or first.
+
+    The fields are `AddPart`'s.
+    """
+
+    parent: str | None
+    after: str
+
+
+class ArtifactForm(Protocol):
+    """What one type of artifact is written as.
+
+    Callers can rely on this:
+    - `read` of the same text gives the same drafts, and what `written` gives
+      for a whole artifact can be read again: it makes the same parts.
+    - `scope` is what a change on one part may touch, in reading order: a
+      heading's is its section, and a paragraph's is the paragraph alone.
+      With no part it is everything, and for a part that is not there it is
+      empty.
+    - `written` holds no ids. `shown` does: it is what a model reads before
+      it changes something, and each part it may name has its id beside it.
+      A long artifact is shown as a list of what is in it, whose lines can be
+      asked for by their ids.
+    - `rewrite` gives the edits that make the parts of a scope say `text`. A
+      part that says the same as before gets no edit and keeps its id. Every
+      `read_at` is the version `at` was read at. The same text again gives no
+      edits. It saves nothing.
+    - `insert` gives the edits that put what `text` says at a place that is
+      there. What already is there gets no edit.
+    - `faults` says what is wrong with the artifact as it is, in sentences for
+      the model, each with the id of its part. It looks only for what code can
+      tell for sure.
+    - `shown`, `rewrite` and `faults` may ask another program, such as one that
+      works out a sheet's formulas. When it can't answer they give its
+      `Failure`. For `faults` that means "not checked", and never "nothing
+      wrong". The run waits for them, a stop of yours too, so each ends within
+      seconds whatever the other program does.
+    - No method raises for what a model wrote.
+    """
+
+    @property
+    def type(self) -> ArtifactType:
+        """The type this form is of."""
+        ...
+
+    @property
+    def how_to(self) -> str:
+        """What a model is told of how to write one, with a small example."""
+        ...
+
+    def read(self, text: str) -> tuple[PartDraft, ...] | Unreadable:
+        """Give the parts the text makes."""
+        ...
+
+    def scope(self, at: ArtifactAt, part_id: str | None) -> tuple[str, ...]:
+        """Give the ids of the parts a change on this part may touch."""
+        ...
+
+    def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
+        """Give the parts of a scope as a model writes them."""
+        ...
+
+    async def shown(self, at: ArtifactAt, part_id: str | None) -> str | Failure:
+        """Give the artifact, or one part of it, as a model reads it."""
+        ...
+
+    async def rewrite(
+        self, at: ArtifactAt, scope: Sequence[str], text: str, new_id: NewPartId
+    ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
+        """Give the edits that make the parts of a scope say `text`."""
+        ...
+
+    async def insert(
+        self, at: ArtifactAt, place: Place, text: str, new_id: NewPartId
+    ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
+        """Give the edits that put what `text` says at a place."""
+        ...
+
+    def word(self, part: ArtifactPart) -> str:
+        """Give the plain word for what a part is, such as `paragraph`."""
+        ...
+
+    def label(self, at: ArtifactAt, part_id: str) -> str:
+        """Give the few words that name a part to you, such as its heading."""
+        ...
+
+    async def faults(self, at: ArtifactAt) -> tuple[str, ...] | Failure:
+        """Give what is wrong with the artifact as it is."""
+        ...
+
+
+def added(
+    drafts: Sequence[PartDraft], parent: str | None, after: str, new_id: NewPartId
+) -> tuple[AddPart, ...]:
+    """Give the edits that add drafts in order, each before what is under it."""
+    edits: list[AddPart] = []
+    for draft in drafts:
+        part_id = new_id()
+        edits.append(
+            AddPart(
+                part_id=part_id,
+                kind=draft.kind,
+                parent=parent,
+                after=after,
+                body=draft.body,
+                words=draft.words,
+                name=draft.name,
+                settings=draft.settings,
+            )
+        )
+        edits += added(draft.under, part_id, "last", new_id)
+        after = part_id
+    return tuple(edits)
