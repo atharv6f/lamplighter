@@ -22,7 +22,7 @@ public let screenRows: [ScreenRow] = [
     ScreenRow(name: "Chat", calls: ["session.get", "session.timeline", "session.send", "run.get", "session.set_private"], steps: []),
     ScreenRow(name: "ChatWorking", calls: ["session.timeline", "session.stop"], steps: []),
     ScreenRow(name: "ChatWaiting", calls: ["session.get", "session.send"], steps: []),
-    ScreenRow(name: "ChatDetails", calls: ["session.timeline", "run.get"], steps: []),
+    ScreenRow(name: "ChatDetails", calls: ["session.timeline", "run.get", "usage.answer"], steps: []),
     ScreenRow(name: "ChatStep", calls: ["run.step", "record.blob"], steps: []),
     ScreenRow(name: "ChatChanges", calls: ["run.changes", "run.change", "record.blob"], steps: []),
     ScreenRow(name: "ChatUndo", calls: ["undo.plan", "undo.apply"], steps: []),

@@ -253,6 +253,7 @@ class VersionLink:
                 payload=event.payload,
                 at=event.at,
                 run_id=event.run_id,
+                duration_ms=event.duration_ms,
                 cause=event.cause,
                 # Only a few types carry their own id; the log makes the rest.
                 event_id=event.event_id if event.type in _OWN_IDS else None,

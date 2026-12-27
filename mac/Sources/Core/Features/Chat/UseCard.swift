@@ -1,0 +1,76 @@
+// The card a count of the owner's own use draws in a chat: a bar for each of
+// its biggest rows. Every number is the service's own count.
+
+import LinkRecords
+import Words
+
+/// A count of the owner's own use, as its card shows it.
+public struct UseCard: Sendable, Equatable {
+    /// "Time by chat".
+    public let title: AppWords
+    /// "Jan 5 to 11", or nil when the days do not read as dates.
+    public let days: AppWords?
+    /// The rows, in the service's order.
+    public let rows: [UseCardRow]
+    /// How many more there are, which the Usage page lists.
+    public let more: Int
+}
+
+/// One row of a card.
+public struct UseCardRow: Sendable, Equatable {
+    /// What it is of.
+    public let name: UseRowName
+    /// "1 h 29 min".
+    public let amount: AppWords
+    /// Its part of the longest row, from 0 to 1.
+    public let share: Double
+    /// The chat or the job it opens.
+    public let opens: Route?
+}
+
+/// What a row is called.
+public enum UseRowName: Sendable, Equatable {
+    /// A tool of Lamplighter's own, in the app's words.
+    case words(AppWords)
+    /// Another tool, by its name read as words.
+    case tool(RecordText)
+    /// Anything else, as the service gave it.
+    case text(MarkedText)
+}
+
+/// The card of a count.
+public func useCard(_ item: UseItem) -> UseCard {
+    let top = max(item.rows.map(\.amount).max() ?? 0, 1)
+    return UseCard(
+        title: UseWords.title(item.count, by: item.by),
+        days: UseWords.days(from: item.first, to: item.last),
+        rows: item.rows.map { row in
+            UseCardRow(
+                name: rowName(row.label, by: item.by),
+                amount: UseWords.amount(row.amount, of: item.count),
+                share: Double(max(row.amount, 0)) / Double(top),
+                opens: row.opens.flatMap(placeOf))
+        },
+        more: item.more)
+}
+
+private func rowName(_ label: MarkedText, by rows: UseBy) -> UseRowName {
+    guard rows == .tool else { return .text(label) }
+    switch ToolNames.name(label.text) {
+    case .words(let words): return .words(words)
+    case .named(let name): return .tool(name)
+    }
+}
+
+/// The page of a chat's or a job's link. Nil for any other text, so a link
+/// this app does not know opens nothing.
+private func placeOf(_ link: String) -> Route? {
+    let parts = link.split(separator: "/", omittingEmptySubsequences: false)
+    guard parts.count == 4, parts[0] == "lamplighter:", parts[1].isEmpty, !parts[3].isEmpty
+    else { return nil }
+    switch parts[2] {
+    case "chat": return .chat(SessionId(rawValue: String(parts[3])))
+    case "job": return .job(JobId(rawValue: String(parts[3])))
+    default: return nil
+    }
+}

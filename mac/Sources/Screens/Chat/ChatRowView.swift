@@ -51,6 +51,8 @@ struct ChatRowView: View {
             AskedRowView(asked: asked)
         case .handed(let handed):
             HandedRowView(handed: handed)
+        case .use(let item):
+            UseCardView(card: useCard(item), context: context)
         case .handedOn(let item):
             PartsHost(kind: .chatItem, plugged: parts, context: context)
                 .environment(\.chatItem, item)

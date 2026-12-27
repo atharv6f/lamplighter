@@ -19,6 +19,10 @@ public enum ChatRoutes {
         // The stretch a search hit opens is the chat's page read around the
         // item found, so it names no screen of its own.
         RouteLine(route: .chatAround, screens: [], needs: ["link", "watch", "sessions"]),
+        // The whole chat's details are the answer's panel with a chat's
+        // numbers, so they name no screen of their own.
+        RouteLine(
+            route: .chatDetails, screens: [], needs: ["link", "watch", "sessions", "usage"]),
         RouteLine(
             route: .runDetails, screens: ["ChatDetails"], needs: ["link", "watch", "sessions"]),
         RouteLine(
@@ -41,7 +45,7 @@ public enum ChatRoutes {
     /// above the box.
     public static let parts = [
         privateSwitch, privateModel, planInUse, privateCard, modelWait, homePrivate,
-        homeModel, modelMenu, modelCard,
+        homeModel, modelMenu, modelCard, detailsMenu,
     ]
 
     /// The Private switch in a chat.
@@ -62,6 +66,9 @@ public enum ChatRoutes {
     /// The chat's own model, in its menu.
     public static let modelMenu = PartLine(
         into: .chat, kind: .chatMenu, screens: [], needs: "chat_model")
+    /// The chat's details, from its menu.
+    public static let detailsMenu = PartLine(
+        into: .chat, kind: .chatMenu, screens: [], needs: "usage")
     /// What came of setting it.
     public static let modelCard = PartLine(
         into: .chat, kind: .chatAboveComposer, screens: [], needs: "chat_model")

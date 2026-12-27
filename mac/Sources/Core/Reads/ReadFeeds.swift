@@ -79,6 +79,15 @@ public let readFeedRows: [ReadFeedRow] = [
     .marks("rule.list", ["settings"]),
     .marks("instructions.get", ["settings"]),
     .marks("usage.get", ["settings"], statusSignal: true),
+    ReadFeedRow(read: "usage.chat") { arrival, params, _ in
+        // A run's changes come as it works, so its use is counted again then.
+        guard case .run(let run) = arrival else { return false }
+        return params["session"] == .string(run.session.rawValue)
+    },
+    ReadFeedRow(read: "usage.answer") { arrival, params, _ in
+        guard case .run(let run) = arrival else { return false }
+        return params["run"] == .string(run.id.rawValue)
+    },
     .marks("privacy.keep_here", [], statusSignal: true),
     .marks("privacy.left", [], statusSignal: true),
     ReadFeedRow(read: "run.step") { arrival, params, _ in

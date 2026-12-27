@@ -187,34 +187,36 @@ public enum ChatWords {
     public static let changes: AppWords = "Changes"
     /// The part on the files and pages it read.
     public static let sources: AppWords = "Sources"
-    /// The part on where its time went.
-    public static let timeline: AppWords = "Timeline"
-    /// The colour of the model's bars in the timeline.
-    public static let modelTime: AppWords = "Model"
-    /// The colour of the tools' bars.
-    public static let toolTime: AppWords = "Tools"
-    /// The model's stretches of the timeline.
-    static let thinking: AppWords = "Thinking"
-    static let response: AppWords = "Response"
-    /// The last stretch, when a check looked at the result.
-    static let checkedTheResult: AppWords = "Checked the result"
-    /// Beside a stretch that holds the time a question waited for its answer.
-    public static let waitedForYou: AppWords = "with your answer"
+    /// The part on what it cost and how long it took.
+    public static let usage: AppWords = "Usage"
+    /// The part on where an answer's time went.
+    public static let timeByStep: AppWords = "Time by step"
+    /// The models' own share of it.
+    static let modelsWork: AppWords = "Thinking and writing"
+    /// Opens the list of what each answer of a chat cost, or took.
+    public static let costByMessage: AppWords = "Cost by message"
+    /// The same, for a chat that cost nothing.
+    public static let timeByMessage: AppWords = "Time by message"
+    /// In that list, for an answer to no message.
+    public static let noMessage: AppWords = "No message"
+    /// Leads from one answer's details to the chat's.
+    public static let detailsOfChat: AppWords = "Details of this chat"
     /// The part on its tokens.
     public static let tokens: AppWords = "Tokens"
     /// All that was sent to the model.
     public static let tokensInput: AppWords = "Input"
     /// What of it the model read from its cache.
-    public static let tokensCached: AppWords = "Cached"
+    public static let tokensCached: AppWords = "From cache"
     /// All that the model wrote.
     public static let tokensOutput: AppWords = "Output"
     /// The part on the models the run used.
     public static let model: AppWords = "Model"
-    /// The figures at the top of the panel.
-    static let duration: AppWords = "Duration"
+    /// The lines of the part "Usage".
+    static let time: AppWords = "Time"
+    static let waiting: AppWords = "Waiting for you"
+    static let noWait: AppWords = "None"
     static let cost: AppWords = "Cost"
     static let costAtLeast: AppWords = "Cost, at least"
-    static let cacheHitRate: AppWords = "Cache hit rate"
     /// At the end of a model's row, when it runs here.
     public static let onThisMac: AppWords = "On this Mac"
     /// A length of time in the least room: "0.4 s", "39 s", "3 min 20 s",
@@ -239,13 +241,6 @@ public enum ChatWords {
     public static func andMore(_ count: Int) -> AppWords { "and \(countWords(count)) more" }
     /// The links under what changed.
     public static let beforeAndAfter: AppWords = "Before and after"
-    /// When a run's items are older than the chat has read, the panel
-    /// counts its steps instead of listing them.
-    static func stepsCounted(steps: Int, calls: Int) -> AppWords {
-        (steps == 1 ? "1 step" : "\(countWords(steps)) steps") + ", "
-            + (calls == 1 ? "1 tool call" : "\(countWords(calls)) tool calls")
-    }
-
     // One step in full.
 
     /// The step panel's title.

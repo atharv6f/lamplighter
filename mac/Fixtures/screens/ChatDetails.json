@@ -20,7 +20,8 @@
       "folders",
       "jobs",
       "models",
-      "run_record"
+      "run_record",
+      "usage"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -1271,6 +1272,180 @@
               "outward": false,
               "seen_by_others": false,
               "paths": 1
+            }
+          ],
+          "at_pos": 40
+        }
+      }
+    },
+    {
+      "method": "usage.answer",
+      "params": {
+        "run": "run_made_up_1"
+      },
+      "answer": {
+        "result": {
+          "said": {
+            "text": "Add a line at the top of each of this year's invoices in work/invoices/2026: who it is from, the amount and when it is due.",
+            "source": "you",
+            "unseen": [],
+            "cut": false
+          },
+          "sources": [
+            {
+              "label": "read_file",
+              "name": {
+                "text": "work/invoices/2026/inv-2026-01.txt",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "work/invoices/2026/inv-2026-02.txt",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "work/invoices/2026/inv-2026-03.txt",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "work/invoices/2026/inv-2026-04.txt",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "work/invoices/2026/inv-2026-05.txt",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "work/invoices/2026/inv-2026-06.txt",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "work/invoices/2026/inv-2026-07.txt",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "work/invoices/2026/inv-2026-08.txt",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "work/invoices/2026/inv-2026-09.txt",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "work/invoices/2026/inv-2026-10.txt",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "work/invoices/2026/inv-2026-11.txt",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            },
+            {
+              "label": "read_file",
+              "name": {
+                "text": "work/invoices/2026/inv-2026-12.txt",
+                "source": "model",
+                "unseen": [],
+                "cut": false
+              },
+              "count": 1
+            }
+          ],
+          "totals": {
+            "cost": 0,
+            "unpriced_calls": 4,
+            "work_ms": 38900,
+            "waited_ms": 0,
+            "models": [
+              "local"
+            ]
+          },
+          "steps": [
+            {
+              "label": null,
+              "tool": null,
+              "count": 4,
+              "ms": 35550
+            },
+            {
+              "label": "edited_file",
+              "tool": "edit_file",
+              "count": 9,
+              "ms": 1350
+            },
+            {
+              "label": "read_file",
+              "tool": "read_file",
+              "count": 12,
+              "ms": 1200
+            },
+            {
+              "label": "searched_files",
+              "tool": "find_files",
+              "count": 1,
+              "ms": 800
             }
           ],
           "at_pos": 40

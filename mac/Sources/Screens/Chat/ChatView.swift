@@ -46,7 +46,8 @@ struct ChatView: View {
     /// and its acts are another's; opening a panel, or going from a
     /// stretch to the newest, keeps the page.
     static let lines = [
-        RouteName.chat, .chatAround, .runDetails, .runStep, .undoPlan, .runChanges, .artifact,
+        RouteName.chat, .chatAround, .chatDetails, .runDetails, .runStep, .undoPlan, .runChanges,
+        .artifact,
     ].map { name in
         ViewLine(route: name) { route, parts, context in
             guard let session = chatSession(of: route) else { return AnyView(EmptyView()) }

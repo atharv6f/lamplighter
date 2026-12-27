@@ -18,6 +18,8 @@ public enum Route: Sendable, Hashable {
     /// opens it, with the word the search found in that item, which the
     /// page marks and brings into view.
     case chatAround(SessionId, ItemId, word: String? = nil)
+    /// A whole chat's details, beside it.
+    case chatDetails(SessionId)
     case runStep(SessionId, RunId, ItemId)
     case runChanges(SessionId, RunId)
     case runDetails(SessionId, RunId)
@@ -124,7 +126,7 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
 /// A route without what it shows, as the lines and the gate name it.
 public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case home, menuBar, setUp
-    case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, artifact
+    case search, chat, chatAround, chatDetails, runStep, runChanges, runDetails, undoPlan, artifact
     case folder, leaveSafeMode
     case activity, questionHistory, audit, dashboard
     case jobs, job, jobEdit, jobCheck, jobRehearse, jobForm
@@ -177,6 +179,7 @@ extension Route {
         case .search: .search
         case .chat: .chat
         case .chatAround: .chatAround
+        case .chatDetails: .chatDetails
         case .runStep: .runStep
         case .runChanges: .runChanges
         case .runDetails: .runDetails
