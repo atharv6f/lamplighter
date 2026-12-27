@@ -169,7 +169,9 @@ READS: Mapping[str, frozenset[str]] = {
     # Asks the provider for a page that costs nothing.
     "KeyCheck": frozenset({"check"}),
     "ActStore": frozenset({"find"}),
-    "ArtifactLibrary": frozenset({"head", "get", "get_at", "versions", "all", "find"}),
+    "ArtifactLibrary": frozenset(
+        {"head", "get", "get_at", "part_at", "versions", "all", "find"}
+    ),
     "ArtifactComments": frozenset({"on"}),
     "FolderStore": frozenset({"all", "filed"}),
     "LinkStore": frozenset({"linked_to"}),
