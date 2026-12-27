@@ -281,7 +281,10 @@ const measureSlide = (slide) => {
     if (!ink) continue;
     const style = getComputedStyle(parent), size = parseFloat(style.fontSize), inChart = parent.closest("x-chart");
     if (style.visibility === "hidden") continue;
-    if (leaves(ink, bounds)) fault("off_slide", parent);
+    // The browser gives a line of letters some room above and below them, more
+    // for some fonts, so that much may stand over the slide's edge.
+    const room = size * 0.2, edges = { ...bounds, top: bounds.top - room, bottom: bounds.bottom + room };
+    if (leaves(ink, edges)) fault("off_slide", parent);
     else {
       // The nearest block with a color or an edge is where the words belong.
       const block = [...parents(parent)].find((each) => {
@@ -289,7 +292,7 @@ const measureSlide = (slide) => {
         return each !== slide && slide.contains(each) && !isInline(each) && !each.closest("svg") && (mean(paints(each))[3] > 0 || own.overflow !== "visible" || (parseFloat(own.borderTopWidth) > 0 && parseFloat(own.borderLeftWidth) > 0));
       });
       // Letters may stand a little out of their line, so a small part is let go.
-      if (block && leaves(ink, grown(block.getBoundingClientRect(), Math.max(2, size * 0.2)))) fault("cut_off", parent);
+      if (block && leaves(ink, grown(block.getBoundingClientRect(), Math.max(2, room)))) fault("cut_off", parent);
     }
     if (size < (inChart ? 20 : SMALLEST)) fault("small", parent, { needs: SMALLEST });
     inked.push({ part: partOf(parent), element: parent, ink });

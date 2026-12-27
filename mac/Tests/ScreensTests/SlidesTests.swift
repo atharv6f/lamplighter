@@ -197,6 +197,9 @@ private let escape = (code: UInt16(53), character: 27)
                     + "<p>Rye and oat</p></div>", ["cut_off Rye and oat"]
             ),
             ("<p style=\"visibility:hidden;font-size:12px\">Rye</p><p>Oat</p>", []),
+            // Close lines at the very top: only the font's own room stands over.
+            ("<p style=\"font-size:100px;line-height:1\">Rye</p>", []),
+            ("<p style=\"font-size:100px;margin-top:-50px\">Rye</p>", ["off_slide Rye"]),
         ])
     func whatIsWrongOnASlideIsFound(html: String, found: [String]) async throws {
         let slide = try await oneSlide(html)
