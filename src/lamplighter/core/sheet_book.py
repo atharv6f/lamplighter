@@ -1,0 +1,268 @@
+"""Lays a sheet out as an Excel file, and writes a table as CSV.
+
+The file looks as the sheet does in the app: the name, the numbers, then the
+table with its totals. Its formulas are real, and each has its value beside it.
+"""
+
+import csv
+import io
+from collections.abc import Iterator, Sequence
+from contextlib import suppress
+from dataclasses import dataclass, replace
+from datetime import date
+
+from lamplighter.core.sheet import (
+    AMOUNTS,
+    CellForm,
+    SheetColumn,
+    SheetNumber,
+    SheetTable,
+    day_number,
+)
+from lamplighter.core.sheet_formula import (
+    BadFormula,
+    Node,
+    read_saved_formula,
+    written,
+)
+from lamplighter.core.sheet_shown import has_other_years, number_format, shown
+from lamplighter.core.sheet_values import (
+    GONE,
+    Places,
+    TableValues,
+    places_of,
+    row_cells,
+)
+from lamplighter.ports import (
+    BookCell,
+    BookColumn,
+    BookStyle,
+    BookTab,
+    CellError,
+    Formula,
+    Look,
+    Workbook,
+    WorkedOut,
+)
+
+_LINE = "#e6e2db"
+_NARROWEST = 10
+_WIDEST = 48
+# Room for the arrow of the filter beside a column's name.
+_ARROW = 4
+# The first rows are enough to choose a width by.
+_ROWS_LOOKED_AT = 200
+_IN_NUMBERS = frozenset("0123456789 .,()-/")
+
+type _Line = tuple[BookCell | None, ...]
+
+
+def sheet_book(
+    title: str,
+    look: Look,
+    tables: Sequence[tuple[SheetTable, TableValues]],
+    made_at: str,
+    today: date,
+) -> Workbook:
+    """Lay out the whole sheet, one tab for each table."""
+    tabs = tuple(
+        _TabLayout(table, values, look, today.year).tab() for table, values in tables
+    )
+    return Workbook(title, tabs, made_at)
+
+
+@dataclass(frozen=True)
+class _TabLayout:
+    """Lays out one table: its name, its line, its numbers, its rows, its totals."""
+
+    table: SheetTable
+    values: TableValues
+    look: Look
+    this_year: int
+
+    def tab(self) -> BookTab:
+        """Give the whole tab."""
+        header = self._header()
+        names = tuple(
+            BookCell(column.name, self._style(column.form, color=self.look.quiet))
+            for column in self.table.columns
+        )
+        lines = (*self._top(), names, *self._rows(), *self._totals())
+        listed = len(self.table.rows)
+        return BookTab(self.table.name, self._columns(), lines, header, listed)
+
+    def _header(self) -> int:
+        """Say how many lines stand above the columns' names."""
+        numbers = 3 if self.table.numbers else 0
+        return 1 + bool(self.table.note) + 1 + numbers
+
+    def _places(self) -> Places:
+        # The rows start under the columns' names, and Excel counts from 1.
+        first = self._header() + 2
+        return places_of(self.table.columns, len(self.table.rows), first)
+
+    def _top(self) -> Iterator[_Line]:
+        yield (BookCell(self.table.name, self._heading()),)
+        if self.table.note:
+            yield (BookCell(self.table.note, self._plain(self.look.quiet)),)
+        yield ()
+        if self.table.numbers:
+            quiet = self._plain(self.look.quiet)
+            yield tuple(BookCell(each.name, quiet) for each in self.table.numbers)
+            yield tuple(self._number(each) for each in self.table.numbers)
+            yield ()
+
+    def _number(self, number: SheetNumber) -> BookCell:
+        style = self._heading(number_format(number.form, sign=True, with_year=True))
+        value = self.values.numbers[number.part_id]
+        return _cell(value, number.form, style, self._alone(number.formula))
+
+    def _rows(self) -> Iterator[_Line]:
+        styles = [
+            self._style(column.form, number_format(column.form, False, with_year))
+            for column, with_year in zip(
+                self.table.columns, self._with_year(), strict=True
+            )
+        ]
+        above = self._places().first - 1
+        cells = row_cells(self.table, lambda tree, row: self._text(tree, row + above))
+        for given, answers in zip(cells, self.values.rows, strict=True):
+            yield tuple(
+                _cell(
+                    answer,
+                    column.form,
+                    style,
+                    cell.text if isinstance(cell, Formula) else None,
+                )
+                for column, style, cell, answer in zip(
+                    self.table.columns, styles, given, answers, strict=True
+                )
+            )
+
+    def _totals(self) -> Iterator[_Line]:
+        if not self.values.totals:
+            return
+        yield tuple(
+            None if column.total is None else self._total(column, column.total)
+            for column in self.table.columns
+        )
+
+    def _total(self, column: SheetColumn, formula: str) -> BookCell:
+        number = number_format(column.form, sign=True, with_year=True)
+        style = replace(self._style(column.form, number), bold=True)
+        value = self.values.totals[column.part_id]
+        return _cell(value, column.form, style, self._alone(formula))
+
+    def _alone(self, saved: str) -> str:
+        """Write a formula that belongs to no row, with places."""
+        tree = read_saved_formula(saved, in_row=False)
+        broken = isinstance(tree, BadFormula)
+        return f"={GONE.code if broken else self._text(tree, None)}"
+
+    def _text(self, tree: Node, row: int | None) -> str:
+        places = self._places()
+        return written(tree, lambda named: places.of(named, row))
+
+    def _with_year(self) -> tuple[bool, ...]:
+        """Say for each column whether its days need their year."""
+        return tuple(
+            column.form.type == "date"
+            and has_other_years((row[at] for row in self.values.rows), self.this_year)
+            for at, column in enumerate(self.table.columns)
+        )
+
+    def _columns(self) -> tuple[BookColumn, ...]:
+        return tuple(
+            BookColumn(self._width(at, column), column.form.choices)
+            for at, column in enumerate(self.table.columns)
+        )
+
+    def _width(self, at: int, column: SheetColumn) -> int:
+        looked_at = self.values.rows[:_ROWS_LOOKED_AT]
+        longest = max(
+            (len(shown(row[at], column.form, self.this_year)) for row in looked_at),
+            default=0,
+        )
+        wanted = max(len(column.name) + _ARROW, longest + 2, _NARROWEST)
+        return min(wanted, _WIDEST)
+
+    def _plain(self, color: str) -> BookStyle:
+        return BookStyle(self.look.text_font, self.look.text_size, color)
+
+    def _heading(self, number: str = "General") -> BookStyle:
+        look = self.look
+        return BookStyle(look.heading_font, look.heading_size, look.text, number)
+
+    def _style(
+        self, form: CellForm, number: str = "General", color: str | None = None
+    ) -> BookStyle:
+        plain = self._plain(color or self.look.text)
+        right = form.type in AMOUNTS
+        return replace(plain, number=number, right=right, line_below=_LINE)
+
+
+def _cell(
+    value: WorkedOut, form: CellForm, style: BookStyle, formula: str | None
+) -> BookCell:
+    """Give a cell of the file, with a day as the number Excel has for it."""
+    if form.type == "date" and isinstance(value, str):
+        # A date column can hold a text that is no day. It stays one.
+        with suppress(ValueError):
+            value = day_number(value)
+    return BookCell(value, style, formula)
+
+
+def tables_csv(tables: Sequence[tuple[SheetTable, TableValues]]) -> bytes:
+    """Write a sheet as CSV: each table's columns by name, then its rows.
+
+    The numbers are plain, `1234.5`, and a day is `2026-01-11`, so that any
+    program can read them. The totals are left out, since the next program
+    would take them for a row. CSV holds one table, so when there are more
+    each stands under its own name, with an empty line before it.
+    """
+    out = io.StringIO()
+    writer = csv.writer(out)
+    for at, (table, values) in enumerate(tables):
+        if len(tables) > 1:
+            writer.writerows([[]] if at else [])
+            writer.writerow([_safe(table.name)])
+        writer.writerow([_safe(column.name) for column in table.columns])
+        writer.writerows([_plain_text(value) for value in row] for row in values.rows)
+    # Without the mark at the start, Excel reads the file as another alphabet.
+    return b"\xef\xbb\xbf" + out.getvalue().encode()
+
+
+def _plain_text(value: WorkedOut) -> str:
+    match value:
+        case None:
+            return ""
+        case CellError():
+            return value.code
+        case bool():
+            return "TRUE" if value else "FALSE"
+        case int() | float():
+            return f"{value:.15g}"
+        case str():
+            return _safe(value)
+
+
+def _safe(text: str) -> str:
+    """Keep a text from being run as a formula by the program that opens the file.
+
+    A program set to a country that writes 1,5 for a half starts a new cell
+    at each semicolon, so what stands behind one is looked at too.
+    """
+    return ";".join(map(_safe_cell, text.split(";")))
+
+
+def _safe_cell(text: str) -> str:
+    """Put a quote in front of a text that starts like a formula.
+
+    A stranger's text could else send your rows to an address. A text such as
+    `+47 123` or `-` holds only a number or a dash, so it stays.
+    """
+    if text[:1] in ("=", "@", "\t", "\r"):
+        return "'" + text
+    if text[:1] in ("+", "-") and any(each not in _IN_NUMBERS for each in text[1:]):
+        return "'" + text
+    return text

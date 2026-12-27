@@ -31,18 +31,20 @@ from lamplighter.ports import (
     Failure,
 )
 
+# "comment" is a helper's work on your comments, which no chat started, and
 # "other" is work of no chat or job, such as a test of your memory.
-type PlaceKind = Literal["chat", "job", "other", "deleted"]
+type PlaceKind = Literal["chat", "job", "comment", "other", "deleted"]
 
 
 @dataclass(frozen=True, slots=True)
 class Place:
-    """Where work belongs: a chat, a job, or neither, which has an empty id."""
+    """Where work belongs. Only a chat and a job have an id."""
 
     kind: PlaceKind
     id: str = ""
 
 
+COMMENT = Place("comment")
 OTHER = Place("other")
 DELETED = Place("deleted")
 
@@ -188,6 +190,10 @@ class UseTally:
         if session.job is not None:
             return Place("job", session.job)
         kind = session.fold.session.session_kind
+        if kind == "helper":
+            # A chat's helper was followed up to its chat, so this one works on
+            # a comment.
+            return COMMENT
         return OTHER if kind == "service" else Place("chat", session_id)
 
     def _session(self, session_id: str) -> _Session:

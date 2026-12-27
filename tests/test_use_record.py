@@ -2,6 +2,8 @@
 
 from dataclasses import replace
 
+import pytest
+
 from lamplighter.core.deleted_session import session_deleted
 from lamplighter.core.deleted_use import (
     Spent,
@@ -132,11 +134,12 @@ def test_what_a_deleted_chat_spent_is_kept_by_the_quarter_hour_and_model() -> No
     assert "Tea" not in str(saved.payload)
 
 
-def test_a_rehearsal_s_money_is_kept_and_not_its_run() -> None:
+@pytest.mark.parametrize("trigger", ["shadow", "comment"])
+def test_the_money_of_a_run_the_day_does_not_count_is_kept(trigger: str) -> None:
     log, run = begun()
     run.reply(cost=700)
     events = [
-        replace(e, payload={**e.payload, "trigger": "shadow"})
+        replace(e, payload={**e.payload, "trigger": trigger})
         if e.type == "run_started"
         else e
         for e in log.events

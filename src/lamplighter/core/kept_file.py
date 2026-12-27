@@ -1,11 +1,14 @@
 """Reads a file that came in once, and keeps it for a message to name."""
 
+import asyncio
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from lamplighter.core.kept_image import ORIGINAL
 from lamplighter.core.tool_step import SAVED_TEXT
+from lamplighter.core.workbook_text import workbook_text
 from lamplighter.ports import (
     MOST_FILE_BYTES,
     MOST_FILE_CHARS,
@@ -19,6 +22,7 @@ from lamplighter.ports import (
     PagePicture,
     PageStart,
     PdfReader,
+    WorkbookReader,
 )
 
 _SOURCE = "kept_file"
@@ -27,6 +31,11 @@ _SOURCE = "kept_file"
 _PDF_MARK_WITHIN = 1_024
 # The most places given for the pages of a long PDF.
 _MOST_STARTS = 20
+# How an Excel file starts: as a zip, or, before 2007 and with a password, as a
+# kind of its own. The reader says what it is once it is open.
+_WORKBOOKS = (b"PK\x03\x04", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
+_WORKBOOK_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+_WORKBOOK_NAMES = (".xlsx", ".xlsm", ".xltx", ".xls")
 # The letters of text from an old Windows program, which is not UTF-8.
 _OLD_TEXT = "cp1252"
 # What no text holds. A program's file or an archive does, all over it.
@@ -37,20 +46,30 @@ _UNSEEN = re.compile(
     r"[\0-\x1f\x7f-\x9f\u200e\u200f\u2028-\u202e\u2066-\u2069\ud800-\udfff]+"
 )
 
-NOT_TAKEN = "This kind of file can't be opened. PDFs, images and text files can."
+NOT_TAKEN = (
+    "This kind of file can't be opened. PDFs, Excel files, images and text files can."
+)
 EMPTY = "This file is empty."
 TOO_LARGE = f"This file is over {MOST_FILE_BYTES // 1_000_000} MB."
 TOO_MUCH_TEXT = "This file holds too much text to open."
 
 
+@dataclass(frozen=True, slots=True)
+class FileReaders:
+    """What opens the files that are no plain text."""
+
+    pdfs: PdfReader
+    workbooks: WorkbookReader
+
+
 async def keep_file(
-    reader: PdfReader, blobs: BlobStore, name: str, data: bytes
+    readers: FileReaders, blobs: BlobStore, name: str, data: bytes
 ) -> AttachedFile | Failure:
     """Give what the file holds, once it and its text are in the blob store.
 
-    What it is goes by its bytes and never by its name. `invalid_input`,
-    `denied` and `too_large` say the file itself is why, so the same bytes
-    never do better. After any other failure they may.
+    What it is goes by its bytes, and for an Excel file by its name too.
+    `invalid_input`, `denied` and `too_large` say the file itself is why, so
+    the same bytes never do better. After any other failure they may.
     """
     if not data:
         return _refused("invalid_input", EMPTY)
@@ -60,7 +79,10 @@ async def keep_file(
     # A text about PDFs may name the mark near its start.
     near = b"%PDF-" in data[:_PDF_MARK_WITHIN] and text is None
     if near or data.startswith(b"%PDF-"):
-        return await _keep_pdf(reader, blobs, name, data)
+        return await _keep_pdf(readers.pdfs, blobs, name, data)
+    # Word files and archives are zips too, so here the name decides.
+    if data.startswith(_WORKBOOKS) and name.lower().endswith(_WORKBOOK_NAMES):
+        return await _keep_workbook(readers.workbooks, blobs, name, data)
     if text is None:
         return _refused("invalid_input", NOT_TAKEN)
     if len(text) > MOST_FILE_CHARS:
@@ -122,6 +144,27 @@ async def _keep_pdf(
         starts=starts,
         pictures=tuple(pictures),
     )
+
+
+async def _keep_workbook(
+    reader: WorkbookReader, blobs: BlobStore, name: str, data: bytes
+) -> AttachedFile | Failure:
+    found = await reader.read(data)
+    if isinstance(found, Failure):
+        return found
+    if not any(tab.cells for tab in found.tabs):
+        return _refused("invalid_input", EMPTY)
+    # A large file takes seconds, in which the service must do other things.
+    text = await asyncio.to_thread(workbook_text, found)
+    if len(text) > MOST_FILE_CHARS:
+        return _refused("too_large", TOO_MUCH_TEXT)
+    original = await blobs.put(data, _WORKBOOK_TYPE)
+    saved = await blobs.put(text.encode(), SAVED_TEXT)
+    if isinstance(original, Failure):
+        return original
+    if isinstance(saved, Failure):
+        return saved
+    return AttachedFile(plain_name(name), "workbook", original, saved, len(text))
 
 
 async def _kept_picture(blobs: BlobStore, drawn: DrawnPage) -> ImagePart | Failure:

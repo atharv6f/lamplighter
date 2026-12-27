@@ -21,6 +21,7 @@ from lamplighter.adapters import (
     ChatSearch,
     FakeExecutor,
     FakeNameFinder,
+    FakeWorkbookReader,
     JobProposals,
     NotifyingInbox,
     NotifyingLog,
@@ -61,6 +62,7 @@ from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import NO_CODE_SETTINGS, Held, NoCoding, Wake
 from lamplighter.core.kept_image import keep_image
 from lamplighter.core.link.use_tally import OwnUse
+from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     BlobStore,
     ErrorEvent,
@@ -75,6 +77,7 @@ from lamplighter.ports import (
 from lamplighter.ports.owner_link import NewConnection
 from tests.account_kit import no_providers
 from tests.fake_bot_api import MadeUpToken
+from tests.hex_ids import HexIds
 from tests.model_by_request import ModelByRequest
 from tests.no_reader import no_reader
 from tests.port_counter import (
@@ -100,6 +103,7 @@ from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import REVISION, in_use, place_of
 from tests.service_table.counted_telegram import CountedTelegram
 from tests.service_table.world import TicksSeen, open_now
+from tests.sheet_kit import NO_SHEETS
 from tests.sim.faulty_parts import (
     FailingCheck,
     LocalHealth,
@@ -195,7 +199,12 @@ def service_parts(
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
             SqliteFolderStore(connection),
             OwnUse(told.log),
-            artifact_parts(artifact_stores_on(connection, config, clock, NO_SECRETS)),
+            artifact_parts(
+                artifact_stores_on(connection, config, clock, NO_SECRETS),
+                NO_SHEETS,
+                PageLayouts(HexIds()),
+                FakeWorkbookReader(),
+            ),
         )
         held.append(built)
         return built

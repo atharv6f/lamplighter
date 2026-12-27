@@ -170,3 +170,13 @@ private func counts(_ labels: String...) -> [StepCount] {
         StepWords.done(label: "looked_at_page", tool: "look", calls: 2)
             == .words("Looked at 2 pages"))
 }
+
+@Test func whatAChatMadeIsNamedByItsType() {
+    #expect(StepWords.done(label: "made_document", tool: "m") == .words("Made a document"))
+    #expect(StepWords.done(label: "made_slides", tool: "m") == .words("Made slides"))
+    #expect(
+        StepWords.done(label: "changed_sheet", tool: "c", calls: 2) == .words("Changed 2 sheets"))
+    for label in ["asked_how_to_make", "changed_artifact", "read_artifact", "searched_artifacts"] {
+        #expect(stepPhrases[label] != nil)
+    }
+}

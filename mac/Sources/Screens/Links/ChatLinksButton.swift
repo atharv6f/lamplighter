@@ -24,7 +24,7 @@ struct ChatLinksButton: View {
     var body: some View {
         // A stack holds the read, since a button that isn't there is no view.
         HStack(spacing: 0) {
-            if let menu = chatLinksMenu(context.links(of: session)) {
+            if let menu = chatLinksMenu(context.links(of: session), of: session) {
                 Button {
                     isOpen.toggle()
                 } label: {

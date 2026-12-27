@@ -6,6 +6,7 @@ from dataclasses import replace
 from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.core.event_types import READ_VERSION
 from lamplighter.core.link.use_tally import (
+    COMMENT,
     DELETED,
     OTHER,
     ChatFacts,
@@ -13,7 +14,13 @@ from lamplighter.core.link.use_tally import (
     Place,
     UseTally,
 )
-from lamplighter.ports import Failure, JsonObject, NewEvent, side_log_id
+from lamplighter.ports import (
+    COMMENT_CHANNEL,
+    Failure,
+    JsonObject,
+    NewEvent,
+    side_log_id,
+)
 from tests.span_kit import MadeUpLog
 
 
@@ -58,6 +65,21 @@ def test_a_helper_s_run_belongs_to_the_chat_at_the_top() -> None:
         ("run-3", chat, True),
     ]
     assert [tally.parent_run(each.run) for each in tally.runs()] == ["run-1"] * 3
+
+
+def test_work_on_a_comment_belongs_to_no_chat() -> None:
+    log = MadeUpLog()
+    log.add(
+        "about-a-comment",
+        None,
+        "session_started",
+        {"channel": COMMENT_CHANNEL, "mode": None},
+    )
+    message(log, "about-a-comment", "Shorter")
+    run = log.run("about-a-comment", "run-1")
+    run.start()
+    run.answered()
+    assert places(tallied(log)) == [("run-1", COMMENT, False)]
 
 
 def test_an_answer_has_the_runs_of_its_helpers_and_no_other_answer_s() -> None:

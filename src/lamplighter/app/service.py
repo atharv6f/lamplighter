@@ -30,6 +30,7 @@ from lamplighter.app.chat import (
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild
 from lamplighter.app.children import session_children
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
+from lamplighter.app.comment_delete import CommentDelete, CommentHelpers
 from lamplighter.app.config import Config, Place
 from lamplighter.app.config_record import DraftReader
 from lamplighter.app.connector_limits import connector_limits
@@ -133,6 +134,8 @@ from lamplighter.core import (
     ArtifactParts,
     ChatIntake,
     CodingParts,
+    CommentDesk,
+    CommentParts,
     ConfigRunParts,
     CopyDeps,
     CopyParts,
@@ -188,6 +191,7 @@ from lamplighter.core.link import (
     outside_of,
 )
 from lamplighter.core.link.use_tally import OwnUse
+from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     ActStore,
     Asker,
@@ -393,7 +397,9 @@ class ServiceParts:
     strong yes as a service with no key does. `trace_viewer` builds what
     asks the trace viewer at an address for a span, or is None when traces
     go nowhere, and in a service a test builds, whose link then gives no
-    trace. `keep_awake` keeps the Mac from sleeping on power until what it
+    trace. `page_layouts` holds the pages that wait for the app to lay them
+    out, or is None in a service a test builds, whose link then offers none.
+    `keep_awake` keeps the Mac from sleeping on power until what it
     gives is called, and does nothing in a service a test builds.
     """
 
@@ -438,6 +444,7 @@ class ServiceParts:
     coming: Callable[[], frozenset[str]] = none_coming
     not_fetched: Callable[[], frozenset[str]] = none_coming
     trace_viewer: Callable[[str], TraceViewer] | None = None
+    page_layouts: PageLayouts | None = None
     keep_awake: Callable[[], Callable[[], None]] = lambda: lambda: None
 
 
@@ -469,7 +476,8 @@ class RunningService:
     builds your connectors again after a change to one, for the runs that
     start from then on. `sign_in_seen` has the runs that wait for a sign-in
     look for it at once. `wake_lanes` wakes the sender and the workers, as
-    a message saved for them does. `end_safe_mode` stops the service in
+    a message saved for them does. `comment_helpers` stops the helper of a
+    comment you delete. `end_safe_mode` stops the service in
     safe mode with `EXIT_LEFT_SAFE_MODE`, once the count of starts is
     empty, so launchd starts it again. `undo` gives what the service's
     undo works with, made with the workers, so None in safe mode, before
@@ -506,6 +514,7 @@ class RunningService:
     connectors_changed: Callable[[], Awaitable[None]]
     sign_in_seen: Callable[[], None]
     wake_lanes: Callable[[], None]
+    comment_helpers: CommentHelpers
     pause_changed: Callable[[], None]
     undo: Callable[[], UndoDeps | None]
     holders: Callable[[], Mapping[str, str] | None]
@@ -831,6 +840,8 @@ class _Service:
         self._running = RunningSessions()
         # Made only outside safe mode, where something may run.
         self._workers: WorkerLanes | None = None
+        # What works on your comments on artifacts, made with the workers.
+        self._comments: CommentDesk | None = None
         # Coding as the workers were made with it, the git checked: a git
         # that refuses coding sessions refuses a discard too.
         self._coding: CodingBuild | NoCoding = parts.coding
@@ -863,12 +874,14 @@ class _Service:
                 acts=opened.acts, operations=opened.operations, clock=parts.clock
             )
         )
+        self._comment_helpers = CommentHelpers(self._let_go, self._take_up)
         self._emptier = DailyEmptier(
             EmptierParts(
                 things=kept_things(
                     opened.connection,
                     stores.memory,
                     opened.artifact_stores,
+                    CommentDelete(self._comment_helpers, stores.log, opened.acts),
                     parts.file_sweep,
                     Path(self._config.store.dir),
                 ),
@@ -1065,6 +1078,7 @@ class _Service:
             connectors_changed=self._connectors_changed,
             sign_in_seen=self._sign_in_seen,
             wake_lanes=self._woken,
+            comment_helpers=self._comment_helpers,
             pause_changed=self._pause_changed,
             undo=lambda: self._undo,
             holders=self._holders,
@@ -1486,6 +1500,18 @@ class _Service:
             }
         )
         self._workers = workers
+        self._comments = CommentDesk(
+            CommentParts(
+                deps=first.deps,
+                run_parts=lambda events, private: configs(events, None, private),
+                artifacts=self._opened.artifacts,
+                way=self._way,
+                changed=partial(
+                    self._opened.signals.collections_changed,
+                    ("artifacts", "comments"),
+                ),
+            )
+        )
         # Undo puts back the work folder, which is the place's and not a
         # config's, and makes up for a connector change over the links that
         # every config shares, so the first config's undoers serve every run
@@ -1730,6 +1756,9 @@ class _Service:
         workers: WorkerLanes,
         link_failed: asyncio.Task[Failure | None],
     ) -> dict[str, asyncio.Task[Failure | None]]:
+        comments = self._comments
+        if comments is None:
+            raise ValueError("the comments' desk is made with the workers")
         parts = self._parts
         sink = SinkAtAddress(self._trace_url, parts.sink)
         stores = self._opened.stores
@@ -1745,6 +1774,7 @@ class _Service:
             "background worker": asyncio.ensure_future(
                 _failure_of(partial(workers.run_after_undos, BACKGROUND_LANE))
             ),
+            "comments": asyncio.ensure_future(_failure_of(comments.run)),
             "projector": asyncio.ensure_future(_projecting(projector, parts.clock)),
             "owner link": link_failed,
             "notices": asyncio.ensure_future(self._saying()),
@@ -2038,6 +2068,17 @@ class _Service:
     def _woken(self) -> None:
         self._sender.wake.wake()
         self._wake_worker()
+        if self._comments is not None:
+            self._comments.wake.wake()
+
+    async def _let_go(self, comment_id: str) -> None:
+        # In safe mode there is no desk, and so no helper.
+        if self._comments is not None:
+            await self._comments.let_go(comment_id)
+
+    def _take_up(self, comment_id: str) -> None:
+        if self._comments is not None:
+            self._comments.take_up(comment_id)
 
     async def _status(self, safe: bool) -> str:
         # Only the phone asks for the status as text, and it is off this Mac.
@@ -2125,7 +2166,13 @@ class _Service:
         await socket.close()
         # The copies' start step waits for the coding lane, so it ends with
         # it; a discard it cut off is finished at the next start.
-        workers = ("chat worker", "coding worker", "background worker", "copies")
+        workers = (
+            "chat worker",
+            "coding worker",
+            "background worker",
+            "comments",
+            "copies",
+        )
         await _cancel([tasks[name] for name in workers], clock)
         _kill_all(self._toolings)
         await self._sender_stopped(tasks["sender"])

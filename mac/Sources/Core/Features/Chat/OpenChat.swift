@@ -6,6 +6,7 @@
 
 import LinkRecords
 import Observation
+import Words
 
 /// An open chat.
 @MainActor @Observable public final class OpenChat {
@@ -25,6 +26,8 @@ import Observation
     public let privacy: ChatPrivacy
     /// The model of this chat, when the owner sets one for it.
     public let model: ChatModel
+    /// The comments the owner writes on the artifacts beside it.
+    public let comments: ChatComments
     /// The formatted form of each reply drawn.
     public let replyForms = ReplyForms()
     /// What the owner typed and has not sent. It is still there when they
@@ -83,8 +86,14 @@ import Observation
         privacy = ChatPrivacy(session: session, acts: acts, loader: source.loader) {
             source.privateOffer(of: session)
         }
+        comments = ChatComments(session: session, acts: acts, loader: source.loader)
         model = ChatModel(session: session, acts: acts, loader: source.loader)
         unsent = acts?.draft(of: session, typed: typed) ?? ChatDraft(text: typed, attachments: nil)
+        comments.takeBack = { [unsent] text in
+            guard !unsent.text.contains(where: { !$0.isWhitespace }) else { return false }
+            unsent.text = text
+            return true
+        }
     }
 
     /// The page, from the store and the reads.
@@ -95,7 +104,8 @@ import Observation
                 sessionRead: source.loader.state(
                     Calls.sessionGet, SessionGetParams(session: session)),
                 timelineRead: timeline.newest, sends: sends?.rows ?? [], leftAlone: leftAlone,
-                waitsForModel: source.modelWait(of: session) != nil, version: version),
+                waitsForModel: source.modelWait(of: session) != nil, version: version,
+                comments: comments.rows),
             store: source.store)
     }
 
@@ -143,6 +153,9 @@ import Observation
     /// into an empty composer.
     public func send() async {
         guard let sends, canSend else { return }
+        if comments.pressed != nil, attachments?.all.isEmpty != false {
+            return await sendComment()
+        }
         let text = draft
         let skill = pickedSkill
         let added = attachments?.take() ?? []
@@ -151,6 +164,14 @@ import Observation
         pickedSkill = nil
         await sends.send(text, skill: skill, attachments: added, links: linked)
         takeBack()
+    }
+
+    /// What the owner typed goes to the part they pressed, and not to the
+    /// chat. A text that saved nothing comes back into an empty composer.
+    private func sendComment() async {
+        let text = draft
+        draft = ""
+        await comments.send(text)
     }
 
     /// The owner picked a skill from the list over the composer. The "/" and
@@ -164,7 +185,14 @@ import Observation
     /// The owner pressed "Continue" under a stopped run: the control's own
     /// words go as the owner's message.
     public func carryOn() async {
-        await sends?.send(ChatWords.carryOnMessage.text)
+        await ask(ChatWords.carryOnMessage)
+    }
+
+    /// The owner pressed a button beside the chat that asks for something in
+    /// the app's own words: they go as the owner's message, and the draft
+    /// stays as it is.
+    public func ask(_ words: AppWords) async {
+        await sends?.send(words.text)
         takeBack()
     }
 
@@ -276,6 +304,7 @@ import Observation
         carryOnHere?.leave()
         privacy.leave()
         model.leave()
+        comments.leave()
     }
 
     /// Puts a message the service did not save back into the composer, unless
