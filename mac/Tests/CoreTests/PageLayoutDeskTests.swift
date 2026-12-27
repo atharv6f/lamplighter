@@ -12,7 +12,9 @@ private let id = ArtifactId(rawValue: "a-00000000000a")
 
 private func wanted(_ ids: String..., rev: String) -> PageLayoutWantedReturns {
     PageLayoutWantedReturns(
-        wanted: ids.map { PageLayoutWanted(id: PageLayoutId(rawValue: $0), artifact: id, version: 3) },
+        wanted: ids.map {
+            PageLayoutWanted(id: PageLayoutId(rawValue: $0), artifact: id, version: 3)
+        },
         rev: Rev(rawValue: rev), atPos: 1)
 }
 

@@ -137,9 +137,11 @@ A run started under some texts is never carried on under others. The texts that 
 
 ## What a chat makes for you to keep
 
-In the service, a chat or a job can make a document and change it later, with `make_artifact`, `read_artifact`, `change_artifact` and `find_artifacts`. None of them asks you: each version is kept, and nothing leaves this Mac. The model writes a document as Markdown. The code keeps it in parts, a paragraph, a list item or a table each by itself, so a change touches only the parts it is about.
+In the service, a chat or a job can make a document or slides and change them later, with `make_artifact`, `read_artifact`, `change_artifact` and `find_artifacts`. None of them asks you: each version is kept, and nothing leaves this Mac. The model writes a document as Markdown. The code keeps it in parts, a paragraph, a list item or a table each by itself, so a change touches only the parts it is about.
 
-Each type of artifact has its own form, which turns text into parts and back. The port is in `src/lamplighter/ports/artifact_form.py`, and the form of a document in `src/lamplighter/adapters/markdown_documents/`.
+Each type of artifact has its own form, which turns text into parts and back. The port is in `src/lamplighter/ports/artifact_form.py`, and the form of a document in `src/lamplighter/adapters/markdown_documents/`, and that of slides in `src/lamplighter/adapters/slides/`.
+
+Slides are small pages of 1920 by 1080 pixels, which the model lays out freely with the few tags and the plain CSS the form takes. After each save the Mac app draws them off the screen and tells the service where everything stands. The service tells the model what runs off a slide, lies on something else or can't be read. With the app closed the model is told that nobody looked. What the app measured is also what the PowerPoint file is made from, in `src/lamplighter/adapters/powerpoint/`: its text, tables and charts can be changed in PowerPoint.
 
 ## The service
 

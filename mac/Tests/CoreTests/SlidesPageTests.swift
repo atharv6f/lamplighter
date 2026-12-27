@@ -40,7 +40,8 @@ private func slides(in page: String?) -> String? {
 }
 
 @Test func eachBoxStandsInItsPlaceWithTheIdOfItsPart() {
-    let frame = "<section class=\"a\"><div><x-place name=\"b2\"></x-place></div>"
+    let frame =
+        "<section class=\"a\"><div><x-place name=\"b2\"></x-place></div>"
         + "<x-place name=\"b1\"></x-place></section>"
     let page = SlidesPage.text(
         [

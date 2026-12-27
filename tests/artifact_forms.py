@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
+from lamplighter.adapters.slides import SlidesForm
 from lamplighter.core.artifact_changes import part_ids
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.core.artifact_looks import PLAIN
@@ -14,6 +15,7 @@ from lamplighter.ports import (
     ArtifactHead,
     NewPartId,
 )
+from tests.slides.kit import DECK, MadeUpLayout
 
 DOCUMENT = """\
 # Lunch club
@@ -63,7 +65,14 @@ class FormCase:
 CASES: dict[str, Callable[[], FormCase]] = {
     "document": lambda: FormCase(
         MarkdownDocuments(), DOCUMENT, "Rye, if they have it", "Rye or oat", "More."
-    )
+    ),
+    "slides": lambda: FormCase(
+        SlidesForm(MadeUpLayout()),
+        DECK,
+        "On 9 of 10",
+        "On 8 of 10",
+        "<section><h1>Bake more</h1></section>",
+    ),
 }
 
 
