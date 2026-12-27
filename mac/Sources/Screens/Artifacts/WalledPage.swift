@@ -133,11 +133,10 @@ final class WalledWebView: WKWebView {
         "WKMenuItemIdentifierCopy", "WKMenuItemIdentifierPaste",
     ]
 
-    private let copyWatch = CopyWatch()
+    let copyWatch = CopyWatch()
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        CleanDrags.turnOn()
         if window == nil { copyWatch.stop() } else { copyWatch.start() }
     }
 

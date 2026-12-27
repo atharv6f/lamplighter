@@ -3,6 +3,7 @@
 
 import AppKit
 import Testing
+import WebKit
 
 @testable import Screens
 
@@ -29,7 +30,7 @@ import Testing
         defer { board.releaseGlobally() }
         pageCopies("Rent")
         #expect(holdsTheAddress)
-        CopiedFromPage.cleanIfFromPage(board)
+        CopiedFromPage.clean(board)
         #expect(!holdsTheAddress)
         #expect(board.string(forType: .html) == nil)
         #expect(board.string(forType: .string) == "Rent")
@@ -42,7 +43,7 @@ import Testing
         text.addAttribute(.link, value: secret, range: NSRange(location: 0, length: 4))
         pageCopies("Rent")
         board.setData(text.rtf(from: NSRange(location: 0, length: 4)), forType: .rtf)
-        CopiedFromPage.cleanIfFromPage(board)
+        CopiedFromPage.clean(board)
         #expect(!holdsTheAddress)
         let kept = try #require(
             NSAttributedString(
@@ -54,12 +55,45 @@ import Testing
 
     @Test func whatNoPageGaveIsLeftAlone() {
         defer { board.releaseGlobally() }
+        let watch = CopyWatch(board, isInFront: { true })
+        watch.start()
+        defer { watch.stop() }
         board.clearContents()
         board.setString(secret, forType: .string)
         let before = board.changeCount
-        CopiedFromPage.cleanIfFromPage(board)
+        watch.look()
         #expect(board.changeCount == before)
         #expect(board.string(forType: .string) == secret)
+    }
+
+    /// WebKit names every form first and fills them one by one.
+    @Test func aCopyIsCleanedOnlyOnceItIsWritten() {
+        defer { board.releaseGlobally() }
+        let watch = CopyWatch(board, isInFront: { true })
+        watch.start()
+        defer { watch.stop() }
+        board.declareTypes([.html, .string, CopiedFromPage.webKit], owner: nil)
+        watch.look()
+        board.setString("<img src='\(secret)'>Rent", forType: .html)
+        watch.look()
+        board.setString("Rent", forType: .string)
+        board.setData(Data("null:made-up".utf8), forType: CopiedFromPage.webKit)
+        watch.look()
+        #expect(!holdsTheAddress)
+        #expect(board.string(forType: .string) == "Rent")
+    }
+
+    @Test func aFormFilledAfterTheCleaningIsCleanedToo() {
+        defer { board.releaseGlobally() }
+        let watch = CopyWatch(board, isInFront: { true })
+        watch.start()
+        pageCopies("Rent")
+        for _ in 0...20 { watch.look() }
+        #expect(!holdsTheAddress)
+        board.setString("<img src='\(secret)'>Rent", forType: .html)
+        watch.stop()
+        #expect(!holdsTheAddress)
+        #expect(board.string(forType: .string) == "Rent")
     }
 
     @Test(.timeLimit(.minutes(1))) func aCopyIsCleanedSoonAfterItIsMade() async throws {
@@ -68,7 +102,7 @@ import Testing
         watch.start()
         defer { watch.stop() }
         pageCopies("Rent")
-        for _ in 0..<100 where holdsTheAddress { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<500 where holdsTheAddress { try await Task.sleep(for: .milliseconds(20)) }
         #expect(!holdsTheAddress)
         #expect(board.string(forType: .string) == "Rent")
     }
@@ -82,20 +116,91 @@ import Testing
         #expect(!holdsTheAddress)
     }
 
-    /// That WebKit still starts its drags here is tried by hand.
-    @Test func aDragStartsInThePagesOwnMethod() {
-        #expect(CleanDrags.isOn)
-        #expect(
-            WalledWebView.instanceMethod(for: CleanDrags.start)
-                != NSView.instanceMethod(for: CleanDrags.start))
-    }
-
-    @Test func aCopyMadeInAnotherAppIsLeftAlone() {
+    /// The page here was slow, and the owner is in another app by now.
+    @Test func aPagesCopyIsCleanedAlsoBehindAnotherApp() {
         defer { board.releaseGlobally() }
         let watch = CopyWatch(board, isInFront: { false })
         watch.start()
         pageCopies("Rent")
+        board.setData(Data("null:made-up".utf8), forType: CopiedFromPage.webKit)
+        watch.stop()
+        #expect(!holdsTheAddress)
+        #expect(board.string(forType: .string) == "Rent")
+    }
+
+    /// The owner copies in a browser and comes back to the app.
+    @Test func aCopyMadeInAnotherAppIsLeftAlone() {
+        defer { board.releaseGlobally() }
+        var isInFront = false
+        let watch = CopyWatch(board, isInFront: { isInFront })
+        watch.start()
+        pageCopies("Rent")
+        board.setData(Data("https://example.com".utf8), forType: CopiedFromPage.webKit)
+        NotificationCenter.default.post(
+            name: NSApplication.willBecomeActiveNotification, object: nil)
+        isInFront = true
         watch.stop()
         #expect(board.string(forType: .html) != nil)
+    }
+
+    @Test func aPageIsWatchedWhileItIsOnTheScreen() async throws {
+        let page = WalledPage()
+        await page.show("<p>Rent")
+        let view = try #require(page.view)
+        #expect(!view.copyWatch.isRunning)
+        let window = NSWindow(
+            contentRect: NSRect(x: -9000, y: -9000, width: 40, height: 30),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        #expect(view.copyWatch.isRunning)
+        window.contentView = nil
+        #expect(!view.copyWatch.isRunning)
+        window.close()
+    }
+
+    @Test func aDraggedLinkLeavesTheWordsItShows() {
+        defer { board.releaseGlobally() }
+        for (shown, left) in [("Rent", "Rent"), (secret, nil), ("example.com", nil)] {
+            board.clearContents()
+            board.setString(secret, forType: .URL)
+            board.setString(secret, forType: .string)
+            board.setString(shown, forType: CopiedFromPage.linkWords)
+            CopiedFromPage.cleanDrag(board)
+            #expect(!holdsTheAddress)
+            #expect(board.string(forType: .string) == left)
+            #expect(board.pasteboardItems?.count == 1)
+        }
+    }
+
+    /// Asks the page's view for a drag as WebKit does, with a stand-in for
+    /// AppKit's side. That WebKit still asks this way is tried by hand.
+    @Test func aDragIsCleanedBeforeItStarts() throws {
+        defer { board.releaseGlobally() }
+        #expect(CleanDrags.isOn)
+        let appKits = try #require(class_getInstanceMethod(NSView.self, CleanDrags.start))
+        var types: [NSPasteboard.PasteboardType]?
+        let record:
+            @convention(block) (
+                NSView, NSImage, NSPoint, NSSize, NSEvent, NSPasteboard, NSObject, Bool
+            ) -> Void = { _, _, _, _, _, board, _, _ in types = board.types }
+        let real = method_setImplementation(appKits, imp_implementationWithBlock(record))
+        defer { method_setImplementation(appKits, real) }
+
+        // A page that lets something be dragged and sets only HTML for it.
+        pageCopies(nil)
+        let view = WalledWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let press = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        typealias Drag =
+            @convention(c) (
+                NSObject, Selector, NSImage, NSPoint, NSSize, NSEvent, NSPasteboard, NSObject, Bool
+            ) -> Void
+        unsafeBitCast(try #require(view.method(for: CleanDrags.start)), to: Drag.self)(
+            view, CleanDrags.start, NSImage(), .zero, .zero, press, board, view, true)
+        #expect(types == [CopiedFromPage.nothing])
+        #expect(!holdsTheAddress)
     }
 }

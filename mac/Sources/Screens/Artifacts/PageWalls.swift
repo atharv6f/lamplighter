@@ -120,7 +120,7 @@ import WebKit
     }
 
     private func check() async -> Answer {
-        guard let configuration = switchedOff() else { return .gone }
+        guard CleanDrags.isOn, let configuration = switchedOff() else { return .gone }
         guard let rules = await Self.blockAll() else { return .unknown }
         // Looked for without the script that takes the names away, which
         // would hide a switch that no longer does anything.
