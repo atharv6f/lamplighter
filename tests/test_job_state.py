@@ -53,6 +53,17 @@ def test_a_day_of_twenty_three_hours_ends_at_its_own_midnight() -> None:
     assert ends == utc("2026-03-09T04:00")
 
 
+@pytest.mark.parametrize(
+    ("at", "state"),
+    [("2026-12-20T10:59", "paused"), ("2026-12-20T11:00", "on")],
+)
+def test_a_pause_is_over_when_its_day_starts_where_the_job_is(
+    at: str, state: str
+) -> None:
+    paused = made(paused_at=AT, paused_until="2026-12-21")
+    assert job_state(paused, utc(at)) == state
+
+
 def test_a_job_with_no_day_neither_ends_nor_goes_on_by_itself() -> None:
     assert ends_at(made(until=Until(words="Later."))) is None
     assert goes_on_at(made(paused_at=AT)) is None

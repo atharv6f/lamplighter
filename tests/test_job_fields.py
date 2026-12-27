@@ -352,6 +352,7 @@ def test_every_field_of_a_job_is_in_its_json() -> None:
 
 def test_a_field_at_its_default_leaves_the_json_as_it_was_before_the_field() -> None:
     later = {"model", "until", "paused_at", "paused_until", "ended_at", "skill"}
+    later |= {"telling", "permission_mode", "connector_tools"}
     assert not later & set(json.loads(job_json(read())))
     assert job_json(read(connector_tools=[], telling="always")) == job_json(read())
 

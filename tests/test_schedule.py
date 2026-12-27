@@ -280,6 +280,14 @@ def test_a_job_has_no_time_after_its_last_day_in_its_own_zone() -> None:
     assert late == found
 
 
+def test_a_time_at_the_midnight_that_ends_a_job_is_after_its_last_day() -> None:
+    last = replace(job(every_minutes=720), until=Until(date="2026-12-01"))
+    assert occurrences(
+        last, "UTC", utc("2026-12-01 11:00"), utc("2026-12-02 12:00")
+    ) == (utc("2026-12-01 12:00"),)
+    assert next_after(last, "UTC", utc("2026-12-01 12:00")) is None
+
+
 def test_words_for_the_end_stop_no_time() -> None:
     worded = replace(job(every_minutes=720), until=Until(words="when I take a job"))
     assert next_after(worded, "UTC", utc("2030-01-01 00:00")) is not None
