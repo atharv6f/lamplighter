@@ -2791,6 +2791,13 @@
   },
   "skipped": true
  },
+ "EmailStart": {
+  "account": "made-up text",
+  "kind": "email",
+  "senders": [
+   "made-up text"
+  ]
+ },
  "Enrolment": {
   "expires_at": "2026-12-09T22:15:04Z",
   "id": "made-up ChallengeId",

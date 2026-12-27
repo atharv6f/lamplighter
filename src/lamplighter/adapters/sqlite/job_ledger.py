@@ -1,19 +1,24 @@
 """The run ledger on the store's SQLite file."""
 
+import json
 import sqlite3
 from collections.abc import Mapping, Sequence
-from typing import cast
+from typing import Any, cast
 
 from lamplighter.adapters.sqlite.transaction import read, write
 from lamplighter.ports import (
     END_STATES,
+    ArrivedMail,
     DeliverTo,
     Failure,
     JobSkip,
+    MailMark,
     OccurrenceMode,
     OccurrenceRow,
     OccurrenceState,
     RowsQuery,
+    SavedMailMark,
+    canonical_json,
     check_move,
     check_tick_rows,
 )
@@ -22,12 +27,12 @@ _SOURCE = "JobLedger/sqlite"
 _COLUMNS = (
     "key, job_id, due_at, state, reason, mode, session_id, deliver_to,"
     " job_hash, job_json, claimed_at, ended_at, v, check_hash, wake_hash,"
-    " on_this_mac"
+    " on_this_mac, mail"
 )
 
 
 class SqliteJobLedger:
-    """Keeps the run ledger in the store's occurrences and horizons tables.
+    """Keeps the run ledger in the store's occurrences, horizons and mail_marks tables.
 
     Satisfies JobLedger. It shares the connection that `open_database`
     gave, and runs each call as one transaction, so a tick's rows and
@@ -64,9 +69,10 @@ class SqliteJobLedger:
         rows: Sequence[OccurrenceRow],
         horizons: Mapping[str, str],
         removed: Sequence[str],
+        marks: Sequence[SavedMailMark] = (),
     ) -> None | Failure:
-        """Write one tick's rows, set its horizons and remove the ones named."""
-        refused = check_tick_rows(rows, horizons, _SOURCE)
+        """Write one tick's rows, horizons and marks, and remove the horizons named."""
+        refused = check_tick_rows(rows, horizons, marks, _SOURCE)
         if refused is not None:
             return refused
 
@@ -81,8 +87,22 @@ class SqliteJobLedger:
                 "DELETE FROM horizons WHERE job_id = ?",
                 [(job_id,) for job_id in removed],
             )
+            _save_marks(connection, marks)
 
         return write(self._connection, _SOURCE, body)
+
+    async def mail_marks(self) -> Mapping[tuple[str, str], MailMark] | Failure:
+        """Give each job's mark in each account, by job id and account."""
+        rows = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                "SELECT job_id, account, at, place FROM mail_marks"
+            ).fetchall(),
+        )
+        if isinstance(rows, Failure):
+            return rows
+        return {(job, account): MailMark(at, place) for job, account, at, place in rows}
 
     async def unsettled(self) -> tuple[OccurrenceRow, ...] | Failure:
         """Give every row that is `running` or `waiting`, oldest first."""
@@ -239,6 +259,20 @@ class SqliteJobLedger:
         return tuple(JobSkip(job_id=job_id, due_at=due_at) for job_id, due_at in found)
 
 
+def _save_marks(connection: sqlite3.Connection, marks: Sequence[SavedMailMark]) -> None:
+    for saved in marks:
+        place = (saved.job_id, saved.account)
+        connection.execute(
+            "DELETE FROM mail_marks WHERE job_id = ? AND account = ?", place
+        )
+        if saved.mark is not None:
+            connection.execute(
+                "INSERT INTO mail_marks (job_id, account, at, place)"
+                " VALUES (?, ?, ?, ?)",
+                (*place, saved.mark.at, saved.mark.place),
+            )
+
+
 def insert_occurrences(
     connection: sqlite3.Connection, rows: Sequence[OccurrenceRow]
 ) -> None:
@@ -249,7 +283,7 @@ def insert_occurrences(
     """
     connection.executemany(
         f"INSERT INTO occurrences ({_COLUMNS})"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [_values(row) for row in rows],
     )
 
@@ -272,6 +306,22 @@ def _values(row: OccurrenceRow) -> tuple[object, ...]:
         row.check_hash,
         row.wake_hash,
         int(row.on_this_mac),
+        _mail_text(row.mail) if row.mail else None,
+    )
+
+
+def _mail_text(mail: tuple[ArrivedMail, ...]) -> str:
+    return canonical_json(
+        [{"account": m.account, "ids": list(m.ids), "more": m.more} for m in mail]
+    )
+
+
+def _mail_of(text: str | None) -> tuple[ArrivedMail, ...]:
+    if text is None:
+        return ()
+    saved = cast(list[dict[str, Any]], json.loads(text))
+    return tuple(
+        ArrivedMail(each["account"], tuple(each["ids"]), each["more"]) for each in saved
     )
 
 
@@ -293,6 +343,7 @@ def _row(values: tuple[object, ...]) -> OccurrenceRow:
         check_hash=cast(str | None, values[13]),
         wake_hash=cast(str | None, values[14]),
         on_this_mac=values[15] == 1,
+        mail=_mail_of(cast(str | None, values[16])),
     )
 
 

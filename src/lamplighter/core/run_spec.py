@@ -188,6 +188,10 @@ class RunSpec:
     is not a job's, whose held step waits until you let it go. It is not
     in the config id, as it says nothing of how a run behaves.
 
+    `started_by_mail` says new email started the job's run, which asks before
+    it reads the web, in every mode. It is not in the config id, as the
+    occurrence fixes it for all its runs.
+
     `reads_off_mac` lets a rehearsal, a run of the kind `shadow`, read the web
     and your accounts, as one you asked for does. It is not in the config id,
     as a rehearsal is of the config the real runs have.
@@ -240,6 +244,7 @@ class RunSpec:
     preloaded_sets: tuple[str, ...] = ()
     screen: ScreenSettings | None = None
     hold_lapses_at: str | None = None
+    started_by_mail: bool = False
     reads_off_mac: bool = False
 
     def model(self, name: str) -> NamedModel:

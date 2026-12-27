@@ -14,6 +14,7 @@ from lamplighter.ports import (
     CHECKED_ROW_VERSION,
     CLAIMS,
     MISSING_CHECK,
+    ArrivedMail,
     OccurrenceMode,
     OccurrenceRow,
     ScheduledJob,
@@ -27,6 +28,8 @@ from lamplighter.ports import (
 # Ends the key of a run you started by hand. Every scheduled key is the
 # job's id and an instant, and none ends so, so the two never meet.
 BY_HAND_KEY_END = "#by_hand"
+# Ends the key of a run that new email started, for the same reason.
+MAIL_KEY_END = "#mail"
 # Ends the key of a rehearsal you asked for, which has no ledger row.
 REHEARSAL_KEY_END = "#rehearsal"
 
@@ -53,6 +56,14 @@ class OccurrenceFacts:
     def claimed(self, instant: datetime, mode: OccurrenceMode) -> OccurrenceRow:
         """Give the row of a due time whose run starts now, `running`."""
         return self._row(instant, reason=None, claimed=mode)
+
+    def mailed(self, instant: datetime, mail: tuple[ArrivedMail, ...]) -> OccurrenceRow:
+        """Give the row of a run that new email starts now, at `instant`."""
+        row = self.claimed(instant, "on_time")
+        key = row.key + MAIL_KEY_END
+        return dataclasses.replace(
+            row, key=key, session_id=job_session_id(key), mail=mail
+        )
 
     def rehearsed(self, instant: datetime) -> OccurrenceRow:
         """Give the row a rehearsal you asked for at `instant` is built from.
