@@ -637,3 +637,17 @@ def test_a_chat_adds_to_a_table_by_the_shared_changes() -> None:
         ["Bar", 4],
     ]
     assert [number.name for number in tables(done.at)[0].numbers] == ["All", "Most"]
+
+
+def test_what_stands_beside_the_tables_is_not_dropped_without_a_word() -> None:
+    text = {"tables": [json.loads(RECEIPTS)], "numbers": [{"name": "All"}]}
+    said = problems(FORM.read(json.dumps(text), ids_from(1)))
+    assert "`numbers` can't stand beside `tables`" in said
+
+
+def test_a_number_that_uses_another_is_told_how_to_do_without() -> None:
+    text = json.loads(RECEIPTS)
+    text["numbers"].append({"name": "Tax", "formula": "=[Most]*0.2"})
+    said = problems(FORM.read(json.dumps(text), ids_from(1)))
+    assert "The number Tax can't use the number Most." in said
+    assert "no column" not in said and "needs a `formula`" not in said

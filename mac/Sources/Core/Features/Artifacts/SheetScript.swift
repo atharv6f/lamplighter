@@ -32,7 +32,9 @@ public enum SheetSaid: Sendable, Equatable {
                 return
             case (2, let typed?):
                 guard row, let column, !column.worked else { continue }
-                self = .wrote(row: ids[0], column: column.name, text: typed)
+                // "20" typed under a percent is 20%, as in any sheet.
+                let bare = column.type == "percent" && !typed.isEmpty && !typed.contains("%")
+                self = .wrote(row: ids[0], column: column.name, text: bare ? typed + "%" : typed)
                 return
             default: continue
             }
@@ -159,7 +161,9 @@ public enum SheetScript {
             const first = kind === 'date' ? cell.dataset.day ?? '' : cell.textContent
             input.value = first
             field = { cell, input, first, before: [...cell.childNodes], sent: false }
-            cell.replaceChildren(input)
+            // The text stays under the field, so no column changes its width.
+            const under = made('span', cell.textContent, 'under')
+            cell.replaceChildren(under, input)
             input.focus()
             if (typed !== undefined && kind !== 'date' && kind !== 'choice') input.value = typed
             else input.select?.()

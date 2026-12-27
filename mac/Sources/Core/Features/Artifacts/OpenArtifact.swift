@@ -130,7 +130,7 @@ import Observation
             let tables: Joined<[ShownTable]> = await join("", next: 0) { start in
                 let params = SheetValuesParams(
                     artifact: artifact, version: first.version, offset: start)
-                return await self.loader.client.read(Calls.sheetValues, params) { _ in }
+                return await self.loader.readOnce(Calls.sheetValues, params)
                     .map { ($0.tables, $0.nextOffset) }
             }
             return tables.map { shown([], $0) }
@@ -139,7 +139,7 @@ import Observation
             start in
             let params = ArtifactGetParams(
                 artifact: artifact, version: first.version, offset: start)
-            return await self.loader.client.read(Calls.artifactGet, params) { _ in }
+            return await self.loader.readOnce(Calls.artifactGet, params)
                 .map { ($0.parts, $0.nextOffset) }
         }
         return parts.map { shown($0, []) }
