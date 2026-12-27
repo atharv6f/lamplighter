@@ -26,6 +26,7 @@ from lamplighter.core.artifact_looks import (
     look_changed,
     look_faults,
     look_with,
+    new_look_faults,
 )
 from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.artifact_tools import (
@@ -394,6 +395,8 @@ async def _edited(
         return Refused(look)
     if other := look_changed(apart.before.look, now.look, work.look()):
         return Refused(replies.LOOK_CHANGED.format(name=other, version=read_at))
+    if faults := new_look_faults(now.look, look):
+        return Refused(replies.look_refused(faults))
     if look != now.look:
         edits.append(SetLook(now.version, look))
     done = await edits_for(

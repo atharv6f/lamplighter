@@ -1,4 +1,4 @@
-"""The act `artifact.change`: saves what you changed in an artifact in the app."""
+"""The acts that save what you changed in the app: an artifact's parts or its look."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -14,6 +14,8 @@ from lamplighter.core.artifact_changes import (
     part_ids,
     since,
 )
+from lamplighter.core.artifact_edits import with_edits
+from lamplighter.core.artifact_looks import LETTER, PLAIN, REPORT
 from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.artifact_tools import MOST_CHANGES
 from lamplighter.ports import (
@@ -21,6 +23,8 @@ from lamplighter.ports import (
     ByYou,
     Failure,
     JsonObject,
+    Look,
+    SetLook,
     artifact_part_id_for,
 )
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -28,12 +32,20 @@ from lamplighter.ports.owner_records import (
     ArtifactChangeAsked,
     ArtifactChangeParams,
     ArtifactChangeReturns,
+    ArtifactLookParams,
+    ArtifactLookReturns,
+    OfferedLook,
 )
 
 _TOO_MANY = f"changes: from 1 to {MOST_CHANGES}."
 _NO_FORM = "Nothing can be changed in an artifact of this type yet."
 _CHANGED = "It changed since you opened it. Look again."
 _NAMES = ("part", "old", "new", "text", "after", "before", "settings")
+_OFFERED: Mapping[OfferedLook, Look] = {
+    "plain": PLAIN,
+    "letter": LETTER,
+    "report": REPORT,
+}
 
 
 @dataclass(frozen=True)
@@ -85,6 +97,31 @@ async def artifact_change(
     return Plan(way=Written(write), state="")
 
 
+async def artifact_look(
+    context: LinkContext, params: ArtifactLookParams, client: str
+) -> Plan:
+    """Plan to give the artifact the look, on the version you were shown."""
+    artifacts = context.own.get(ChangeParts).artifacts
+
+    async def write() -> ArtifactLookReturns | Refusal | Failure:
+        at = await artifact_at(context, params.artifact, params.version)
+        if isinstance(at, Refusal | Failure):
+            return at
+        if at.head.type not in artifacts.forms:
+            return refusal("bad_request", _NO_FORM)
+        look = _OFFERED[params.look]
+        if look == at.look:
+            return ArtifactLookReturns(version=at.version, at_pos=0)
+        edits = (SetLook(at.version, look),)
+        edited = Edited(at=with_edits(at, edits), edits=edits)
+        version = await save_yours(artifacts, edited, params.request_id, client)
+        if isinstance(version, Refusal | Failure):
+            return version
+        return ArtifactLookReturns(version=version, at_pos=0)
+
+    return Plan(way=Written(write), state="")
+
+
 async def save_yours(
     artifacts: ArtifactParts, edited: Edited, request_id: str, client: str
 ) -> int | Refusal | Failure:
@@ -124,4 +161,7 @@ def not_saved(failure: Failure) -> Refusal | Failure:
     return failure
 
 
-ACTS: Mapping[str, ActRow] = {"artifact.change": ActRow(handler=artifact_change)}
+ACTS: Mapping[str, ActRow] = {
+    "artifact.change": ActRow(handler=artifact_change),
+    "artifact.look": ActRow(handler=artifact_look),
+}

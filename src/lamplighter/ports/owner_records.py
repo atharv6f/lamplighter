@@ -171,6 +171,14 @@ SPACING_VALUES: tuple[Spacing, ...] = (
     "airy",
 )
 
+# A look that every artifact is offered.
+type OfferedLook = Literal["plain", "letter", "report"]
+OFFERED_LOOK_VALUES: tuple[OfferedLook, ...] = (
+    "plain",
+    "letter",
+    "report",
+)
+
 # What a change does to an artifact.
 type ArtifactChangeKind = Literal[
     "replace", "write", "add", "remove", "move", "arrange"
@@ -5657,6 +5665,41 @@ class ArtifactChangeReturns:
     none. Two cells of one row can be written at once from two places."""
 
     # The version that holds the changes. The one shown, when they change nothing.
+    version: int
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLookParams:
+    """Give an artifact one of the looks that all are offered, as its next version.
+    Its words stay as they are."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The version the owner was shown.
+    version: int
+
+    # The look.
+    look: OfferedLook
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLookReturns:
+    """Give an artifact one of the looks that all are offered, as its next version.
+    Its words stay as they are."""
+
+    # The version that has the look. The one shown, when it had it already.
     version: int
 
     # The newest place in the event log once the act was saved. A client that has
@@ -11791,6 +11834,19 @@ CALLS = {
             "changed_since_shown",
         ),
     ),
+    "artifact.look": CallRow(
+        name="artifact.look",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactLookParams,
+        returns=ArtifactLookReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(
+            "bad_change",
+            "changed_since_shown",
+        ),
+    ),
     "artifact.comments": CallRow(
         name="artifact.comments",
         kind="read",
@@ -13960,6 +14016,7 @@ CAPABILITIES = {
         (
             "artifact.get",
             "artifact.change",
+            "artifact.look",
             "artifact.comments",
             "session.comments",
             "artifact.comment",
