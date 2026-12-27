@@ -876,14 +876,13 @@ async def ask(
     }
     if needed.reason is not None:
         asked = {**asked, **_rule_offered(action, shown, view, spec)}
-    if server_asked is not None:
-        asked = {**asked, "question_hash": server_asked.hash}
     if plan is not None and plan.whole is not None:
         asked = {**asked, "whole": plan.whole}
     # Its server asked about the very call it was sent, so no other will do.
-    changeable = may_change(call.pick, entry, spec) if server_asked is None else None
-    if changeable is not None:
-        asked = {**asked, "may_change": changeable}
+    if server_asked is not None:
+        asked = {**asked, "question_hash": server_asked.hash}
+    else:
+        asked = {**asked, **_changeable(call, entry, spec)}
     batch = [in_run(view, at, APPROVAL_ASKED, asked, cause=call.reply_id)]
     refused = steered or server_asked is not None
     answered = _answered_at_once(approval_id, decision, refused, spec)
@@ -899,6 +898,11 @@ async def ask(
             )
         )
     return await _append(session_id, view, batch, deps)
+
+
+def _changeable(call: OpenCall, entry: ToolEntry, spec: RunSpec) -> JsonObject:
+    changeable = may_change(call.pick, entry, spec)
+    return {} if changeable is None else {"may_change": changeable}
 
 
 def _rule_offered(
