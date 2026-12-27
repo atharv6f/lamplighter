@@ -354,7 +354,7 @@ def test_the_screen_tests_run_in_a_machine_made_for_them_and_deleted_after(
     assert ("which test failed" in printed) == (said == "failed")
     assert not (queue.home / "machine").exists()
     calls = (queue.home / "calls").read_text().splitlines()
-    assert [call for call in calls if "notificationcenterui" in call]
+    assert [call for call in calls if "launchctl bootout" in call]
     assert calls[-2:] == ["stop screen-check", "delete screen-check"]
 
 
