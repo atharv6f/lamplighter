@@ -12,7 +12,10 @@ def held_service() -> tuple[Service, list[bool], list[str]]:
     scene = scene_of(asks(send("news")))
     on = [True]
     scene.loop.keep_here = lambda: on[0]
-    return Service(scene.loop, spec=HERE), on, scene.sent
+    made = Service(scene.loop, spec=HERE)
+    # The run is kept here, and asks the model this scene has.
+    made.private_deps = made.deps
+    return made, on, scene.sent
 
 
 async def held(made: Service) -> None:

@@ -14,7 +14,7 @@ from lamplighter.core.memory_gate import (
     twins,
 )
 from lamplighter.core.secret_shapes import secret_shape
-from lamplighter.ports import MemoryItem, MemoryStatus, canonical_json
+from lamplighter.ports import MemoryItem, MemoryStatus, canonical_json, in_use
 from tests.memory_kit import AT, LATER, by_command, item
 
 FACT = "Sam is vegetarian and does not eat fish."
@@ -174,15 +174,30 @@ def test_replaces_must_name_an_item_in_use() -> None:
     assert decide(candidate(replaces=hidden.id), hidden).reason == "bad_replaces"
 
 
-def test_a_private_correction_cannot_name_a_shared_item() -> None:
+def test_a_correction_kept_here_leaves_the_shared_item_to_the_others() -> None:
     shared = item("m-1a1a1a1a1a1a", "Sam eats fish.")
     mine = item("m-2b2b2b2b2b2b", "Sam eats fish on Fridays.", private=True)
     in_private = candidate(private=True, sees_private=True, replaces=shared.id)
-    assert decide(in_private, shared, mine).reason == "bad_replaces"
+    decided = decide(in_private, shared, mine)
+    assert (decided.outcome, decided.replace) == ("accepted", ())
+    corrected = decided.item
+    assert corrected is not None and corrected.replaces == shared.id
+    assert in_use(shared, (shared, corrected), private=False)
+    assert not in_use(shared, (shared, corrected), private=True)
     # A shared correction of a private item loses no session the fact.
     seen_all = candidate(sees_private=True, replaces=mine.id)
     decided = decide(seen_all, shared, mine)
     assert (decided.outcome, decided.replace) == ("accepted", (mine.id,))
+
+
+def test_words_said_again_past_a_correction_kept_here_are_there_once() -> None:
+    shared = item("m-1a1a1a1a1a1a", FACT)
+    correction = item(
+        "m-2b2b2b2b2b2b", "Sam eats fish now.", private=True, replaces=shared.id
+    )
+    decided = decide(candidate(sees_private=True), shared, correction)
+    # The other sessions would be told it twice with both in use.
+    assert (decided.outcome, decided.replace) == ("accepted", (shared.id,))
 
 
 def test_an_untainted_twin_in_use_makes_a_duplicate_and_is_confirmed() -> None:

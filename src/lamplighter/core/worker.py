@@ -60,7 +60,11 @@ from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
 from lamplighter.core.session_lanes import CHAT_LANE, Lane, SessionLanes
 from lamplighter.core.session_model import model_now, with_chat_model
-from lamplighter.core.session_privacy import open_run_is_private, private_now
+from lamplighter.core.session_privacy import (
+    open_run_is_private,
+    private_now,
+    sent_out_at,
+)
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.sign_in_wait import AwaitingSignIn
 from lamplighter.core.turned import Paused, Turned
@@ -230,6 +234,9 @@ class Worker:
         # The parked sessions that hold a call while you keep all work on
         # this Mac, woken when you switch it off.
         self._parked_held: set[str] = set()
+        # The sessions whose open run a model elsewhere may read. A message
+        # kept on this Mac waits for the run after it, so it wakes none of them.
+        self._open_elsewhere: set[str] = set()
         # The parked sessions whose run waits for a model being downloaded,
         # woken once it is here or its download failed.
         self._parked_awaiting: dict[str, AwaitingModel] = {}
@@ -409,7 +416,7 @@ class Worker:
             # A pending row is work for its session, even a parked one, but
             # for one that waits on its child, and for a coding session that
             # cannot have its copy yet.
-            wakes = any(self._wakes(session_id, row.inbound) for row in waiting)
+            wakes = any(self._wakes(session_id, row) for row in waiting)
             if wakes and not self._coding.holds_back(
                 session_id, _own(session_id, waiting)
             ):
@@ -530,7 +537,10 @@ class Worker:
         lane = await self._parts.lanes.lane(root, rows)
         return lane if isinstance(lane, Failure) else lane == self._parts.lane
 
-    def _wakes(self, root: str, inbound: Inbound) -> bool:
+    def _wakes(self, root: str, row: InboxEntry) -> bool:
+        inbound = row.inbound
+        if inbound.private and not row.taken_back and root in self._open_elsewhere:
+            return False
         child = self._child_asking.get(root)
         mine = child is None or inbound.conversation == child
         return mine or ends_the_open_run(inbound)
@@ -689,8 +699,12 @@ class Worker:
     ) -> TurnParts | Failure:
         # Your message in a job's session starts a chat's run, with a chat's
         # accounts and limits: the job's are for a run nobody watches. What a
-        # private job read stays on this Mac all the same.
-        private = private or job_of(job).private
+        # job kept here holds stays here, until you send this chat out.
+        if job_of(job).private and not private:
+            sent = await sent_out_at(job_session_id(job.key), self._parts.deps.log)
+            if isinstance(sent, Failure):
+                return sent
+            private = sent is None
         turn = await self._parts.run_parts(events, None, private)
         if isinstance(turn, Failure):
             return turn
@@ -777,10 +791,13 @@ class Worker:
             # A turn finishes a pending undo before anything else.
             self._undo_had_its_turn(session_id)
             self._coding.after_turn(session_id, turned)
+        self._open_elsewhere.discard(session_id)
         if isinstance(turned, TurnEnd) or turned is None:
             # Its run is over, or none was left to run, as when a wake test
             # found nothing new: its due time places nothing any more.
             self._due.pop(session_id, None)
+        elif not spec.private:
+            self._open_elsewhere.add(session_id)
         return await self._after(session_id, turned)
 
     async def _rehearse(

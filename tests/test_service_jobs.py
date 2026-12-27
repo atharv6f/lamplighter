@@ -463,7 +463,7 @@ PRIVATE = (
 )
 
 
-def test_off_this_mac_the_status_does_not_name_a_private_job(
+def test_the_status_on_your_phone_names_a_job_kept_here_as_any_other(
     short_tmp: Path,
 ) -> None:
     async def scene(made: Served) -> int:
@@ -479,8 +479,8 @@ def test_off_this_mac_the_status_does_not_name_a_private_job(
     made = served(short_tmp)
     assert asyncio.run(scene(made)) == 0
     status = sent_starting(made.api, "Up since")[0].splitlines()
-    assert status[2] == "Next: a private job at 4:45 PM Fri."
-    assert "diary" not in "".join(sent_starting(made.api, ""))
+    # You read it there, and no model does.
+    assert status[2] == "Next: job diary at 4:45 PM Fri."
 
 
 def _job_tool_given(folder: Path, paired: bool) -> tuple[JobStore, str | None, bool]:
@@ -600,7 +600,7 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
     return stores, *session_toolings(made.parts, made.config, blobs, on_store)
 
 
-def test_only_an_ordinary_session_may_propose_or_change_a_skill(
+def test_a_session_kept_here_has_every_tool_the_others_have(
     short_tmp: Path,
 ) -> None:
     stores, ordinary, private = both_toolings(served(short_tmp))
@@ -609,11 +609,8 @@ def test_only_an_ordinary_session_may_propose_or_change_a_skill(
     def names(tooling: Tooling) -> set[str]:
         return {entry.spec.name for entry in tooling.tools.list_tools()}
 
-    assert {"propose_job", "propose_skill"} <= names(ordinary)
-    # A skill's text leaves this Mac: a candidate's for the bench and the
-    # proposer, and one in use for every model that loads it. Private takes
-    # nothing else away.
-    assert names(ordinary) - names(private) == {"propose_skill", "change_skill"}
+    assert {"propose_job", "propose_skill", "change_skill"} <= names(ordinary)
+    assert names(private) == names(ordinary)
 
 
 def test_only_a_private_session_finds_what_a_private_chat_holds(

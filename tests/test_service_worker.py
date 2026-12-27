@@ -1049,3 +1049,33 @@ def test_a_re_run_whose_first_run_is_gone_uses_up_its_brief() -> None:
     events, pending = asyncio.run(scenario())
     assert [event.type for event in events] == [SESSION_STARTED]
     assert pending == ()
+
+
+def test_a_message_kept_here_waits_for_the_run_after_one_a_model_elsewhere_reads() -> (
+    None
+):
+    # You chose a model on this Mac in the moment the run before it started.
+    made, _ = asking_service()
+
+    async def scenario() -> tuple[Event, ...]:
+        await made.say(chat("n1", "sess-a", "telegram", AT_1))
+        await made.work_until(lambda: bool(made.ready.parked))
+        kept = dataclasses.replace(
+            chat("n2", "sess-a", "telegram", AT_2), private=True, text="Kept here."
+        )
+        await made.say(kept)
+        asked = len(made.specs)
+        await made.work_until(lambda: False, most_s=60)
+        # It neither goes to that run's model nor keeps the worker busy.
+        assert len(made.specs) == asked
+        assert not [e for e in await made.events("sess-a") if kept.text in str(e)]
+        await made.work_until(
+            lambda: any("Done, privately." in sent.text for sent in made.phone.sent),
+            most_s=3_600,
+        )
+        return await made.events("sess-a")
+
+    starts = [
+        e.payload["private"] for e in asyncio.run(scenario()) if e.type == RUN_STARTED
+    ]
+    assert starts == [False, True]

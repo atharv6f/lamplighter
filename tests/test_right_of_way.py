@@ -42,6 +42,13 @@ def one_model_here(max_steps: int | None = None) -> Service:
     return made
 
 
+def jobs_elsewhere() -> JobsElsewhere:
+    """Give chats on a slow model on this Mac, beside jobs on a hosted one."""
+    made = JobsElsewhere(slow_service().loop, spec=HERE, lanes=JOBS_AND_CHATS)
+    made.private_deps = made.deps
+    return made
+
+
 async def written_half_way(made: Service, done: Callable[[], bool]) -> None:
     """Write in a chat with a job half way through an answer, then work until `done`."""
     clock = made.loop.clock
@@ -109,7 +116,7 @@ def test_a_dropped_call_is_no_step_of_the_job_s_limit() -> None:
 
 
 def test_a_job_on_a_model_elsewhere_goes_on_beside_a_chat() -> None:
-    made = JobsElsewhere(slow_service().loop, spec=HERE, lanes=JOBS_AND_CHATS)
+    made = jobs_elsewhere()
 
     async def scenario() -> tuple[Event, ...]:
         await both_done(made)
@@ -119,7 +126,7 @@ def test_a_job_on_a_model_elsewhere_goes_on_beside_a_chat() -> None:
 
 
 def test_a_job_on_a_model_elsewhere_asks_it_while_a_chat_has_the_one_here() -> None:
-    made = JobsElsewhere(slow_service().loop, spec=HERE, lanes=JOBS_AND_CHATS)
+    made = jobs_elsewhere()
 
     async def scenario() -> tuple[Event, ...]:
         await made.say(chat("n1", CHAT, "telegram", AT_1))

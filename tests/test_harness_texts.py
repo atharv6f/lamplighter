@@ -215,12 +215,10 @@ def test_the_notices_for_no_model_are_pinned() -> None:
     assert texts.no_model_notice(2) == "The models aren't answering."
     assert texts.no_model_notice(0) == "There's no model to answer."
     assert texts.private_no_model_notice(1) == (
-        "The model on this Mac isn't answering. Private is on, so no other model"
-        " was used."
+        "The model on this Mac isn't answering. No other model was asked."
     )
     assert texts.private_no_model_notice(0) == (
-        "There's no model on this Mac to answer. Private is on, so no other model"
-        " was used."
+        "There's no model on this Mac to answer. No other model was asked."
     )
     assert texts.kept_here_no_model_notice(2) == (
         "The models on this Mac aren't answering. All work is kept on this Mac, so"
@@ -247,11 +245,11 @@ def test_the_facts_about_lamplighter_fit_their_budget() -> None:
     assert len(texts.ABOUT_LAMPLIGHTER.encode("utf-8")) <= 2_840
 
 
-def test_the_facts_do_not_say_that_a_private_session_sends_nothing() -> None:
-    # A search in one still leaves this Mac. Someone who asks how to keep
+def test_the_facts_do_not_say_that_a_model_on_this_mac_sends_nothing() -> None:
+    # A search by one still leaves this Mac. Someone who asks how to keep
     # everything here needs the switch that does.
     (models,) = [line for line in _part_lines() if line.startswith("- Models")]
-    assert "but still searches the web" in models
+    assert "but it may search the web" in models
     assert "`Keep all work on this Mac` in the app stops that" in models
 
 

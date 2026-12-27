@@ -72,6 +72,7 @@ WRITES: tuple[Write, ...] = (
     # through the act store, and no run says yet where its
     # job stands.
     Write("JobStore", "put", "saved_jobs"),
+    Write("JobStore", "keep_here", "saved_jobs"),
     Write("JobStore", "stand", "saved_jobs", on_service_path=False),
     Write("Undoer", "put_back", "undo"),
     Write("ExperimentLedger", "append", "experiments", on_service_path=False),
@@ -97,6 +98,7 @@ WRITES: tuple[Write, ...] = (
     Write("Workspace", "discard", "workspace"),
     Write("Workspace", "mark_tainted", "workspace"),
     Write("Workspace", "mark_private", "workspace"),
+    Write("Workspace", "send_out", "workspace"),
     Write("Workspace", "end_processes", "workspace"),
     # Each fetch moves refs in the stage, and a push moves a branch of the
     # remote; a kill part way leaves the refs some fetch or push would.
@@ -301,6 +303,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "session_moved",
         "mode_changed",
         "privacy_changed",
+        "chat_sent_out",
         "chat_model_set",
         "run_seen",
         "message_taken_back",
@@ -324,6 +327,7 @@ SAVED_BY_ACTS: frozenset[str] = frozenset(
         "session_moved",
         "mode_changed",
         "privacy_changed",
+        "chat_sent_out",
         "chat_model_set",
         "run_seen",
         "message_taken_back",

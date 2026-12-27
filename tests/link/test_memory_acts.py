@@ -18,6 +18,7 @@ from lamplighter.ports.owner_records import (
     MemoryConfirmParams,
     MemoryDecideParams,
     MemoryForgetParams,
+    MemoryUseInEveryChatParams,
 )
 from tests.link.memory_link import (
     MemoryBench,
@@ -303,6 +304,65 @@ def test_new_capitals_for_a_fact_changed_since_are_refused_not_dropped(
     _refused(
         _change(desk, old, "Sam's made-up dog is called PIP."), "changed_since_shown"
     )
+
+
+# Letting every chat use a fact kept on this Mac.
+
+
+def _let_out(desk: Desk, fact: MemoryItem) -> object:
+    return desk.act(
+        "memory.use_in_every_chat",
+        MemoryUseInEveryChatParams,
+        memory=fact.id,
+        fact_rev=fact_of(fact).fact_rev,
+    )
+
+
+def _told(desk: Desk) -> list[str]:
+    """Give the facts that a chat on a paid model goes by."""
+    items = tuple(desk.bench.store.by_id.values())
+    return [each.text for each in items if in_use(each, items, private=False)]
+
+
+def test_a_fact_kept_here_is_told_to_every_chat_once_you_say_so(
+    tmp_path: Path,
+) -> None:
+    kept = _numbered(1, private=True)
+    desk = _desk(tmp_path, kept)
+    assert _told(desk) == []
+    assert _fact(_let_out(desk, kept))["private"] is False
+    assert _told(desk) == [kept.text]
+
+
+def test_a_correction_let_out_takes_the_place_of_the_shared_fact(
+    tmp_path: Path,
+) -> None:
+    old = _numbered(1)
+    correction = _numbered(2, private=True, replaces=old.id)
+    desk = _desk(tmp_path, old, correction)
+    assert _told(desk) == [old.text]
+    _fact(_let_out(desk, correction))
+    assert _told(desk) == [correction.text]
+    assert desk.saved(old.id).replaced_by == correction.id
+
+
+def test_a_fact_every_chat_has_already_is_not_there_twice_once_let_out(
+    tmp_path: Path,
+) -> None:
+    old, shared = _numbered(1), _numbered(3)
+    kept = dataclasses.replace(
+        _numbered(2, private=True, replaces=old.id), text=shared.text
+    )
+    desk = _desk(tmp_path, old, shared, kept)
+    assert _fact(_let_out(desk, kept))["id"] == shared.id
+    assert _told(desk) == [shared.text]
+
+
+def test_a_fact_changed_since_you_saw_it_is_not_let_out(tmp_path: Path) -> None:
+    kept = _numbered(1, private=True)
+    desk = _desk(tmp_path, dataclasses.replace(kept, text="Sam's made-up secret."))
+    _refused(_let_out(desk, kept), "changed_since_shown")
+    assert _told(desk) == []
 
 
 # Keeping or discarding a held fact.

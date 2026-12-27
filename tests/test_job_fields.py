@@ -261,10 +261,6 @@ def test_each_value_a_field_cannot_hold_is_refused_by_its_rule(
     ("given", "rule"),
     [
         (
-            {"private": True},
-            "a private job replies only on this Mac, so its channel is terminal",
-        ),
-        (
             {"wake_test": "is-new", "wake_on_change": ["https://example.com/"]},
             "wake_test and wake_on_change cannot both be set",
         ),
@@ -348,7 +344,7 @@ def test_every_field_of_a_job_is_in_its_json() -> None:
     # A field left out of the writer would be lost at the next save.
     written = json.loads(job_json(FULL))
     unset = {field.name for field in dataclasses.fields(FULL)} - set(written)
-    assert unset == {"ended_at"}
+    assert unset == {"ended_at", "sent_out_at"}
 
 
 def test_a_field_at_its_default_leaves_the_json_as_it_was_before_the_field() -> None:

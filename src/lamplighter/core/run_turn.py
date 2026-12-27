@@ -324,7 +324,9 @@ async def _read_pass(
     rows = [
         row
         for row in pending
-        if row.inbound.conversation == session_id and (kept or not row.inbound.private)
+        if row.inbound.conversation == session_id
+        # One you took back is used up with no model reading it.
+        and (kept or row.taken_back or not row.inbound.private)
     ]
     view = view_of(events)
     if isinstance(view, Failure):

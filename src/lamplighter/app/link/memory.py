@@ -277,8 +277,9 @@ async def memory_use_in_every_chat(
     """Plan to let every chat use a fact kept on this Mac, whatever its model.
 
     The shared fact it corrects, which the other chats went by until now, goes
-    out of use in the same act. A fact that every chat may use already, as a
-    repeat after a kill finds it, is given back once that is done.
+    out of use in the same act. One that every chat has in the same words is
+    given in its place. A fact that every chat may use already, as a repeat after
+    a kill finds it, is given back once that is done.
     """
     by = ByYou(client)
     parts = context.own.get(MemoryParts)
@@ -292,6 +293,12 @@ async def memory_use_in_every_chat(
         at, now = _now(context), item
         if item.private:
             now = for_every_chat(item, at)
+            stored = await parts.store.items()
+            if isinstance(stored, Failure):
+                return stored
+            twin = twin_in_use(now, stored.items)
+            if twin is not None:
+                return await _give_way_to(parts, item, twin, at, by)
             changed = await parts.store.change(item, now, by)
             if isinstance(changed, Failure):
                 return _changed_or(changed)
@@ -303,6 +310,19 @@ async def memory_use_in_every_chat(
     # One that every chat uses already has nothing left to be stale about.
     shown = params.fact_rev if item.private else None
     return Plan(way=Written(write), state=fact_of(item).fact_rev, shown=shown)
+
+
+async def _give_way_to(
+    parts: MemoryParts, item: MemoryItem, twin: MemoryItem, at: str, by: ByYou
+) -> MemoryUseInEveryChatReturns | Refusal | Failure:
+    # Every chat has the kept fact in the same words already. It goes last, so
+    # a repeat after a kill still finds it here.
+    failed = await _retire_named(parts, for_every_chat(item, at), at, by)
+    if failed is None:
+        failed = await parts.store.change(item, retired(item, twin.id, at), by)
+    if failed is not None:
+        return _changed_or(failed)
+    return MemoryUseInEveryChatReturns(fact=fact_of(twin), at_pos=0)
 
 
 async def memory_forget(

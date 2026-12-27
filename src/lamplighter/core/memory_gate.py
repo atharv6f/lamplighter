@@ -179,7 +179,8 @@ def retirements(
     First the item its `replaces` names, while that one is still active and
     reaches no further.
     Then each held twin, since your words said what the held copy says.
-    Then each tainted active twin, since your own copy now takes its place.
+    Then each active twin that is tainted, or that a correction kept on this
+    Mac hides from this session, since your own copy now takes its place.
     A held or tainted item retires nothing.
     """
     if item.status != "active" or item.tainted:
@@ -195,7 +196,12 @@ def retirements(
     found_twins = twins(item.text, items, private, item.id)
     same = [twin for twin in found_twins if reaches_as_far(item.private, twin.private)]
     found += [twin.id for twin in same if twin.status == "quarantined"]
-    found += [twin.id for twin in same if twin.status == "active" and twin.tainted]
+    found += [
+        twin.id
+        for twin in same
+        if twin.status == "active"
+        and (twin.tainted or not in_use(twin, items, private))
+    ]
     return tuple(dict.fromkeys(found))
 
 

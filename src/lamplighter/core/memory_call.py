@@ -300,7 +300,7 @@ async def _recall(work: _Call) -> _Done:
         return _Done(text, True, {"item_ids": []})
     # A fact this chat saved itself is in its own words already, so it went out
     # with the chat when you sent that to this model.
-    own = tuple(item for item in kept if item.session_id == work.session_id)
+    own = tuple(item for item in kept if _may_name(item, work))
     found = (*own, *found)[:wanted]
     memory: JsonObject = {"item_ids": [item.id for item in found]}
     return _Done(
@@ -312,6 +312,10 @@ async def _recall(work: _Call) -> _Done:
             LeftOut("fact", item.id, item.text) for item in kept if item not in own
         ),
     )
+
+
+def _may_name(item: MemoryItem, work: _Call) -> bool:
+    return visible(item, work.private) or item.session_id == work.session_id
 
 
 async def _kept_here(
@@ -348,8 +352,7 @@ async def _forget(work: _Call) -> _Done:
         return refused(f"Not forgotten: memory could not be read ({stored.kind}).")
     items = stored.items
     found = next(
-        (item for item in items if item.id == item_id and visible(item, work.private)),
-        None,
+        (item for item in items if item.id == item_id and _may_name(item, work)), None
     )
     if found is None:
         return refused(f"No memory has the id {item_id}.")
@@ -357,7 +360,8 @@ async def _forget(work: _Call) -> _Done:
         return _Done(
             FORGET_TEXT.format(id=item_id), False, {**untouched, "forgot": True}
         )
-    usable = found.status == "quarantined" or in_use(found, items, work.private)
+    sees = work.private or found.private
+    usable = found.status == "quarantined" or in_use(found, items, sees)
     if not usable:
         status = "replaced" if found.status == "active" else found.status
         return refused(not_in_use_text(item_id, status))
