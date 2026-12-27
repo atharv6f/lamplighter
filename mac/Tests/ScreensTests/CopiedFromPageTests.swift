@@ -41,8 +41,7 @@ import Testing
             string: "Rent", attributes: [.font: NSFont.boldSystemFont(ofSize: 13)])
         text.addAttribute(.link, value: secret, range: NSRange(location: 0, length: 4))
         pageCopies("Rent")
-        board.setData(
-            try #require(text.rtf(from: NSRange(location: 0, length: 4))), forType: .rtf)
+        board.setData(text.rtf(from: NSRange(location: 0, length: 4)), forType: .rtf)
         CopiedFromPage.cleanIfFromPage(board)
         #expect(!holdsTheAddress)
         let kept = try #require(

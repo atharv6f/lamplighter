@@ -76,7 +76,7 @@ extension WalledPage: WKNavigationDelegate {
             webView === view
             && WalledMoves.allows(
                 action.request.url?.absoluteString ?? "", inPageItself: inPageItself,
-                isItsFirstLoad: firstLoadToCome)
+                isItsFirstLoad: firstLoadToCome, isReload: action.navigationType == .reload)
         if inPageItself { firstLoadToCome = false }
         return allowed ? .allow : .cancel
     }
