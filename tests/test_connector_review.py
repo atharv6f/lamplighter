@@ -22,7 +22,7 @@ from lamplighter.app.connector_approval import (
 )
 from lamplighter.app.connector_file import MappingFile, mapping_path, read_mapping
 from lamplighter.app.connector_review import ReviewParts, review_command, review_lines
-from lamplighter.app.connector_switches import read_switched_off, switches_path
+from lamplighter.app.connector_switches import read_answers, switches_path
 from lamplighter.ports import (
     ConfirmRule,
     ConnectorServer,
@@ -636,7 +636,7 @@ def test_a_row_new_since_the_copy_is_named_and_saved_off(tmp_path: Path) -> None
         "New since the copy you approved, so saved off until you switch it on"
         " in the Mac app: notes__list_again."
     ) in review.said
-    assert read_switched_off(str(review.store), "notes") == {"notes__list_again"}
+    assert read_answers(str(review.store), "notes") == {"notes__list_again": "never"}
 
 
 def test_switches_that_do_not_read_leave_the_old_copy(tmp_path: Path) -> None:

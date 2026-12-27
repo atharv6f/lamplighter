@@ -253,6 +253,14 @@ def test_review_no_refuses_and_skip_or_any_other_line_leaves_it() -> None:
         assert ran.moves() == []
 
 
+def test_review_asks_about_an_old_item_that_was_brought_back_lately() -> None:
+    back_at = utc_text(NOW + timedelta(days=30))
+    again = dataclasses.replace(HELD, changed_at=back_at, reason="brought_back")
+    ran = run(["review"], (again,), typed=["skip"], now=NOW + timedelta(days=31))
+    assert ran.item(again.id) == again
+    assert ran.asked
+
+
 def test_review_refuses_an_item_held_more_than_thirty_days_without_asking() -> None:
     ran = run(["review"], (OLD, HELD), now=NOW + timedelta(days=31))
     assert (ran.item(HELD.id).status, ran.item(HELD.id).reason) == (

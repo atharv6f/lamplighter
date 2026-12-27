@@ -27,16 +27,62 @@
     "new": "It was not there when the owner approved.",
     "gone": "It was approved and is no longer offered."
    }
+  },
+  "AccountUse": {
+   "doc": "When Lamplighter uses an account.",
+   "values": {
+    "fits": "When it fits what the owner asked for.",
+    "named": "Only when the owner names it.",
+    "private": "Only in private chats. In any other chat it isn't there."
+   }
+  },
+  "AccountAnswer": {
+   "doc": "Whether a run may use one tool of an account.",
+   "values": {
+    "allow": "Without asking.",
+    "ask": "After asking the owner each time.",
+    "never": "No run is given it."
+   }
   }
  },
  "record": {
   "Connector": {
-   "doc": "One connector server.",
+   "doc": "One account the owner connected: a Gmail address, a Slack workspace.",
    "fields": [
     [
      "server",
      "string",
-     "Its name."
+     "Its id, which never changes and is never given again. The first account of an app has the app's own name."
+    ],
+    [
+     "service",
+     "string",
+     "The app it is an account of, as `connector.list`'s `offered` names it. An account of a server the owner added is an app of its own."
+    ],
+    [
+     "title",
+     "string",
+     "What the app is called, such as Google Calendar."
+    ],
+    [
+     "name",
+     "string",
+     "What the owner calls the account, such as Work. Until they have named it, a name to offer them."
+    ],
+    [
+     "address",
+     "string?",
+     "Whose account it is, as the service says: an email address, a workspace or a login. Left out when it isn't known."
+    ],
+    [
+     "use",
+     "AccountUse",
+     "When it is used."
+    ],
+    [
+     "main",
+     "bool",
+     "Whether it is the app's main account, used when nothing else decides."
     ],
     [
      "state",
@@ -91,12 +137,12 @@
    ]
   },
   "OfferedConnector": {
-   "doc": "One account Lamplighter knows how to connect to, whether or not it is connected.",
+   "doc": "One app Lamplighter knows how to connect to, whether or not an account of it is connected.",
    "fields": [
     [
-     "server",
+     "service",
      "string",
-     "The name of its connector."
+     "The app."
     ],
     [
      "title",
@@ -104,19 +150,24 @@
      "What the owner calls it, such as Google Calendar."
     ],
     [
-     "added",
-     "bool",
-     "Whether its connector is there already."
+     "keys_of",
+     "[string]",
+     "The accounts whose key a new account of this app may use, by id. The sign-in must then be the same person's. Empty when no key is asked for."
     ],
     [
      "needs",
      "SignInNeeds",
-     "What the owner gives to sign in, as things stand now."
+     "What the owner gives to sign in to one more account of it with no other account's key."
     ],
     [
      "steps",
      "[SetUpStep]",
      "What the owner does, in order. The last is the sign-in. When `needs` is not `nothing`, the one before it is where the owner gives it."
+    ],
+    [
+     "again",
+     "[SetUpStep]",
+     "What the owner does to sign in with a key given before: again to an account they had, or with the key of one of `keys_of`."
     ]
    ]
   },
@@ -149,9 +200,14 @@
      "Whether the mapping gives a way to put it back."
     ],
     [
-     "on",
+     "answer",
+     "AccountAnswer",
+     "Whether a run may use it, as the owner's answers and rules stand."
+    ],
+    [
+     "may_allow",
      "bool",
-     "Whether the owner has it switched on."
+     "Whether the owner may allow it without asking. A change others can see, one with no way back and any change in an account an organization runs always ask."
     ],
     [
      "change",
@@ -202,6 +258,21 @@
      "sign_in_ends",
      "Time?",
      "When the sign-in ends, when that is known."
+    ]
+   ]
+  },
+  "ToolAnswer": {
+   "doc": "The owner's answer for one tool of an account.",
+   "fields": [
+    [
+     "tool",
+     "string",
+     "Which tool, by the name the model sees."
+    ],
+    [
+     "answer",
+     "AccountAnswer",
+     "What a run may do."
     ]
    ]
   }
@@ -270,16 +341,23 @@
   "connector.add": {
    "kind": "act",
    "needs": "connectors",
-   "doc": "Add the connector of an account Lamplighter offers. It is used by no run until the owner signs in and approves its tools. One that is there already is left as it is.",
+   "doc": "Add an account of an app Lamplighter offers. It is used by no run until the owner signs in and approves its tools. One added before that was never signed in to or approved is given again, so a repeat adds no second one.",
    "params": [
     [
-     "server",
+     "service",
      "string",
-     "Which, from `connector.list`'s `offered`."
+     "Which app, from `connector.list`'s `offered`."
     ]
    ],
    "confirm": "none",
-   "safe_mode": "works"
+   "safe_mode": "works",
+   "result": [
+    [
+     "server",
+     "string",
+     "The new account's id."
+    ]
+   ]
   },
   "connector.approve": {
    "kind": "act",
@@ -297,45 +375,80 @@
      "The tools as the owner saw them."
     ],
     [
-     "off",
-     "[string]?",
-     "The tools the owner leaves off, and every other is on. When it is left out, each tool stays as it is, and one that is new since an earlier approval is off."
+     "answers",
+     "[ToolAnswer]?",
+     "The owner's answers. A tool that is left out stays as it is, and one that is new since an earlier approval is never used."
+    ],
+    [
+     "name",
+     "string?",
+     "What the owner calls the account. Left out, it keeps the name `connector.get` showed."
     ]
    ],
    "confirm": "strong",
    "safe_mode": "works",
-   "why": "Approving a connector's tools lets every later run use them, also a job's run with nobody watching, and what is approved is text the server wrote. That is adding standing power on outside text. The challenge names each tool that is new or changed and what it newly allows, and each tool this switches on; a new tool stays off until the owner switches it on. Today's command takes a typed yes after showing the same. The owner agreed on 10 Dec 2026.",
+   "why": "Approving a connector's tools lets every later run use them, also a job's run with nobody watching, and what is approved is text the server wrote. That is adding standing power on outside text. The challenge names each tool that is new or changed and what it newly allows, and each tool this gives more to; a new tool is never used until the owner answers for it. Today's command takes a typed yes after showing the same. The owner agreed on 10 Dec 2026.",
    "reasons": [
     "confirmation_needed",
-    "changed_since_shown"
+    "changed_since_shown",
+    "name_taken"
    ]
   },
-  "connector.set_tool": {
+  "connector.set_answers": {
    "kind": "act",
    "needs": "connectors",
-   "doc": "Switch one tool of a connector on or off. After a change the tools are looked over once more before the connector is used.",
+   "doc": "Say what a run may do with tools of an account: use them without asking, use them after asking, or never use them.",
    "params": [
     [
      "server",
      "string",
-     "Which connector."
+     "Which account."
     ],
     [
-     "tool",
-     "string",
-     "Which tool."
-    ],
-    [
-     "on",
-     "bool",
-     "On or off."
+     "answers",
+     "[ToolAnswer]",
+     "The answers. A tool that is left out stays as it is."
     ]
    ],
    "confirm": "service",
    "safe_mode": "works",
-   "why": "Switching a tool off takes power away and is a press. Switching one on adds standing power and takes the stronger confirmation.",
+   "why": "Giving a tool less is a press. Giving any of them more adds standing power and takes the stronger confirmation, once for all of them.",
    "reasons": [
     "confirmation_needed"
+   ]
+  },
+  "connector.change": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Change what an account is called, when it is used, or make it the app's main one. The main account is one that is used when it fits: when it stops being so, the oldest that is takes its place.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which account."
+    ],
+    [
+     "name",
+     "string?",
+     "What to call it. No two accounts of one app have the same name."
+    ],
+    [
+     "use",
+     "AccountUse?",
+     "When it is used."
+    ],
+    [
+     "main",
+     "bool?",
+     "True makes it the app's main account."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "Letting an account be used where it was not gives chats and jobs something they did not have, and takes the stronger confirmation. The rest is a press.",
+   "reasons": [
+    "confirmation_needed",
+    "name_taken"
    ]
   },
   "connector.check": {

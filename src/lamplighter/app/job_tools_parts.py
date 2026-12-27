@@ -28,8 +28,9 @@ class JobToolsParts:
     """What the job tools of one kind of chat read and write.
 
     `folder` is the store's, which holds the checks folder. `saved` keeps the
-    jobs. `account_tools` gives the names of the tools
-    of each account connected now, by the account's name. `skill_problem`
+    jobs. `account_tools(private)` gives the names of the tools of each account
+    that a private job may use, or any other, by what the account is called
+    there. `skill_problem`
     says why no job can work by a skill, or None when one can. `asker` is
     the kind of run the chat has, which says whether it may know of a private
     job.
@@ -40,7 +41,7 @@ class JobToolsParts:
     ledger: JobLedger
     log: EventLog
     clock: Clock
-    account_tools: Callable[[], Mapping[str, Sequence[str]]]
+    account_tools: Callable[[bool], Mapping[str, Sequence[str]]]
     skill_problem: Callable[[str], Awaitable[str | Failure | None]]
     asker: Asker
 

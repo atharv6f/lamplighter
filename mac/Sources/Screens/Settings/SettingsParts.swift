@@ -99,6 +99,9 @@ struct SettingsPicker<Value: Hashable>: View {
     let choices: [(value: Value, words: AppWords)]
     /// The one chosen now, ticked in the menu.
     let chosen: Value?
+    /// What VoiceOver calls the chip, where the page has many alike. Else it
+    /// reads the words on it.
+    var spoken: AttributedString?
     /// What picking one does.
     let pick: (Value) -> Void
     @State private var open = false
@@ -110,6 +113,7 @@ struct SettingsPicker<Value: Hashable>: View {
             SettingsShown(shown, role: .said)
         }
         .buttonStyle(.chip)
+        .accessibilityLabel(Text(spoken ?? AttributedString()), isEnabled: spoken != nil)
         .menuOverPage(isOpen: open) {
             PageMenu(close: { open = false }) {
                 ForEach(choices.indices, id: \.self) { index in

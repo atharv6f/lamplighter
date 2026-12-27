@@ -4,6 +4,7 @@ import asyncio
 import dataclasses
 import shutil
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -164,3 +165,22 @@ def test_two_repositories_at_one_commit_are_still_two(tmp_path: Path) -> None:
     assert isinstance(base, str) and base != alone
     for repo in (SITE, fork):
         assert asyncio.run(remote.part_save(both, repo, base, base)) is None
+
+
+def test_a_copy_keeps_the_account_each_repository_was_fetched_with(
+    tmp_path: Path,
+) -> None:
+    several = SEVERAL_KINDS["git"](tmp_path)
+    parts = vars(several.workspace)
+    fetch = parts["_fetch"]
+    first = {SITE: "github2", CATALOGUE: "github"}
+
+    async def fetched(repo: str) -> Mapping[str, str] | Failure:
+        failed = await fetch(repo)
+        return failed if isinstance(failed, Failure) else first
+
+    parts["_fetch"] = fetched
+    assert copied(several).accounts == first
+    parts["_fetch"] = fetch
+    # Asked again, it is the copy there is, read from its file.
+    assert copied(several).accounts == first

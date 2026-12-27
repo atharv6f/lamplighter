@@ -61,7 +61,8 @@ class GitRemote:
     Satisfies RepoRemote.
 
     `remotes` gives each repository's `https` URL. `token` gives the token
-    of your GitHub account and is asked at each call that may use it. A
+    of the GitHub account the repository it is given is reached with, and is
+    asked at each call that may use it. A
     fetch goes on without one, as a public repository needs none, and when
     the remote then refuses, the failure says why there is no token.
     `python` runs the credential helper.
@@ -74,7 +75,7 @@ class GitRemote:
         git: str,
         path: str,
         python: str,
-        token: Callable[[], Awaitable[Secret | Failure]],
+        token: Callable[[str], Awaitable[Secret | Failure]],
     ) -> None:
         """Use the stages under the copies' folder `root`, running `git` with `path`."""
         self._root = root
@@ -100,7 +101,7 @@ class GitRemote:
             refused = await self._refused_ref(stage, ref)
             if refused is not None:
                 return refused
-        token = await self._token()
+        token = await self._token(repo)
         if isinstance(token, Failure) and token.kind != "needs_user":
             return token
         refspecs = [
@@ -130,7 +131,7 @@ class GitRemote:
         url = self._remotes.get(repo)
         if url is None:
             return _invalid(f"{repo} has no remote.")
-        token = await self._token()
+        token = await self._token(repo)
         if isinstance(token, Failure) and token.kind != "needs_user":
             return token
         stage = stage_path(self._root, repo)
@@ -185,7 +186,7 @@ class GitRemote:
         url = self._remotes.get(repo)
         if url is None:
             return _invalid(f"{repo} has no remote.")
-        token = await self._token()
+        token = await self._token(repo)
         if isinstance(token, Failure) and token.kind != "needs_user":
             return token
         # `ls-remote` with a URL reads no repository, so a stage that is
@@ -309,7 +310,7 @@ class GitRemote:
         # the branch, so only a full id the stage holds goes in the refspec.
         if not await self._holds_commit(stage, commit):
             return _invalid(f"The stage of {repo} has no commit {commit!r}.")
-        token = await self._token()
+        token = await self._token(repo)
         if isinstance(token, Failure):
             return _no_token_to_push(url, token)
         args = ["push", "--porcelain", "--force", url, f"{commit}:{branch}"]
@@ -387,9 +388,9 @@ class GitRemote:
             return _invalid(f"{ref!r} is not a name git takes.")
         return None
 
-    async def _token(self) -> Secret | Failure:
+    async def _token(self, repo: str) -> Secret | Failure:
         """Give the token, or the failure that says why there is none."""
-        found = await self._token_now()
+        found = await self._token_now(repo)
         if isinstance(found, Failure):
             return found
         if len(found.reveal().encode()) > _MOST_TOKEN_BYTES:

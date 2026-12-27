@@ -4,8 +4,8 @@
 
 /// The memory area's lines.
 public enum MemoryRoutes {
-    /// Its route lines: the page of facts, one fact (held or in use), and
-    /// the memory test, which runs as long work.
+    /// Its route lines: the page of facts, the same page with one fact (held or
+    /// in use) open, and the memory test, which runs as long work.
     public static let lines: [RouteLine] = [
         RouteLine(route: .memory, screens: ["Memory"], needs: ["memory"]),
         RouteLine(route: .memoryFact, screens: ["MemoryHeld", "MemoryFact"], needs: ["memory"]),

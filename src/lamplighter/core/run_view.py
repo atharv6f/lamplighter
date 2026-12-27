@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
+from lamplighter.core.account_picks import SavedPick, pick_of
 from lamplighter.core.attempts import (
     Attempt,
     attempt_of,
@@ -14,6 +15,7 @@ from lamplighter.core.attempts import (
 )
 from lamplighter.core.disk_folders import folder_asked
 from lamplighter.core.event_types import (
+    ACCOUNT_PICKED,
     APPROVAL_ANSWERED,
     APPROVAL_ASKED,
     APPROVAL_EXPIRED,
@@ -246,14 +248,16 @@ class OpenCall:
 
     `index` is its place among the run's calls, and `place` its place among
     the calls of its reply, whose event is at `reply_seq` and was saved at
-    `reply_at`. `intents` are the
+    `reply_at`. `asked_place` is its place among those the model made, where
+    one look made in several accounts counts once. `intents` are the
     intents saved for it, oldest first: a call with one was started. `cut`
     says it is the last part of a reply that stopped at the output limit, so
     its arguments may be cut too. `request` is the question put for it, if
     one was: bound by the reply's seq and the call's place, never by the
     call id alone, since a later reply may use the same id. `held_at` is
     when it was held because you keep all work on this Mac, bound the
-    same way, or None when it never was.
+    same way, or None when it never was. `pick` is the account it was given,
+    or None for a call of no account.
     """
 
     call: ToolCallPart
@@ -262,10 +266,12 @@ class OpenCall:
     reply_seq: int
     reply_at: str
     place: int
+    asked_place: int
     intents: tuple[SavedIntent, ...]
     cut: bool
     request: Request | None = None
     held_at: str | None = None
+    pick: SavedPick | None = None
 
     @property
     def intent_id(self) -> str | None:
@@ -559,6 +565,10 @@ class _Tally:
     bad_streak: int = 0
     cut_streak: int = 0
     first_call: int = 0
+    # The accounts given to the calls of the newest whole reply, by the call's id.
+    picks: dict[str, SavedPick] = dataclasses.field(
+        default_factory=dict[str, SavedPick]
+    )
     ending: Ending | None = None
     route: RouteFact | None = None
     after_route: int = 0
@@ -890,6 +900,9 @@ def _count(
             intents.setdefault(place, []).append(_saved_intent(event))
     elif event.type == TOOL_RESULT:
         _count_result(tally, calls, event)
+    elif event.type == ACCOUNT_PICKED:
+        pick = pick_of(event)
+        tally.picks[pick.call_id] = pick
     else:
         _count_mark(tally, event)
 
@@ -999,6 +1012,7 @@ def _count_reply(
     tally.whole, tally.whole_id, tally.whole_seq = reply, event.event_id, event.seq
     tally.whole_at = event.at
     tally.first_call = len(calls)
+    tally.picks = {}
     # Call ids are only unique inside one reply, so the intents of an
     # earlier reply are forgotten.
     intents.clear()
@@ -1053,8 +1067,12 @@ def _open_calls(
         "other",
     )
     found: list[OpenCall] = []
+    split = 0
     for offset, call in enumerate(tool_calls(tally.whole)):
         place = tally.first_call + offset
+        pick = tally.picks.get(call.id)
+        # One look in several accounts is one call of the model's.
+        split += pick is not None and pick.asked_as != call.id
         if calls[place].result is not None:
             continue
         request = requests.get((tally.whole_seq, offset))
@@ -1068,10 +1086,12 @@ def _open_calls(
                 reply_seq=tally.whole_seq,
                 reply_at=tally.whole_at,
                 place=offset,
+                asked_place=offset - split,
                 intents=tuple(intents.get(place, ())),
                 cut=cut_reply and parts[-1] == call,
                 request=request,
                 held_at=holds.get((tally.whole_seq, offset)),
+                pick=pick,
             )
         )
     return tuple(found)

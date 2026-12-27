@@ -1,5 +1,5 @@
 // What Lamplighter may do in an account, in two cards: what it looks up and
-// what it changes. Each row says what it does with a switch at its right,
+// what it changes. Each row says what it does with its answer at its right,
 // and opens to the tools behind it, in their server's own words.
 
 import Core
@@ -12,9 +12,9 @@ import Words
 struct AccountToolsView: View {
     let tools: AccountTools
     let limit: AppWords?
-    /// Whether a row's switch is on, and what flipping it does.
-    let isOn: (ToolLine) -> Bool
-    let flip: @MainActor (ToolLine, Bool) -> Void
+    /// The answer a row shows, and what picking another does.
+    let answer: (ToolLine) -> AccountAnswer
+    let pick: @MainActor (AccountAnswer, ToolLine) -> Void
 
     var body: some View {
         if tools.lines.isEmpty {
@@ -24,10 +24,7 @@ struct AccountToolsView: View {
             LabelledPart(AccountWords.lookUps) { card(tools.lookUps) }
         }
         if !tools.changes.isEmpty {
-            LabelledPart(AccountWords.changes) {
-                card(tools.changes)
-                if let asks = tools.asks { AccountFoot(asks) }
-            }
+            LabelledPart(AccountWords.changes) { card(tools.changes) }
         }
         if let limit { AccountFoot(limit, icon: .lock) }
     }
@@ -35,17 +32,17 @@ struct AccountToolsView: View {
     private func card(_ lines: [ToolLine]) -> some View {
         LinedCard {
             ForEach(lines) { line in
-                ToolLineView(line: line, isOn: isOn(line)) { flip(line, $0) }
+                ToolLineView(line: line, answer: answer(line)) { pick($0, line) }
             }
         }
     }
 }
 
-/// One thing Lamplighter may do, with its switch.
-private struct ToolLineView: View {
+/// One thing Lamplighter may do, with its answer.
+struct ToolLineView: View {
     let line: ToolLine
-    let isOn: Bool
-    let flip: @MainActor (Bool) -> Void
+    let answer: AccountAnswer
+    let pick: @MainActor (AccountAnswer) -> Void
     @State private var isOpen = false
 
     var body: some View {
@@ -63,7 +60,7 @@ private struct ToolLineView: View {
                     if line.tools.count > 1 || line.icon == nil {
                         OpensMore(moreWords, isOpen: $isOpen)
                     }
-                    AccountSwitch(name: line.title, isOn: isOn, flip: flip)
+                    AnswerPicker(line: line, answer: answer, pick: pick)
                 }
             }
             if isOpen { ServersWords(tools: line.tools) }
@@ -113,19 +110,26 @@ struct OpensMore: View {
     }
 }
 
-/// The switch of something Lamplighter may do.
-struct AccountSwitch: View {
-    let name: PlainName
-    let isOn: Bool
-    let flip: @MainActor (Bool) -> Void
+/// Allow, Ask or Never, for something Lamplighter may do.
+struct AnswerPicker: View {
+    let line: ToolLine
+    let answer: AccountAnswer
+    let pick: @MainActor (AccountAnswer) -> Void
 
     var body: some View {
-        // `set: flip` stops the Mac's compiler with an error of its own.
-        Toggle(isOn: Binding(get: { isOn }, set: { flip($0) })) {
-            Text(MemoryLineText.drawn([plainNamePiece(name)]))
-        }
-        .toggleStyle(.canvasSwitch)
-        .labelsHidden()
+        SettingsPicker(
+            shown: AccountChoices.answer.shown(answer),
+            choices: line.choices.compactMap { choice in
+                AccountChoices.answer.words[choice].map { (value: choice, words: $0) }
+            },
+            chosen: answer, spoken: MemoryLineText.drawn(spoken), pick: pick
+        )
+    }
+
+    /// "Read your email: Allow". The answer alone would leave out what it is for.
+    private var spoken: [MemoryPiece] {
+        let words = AccountChoices.answer.words[answer]
+        return [plainNamePiece(line.title)] + (words.map { [.words(": " + $0)] } ?? [])
     }
 }
 
