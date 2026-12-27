@@ -758,6 +758,17 @@ from lamplighter.ports.verdict import (
 from lamplighter.ports.visible_text import visible_text, visible_within
 from lamplighter.ports.wall_processes import END_WITHIN_S, WallProcesses
 from lamplighter.ports.web_search import WebHit, WebHits, WebSearch
+from lamplighter.ports.workbook_reader import (
+    MOST_WORKBOOK_BYTES,
+    MOST_WORKBOOK_CELLS,
+    CellNote,
+    NamedTable,
+    NotCells,
+    ReadCell,
+    ReadTab,
+    ReadWorkbook,
+    WorkbookReader,
+)
 from lamplighter.ports.workbook_writer import (
     BookCell,
     BookColumn,
@@ -1530,4 +1541,13 @@ __all__ = [
     "Workbook",
     "WorkbookWriter",
     "DocumentWriter",
+    "MOST_WORKBOOK_BYTES",
+    "MOST_WORKBOOK_CELLS",
+    "CellNote",
+    "NamedTable",
+    "NotCells",
+    "ReadCell",
+    "ReadTab",
+    "ReadWorkbook",
+    "WorkbookReader",
 ]

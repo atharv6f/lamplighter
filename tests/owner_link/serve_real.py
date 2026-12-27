@@ -22,7 +22,6 @@ from pathlib import Path
 
 from lamplighter.adapters import (
     CountingIds,
-    FakePdfReader,
     FakeSecrets,
     FakeSkillSource,
     WordDocuments,
@@ -47,6 +46,7 @@ from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.service import run_service
 from tests.account_kit import no_checks, no_client
+from tests.file_readers import FAKE_READERS
 from tests.owner_link.own_parts import no_connector_sources, no_try
 from tests.service_kit import Served, served
 from tests.skill_sources import MADE_UP_SKILL
@@ -105,7 +105,7 @@ def _wired_as_main(made: Served) -> Served:
             SiteSecrets(FakeSecrets({})),
             no_connector_sources(),
             BenchBook(bench),
-            FileSource(FakePdfReader()),
+            FileSource(FAKE_READERS),
             SheetSource(IronCalcCalculator(()), XlsxWorkbooks()),
             WordSource(WordDocuments()),
             LinkReader(FakeSkillSource({}, otherwise=MADE_UP_SKILL)),

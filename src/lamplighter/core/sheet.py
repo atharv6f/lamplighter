@@ -27,6 +27,8 @@ type SourceKind = Literal["email", "file", "web", "event", "chat"]
 SOURCE_KINDS: tuple[str, ...] = get_args(SourceKind.__value__)
 
 MOST_DECIMALS = 10
+MOST_COLUMNS = 100
+MOST_ROWS = 20_000
 # Up to here a number keeps every digit it was written with.
 MOST_AMOUNT = 1e15
 MOST_CURRENCY_CHARS = 4

@@ -21,6 +21,7 @@ from lamplighter.adapters import (
     ChatSearch,
     FakeExecutor,
     FakeNameFinder,
+    FakeWorkbookReader,
     JobProposals,
     NotifyingInbox,
     NotifyingLog,
@@ -198,6 +199,7 @@ def service_parts(
                 artifact_stores_on(connection, config, clock, NO_SECRETS),
                 NO_SHEETS,
                 PageLayouts(HexIds()),
+                FakeWorkbookReader(),
             ),
         )
         held.append(built)
