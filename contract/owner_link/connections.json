@@ -362,7 +362,7 @@
   "connector.approve": {
    "kind": "act",
    "needs": "connectors",
-   "doc": "Approve a connector's tools exactly as they were shown. The connector is used from the next run, with no restart.",
+   "doc": "Approve a connector's tools exactly as they were shown. The connector is used from the next run, with no restart. A chat that asked for the app carries on by itself.",
    "params": [
     [
      "server",
@@ -383,6 +383,11 @@
      "name",
      "string?",
      "What the owner calls the account. Left out, it keeps the name `connector.get` showed."
+    ],
+    [
+     "job",
+     "JobId?",
+     "The job whose ask for the app this answers. It gets each tool of the account that is not answered with never, and then runs once, now."
     ]
    ],
    "confirm": "strong",

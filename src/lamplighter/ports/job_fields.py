@@ -57,6 +57,8 @@ _MOST_SECONDS = 604_800
 _MOST_DOLLARS = 10_000
 # Room for every tool of several accounts of each app.
 _MOST_CONNECTOR_TOOLS = 512
+# More than the apps there are to connect.
+_MOST_APPS = 32
 _MICRO = 1_000_000
 MOST_WAKE_URLS = 5
 MOST_URL_CHARS = 2_000
@@ -97,6 +99,8 @@ def job_fields(job: ScheduledJob) -> JsonObject:
     }
     if job.connector_tools:
         fields["connector_tools"] = list(job.connector_tools)
+    if job.without:
+        fields["without"] = list(job.without)
     if job.permission_mode != "auto":
         fields["permission_mode"] = job.permission_mode
     if job.telling != "always":
@@ -260,6 +264,7 @@ def _filled(fields: Mapping[str, object]) -> ScheduledJob:
         paused_until=values.get("paused_until"),
         ended_at=values.get("ended_at"),
         sent_out_at=values.get("sent_out_at"),
+        without=tuple(sorted(values.get("without", ()))),
     )
 
 
@@ -515,6 +520,13 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("paused_until", _where(is_date, "paused_until must be a date YYYY-MM-DD")),
     ("ended_at", _where(_text(is_time_text), f"ended_at {_A_TIME}")),
     ("sent_out_at", _where(_text(is_time_text), f"sent_out_at {_A_TIME}")),
+    (
+        "without",
+        _where(
+            _is_set_of(_MOST_APPS, is_job_id),
+            f"without must be a list of 0 to {_MOST_APPS} different apps",
+        ),
+    ),
 )
 _KEYS = frozenset(key for key, _ in _CHECKS)
 _REQUIRED = frozenset({"id", "name", "zone", "starts", "told"})

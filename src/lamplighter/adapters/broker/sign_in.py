@@ -138,7 +138,7 @@ async def _one_try(
     finally:
         await loopback.close()
     if answer is None:
-        return _no_answer(server, client.reused)
+        return _no_answer(server, sign_in, client.reused)
     code = _code_from(server, answer, state, sign_in.issuer, metadata)
     if isinstance(code, Failure):
         return code
@@ -377,9 +377,16 @@ def _code_from(
     return code
 
 
-def _no_answer(server: str, reused: bool) -> Failure:
+def _no_answer(server: str, sign_in: OAuthSignIn, reused: bool) -> Failure:
     message = f"No answer came back for {server} in 5 minutes."
-    if reused:
+    if sign_in.client == "typed":
+        # Google and Slack let nobody but its maker use such a key, say so in the
+        # browser, and never call back. The key itself is good.
+        message += (
+            " If the page said you're blocked, that account isn't the one the key"
+            " was made with. Sign in with that one, or make a key for this one."
+        )
+    elif reused:
         # RFC 6749 4.1.2.1: a service that does not know a client shows its
         # error in the browser and never calls back.
         message += (

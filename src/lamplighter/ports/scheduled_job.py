@@ -68,6 +68,9 @@ class ScheduledJob:
     ran or is to run on a model on this Mac. `sent_out_at` is when you last said
     to send what it had read and written to a model elsewhere, or None. Its
     runs may then read its own runs up to that time.
+
+    `without` are the apps its runs asked for that you told it to do without, by
+    their names in the code.
     """
 
     id: str
@@ -99,6 +102,7 @@ class ScheduledJob:
     paused_until: str | None = None
     ended_at: str | None = None
     sent_out_at: str | None = None
+    without: tuple[str, ...] = ()
 
 
 def told_text(job: ScheduledJob) -> str:

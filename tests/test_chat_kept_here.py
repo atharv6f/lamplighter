@@ -179,6 +179,7 @@ def test_a_chat_that_starts_here_uses_only_this_mac(tmp_path: Path) -> None:
         "explore",
         "research_web",
         "ask_you",
+        "connect_app",
         "hand_over",
     }
     assert started(made.events()) == [True]
@@ -199,6 +200,7 @@ def test_a_chat_kept_here_stays_here_when_the_main_changes(
         "explore",
         "research_web",
         "ask_you",
+        "connect_app",
         "hand_over",
     }
     assert started(made.events()) == [True, True]
@@ -215,6 +217,7 @@ def test_a_chat_that_starts_elsewhere_has_the_same_tools(tmp_path: Path) -> None
         "explore",
         "research_web",
         "ask_you",
+        "connect_app",
         "hand_over",
     }
     assert started(made.events()) == [False]

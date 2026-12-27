@@ -179,6 +179,11 @@
   "needs_you": [
    {
     "account": "made-up text",
+    "app": {
+     "server": "made-up text",
+     "service": "made-up text",
+     "title": "made-up text"
+    },
     "candidate": "made-up ConfigId",
     "connector": "made-up text",
     "due": "2026-12-09T22:15:04Z",
@@ -312,6 +317,11 @@
   "shown_as": "made-up text",
   "size_bytes": 7,
   "unfit": "needs_account"
+ },
+ "AppNeeded": {
+  "server": "made-up text",
+  "service": "made-up text",
+  "title": "made-up text"
  },
  "AppOnThisMac": {
   "app": "lamplighter",
@@ -731,6 +741,11 @@
  },
  "AttentionEntry": {
   "account": "made-up text",
+  "app": {
+   "server": "made-up text",
+   "service": "made-up text",
+   "title": "made-up text"
+  },
   "candidate": "made-up ConfigId",
   "connector": "made-up text",
   "due": "2026-12-09T22:15:04Z",
@@ -809,6 +824,11 @@
   "entries": [
    {
     "account": "made-up text",
+    "app": {
+     "server": "made-up text",
+     "service": "made-up text",
+     "title": "made-up text"
+    },
     "candidate": "made-up ConfigId",
     "connector": "made-up text",
     "due": "2026-12-09T22:15:04Z",
@@ -1664,9 +1684,14 @@
     }
    }
   ],
+  "app": {
+   "server": "made-up text",
+   "service": "made-up text",
+   "title": "made-up text"
+  },
   "at": "2026-12-09T22:15:04Z",
   "ended_at": "2026-12-09T22:15:04Z",
-  "ending": "replaced",
+  "ending": "connected",
   "id": "made-up ItemId",
   "kind": "choice",
   "question": {
@@ -1711,9 +1736,14 @@
       "unseen": []
      }
     ],
+    "app": {
+     "server": "made-up text",
+     "service": "made-up text",
+     "title": "made-up text"
+    },
     "at": "2026-12-09T22:15:04Z",
     "ended_at": "2026-12-09T22:15:04Z",
-    "ending": "replaced",
+    "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
     "question": {
@@ -1817,9 +1847,14 @@
       "unseen": []
      }
     ],
+    "app": {
+     "server": "made-up text",
+     "service": "made-up text",
+     "title": "made-up text"
+    },
     "at": "2026-12-09T22:15:04Z",
     "ended_at": "2026-12-09T22:15:04Z",
-    "ending": "replaced",
+    "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
     "question": {
@@ -1935,9 +1970,14 @@
       "unseen": []
      }
     ],
+    "app": {
+     "server": "made-up text",
+     "service": "made-up text",
+     "title": "made-up text"
+    },
     "at": "2026-12-09T22:15:04Z",
     "ended_at": "2026-12-09T22:15:04Z",
-    "ending": "replaced",
+    "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
     "question": {
@@ -2260,6 +2300,7 @@
     "tool": "made-up text"
    }
   ],
+  "job": "made-up JobId",
   "name": "made-up text",
   "server": "made-up text",
   "tools_hash": "made-up Hash"
@@ -4570,6 +4611,13 @@
    }
   ]
  },
+ "JobGoWithoutParams": {
+  "job": "made-up JobId",
+  "service": "made-up text"
+ },
+ "JobGoWithoutReturns": {
+  "at_pos": 7
+ },
  "JobLimits": {
   "cost": 7,
   "seconds": 7,
@@ -5306,6 +5354,13 @@
  "JobUntil": {
   "date": "made-up text",
   "words": "made-up text"
+ },
+ "JobUseAccountParams": {
+  "job": "made-up JobId",
+  "server": "made-up text"
+ },
+ "JobUseAccountReturns": {
+  "at_pos": 7
  },
  "JobUseParams": {
   "job": "made-up JobId",
@@ -10763,9 +10818,14 @@
      }
     }
    ],
+   "app": {
+    "server": "made-up text",
+    "service": "made-up text",
+    "title": "made-up text"
+   },
    "at": "2026-12-09T22:15:04Z",
    "ended_at": "2026-12-09T22:15:04Z",
-   "ending": "replaced",
+   "ending": "connected",
    "id": "made-up ItemId",
    "kind": "choice",
    "question": {
@@ -10871,9 +10931,14 @@
       "unseen": []
      }
     ],
+    "app": {
+     "server": "made-up text",
+     "service": "made-up text",
+     "title": "made-up text"
+    },
     "at": "2026-12-09T22:15:04Z",
     "ended_at": "2026-12-09T22:15:04Z",
-    "ending": "replaced",
+    "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
     "question": {
@@ -11039,9 +11104,14 @@
       "unseen": []
      }
     ],
+    "app": {
+     "server": "made-up text",
+     "service": "made-up text",
+     "title": "made-up text"
+    },
     "at": "2026-12-09T22:15:04Z",
     "ended_at": "2026-12-09T22:15:04Z",
-    "ending": "replaced",
+    "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
     "question": {
@@ -11139,9 +11209,13 @@
     "began_on": "phone",
     "choice": {
      "answers": [],
+     "app": {
+      "service": "made-up text",
+      "title": "made-up text"
+     },
      "at": "2026-12-09T22:15:04Z",
      "ended_at": "2026-12-09T22:15:04Z",
-     "ending": "replaced",
+     "ending": "connected",
      "id": "made-up ItemId",
      "kind": "choice",
      "question": {
@@ -11225,9 +11299,14 @@
       "unseen": []
      }
     ],
+    "app": {
+     "server": "made-up text",
+     "service": "made-up text",
+     "title": "made-up text"
+    },
     "at": "2026-12-09T22:15:04Z",
     "ended_at": "2026-12-09T22:15:04Z",
-    "ending": "replaced",
+    "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
     "question": {
@@ -11355,9 +11434,14 @@
       "unseen": []
      }
     ],
+    "app": {
+     "server": "made-up text",
+     "service": "made-up text",
+     "title": "made-up text"
+    },
     "at": "2026-12-09T22:15:04Z",
     "ended_at": "2026-12-09T22:15:04Z",
-    "ending": "replaced",
+    "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
     "question": {
@@ -11457,9 +11541,14 @@
       "unseen": []
      }
     ],
+    "app": {
+     "server": "made-up text",
+     "service": "made-up text",
+     "title": "made-up text"
+    },
     "at": "2026-12-09T22:15:04Z",
     "ended_at": "2026-12-09T22:15:04Z",
-    "ending": "replaced",
+    "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
     "question": {
@@ -11577,9 +11666,14 @@
       "unseen": []
      }
     ],
+    "app": {
+     "server": "made-up text",
+     "service": "made-up text",
+     "title": "made-up text"
+    },
     "at": "2026-12-09T22:15:04Z",
     "ended_at": "2026-12-09T22:15:04Z",
-    "ending": "replaced",
+    "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
     "question": {
@@ -14056,9 +14150,14 @@
       "unseen": []
      }
     ],
+    "app": {
+     "server": "made-up text",
+     "service": "made-up text",
+     "title": "made-up text"
+    },
     "at": "2026-12-09T22:15:04Z",
     "ended_at": "2026-12-09T22:15:04Z",
-    "ending": "replaced",
+    "ending": "connected",
     "id": "made-up ItemId",
     "kind": "choice",
     "question": {
@@ -14309,6 +14408,11 @@
   "attention": [
    {
     "account": "made-up text",
+    "app": {
+     "server": "made-up text",
+     "service": "made-up text",
+     "title": "made-up text"
+    },
     "candidate": "made-up ConfigId",
     "connector": "made-up text",
     "due": "2026-12-09T22:15:04Z",

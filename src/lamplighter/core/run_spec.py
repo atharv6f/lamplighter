@@ -148,6 +148,10 @@ class RunSpec:
     you a question and hand you what only you can finish. A job's run, a
     helper's and a trial's have no one to answer, so theirs is False.
 
+    `go_without` are the apps you told the job to do without, by their names
+    in the code, and empty for any other run. It is in no config id, as it
+    changes only the answer to an ask for one of them.
+
     `sub_runs` are the kinds of sub-run this run may start, each through
     its tool, and a sub-run's report is cut to `sub_run_output_cap`
     characters. `sub_run_kind` is the kind of a child's run, and None for a
@@ -236,6 +240,7 @@ class RunSpec:
     leaves_job_briefs: bool = False
     artifact_types: tuple[ArtifactType, ...] = ()
     asks_you: bool = False
+    go_without: tuple[str, ...] = ()
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
     screen: ScreenSettings | None = None

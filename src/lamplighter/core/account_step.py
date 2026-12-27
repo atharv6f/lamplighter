@@ -30,6 +30,7 @@ from lamplighter.core.accounts import (
     server_of,
 )
 from lamplighter.core.answered_calls import AnsweredCall, answered_calls
+from lamplighter.core.connect_app import says_connected
 from lamplighter.core.connector_grant import accounts_in, loaded_sets
 from lamplighter.core.event_types import ACCOUNT_PICKED
 from lamplighter.core.offer_replay import typed_part
@@ -354,15 +355,24 @@ def _context(
 
 
 def _newest_message(events: Sequence[Event]) -> Event | None:
-    # A repair goes on with the answer to what you typed before it.
+    # A repair, and the word that an app is connected, each go on with what you
+    # typed before.
     return next(
         (
             event
             for event in reversed(events)
-            if event.type == USER_MESSAGE and event.payload.get("repair") is None
+            if event.type == USER_MESSAGE
+            and event.payload.get("repair") is None
+            and not _is_connected(event)
         ),
         None,
     )
+
+
+def _is_connected(message: Event) -> bool:
+    answers = message.payload.get("answers")
+    text = str(message.payload.get("text"))
+    return isinstance(answers, str) and says_connected(text, answers)
 
 
 def _typed(message: Event | None) -> str:

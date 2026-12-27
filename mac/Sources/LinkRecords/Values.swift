@@ -153,6 +153,10 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// Lamplighter asked the owner something only they know. It stays until they answer or skip it.
     public static let choice = AttentionKind(rawValue: "choice")
 
+    /// A chat or a job needs an app that it can't use yet. A chat's stays until the owner connects
+    /// it or says not now, a job's until the job has it or goes on without it.
+    public static let connect = AttentionKind(rawValue: "connect")
+
     /// A run failed, or its check failed.
     public static let failedRun = AttentionKind(rawValue: "failed_run")
 
@@ -184,7 +188,7 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let keptMessage = AttentionKind(rawValue: "kept_message")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.choice, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.yoursToDo, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
+    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.choice, AttentionKind.connect, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.yoursToDo, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
 }
 
 /// What a notice is about.
@@ -438,8 +442,11 @@ public struct ChoiceEnding: RawRepresentable, Codable, Sendable, Hashable {
     /// The owner changed an earlier message, and it fell away with the rest.
     public static let replaced = ChoiceEnding(rawValue: "replaced")
 
+    /// The owner connected the app it asked for.
+    public static let connected = ChoiceEnding(rawValue: "connected")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [ChoiceEnding] = [ChoiceEnding.answered, ChoiceEnding.skipped, ChoiceEnding.typed, ChoiceEnding.newer, ChoiceEnding.replaced]
+    public static let known: [ChoiceEnding] = [ChoiceEnding.answered, ChoiceEnding.skipped, ChoiceEnding.typed, ChoiceEnding.newer, ChoiceEnding.replaced, ChoiceEnding.connected]
 }
 
 /// Where a working copy stands.

@@ -2074,7 +2074,7 @@ public struct ConnectorAddReturns: Codable, Sendable, Equatable {
 }
 
 /// Approve a connector's tools exactly as they were shown. The connector is used from the next run,
-/// with no restart.
+/// with no restart. A chat that asked for the app carries on by itself.
 public struct ConnectorApproveParams: Codable, Sendable, Equatable {
     /// Which.
     public let server: String
@@ -2089,12 +2089,17 @@ public struct ConnectorApproveParams: Codable, Sendable, Equatable {
     /// What the owner calls the account. Left out, it keeps the name `connector.get` showed.
     public let name: String?
 
+    /// The job whose ask for the app this answers. It gets each tool of the account that is not
+    /// answered with never, and then runs once, now.
+    public let job: JobId?
+
     /// Makes the record from its fields.
-    public init(server: String, toolsHash: Hash, answers: [ToolAnswer]? = nil, name: String? = nil) {
+    public init(server: String, toolsHash: Hash, answers: [ToolAnswer]? = nil, name: String? = nil, job: JobId? = nil) {
         self.server = server
         self.toolsHash = toolsHash
         self.answers = answers
         self.name = name
+        self.job = job
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -2102,11 +2107,12 @@ public struct ConnectorApproveParams: Codable, Sendable, Equatable {
         case toolsHash = "tools_hash"
         case answers
         case name
+        case job
     }
 }
 
 /// Approve a connector's tools exactly as they were shown. The connector is used from the next run,
-/// with no restart.
+/// with no restart. A chat that asked for the app carries on by itself.
 public struct ConnectorApproveReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
@@ -4393,6 +4399,82 @@ public struct JobSkipParams: Codable, Sendable, Equatable {
 
 /// Skip one due time of a job. The ledger records it as skipped by the owner.
 public struct JobSkipReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Give a job an account that is connected already, for an app its run asked for. The job gets each
+/// of its tools that is not answered with never, and then runs once, now.
+public struct JobUseAccountParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let job: JobId
+
+    /// The account, by its connector's name.
+    public let server: String
+
+    /// Makes the record from its fields.
+    public init(job: JobId, server: String) {
+        self.job = job
+        self.server = server
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+        case server
+    }
+}
+
+/// Give a job an account that is connected already, for an app its run asked for. The job gets each
+/// of its tools that is not answered with never, and then runs once, now.
+public struct JobUseAccountReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Have a job go on without an app its run asked for. Its runs are told so, and it asks for that
+/// app no more. It gives the job nothing, so it is a press.
+public struct JobGoWithoutParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let job: JobId
+
+    /// The app, by its name in the code.
+    public let service: String
+
+    /// Makes the record from its fields.
+    public init(job: JobId, service: String) {
+        self.job = job
+        self.service = service
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+        case service
+    }
+}
+
+/// Have a job go on without an app its run asked for. Its runs are told so, and it asks for that
+/// app no more. It gives the job nothing, so it is a press.
+public struct JobGoWithoutReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos
