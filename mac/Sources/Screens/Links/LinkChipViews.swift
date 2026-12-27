@@ -177,8 +177,9 @@ struct LinksTooManyLine: View {
 }
 
 extension TextRole {
-    /// The name on a chip of a linked thing.
-    static let linkChip = TextRole(.small, Palette.ink, oneLine: true)
+    /// The name on a chip of a linked thing. It is not kept at its full
+    /// width, so a long one is cut where the chip ends.
+    static let linkChip = TextRole(.small, Palette.ink)
     /// The quiet words after it.
     static let linkChipDetail = TextRole(.small, Palette.ink3, oneLine: true)
 }
