@@ -129,7 +129,7 @@ enum PageScriptError: Error {
     /// no element of the page called `lamplighter` is found in its place.
     private static func wrapped(_ script: PageScript) -> String {
         """
-        var lamplighter;
+        globalThis.lamplighter ??= {};
         
         lamplighter.\(script.name) = (say => {
         \(script.source)
