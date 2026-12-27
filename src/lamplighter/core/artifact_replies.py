@@ -4,19 +4,17 @@ What kept a save from happening always starts with the words that nothing was
 saved, so a model never tells you of a change that isn't there.
 """
 
-import json
 from collections.abc import Collection, Sequence
 from itertools import pairwise
-from typing import cast
 
 from lamplighter.core.run_view import CallRecord
+from lamplighter.core.shared_words import shown_words
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactForm,
     ArtifactHead,
     ArtifactType,
     FoundArtifact,
-    JsonValue,
 )
 
 NOTHING_MADE = "Nothing was made."
@@ -40,8 +38,8 @@ READ_HOW_FIRST = (
 )
 CHECK_AGAINST_HOW = (
     "You wrote this before you were told how. The rules follow. Put right with"
-    " change_artifact only what breaks one of them, such as a chart drawn with signs,"
-    " and leave the rest as it is."
+    " change_artifact what breaks one of them too, such as a chart drawn with signs."
+    " Don't write all of it again."
 )
 SAYS_THAT_ALREADY = "It already says that."
 NONE_FOUND = "None found. Every word has to be there, so try fewer words."
@@ -188,18 +186,8 @@ def was_told(calls: Sequence[CallRecord], text: str) -> bool:
 
 
 def result_text(call: CallRecord) -> str:
-    """Give what the result of a call says, or nothing while it has none.
-
-    A result with text from outside is saved as JSON, in which a line break and
-    a quotation mark look otherwise than in the text itself.
-    """
-    said = call.result or ""
-    try:
-        wrapped = cast(JsonValue, json.JSONDecoder().raw_decode(said)[0])
-    except (ValueError, RecursionError):
-        return said
-    inner = wrapped.get("outside_text") if isinstance(wrapped, dict) else None
-    return inner if isinstance(inner, str) else said
+    """Give what the result of a call says, or nothing while it has none."""
+    return shown_words({"text": call.result})
 
 
 def was_read_again(calls: Sequence[CallRecord], artifact_id: str) -> bool:

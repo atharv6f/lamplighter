@@ -41,7 +41,7 @@ from lamplighter.core.given_numbers import not_given
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import open_run_id
 from lamplighter.core.run_spec import RunSpec
-from lamplighter.core.run_view import OpenCall, RunView
+from lamplighter.core.run_view import CallRecord, OpenCall, RunView
 from lamplighter.core.sheet_from_file import SheetText
 from lamplighter.core.tool_step import tool_payload
 from lamplighter.core.your_words import tainted_at
@@ -247,7 +247,7 @@ async def _make(work: _Call) -> _Did:
     if title is None:
         return _not_made("Give it a title.")
     did = await _make_of(work, form, title, text)
-    if replies.was_told(work.view.calls, form.how_to):
+    if replies.was_told(_saving(work.view), form.how_to):
         return did
     return _with_rules(did, form)
 
@@ -502,6 +502,14 @@ async def _saved(
     return _Did(_told(text, at.head.outside), fact)
 
 
+def _saving(view: RunView) -> list[CallRecord]:
+    """Give the run's calls whose results are the harness's own words.
+
+    A page or a file could repeat those words, and must not pass for them.
+    """
+    return [call for call in view.calls if call.key[0] in _WRITES]
+
+
 def _read_again(
     work: _Call, form: ArtifactForm, at: ArtifactAt, parts: Sequence[str]
 ) -> str:
@@ -510,7 +518,7 @@ def _read_again(
     text = form.written(at, parts)
     if head.type not in replies.READ_TWICE or len(text) < _MUCH:
         return ""
-    if replies.was_read_again(view.calls, head.artifact_id):
+    if replies.was_read_again(_saving(view), head.artifact_id):
         return ""
     given = [words for _, words in view.your_words]
     if view.stamp is not None:
@@ -528,7 +536,7 @@ async def _faults(work: _Call, form: ArtifactForm, at: ArtifactAt) -> str:
     found = await form.faults(at)
     if isinstance(found, Failure):
         return replies.not_checked_text(found.kind)
-    rounds = replies.rounds_told(work.view.calls, at.head.artifact_id)
+    rounds = replies.rounds_told(_saving(work.view), at.head.artifact_id)
     return replies.faults_text((*look_faults(at.look), *found), rounds)
 
 

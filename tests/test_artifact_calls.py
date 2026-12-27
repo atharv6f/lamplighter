@@ -296,6 +296,35 @@ def test_what_a_model_wrote_before_it_was_told_how_is_kept(chat: ArtifactChat) -
     assert DOCUMENTS.how_to not in plain_text(later)
 
 
+def test_a_text_that_repeats_the_rules_does_not_pass_for_them(
+    chat: ArtifactChat,
+) -> None:
+    made_by(chat, f"The rules say:\n\n`````\n{DOCUMENTS.how_to}\n`````")
+    (found,) = chat.run(call("find_artifacts"), session="other")
+    named = re.search(r"a-[0-9a-f]{12}", plain_text(found))
+    assert named is not None
+    read, early = chat.run(
+        call("read_artifact", id=named[0]), lambda _: make(PLAN), session="other"
+    )
+    assert DOCUMENTS.how_to in plain_text(read)
+    assert "You wrote this before you were told how." in plain_text(early)
+
+
+def test_a_long_early_text_is_read_again_as_well(chat: ArtifactChat) -> None:
+    long = "# Picnic\n\n" + "We eat outside. " * 50 + "Bring 52 cups."
+    _, early = chat.run(call(PAGE.name), lambda _: make(long))
+    said = plain_text(early)
+    assert "Before you answer, read it once more" in said
+    assert "were given: 52." in said and said.endswith(DOCUMENTS.how_to)
+
+
+def test_a_sheet_that_can_not_be_read_tells_its_rules_once(chat: ArtifactChat) -> None:
+    sheet = call("make_artifact", type="sheet", title="Costs", text="no table")
+    _, early = chat.run(call(PAGE.name), lambda _: sheet)
+    assert early["is_error"] is True
+    assert plain_text(early).count(FORMS["sheet"].how_to) == 1
+
+
 def test_a_text_that_can_not_be_read_gets_the_rules_with_what_is_wrong(
     chat: ArtifactChat,
 ) -> None:
@@ -416,6 +445,8 @@ def test_the_new_words_of_a_replace_may_be_given_as_text(chat: ArtifactChat) -> 
     artifact_id = made_by(chat)
     chat.run(change(artifact_id, 1, {"do": "replace", "old": "noon", "text": "one"}))
     assert whole(now(chat, artifact_id)) == PLAN.replace("noon", "one")
+    line: JsonObject = {"do": "replace", "old": "one", "text": "We meet at two."}
+    assert "only the words in place of old" in chat.one(change(artifact_id, 2, line))
     both: JsonObject = {"do": "replace", "old": "one", "new": "two", "text": "ten"}
     chat.run(change(artifact_id, 2, both))
     assert whole(now(chat, artifact_id)) == PLAN.replace("noon", "two")
