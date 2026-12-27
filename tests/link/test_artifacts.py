@@ -143,8 +143,14 @@ def test_an_earlier_version_is_given_beside_what_the_artifact_is_now(
 
 def test_a_long_artifact_comes_in_pieces_that_join(world: World) -> None:
     # The characters that take the most room on the link: each is 12 bytes.
-    words = "🧺" * 2_000
-    world.make(*(text(number, words) for number in range(1, 90)))
+    words = "🧺" * 4_900
+    baskets = [{"md": words}] * 40
+    world.make(
+        *(
+            AddPart(part_id(number), "text", None, "last", body)
+            for number, body in enumerate(baskets)
+        )
+    )
     pieces: list[str] = []
     offset: int | None = 0
     while offset is not None:
@@ -157,7 +163,7 @@ def test_a_long_artifact_comes_in_pieces_that_join(world: World) -> None:
     assert len(pieces) > 2
     assert {len(piece) for piece in pieces[:-1]} == {MOST_PIECE_CHARS}
     parts: list[dict[str, JsonValue]] = json.loads("".join(pieces))
-    assert [part["body"] for part in parts] == [{"md": words}] * 89
+    assert [part["body"] for part in parts] == baskets
 
 
 def test_an_offset_outside_the_parts_is_refused(world: World) -> None:
