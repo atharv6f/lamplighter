@@ -10,6 +10,8 @@ import Observation
 
 /// For each record, by its Swift name: read a sample, then write it again.
 let roundTrips: [String: @Sendable (Data) throws -> Data] = [
+    "ArtifactLook": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactLook.self, from: $0)) },
+    "Artifact": { try JSONEncoder().encode(try JSONDecoder().decode(Artifact.self, from: $0)) },
     "AttentionEntry": { try JSONEncoder().encode(try JSONDecoder().decode(AttentionEntry.self, from: $0)) },
     "HeldUp": { try JSONEncoder().encode(try JSONDecoder().decode(HeldUp.self, from: $0)) },
     "Notice": { try JSONEncoder().encode(try JSONDecoder().decode(Notice.self, from: $0)) },
@@ -169,6 +171,8 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "DayUse": { try JSONEncoder().encode(try JSONDecoder().decode(DayUse.self, from: $0)) },
     "DayCost": { try JSONEncoder().encode(try JSONDecoder().decode(DayCost.self, from: $0)) },
     "UsageLimits": { try JSONEncoder().encode(try JSONDecoder().decode(UsageLimits.self, from: $0)) },
+    "ArtifactGetParams": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactGetParams.self, from: $0)) },
+    "ArtifactGetReturns": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactGetReturns.self, from: $0)) },
     "DeliveryShownParams": { try JSONEncoder().encode(try JSONDecoder().decode(DeliveryShownParams.self, from: $0)) },
     "DeliveryShownReturns": { try JSONEncoder().encode(try JSONDecoder().decode(DeliveryShownReturns.self, from: $0)) },
     "AttentionListParams": { try JSONEncoder().encode(try JSONDecoder().decode(AttentionListParams.self, from: $0)) },
@@ -530,6 +534,8 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
 
 /// Every other generated type, named once.
 let otherTypes: [Any.Type] = [
+    ArtifactType.self,
+    Spacing.self,
     AttentionKind.self,
     NoticeKind.self,
     PermissionMode.self,
@@ -595,6 +601,7 @@ let otherTypes: [Any.Type] = [
     SkillAuthor.self,
     SkillState.self,
     UnsafeSkill.self,
+    ArtifactId.self,
     SessionId.self,
     ItemId.self,
     OutId.self,

@@ -73,7 +73,7 @@ private let run = RunId(rawValue: "made-up-run")
     let item = ItemId(rawValue: "made-up-item")
     for route: Route in [
         .chat(chat), .runStep(chat, run, item), .runChanges(chat, run), .runDetails(chat, run),
-        .undoPlan(chat, run),
+        .undoPlan(chat, run), .artifact(chat, ArtifactId(rawValue: "a-00000000000a")),
     ] {
         #expect(route.session == chat, "\(route)")
     }
