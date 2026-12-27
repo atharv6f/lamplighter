@@ -1798,6 +1798,55 @@ public struct ProofKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ProofKind] = [ProofKind.presence, ProofKind.signature, ProofKind.code]
 }
 
+/// What a file made from an artifact is.
+public struct ArtifactFile: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// An Excel file of a sheet, with its formulas and what they come to.
+    public static let excel = ArtifactFile(rawValue: "excel")
+
+    /// A sheet's rows as plain text, with what its formulas come to.
+    public static let csv = ArtifactFile(rawValue: "csv")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ArtifactFile] = [ArtifactFile.excel, ArtifactFile.csv]
+}
+
+/// What a row of a sheet came from.
+public struct RowSourceKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// An email.
+    public static let email = RowSourceKind(rawValue: "email")
+
+    /// A file.
+    public static let file = RowSourceKind(rawValue: "file")
+
+    /// A web page.
+    public static let web = RowSourceKind(rawValue: "web")
+
+    /// A calendar event.
+    public static let event = RowSourceKind(rawValue: "event")
+
+    /// A chat.
+    public static let chat = RowSourceKind(rawValue: "chat")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [RowSourceKind] = [RowSourceKind.email, RowSourceKind.file, RowSourceKind.web, RowSourceKind.event, RowSourceKind.chat]
+}
+
 /// Who wrote a skill. It decides what putting it in use takes.
 public struct SkillAuthor: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

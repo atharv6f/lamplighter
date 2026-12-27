@@ -59,6 +59,7 @@ from lamplighter.adapters import (
     SystemClock,
     SystemIds,
     TerminalChannel,
+    XlsxWorkbooks,
     local_address,
 )
 from lamplighter.adapters.anthropic import ADAPTER as ANTHROPIC
@@ -106,6 +107,8 @@ from lamplighter.adapters.github_token_end import github_token_end
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
+from lamplighter.adapters.ironcalc_calculator import CHILD as SHEET_CHILD
+from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.mcp import (
     Launcher,
     McpCompensator,
@@ -355,6 +358,7 @@ from lamplighter.app.link.wire_images import ImageSource
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
 from lamplighter.app.link.wire_model_tests import FreeMemory
 from lamplighter.app.link.wire_self_tests import SelfTestPlace
+from lamplighter.app.link.wire_sheets import SheetSource
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.link_status import ask_status, is_working
@@ -1932,6 +1936,12 @@ def pdf_reader(config: Config) -> PdfiumReader:
     return PdfiumReader(opener_wall(str(PDF_CHILD), config.store.dir, config.protected))
 
 
+def sheet_source(config: Config) -> SheetSource:
+    """Give what works out a sheet, in a walled program, and what writes Excel files."""
+    wall = opener_wall(str(SHEET_CHILD), config.store.dir, config.protected)
+    return SheetSource(IronCalcCalculator(wall), XlsxWorkbooks())
+
+
 def link_wired(
     parts: ServiceParts,
     config: Config,
@@ -1975,6 +1985,7 @@ def link_wired(
             hosted_clients(clock, config.store),
             ImageSource(image_preparer(config)),
             FileSource(pdf_reader(config)),
+            sheet_source(config),
             _app_models(hub),
             *(() if hub is None else (hub,)),
             FreeMemory(free_memory_percent),
@@ -4503,7 +4514,17 @@ async def _read_until_closed(
     place = _self_test_place()
     # It reads the audit's labels from the bench's book, as the service does.
     built = OwnParts(
-        [loop, SiteSecrets(keychain), connectors, traces, agents, place, book]
+        [
+            loop,
+            SiteSecrets(keychain),
+            connectors,
+            traces,
+            agents,
+            place,
+            book,
+            # A sheet can be read while the service is down too.
+            sheet_source(config),
+        ]
     )
     sources = WireSources(
         config,

@@ -212,17 +212,22 @@ def _cell(
     return BookCell(value, style, formula)
 
 
-def table_csv(table: SheetTable, values: TableValues) -> bytes:
-    """Write a table as CSV: the columns' names, then the rows.
+def tables_csv(tables: Sequence[tuple[SheetTable, TableValues]]) -> bytes:
+    """Write a sheet as CSV: each table's columns by name, then its rows.
 
     The numbers are plain, `1234.5`, and a day is `2026-01-11`, so that any
     program can read them. The totals are left out, since the next program
-    would take them for a row.
+    would take them for a row. CSV holds one table, so when there are more
+    each stands under its own name, with an empty line before it.
     """
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow([_safe(column.name) for column in table.columns])
-    writer.writerows([_plain_text(value) for value in row] for row in values.rows)
+    for at, (table, values) in enumerate(tables):
+        if len(tables) > 1:
+            writer.writerows([[]] if at else [])
+            writer.writerow([_safe(table.name)])
+        writer.writerow([_safe(column.name) for column in table.columns])
+        writer.writerows([_plain_text(value) for value in row] for row in values.rows)
     # Without the mark at the start, Excel reads the file as another alphabet.
     return b"\xef\xbb\xbf" + out.getvalue().encode()
 

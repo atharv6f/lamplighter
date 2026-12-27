@@ -43,6 +43,7 @@ from lamplighter.app.link.wire_search import wire_search
 from lamplighter.app.link.wire_secrets import wire_secrets
 from lamplighter.app.link.wire_self_tests import wire_self_tests
 from lamplighter.app.link.wire_sessions import wire_session_shelf, wire_sessions
+from lamplighter.app.link.wire_sheets import wire_artifact_files, wire_sheets
 from lamplighter.app.link.wire_signed_confirmation import wire_signed_confirmation
 from lamplighter.app.link.wire_sites import wire_sites
 from lamplighter.app.link.wire_skills import wire_skill_uses
@@ -98,4 +99,6 @@ WIRES: tuple[Wire, ...] = (
     wire_self_tests,
     wire_things,
     wire_artifacts,
+    wire_sheets,
+    wire_artifact_files,
 )

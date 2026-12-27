@@ -2,8 +2,11 @@
 
 import sqlite3
 
+from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.sqlite import SqliteArtifactLibrary
+from lamplighter.app.link.artifact_files import FileMakers
 from lamplighter.app.link.artifacts import ArtifactParts
+from lamplighter.app.link.sheets import SheetParts
 from lamplighter.core import Deleted, Thing, Things
 from lamplighter.ports import ThingName
 from tests.loop_kit import Loop
@@ -19,6 +22,18 @@ def no_things(loop: Loop) -> Things:
     """Give the look-up, which finds no artifact."""
     del loop
     return things_with({"artifact": _none_made})
+
+
+def sheet_parts(loop: Loop) -> SheetParts:
+    """Give the calculator of a sheet's reads, which finds no sheet to work out."""
+    del loop
+    return SheetParts(IronCalcCalculator(()))
+
+
+def file_makers(loop: Loop) -> FileMakers:
+    """Give no maker of a file, since there is no artifact to make one from."""
+    del loop
+    return FileMakers({})
 
 
 def artifact_parts(loop: Loop) -> ArtifactParts:

@@ -7036,6 +7036,205 @@ public struct InstructionsSaveReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// What each cell, total and number of a sheet shows, worked out now. It comes in pieces as
+/// `artifact.get` does. `no_such` when the artifact is no sheet.
+public struct SheetValuesParams: Codable, Sendable, Equatable {
+    /// Which sheet.
+    public let artifact: ArtifactId
+
+    /// The version to show. Left out, the newest.
+    public let version: Int?
+
+    /// Where to start in the text of the tables, in Unicode code points. Left out, at its start.
+    public let offset: Int?
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int? = nil, offset: Int? = nil) {
+        self.artifact = artifact
+        self.version = version
+        self.offset = offset
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case offset
+    }
+}
+
+/// What each cell, total and number of a sheet shows, worked out now. It comes in pieces as
+/// `artifact.get` does. `no_such` when the artifact is no sheet.
+public struct SheetValuesReturns: Codable, Sendable, Equatable {
+    /// The version shown.
+    public let version: Int
+
+    /// A piece of the tables as JSON text. Whole, it is a list. A table has `id`, `name`, `note`,
+    /// `columns`, `numbers`, `rows` and `rows_left`, how many rows are not in it. A column has
+    /// `id`, `name`, `type`, `right` (whether it stands on the right), `worked` (whether a formula
+    /// fills it) and `total` (null, or a value). A number has `id`, `name` and `value`, which is a
+    /// value too. A row has `id` and `cells`, a value for each column. A value has `text`, and
+    /// `wrong` when its formula has no answer.
+    public let tables: String
+
+    /// Where the next piece starts. Null at the end.
+    public let nextOffset: Int?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, tables: String, nextOffset: Int? = nil, atPos: Pos) {
+        self.version = version
+        self.tables = tables
+        self.nextOffset = nextOffset
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case tables
+        case nextOffset = "next_offset"
+        case atPos = "at_pos"
+    }
+}
+
+/// What is behind a number of a sheet: the rows it counts, what it is worked out from, and where
+/// the rows came from. `no_such` when the artifact is no sheet, or has no such number.
+public struct SheetBehindParams: Codable, Sendable, Equatable {
+    /// Which sheet.
+    public let artifact: ArtifactId
+
+    /// The version that is shown. Left out, the newest.
+    public let version: Int?
+
+    /// The number's id, a column's id for its total, or a cell: its row's id, a dot and its
+    /// column's id.
+    public let part: String
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int? = nil, part: String) {
+        self.artifact = artifact
+        self.version = version
+        self.part = part
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case part
+    }
+}
+
+/// What is behind a number of a sheet: the rows it counts, what it is worked out from, and where
+/// the rows came from. `no_such` when the artifact is no sheet, or has no such number.
+public struct SheetBehindReturns: Codable, Sendable, Equatable {
+    /// What the number is called.
+    public let name: String
+
+    /// What it comes to.
+    public let shown: String
+
+    /// What it is worked out from. Empty for a cell that was written.
+    public let parts: [PartOfNumber]
+
+    /// Where its rows came from. Empty when nothing says so.
+    public let cameFrom: [RowsCameFrom]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(name: String, shown: String, parts: [PartOfNumber], cameFrom: [RowsCameFrom], atPos: Pos) {
+        self.name = name
+        self.shown = shown
+        self.parts = parts
+        self.cameFrom = cameFrom
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case shown
+        case parts
+        case cameFrom = "came_from"
+        case atPos = "at_pos"
+    }
+}
+
+/// An artifact as a file, in pieces small enough for one line each. Nothing is saved on this Mac.
+/// Ask again with the `version` of the first answer and its `next_offset`, and join the bytes.
+/// `no_such` when an artifact of its type can't be made into such a file.
+public struct ArtifactFileParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version to make the file from. Left out, the newest.
+    public let version: Int?
+
+    /// What file.
+    public let `as`: ArtifactFile
+
+    /// Where the piece starts, in bytes. Left out, at the file's start.
+    public let offset: Int?
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int? = nil, `as`: ArtifactFile, offset: Int? = nil) {
+        self.artifact = artifact
+        self.version = version
+        self.`as` = `as`
+        self.offset = offset
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case `as`
+        case offset
+    }
+}
+
+/// An artifact as a file, in pieces small enough for one line each. Nothing is saved on this Mac.
+/// Ask again with the `version` of the first answer and its `next_offset`, and join the bytes.
+/// `no_such` when an artifact of its type can't be made into such a file.
+public struct ArtifactFileReturns: Codable, Sendable, Equatable {
+    /// The version it was made from.
+    public let version: Int
+
+    /// A name for the file, made from the title.
+    public let name: String
+
+    /// The size of the whole file, in bytes.
+    public let size: Int
+
+    /// The piece.
+    public let base64: String
+
+    /// Where the next piece starts, in bytes. Null at the end.
+    public let nextOffset: Int?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, name: String, size: Int, base64: String, nextOffset: Int? = nil, atPos: Pos) {
+        self.version = version
+        self.name = name
+        self.size = size
+        self.base64 = base64
+        self.nextOffset = nextOffset
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case name
+        case size
+        case base64
+        case nextOffset = "next_offset"
+        case atPos = "at_pos"
+    }
+}
+
 /// Every skill: in use, suggested, on trial, waiting, and left out.
 public struct SkillListParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.

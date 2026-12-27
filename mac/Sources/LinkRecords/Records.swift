@@ -6412,6 +6412,81 @@ public struct Argument: Codable, Sendable, Equatable {
     }
 }
 
+/// A row that a number counts.
+public struct RowBehind: Codable, Sendable, Equatable {
+    /// The row's id.
+    public let part: String
+
+    /// A few of its cells, as the sheet shows them. The one that was counted comes last.
+    public let cells: [String]
+
+    /// Makes the record from its fields.
+    public init(part: String, cells: [String]) {
+        self.part = part
+        self.cells = cells
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case part
+        case cells
+    }
+}
+
+/// One thing a number is worked out from: a cell beside it, or rows.
+public struct PartOfNumber: Codable, Sendable, Equatable {
+    /// What it is, such as `Total of Amount, What for is Meals`.
+    public let words: String
+
+    /// What it comes to.
+    public let shown: String
+
+    /// The first rows it counts, 50 at most. Empty for a cell.
+    public let rows: [RowBehind]
+
+    /// How many rows it counts.
+    public let count: Int
+
+    /// Makes the record from its fields.
+    public init(words: String, shown: String, rows: [RowBehind], count: Int) {
+        self.words = words
+        self.shown = shown
+        self.rows = rows
+        self.count = count
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case words
+        case shown
+        case rows
+        case count
+    }
+}
+
+/// The different things of one kind that rows came from.
+public struct RowsCameFrom: Codable, Sendable, Equatable {
+    /// What they are.
+    public let kind: RowSourceKind
+
+    /// How many.
+    public let count: Int
+
+    /// The titles of the first ones, 50 at most. An email's is its subject.
+    public let titles: [String]
+
+    /// Makes the record from its fields.
+    public init(kind: RowSourceKind, count: Int, titles: [String]) {
+        self.kind = kind
+        self.count = count
+        self.titles = titles
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case count
+        case titles
+    }
+}
+
 /// One skill.
 public struct Skill: Codable, Sendable, Equatable {
     /// Its name: 1 to 64 small letters, digits and hyphens.
