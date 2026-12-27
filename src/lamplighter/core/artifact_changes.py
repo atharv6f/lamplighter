@@ -184,6 +184,9 @@ async def _replace(asked: _Asked) -> _Done:
     # Words that are there exactly once can't land in the wrong place, so it
     # doesn't matter that the part has changed since it was read.
     old, new = asked.said("old"), asked.said("new")
+    if new is None:
+        # A model often gives the new words as `text`, as the other changes take them.
+        new = asked.said("text")
     if old is None or new is None:
         return Refused("replace needs old and new.")
     scope = asked.form.scope(asked.at, asked.said("part"))
@@ -199,8 +202,24 @@ async def _replace(asked: _Asked) -> _Done:
             f"The words {_quoted(old)} are there {count} times. Give more of the words"
             " around them, or the part they are in."
         )
+    if asked.said("new") is None and _says_around(text, old, new):
+        return Refused("replace needs new: only the words in place of old.")
     return await asked.form.rewrite(
         asked.at, scope, text.replace(old, new), asked.new_id
+    )
+
+
+def _says_around(text: str, old: str, new: str) -> bool:
+    """Say whether `new` repeats what stands around `old` in its line.
+
+    It is then the whole line anew, and in the place of `old` it would say the
+    rest of the line twice.
+    """
+    before, _, after = text.partition(old)
+    start, end = before.rpartition("\n")[2].strip(), after.partition("\n")[0].strip()
+    # A mark alone, such as a full stop or a list's sign, says nothing.
+    return (len(start) > 2 and new.strip().startswith(start)) or (
+        len(end) > 2 and new.strip().endswith(end)
     )
 
 
