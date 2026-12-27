@@ -115,7 +115,7 @@ async def _expire(parts: MemoryParts, items: Sequence[MemoryItem]) -> bool:
     waited = [
         item
         for item in items
-        if item.status == "quarantined" and item.created_at < before
+        if item.status == "quarantined" and item.changed_at < before
     ]
     written = [
         await write_change(parts, item, expired(item, parts.now())) for item in waited

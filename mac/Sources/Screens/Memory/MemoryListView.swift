@@ -69,10 +69,10 @@ private struct MemoryGroupView: View {
     }
 
     /// Whether every fact shows: the owner asked for them, looks for words, or
-    /// opened one that would be folded.
+    /// opened or forgot one that would be folded.
     private var foldsNothing: Bool {
         showsAll || page.isSearching
-            || group.rows.dropFirst(Self.first).contains { $0.id == page.open }
+            || group.rows.dropFirst(Self.first).contains { $0.id == page.open || $0.isForgotten }
     }
 
     @ViewBuilder private var heading: some View {

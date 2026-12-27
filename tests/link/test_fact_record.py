@@ -45,7 +45,7 @@ def test_a_fact_says_who_wrote_it_and_whether_outside_text_came_first() -> None:
 
 
 def test_only_a_held_fact_has_a_time_it_is_discarded_thirty_days_on() -> None:
-    held = fact_of(item(status="quarantined", created_at=_at(1)))
+    held = fact_of(item(status="quarantined", changed_at=_at(1)))
     assert held.discard_at == "2026-12-01T08:00:00.000Z"
     assert fact_of(item(status="active")).discard_at is None
     assert fact_of(item(status="rejected", reason="expired")).discard_at is None

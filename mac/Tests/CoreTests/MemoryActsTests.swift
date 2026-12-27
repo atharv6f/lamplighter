@@ -116,6 +116,31 @@ private let boatId = MemoryId(rawValue: "m-boat")
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
+func aForgetWithNoAnswerKeepsTheFactInItsPlaceAndItsUndo() async {
+    let (rig, farEnd, page) = await pageOverTheBoat()
+    let shown = MemoryShown(by: .subject, openedAt: boatId, leaving: [boat])
+    async let forgot: Void = page.forget(boatId)
+    _ = await sentCall(farEnd)
+    #expect(page.shown(by: .subject) == shown)
+    await farEnd.close()
+    await forgot
+    #expect(page.forgets[boatId]?.state == .notConfirmed)
+    // The service had saved it, so the list read again is empty.
+    let newEnd = await rig.link.connect()
+    async let read: Void = rig.link.loader.reconnected()
+    await newEnd.write(resultLine(callNumber(await sentCall(newEnd)), memoryPage([])))
+    await read
+    #expect(page.shown(by: .subject) == shown)
+    async let again: Void = page.tryForgetAgain(boatId)
+    let line = await sentCall(newEnd)
+    #expect(line["method"] == .string("memory.forget"))
+    await newEnd.write(
+        resultLine(callNumber(line), MemoryForgetReturns(forgotten: [boatId], atPos: 4)))
+    await again
+    #expect(page.forgotten == [boat])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
 func undoBringsTheFactBackAndReadsTheListBeforeItsPlaceGoes()
     async
 {

@@ -100,16 +100,19 @@ public struct MemoryShown: Sendable, Equatable {
     public var openedAt: MemoryId?
     /// The facts the owner forgot on this page, as they were.
     public var forgotten: [Fact]
+    /// The facts whose "Forget" has no answer yet, as they were.
+    public var leaving: [Fact]
 
     /// A page in this order that shows every fact, unless told otherwise.
     public init(
         by order: MemoryOrder, search: String = "", openedAt: MemoryId? = nil,
-        forgotten: [Fact] = []
+        forgotten: [Fact] = [], leaving: [Fact] = []
     ) {
         self.order = order
         self.search = search
         self.openedAt = openedAt
         self.forgotten = forgotten
+        self.leaving = leaving
     }
 }
 
@@ -122,7 +125,9 @@ public struct MemoryShown: Sendable, Equatable {
     var pages: [MemoryListReturns] = []
     if case .loaded(let held) = read { pages = held.pages }
     let forgotten = Set(shown.forgotten.map(\.id))
-    let facts = pages.flatMap(\.facts).filter { !forgotten.contains($0.id) } + shown.forgotten
+    // As the page kept them, whether the list still holds them or not.
+    let kept = shown.forgotten + shown.leaving
+    let facts = pages.flatMap(\.facts).filter { fact in !kept.contains { $0.id == fact.id } } + kept
     let search = MemorySearch(shown.search)
     let found = facts.filter { search.finds($0.text.text) }
     let list: MemoryList =

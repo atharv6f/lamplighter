@@ -185,8 +185,9 @@ def _comes_after(item: MemoryItem, group: str, place: tuple[str, str]) -> bool:
 def _discard_at(item: MemoryItem) -> str | None:
     if item.status != "quarantined":
         return None
-    made = datetime.fromisoformat(item.created_at)
-    return utc_text(made + timedelta(days=HELD_DAYS))
+    # From when it was held, which for one brought back is not when it was made.
+    held = datetime.fromisoformat(item.changed_at)
+    return utc_text(held + timedelta(days=HELD_DAYS))
 
 
 def _reason(item: MemoryItem) -> records.MarkedText | None:

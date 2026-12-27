@@ -160,6 +160,11 @@ private func outline(_ list: MemoryList) -> [String] {
     let page = state(MemoryShown(by: .subject, forgotten: [rent, gone]))
     #expect(outline(page.list) == ["You: jose boat rent"])
     #expect(groups(page.list).flatMap(\.rows).map(\.isForgotten) == [false, true, true])
+    // One whose "Forget" has no answer yet is drawn as it was.
+    let lost = state(MemoryShown(by: .subject, leaving: [gone]))
+    let leaving = groups(lost.list).flatMap(\.rows)
+    #expect(leaving.map(\.id.rawValue) == ["jose", "boat", "rent"])
+    #expect(leaving.allSatisfy { !$0.isForgotten })
 }
 
 @MainActor @Test func aFactThePageWasOpenedAtIsOutOfUseOnlyOnceTheWholeListIsRead() {

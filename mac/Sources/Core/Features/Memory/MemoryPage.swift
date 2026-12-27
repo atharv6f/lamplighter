@@ -19,6 +19,9 @@ import Observation
     }
     /// The facts forgotten on this page and not brought back, as they were.
     public private(set) var forgotten: [Fact] = []
+    /// Each fact as it was when the owner pressed "Forget": the service takes it
+    /// off the list, perhaps before its answer comes.
+    private var asPressed: [MemoryId: Fact] = [:]
     /// The act of each fact's "Forget", made at its first press.
     public private(set) var forgets:
         [MemoryId: ActControl<MemoryForgetParams, MemoryForgetReturns>] = [:]
@@ -49,7 +52,11 @@ import Observation
 
     /// What the page holds itself, for its builder.
     public func shown(by order: MemoryOrder) -> MemoryShown {
-        MemoryShown(by: order, search: search, openedAt: openedAt, forgotten: forgotten)
+        MemoryShown(
+            by: order, search: search, openedAt: openedAt, forgotten: forgotten,
+            // A fact whose "Forget" has no answer yet stays, with what is said
+            // under it and the way to try again.
+            leaving: asPressed.filter { forgets[$0.key]?.state.isAtAnEnd == false }.map(\.value))
     }
 
     /// What a message from the page's box is about: the open fact, while the
@@ -88,23 +95,21 @@ import Observation
         guard let acts else { return }
         let control = forgets[fact] ?? acts.control(for: Calls.memoryForget)
         forgets[fact] = control
-        // As it is now: the service takes it off the list.
-        let was = listed(fact)
+        if let shown = listed(fact) { asPressed[fact] = shown }
         await control.press(MemoryForgetParams(memory: fact))
-        cameToForget(fact, was)
+        cameToForget(fact)
     }
 
     /// The owner pressed "Try again" on a "Forget" with no answer.
     public func tryForgetAgain(_ fact: MemoryId) async {
-        let was = listed(fact)
         await forgets[fact]?.tryAgain()
-        cameToForget(fact, was)
+        cameToForget(fact)
     }
 
-    private func cameToForget(_ fact: MemoryId, _ was: Fact?) {
+    private func cameToForget(_ fact: MemoryId) {
         guard forgets[fact]?.result != nil else { return }
         if open == fact { open = nil }
-        if let was, !forgotten.contains(where: { $0.id == fact }) { forgotten.append(was) }
+        if let was = asPressed.removeValue(forKey: fact) { forgotten.append(was) }
         undos[fact] = nil
     }
 

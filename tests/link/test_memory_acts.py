@@ -510,6 +510,15 @@ def test_a_forgotten_fact_with_no_word_of_how_it_was_comes_back_held(
     assert _fact(_bring_back(desk, gone))["status"] == "quarantined"
 
 
+def test_a_fact_brought_back_held_waits_thirty_days_from_then(tmp_path: Path) -> None:
+    gone = _numbered(1, status="forgotten", reason="forgotten: no")
+    old = "2026-09-01T10:00:00.000Z"
+    gone = dataclasses.replace(gone, created_at=old, changed_at=old)
+    desk = _desk(tmp_path, gone)
+    back = _fact(_bring_back(desk, gone))
+    assert back["discard_at"] == "2026-12-26T07:35:12.345Z"
+
+
 def test_a_fact_said_again_since_you_forgot_it_is_not_brought_back_twice(
     tmp_path: Path,
 ) -> None:
