@@ -182,22 +182,21 @@ from lamplighter.adapters.seatbelt import (
     server_wall,
 )
 from lamplighter.adapters.sqlite import (
-    DeletedNotice,
-    ExportReport,
     SqliteActStore,
     SqliteArtifactComments,
     SqliteArtifactLibrary,
     SqliteArtifactStore,
     SqliteConversations,
+    SqliteDeletedStore,
     SqliteEffectLedger,
     SqliteEventLog,
+    SqliteFolderStore,
     SqliteInbox,
     SqliteJobLedger,
     SqliteJobStore,
     SqliteOperationStore,
     SqliteOutbox,
     SqliteSessionSearch,
-    delete_session,
     export_session,
     hashes_in_copies,
     hashes_in_use,
@@ -258,6 +257,7 @@ from lamplighter.app.chat import (
     chat,
     run_spec,
 )
+from lamplighter.app.chat_delete import ChatToDelete, delete_change
 from lamplighter.app.chatgpt_command import (
     PlanCommandParts,
     plan_sign_in,
@@ -423,6 +423,7 @@ from lamplighter.app.reader import (
     serve_reader,
     service_holds,
 )
+from lamplighter.app.readers import ChatReader
 from lamplighter.app.repo_map import RepoMap
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
 from lamplighter.app.run_offers import any_sees, offers_of
@@ -513,17 +514,15 @@ from lamplighter.core import (
     NoCoding,
     ReviewStartParts,
     ScreenSettings,
+    Thing,
     Wake,
     asking_run_spec,
-    deleted_event,
-    deleted_notice,
     described,
     front_texts,
     granted_sets,
     review_tools,
     run_tools,
     secret_shape,
-    service_session_started,
     texts_for_any_model,
     with_asking,
     with_asking_rule,
@@ -531,7 +530,6 @@ from lamplighter.core import (
 from lamplighter.core.kept_file import keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.ports import (
-    AUDIT_FOLDER,
     ActStore,
     Anchor,
     BlobStore,
@@ -573,6 +571,7 @@ from lamplighter.ports import (
     config_record_id,
     is_account_id,
     repos_in,
+    thing_name,
     utc_text,
 )
 from lamplighter.ports.owner_link import NewConnection
@@ -1086,9 +1085,10 @@ def _parser() -> argparse.ArgumentParser:
     export = actions.add_parser("export", help="copy one session into a new folder")
     export.add_argument("session")
     export.add_argument("folder", type=Path)
-    delete = actions.add_parser("delete", help="export one session, then delete it")
+    delete = actions.add_parser(
+        "delete", help="delete one session, kept for 30 days to bring back in the app"
+    )
     delete.add_argument("session")
-    delete.add_argument("--export-to", type=Path, required=True)
     traces = commands.add_parser("traces", help="send spans to the trace store")
     steps = traces.add_subparsers(dest="action", required=True)
     steps.add_parser("export", help="send every span not yet sent")
@@ -2249,6 +2249,7 @@ def service_parts(
             SqliteJobStore(connection),
             act_store_on(connection, config, clock, redaction),
             operation_store_on(connection, config, redaction),
+            artifact_stores_on(connection, config, clock, redaction),
             feed_flag,
             signals,
             connection,
@@ -3538,6 +3539,7 @@ def stores_on(
         ),
         blobs=RedactingBlobStore(blobs, redaction),
         memory=RedactingMemoryStore(FileMemoryStore(folder / "memory"), redaction),
+        deleted=SqliteDeletedStore(connection),
         looks_secret=secret_rule(redaction),
         close=connection.close,
     )
@@ -3563,15 +3565,22 @@ def artifact_stores_on(
     connection: sqlite3.Connection, config: Config, clock: Clock, redaction: Redaction
 ) -> ArtifactStores:
     """Build the stores of the artifacts, which scrub out `redaction`."""
-    largest = config.store.max_record_bytes
+    bare = bare_artifact_stores(connection, clock, config.store.max_record_bytes)
     return ArtifactStores(
-        store=RedactingArtifactStore(
-            SqliteArtifactStore(connection, clock, largest), redaction
-        ),
+        store=RedactingArtifactStore(bare.store, redaction),
+        library=bare.library,
+        comments=RedactingArtifactComments(bare.comments, redaction),
+    )
+
+
+def bare_artifact_stores(
+    connection: sqlite3.Connection, clock: Clock, max_record_bytes: int
+) -> ArtifactStores:
+    """Build the stores of the artifacts with no scrub, for one who only reads."""
+    return ArtifactStores(
+        store=SqliteArtifactStore(connection, clock, max_record_bytes),
         library=SqliteArtifactLibrary(connection),
-        comments=RedactingArtifactComments(
-            SqliteArtifactComments(connection, clock, largest), redaction
-        ),
+        comments=SqliteArtifactComments(connection, clock, max_record_bytes),
     )
 
 
@@ -4478,6 +4487,7 @@ async def _read_until_closed(
         outbox=SqliteOutbox(connection, clock, limit),
         jobs=SqliteJobLedger(connection),
         operations=SqliteOperationStore(connection, limit),
+        artifacts=bare_artifact_stores(connection, clock, limit),
         connection=connection,
     )
     folder = Path(config.store.dir)
@@ -4740,14 +4750,7 @@ async def _store_command(
             _say_gone(report.blobs_gone)
             return 0
         case _:
-            deleted = await _delete(
-                connection,
-                Path(config.store.dir),
-                blobs,
-                args.session,
-                args.export_to,
-                config.store.max_record_bytes,
-            )
+            deleted = await _delete(config, connection, log, args.session)
             # Swept whatever the delete gave: a step after its commit can
             # fail with the session gone already.
             swept = await _screen_swept(
@@ -4797,65 +4800,42 @@ def _sizes(connection: sqlite3.Connection, folder: Path, blobs: FileBlobStore) -
 
 
 async def _delete(
-    connection: sqlite3.Connection,
-    folder: Path,
-    blobs: FileBlobStore,
-    session_id: str,
-    export_to: Path,
-    max_record_bytes: int,
+    config: Config, connection: sqlite3.Connection, log: EventLog, session_id: str
 ) -> int:
+    name = thing_name("chat", session_id)
+    if name is None:
+        return _failed(_no_session(session_id))
+    found = await ChatReader(log, SqliteDeletedStore(connection))(name)
+    if isinstance(found, Failure):
+        return _failed(found)
+    if not isinstance(found, Thing) or found.version is None:
+        return _failed(_no_session(session_id))
+    filed = await SqliteFolderStore(connection).filed()
+    if isinstance(filed, Failure):
+        return _failed(filed)
+    chat = ChatToDelete(
+        name=name,
+        title=found.title,
+        private=found.private,
+        folder=filed.get(session_id),
+        events=int(found.version),
+    )
     clock = SystemClock()
-    report = await delete_session(
-        connection,
-        blobs,
-        session_id,
-        export_to,
-        clock,
-        folder / AUDIT_FOLDER,
-        lambda exported: told_deleted(session_id, exported, utc_text(clock.now())),
-        max_record_bytes,
-    )
-    if isinstance(report, Failure):
-        return _failed(report)
-    exported = (
-        f"Deleted session {session_id} after exporting it to {report.export.folder}."
-    )
-    running = sessions_running(connection)
-    if isinstance(running, Failure):
-        return _failed(running)
-    _say_gone(report.export.blobs_gone)
-    if running:
-        print(exported)
-        held = (
-            f"session {running[0]} has"
-            if len(running) == 1
-            else f"sessions {', '.join(running)} have"
-        )
-        print(
-            f"No blob was removed, since {held} an effect begun and not finished,"
-            " which may have copied files no row names yet. The next delete"
-            " after it ends removes them. A session cut off part way ends it at"
-            " its next chat."
-        )
-    else:
-        removed = await _sweep(connection, blobs, frozenset())
-        if isinstance(removed, Failure):
-            return _failed(removed)
-        print(f"{exported} Removed {removed} blobs that nothing else uses.")
-    if not report.log_cleared:
-        print("Another process was busy, so the next start clears the log file.")
-    if not report.packets_removed:
-        print(f"The session's audit packets in {report.packets} could not be removed.")
-        print("Remove that folder yourself.")
+    acts = SqliteActStore(connection, clock, config.store.max_record_bytes)
+    change = delete_change(chat, frozenset(), utc_text(clock.now()))
+    saved = await acts.save(None, change)
+    if isinstance(saved, Failure):
+        return _failed(saved)
+    print(f"Deleted session {session_id}. You can bring it back for 30 days.")
     return 0
 
 
-def told_deleted(session_id: str, exported: ExportReport, at: str) -> DeletedNotice:
-    """Give what the service's own session saves when a session is deleted."""
-    return DeletedNotice(
-        started=service_session_started(at),
-        deleted=deleted_event(session_id, exported.events, exported.folder, at),
-        notice=deleted_notice(session_id, exported.folder),
+def _no_session(session_id: str) -> Failure:
+    return Failure(
+        kind="invalid_input",
+        effect="none",
+        message=f"There is no session {session_id}.",
+        source="store delete",
     )
 
 

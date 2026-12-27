@@ -11,13 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import FileBlobStore
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteEventLog,
     SqliteFolderStore,
 )
-from lamplighter.adapters.sqlite.retention import export_session
 from lamplighter.core.event_types import READ_VERSION, SESSION_NAMED
 from lamplighter.ports import (
     ActChange,
@@ -26,12 +24,12 @@ from lamplighter.ports import (
     FolderRow,
     FolderStore,
     NewEvent,
-    SessionDelete,
     SideLogEvents,
 )
 from lamplighter.ports.json_value import JsonValue
+from tests.deleted_kit import deleted_folder, session_delete
 from tests.fake_clock import FakeClock
-from tests.sqlite.helpers import AT, failure_of, opened, run
+from tests.sqlite.helpers import AT, opened, run
 
 LATER = "2026-11-26T07:40:00.000Z"
 
@@ -69,13 +67,8 @@ def test_folders_are_made_renamed_and_removed(world: World) -> None:
     run(world.acts.save(None, ActChange(folders=(renamed,))))
     # A rename keeps the time the folder was made.
     assert run(world.folders.all()) == (folder("fold-b", "Holidays"), plans)
-    run(world.acts.save(None, ActChange(remove_folders=("fold-b",))))
+    run(world.acts.save(None, ActChange(set_aside=(deleted_folder("fold-b"),))))
     assert run(world.folders.all()) == (plans,)
-
-
-def test_a_folder_never_saved_cannot_be_removed(world: World) -> None:
-    refused = run(world.acts.save(None, ActChange(remove_folders=("fold-z",))))
-    assert failure_of(refused).kind == "invalid_input"
 
 
 def test_no_folder_is_there_at_first(world: World) -> None:
@@ -111,16 +104,10 @@ def test_a_session_taken_out_of_its_folder_is_not_filed(world: World) -> None:
     assert run(world.folders.filed()) == {}
 
 
-def test_a_deleted_session_is_not_filed(world: World, tmp_path: Path) -> None:
-    clock = FakeClock()
+def test_a_deleted_session_is_not_filed(world: World) -> None:
     log = SqliteEventLog(world.connection, {}, 2_000)
     run(log.append("sess-a", [NewEvent("note", 1, {"text": "made up"}, AT)], 0))
     _named(world, "sess-a", folder="fold-1")
-    blobs = FileBlobStore(tmp_path / "blobs", clock, 2_000)
-    report = run(
-        export_session(world.connection, blobs, "sess-a", tmp_path / "out", clock)
-    )
-    assert not isinstance(report, Failure), report
-    delete = ActChange(delete=SessionDelete("sess-a", report.files_sha256))
+    delete = ActChange(delete=session_delete("sess-a"))
     assert not isinstance(run(world.acts.save(None, delete)), Failure)
     assert run(world.folders.filed()) == {}

@@ -1356,17 +1356,12 @@
   "session.delete": {
    "kind": "act",
    "needs": "manage_sessions",
-   "doc": "Delete a session's saved data from this Mac. It always exports first, as today. The service saves that the session was deleted before it removes anything. It cannot be undone, and it takes power from nobody, so it is a press on a control that says so.",
+   "doc": "Delete a session. It is kept for 30 days, and `deleted.bring_back` puts it back whole. It takes power from nobody, so it is a press on a control that says so.",
    "params": [
     [
      "session",
      "SessionId",
      "Which."
-    ],
-    [
-     "export_to",
-     "string",
-     "The folder the export is written in before anything is removed."
     ],
     [
      "expect",
@@ -1376,19 +1371,9 @@
    ],
    "result": [
     [
-     "path",
-     "string",
-     "The export that was written."
-    ],
-    [
      "events",
      "int",
-     "How many events were removed."
-    ],
-    [
-     "bytes",
-     "int",
-     "How much space came back."
+     "How many events it held."
     ]
    ],
    "confirm": "press",
@@ -1459,10 +1444,9 @@
    ]
   },
   "session_deleted": {
-   "doc": "A session was deleted. Saved in the service's own session before the rows are removed.",
+   "doc": "A session was deleted. Saved in the service's own session, with the delete.",
    "gives": [
-    "session_deleted",
-    "notice"
+    "session_deleted"
    ]
   },
   "mode_changed": {
@@ -1492,6 +1476,12 @@
    "gives": [
     "item",
     "message",
+    "session"
+   ]
+  },
+  "session_brought_back": {
+   "doc": "A deleted session is back, with every event it held.",
+   "gives": [
     "session"
    ]
   }

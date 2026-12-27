@@ -7,7 +7,7 @@ from lamplighter.adapters.sqlite import (
     SqliteEventLog,
     SqliteJobLedger,
 )
-from lamplighter.core import UPCASTERS, deleted_event, service_session_started
+from lamplighter.core import UPCASTERS, session_deleted
 from lamplighter.ports import Failure, NewEvent, service_session_id
 from tests.contract.test_job_ledger import row
 from tests.fake_clock import FakeClock
@@ -27,7 +27,8 @@ def test_an_effect_of_a_deleted_session_is_read_though_its_log_is_gone(
     ledger = SqliteEffectLedger(connection, FakeClock(), 1 << 20)
     assert not isinstance(run(ledger.begin(action(GONE), None, None)), Failure)
     log = SqliteEventLog(connection, UPCASTERS, 1 << 20)
-    told = (service_session_started(AT), deleted_event(GONE, 3, "/exports/a", AT))
+    gone = session_deleted(GONE, 3, AT)
+    told = (gone.started, *gone.events)
     assert not isinstance(run(log.append(service_session_id(), told, 0)), Failure)
     connection.close()
 

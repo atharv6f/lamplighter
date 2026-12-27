@@ -12,7 +12,7 @@ from lamplighter.core import harness_texts
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_session import place_of_channel
 from lamplighter.core.link.session_fold import Folded, SessionFold
-from lamplighter.ports import Event, deleted_notice_id, service_session_id
+from lamplighter.ports import Event, service_session_id
 from lamplighter.ports import owner_records as records
 
 # The places a move may name.
@@ -97,43 +97,8 @@ def message_taken_back(fold: SessionFold, event: Event) -> Folded | None:
 
 
 def session_deleted(fold: SessionFold, event: Event) -> Folded | None:
-    """Say that a session went, and give the notice that says where its export is.
-
-    Only the service's own session holds a delete. The event is its own
-    notice: no `notice_saved` goes with it.
-    """
-    notice = deleted_notice_of(event)
+    """Say that a session went. Only the service's own session holds a delete."""
     gone = event.payload.get("session")
-    if notice is None or not isinstance(gone, str):
+    if event.session_id != service_session_id() or not isinstance(gone, str):
         return None
-    changes = (
-        records.SessionDeleted(session=gone),
-        records.NoticeChange(notice=notice),
-    )
-    return Folded(fold, changes, True)
-
-
-def deleted_notice_of(event: Event) -> records.Notice | None:
-    """Give the notice a `session_deleted` event is, or None if it does not fit.
-
-    It names only where the export went: never a name or a word of the
-    session, which is gone.
-    """
-    payload = event.payload
-    gone, exported_to = payload.get("session"), payload.get("exported_to")
-    out_id = payload.get("out_id")
-    if event.session_id != service_session_id():
-        return None
-    if not isinstance(gone, str) or not isinstance(exported_to, str):
-        return None
-    if not isinstance(out_id, str):
-        return None
-    return records.Notice(
-        id=deleted_notice_id(gone, exported_to),
-        at=event.at,
-        notice_kind="session_deleted",
-        text=marked(harness_texts.session_deleted(exported_to), "harness"),
-        needs_you=False,
-        out_id=out_id,
-        to_phone=False,
-    )
+    return Folded(fold, (records.SessionDeleted(session=gone),), True)

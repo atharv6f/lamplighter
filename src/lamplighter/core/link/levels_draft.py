@@ -238,6 +238,7 @@ DRAFT_ACTS = (
     "skill.switch",
     "skill.add",
     "skill.remove",
+    "deleted.bring_back",
     "model.choose",
     "model.assign",
     "model.assign_from_app",
