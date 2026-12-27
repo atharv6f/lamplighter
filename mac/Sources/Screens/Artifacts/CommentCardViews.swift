@@ -116,9 +116,10 @@ private struct CommentCardView: View {
     }
 
     private var field: some View {
-        TextField(text: reply, axis: .vertical) {
+        TextField(text: reply, prompt: Text(verbatim: ""), axis: .vertical) {
             Text(verbatim: CommentWords.reply.text)
         }
+        .accessibilityLabel(Text(verbatim: CommentWords.reply.text))
         .lineLimit(1...6)
         .focused($focused)
         .fieldLook()
@@ -165,7 +166,7 @@ extension View {
         padding(Space.inCard)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: Radius.large).fill(Palette.bg).dropShadow(.menu)
+                RoundedRectangle(cornerRadius: Radius.large).fill(Palette.bg).dropShadow(.card)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Radius.large)
