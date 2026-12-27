@@ -13,6 +13,8 @@ never trips.
 import random
 from dataclasses import dataclass
 
+from lamplighter.ports import Every, ScheduledJob, ToldLine
+
 KILLS_AT_S = (300.0, 1200.0, 2100.0, 3000.0)
 KILL_WINDOW_S = 120.0
 # How far a window's start is moved, at most. A line starts at each kill's
@@ -21,7 +23,7 @@ MOVED_S = 60.0
 KICKSTARTS_AT_S = (4500.0, 5400.0)
 LINE_EVERY_S = 180.0
 SESSION_S = 6000.0
-# The jobs file: one job every 5 minutes that writes a line, as the soak's
+# The trial's one job, every 5 minutes, that writes a line, as the soak's
 # does, with its reply on Telegram. The brief names the file tools: a job
 # that reaches for the shell waits hours for your yes, and the trial is never
 # quiet. Asked for "the current time", the local model ran `date` and then
@@ -31,15 +33,14 @@ _BRIEF = (
     " space, then the due time as the line above gives it. Use only the file"
     " tools read_file, write_file and edit_file, never a shell command."
 )
-JOBS_FILE = f"""v = 1
-zone = "UTC"
-[[jobs]]
-id = "kills-line"
-brief = "{_BRIEF}"
-every_minutes = 5
-catch_up_hours = 1
-channel = "telegram"
-"""
+JOB = ScheduledJob(
+    id="kills-line",
+    name="Kills line",
+    zone="UTC",
+    starts=(Every(5),),
+    told=(ToldLine(_BRIEF),),
+    catch_up_hours=1,
+)
 # Each made-up line asks for a run of the local model: some with a tool
 # call, so a kill can land between a call's intent and its result.
 _ASKS = (

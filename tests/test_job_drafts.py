@@ -23,7 +23,6 @@ DRAFT = StoredDraft(
     "draft-1",
     "2026-12-17T09:00:00.000Z",
     job("tidy", every_minutes=30),
-    "Pacific/Auckland",
     None,
     "tidy-ok",
 )

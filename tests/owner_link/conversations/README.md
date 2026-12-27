@@ -29,10 +29,10 @@ There is one JSON object per line, in the order the lines crossed the socket:
 
 ## Steps of the world
 
-Some laws need the world to change in the middle of a conversation, for example when the jobs file stops loading. Such a step will be a line of its own:
+Some laws need the world to change in the middle of a conversation, for example when the phone's channel stops. Such a step will be a line of its own:
 
 ```json
-{"from": "world", "step": "jobs_file_broke", "args": {"problem": "Line 3 does not read."}}
+{"from": "world", "step": "phone_stopped", "args": {"problem": "The channel refused the token."}}
 ```
 
 (Illustration only: no recorded file has a world step yet.)

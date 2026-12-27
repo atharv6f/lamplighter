@@ -12,7 +12,7 @@ from tests.things_kit import things_with
 NAME = ThingName("job", "morning-bills")
 SHARED = Thing(NAME, "morning-bills", private=False, outside=True, version="1")
 PRIVATE = Thing(NAME, "morning-bills", private=True, outside=False, version="1")
-BROKEN = Failure("fatal", "none", "morning-bills can't be read.", "jobs.toml")
+BROKEN = Failure("fatal", "none", "morning-bills can't be read.", "JobStore")
 
 type Found = Thing | Deleted | None | Failure
 

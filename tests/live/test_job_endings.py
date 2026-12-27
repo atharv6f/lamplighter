@@ -45,7 +45,6 @@ from collections.abc import AsyncGenerator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
-from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -67,6 +66,7 @@ from lamplighter.ports import (
     ModelProfile,
     ModelRequest,
     Secret,
+    ToldLine,
     ToolCallPart,
     from_stored,
     job_from_json,
@@ -84,7 +84,7 @@ from tests.live.job_endings import (
     said_with_tool,
 )
 from tests.live.live_chat import LiveChat
-from tests.live.test_account_jobs import ZONE, connect
+from tests.live.test_account_jobs import connect
 from tests.live.test_account_questions import SEED, settings_with, usages
 from tests.test_job_runs import row_of
 
@@ -177,9 +177,9 @@ async def one_job(
     held = tuple(name for name in names if server_of(name) in job.accounts)
     row = row_of(mode="on_time")
     scheduled = dataclasses.replace(
-        job_from_json(row.job_json)[0],
+        job_from_json(row.job_json),
         id="morning-job",
-        brief=job.brief,
+        told=(ToldLine(job.brief),),
         connector_tools=held,
     )
     connect(chat, worlds, scheduled)
@@ -187,7 +187,7 @@ async def one_job(
         chat.spec = job_run_spec(chat.spec)
     now = utc_text(datetime.now(UTC))
     due = dataclasses.replace(row, due_at=now, claimed_at=now)
-    brief = f"{first_line(due, scheduled, ZoneInfo(ZONE), None)}\n{job.brief}"
+    brief = f"{first_line(due, scheduled, None)}\n{job.brief}"
     started = time.monotonic()
     try:
         ended = await chat.brief(
