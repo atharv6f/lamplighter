@@ -286,7 +286,7 @@ def on_this_mac(spec: RunSpec) -> RunSpec:
     return dataclasses.replace(spec, models=(local,))
 
 
-def test_a_private_copy_runs_on_the_private_ports(tmp_path: Path) -> None:
+def test_a_copy_kept_here_runs_on_the_ports_for_it(tmp_path: Path) -> None:
     made, _, shown, private = coding_service(tmp_path)
     made.spec = on_this_mac(SPEC)
     secret = dataclasses.replace(
@@ -321,7 +321,7 @@ class PrivateSpecs(Service):
         return dataclasses.replace(self.spec, private=private)
 
 
-def test_a_private_chat_runs_its_copy_on_the_private_ports(tmp_path: Path) -> None:
+def test_a_chat_kept_here_runs_its_copy_on_the_ports_for_it(tmp_path: Path) -> None:
     loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), JumpingClock())
     workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
     shown = CopyPorts(loop.deps, IN_COPY)
@@ -331,7 +331,7 @@ def test_a_private_chat_runs_its_copy_on_the_private_ports(tmp_path: Path) -> No
     made = PrivateSpecs(loop, spec=on_this_mac(SPEC), coding=parts, copies=copies)
 
     async def scenario() -> None:
-        # The copy is not private, but the chat is.
+        # The copy is not kept here, but the chat is.
         row = dataclasses.replace(
             chat("n1", "sess-a", SCREEN_CHANNEL, AT_1), workspace=ASK, private=True
         )
@@ -340,7 +340,9 @@ def test_a_private_chat_runs_its_copy_on_the_private_ports(tmp_path: Path) -> No
 
     asyncio.run(scenario())
     (handle,) = private.asked
-    assert handle.private is False
+    # The copy is marked before the run can write in it.
+    assert handle.private is True
+    assert [copy.private for copy in _listed(workspace)] == [True]
     assert [out.text for out in made.screen.sent] == [
         passed_in_copy("Done privately.", ONE)
     ]

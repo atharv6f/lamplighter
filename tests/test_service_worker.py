@@ -20,7 +20,7 @@ from lamplighter.core.coding_start import (
 )
 from lamplighter.core.event_types import (
     CHAT_MODEL_SET,
-    PRIVACY_CHANGED,
+    CHAT_SENT_OUT,
     READ_VERSION,
     ROUTE_DECIDED,
     SESSION_STARTED,
@@ -82,12 +82,14 @@ from tests.question_kit import (
     asks,
     put,
     scene_of,
+    send,
     with_rules,
 )
 from tests.rollout_kit import SECOND as CANDIDATE
 from tests.run_history import CLAIMS_CHECK, MODEL_NAME, SPEC, inbound
 from tests.test_job_runs import SESSION as JOB_SESSION
 from tests.test_job_runs import row_of as job_row
+from tests.test_keep_here import HERE
 from tests.waiting_clock import JumpingClock, settle
 
 PHONE = Capabilities(buttons=True, edits=True)
@@ -234,7 +236,7 @@ class Service:
 
     def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
         self.job_specs.append((row, private))
-        return self.spec
+        return self.kept_or_not(self.spec, private)
 
     async def settle(self, row: OccurrenceRow) -> Failure | None:
         self.settled.append(row)
@@ -256,10 +258,20 @@ class Service:
         return self.phone if channel == "telegram" else self.screen
 
     def spec_for(self, private: bool) -> RunSpec:
-        # Noted, and not used: a private spec needs a model on this Mac, and
-        # the private parts here are told apart by their model's words.
         self.specs.append(private)
-        return self.spec
+        return self.kept_or_not(self.spec, private)
+
+    def kept_or_not(self, spec: RunSpec, private: bool) -> RunSpec:
+        # Only a model on this Mac answers a run that is kept here.
+        if not private:
+            return spec
+        models = tuple(
+            dataclasses.replace(
+                each, profile=dataclasses.replace(each.profile, stays_on_mac=True)
+            )
+            for each in spec.models
+        )
+        return dataclasses.replace(spec, models=models, private=True)
 
     async def say(self, *messages: Inbound) -> None:
         for message in messages:
@@ -388,7 +400,7 @@ def test_a_message_saved_while_the_worker_runs_is_taken_up_when_it_is_woken() ->
     assert not made.ready.is_ready("sess-a")
 
 
-def test_a_private_message_runs_its_session_with_the_private_parts() -> None:
+def test_a_message_kept_here_runs_its_session_with_the_parts_for_it() -> None:
     made = service()
 
     async def scenario() -> None:
@@ -406,24 +418,25 @@ def test_a_private_message_runs_its_session_with_the_private_parts() -> None:
     ]
 
 
-def test_what_you_set_private_to_decides_the_next_run() -> None:
+def test_a_chat_is_answered_here_until_you_say_to_send_it_out() -> None:
     made = service()
 
-    async def set_private(to: bool, place: int) -> None:
-        payload: JsonObject = {"session": "sess-a", "to": to, "client": "Made-up"}
-        event = NewEvent(PRIVACY_CHANGED, READ_VERSION[PRIVACY_CHANGED], payload, AT_2)
-        saved = await made.loop.log.append(side_log_id("sess-a"), [event], place)
-        assert not isinstance(saved, Failure), saved
-
-    async def answered(native_id: str, replies: int) -> None:
-        await made.say(chat(native_id, "sess-a", SCREEN_CHANNEL, AT_1))
+    async def answered(native_id: str, replies: int, kept: bool = False) -> None:
+        line = chat(native_id, "sess-a", SCREEN_CHANNEL, AT_1)
+        await made.say(dataclasses.replace(line, private=kept))
         await made.work_until(lambda: len(made.screen.sent) == replies)
 
+    async def send_out() -> None:
+        payload: JsonObject = {"session": "sess-a", "client": "Made-up"}
+        event = NewEvent(CHAT_SENT_OUT, READ_VERSION[CHAT_SENT_OUT], payload, AT_2)
+        saved = await made.loop.log.append(side_log_id("sess-a"), [event], 0)
+        assert not isinstance(saved, Failure), saved
+
     async def scenario() -> None:
+        # The made-up spec says of no run that it was kept, so each line does.
         await answered("n1", 1)
-        await set_private(True, 0)
-        await answered("n2", 2)
-        await set_private(False, 1)
+        await answered("n2", 2, kept=True)
+        await send_out()
         await answered("n3", 3)
 
     asyncio.run(scenario())
@@ -433,6 +446,42 @@ def test_what_you_set_private_to_decides_the_next_run() -> None:
         "Done, privately.",
         "Done.",
     ]
+
+
+def test_a_new_run_that_starts_on_a_model_here_is_kept_here() -> None:
+    made = Service(in_memory(ModelByRequest(in_order(DONE))), spec=HERE)
+
+    async def scenario() -> tuple[Event, ...]:
+        # Nothing of the message says so: the worker works it out.
+        await made.say(chat("n1", "sess-a", SCREEN_CHANNEL, AT_1))
+        await made.work_until(lambda: len(made.screen.sent) == 1)
+        return await made.events("sess-a")
+
+    events = asyncio.run(scenario())
+    assert made.screen.sent[0].text == "Done, privately."
+    (started,) = [each for each in events if each.type == RUN_STARTED]
+    assert started.payload["private"] is True
+
+
+def test_a_message_kept_here_never_joins_a_run_that_is_not() -> None:
+    # The run waits for you when the line comes in.
+    scene = scene_of(asks(send("news")))
+    made = Service(scene.loop)
+
+    async def scenario() -> tuple[Event, ...]:
+        await made.say(chat("n1", "sess-a", SCREEN_CHANNEL, AT_1))
+        await made.work_until(lambda: bool(made.ready.parked))
+        line = chat("n2", "sess-a", SCREEN_CHANNEL, AT_2)
+        await made.say(dataclasses.replace(line, private=True))
+        await made.work_until(lambda: False, most_s=30)
+        return await made.events("sess-a")
+
+    events = asyncio.run(scenario())
+    first = next(each.run_id for each in events if each.type == RUN_STARTED)
+    said = [each.run_id for each in events if each.type == USER_MESSAGE]
+    assert said[0] == first and said[1:] != [first]
+    # Waiting for that run to end, the worker does not ask for it over and over.
+    assert len(made.specs) < 10
 
 
 def test_the_model_you_set_for_a_chat_answers_its_next_run_and_no_other_s() -> None:
@@ -745,7 +794,7 @@ def test_a_job_s_brief_runs_on_its_job_s_spec_and_is_settled() -> None:
     assert made.settled == [row]
 
 
-def test_a_private_line_in_a_job_s_session_makes_its_run_private() -> None:
+def test_a_line_kept_here_in_a_job_s_session_keeps_its_run_here() -> None:
     made = service(BACKGROUND_LANE)
     row = job_row()
 
@@ -759,43 +808,6 @@ def test_a_private_line_in_a_job_s_session_makes_its_run_private() -> None:
 
     asyncio.run(scenario())
     assert made.job_specs[0] == (row, True)
-
-
-class PrivateJobs(Service):
-    """A service whose jobs are private, as a job marked private is."""
-
-    def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
-        self.job_specs.append((row, private))
-        return dataclasses.replace(self.spec, private=True)
-
-
-def test_a_private_job_s_long_run_shows_no_progress() -> None:
-    clock = JumpingClock()
-    note = ToolCallPart(id="c1", name="note", arguments={"n": 1})
-    model = ModelByRequest(in_order(asks(note), DONE))
-    loop = in_memory(model, clock, note_tools(clock, 30))
-    (entry,) = SPEC.models
-    # A private run may use only a model kept on this Mac.
-    local = dataclasses.replace(
-        entry, profile=dataclasses.replace(entry.profile, stays_on_mac=True)
-    )
-    made = PrivateJobs(
-        loop,
-        spec=dataclasses.replace(SPEC, models=(local,)),
-        lanes=(BACKGROUND_LANE,),
-    )
-    row = job_row()
-
-    async def scenario() -> None:
-        assert await made.ledger.record_tick((row,), {}, ()) is None
-        await made.say(job_inbound(row, None))
-        await made.work_until(lambda: bool(made.phone.sent))
-
-    asyncio.run(scenario())
-    # The session is not private, but its job's run is, so nothing of it
-    # is shown while it works.
-    assert made.job_specs == [(row, False)]
-    assert made.phone.progress == []
 
 
 EARLIER_KEY = "morning-notes@2026-11-26T07:00:00Z"

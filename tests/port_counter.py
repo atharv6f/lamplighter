@@ -644,6 +644,11 @@ class CountedJobStore:
             "saved_jobs.stand", lambda: self.inner.stand(job_id, standing)
         )
 
+    async def keep_here(self, job_id: str, claimed_at: str) -> None | Failure:
+        return await self.counter.around(
+            "saved_jobs.keep_here", lambda: self.inner.keep_here(job_id, claimed_at)
+        )
+
     async def used_ids(self) -> frozenset[str] | Failure:
         return await self.counter.around("saved_jobs.used_ids", self.inner.used_ids)
 
@@ -711,9 +716,16 @@ class CountedWorkspace:
             "workspace.mark_tainted", lambda: self.inner.mark_tainted(workspace_id)
         )
 
-    async def mark_private(self, workspace_id: str) -> None | Failure:
+    async def mark_private(self, workspace_id: str, at: str) -> None | Failure:
         return await self.counter.around(
-            "workspace.mark_private", lambda: self.inner.mark_private(workspace_id)
+            "workspace.mark_private", lambda: self.inner.mark_private(workspace_id, at)
+        )
+
+    async def send_out(
+        self, workspace_id: str, said_at: str
+    ) -> WorkspaceHandle | Failure:
+        return await self.counter.around(
+            "workspace.send_out", lambda: self.inner.send_out(workspace_id, said_at)
         )
 
     async def workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:

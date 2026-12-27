@@ -146,9 +146,7 @@ def test_a_channel_that_cannot_edit_shows_no_progress(name: str) -> None:
 def test_a_terminal_has_no_buttons_no_edits_and_stays_on_the_mac() -> None:
     played = KINDS["terminal"]([])
     try:
-        assert played.channel.capabilities == Capabilities(
-            buttons=False, edits=False
-        )
+        assert played.channel.capabilities == Capabilities(buttons=False, edits=False)
     finally:
         played.finish()
 

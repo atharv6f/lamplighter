@@ -58,6 +58,7 @@ from lamplighter.ports import (
     NewEvent,
     OccurrenceRow,
     Outbound,
+    ScheduledJob,
     Secret,
     ToolEntry,
     WorkspaceInfo,
@@ -180,6 +181,8 @@ class Jobs:
         # Each row a start asked to rehearse, and what the asking gives.
         self.rehearsed: list[OccurrenceRow] = []
         self.rehearsal: Failure | None = None
+        # The models on this Mac, with None when your main one is, or a failure.
+        self.here: set[str | None] | Failure = set()
         # Whether you have all work paused.
         self.paused = False
         # Every copy, as the workspace lists them, or its failure.
@@ -202,11 +205,15 @@ class Jobs:
                 connectors=lambda: self.connectors,
                 workspaces=self.workspaces,
                 paused=lambda: self.paused,
+                starts_here=self.starts_here,
             )
         )
 
     async def workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:
         return self.copies
+
+    async def starts_here(self, model: str | None) -> bool | Failure:
+        return self.here if isinstance(self.here, Failure) else model in self.here
 
     async def rehearse(self, row: OccurrenceRow) -> Failure | None:
         self.rehearsed.append(row)
@@ -438,7 +445,7 @@ def test_a_starting_run_asks_for_its_rehearsal_before_its_brief(
     assert jobs.rehearsed == [row, row]
 
 
-def test_a_private_job_with_the_local_model_down_is_refused_and_says_so(
+def test_a_job_kept_here_with_the_local_model_down_is_refused_and_says_so(
     tmp_path: Path,
 ) -> None:
     jobs = Jobs(tmp_path, up=False)
@@ -462,7 +469,7 @@ def test_a_private_job_with_the_local_model_down_is_refused_and_says_so(
     )
 
 
-def test_a_private_job_with_no_config_in_use_is_refused_and_says_so(
+def test_a_job_kept_here_with_no_config_in_use_is_refused_and_says_so(
     tmp_path: Path,
 ) -> None:
     jobs = Jobs(tmp_path)
@@ -670,7 +677,7 @@ def test_a_job_whose_model_is_gone_is_not_run_and_says_so(tmp_path: Path) -> Non
     assert "made-up-model" in told
 
 
-def test_a_private_job_never_runs_on_a_model_off_this_mac(tmp_path: Path) -> None:
+def test_a_job_kept_here_never_runs_on_a_model_elsewhere(tmp_path: Path) -> None:
     jobs = on_a_model(Jobs(tmp_path), "frontier", HEAD + PRIVATE)
     jobs.tick()
     (row,) = jobs.rows()
@@ -740,7 +747,7 @@ def of_account(server: str, name: str, use: AccountUse = "fits") -> GrantedSet:
     return GrantedSet(server, "Made-up notes.", (f"{server}__find",), account)
 
 
-def test_a_job_whose_account_you_kept_for_private_chats_says_so(
+def test_a_job_whose_account_you_kept_for_models_here_says_so(
     tmp_path: Path,
 ) -> None:
     sets = (of_account("notes", "Home", "private"), of_account("notes2", "Work"))
@@ -752,8 +759,9 @@ def test_a_job_whose_account_you_kept_for_private_chats_says_so(
     (row,) = jobs.rows()
     assert (row.state, row.reason) == ("refused", "connector_missing")
     assert notices(jobs) == [
-        "Job notes, due 7:40 AM: not run, because you use Notes: Home only in private"
-        " chats now. Give the job another account, or use that one in more chats."
+        "Job notes, due 7:40 AM: not run, because you use Notes: Home only with a"
+        " model on this Mac now. Give the job another account, or use that one in"
+        " more chats."
     ]
 
 
@@ -1141,7 +1149,7 @@ def test_a_check_added_after_its_claim_still_leaves_the_row_refused(
     assert run(jobs.inbox.session_of(JOBS_CHANNEL, first.key)) is None
 
 
-def test_a_private_job_whose_check_is_gone_says_so_with_the_model_down(
+def test_a_job_kept_here_whose_check_is_gone_says_so_with_the_model_down(
     tmp_path: Path,
 ) -> None:
     jobs = Jobs(tmp_path, up=False)
@@ -1173,7 +1181,7 @@ def test_a_check_that_cannot_be_read_is_told_once_and_refused(
     assert len(told) == 1
 
 
-def test_a_private_job_with_the_local_model_up_runs(tmp_path: Path) -> None:
+def test_a_job_kept_here_with_the_local_model_up_runs(tmp_path: Path) -> None:
     jobs = Jobs(tmp_path)
     jobs.write(HEAD + PRIVATE)
     started(jobs)
@@ -1185,7 +1193,72 @@ def test_a_private_job_with_the_local_model_up_runs(tmp_path: Path) -> None:
     assert entry.inbound.private
 
 
-def test_a_private_job_asks_the_local_models_of_its_config_at_its_start(
+def saved_job(jobs: Jobs) -> ScheduledJob:
+    """Give the one job as it is saved now."""
+    (job,) = jobs_saved(jobs.folder)
+    return job
+
+
+def test_a_job_whose_run_starts_here_is_kept_here_before_its_brief_goes_in(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.here = {None}
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure)
+    assert [entry.inbound.private for entry in pending] == [True]
+    (row,) = jobs.rows()
+    assert job_of(row).private and saved_job(jobs).private
+    # Another main model now changes nothing about what it wrote.
+    jobs.here = set()
+    jobs.at(5)
+    jobs.tick()
+    assert all(job_of(each).private for each in jobs.rows())
+
+
+def test_a_run_claimed_here_stays_here_when_your_main_model_changes_first(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.here = {None}
+    # The tick stops between the claim and the brief, as at a kill.
+    jobs.rehearsal = MADE_UP_FAILURE
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.at(5)
+    assert run(jobs.ticker.tick()) == MADE_UP_FAILURE
+    jobs.here, jobs.rehearsal = set(), None
+    jobs.tick()
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure)
+    assert [entry.inbound.private for entry in pending] == [True]
+
+
+def test_a_job_elsewhere_is_not_kept(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert not job_of(row).private and not saved_job(jobs).private
+
+
+def test_with_no_answer_on_where_it_starts_nothing_is_claimed(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.here = MADE_UP_FAILURE
+    jobs.at(5)
+    assert run(jobs.ticker.tick()) == MADE_UP_FAILURE
+    assert jobs.rows() == ()
+
+
+def test_a_job_kept_here_asks_the_local_models_of_its_config_at_its_start(
     tmp_path: Path,
 ) -> None:
     jobs = Jobs(tmp_path, up=False)
@@ -1386,7 +1459,7 @@ def test_a_job_s_run_has_the_tool_that_says_how_the_job_went(tmp_path: Path) -> 
     assert not run_spec(config, tooling, "rev", False).for_job
 
 
-def test_a_private_job_runs_on_the_private_tools(tmp_path: Path) -> None:
+def test_a_job_kept_here_runs_on_the_tools_for_it(tmp_path: Path) -> None:
     config = service_config(tmp_path)
     blobs = InMemoryBlobStore(MOST)
     tooling = tooling_for(config, StubTools(FakeClock()))(blobs)

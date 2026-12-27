@@ -86,13 +86,12 @@ def _refused(found: object, reason: str) -> Refusal:
     return found
 
 
-def _add(desk: Desk, text: str, private: bool = False) -> object:
+def _add(desk: Desk, text: str) -> object:
     return desk.act(
         "memory.add",
         MemoryAddParams,
         text=text,
         memory_type="user",
-        private=private,
     )
 
 
@@ -113,12 +112,6 @@ def test_a_fact_you_add_is_in_use_at_once_and_recorded(tmp_path: Path) -> None:
     assert moves_of(desk.bench.store) == [(saved.id, None, "active")]
     (change,) = changes_of(run(desk.bench.store.changes(saved.id)))
     assert change.by == ByYou(CLIENT)
-
-
-def test_a_private_fact_is_saved_private(tmp_path: Path) -> None:
-    desk = _desk(tmp_path)
-    fact = _fact(_add(desk, "Sam's made-up pin is in the blue drawer.", True))
-    assert desk.saved(str(fact["id"])).private and fact["private"] is True
 
 
 def test_a_fact_in_use_already_is_given_back_confirmed_and_not_saved_twice(
@@ -145,9 +138,7 @@ def test_an_empty_long_or_secret_looking_fact_is_refused_and_not_saved(
 
 
 def _add_again(desk: "Desk", text: str) -> object:
-    return desk.again(
-        "memory.add", MemoryAddParams, text=text, memory_type="user", private=False
-    )
+    return desk.again("memory.add", MemoryAddParams, text=text, memory_type="user")
 
 
 def test_an_add_cut_off_before_it_was_noted_gives_the_same_fact_again(
@@ -191,7 +182,6 @@ def test_a_repeat_of_an_add_gives_its_first_answer_and_saves_nothing(
         MemoryAddParams,
         text="Sam's made-up car is green.",
         memory_type="user",
-        private=False,
     )
     assert _fact(again) == first and len(moves_of(desk.bench.store)) == 1
 
@@ -205,7 +195,6 @@ def _change(desk: Desk, fact: MemoryItem, text: str) -> object:
         MemoryAddParams,
         text=text,
         memory_type=fact.type,
-        private=fact.private,
         replaces=fact.id,
     )
 
@@ -273,7 +262,6 @@ def test_a_change_cut_off_before_it_was_noted_gives_the_same_fact_again(
             MemoryAddParams,
             text="My made-up sister is Ines.",
             memory_type=old.type,
-            private=False,
             replaces=old.id,
         )
     )
@@ -298,7 +286,6 @@ def test_a_change_to_another_fact_s_words_cut_off_gives_that_fact_again(
             MemoryAddParams,
             text=text,
             memory_type=old.type,
-            private=False,
             replaces=old.id,
         )
     )
@@ -530,11 +517,13 @@ def test_a_fact_said_again_since_you_forgot_it_is_not_brought_back_twice(
     assert _in_use(desk) == [fact.text]
 
 
-def test_a_private_fact_never_stands_in_for_a_shared_one(tmp_path: Path) -> None:
+def test_a_fact_kept_here_never_stands_in_for_a_shared_one(tmp_path: Path) -> None:
     fact = _numbered(1)
     desk = _desk(tmp_path, fact)
     _forget(desk, fact)
-    _add(desk, fact.text, private=True)
+    # The same words, kept on this Mac, are a fact of their own.
+    kept = item("m-0000000000ee", fact.text, private=True)
+    desk.bench.store.by_id[kept.id] = kept
     assert _fact(_bring_back(desk, fact))["id"] == fact.id
 
 

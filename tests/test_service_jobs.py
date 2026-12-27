@@ -565,6 +565,11 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
     assert (job.id, job.zone) == ("made-up", "Pacific/Auckland")
 
 
+async def never_here(model: str | None) -> bool:
+    """Say that no model is on this Mac."""
+    return False
+
+
 def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
     """Open the service's stores and give them, with both kinds of session's tools."""
     assert make_tool_folders(made.config.tools) is None
@@ -579,6 +584,7 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
         account_tools=lambda private: {},
         skill_problem=any_skill,
         asker="private_run",
+        starts_here=never_here,
     )
     changes = SkillChanges(version_stores(made.folder), lambda: None)
     on_store = store_tools(

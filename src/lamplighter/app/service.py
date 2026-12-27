@@ -1438,6 +1438,7 @@ class _Service:
         started_on = first.spec(False).portable_config_id
         built.keep(started_on, first)
         self._local_of.keep(started_on, self._local)
+        self._config_of.keep(started_on, self._config)
         self._config_parts_of = built
 
         configs = RunConfigs(self._parts.rollout, built)

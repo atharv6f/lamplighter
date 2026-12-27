@@ -208,7 +208,7 @@ def test_a_new_chat_that_starts_with_a_file_alone_has_its_name(
 ) -> None:
     pdf = _added(bench)
     params = records.SessionStartParams(
-        text="", private=True, files=(pdf.blob.id,), request_id="req-2"
+        text="", files=(pdf.blob.id,), request_id="req-2"
     )
     run(bench.runner(ACTS).run("session.start", params, CLIENT))
     waiting = run(session_waiting(bench.context, records.SessionWaitingParams()))

@@ -115,7 +115,6 @@ OFFERED = (
     "links",
     "manage_sessions",
     "modes",
-    "chat_privacy",
     "chat_model",
     "safe_mode_messages",
     "folders",

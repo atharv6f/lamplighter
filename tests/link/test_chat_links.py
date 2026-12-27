@@ -8,11 +8,9 @@ import pytest
 
 from lamplighter.app.link.chat_links import READS, link_find, link_list
 from lamplighter.core.chat_turns import turns_of
-from lamplighter.core.event_types import PRIVACY_CHANGED
 from lamplighter.core.user_message import user_message_payload
-from lamplighter.ports import SentLink, side_log_id
+from lamplighter.ports import SentLink
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import ChatBench, chat_bench, run
 from tests.link.linked_kit import LINK, TRIP, answered, go_on, link_bench, set_up
@@ -52,8 +50,8 @@ def _list(bench: ChatBench, session: str = HERE) -> records.LinkListReturns:
     return found
 
 
-def _go_private(bench: ChatBench, chat: str) -> None:
-    answered(bench, chat, "In private.", "Yes.", private=True)
+def _runs_here(bench: ChatBench, chat: str) -> None:
+    answered(bench, chat, "On this Mac.", "Yes.", private=True)
 
 
 def _link(bench: ChatBench, chat: str, *links: SentLink) -> None:
@@ -68,7 +66,7 @@ def _trip(at: int = 1) -> SentLink:
 def test_a_choice_has_the_name_the_link_and_the_marks_of_its_thing(
     bench: ChatBench,
 ) -> None:
-    (chat, fact) = _find(bench, "tea", session=HERE)
+    (mine, chat, fact) = _find(bench, "tea", session=HERE)
     assert chat == records.LinkChoice(
         thing_kind="chat",
         id=TRIP,
@@ -83,6 +81,8 @@ def test_a_choice_has_the_name_the_link_and_the_marks_of_its_thing(
         "Tea is green.",
         False,
     )
+    # What is kept on this Mac says so, for the line that asks before it goes.
+    assert (mine.id, mine.private) == (MINE.id, True)
 
 
 def test_every_word_typed_starts_a_word_of_the_name(bench: ChatBench) -> None:
@@ -95,20 +95,17 @@ def test_every_word_typed_starts_a_word_of_the_name(bench: ChatBench) -> None:
         assert [each.id for each in _find(bench, words, session=HERE)] == found
 
 
-def test_a_new_chat_is_offered_private_things_and_an_ordinary_one_is_not(
+def test_every_chat_is_offered_all_you_have_but_itself(
     bench: ChatBench,
 ) -> None:
     offered = {each.id: each.private for each in _find(bench, "")}
     assert offered == {HERE: False, SECRET: True, TRIP: False, TEA.id: False} | {
         MINE.id: True
     }
-    # They are left out before they are counted, and so is the chat itself.
-    here = _find(bench, "", session=HERE)
-    assert [each.id for each in here] == [TRIP, TEA.id]
-    assert [each.id for each in _find(bench, "", session=HERE, limit=1)] == [TRIP]
-    _go_private(bench, HERE)
-    here = _find(bench, "", session=HERE)
-    assert {each.id for each in here} == {SECRET, TRIP, TEA.id, MINE.id}
+    # The chat itself is left out before they are counted.
+    here = [each.id for each in _find(bench, "", session=HERE)]
+    assert here == [MINE.id, SECRET, TRIP, TEA.id]
+    assert [each.id for each in _find(bench, "", session=HERE, limit=1)] == [MINE.id]
 
 
 def test_a_link_finds_the_one_thing_it_names(bench: ChatBench) -> None:
@@ -119,14 +116,7 @@ def test_a_link_finds_the_one_thing_it_names(bench: ChatBench) -> None:
     assert _find(bench, "lamplighter://chat/sess-nowhere") == ()
     secret = f"lamplighter://chat/{SECRET}"
     assert [choice.private for choice in _find(bench, secret)] == [True]
-    assert _find(bench, secret, session=HERE) == ()
-
-
-def test_a_chat_that_was_private_once_is_offered_as_private(bench: ChatBench) -> None:
-    off: JsonObject = {"session": SECRET, "to": False, "client": "made-up client"}
-    bench.save(side_log_id(SECRET), PRIVACY_CHANGED, off)
-    assert SECRET not in {each.id for each in _find(bench, "", session=HERE)}
-    assert [each.private for each in _find(bench, "secret")] == [True]
+    assert [choice.id for choice in _find(bench, secret, session=HERE)] == [SECRET]
 
 
 def test_a_job_is_offered_by_its_name(bench: ChatBench) -> None:
@@ -144,11 +134,10 @@ def test_a_job_is_offered_by_its_name(bench: ChatBench) -> None:
     )
 
 
-def test_a_private_job_is_not_offered_in_an_ordinary_chat(bench: ChatBench) -> None:
+def test_a_job_kept_here_is_offered_with_its_mark(bench: ChatBench) -> None:
     hidden = replace(job("trip-prices", channel="terminal"), private=True)
     set_up(bench, hidden, "2026-11-26T07:00:00.000Z")
-    assert _find(bench, "prices", session=HERE) == ()
-    (offered,) = _find(bench, "prices")
+    (offered,) = _find(bench, "prices", session=HERE)
     assert offered.private
 
 
@@ -203,27 +192,22 @@ def test_a_chat_lists_what_it_uses_as_it_is_now(bench: ChatBench) -> None:
     assert (uses[gone.id].state, uses[gone.id].title) == ("deleted", None)
 
 
-def test_a_chat_that_turned_private_is_not_named_in_an_ordinary_one(
-    bench: ChatBench,
-) -> None:
+def test_a_chat_kept_here_since_is_still_named_to_you(bench: ChatBench) -> None:
     _link(bench, HERE, _trip())
-    _go_private(bench, TRIP)
+    _runs_here(bench, TRIP)
     (used,) = _list(bench).uses
-    assert (used.state, used.title, used.newer_turns) == ("hidden", None, 0)
-    _go_private(bench, HERE)
-    (used,) = _list(bench).uses
-    assert used.state == "there"
+    assert (used.state, used.title) == ("there", "Trip to Porto, with tea")
 
 
 def test_a_chat_lists_the_chats_it_is_used_in(bench: ChatBench) -> None:
     _link(bench, HERE, _trip())
     run(bench.clock.sleep(60))
     _link(bench, SECRET, _trip())
-    (user,) = _list(bench, TRIP).used_in
-    assert (user.id, user.title, user.state) == (HERE, "Hello.", "there")
-    # Only a private chat is told of the one that was private once.
-    _go_private(bench, TRIP)
-    assert [user.id for user in _list(bench, TRIP).used_in] == [SECRET, HERE]
+    users = _list(bench, TRIP).used_in
+    assert [(user.id, user.title, user.state) for user in users] == [
+        (SECRET, "Secret trip", "there"),
+        (HERE, "Hello.", "there"),
+    ]
     assert _list(bench).used_in == ()
 
 
@@ -231,7 +215,6 @@ def test_a_deleted_chat_is_not_offered_and_keeps_its_links_for_its_return(
     bench: ChatBench,
 ) -> None:
     _link(bench, HERE, _trip())
-    _link(bench, SECRET, _trip())
     bench.deleted(TRIP)
     assert _find(bench, "porto") == () == _find(bench, LINK)
     assert [(use.id, use.state) for use in _list(bench).uses] == [(TRIP, "deleted")]

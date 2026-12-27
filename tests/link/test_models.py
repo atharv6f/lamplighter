@@ -356,7 +356,7 @@ def test_sending_more_off_this_mac_needs_a_strong_yes(tmp_path: Path) -> None:
     choose(link, "this_mac_only")
     shown = listed(link).rev
     confirm, lines = asked(choose(link, "paid_only", shown), "strong")
-    assert lines[0] == "Work that is not private uses the paid model."
+    assert lines[0] == "Chats and jobs use the paid model."
     assert file_routes(link)["default"] == ["local"]
     assert choose(link, "paid_only", shown, confirm=confirm) == {"at_pos": 0}
     assert in_use_routes(link) == {"private": ("local",), "default": ("frontier",)}

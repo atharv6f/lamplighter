@@ -126,6 +126,7 @@ from lamplighter.app.main import (
 )
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.owner import Owner, write_owner
+from lamplighter.app.readers import ChatReader
 from lamplighter.app.safe_mode import count_start
 from lamplighter.app.service import (
     EXIT_LEFT_SAFE_MODE,
@@ -199,6 +200,7 @@ from tests.invariants import (
     open_jobs,
 )
 from tests.kill_kit import Killed, as_the_model_gave
+from tests.link.version_kit import made_up_version
 from tests.lying_tools import Lie, LyingTools
 from tests.made_up_keys import KEY
 from tests.model_by_request import ModelByRequest, model_set
@@ -1302,6 +1304,7 @@ def _parts(
         operations = CountedOperations(
             operation_store_on(connection, config, world.redaction), counter
         )
+        title_of = ChatReader(told.log, told.deleted).title
         return ServiceStores(
             told,
             conversations,
@@ -1313,8 +1316,8 @@ def _parts(
             flag,
             signals,
             connection,
-            ChatSearch(SqliteSessionSearch(connection), "run"),
-            ChatSearch(SqliteSessionSearch(connection), "private_run"),
+            ChatSearch(SqliteSessionSearch(connection), "run", title_of),
+            ChatSearch(SqliteSessionSearch(connection), "private_run", title_of),
         )
 
     def telegram(
@@ -1444,10 +1447,15 @@ def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring:
     # Changing your jobs in the app wires the checks too, with the bench's
     # book the checks read.
     owed = world.owed
+    version = (
+        made_up_version(world.store / "made-up-version")
+        if owed is None
+        else wire_version
+    )
     promoter = world.promoter
     wires = (
         *_CHAT_WIRES,
-        *(() if owed is None else (wire_version,)),
+        version,
         *(() if world.placer is None else (wire_reply_place,)),
         *(() if world.deleter is None else (wire_manage_sessions, wire_deleted)),
         *(() if world.resumer is None else (wire_safe_mode_messages,)),

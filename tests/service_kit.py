@@ -59,6 +59,7 @@ from lamplighter.app.main import (
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.owner import Owner, write_owner
+from lamplighter.app.readers import ChatReader
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import (
@@ -94,6 +95,7 @@ from lamplighter.ports.owner_link import NewConnection
 from tests.account_kit import no_providers
 from tests.fake_bot_api import OWNER_ID, FakeBotApi, MadeUpToken
 from tests.fake_clock import FakeClock
+from tests.link.version_kit import made_up_version
 from tests.model_by_request import Choose, ModelByRequest, assistant_turns, model_set
 from tests.model_samples import PROFILE
 from tests.no_reader import no_reader
@@ -291,6 +293,7 @@ def served(
         hubs.append(signals)
         told = NotifyingInbox(inbox, signals.inbox_changed)
         stores = dataclasses.replace(stores, inbox=told, log=log)
+        title_of = ChatReader(stores.log, stores.deleted).title
         return ServiceStores(
             stores,
             SqliteConversations(connection),
@@ -302,8 +305,8 @@ def served(
             flag,
             signals,
             connection,
-            ChatSearch(SqliteSessionSearch(connection), "run"),
-            ChatSearch(SqliteSessionSearch(connection), "private_run"),
+            ChatSearch(SqliteSessionSearch(connection), "run", title_of),
+            ChatSearch(SqliteSessionSearch(connection), "private_run", title_of),
         )
 
     def telegram(
@@ -417,10 +420,11 @@ def wired_to_watch(made: Served) -> Served:
     A watch reads the mark of every page, and the version's pages read the
     config in use from the store and your draft from the settings file. The
     config of a test's service runs made-up models, which neither may hold,
-    so for a client that watches, as your terminal does, those pages are
-    empty.
+    so for a client that watches, as your terminal does, those pages show
+    settings of their own.
     """
-    wires = tuple(wire for wire in WIRES if wire is not wire_version)
+    others = tuple(wire for wire in WIRES if wire is not wire_version)
+    wires = (*others, made_up_version(made.folder / "made-up-version"))
     wiring = LinkWiring(made.folder / "made-up-settings.toml", wires, no_providers())
     return dataclasses.replace(
         made, parts=dataclasses.replace(made.parts, wiring=wiring)

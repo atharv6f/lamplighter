@@ -94,24 +94,28 @@ def test_a_run_start_makes_the_run_and_names_it_in_the_session() -> None:
     assert session.run == "run-1"
 
 
-def test_a_private_run_makes_the_session_private_until_you_turn_it_off() -> None:
+def test_a_run_kept_here_keeps_the_session_here_until_you_send_it_out() -> None:
     log = Log()
-    private = _fold_all([log.started(), log.run(private=True), _end(log)])
-    assert _session(private).private
-    later = _fold_all([log.run("run-2")], private.fold)
-    assert _session(later).private
-    assert not _run(later).private
+    kept = _fold_all([log.started(), log.run(private=True), _end(log)])
+    assert _session(kept).private
     ended: JsonValue = {"reason": "done", "detail": "", "second_look": []}
-    end = log.in_run(RUN_END, ended, run_id="run-2")
-    off = _fold_all([end, log.private(False), log.run("run-3")], later.fold)
-    assert not _session(off).private
+    later = _fold_all(
+        [log.run("run-2"), log.in_run(RUN_END, ended, run_id="run-2")], kept.fold
+    )
+    assert _session(later).private and not _run(later).private
+    sent = _fold_all([log.sent_out(), log.run("run-3")], later.fold)
+    assert not _session(sent).private
     ended_too = log.in_run(RUN_END, ended, run_id="run-3")
-    again = _fold_all([ended_too, log.run("run-4", private=True)], off.fold)
+    again = _fold_all([ended_too, log.run("run-4", private=True)], sent.fold)
     assert _session(again).private
-    # A chat of its own set to private shows so before any private run.
-    fresh = Log()
-    on = _fold_all([fresh.started(), fresh.run(), _end(fresh), fresh.private(True)])
+
+
+def test_the_old_switch_on_keeps_a_session_and_off_sends_nothing_out() -> None:
+    log = Log()
+    on = _fold_all([log.started(), log.run(), _end(log), log.private(True)])
     assert _session(on).private and not _run(on).private
+    off = _fold_all([log.private(False)], on.fold)
+    assert _session(off).private
 
 
 @pytest.mark.parametrize(("mode", "kind"), [("code", "coding"), ("review", "review")])

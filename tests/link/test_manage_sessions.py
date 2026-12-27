@@ -49,7 +49,7 @@ from lamplighter.app.main import bare_artifact_stores
 from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core import JobSessions, ReplyPlaces, Worker
 from lamplighter.core.event_types import (
-    PRIVACY_CHANGED,
+    CHAT_SENT_OUT,
     READ_VERSION,
     REPLY_READY,
     SESSION_DELETED,
@@ -627,13 +627,13 @@ def _kept(bench: Bench) -> tuple[DeletedThing, ...]:
     return found
 
 
-def test_a_chat_that_was_ever_private_is_kept_as_private(bench: Bench) -> None:
+def test_a_chat_that_ever_ran_here_is_deleted_as_one_kept_here(bench: Bench) -> None:
     bench.started(CHAT)
     _run_started(bench, CHAT, private=True)
     bench.save(CHAT, RUN_END, {"outcome": "finished"}, run_id="run-1")
-    # Private is off now, and what was said until then stays private.
-    off: JsonObject = {"session": CHAT, "to": False}
-    bench.save(side_log_id(CHAT), PRIVACY_CHANGED, off)
+    # You let the chat go on with another model. No other chat may read it.
+    yes: JsonObject = {"session": CHAT, "client": "made-up client"}
+    bench.save(side_log_id(CHAT), CHAT_SENT_OUT, yes)
     assert not bench.shown(CHAT).private
     _deleted(bench.delete(CHAT))
     assert [each.private for each in _kept(bench)] == [True]

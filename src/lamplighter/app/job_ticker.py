@@ -121,11 +121,6 @@ def _never_paused() -> bool:
     return False
 
 
-async def _never_here(own_model: str | None) -> bool:
-    del own_model
-    return False
-
-
 @dataclass(frozen=True)
 class JobParts:
     """What the jobs are read from, written to and started through.
@@ -156,6 +151,7 @@ class JobParts:
     clock: Clock
     repos: CodeRepos
     local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | None | Failure]]
+    starts_here: Callable[[str | None], Awaitable[bool | Failure]]
     skills: Callable[[], Awaitable[frozenset[str] | None | Failure]]
     profiles: Callable[[], Awaitable[Mapping[str, ModelProfile] | None | Failure]]
     wake: Callable[[], None]
@@ -165,7 +161,6 @@ class JobParts:
         _no_workspaces
     )
     paused: Callable[[], bool] = _never_paused
-    starts_here: Callable[[str | None], Awaitable[bool | Failure]] = _never_here
 
 
 class JobTicker:
