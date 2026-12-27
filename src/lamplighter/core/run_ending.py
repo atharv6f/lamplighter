@@ -18,6 +18,7 @@ from lamplighter.core.event_types import (
     REPLY_READY,
     TOOL_RESULT,
 )
+from lamplighter.core.follow_up import ask_after_the_reply
 from lamplighter.core.footer_undo import undo_lines
 from lamplighter.core.job_ending import (
     JobEnding,
@@ -29,6 +30,7 @@ from lamplighter.core.job_run_before import job_facts
 from lamplighter.core.job_stand import RunToStand, ended_well, write_standing
 from lamplighter.core.next_move import EndRun
 from lamplighter.core.reply_footer import footer_of, with_footer
+from lamplighter.core.routing import finish_routing
 from lamplighter.core.run_changes import changes_of_chain
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run, open_run_id
@@ -146,12 +148,21 @@ async def end_run(
         # held, for the report of a later repair to bring back.
         "own_text": move.text if move.repair else None,
     }
-    if move.question is not None:
-        # The text holds it too, for a phone or a terminal.
-        ready["question"] = to_plain(move.question)
+    ready.update(_of_a_job(move))
     batch.append(in_run(view, at, REPLY_READY, ready))
     saved = await deps.log.append(session_id, batch, view.last_seq)
     return saved if isinstance(saved, Failure) else None
+
+
+def _of_a_job(move: EndRun) -> dict[str, JsonValue]:
+    # What only the end of a job's run, or of its follow-up, holds.
+    kept: dict[str, JsonValue] = {}
+    if move.question is not None:
+        # The text holds it too, for a phone or a terminal.
+        kept["question"] = to_plain(move.question)
+    if move.asked_instead:
+        kept["asked_instead"] = list[JsonValue](move.asked_instead)
+    return kept
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,13 +224,17 @@ async def close_run(
     it stays in the log, and the repair that follows it answers instead.
     `run_end` holds why a run that passed is worth a second look, and how a
     job's own run said the job went, or None when it never said. Before it,
-    where the job stands is written, when that run ended well.
+    where the job stands is written, when that run ended well, and the row that
+    puts to you what it put aside.
     """
     run_id = open_run_id(view)
-    for stop in stops:
-        marked = await deps.inbox.mark_routed(stop.inbox_id, session_id, ending.seq)
-        if isinstance(marked, Failure):
-            return marked
+    asked = await ask_after_the_reply(session_id, view, ending, deps)
+    if asked is not None:
+        return asked
+    routes = [(stop.inbox_id, ending.seq) for stop in stops]
+    marked = await finish_routing(session_id, routes, deps)
+    if marked is not None:
+        return marked
     looked = await _second_look(session_id, view, spec, deps)
     if isinstance(looked, Failure):
         return looked

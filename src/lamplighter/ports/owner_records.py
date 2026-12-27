@@ -733,11 +733,12 @@ ACCOUNT_WHY_VALUES: tuple[AccountWhy, ...] = (
 
 # What started a run. These are the values `_trigger` in `core/routing.py` saves on
 # `run_started`.
-type RunTrigger = Literal["message", "job", "repair", "sub_run", "shadow"]
+type RunTrigger = Literal["message", "job", "repair", "follow_up", "sub_run", "shadow"]
 RUN_TRIGGER_VALUES: tuple[RunTrigger, ...] = (
     "message",
     "job",
     "repair",
+    "follow_up",
     "sub_run",
     "shadow",
 )

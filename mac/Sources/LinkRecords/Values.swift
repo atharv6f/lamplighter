@@ -1490,6 +1490,10 @@ public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     /// The service carrying on a run that a kill cut off.
     public static let repair = RunTrigger(rawValue: "repair")
 
+    /// The service asking about what a job's run put aside for the owner's yes, once its reply is
+    /// out.
+    public static let followUp = RunTrigger(rawValue: "follow_up")
+
     /// A helper run started by another run.
     public static let subRun = RunTrigger(rawValue: "sub_run")
 
@@ -1497,7 +1501,7 @@ public struct RunTrigger: RawRepresentable, Codable, Sendable, Hashable {
     public static let shadow = RunTrigger(rawValue: "shadow")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.subRun, RunTrigger.shadow]
+    public static let known: [RunTrigger] = [RunTrigger.message, RunTrigger.job, RunTrigger.repair, RunTrigger.followUp, RunTrigger.subRun, RunTrigger.shadow]
 }
 
 /// Where a run stands.
@@ -1752,8 +1756,9 @@ public struct StepState: RawRepresentable, Codable, Sendable, Hashable {
     /// A rule, a mode or a no refused it. It did not run.
     public static let refused = StepState(rawValue: "refused")
 
-    /// It was not run. An earlier call in the same step was refused or failed, or the owner's yes
-    /// came hours after its question, and the model looks again before it makes the call anew.
+    /// It was not run. An earlier call in the same step was refused or failed, or a job's run put
+    /// it aside until its reply is out, or the owner's yes came hours after its question, and the
+    /// model looks again before it makes the call anew.
     public static let skipped = StepState(rawValue: "skipped")
 
     /// It ran and was put back.

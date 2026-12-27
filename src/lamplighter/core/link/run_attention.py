@@ -13,6 +13,7 @@ from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.job_state import job_state
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.session_fold import SessionFold
+from lamplighter.core.put_aside import FOLLOW_UP
 from lamplighter.ports import ScheduledJob, utc_text
 from lamplighter.ports import owner_records as records
 
@@ -34,7 +35,8 @@ def run_entries(
     one that ended with a verdict of `unknown`, and that you did not stop
     yourself. The last two, of a job, stop being entries once a later run of
     the same job has started. A run that asked you something is listed by its
-    question alone.
+    question alone. A job's run is still told once a follow-up asks about what it
+    put aside.
 
     `jobs` are the jobs you have. A question of a job's run is listed until you
     end or remove its job, and only when it is the newest the job asked. One
@@ -47,7 +49,7 @@ def run_entries(
     asking = {entry.run for entry in asked}
     entries = asked + _over_entries(folds, jobs, now)
     for fold in folds:
-        session, run = fold.session, fold.run
+        session, run = fold.session, _run_told(fold)
         if session is None or run is None or run.seen or run.ended_at is None:
             continue
         job = session.job
@@ -62,6 +64,16 @@ def run_entries(
         elif _unchecked(run):
             entries.append(_entry("unchecked_run", session, run))
     return tuple(entries)
+
+
+def _run_told(fold: SessionFold) -> records.Run | None:
+    # What a job's run put aside is asked about by a run that follows it. That
+    # one says nothing of how the job went, so the job's run still tells it,
+    # unless the later one failed.
+    run = fold.run
+    if run is None or run.trigger != FOLLOW_UP or _failed(run):
+        return run
+    return fold.job_run or run
 
 
 def _asked_entries(
@@ -154,7 +166,7 @@ def _newest_starts(folds: Sequence[SessionFold]) -> dict[str, str]:
     # The start of each job's newest run, in any of its sessions.
     newest: dict[str, str] = {}
     for fold in folds:
-        session, run = fold.session, fold.run
+        session, run = fold.session, _run_told(fold)
         if session is None or run is None or session.job is None:
             continue
         name = session.job.job

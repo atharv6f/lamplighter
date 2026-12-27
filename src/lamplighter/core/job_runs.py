@@ -20,6 +20,7 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.core.job_ending import END_JOB
 from lamplighter.core.progress_text import open_run_id
+from lamplighter.core.put_aside import FOLLOW_UP
 from lamplighter.core.run_view import view_of
 from lamplighter.core.shown_time import clock_time
 from lamplighter.ports import (
@@ -247,10 +248,14 @@ def first_line(row: OccurrenceRow, job: ScheduledJob, ask: WorkspaceAsk | None) 
             f" The job is over when this holds: {job.until.words}. If it holds now,"
             f" set over in {END_JOB}, and the person is asked to end it."
         )
+    waits = ""
+    if ask is not None:
+        # Only a coding job's change is asked about while it runs.
+        hours = counted(job.wait_hours, "hour")
+        waits = f" A question for a yes waits up to {hours}."
     return (
         f"{_FIRST_WORDS}{job.id}, due {due:%Y-%m-%d %H:%M} {job.zone}, run at"
-        f" {run_at:%H:%M} {mode}. Nobody is watching.{coding} A question for a"
-        f" yes waits up to {counted(job.wait_hours, 'hour')}.{over}]"
+        f" {run_at:%H:%M} {mode}. Nobody is watching.{coding}{waits}{over}]"
     )
 
 
@@ -259,10 +264,10 @@ def brief_alone(text: str) -> str:
 
     The line before it is for the model: you are shown the job's name and its
     times already. A repair's text is kept whole, since its line says why the
-    same brief is there again.
+    same brief is there again. So is a follow-up's, which has no brief.
     """
     line, _, brief = text.partition("\n")
-    return brief if line.startswith(_FIRST_WORDS) else text
+    return brief if brief and line.startswith(_FIRST_WORDS) else text
 
 
 def run_is_open(events: Sequence[Event]) -> bool:
@@ -273,14 +278,20 @@ def run_is_open(events: Sequence[Event]) -> bool:
     does not let the next occurrence of the job start beside it. So does
     one whose last attempt's end said a repair follows, so the gap
     before the repair's run lets no next occurrence in. One whose wake test
-    found nothing new will start no run of the job's, so it is not.
+    found nothing new will start no run of the job's, so it is not. A run that
+    waits for your yes to what the job put aside keeps no next occurrence out.
     """
     if _found_nothing_new(events):
         return False
     if not any(event.type == RUN_STARTED for event in events):
         return True
     chain = _chain(events)
-    return open_run_id(events) is not None or (
+    follow_ups = {
+        event.run_id
+        for event in events
+        if event.type == RUN_STARTED and event.payload.get("trigger") == FOLLOW_UP
+    }
+    return open_run_id(events) not in (None, *follow_ups) or (
         bool(chain) and _repair_after(chain[-1]) is not None
     )
 

@@ -150,6 +150,18 @@ class CameBefore:
 
 
 @dataclass(frozen=True, slots=True)
+class FollowUp:
+    """The changes a job's run put aside, which a row of the jobs channel is about.
+
+    `asks` are the seqs, in the row's session, of the results that said so. A
+    message starts a run that puts those changes to you. A stop ends such a run
+    for these alone, since a newer run of the job asks about the same.
+    """
+
+    asks: tuple[int, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Inbound:
     """One message from a channel.
 
@@ -181,10 +193,12 @@ class Inbound:
     things you linked in a message, at most `MOST_MESSAGE_LINKS`, and `newer`
     says which chats the session's messages linked before have gone on since.
     `before` is set on a job's brief: what came before this run of the job.
+    `follow_up` is set on a row about the changes that a job's run put aside.
     A row saved before these existed reads as your own words, answering nothing,
     not private, no child's, no coding session's, no images or files, no repair,
     no proof, no skill, about nothing open, not kept on this Mac, replacing
-    nothing, no pressed answer, linking nothing and told nothing of a past.
+    nothing, no pressed answer, linking nothing, told nothing of a past and about
+    nothing put aside.
     """
 
     channel: str
@@ -216,4 +230,5 @@ class Inbound:
     links: tuple[SentLink, ...] = ()
     newer: tuple[NewerTurns, ...] = ()
     before: CameBefore | None = None
+    follow_up: FollowUp | None = None
     v: int = 1

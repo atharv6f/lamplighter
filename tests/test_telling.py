@@ -142,3 +142,8 @@ def test_the_reply_of_a_quiet_run_names_the_mac_and_others_name_no_place() -> No
     # Late, the run is worth a second look, so it is told.
     assert place_of_reply(QUIET, mode="catch_up") is None
     assert place_of_reply(mode="on_time") is None
+
+
+def test_nothing_new_is_told_when_something_waits_for_your_yes() -> None:
+    waits = dataclasses.replace(passed(), put_aside=(4,))
+    assert not stays_on_the_mac(waits, facts(QUIET), [], NOTHING)

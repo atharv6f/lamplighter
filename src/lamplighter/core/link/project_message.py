@@ -46,8 +46,11 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     A message saved before messages named their channel came in where its
     session began, since no session moved before then. The session's first
     message also gives it the time it began: when that message arrived, as
-    a session that still waits shows it.
+    a session that still waits shows it. What starts a follow-up is a line of
+    the harness for its model, so it makes no item.
     """
+    if event.payload.get("follow_up") is not None:
+        return Folded(fold, (), True)
     session = fold.session
     text, outside = event.payload.get("text"), event.payload.get("outside")
     channel, skill = event.payload.get("channel"), event.payload.get("skill")
@@ -250,9 +253,12 @@ def is_waiting(entry: InboxEntry) -> bool:
     """Say whether an inbox row is a message that waits for a run.
 
     A row taken back waits for nothing, and a command or a typed answer
-    is not a message: an answer leaves its session asking.
+    is not a message: an answer leaves its session asking. What starts a
+    follow-up is a line of the harness for its model, so it is none either.
     """
-    return entry.inbound.kind == "message" and not entry.taken_back
+    inbound = entry.inbound
+    is_message = inbound.kind == "message" and inbound.follow_up is None
+    return is_message and not entry.taken_back
 
 
 def waiting_message(

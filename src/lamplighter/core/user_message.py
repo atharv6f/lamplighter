@@ -44,7 +44,8 @@ def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonOb
     what you linked in it, and which linked chats have gone on since. One you
     changed names the message it replaces, and an answer you pressed names what
     it answers. A brief holds what came before its run, beside its text and never
-    in it, so the text stays the words you wrote. `zone` is where you are, as
+    in it, so the text stays the words you wrote. A follow-up's message names
+    the changes it is about. `zone` is where you are, as
     far as it is known: the time you sent the message is saved in it, as
     the model will be told it. With None, the model is told no time.
     """
@@ -82,6 +83,7 @@ def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonOb
         "before": inbound.before,
         "replaces": inbound.replaces,
         "answers": inbound.answers,
+        "follow_up": inbound.follow_up,
     }
     given = {key: to_plain(one) for key, one in named.items() if one is not None}
     payload = {**payload, **given}
@@ -238,8 +240,9 @@ def is_outside(payload: JsonObject) -> bool:
 
 
 def is_typed(payload: JsonObject) -> bool:
-    """Say whether you wrote a message's text, and did not only press it."""
-    return not is_outside(payload) and payload.get("answers") is None
+    """Say whether you wrote a message's text: a press or a follow-up has code's."""
+    yours = payload.get("answers") is None and payload.get("follow_up") is None
+    return yours and not is_outside(payload)
 
 
 def is_forwarded(payload: JsonObject) -> bool:

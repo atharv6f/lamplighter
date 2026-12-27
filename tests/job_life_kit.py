@@ -6,10 +6,19 @@ does it, on stores in memory. The model says what the test gives it.
 
 import asyncio
 import dataclasses
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from lamplighter.adapters import ScriptedReply
-from lamplighter.core import JobStores, RunSpec, came_before, job_run_spec, run_turn
+from lamplighter.core import (
+    JobStores,
+    RunSpec,
+    Turned,
+    came_before,
+    job_run_spec,
+    run_turn,
+)
+from lamplighter.core.day_tally import NONE_REACHED, CapsReached
 from lamplighter.core.job_ending import END_JOB
 from lamplighter.core.job_runs import job_inbound
 from lamplighter.core.occurrence_facts import facts_of
@@ -20,6 +29,7 @@ from lamplighter.ports import (
     CameBefore,
     Event,
     Failure,
+    Inbound,
     JobPut,
     JsonValue,
     OccurrenceRow,
@@ -28,6 +38,7 @@ from lamplighter.ports import (
     TextPart,
     ToldLine,
     ToolCallPart,
+    ToolProvider,
     job_hash,
     job_json,
     utc_text,
@@ -72,14 +83,23 @@ def asks(text: str, *answers: str) -> dict[str, JsonValue]:
 class JobLife:
     """A job, its runs so far, and the next one."""
 
-    def __init__(self, job: ScheduledJob = VENUE) -> None:
+    def __init__(
+        self,
+        job: ScheduledJob = VENUE,
+        tools: Callable[[JumpingClock], ToolProvider] | None = None,
+        spec: RunSpec = SPEC,
+    ) -> None:
+        self.spec = spec
+        self.caps = NONE_REACHED
         self.script: list[ScriptedReply] = []
         clock = self.clock = JumpingClock()
         on_mac = dataclasses.replace(PROFILE, stays_on_mac=job.private)
         self.model = ModelByRequest(
             lambda _request: self.script.pop(0), clock, profile=on_mac
         )
-        self.loop: Loop = in_memory(self.model, clock)
+        self.loop: Loop = in_memory(
+            self.model, clock, None if tools is None else tools(clock)
+        )
         self.saved = store_of(job)
         self.stores = JobStores(self.saved, self.loop.jobs, self.loop.log)
         self.days = 0
@@ -104,12 +124,12 @@ class JobLife:
         )
         assert asyncio.run(self.saved.put(put, utc_text(START))) is None
 
-    def claim(self) -> OccurrenceRow:
-        """Give the row of the job's next day, saved as claimed."""
+    def claim(self, late: timedelta = timedelta()) -> OccurrenceRow:
+        """Give the row of the job's next day, saved as claimed this late."""
         at = START + timedelta(days=self.days)
         self.days += 1
-        self.clock.wall_step += at - self.clock.now()
-        row = facts_of(self.job, {}, at).claimed(at, "on_time")
+        self.clock.wall_step += at + late - self.clock.now()
+        row = facts_of(self.job, {}, at).claimed(at + late, "on_time")
         assert asyncio.run(self.loop.jobs.record_tick((row,), {}, ())) is None
         return row
 
@@ -127,7 +147,7 @@ class JobLife:
     def carry_on(self, row: OccurrenceRow, *replies: ScriptedReply) -> None:
         brief = job_inbound(row, None, self.before(row))
         _of(asyncio.run(self.loop.inbox.accept(brief)))
-        spec = on_this_mac(SPEC, private=True) if self.job.private else SPEC
+        spec = on_this_mac(self.spec, private=True) if self.job.private else self.spec
         self.turn(row, job_run_spec(spec), *replies)
 
     def rehearse(self, row: OccurrenceRow) -> CameBefore | None:
@@ -147,13 +167,38 @@ class JobLife:
         _of(asyncio.run(self.loop.inbox.accept(message)))
         self.turn(row, CHAT, says("Noted."))
 
-    def turn(self, row: OccurrenceRow, spec: RunSpec, *replies: ScriptedReply) -> None:
+    def put_in(self, row: Inbound) -> None:
+        """Put a row in the inbox, as a channel or the app does."""
+        _of(asyncio.run(self.loop.inbox.accept(row)))
+
+    def answer(
+        self, row: OccurrenceRow, text: str, spec: RunSpec, *replies: ScriptedReply
+    ) -> Turned:
+        """Type an answer to the question that waits, and carry the session on."""
+        at = self.now()
+        typed = inbound(f"a{len(self.events(row))}", text, row.session_id or "")
+        self.put_in(dataclasses.replace(typed, sent_at=at, received_at=at))
+        return self.turn(row, spec, *replies)
+
+    def now(self) -> str:
+        return utc_text(self.clock.now())
+
+    async def _caps_reached(self) -> CapsReached | Failure:
+        return self.caps
+
+    def turn(
+        self, row: OccurrenceRow, spec: RunSpec, *replies: ScriptedReply
+    ) -> Turned:
         self.script = list(replies)
         deps = dataclasses.replace(
-            self.loop.deps, jobs=self.loop.jobs, saved_jobs=self.saved
+            self.loop.deps,
+            jobs=self.loop.jobs,
+            saved_jobs=self.saved,
+            daily_cap=self._caps_reached,
         )
-        _of(asyncio.run(run_turn(row.session_id or "", spec, deps)))
+        turned = _of(asyncio.run(run_turn(row.session_id or "", spec, deps)))
         assert self.script == [], "the model was asked fewer times than the test says"
+        return turned
 
     def events(self, row: OccurrenceRow) -> tuple[Event, ...]:
         return asyncio.run(self.loop.events(row.session_id or ""))

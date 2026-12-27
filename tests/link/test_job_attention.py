@@ -30,7 +30,7 @@ async def _of_the_job(session_id: str, own: Sequence[Event]) -> Outside:
     return Outside(job=JobName(job="venue", private=False, rehearsal=False))
 
 
-def _context(life: JobLife, folder: Path) -> LinkContext:
+def link_context(life: JobLife, folder: Path) -> LinkContext:
     log, hub = life.loop.log, SignalHub()
     feed = Feed(dataclasses.replace(quiet_feed(log).parts, outside=_of_the_job), 0)
     jobs = JobsParts(
@@ -51,7 +51,7 @@ def _context(life: JobLife, folder: Path) -> LinkContext:
 
 
 def _kinds(life: JobLife, folder: Path) -> list[str]:
-    found = asyncio.run(runs_to_look_at(_context(life, folder)))
+    found = asyncio.run(runs_to_look_at(link_context(life, folder)))
     assert not isinstance(found, Failure), found
     return sorted(entry.kind for entry in found)
 

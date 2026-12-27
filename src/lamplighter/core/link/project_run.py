@@ -357,17 +357,21 @@ def run_seen(fold: SessionFold, event: Event) -> Folded | None:
     The fold sends only the session's newest run. An older run the mark
     names is marked by the timeline, which holds every run of the session.
     An older run the fold keeps to send again is marked here too, so it is
-    sent as it now is.
+    sent as it now is. So is the job's newest run, which stays in the list of
+    what needs you while a follow-up of it is the newest.
     """
     named = seen_runs(event)
     older = {
         run_id: replace(run, seen=True) if run_id in named else run
         for run_id, run in fold.older_undoable.items()
     }
-    marked_older = replace(fold, older_undoable=older)
+    job_run = fold.job_run
+    if job_run is not None and job_run.id in named:
+        job_run = replace(job_run, seen=True)
+    marked_older = replace(fold, older_undoable=older, job_run=job_run)
     run = fold.run
     if run is None or run.seen or run.id not in named:
-        return None if older == fold.older_undoable else Folded(marked_older, (), True)
+        return None if marked_older == fold else Folded(marked_older, (), True)
     return _with_run(marked_older, replace(run, seen=True))
 
 

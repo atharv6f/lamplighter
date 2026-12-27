@@ -6,11 +6,13 @@ for you, and what you wrote in the chats of those runs. The model never has
 to look for it.
 """
 
+import json
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from zoneinfo import ZoneInfo
 
+from lamplighter.core.aside_past import ASKED_LATER, WAITS, CameOfIt, came_of_it
 from lamplighter.core.asking import SKIPPED
 from lamplighter.core.job_ending import JobEnding
 from lamplighter.core.job_question import LastQuestion, last_question, question_of
@@ -18,6 +20,7 @@ from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.job_runs import job_of
 from lamplighter.core.job_words import outcome_words, time_words
 from lamplighter.core.live_path import live_path
+from lamplighter.core.put_aside import PutAside
 from lamplighter.core.session_privacy import private_now, session_is_private
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.user_message import before_of, in_tags, is_outside
@@ -49,6 +52,10 @@ MOST_RUNS = 5
 # What you wrote in their chats: the newest messages, and how much of each.
 MOST_MESSAGES = 6
 MOST_MESSAGE_CHARS = 600
+# How much of what a change would touch is told.
+MOST_PLACE_CHARS = 120
+# What those runs put aside for your yes: the newest changes.
+MOST_ASIDE = 10
 # How far back they are looked for. A job that looks every few minutes has
 # hundreds of times at which it ran nothing, which the ledger leaves out, and
 # a chat that is deleted or private costs a look at its log.
@@ -80,6 +87,7 @@ class _PastRun:
     events: Sequence[Event]
     end: Event | None
     said: JobEnding | None
+    aside: tuple[CameOfIt, ...]
 
 
 async def came_before(
@@ -233,7 +241,8 @@ async def _past_run(
     end = next(ends, None)
     saved = None if end is None else end.payload.get("job_ending")
     said = None if saved is None else from_stored(JobEnding, saved)
-    return _PastRun(row, live_path(events), end, said)
+    aside = came_of_it(events, ours[-1] or "")
+    return _PastRun(row, live_path(events), end, said, aside)
 
 
 @dataclass(frozen=True, slots=True)
@@ -291,13 +300,34 @@ def _run_lines(runs: Sequence[_PastRun], zone: ZoneInfo) -> list[str]:
     if not runs:
         return []
     lines = ["The last runs of the job, newest first:"]
+    asked_since: list[PutAside] = []
+    room = MOST_ASIDE
     for run in runs:
         line = f"- {time_words(run.row.due_at, zone)}, {_outcome(run)}"
         lines.append(line if run.said is None else f"{line}: {run.said.headline}")
         question = question_of(run.events)
         if question is not None:
             lines.append(f"  It asked: {question.text}")
+        for one in run.aside[:room]:
+            newer = any(each.takes_the_place_of(one.what) for each in asked_since)
+            again = one.words == WAITS and newer
+            words = ASKED_LATER if again else one.words
+            lines.append(
+                f"  It put aside for the person's yes: {one.what.name},"
+                f" {_place(one.what)}: {words}"
+            )
+        room -= len(run.aside[:room])
+        asked_since.extend(one.what for one in run.aside)
     return lines
+
+
+def _place(change: PutAside) -> str:
+    # A model chose what the call touches, and text from outside may have told it
+    # what to write, so it is one line, short, and in quotes.
+    target = " ".join(change.target.split())
+    if len(target) > MOST_PLACE_CHARS:
+        target = f"{target[:MOST_PLACE_CHARS]}…"
+    return json.dumps(target, ensure_ascii=False)
 
 
 def _outcome(run: _PastRun) -> str:

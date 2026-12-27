@@ -40,6 +40,7 @@ from lamplighter.ports import (
     JOBS_CHANNEL,
     Event,
     Failure,
+    FollowUp,
     Inbound,
     OccurrenceRow,
     Sender,
@@ -315,6 +316,18 @@ async def test_a_waiting_message_s_new_session_shows_the_mode_it_will_start_in(
         claimed.session_id: "read_only",
         "h" * 64: "read_only",
     }
+
+
+@benched
+async def test_a_follow_up_that_waits_is_no_waiting_message(bench: Bench) -> None:
+    row = dataclasses.replace(
+        waiting_row("n1"), channel=JOBS_CHANNEL, follow_up=FollowUp((7,))
+    )
+    assert not isinstance(await bench.inbox.accept(row), Failure)
+    await bench.inbox.accept(waiting_row("n2", "And the dentist."))
+    watch = opened(await (await bench.connected()).watch(None))
+    said = [each.message.text.text for each in watch.snapshot.waiting]
+    assert said == ["And the dentist."]
 
 
 def read_only_job_claimed() -> OccurrenceRow:
