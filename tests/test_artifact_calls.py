@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from lamplighter.adapters import FakeWorkbookReader
 from lamplighter.core import ArtifactParts
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.core.artifact_looks import PLAIN
@@ -32,6 +33,7 @@ from lamplighter.ports import (
 from tests.artifact_chat import (
     DOCUMENTS,
     FORMS,
+    PAGE,
     ArtifactChat,
     call,
     make,
@@ -122,13 +124,32 @@ def test_a_document_is_made_by_the_run_and_its_answer_names_every_part(
     at = now(chat, artifact_id)
     assert (at.head.type, at.head.title, version) == ("document", "Picnic plan", 1)
     assert whole(at) == PLAN
-    assert result["artifact"] == {"id": artifact_id, "version": 1, "what": "made"}
+    assert result["artifact"] == {
+        "id": artifact_id,
+        "version": 1,
+        "what": "made",
+        "type": "document",
+    }
     assert result["is_error"] is False
     assert all(part.part_id in str(result["text"]) for part in at.parts)
     versions = asyncio.run(chat.world.library.versions(artifact_id))
     assert not isinstance(versions, Failure)
     by = versions[0].by
     assert isinstance(by, ByRun) and by.session_id == SESSION
+
+
+def test_a_sheet_s_numbers_are_told_after_each_save(chat: ArtifactChat) -> None:
+    text = """{"name": "Bills",
+        "columns": [{"name": "Where"},
+            {"name": "Cost", "type": "number", "total": "=SUM([Cost])"}],
+        "rows": [{"Where": "Alma", "Cost": 30}, {"Where": "Taxi", "Cost": 22}]}"""
+    made = chat.one(call("make_artifact", type="sheet", title="Bills", text=text))
+    assert "- the total of Cost: 52" in made
+    at = made.split()[1].strip(",")
+    row = next(line.split()[1] for line in made.splitlines() if "Taxi" in line)
+    change = {"do": "write", "part": row, "text": '{"Cost": 24}'}
+    saved = chat.one(call("change_artifact", id=at, version=1, changes=[change]))
+    assert "- the total of Cost: 54" in saved
 
 
 @pytest.mark.parametrize(
@@ -236,6 +257,45 @@ def test_text_from_outside_marks_what_is_made_and_what_reads_it(
     assert result["tainted"] is True and "Soup is hot." in plain_text(result)
 
 
+def test_a_long_text_is_read_again_once_in_a_run(chat: ArtifactChat) -> None:
+    long = (
+        "# Picnic 2026\n\nWe are 14, and 52 came last year. " + "We eat outside. " * 50
+    )
+
+    def rewritten(told: str) -> Any:
+        found = re.search(r"a-[0-9a-f]{12}", told)
+        assert found is not None
+        anew = long.replace("outside", "by the lake") + " Bring 77 cups."
+        return change(found[0], 1, {"do": "write", "text": anew})
+
+    first, second = chat.run(make(long), rewritten)
+    asked = "Before you answer, read it once more"
+    assert asked in plain_text(first)
+    assert plain_text(first).endswith("in nothing you were given: 14, 52.")
+    assert "by the lake" in plain_text(second)
+    assert asked not in plain_text(second)
+    # A new run is asked again, and what a tool read is given.
+    _, third = chat.run(call(PAGE.name), make(long), session="other")
+    assert plain_text(third).endswith("in nothing you were given: 52.")
+
+
+def test_nothing_is_made_before_the_model_was_told_how(chat: ArtifactChat) -> None:
+    _, early, now_made = chat.run(
+        call(PAGE.name), lambda _: make(PLAN), lambda _: make(PLAN)
+    )
+    assert early["is_error"] is True and "artifact" not in early
+    assert plain_text(early).startswith("Nothing was made.")
+    assert plain_text(early).endswith(DOCUMENTS.how_to)
+    assert now_made["is_error"] is False
+    heads = asyncio.run(chat.world.library.all(True))
+    assert not isinstance(heads, Failure) and len(heads) == 1
+
+
+def test_a_short_text_is_not_read_again(chat: ArtifactChat) -> None:
+    (result,) = chat.run(make(PLAN))
+    assert "read it once more" not in plain_text(result)
+
+
 # --- change
 
 
@@ -248,10 +308,37 @@ def test_words_are_replaced_and_everything_else_stays(chat: ArtifactChat) -> Non
     after = now(chat, artifact_id)
     assert whole(after) == PLAN.replace("at noon", "at one")
     assert [p.part_id for p in after.parts] == [p.part_id for p in before.parts]
-    assert result["artifact"] == {"id": artifact_id, "version": 2, "what": "changed"}
+    assert result["artifact"] == {
+        "id": artifact_id,
+        "version": 2,
+        "what": "changed",
+        "type": "document",
+    }
     versions = asyncio.run(chat.world.library.versions(artifact_id))
     assert not isinstance(versions, Failure)
     assert versions[0].line == "We meet at one."
+
+
+def test_the_answer_says_what_a_new_part_stands_after(chat: ArtifactChat) -> None:
+    artifact_id = made_by(chat)
+    soup = id_of(now(chat, artifact_id), "Soup")
+    (result,) = chat.run(
+        change(
+            artifact_id,
+            1,
+            {"do": "add", "after": soup, "text": "- Cake\n- Tea"},
+            {"do": "write", "part": soup, "text": "- Stew"},
+        )
+    )
+    said = plain_text(result)
+    # Only the first of the parts written together says it, and one that
+    # stays where it was doesn't.
+    assert "after" not in said
+    (result,) = chat.run(
+        change(artifact_id, 2, {"do": "add", "after": soup, "text": "- Salt"}),
+        session="again",
+    )
+    assert ' list item: Salt, now after "Stew"' in plain_text(result)
 
 
 def test_every_way_to_change_works_in_one_call(chat: ArtifactChat) -> None:
@@ -308,6 +395,17 @@ def test_a_change_that_can_not_be_made_changes_nothing(
     assert text.startswith("Nothing was changed. Change 2: ") and says in text
     assert result["is_error"] is True and "artifact" not in result
     assert whole(now(chat, artifact_id)) == PLAN
+
+
+def test_a_change_never_leaves_an_artifact_with_no_part(chat: ArtifactChat) -> None:
+    artifact_id = made_by(chat, "Bring cups.")
+    only = now(chat, artifact_id).parts[0].part_id
+    out: JsonObject = {"do": "remove", "part": only}
+    assert "takes out everything there is" in chat.one(change(artifact_id, 1, out))
+    assert whole(now(chat, artifact_id)) == "Bring cups."
+    more: JsonObject = {"do": "add", "after": only, "text": "Bring plates."}
+    chat.run(change(artifact_id, 1, more, out))
+    assert whole(now(chat, artifact_id)) == "Bring plates."
 
 
 def test_a_model_that_names_a_place_loosely_is_understood(chat: ArtifactChat) -> None:
@@ -493,7 +591,9 @@ def killed_in(chat: ArtifactChat, asked: Any, meanwhile: Any = None) -> JsonObje
     """Kill the process as the call has saved, start again, and give its result."""
     world = chat.world
     store: Any = DiesOnce(world.store)
-    chat.loop.artifacts = ArtifactParts(store, world.library, world.comments, FORMS)
+    chat.loop.artifacts = ArtifactParts(
+        store, world.library, world.comments, FORMS, FakeWorkbookReader()
+    )
     with pytest.raises(Killed):
         chat.run(asked)
     if meanwhile is not None:
@@ -523,7 +623,12 @@ def test_a_change_saved_before_a_kill_is_told_as_saved(chat: ArtifactChat) -> No
     result = killed_in(
         chat, asked, lambda: you_write(chat, artifact_id, "Soup", "Cold soup")
     )
-    assert result["artifact"] == {"id": artifact_id, "version": 2, "what": "changed"}
+    assert result["artifact"] == {
+        "id": artifact_id,
+        "version": 2,
+        "what": "changed",
+        "type": "document",
+    }
     at = now(chat, artifact_id)
     assert at.version == 3
     assert whole(at).count("Cake") == 1 and "Cold soup" in whole(at)

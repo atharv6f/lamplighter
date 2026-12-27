@@ -1,0 +1,122 @@
+// A sheet while its page is open: what the owner does on the page, taken to
+// the service, and what the page is told back.
+
+import LinkRecords
+import Words
+
+/// A sheet while its page is open.
+@MainActor public final class SheetOnPage: ArtifactOnPage {
+    /// The name of the page's script.
+    public static let scriptName = SheetScript.name
+    /// The page's script.
+    public static let script = SheetScript.source
+
+    /// The version on the page.
+    public private(set) var shown: ShownArtifact
+    /// The version the next change is made on: the one shown, or a later one
+    /// that differs from it only by what was typed here.
+    private var known: Int
+
+    private let loader: ReadLoader
+    private let acts: ActRunner?
+    /// Reads the sheet again.
+    private let readAgain: @MainActor () async -> Void
+    /// The change before, which the next one waits for.
+    private var saving: Task<ToldPage?, Never>?
+
+    /// A sheet of a source. A source that only reads has no `acts`.
+    public init(
+        _ shown: ShownArtifact, loader: ReadLoader, acts: ActRunner?,
+        readAgain: @escaping @MainActor () async -> Void
+    ) {
+        self.shown = shown
+        self.loader = loader
+        self.acts = acts
+        self.readAgain = readAgain
+        known = shown.version
+    }
+
+    /// Whether the owner can type in a cell.
+    public var canWrite: Bool { acts != nil }
+
+    /// The whole page for a version.
+    public func page(of shown: ShownArtifact) -> String {
+        SheetPage.text(of: shown.tables, look: shown.look, canWrite: canWrite)
+    }
+
+    /// The page shows this version from now on.
+    public func shows(_ shown: ShownArtifact) {
+        self.shown = shown
+        known = max(known, shown.version)
+    }
+
+    /// Has the page say what its version says.
+    public var filled: ToldPage {
+        ToldPage(function: "fill", text: SheetPage.content(of: shown.tables, canWrite: canWrite))
+    }
+
+    /// Does what the page's script says the owner did. It gives what to tell
+    /// the page, or nil when the page has no such thing.
+    public func hear(_ text: String) async -> ToldPage? {
+        switch SheetSaid(text, in: shown.tables) {
+        case .pressed(let part): await behind(part)
+        case .wrote(let row, let column, let typed):
+            await write(
+                part: spot(row, column), row, SheetScript.rowText(column: column, typed: typed))
+        case nil: nil
+        }
+    }
+
+    /// A cell's name on the page.
+    private func spot(_ row: String, _ column: String) -> String {
+        let columns = shown.tables.first { $0.rows.contains { $0.id == row } }?.columns
+        return "\(row).\(columns?.first { $0.name == column }?.id ?? "")"
+    }
+
+    /// Saves one cell after the ones typed before it.
+    private func write(part: String, _ row: String, _ text: String) async -> ToldPage? {
+        let before = saving
+        let now = Task {
+            _ = await before?.value
+            return await save(part: part, row, text)
+        }
+        saving = now
+        return await now.value
+    }
+
+    private func save(part: String, _ row: String, _ text: String) async -> ToldPage? {
+        guard let acts else { return nil }
+        let control = acts.control(for: Calls.artifactChange)
+        await control.press(
+            ArtifactChangeParams(
+                artifact: shown.artifact.id, version: known,
+                changes: [ArtifactChangeAsked(kind: .write, part: row, text: text)]))
+        guard case .done = control.state, let version = control.result?.version else {
+            if control.state.screenReadsAgain { await readAgain() }
+            return ToldPage(
+                function: "refused", text: SheetScript.why(part, SheetWords.notSaved(control.state))
+            )
+        }
+        // The cell said that already, written in another way.
+        if version <= shown.version { return filled }
+        // A version in between holds what somebody else did, which is not on
+        // the page. The next change must still be compared with it.
+        if version == known + 1 { known = version }
+        await readAgain()
+        return nil
+    }
+
+    /// Reads what is behind a number, at the version on the page: the owner
+    /// pressed the number that stands there.
+    private func behind(_ part: String) async -> ToldPage {
+        let params = SheetBehindParams(
+            artifact: shown.artifact.id, version: shown.version, part: part)
+        let answer = await loader.readOnce(Calls.sheetBehind, params)
+        guard case .answered(let found) = answer else {
+            return ToldPage(
+                function: "refused",
+                text: SheetScript.why(part, SheetWords.couldNotWorkOut.text))
+        }
+        return ToldPage(function: "behind", text: SheetScript.card(part, found))
+    }
+}

@@ -15,7 +15,15 @@ from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import ChatBench, chat_bench, run
-from tests.link.linked_kit import LINK, TRIP, answered, go_on, link_bench, set_up
+from tests.link.linked_kit import (
+    LINK,
+    TRIP,
+    answered,
+    artifact_made,
+    go_on,
+    link_bench,
+    set_up,
+)
 from tests.memory_kit import by_command
 from tests.run_history import inbound
 from tests.schedule_kit import job
@@ -83,6 +91,20 @@ def test_a_choice_has_the_name_the_link_and_the_marks_of_its_thing(
         "Tea is green.",
         False,
     )
+
+
+def test_an_artifact_is_found_by_its_title(bench: ChatBench) -> None:
+    artifact = artifact_made(bench, "Porto: what to see")
+    hidden = artifact_made(bench, "Porto, kept to me", private=True)
+    first, *_ = _find(bench, "porto see", session=HERE)
+    assert (first.thing_kind, first.id, first.title, first.link) == (
+        "artifact",
+        artifact,
+        "Porto: what to see",
+        f"lamplighter://artifact/{artifact}",
+    )
+    assert hidden not in {each.id for each in _find(bench, "porto", session=HERE)}
+    assert hidden in {each.id for each in _find(bench, "porto")}
 
 
 def test_every_word_typed_starts_a_word_of_the_name(bench: ChatBench) -> None:
@@ -201,6 +223,17 @@ def test_a_chat_lists_what_it_uses_as_it_is_now(bench: ChatBench) -> None:
     )
     assert (uses[TEA.id].title, uses[TEA.id].newer_turns) == ("Tea is green.", 0)
     assert (uses[gone.id].state, uses[gone.id].title) == ("deleted", None)
+
+
+def test_a_chat_lists_the_artifacts_it_uses(bench: ChatBench) -> None:
+    artifact = artifact_made(bench, "Boat trip")
+    _link(bench, HERE, SentLink("artifact", artifact, "An old name", "", False, 1))
+    (used,) = _list(bench).uses
+    assert (used.thing_kind, used.title, used.state) == (
+        "artifact",
+        "Boat trip",
+        "there",
+    )
 
 
 def test_a_chat_that_turned_private_is_not_named_in_an_ordinary_one(

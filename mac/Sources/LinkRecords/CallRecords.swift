@@ -80,6 +80,54 @@ public struct ArtifactGetReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Save changes made in the app as the artifact's next version, all of them or none. Two cells of
+/// one row can be written at once from two places.
+public struct ArtifactChangeParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version the owner was shown. Changes to other parts since then don't matter.
+    public let version: Int
+
+    /// The changes, made one after another.
+    public let changes: [ArtifactChangeAsked]
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int, changes: [ArtifactChangeAsked]) {
+        self.artifact = artifact
+        self.version = version
+        self.changes = changes
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case changes
+    }
+}
+
+/// Save changes made in the app as the artifact's next version, all of them or none. Two cells of
+/// one row can be written at once from two places.
+public struct ArtifactChangeReturns: Codable, Sendable, Equatable {
+    /// The version that holds the changes. The one shown, when they change nothing.
+    public let version: Int
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, atPos: Pos) {
+        self.version = version
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case atPos = "at_pos"
+    }
+}
+
 /// The comments on an artifact. When they are too many for one answer, the oldest that were kept or
 /// undone are left out first. A deleted artifact is `no_such`.
 public struct ArtifactCommentsParams: Codable, Sendable, Equatable {
@@ -3148,6 +3196,57 @@ public struct SelftestPartReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case operation
+        case atPos = "at_pos"
+    }
+}
+
+/// Save what was typed into a document in the app as its next version, all of it or none.
+public struct DocumentTypeParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version it was typed into. Changes to other parts since then don't matter.
+    public let version: Int
+
+    /// What was typed, at most once for each part or cell.
+    public let typed: [DocumentTyped]
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int, typed: [DocumentTyped]) {
+        self.artifact = artifact
+        self.version = version
+        self.typed = typed
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case typed
+    }
+}
+
+/// Save what was typed into a document in the app as its next version, all of it or none.
+public struct DocumentTypeReturns: Codable, Sendable, Equatable {
+    /// The version that holds it. The one it was typed into, when it changes nothing.
+    public let version: Int
+
+    /// The ids of the new parts, one for each `add`, in the order given.
+    public let added: [String]
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, added: [String], atPos: Pos) {
+        self.version = version
+        self.added = added
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case added
         case atPos = "at_pos"
     }
 }
@@ -6497,6 +6596,267 @@ public struct ModelStopTestReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The pages the service waits for now, the longest wait first. A page nobody lays out leaves the
+/// list by itself after some seconds.
+public struct PageLayoutWantedParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// The pages the service waits for now, the longest wait first. A page nobody lays out leaves the
+/// list by itself after some seconds.
+public struct PageLayoutWantedReturns: Codable, Sendable, Equatable {
+    /// The pages.
+    public let wanted: [PageLayoutWanted]
+
+    /// The mark of the `page_layouts` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(wanted: [PageLayoutWanted], rev: Rev, atPos: Pos) {
+        self.wanted = wanted
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case wanted
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// Tell the service where everything on a page stands. The first answer counts. One for a page
+/// nobody waits for any more changes nothing.
+public struct PageLayoutAnswerParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let layout: PageLayoutId
+
+    /// What was measured, as JSON in the form of the artifact's type. Null when the page could not
+    /// be laid out, or the artifact has another version by now.
+    public let found: String?
+
+    /// Makes the record from its fields.
+    public init(layout: PageLayoutId, found: String? = nil) {
+        self.layout = layout
+        self.found = found
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case layout
+        case found
+    }
+}
+
+/// Tell the service where everything on a page stands. The first answer counts. One for a page
+/// nobody waits for any more changes nothing.
+public struct PageLayoutAnswerReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// The rows a page may show: every table of the one sheet it names, with every formula worked out.
+/// It comes in pieces as `artifact.get` does. `no_such` when the artifact is no page, names no
+/// sheet, or names one that is gone or that a page may not show.
+public struct PageRowsParams: Codable, Sendable, Equatable {
+    /// Which page.
+    public let page: ArtifactId
+
+    /// The version of the sheet, for the pieces after the first. Left out, the newest.
+    public let version: Int?
+
+    /// Where to start in the text of the tables, in Unicode code points. Left out, at its start.
+    public let offset: Int?
+
+    /// Makes the record from its fields.
+    public init(page: ArtifactId, version: Int? = nil, offset: Int? = nil) {
+        self.page = page
+        self.version = version
+        self.offset = offset
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case page
+        case version
+        case offset
+    }
+}
+
+/// The rows a page may show: every table of the one sheet it names, with every formula worked out.
+/// It comes in pieces as `artifact.get` does. `no_such` when the artifact is no page, names no
+/// sheet, or names one that is gone or that a page may not show.
+public struct PageRowsReturns: Codable, Sendable, Equatable {
+    /// The sheet the rows are in.
+    public let sheet: ArtifactId
+
+    /// The sheet's version they are from.
+    public let version: Int
+
+    /// A piece of the tables as JSON text. Whole, it is an object with a list of rows for each
+    /// table, by the table's name. A row is an object with its `id`, and a value for each column by
+    /// the column's name: a number, a text, a day as 2026-01-31, true or false, or null when it is
+    /// empty.
+    public let tables: String
+
+    /// Where the next piece starts. Null at the end.
+    public let nextOffset: Int?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(sheet: ArtifactId, version: Int, tables: String, nextOffset: Int? = nil, atPos: Pos) {
+        self.sheet = sheet
+        self.version = version
+        self.tables = tables
+        self.nextOffset = nextOffset
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case sheet
+        case version
+        case tables
+        case nextOffset = "next_offset"
+        case atPos = "at_pos"
+    }
+}
+
+/// Save a row the owner changed on a page, in the sheet the page names. It changes rows alone,
+/// never a column or a formula.
+public struct PageSaveParams: Codable, Sendable, Equatable {
+    /// Which page.
+    public let page: ArtifactId
+
+    /// The version of the sheet whose rows the page has.
+    public let version: Int
+
+    /// What to do.
+    public let kind: PageSaveKind
+
+    /// The table's name.
+    public let table: String
+
+    /// The row's id, to write or remove it.
+    public let row: String?
+
+    /// The cells to write or add, as a JSON object by the columns' names.
+    public let cells: String?
+
+    /// Makes the record from its fields.
+    public init(page: ArtifactId, version: Int, kind: PageSaveKind, table: String, row: String? = nil, cells: String? = nil) {
+        self.page = page
+        self.version = version
+        self.kind = kind
+        self.table = table
+        self.row = row
+        self.cells = cells
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case page
+        case version
+        case kind
+        case table
+        case row
+        case cells
+    }
+}
+
+/// Save a row the owner changed on a page, in the sheet the page names. It changes rows alone,
+/// never a column or a formula.
+public struct PageSaveReturns: Codable, Sendable, Equatable {
+    /// The sheet's version that holds it. The one sent, when it changes nothing.
+    public let version: Int
+
+    /// The row's id.
+    public let row: String
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, row: String, atPos: Pos) {
+        self.version = version
+        self.row = row
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case row
+        case atPos = "at_pos"
+    }
+}
+
+/// Tell the service that a page broke while it was open, for the chat that mends it. It is kept
+/// only while the service runs. What the error said is left out, since it can hold words of a row.
+public struct PageBrokeParams: Codable, Sendable, Equatable {
+    /// Which page.
+    public let page: ArtifactId
+
+    /// The version that was open.
+    public let version: Int
+
+    /// How it broke.
+    public let kind: PageBreakKind
+
+    /// The line of the page's text it comes from, from 1 on. Null when nobody knows.
+    public let line: Int?
+
+    /// The name of the browser's error, such as `TypeError`. Any other name is kept as `Error`.
+    public let error: String
+
+    /// Makes the record from its fields.
+    public init(page: ArtifactId, version: Int, kind: PageBreakKind, line: Int? = nil, error: String) {
+        self.page = page
+        self.version = version
+        self.kind = kind
+        self.line = line
+        self.error = error
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case page
+        case version
+        case kind
+        case line
+        case error
+    }
+}
+
+/// Tell the service that a page broke while it was open, for the chat that mends it. It is kept
+/// only while the service runs. What the error said is left out, since it can hold words of a row.
+public struct PageBrokeReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Pause all work but the chats: jobs, checks and coding work stop before their next step and start
 /// nothing new. A request to a hosted model, a command or a message already sent is let finish.
 /// Chats, a stop, an undo and an answer still work. It is saved, so it survives a restart, and
@@ -7785,6 +8145,205 @@ public struct InstructionsSaveReturns: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// What each cell, total and number of a sheet shows, worked out now. It comes in pieces as
+/// `artifact.get` does. `no_such` when the artifact is no sheet.
+public struct SheetValuesParams: Codable, Sendable, Equatable {
+    /// Which sheet.
+    public let artifact: ArtifactId
+
+    /// The version to show. Left out, the newest.
+    public let version: Int?
+
+    /// Where to start in the text of the tables, in Unicode code points. Left out, at its start.
+    public let offset: Int?
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int? = nil, offset: Int? = nil) {
+        self.artifact = artifact
+        self.version = version
+        self.offset = offset
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case offset
+    }
+}
+
+/// What each cell, total and number of a sheet shows, worked out now. It comes in pieces as
+/// `artifact.get` does. `no_such` when the artifact is no sheet.
+public struct SheetValuesReturns: Codable, Sendable, Equatable {
+    /// The version shown.
+    public let version: Int
+
+    /// A piece of the tables as JSON text. Whole, it is a list. A table has `id`, `name`, `note`,
+    /// `columns`, `numbers`, `rows` and `rows_left`, how many rows are not in it. A column has
+    /// `id`, `name`, `type`, `choices`, `right` (whether it stands on the right), `worked` (whether
+    /// a formula fills it) and `total` (null, or a value). A number has `id`, `name` and `value`,
+    /// which is a value too. A row has `id` and `cells`, a value for each column. A value has
+    /// `text`, `wrong` when its formula has no answer, and `day` when it is one, as 2026-01-31.
+    public let tables: String
+
+    /// Where the next piece starts. Null at the end.
+    public let nextOffset: Int?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, tables: String, nextOffset: Int? = nil, atPos: Pos) {
+        self.version = version
+        self.tables = tables
+        self.nextOffset = nextOffset
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case tables
+        case nextOffset = "next_offset"
+        case atPos = "at_pos"
+    }
+}
+
+/// What is behind a number of a sheet: the rows it counts, what it is worked out from, and where
+/// the rows came from. `no_such` when the artifact is no sheet, or has no such number.
+public struct SheetBehindParams: Codable, Sendable, Equatable {
+    /// Which sheet.
+    public let artifact: ArtifactId
+
+    /// The version that is shown. Left out, the newest.
+    public let version: Int?
+
+    /// The number's id, a column's id for its total, or a cell: its row's id, a dot and its
+    /// column's id.
+    public let part: String
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int? = nil, part: String) {
+        self.artifact = artifact
+        self.version = version
+        self.part = part
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case part
+    }
+}
+
+/// What is behind a number of a sheet: the rows it counts, what it is worked out from, and where
+/// the rows came from. `no_such` when the artifact is no sheet, or has no such number.
+public struct SheetBehindReturns: Codable, Sendable, Equatable {
+    /// What the number is called.
+    public let name: String
+
+    /// What it comes to.
+    public let shown: String
+
+    /// What it is worked out from. Empty for a cell that was written.
+    public let parts: [PartOfNumber]
+
+    /// Where its rows came from. Empty when nothing says so.
+    public let cameFrom: [RowsCameFrom]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(name: String, shown: String, parts: [PartOfNumber], cameFrom: [RowsCameFrom], atPos: Pos) {
+        self.name = name
+        self.shown = shown
+        self.parts = parts
+        self.cameFrom = cameFrom
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case shown
+        case parts
+        case cameFrom = "came_from"
+        case atPos = "at_pos"
+    }
+}
+
+/// An artifact as a file, in pieces small enough for one line each. Nothing is saved on this Mac.
+/// Ask again with the `version` of the first answer and its `next_offset`, and join the bytes.
+/// `no_such` when an artifact of its type can't be made into such a file.
+public struct ArtifactFileParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version to make the file from. Left out, the newest.
+    public let version: Int?
+
+    /// What file.
+    public let `as`: ArtifactFile
+
+    /// Where the piece starts, in bytes. Left out, at the file's start.
+    public let offset: Int?
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int? = nil, `as`: ArtifactFile, offset: Int? = nil) {
+        self.artifact = artifact
+        self.version = version
+        self.`as` = `as`
+        self.offset = offset
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case `as`
+        case offset
+    }
+}
+
+/// An artifact as a file, in pieces small enough for one line each. Nothing is saved on this Mac.
+/// Ask again with the `version` of the first answer and its `next_offset`, and join the bytes.
+/// `no_such` when an artifact of its type can't be made into such a file.
+public struct ArtifactFileReturns: Codable, Sendable, Equatable {
+    /// The version it was made from.
+    public let version: Int
+
+    /// A name for the file, made from the title.
+    public let name: String
+
+    /// The size of the whole file, in bytes.
+    public let size: Int
+
+    /// The piece.
+    public let base64: String
+
+    /// Where the next piece starts, in bytes. Null at the end.
+    public let nextOffset: Int?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, name: String, size: Int, base64: String, nextOffset: Int? = nil, atPos: Pos) {
+        self.version = version
+        self.name = name
+        self.size = size
+        self.base64 = base64
+        self.nextOffset = nextOffset
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case name
+        case size
+        case base64
+        case nextOffset = "next_offset"
         case atPos = "at_pos"
     }
 }
