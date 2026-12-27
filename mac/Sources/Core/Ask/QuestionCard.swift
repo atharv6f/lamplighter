@@ -163,6 +163,16 @@ public struct AskedChange: Sendable, Equatable {
             && question.ending == nil
     }
 
+    /// The program every command of which "Always allow" would let run, or nil when
+    /// the question does not offer it. A rule of another shape than this app knows
+    /// is not offered, since the card could not say what it allows.
+    public var alwaysAllows: String? {
+        guard question.level == .strong, let command = question.always,
+            command.count == 2, command[1] == "*"
+        else { return nil }
+        return command[0]
+    }
+
     /// The arguments of one change that are drawn by name. A part draws only
     /// for a question about one change, which is then the first.
     public func named(in change: AskedChange) -> [(index: Int, argument: Argument)] {
@@ -284,6 +294,20 @@ public struct AskedChange: Sendable, Equatable {
         let drawn = question
         let withProof: @MainActor (Proof) -> QuestionAnswerParams = {
             QuestionAnswerParams(question: drawn.id, answer: .yes, shown: drawn.shown, proof: $0)
+        }
+        await answer.press(
+            proving: ask, until: drawn.expiresAt, withProof, stillAsShown: stillAsShown)
+        noteNotOpen()
+    }
+
+    /// The owner pressed "Always allow": the proof first, over the rule as well,
+    /// then a yes that also adds the rule.
+    public func pressAlways(proving ask: ProofAsk) async {
+        guard alwaysAllows != nil, armed.isArmed, let answer else { return }
+        let drawn = question
+        let withProof: @MainActor (Proof) -> QuestionAnswerParams = {
+            QuestionAnswerParams(
+                question: drawn.id, answer: .yes, shown: drawn.shown, proof: $0, always: true)
         }
         await answer.press(
             proving: ask, until: drawn.expiresAt, withProof, stillAsShown: stillAsShown)

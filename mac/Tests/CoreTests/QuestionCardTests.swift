@@ -110,6 +110,50 @@ private func question(_ fields: [String: Json] = [:]) -> Question {
     #expect(params["proof"] == .object(["kind": .string("presence"), "by": .string("touch_id")]))
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func alwaysAllowIsAYesThatAsksForTheRule() async {
+    let rig = ActRig(presence: ScriptedPresence(answers: [.confirmedByTouchID]))
+    let farEnd = await rig.link.connect()
+    let card = rig.card(
+        question([
+            "level": .string("strong"), "always": .array([.string("sips"), .string("*")]),
+        ]))
+    #expect(card.alwaysAllows == "sips")
+    let ask = ProofAsk(pick: .presence, signing: nil, reason: "Always allow a command")
+    await card.pressAlways(proving: ask)
+    #expect(await rig.link.nextIsOnlyARead(farEnd), "before armed")
+    await rig.arm(card)
+    async let pressed: Void = card.pressAlways(proving: ask)
+    let sent = await sentCall(farEnd)
+    await farEnd.write(
+        resultLine(callNumber(sent), QuestionAnswerReturns(question: question(), atPos: 2)))
+    await pressed
+    guard case .object(let params) = sent["params"] else {
+        Issue.record("no params")
+        return
+    }
+    #expect(params["answer"] == .string("yes"))
+    #expect(params["always"] == .bool(true))
+    #expect(params["proof"] == .object(["kind": .string("presence"), "by": .string("touch_id")]))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aQuestionThatOffersNoRuleTakesNoAlways() async {
+    let sips: Json = .array([.string("sips"), .string("*")])
+    let another: Json = .array([.string("sips"), .string("-z")])
+    for fields in [
+        ["level": .string("strong")], ["level": .string("strong"), "always": another],
+        ["always": sips],
+    ] {
+        let rig = ActRig(presence: ScriptedPresence(answers: [.confirmedByTouchID]))
+        let farEnd = await rig.link.connect()
+        let card = rig.card(question(fields))
+        await rig.arm(card)
+        #expect(card.alwaysAllows == nil)
+        await card.pressAlways(proving: ProofAsk(pick: .presence, signing: nil, reason: "Allow"))
+        #expect(await rig.presence.reasons.isEmpty)
+        #expect(await rig.link.nextIsOnlyARead(farEnd))
+    }
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func theYesWaitsForEveryCutTextReadWhole() async {
     let rig = ActRig()
     let farEnd = await rig.link.connect()

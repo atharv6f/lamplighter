@@ -188,6 +188,15 @@ public enum QuestionWords {
     /// The line the Mac's prompt shows for a strong yes when the summary is
     /// not Lamplighter's own words. macOS puts it after "<app> is trying to".
     public static let promptReason: AppWords = "Confirm an action"
+    /// The control that says yes and adds a rule. The program's name follows it,
+    /// then `alwaysAllowsHow`, and the three read as one sentence.
+    public static let alwaysAllow: AppWords = "Always allow"
+    /// After the program's name that "Always allow" is for.
+    public static let alwaysAllowsHow: AppWords =
+        "without asking. You can take this back in Settings."
+    /// The line the Mac's prompt shows for "Always allow". The program's name is
+    /// the model's word, so it stands on the card and not here.
+    public static let alwaysPromptReason: AppWords = "Always allow a command"
     /// Why it asks, for the rules a chat meets most. The service gives its own
     /// words for every rule, and they stand for the rest.
     public static func askedBecause(rule: String) -> AppWords? {

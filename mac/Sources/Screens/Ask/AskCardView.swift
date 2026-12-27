@@ -176,6 +176,9 @@ struct AskCardView: View {
                     noButton(words.no, control: controls.no)
                     yesButton(words.yes, control: controls.yes)
                 }
+                if let program = card.alwaysAllows {
+                    alwaysRow(program, control: controls.yes)
+                }
             }
             if let answer = card.answer,
                 let after = actAfter(
@@ -211,6 +214,24 @@ struct AskCardView: View {
             }
         }
         .disabled(control != .enabled || !answerIsAtAnEnd)
+    }
+
+    /// Under the answers and not among them, since it says yes to more than this.
+    private func alwaysRow(_ program: String, control: AnswerControl) -> some View {
+        FlowRow(spacing: Space.inCard, packedTo: .trailing) {
+            TextLink(QuestionWords.alwaysAllow) {
+                guard control == .enabled, answerIsAtAnEnd, let pick = facts.pick else { return }
+                pressedYes = true
+                let ask = ProofAsk(
+                    pick: pick, signing: question.signAlways,
+                    reason: reasonLine(
+                        nil, otherwise: QuestionWords.alwaysPromptReason, source: facts.source))
+                Task { await card.pressAlways(proving: ask) }
+            }
+            .disabled(control != .enabled || !answerIsAtAnEnd)
+            RecordTextView(program, role: .exactName)
+            Phrase(QuestionWords.alwaysAllowsHow, .note)
+        }
     }
 
     private func noButton(_ words: AppWords, control: AnswerControl) -> some View {
