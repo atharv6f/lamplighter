@@ -233,6 +233,7 @@ public enum QuestionWords {
             "Asked because this chat has read text from outside and this outlasts it"
         case "tainted_outward":
             "Asked because this chat has read text from outside and others can see this"
+        case "no_rule": "Asked because no rule of yours covers it"
         case "others_skill": "Asked because this chat uses a skill someone else wrote"
         default: nil
         }
