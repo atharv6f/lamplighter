@@ -148,8 +148,17 @@ private func page(
     #expect(bars.map(\.name) == ["Nov", "Dec", "Jan"])
     #expect(bars.map(\.height) == [0, 1, 0])
     #expect(bars[1].said == "December 2026, $0.40, 1 h")
+    #expect(bars[0].said == "Nov 20 to Nov 30, $0.00, 0 s")
     choice.press(bars[1], today: today)
     #expect(choice.span == days("2026-12-01", "2026-12-31"))
+}
+
+@Test func moreMonthsThanAYearHasAreNamedByTheYearAlone() {
+    let long = UsageViewReturns(
+        first: Day(rawValue: "2025-12-01"), last: used.last, today: used.today,
+        total: used.total, days: used.days, things: [], folders: [], models: [], atPos: 3)
+    let names = page(UsageChoice(), long)?.bars.map(\.name) ?? []
+    #expect(names == ["", "2026"] + Array(repeating: "", count: 11) + ["2027"])
 }
 
 @Test func thePageSaysWhatTheDaysTookAndWhatTookTheMost() {
@@ -263,14 +272,16 @@ private func page(
     let calendar = usageCalendar(two, shown: shown, today: today, used: used)
     #expect(calendar.months.map(\.name) == ["December 2026", "January 2027"])
     // December 2026 began on a Tuesday, January 2027 on a Friday.
-    #expect(calendar.months.map(\.empty) == [2, 5])
-    #expect(calendar.months.map(\.days.count) == [31, 31])
+    #expect(calendar.months.map { $0.weeks[0].prefix { $0 == nil }.count } == [2, 5])
+    #expect(calendar.months.map(\.weeks.count) == [5, 6])
+    #expect(calendar.months.allSatisfy { $0.weeks.allSatisfy { $0.count == 7 } })
     #expect(calendar.months[1].whole == days("2027-01-01", "2027-01-04"))
-    let december = calendar.months[0].days
+    let december = calendar.months[0].weeks.joined().compactMap { $0 }
+    #expect(december.count == 31)
     #expect(december.filter(\.isShown).map(\.number) == ["29", "30", "31"])
     #expect(december[28].isFirst)
     #expect(december[29].share == 1)
-    let january = calendar.months[1].days
+    let january = calendar.months[1].weeks.joined().compactMap { $0 }
     #expect(january[3].isLast)
     #expect(january[3].share == 0.5)
     #expect(january.map(\.isToCome).firstIndex(of: true) == 4)

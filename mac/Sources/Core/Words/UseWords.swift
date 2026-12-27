@@ -20,10 +20,11 @@ public enum UseWords {
 
     /// What some work cost. Work that has no price costs nothing only on this
     /// Mac: elsewhere its cost isn't known, so a sum that leaves it out says
-    /// so and is never shown as nothing.
+    /// so and is never shown as nothing. No work at all is $0.00, not free.
     public static func cost(_ took: UseAmount) -> AppWords {
         guard took.unpricedCalls > 0 else {
-            return took.cost == 0 ? "Free" : moneyWords(took.cost)
+            let isFree = took.cost == 0 && took.workMs > 0
+            return isFree ? "Free" : moneyWords(took.cost)
         }
         return took.cost == 0 ? moneyWords(nil) : "at least " + moneyWords(took.cost)
     }

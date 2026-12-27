@@ -3,7 +3,7 @@
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from lamplighter.core.link.marked_text import marked
@@ -84,7 +84,7 @@ def use_shown(
     """Count what the pick keeps. `on_this_mac` are the models that cost nothing."""
     cells = [
         cell
-        for cell in _cells(tally, names, zone)
+        for cell in _cells(tally, names, zone, pick.first)
         if pick.first <= cell.day <= pick.last and _kept(cell, pick.keep)
     ]
 
@@ -125,10 +125,17 @@ def use_shown(
     )
 
 
-def _cells(tally: UseTally, names: UseNames, zone: ZoneInfo) -> Iterator[_Cell]:
+def _cells(
+    tally: UseTally, names: UseNames, zone: ZoneInfo, first: date
+) -> Iterator[_Cell]:
+    # Most of a long log is older than the days shown. Its days are not worked
+    # out, which takes longer than all the rest.
+    since = datetime.combine(first, time(), zone).timestamp() * 1_000
     # A chat has many calls, so its two groups are worked out once.
     groups: dict[Place, tuple[_Group, _Group]] = {}
     for took in _took(tally):
+        if took.at < since:
+            continue
         if took.place not in groups:
             groups[took.place] = _groups_of(took.place, tally, names)
         thing, folder = groups[took.place]

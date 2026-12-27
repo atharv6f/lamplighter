@@ -177,7 +177,7 @@ private func drawn(
     return each.indices.map { index in
         let some = each[index]
         return UsageBar(
-            days: some, name: barName(some, amongDays: inDays ? days.count : nil, today: today),
+            days: some, name: barName(some, of: each.count, inDays: inDays, today: today),
             said: AppWords.joined(
                 [
                     inDays ? some.first.shortWords : some.name(today: today),
@@ -189,9 +189,14 @@ private func drawn(
 }
 
 /// A bar's name: the day of the week among a few days, the day's number among
-/// more, and the month's name for a month.
-private func barName(_ days: UsageDays, amongDays count: Int?, today: Date) -> AppWords {
-    guard let count else { return shortMonth(days.first.part(.month)) }
+/// more, and the month's name for a month. Among more months than a year has,
+/// only each January is named, by its year, so the names have room.
+private func barName(_ days: UsageDays, of count: Int, inDays: Bool, today: Date) -> AppWords {
+    if !inDays {
+        let month = days.first.part(.month)
+        guard count > 12 else { return shortMonth(month) }
+        return month == 1 ? AppWords(days.first.part(.year)) : ""
+    }
     if days.first == today { return SetUsageWords.today }
     return count <= 7 ? days.first.weekdayWords : AppWords(days.first.part(.day))
 }

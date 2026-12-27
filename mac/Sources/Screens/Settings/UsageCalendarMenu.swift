@@ -113,16 +113,24 @@ private struct UsageMonthView: View {
                 .disabled(month.whole == nil)
                 arrow(.chev, SetUsageWords.monthAfter, later)
             }
-            LazyVGrid(
-                columns: Array(repeating: GridItem(.fixed(side), spacing: 0), count: 7),
-                spacing: 0
-            ) {
-                ForEach(SetUsageWords.weekdays.indices, id: \.self) { index in
-                    Phrase(SetUsageWords.weekdays[index], .itemDetail).accessibilityHidden(true)
+            Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow {
+                    ForEach(SetUsageWords.weekdays.indices, id: \.self) { index in
+                        Phrase(SetUsageWords.weekdays[index], .itemDetail)
+                    }
                 }
-                // Before the first day, up to its place in the week.
-                ForEach(0..<month.empty, id: \.self) { _ in Color.clear.frame(height: 1) }
-                ForEach(month.days, id: \.day) { day in cell(day) }
+                .accessibilityHidden(true)
+                ForEach(month.weeks.indices, id: \.self) { week in
+                    GridRow {
+                        ForEach(month.weeks[week].indices, id: \.self) { place in
+                            if let day = month.weeks[week][place] {
+                                cell(day)
+                            } else {
+                                Color.clear.frame(width: side, height: side)
+                            }
+                        }
+                    }
+                }
             }
         }
         .frame(width: side * 7)

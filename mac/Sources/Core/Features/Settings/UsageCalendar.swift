@@ -40,10 +40,9 @@ public struct UsageMonth: Sendable, Equatable {
     /// Its days up to today, which pressing its name shows. Nil for a month
     /// still to come.
     public let whole: UsageDays?
-    /// How many places its first day stands after a Sunday.
-    public let empty: Int
-    /// Its days.
-    public let days: [UsageMonthDay]
+    /// Its weeks, each from Sunday to Saturday. Nil is a place before its
+    /// first day or after its last.
+    public let weeks: [[UsageMonthDay?]]
 }
 
 /// One day of a month.
@@ -89,18 +88,26 @@ public func usageCalendar(
             UsageMonth(
                 name: wholeMonth(month.first.part(.month)) + " \(month.first.part(.year))",
                 whole: month.first > today ? nil : month.upTo(today),
-                empty: month.first.part(.weekday) - 1,
-                days: month.each.map { day in
-                    UsageMonthDay(
-                        day: day, number: AppWords(day.part(.day)), said: day.shortWords,
-                        isShown: shown.holds(day), isFirst: day == shown.first,
-                        isLast: day == shown.last, isToCome: day > today,
-                        share: Double(worked[day] ?? 0) / Double(most))
-                })
+                weeks: weeks(
+                    month.each.map { day in
+                        UsageMonthDay(
+                            day: day, number: AppWords(day.part(.day)), said: day.shortWords,
+                            isShown: shown.holds(day), isFirst: day == shown.first,
+                            isLast: day == shown.last, isToCome: day > today,
+                            share: Double(worked[day] ?? 0) / Double(most))
+                    }))
         },
         earlier: months[0].first,
         later: months[1].last < today ? months[1].last.moved(1, .day) : nil,
         from: dated(shown.first), to: dated(shown.last))
+}
+
+/// A month's days by week. The calendar counts Sunday as 1.
+private func weeks(_ days: [UsageMonthDay]) -> [[UsageMonthDay?]] {
+    let before = (days.first?.day.part(.weekday) ?? 1) - 1
+    var places: [UsageMonthDay?] = Array(repeating: nil, count: before) + days
+    places += Array(repeating: nil, count: (7 - places.count % 7) % 7)
+    return stride(from: 0, to: places.count, by: 7).map { Array(places[$0..<$0 + 7]) }
 }
 
 /// Today, the last seven days, this month and the one before, and the year of
