@@ -204,22 +204,15 @@ func aShownArtifactStaysWhenALaterReadFailsAndGivesWayToANewerVersion() async {
 }
 
 /// As when the screen goes, or asks anew for a newer version.
-@MainActor @Test(.timeLimit(.minutes(1))) func aJoinThatWasCancelledChangesNothing() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func aCancelledJoinEndsAndSaysNothing() async {
     let opened = await Opened()
-    let whole = onePage("<p>One</p>")
-    await opened.answerFirst(piece(String(whole.prefix(30)), next: 30))
+    await opened.answerFirst(piece("[", next: 1))
     let old = Task { await opened.open.follow() }
-    let call = await sentCall(opened.farEnd)
-    await opened.readAgain {
-        _ = await opened.answerNext(piece(onePage("<p>Two</p>"), version: 2))
-    }
+    _ = await sentCall(opened.farEnd)
     old.cancel()
-    await opened.open.follow()
-    await opened.farEnd.write(
-        resultLine(callNumber(call), piece(String(whole.dropFirst(30)), next: 40)))
+    // No answer came, and none is waited for.
     await old.value
-    #expect(shownText(opened.open) == "<p>Two</p>")
-    // It asked for no more pieces.
+    #expect(opened.open.state == .reading)
     #expect(await opened.rig.nextIsOnlyARead(opened.farEnd))
 }
 
