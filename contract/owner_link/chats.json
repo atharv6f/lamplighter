@@ -1,0 +1,1381 @@
+{
+ "scalar": {
+  "SessionId": {
+   "doc": "A session's id, as the event log has it.",
+   "base": "string"
+  },
+  "ItemId": {
+   "doc": "The id of one thing in a session's timeline. It never changes, so a client can replace what it holds under that id.",
+   "base": "string"
+  },
+  "OutId": {
+   "doc": "The id of one message to you in the outbox.",
+   "base": "string"
+  }
+ },
+ "enum": {
+  "PermissionMode": {
+   "doc": "A chat's or a job's permission mode. A mode only tightens the owner's rules and never loosens them. New to build.",
+   "values": {
+    "read_only": "Only actions that read. Every change is refused without a question.",
+    "ask": "Every change asks first.",
+    "auto": "The owner's rules decide, as today. The default."
+   }
+  },
+  "AboutKind": {
+   "doc": "What a message can be about.",
+   "values": {
+    "job": "One of the owner's jobs.",
+    "fact": "A saved fact."
+   }
+  },
+  "SessionKind": {
+   "doc": "What a session is for.",
+   "values": {
+    "chat": "A chat.",
+    "coding": "A coding session: its runs work in a copy of a repository.",
+    "review": "A review of a pull request or a branch.",
+    "job": "The session of one occurrence of a job.",
+    "helper": "A helper run's own session, linked to the session that started it. Example: the browser reader.",
+    "service": "The service's own session, which holds its notices."
+   }
+  },
+  "SessionState": {
+   "doc": "What a session is doing now.",
+   "values": {
+    "idle": "No run is open.",
+    "waiting": "A message is saved and waits for a worker.",
+    "working": "A run is working.",
+    "asking": "A run waits on a question.",
+    "kept": "Safe mode holds its message for later."
+   }
+  },
+  "ReplyKind": {
+   "doc": "What a message to the owner is.",
+   "values": {
+    "reply": "The agent's reply.",
+    "notice": "The harness's own notice inside a session: a run stopped, a question closed."
+   }
+  },
+  "MarkerKind": {
+   "doc": "Something that happened in a session that is neither a message nor a step.",
+   "values": {
+    "moved": "The reply place moved.",
+    "mode_changed": "The permission mode changed.",
+    "privacy_changed": "Private was turned on or off.",
+    "context_shortened": "Older parts of the conversation were summarised or dropped to fit the model.",
+    "context_too_large": "The conversation could not be made to fit the model.",
+    "carried_on": "The service carried this run on after a restart.",
+    "marked_private": "The working copy was marked private.",
+    "read_outside": "The session read outside text for the first time.",
+    "answer_not_taken": "An answer arrived that could not be taken: late, typed where a press was needed, or without its proof."
+   }
+  },
+  "AttachedFileKind": {
+   "doc": "What a file of a message is.",
+   "values": {
+    "pdf": "A PDF.",
+    "text": "A text file of any kind, such as notes, a table or code."
+   }
+  }
+ },
+ "record": {
+  "Session": {
+   "doc": "One session, as a list shows it.",
+   "fields": [
+    [
+     "id",
+     "SessionId",
+     "Its id."
+    ],
+    [
+     "session_kind",
+     "SessionKind",
+     "What it is for."
+    ],
+    [
+     "name",
+     "string?",
+     "The name the owner gave it. Null until they do. New to build: the record has no name for a session today."
+    ],
+    [
+     "first_words",
+     "MarkedText?",
+     "The start of its first message, for a list to show when it has no name."
+    ],
+    [
+     "began_on",
+     "Place",
+     "Where it began."
+    ],
+    [
+     "reply_place",
+     "Place",
+     "Where its replies and questions are pushed now."
+    ],
+    [
+     "private",
+     "bool",
+     "Whether it is private. A private session uses only the model on this Mac and never has the phone as its reply place."
+    ],
+    [
+     "model",
+     "string?",
+     "The name of the model the owner set for this chat, in place of the main one. Null when the main model answers. A private chat uses it only when it is on this Mac."
+    ],
+    [
+     "read_outside",
+     "bool",
+     "Whether it has read outside text. From then on every outward action asks, but for a web page read in Auto."
+    ],
+    [
+     "mode",
+     "PermissionMode",
+     "Its permission mode."
+    ],
+    [
+     "folder",
+     "FolderId?",
+     "The folder it is filed in."
+    ],
+    [
+     "job",
+     "JobName?",
+     "The job, for a job's session."
+    ],
+    [
+     "workspace",
+     "WorkspaceId?",
+     "The working copy, for a coding session or a review."
+    ],
+    [
+     "parent",
+     "SessionId?",
+     "The session that started it, for a helper."
+    ],
+    [
+     "started_at",
+     "Time",
+     "When it began."
+    ],
+    [
+     "last_at",
+     "Time",
+     "When its newest event was saved."
+    ],
+    [
+     "newest_pos",
+     "Pos?",
+     "The place in the event log of its newest event. The owner's own acts on it, such as a name, do not move it. Null while its first message waits. `session.delete` takes it as `expect`."
+    ],
+    [
+     "state",
+     "SessionState",
+     "What it is doing now."
+    ],
+    [
+     "run",
+     "RunId?",
+     "Its open run, or else its newest."
+    ],
+    [
+     "question",
+     "QuestionId?",
+     "Its open question, when it has one."
+    ],
+    [
+     "held",
+     "HeldWork?",
+     "When its run waits because all work is kept on this Mac: what the run wants that would leave this Mac, and since when. Null otherwise. Its state stays `working`."
+    ],
+    [
+     "sign_in_wait",
+     "SignInWait?",
+     "When its run waits for the owner to sign in to an account again. Null otherwise. Its state stays `working`."
+    ]
+   ]
+  },
+  "SignInWait": {
+   "doc": "A run that waits until the owner has signed in again. It goes on by itself after that, and a message sets the wait aside.",
+   "fields": [
+    [
+     "accounts",
+     "[string]",
+     "The connector servers whose sign-in it needs."
+    ],
+    [
+     "since",
+     "Time",
+     "Since when."
+    ]
+   ]
+  },
+  "WaitingMessage": {
+   "doc": "A message that is saved and has not started a run: it waits for a worker, or safe mode keeps it. It is in the inbox and not yet in the event log, so it has no `pos`. When it starts a run, a `message` item with the same id arrives on the stream.",
+   "fields": [
+    [
+     "session",
+     "Session",
+     "Its session, with the state `waiting` or `kept`."
+    ],
+    [
+     "message",
+     "MessageItem",
+     "The message. Its `run` is null."
+    ]
+   ]
+  },
+  "MessageItem": {
+   "doc": "A message from the owner.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`message`."
+    ],
+    [
+     "id",
+     "ItemId",
+     "Its id."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was saved."
+    ],
+    [
+     "text",
+     "MarkedText",
+     "The message."
+    ],
+    [
+     "sent_from",
+     "Place",
+     "Where it was typed."
+    ],
+    [
+     "run",
+     "RunId?",
+     "The run it started or joined. Null while it waits."
+    ],
+    [
+     "kept",
+     "bool",
+     "True while safe mode holds it."
+    ],
+    [
+     "taken_back",
+     "bool",
+     "True when the owner took it back before it ran."
+    ],
+    [
+     "skill",
+     "SkillName?",
+     "The skill it names, which the owner picked or its job works by."
+    ],
+    [
+     "images",
+     "[MessageImage]?",
+     "Its images, in order. Left out when it has none."
+    ],
+    [
+     "files",
+     "[MessageFile]?",
+     "Its files, in order. Left out when it has none."
+    ],
+    [
+     "about",
+     "OpenThing?",
+     "What was open where it was typed, which it is about. Left out when nothing was."
+    ],
+    [
+     "replaces",
+     "ItemId?",
+     "The message it was sent in place of, when the owner changed one. All from that message up to this one is an earlier version of the session: it stays in the record, and the model no longer reads it. A client shows it only when asked. Left out for any other message."
+    ]
+   ]
+  },
+  "OpenThing": {
+   "doc": "A thing open in the app, named by its kind and its id.",
+   "fields": [
+    [
+     "about_kind",
+     "AboutKind",
+     "What it is."
+    ],
+    [
+     "id",
+     "string",
+     "The job's or the fact's id."
+    ]
+   ]
+  },
+  "MessageImage": {
+   "doc": "An image of a message or of a tool's result, as the model is shown it: shrunk only when it was too large, and with nothing in the file but the picture.",
+   "fields": [
+    [
+     "blob",
+     "BlobRef",
+     "The image's file. `record.blob` reads it."
+    ],
+    [
+     "media_type",
+     "string",
+     "`image/png` or `image/jpeg`."
+    ],
+    [
+     "width",
+     "int",
+     "In pixels."
+    ],
+    [
+     "height",
+     "int",
+     "In pixels."
+    ]
+   ]
+  },
+  "MessageFile": {
+   "doc": "A file of a message, such as a PDF. The model is given its text, and pictures of pages that hold none.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "The file's name, with no folder."
+    ],
+    [
+     "file_kind",
+     "AttachedFileKind",
+     "What it is."
+    ],
+    [
+     "blob",
+     "BlobRef",
+     "The file as it was added. `record.blob` reads it."
+    ],
+    [
+     "pages",
+     "int?",
+     "How many pages a PDF has."
+    ],
+    [
+     "pictures",
+     "int",
+     "How many of its pages go to the model as pictures. A model that sees no images can't read those."
+    ]
+   ]
+  },
+  "ReplyItem": {
+   "doc": "A message to the owner inside a session.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`reply`."
+    ],
+    [
+     "id",
+     "ItemId",
+     "Its id."
+    ],
+    [
+     "run",
+     "RunId?",
+     "Its run."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was saved."
+    ],
+    [
+     "reply_kind",
+     "ReplyKind",
+     "The agent's reply, or the harness's notice."
+    ],
+    [
+     "text",
+     "MarkedText",
+     "The text. A reply has the source `model`; a notice has `harness`. It never holds the footer."
+    ],
+    [
+     "footer",
+     "MarkedText?",
+     "The harness's lines under a reply, as the terminal and the phone show them: what its check found when that tells the owner something, what the run changed, and how to undo it. Null when there is nothing to say, as under a plain answer. Its source is `harness`. A client that draws these from the run record leaves it out."
+    ],
+    [
+     "held",
+     "bool",
+     "True when the reply was held back and not sent on, for example because it is private and its place leaves the Mac."
+    ],
+    [
+     "out_id",
+     "OutId?",
+     "Its outbox row, for the receipt."
+    ],
+    [
+     "maybe_repeat",
+     "bool",
+     "True when the service cannot rule out that it was shown before a kill."
+    ],
+    [
+     "answer",
+     "MarkedText?",
+     "What `text` holds after the words its run's steps have in `said`, for a client that draws those with their steps. Empty when nothing follows them. Null when `text` begins with none of them."
+    ]
+   ]
+  },
+  "CopySavedItem": {
+   "doc": "A coding run saved its working copy.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`copy_saved`."
+    ],
+    [
+     "id",
+     "ItemId",
+     "Its id."
+    ],
+    [
+     "run",
+     "RunId",
+     "Its run."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was saved."
+    ],
+    [
+     "workspace",
+     "WorkspaceId",
+     "The copy."
+    ],
+    [
+     "commit",
+     "string?",
+     "The commit it made. Null when nothing changed."
+    ],
+    [
+     "files",
+     "int",
+     "Files changed against the base."
+    ],
+    [
+     "added",
+     "int",
+     "Lines added."
+    ],
+    [
+     "removed",
+     "int",
+     "Lines removed."
+    ],
+    [
+     "problem",
+     "MarkedText?",
+     "Why it could not be saved, when it could not."
+    ]
+   ]
+  },
+  "FactItem": {
+   "doc": "A run put a fact forward for memory.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`fact`."
+    ],
+    [
+     "id",
+     "ItemId",
+     "Its id."
+    ],
+    [
+     "run",
+     "RunId",
+     "Its run."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was saved."
+    ],
+    [
+     "memory",
+     "MemoryId",
+     "The fact."
+    ],
+    [
+     "held",
+     "bool",
+     "True when it is held until the owner says it may be used."
+    ]
+   ]
+  },
+  "MarkerItem": {
+   "doc": "A mark in a session's timeline.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`marker`."
+    ],
+    [
+     "id",
+     "ItemId",
+     "Its id."
+    ],
+    [
+     "run",
+     "RunId?",
+     "Its run, when it belongs to one."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was saved."
+    ],
+    [
+     "marker",
+     "MarkerKind",
+     "What happened."
+    ],
+    [
+     "line",
+     "MarkedText",
+     "One line that says it, in the harness's words."
+    ]
+   ]
+  }
+ },
+ "union": {
+  "Item": {
+   "doc": "One thing in a session's timeline. A client that does not know a value of `kind` shows nothing for it and does not fail.",
+   "tag": "kind",
+   "cases": {
+    "message": "MessageItem",
+    "step": "StepItem",
+    "question": "Question",
+    "reply": "ReplyItem",
+    "undo": "UndoItem",
+    "copy_saved": "CopySavedItem",
+    "fact": "FactItem",
+    "marker": "MarkerItem"
+   }
+  }
+ },
+ "capability": {
+  "sessions": {
+   "doc": "Every session as records, whichever channel began it. Send a message, stop a run, answer a question by naming it.",
+   "after": [
+    "watch"
+   ]
+  },
+  "images": {
+   "doc": "Images in messages. Add one, then name it as you send.",
+   "after": [
+    "sessions",
+    "run_record"
+   ]
+  },
+  "files": {
+   "doc": "Files in messages: PDFs and text files. Add one, then name it as you send.",
+   "after": [
+    "sessions",
+    "run_record"
+   ]
+  },
+  "reply_place": {
+   "doc": "Move a session's replies between the Mac and the phone.",
+   "after": [
+    "sessions"
+   ]
+  },
+  "manage_sessions": {
+   "doc": "Name, file, export and delete sessions, and search the saved record.",
+   "after": [
+    "sessions"
+   ]
+  },
+  "modes": {
+   "doc": "Permission modes: Read only, Ask and Auto, for a chat or a job. A mode only tightens the owner's rules.",
+   "after": [
+    "sessions"
+   ]
+  },
+  "chat_privacy": {
+   "doc": "Turn Private on or off for a chat that has begun.",
+   "after": [
+    "sessions"
+   ]
+  },
+  "chat_model": {
+   "doc": "Set the model that answers one chat.",
+   "after": [
+    "sessions",
+    "models"
+   ]
+  },
+  "safe_mode_messages": {
+   "doc": "See the messages safe mode has kept, take one back, and leave safe mode.",
+   "after": [
+    "sessions"
+   ]
+  }
+ },
+ "reason": {
+  "bad_image": {
+   "kind": "invalid_input",
+   "doc": "The image cannot be opened: it is damaged, of a kind that is not taken, or too large. `message` says which."
+  },
+  "bad_file": {
+   "kind": "invalid_input",
+   "doc": "The file can't be opened: it is damaged, needs a password, is of a kind that is not taken, or is too large. `message` says which."
+  },
+  "not_settled": {
+   "kind": "conflict",
+   "doc": "The session has an action whose outcome is not known, or a reply not yet delivered. It is kept until they settle."
+  },
+  "session_gone": {
+   "kind": "invalid_input",
+   "doc": "The session was deleted."
+  },
+  "already_running": {
+   "kind": "conflict",
+   "doc": "The message has already started a run. Stop the run instead."
+  },
+  "phone_not_paired": {
+   "kind": "invalid_input",
+   "doc": "No phone is paired."
+  },
+  "not_in_safe_mode": {
+   "kind": "conflict",
+   "doc": "The service is not in safe mode."
+  }
+ },
+ "method": {
+  "session.list": {
+   "kind": "read",
+   "needs": "sessions",
+   "doc": "Sessions, newest activity first. Every channel's sessions are in it.",
+   "params": [
+    [
+     "kinds",
+     "[SessionKind]?",
+     "Only these kinds. Left out: chats, coding sessions and reviews."
+    ],
+    [
+     "folder",
+     "FolderId?",
+     "Only this folder."
+    ],
+    [
+     "cursor",
+     "Cursor?",
+     "Where the page starts."
+    ],
+    [
+     "limit",
+     "int?",
+     "How many."
+    ]
+   ],
+   "result": [
+    [
+     "sessions",
+     "[Session]",
+     "The page."
+    ],
+    [
+     "next",
+     "Cursor?",
+     "Where the next page starts, when there is one."
+    ]
+   ]
+  },
+  "session.get": {
+   "kind": "read",
+   "needs": "sessions",
+   "doc": "One session's summary.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "session",
+     "Session",
+     "The session."
+    ]
+   ]
+  },
+  "session.timeline": {
+   "kind": "read",
+   "needs": "sessions",
+   "doc": "A page of a session's timeline, with the runs its items belong to. Newest page first; `before` walks back.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ],
+    [
+     "before",
+     "Cursor?",
+     "Give the page that ends before this."
+    ],
+    [
+     "around",
+     "ItemId?",
+     "Or: give the page that holds this item, for opening a search hit or a step."
+    ],
+    [
+     "limit",
+     "int?",
+     "How many items."
+    ]
+   ],
+   "result": [
+    [
+     "items",
+     "[Item]",
+     "Oldest first within the page."
+    ],
+    [
+     "runs",
+     "[Run]",
+     "The runs these items belong to."
+    ],
+    [
+     "earlier",
+     "Cursor?",
+     "Pass as `before` for the page before this one. Null at the start of the session."
+    ]
+   ]
+  },
+  "session.start": {
+   "kind": "act",
+   "needs": "sessions",
+   "doc": "Start a chat with its first message. The session and the message are saved together, so there is never an empty session.",
+   "params": [
+    [
+     "text",
+     "string",
+     "The first message."
+    ],
+    [
+     "private",
+     "bool",
+     "Whether the session is private. `session.set_private` changes it later."
+    ],
+    [
+     "mode",
+     "PermissionMode?",
+     "Its permission mode. Left out: the owner's default."
+    ],
+    [
+     "folder",
+     "FolderId?",
+     "The folder to file it in."
+    ],
+    [
+     "skill",
+     "SkillName?",
+     "A skill the owner picked for this message."
+    ],
+    [
+     "images",
+     "[string]?",
+     "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
+    ],
+    [
+     "files",
+     "[string]?",
+     "The ids of the files to send with it, in order, each as `file.add` gave it in `file.blob.id`."
+    ],
+    [
+     "model",
+     "string?",
+     "The name in the settings of the model that answers it, as `session.set_model` sets one. Left out: the main model."
+    ],
+    [
+     "about",
+     "OpenThing?",
+     "What was open where the owner typed the message. The model is told it, and a private job or fact makes the chat private. One that is not there any more is `no_such`, and no chat is made."
+    ]
+   ],
+   "result": [
+    [
+     "session",
+     "Session",
+     "The new session."
+    ],
+    [
+     "message",
+     "ItemId",
+     "The saved message."
+    ],
+    [
+     "kept",
+     "bool",
+     "True in safe mode: the message is saved and nothing will run until safe mode ends."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "kept",
+   "reasons": [
+    "local_model_down",
+    "cap_reached",
+    "no_key"
+   ]
+  },
+  "session.send": {
+   "kind": "act",
+   "needs": "sessions",
+   "doc": "Send a message to a session. It is saved before the call returns. Sent while a run is open, it joins that run or starts the next, as today. Sent while a question is open, it sets the question aside.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ],
+    [
+     "text",
+     "string",
+     "The message."
+    ],
+    [
+     "skill",
+     "SkillName?",
+     "A skill the owner picked for this message."
+    ],
+    [
+     "images",
+     "[string]?",
+     "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
+    ],
+    [
+     "files",
+     "[string]?",
+     "The ids of the files to send with it, in order, each as `file.add` gave it in `file.blob.id`."
+    ],
+    [
+     "replaces",
+     "ItemId?",
+     "The message this one is sent in place of, when the owner changed it: one that started a run and is not in an earlier version. A run that is open is stopped, and all from that message on becomes an earlier version. It stays about the same thing. `images` and `files` may name that message's own. Refused with nothing saved at the day's limit, or when a private session's model is not answering."
+    ]
+   ],
+   "result": [
+    [
+     "message",
+     "ItemId",
+     "The saved message."
+    ],
+    [
+     "kept",
+     "bool",
+     "True in safe mode."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "kept",
+   "reasons": [
+    "local_model_down",
+    "cap_reached",
+    "changed_since_shown",
+    "session_gone"
+   ]
+  },
+  "image.add": {
+   "kind": "read",
+   "needs": "images",
+   "doc": "Add an image, in pieces small enough for one line each. The last piece opens it and makes the picture the model will see. Nothing else is changed: the image is part of a chat only once a message names it. An image not sent within an hour may have to be added again.",
+   "params": [
+    [
+     "upload",
+     "string",
+     "An id the client makes for this image, the same for each of its pieces."
+    ],
+    [
+     "size",
+     "int",
+     "The size of the whole file, in bytes."
+    ],
+    [
+     "offset",
+     "int",
+     "Where this piece starts, in bytes. The pieces are sent in order, and one at 0 starts the image over."
+    ],
+    [
+     "base64",
+     "string",
+     "The piece."
+    ]
+   ],
+   "result": [
+    [
+     "received",
+     "int",
+     "How many bytes of it are here now."
+    ],
+    [
+     "image",
+     "MessageImage?",
+     "The image, once every piece is here."
+    ]
+   ],
+   "reasons": [
+    "bad_image"
+   ]
+  },
+  "file.add": {
+   "kind": "read",
+   "needs": "files",
+   "doc": "Add a PDF or a text file, in pieces small enough for one line each. What it is goes by its bytes. The last piece opens it and reads its text. Nothing else is changed: the file is part of a chat only once a message names it. A file not sent within an hour may have to be added again.",
+   "params": [
+    [
+     "upload",
+     "string",
+     "An id the client makes for this file, the same for each of its pieces."
+    ],
+    [
+     "name",
+     "string",
+     "The file's name."
+    ],
+    [
+     "size",
+     "int",
+     "The size of the whole file, in bytes."
+    ],
+    [
+     "offset",
+     "int",
+     "Where this piece starts, in bytes. The pieces are sent in order, and one at 0 starts the file over."
+    ],
+    [
+     "base64",
+     "string",
+     "The piece."
+    ]
+   ],
+   "result": [
+    [
+     "received",
+     "int",
+     "How many bytes of it are here now."
+    ],
+    [
+     "file",
+     "MessageFile?",
+     "The file, once every piece is here and it was read."
+    ]
+   ],
+   "reasons": [
+    "bad_file"
+   ]
+  },
+  "session.stop": {
+   "kind": "act",
+   "needs": "sessions",
+   "doc": "Stop a session's open run. It ends as `cancelled`, and what it had already done stays in the record.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ],
+    [
+     "run",
+     "RunId",
+     "The run the owner saw working. A stop that arrives after that run ended stops nothing."
+    ]
+   ],
+   "result": [
+    [
+     "stopped",
+     "bool",
+     "False when that run had already ended."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "session.waiting": {
+   "kind": "read",
+   "needs": "sessions",
+   "doc": "Every message that is saved and has not started a run, oldest first. In safe mode these are the kept messages, shown before leaving it so that a stale request is a choice and not a surprise.",
+   "result": [
+    [
+     "messages",
+     "[WaitingMessage]",
+     "The waiting messages."
+    ]
+   ]
+  },
+  "session.take_back": {
+   "kind": "act",
+   "needs": "safe_mode_messages",
+   "doc": "Take back a message that has not started a run yet, such as one kept in safe mode. The session's record keeps that it was sent and taken back, and it will not run.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ],
+    [
+     "message",
+     "ItemId",
+     "The waiting message."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "already_running"
+   ]
+  },
+  "session.set_mode": {
+   "kind": "act",
+   "needs": "modes",
+   "doc": "Change a session's permission mode. The change is saved in the session's record.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ],
+    [
+     "mode",
+     "PermissionMode",
+     "The new mode."
+    ]
+   ],
+   "result": [
+    [
+     "session",
+     "Session",
+     "The session as it now is."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "Moving to a tighter mode takes power away and is a press. Moving a session that has read outside text to Auto gives it back the owner's rules after outside text, and the service asks for the stronger confirmation.",
+   "reasons": [
+    "confirmation_needed"
+   ]
+  },
+  "session.move": {
+   "kind": "act",
+   "needs": "reply_place",
+   "doc": "Move where a session's replies and questions are pushed: \"Carry this on here\". The move is saved, so it survives a restart.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ],
+    [
+     "to",
+     "Place",
+     "The new reply place."
+    ]
+   ],
+   "result": [
+    [
+     "session",
+     "Session",
+     "The session as it now is."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "private_stays",
+    "phone_not_paired"
+   ]
+  },
+  "session.set_private": {
+   "kind": "act",
+   "needs": "chat_privacy",
+   "doc": "Turn Private on or off for a chat, from its next message on. Once it is off, the next message sends the whole chat to the main model, which may be a paid one, so a control that turns it off says so first.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which. Only a chat: a job and a coding session keep what they began with."
+    ],
+    [
+     "private",
+     "bool",
+     "True to use only a model on this Mac."
+    ]
+   ],
+   "result": [
+    [
+     "session",
+     "Session",
+     "The session as it now is."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "run_open",
+    "private_stays"
+   ]
+  },
+  "session.set_model": {
+   "kind": "act",
+   "needs": "chat_model",
+   "doc": "Set the model that answers a chat, from its next message on. The backup model still takes over when it cannot finish.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which. Only a chat."
+    ],
+    [
+     "model",
+     "string?",
+     "The model's name in the settings. Null for the main model."
+    ]
+   ],
+   "result": [
+    [
+     "session",
+     "Session",
+     "The session as it now is."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "run_open",
+    "no_key"
+   ]
+  },
+  "session.rename": {
+   "kind": "act",
+   "needs": "manage_sessions",
+   "doc": "Give a session a name, or take its name away.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ],
+    [
+     "name",
+     "string?",
+     "The name. Null takes it away."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "session.file": {
+   "kind": "act",
+   "needs": "manage_sessions",
+   "doc": "File a session in a folder, or take it out of its folder. A folder only groups: it changes nothing about what a session may do.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ],
+    [
+     "folder",
+     "FolderId?",
+     "The folder. Null takes it out."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "session.export": {
+   "kind": "act",
+   "needs": "manage_sessions",
+   "doc": "Write a session's saved data to a folder on this Mac. Nothing leaves the Mac.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ],
+    [
+     "to",
+     "string",
+     "The folder to write in, chosen by the owner in a file panel."
+    ]
+   ],
+   "result": [
+    [
+     "path",
+     "string",
+     "What was written."
+    ],
+    [
+     "events",
+     "int",
+     "How many events it holds."
+    ],
+    [
+     "bytes",
+     "int",
+     "Its size."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  },
+  "session.delete": {
+   "kind": "act",
+   "needs": "manage_sessions",
+   "doc": "Delete a session's saved data from this Mac. It always exports first, as today. The service saves that the session was deleted before it removes anything. It cannot be undone, and it takes power from nobody, so it is a press on a control that says so.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ],
+    [
+     "export_to",
+     "string",
+     "The folder the export is written in before anything is removed."
+    ],
+    [
+     "expect",
+     "Pos",
+     "The session's `newest_pos` as the owner saw it. A session that has moved on since is not deleted."
+    ]
+   ],
+   "result": [
+    [
+     "path",
+     "string",
+     "The export that was written."
+    ],
+    [
+     "events",
+     "int",
+     "How many events were removed."
+    ],
+    [
+     "bytes",
+     "int",
+     "How much space came back."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown",
+    "run_open",
+    "not_settled"
+   ]
+  },
+  "service.resume": {
+   "kind": "act",
+   "needs": "safe_mode_messages",
+   "doc": "Leave safe mode. The owner has seen what waits (`session.waiting`); the messages named in `set_aside` are taken back and the rest run.",
+   "params": [
+    [
+     "set_aside",
+     "[ItemId]",
+     "Waiting messages not to run."
+    ],
+    [
+     "seen",
+     "[ItemId]",
+     "Every waiting message the owner was shown. If another has arrived since, nothing runs and the list is shown again."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown",
+    "not_in_safe_mode"
+   ]
+  }
+ },
+ "event": {
+  "session_started": {
+   "doc": "A session began.",
+   "gives": [
+    "session"
+   ]
+  },
+  "user_message": {
+   "doc": "The owner's message was routed to a run.",
+   "gives": [
+    "item",
+    "message"
+   ]
+  },
+  "reply_ready": {
+   "doc": "A message to the owner was saved.",
+   "gives": [
+    "item",
+    "reply"
+   ]
+  },
+  "session_moved": {
+   "doc": "A session's reply place moved.",
+   "gives": [
+    "session",
+    "item",
+    "marker"
+   ]
+  },
+  "session_named": {
+   "doc": "A session got a name or a folder, or lost one.",
+   "gives": [
+    "session"
+   ]
+  },
+  "session_deleted": {
+   "doc": "A session was deleted. Saved in the service's own session before the rows are removed.",
+   "gives": [
+    "session_deleted",
+    "notice"
+   ]
+  },
+  "mode_changed": {
+   "doc": "A session's permission mode changed. It names who changed it.",
+   "gives": [
+    "session",
+    "item",
+    "marker"
+   ]
+  },
+  "privacy_changed": {
+   "doc": "Private was turned on or off for a chat.",
+   "gives": [
+    "session",
+    "item",
+    "marker"
+   ]
+  },
+  "chat_model_set": {
+   "doc": "The owner set the model that answers a chat.",
+   "gives": [
+    "session"
+   ]
+  },
+  "message_taken_back": {
+   "doc": "The owner took a waiting message back before it ran.",
+   "gives": [
+    "item",
+    "message",
+    "session"
+   ]
+  }
+ }
+}

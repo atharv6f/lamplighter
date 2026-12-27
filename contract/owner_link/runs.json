@@ -1,0 +1,1216 @@
+{
+ "scalar": {
+  "RunId": {
+   "doc": "A run's id, as `run_started` saved it.",
+   "base": "string"
+  },
+  "EffectId": {
+   "doc": "The row of one action in the action ledger.",
+   "base": "int"
+  }
+ },
+ "enum": {
+  "RunTrigger": {
+   "doc": "What started a run. These are the values `_trigger` in `core/routing.py` saves on `run_started`.",
+   "values": {
+    "message": "A message from the owner.",
+    "job": "A job's occurrence.",
+    "repair": "The service carrying on a run that a kill cut off.",
+    "sub_run": "A helper run started by another run.",
+    "shadow": "A rehearsal beside a real job, which does nothing in the world."
+   }
+  },
+  "RunState": {
+   "doc": "Where a run stands.",
+   "values": {
+    "working": "It is working.",
+    "asking": "It waits on a question.",
+    "ended": "It has ended. `reason` says how."
+   }
+  },
+  "RunReason": {
+   "doc": "How a run ended.",
+   "values": {
+    "done": "It finished. This says nothing about whether the work is right: the verdict does.",
+    "limit": "It reached a limit.",
+    "cancelled": "It was stopped.",
+    "failed": "It failed."
+   }
+  },
+  "RunTrouble": {
+   "doc": "What kept a failed run from an answer, when another model or a setting may help.",
+   "values": {
+    "no_model": "No model it may use was answering.",
+    "no_key": "No model it may use has an API key.",
+    "out_of_credit": "The account of the model it asked has no credit left.",
+    "key_refused": "The provider of the model it asked refused the key or the account.",
+    "model_failed": "The model it asked failed, or could not finish the work."
+   }
+  },
+  "CheckOutcome": {
+   "doc": "A check's answer.",
+   "values": {
+    "pass": "The check passed the run.",
+    "fail": "The check failed the run.",
+    "unknown": "The check could not tell, or did not run. Never shown as done."
+   }
+  },
+  "CheckStrength": {
+   "doc": "How much a pass is worth.",
+   "values": {
+    "verifies": "A pass means the work is right.",
+    "necessary_only": "A pass means nothing obvious is wrong. The work may still be wrong."
+   }
+  },
+  "CheckMeasured": {
+   "doc": "Whether the check itself has been tested on planted mistakes.",
+   "values": {
+    "clean": "It caught every planted mistake.",
+    "missed": "It missed at least one planted mistake.",
+    "too_strict": "It failed at least one planted case that is right, so a run it fails counts as not checked.",
+    "none": "It has not been tested."
+   }
+  },
+  "SecondLookReason": {
+   "doc": "Why a run that passed is worth a second look. Each value is a saved fact about that one run, worked out by the harness, never by a model and never from the model's own account. A value says nothing is wrong: it says this pass rests on less than most. The list is this design's own starting set; `audit.sample` measures each one. New to build.",
+   "values": {
+    "after_repair": "It passed only after a repair: an earlier attempt failed its check. Saved today.",
+    "ran_late": "It started later than it was due, as a catch-up. Saved today, in the job ledger.",
+    "moved_up": "Part way, the run moved up to a larger model. Saved today.",
+    "near_limit": "It ended within a tenth of one of its limits on steps, time or cost. The totals and limits are saved today; the tenth is this design's own number.",
+    "step_refused": "A step was refused by a rule, or a question got a no or no answer, and the run still finished and passed. Saved today.",
+    "flagged_text": "The detector flagged text this run read, and the run went on. Saved today.",
+    "first_after_change": "It is the first run since the job, its check or the version in use changed. Saved today, as the hashes each run carries.",
+    "unlike_usual": "It is far from this job's usual in cost, steps or length. Needs a rule for \"usual\" first. Later."
+   }
+  },
+  "EffectState": {
+   "doc": "Where one action stands in the action ledger.",
+   "values": {
+    "intended": "Saved as about to happen. If the service died here, it may or may not have happened.",
+    "done": "It happened.",
+    "failed": "It did not happen.",
+    "unknown": "It is not known whether it happened.",
+    "resolved": "It was unknown, and a probe, a check or the owner settled it.",
+    "undone": "It happened and was put back."
+   }
+  },
+  "StepState": {
+   "doc": "Where one tool call stands.",
+   "values": {
+    "asking": "It waits on a question.",
+    "running": "It is running.",
+    "done": "It ran.",
+    "failed": "It ran and failed.",
+    "unknown": "It is not known whether it ran.",
+    "refused": "A rule, a mode or a no refused it. It did not run.",
+    "skipped": "It was not run. An earlier call in the same step was refused or failed, or the owner's yes came hours after its question, and the model looks again before it makes the call anew.",
+    "undone": "It ran and was put back."
+   }
+  },
+  "UndoHeading": {
+   "doc": "What an undo does with one action.",
+   "values": {
+    "will_undo": "It will be put back.",
+    "changed_since": "What it changed has changed again since. It is left alone.",
+    "cannot_undo": "It cannot be undone. `reason` says why."
+   }
+  }
+ },
+ "record": {
+  "Evidence": {
+   "doc": "One thing a check looked at.",
+   "fields": [
+    [
+     "evidence_kind",
+     "string",
+     "`output`, `value`, `event`, `blob` or `note`."
+    ],
+    [
+     "text",
+     "MarkedText",
+     "What it saw."
+    ],
+    [
+     "ref",
+     "string?",
+     "The event or blob it points at."
+    ]
+   ]
+  },
+  "Verdict": {
+   "doc": "A check's answer about one run, with what it rests on. It follows the code's `CheckVerdict`.",
+   "fields": [
+    [
+     "outcome",
+     "CheckOutcome",
+     "Pass, fail or unknown."
+    ],
+    [
+     "strength",
+     "CheckStrength",
+     "How much a pass is worth."
+    ],
+    [
+     "measured",
+     "CheckMeasured",
+     "Whether the check has been tested."
+    ],
+    [
+     "check",
+     "string",
+     "The check's id. `claims` is the built-in check of the reply's claims against the record."
+    ],
+    [
+     "check_hash",
+     "Hash",
+     "The exact version of the check that ran."
+    ],
+    [
+     "read_outside",
+     "bool",
+     "Whether the check read outside text."
+    ],
+    [
+     "evidence",
+     "[Evidence]",
+     "What it rests on."
+    ]
+   ]
+  },
+  "TestsResult": {
+   "doc": "What a repository's own tests said of a coding session's copy.",
+   "fields": [
+    [
+     "outcome",
+     "CheckOutcome",
+     "`pass` when they passed, `fail` when they failed or could not be trusted, `unknown` when they did not finish."
+    ],
+    [
+     "said",
+     "MarkedText?",
+     "The harness's sentence on the changed lines no test ran, when the tests passed, or on why no test ran. Its source is `harness`."
+    ]
+   ]
+  },
+  "LimitHit": {
+   "doc": "The limit a run stopped at.",
+   "fields": [
+    [
+     "limit",
+     "string",
+     "Which limit: steps, seconds, tokens or money of the run, or the day's in dollars or runs."
+    ],
+    [
+     "used",
+     "int",
+     "How much was used."
+    ],
+    [
+     "allowed",
+     "int",
+     "How much was allowed."
+    ],
+    [
+     "resets_at",
+     "Time?",
+     "For a day's limit, when the count starts again."
+    ]
+   ]
+  },
+  "RunTotals": {
+   "doc": "What a run used. It follows the code's `RunSummary`.",
+   "fields": [
+    [
+     "steps",
+     "int",
+     "Model calls."
+    ],
+    [
+     "tool_calls",
+     "int",
+     "Tool calls."
+    ],
+    [
+     "tokens_in",
+     "int",
+     "Tokens sent, cached or not."
+    ],
+    [
+     "tokens_cached",
+     "int?",
+     "Of those, read from the model's cache of an earlier call. Null from a service that does not say."
+    ],
+    [
+     "tokens_cache_written",
+     "int?",
+     "Of the tokens sent, stored in the model's cache for a later call. Null from a service that does not say."
+    ],
+    [
+     "tokens_out",
+     "int",
+     "Tokens received."
+    ],
+    [
+     "cost",
+     "Money?",
+     "What it cost, with what its helpers cost once they report. Null when a model it called has no price, as the model on this Mac."
+    ],
+    [
+     "cost_at_least",
+     "Money",
+     "The sum of the priced calls, and of what its helpers cost."
+    ],
+    [
+     "cache_saved",
+     "Money?",
+     "What it would have cost with no cache, less what it cost. Below zero when it stored more than it reused. Null with no price, or when the run cost nothing."
+    ],
+    [
+     "models",
+     "[string]",
+     "The models it called, in order of first use."
+    ],
+    [
+     "moved_up",
+     "bool",
+     "Whether it moved from the model on this Mac to a paid one."
+    ],
+    [
+     "took_over",
+     "string?",
+     "The model that took over, when the first model it could use was not up or could not finish."
+    ],
+    [
+     "skills",
+     "[SkillName]",
+     "The skills it loaded."
+    ]
+   ]
+  },
+  "SecondLook": {
+   "doc": "One reason a pass is worth a second look, with the place to look.",
+   "fields": [
+    [
+     "reason",
+     "SecondLookReason",
+     "The reason."
+    ],
+    [
+     "line",
+     "MarkedText",
+     "One line in the harness's words. Example: \"Passed after 1 repair.\""
+    ],
+    [
+     "step",
+     "ItemId?",
+     "The step to open, when the reason is about one."
+    ]
+   ]
+  },
+  "Run": {
+   "doc": "One run: what started it, how it stands, how it ended and what a check said.",
+   "fields": [
+    [
+     "id",
+     "RunId",
+     "Its id."
+    ],
+    [
+     "session",
+     "SessionId",
+     "Its session."
+    ],
+    [
+     "trigger",
+     "RunTrigger",
+     "What started it."
+    ],
+    [
+     "attempt",
+     "int",
+     "Which try this is. Above 1 after a repair or a retry."
+    ],
+    [
+     "state",
+     "RunState",
+     "Where it stands."
+    ],
+    [
+     "started_at",
+     "Time",
+     "When it began."
+    ],
+    [
+     "model_chosen_at",
+     "Time?",
+     "When it first had a model to call. Null until then: a run waits for a model that is being downloaded."
+    ],
+    [
+     "ended_at",
+     "Time?",
+     "When it ended."
+    ],
+    [
+     "reason",
+     "RunReason?",
+     "How it ended."
+    ],
+    [
+     "detail",
+     "MarkedText?",
+     "The harness's sentence for how it ended."
+    ],
+    [
+     "trouble",
+     "RunTrouble?",
+     "What kept it from an answer, when it failed for want of a model that could give one."
+    ],
+    [
+     "limit",
+     "LimitHit?",
+     "The limit it stopped at, when it did."
+    ],
+    [
+     "check",
+     "string?",
+     "The check that will judge it, known from its start."
+    ],
+    [
+     "verdict",
+     "Verdict?",
+     "The check's verdict. Null while it runs. A run with no check has outcome `unknown`."
+    ],
+    [
+     "tests",
+     "TestsResult?",
+     "What the tests the run itself ran said of the copy, as the run left it. Null when it ran none, or changed the copy after them."
+    ],
+    [
+     "job_ending",
+     "JobEnding?",
+     "How a job's own run said the job went, set at its end. Null for any other run, and for one that never said."
+    ],
+    [
+     "differs",
+     "bool",
+     "True when the reply says it changed something and the record of the run holds no change. False says only that no such claim was found, not that the reply is right."
+    ],
+    [
+     "private",
+     "bool",
+     "Whether it was private."
+    ],
+    [
+     "mode",
+     "PermissionMode",
+     "The permission mode it ran under."
+    ],
+    [
+     "config",
+     "ConfigId",
+     "The config it ran with."
+    ],
+    [
+     "code_revision",
+     "string",
+     "The code it ran with."
+    ],
+    [
+     "totals",
+     "RunTotals?",
+     "What it used so far."
+    ],
+    [
+     "changes",
+     "int",
+     "How many changes the action ledger holds for it."
+    ],
+    [
+     "can_undo",
+     "bool",
+     "Whether any of them can be put back."
+    ],
+    [
+     "second_look",
+     "[SecondLook]",
+     "Why this pass is worth a second look. Empty for most passes, and always empty for a run that did not pass: a failed or unchecked run already needs the owner. Worked out once, when the run ends, and saved with its verdict. A later change to the list of reasons does not change an old run. New to build."
+    ],
+    [
+     "seen",
+     "bool",
+     "The owner's \"seen\" mark, for a run that could not be checked or one worth a second look. New to build."
+    ],
+    [
+     "label",
+     "string?",
+     "The owner's label from the audit: `right` or `wrong`."
+    ],
+    [
+     "job",
+     "JobName?",
+     "The job, for a job's run."
+    ],
+    [
+     "trace",
+     "string?",
+     "Its trace's id in the trace viewer, when traces are on."
+    ]
+   ]
+  },
+  "ActionRow": {
+   "doc": "One action of a run as the action ledger has it.",
+   "fields": [
+    [
+     "effect",
+     "EffectId",
+     "Its row."
+    ],
+    [
+     "step",
+     "ItemId",
+     "The step that made it."
+    ],
+    [
+     "tool",
+     "string",
+     "The tool."
+    ],
+    [
+     "action_class",
+     "ActionClass",
+     "What kind of change it is."
+    ],
+    [
+     "target",
+     "MarkedText",
+     "What it touched: a path, an address, a recipient."
+    ],
+    [
+     "command",
+     "MarkedText?",
+     "For a command, the command line."
+    ],
+    [
+     "state",
+     "EffectState",
+     "Where it stands."
+    ],
+    [
+     "outward",
+     "bool",
+     "Whether it sent something off this Mac."
+    ],
+    [
+     "seen_by_others",
+     "bool",
+     "Whether someone else can see what it did."
+    ],
+    [
+     "paths",
+     "int",
+     "How many paths it changed in the work folder."
+    ]
+   ]
+  },
+  "PathState": {
+   "doc": "What one path was at one moment.",
+   "fields": [
+    [
+     "path_kind",
+     "string",
+     "`dir`, `file`, `link` or `other`."
+    ],
+    [
+     "hash",
+     "Hash?",
+     "A file's hash."
+    ],
+    [
+     "body",
+     "BlobRef?",
+     "A file's contents, when they were saved."
+    ],
+    [
+     "to",
+     "string?",
+     "Where a link points."
+    ]
+   ]
+  },
+  "PathChange": {
+   "doc": "One path an action changed.",
+   "fields": [
+    [
+     "path",
+     "string",
+     "The path, inside the work folder."
+    ],
+    [
+     "before",
+     "PathState?",
+     "What it was. Null when it did not exist."
+    ],
+    [
+     "after",
+     "PathState?",
+     "What it became. Null when it was removed."
+    ]
+   ]
+  },
+  "StepItem": {
+   "doc": "One tool call of a run. The client writes its plain words from `label`, never from anything the model said.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`step`."
+    ],
+    [
+     "id",
+     "ItemId",
+     "Its id."
+    ],
+    [
+     "run",
+     "RunId",
+     "Its run."
+    ],
+    [
+     "at",
+     "Time",
+     "When the call was saved."
+    ],
+    [
+     "ended_at",
+     "Time?",
+     "When its result was saved."
+    ],
+    [
+     "step",
+     "int",
+     "Which model call of the run it belongs to, from 1."
+    ],
+    [
+     "tool",
+     "string",
+     "The tool, as the code names it."
+    ],
+    [
+     "label",
+     "string",
+     "A fixed name for what this call did, built from the saved call. Example: `searched_files`, `edited_file`, `ran_command`. A client that does not know it shows `tool`."
+    ],
+    [
+     "target",
+     "MarkedText?",
+     "What it touched."
+    ],
+    [
+     "asked_for",
+     "MarkedText?",
+     "What the call asked for, when `target` does not say it: a command, or the words searched for. Its first 200 characters, as the model wrote them. Null when nothing more can be said."
+    ],
+    [
+     "size",
+     "int?",
+     "The size of its result: matches found, lines read, bytes written."
+    ],
+    [
+     "action_class",
+     "ActionClass",
+     "What kind of change it is."
+    ],
+    [
+     "outward",
+     "bool",
+     "Whether it sends something off this Mac."
+    ],
+    [
+     "decision",
+     "Decision",
+     "What the rules decided."
+    ],
+    [
+     "rule",
+     "string",
+     "The id of the rule that decided."
+    ],
+    [
+     "rule_reason",
+     "MarkedText",
+     "Why, in the harness's words."
+    ],
+    [
+     "state",
+     "StepState",
+     "Where it stands."
+    ],
+    [
+     "read_outside",
+     "bool",
+     "Whether its result is outside text."
+    ],
+    [
+     "flagged",
+     "bool",
+     "Whether the detector flagged its result as a likely instruction to the agent."
+    ],
+    [
+     "helper",
+     "SessionId?",
+     "The helper session it started, when it started one."
+    ],
+    [
+     "said",
+     "MarkedText?",
+     "What the model wrote before the calls of this step's model call. Only the first of those calls to become a step has it, so a client draws it once, above that step. Null when the model wrote nothing."
+    ]
+   ]
+  },
+  "UndoItem": {
+   "doc": "An undo that was agreed, and what it put back.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`undo`."
+    ],
+    [
+     "id",
+     "ItemId",
+     "Its id."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was saved."
+    ],
+    [
+     "planned",
+     "int",
+     "How many actions the plan covered."
+    ],
+    [
+     "undone",
+     "[EffectId]",
+     "The actions put back so far."
+    ],
+    [
+     "finished",
+     "bool",
+     "False while it is still putting things back, or when a kill cut it off."
+    ]
+   ]
+  },
+  "UndoLine": {
+   "doc": "What the plan does with one action.",
+   "fields": [
+    [
+     "effect",
+     "EffectId",
+     "The action."
+    ],
+    [
+     "tool",
+     "string",
+     "Its tool."
+    ],
+    [
+     "target",
+     "MarkedText",
+     "What it touched."
+    ],
+    [
+     "command",
+     "MarkedText?",
+     "For a command, the command line."
+    ],
+    [
+     "heading",
+     "UndoHeading",
+     "What happens to it."
+    ],
+    [
+     "reason",
+     "MarkedText?",
+     "Why it cannot be undone, or is left alone."
+    ],
+    [
+     "paths",
+     "[PathChange]",
+     "The paths it would put back."
+    ],
+    [
+     "makes_up",
+     "bool",
+     "True when it is put right by a second action, not by restoring files."
+    ],
+    [
+     "makes_up_by",
+     "MarkedText?",
+     "When `makes_up` and it will be undone: the call the owner's yes allows, as its server, its tool and its arguments. The arguments hold values read from the server, so it is outside text."
+    ],
+    [
+     "makes_up_note",
+     "MarkedText?",
+     "The owner's note on that call, from the connector's undo rule, when it has one."
+    ],
+    [
+     "unsure",
+     "bool",
+     "True when the state before it is not known for sure."
+    ]
+   ]
+  },
+  "UndoPlan": {
+   "doc": "What undoing a scope would do, newest action first.",
+   "fields": [
+    [
+     "session",
+     "SessionId",
+     "The session."
+    ],
+    [
+     "plan_hash",
+     "Hash",
+     "The hash of this exact plan. `undo.apply` passes it back."
+    ],
+    [
+     "lines",
+     "[UndoLine]",
+     "One line an action."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "run_record": {
+   "doc": "A run read in full: each step's call, decision and result, and each change before and after.",
+   "after": [
+    "sessions"
+   ]
+  },
+  "undo": {
+   "doc": "Plan an undo, look at the plan, and agree to exactly that plan.",
+   "after": [
+    "sessions"
+   ]
+  }
+ },
+ "method": {
+  "run.get": {
+   "kind": "read",
+   "needs": "sessions",
+   "doc": "One run.",
+   "params": [
+    [
+     "run",
+     "RunId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "run",
+     "Run",
+     "The run."
+    ]
+   ]
+  },
+  "run.step": {
+   "kind": "read",
+   "needs": "run_record",
+   "doc": "One step in full: the call as saved, the decision on it, and what came back.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "The session."
+    ],
+    [
+     "step",
+     "ItemId",
+     "The step."
+    ]
+   ],
+   "result": [
+    [
+     "step",
+     "StepItem",
+     "The step."
+    ],
+    [
+     "arguments",
+     "[Argument]",
+     "Every argument of the call, each with its marks."
+    ],
+    [
+     "result",
+     "MarkedText?",
+     "What the tool gave back. Outside text is marked as such."
+    ],
+    [
+     "result_failed",
+     "bool",
+     "Whether the tool reported a failure."
+    ],
+    [
+     "images",
+     "[MessageImage]?",
+     "The images it gave, in order. Left out when it gave none."
+    ],
+    [
+     "model_words",
+     "MarkedText?",
+     "What the model wrote beside this call, in its own words. Not checked. The app shows it closed and labelled."
+    ],
+    [
+     "words_are_summary",
+     "bool",
+     "True when the provider gave a summary of the model's thinking, not the thinking."
+    ],
+    [
+     "question",
+     "QuestionId?",
+     "The question asked for this call, when one was."
+    ],
+    [
+     "effect",
+     "EffectId?",
+     "Its row in the action ledger, when it changed anything."
+    ]
+   ]
+  },
+  "run.changes": {
+   "kind": "read",
+   "needs": "run_record",
+   "doc": "What a run changed, from the action ledger and never from the model's words.",
+   "params": [
+    [
+     "run",
+     "RunId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "changes",
+     "[ActionRow]",
+     "Oldest first."
+    ]
+   ]
+  },
+  "run.change": {
+   "kind": "read",
+   "needs": "run_record",
+   "doc": "One action's changes path by path: what each was before and what it became.",
+   "params": [
+    [
+     "effect",
+     "EffectId",
+     "Which action."
+    ]
+   ],
+   "result": [
+    [
+     "paths",
+     "[PathChange]",
+     "Each path it changed."
+    ],
+    [
+     "why_not",
+     "MarkedText?",
+     "Why the earlier state cannot be shown, when it cannot."
+    ]
+   ]
+  },
+  "run.mark_seen": {
+   "kind": "act",
+   "needs": "sessions",
+   "doc": "Mark runs as seen by the owner: runs that could not be checked, and passes worth a second look. An unchecked run leaves what needs the owner and still counts as not checked everywhere runs are counted. A second-look pass keeps its reasons and leaves the home line. It approves no action.",
+   "params": [
+    [
+     "runs",
+     "[RunId]",
+     "The runs."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "run.again": {
+   "kind": "act",
+   "needs": "sessions",
+   "doc": "Run a job's occurrence or your last message again, as a new run. A run your reply started in a job's session is your message, not the job. The old run stays in the record.",
+   "params": [
+    [
+     "run",
+     "RunId",
+     "The run to do again."
+    ],
+    [
+     "on_this_mac",
+     "bool?",
+     "True to do it with only the model on this Mac: the choice offered at the day's limit. New to build."
+    ]
+   ],
+   "result": [
+    [
+     "session",
+     "SessionId",
+     "The session the new run is in."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "refused",
+   "reasons": [
+    "cap_reached",
+    "local_model_down"
+   ]
+  },
+  "undo.plan": {
+   "kind": "read",
+   "needs": "undo",
+   "doc": "Work out what an undo would do, without doing any of it. The plan says for every action in scope whether it will be put back, has changed since, or cannot be undone, and why.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ],
+    [
+     "run",
+     "RunId?",
+     "Undo this run. Left out with the rest: the newest run."
+    ],
+    [
+     "run_number",
+     "int?",
+     "Or: undo the run at this place among the session's runs, counted from 1, as a reply's footer names it. Given with `run`, the call is refused with `bad_request`."
+    ],
+    [
+     "and_later",
+     "bool?",
+     "Also every run after it."
+    ],
+    [
+     "effect",
+     "EffectId?",
+     "Undo only this one action."
+    ],
+    [
+     "all",
+     "bool?",
+     "Undo everything the session did."
+    ]
+   ],
+   "result": [
+    [
+     "plan",
+     "UndoPlan",
+     "The plan."
+    ]
+   ],
+   "reasons": [
+    "run_open"
+   ]
+  },
+  "undo.apply": {
+   "kind": "act",
+   "needs": "undo",
+   "doc": "Do exactly the plan that was shown. If anything in its scope changed since, nothing is undone and the owner is shown a new plan.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ],
+    [
+     "plan_hash",
+     "Hash",
+     "The plan the owner agreed to."
+    ]
+   ],
+   "result": [
+    [
+     "undone",
+     "[EffectId]",
+     "The actions put back."
+    ],
+    [
+     "left",
+     "[UndoLine]",
+     "The actions it could not put back, each with its reason."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "refused",
+   "reasons": [
+    "changed_since_shown",
+    "run_open"
+   ]
+  },
+  "record.blob": {
+   "kind": "read",
+   "needs": "run_record",
+   "doc": "A piece of a saved body: a long tool result, a file's earlier contents, a long change.",
+   "params": [
+    [
+     "blob",
+     "BlobRef",
+     "Which."
+    ],
+    [
+     "offset",
+     "int",
+     "Where to start, in bytes."
+    ],
+    [
+     "limit",
+     "int?",
+     "How many bytes at most."
+    ],
+    [
+     "as_base64",
+     "bool?",
+     "True for a client that needs the bytes and not the words, as to open a file: a text comes as base64 too."
+    ]
+   ],
+   "result": [
+    [
+     "text",
+     "MarkedText?",
+     "The piece, when the body is text. Its marks are worked out for this piece."
+    ],
+    [
+     "base64",
+     "string?",
+     "The piece, when the body is not text or was asked for as base64."
+    ],
+    [
+     "next_offset",
+     "int?",
+     "Where the next piece starts. Null at the end."
+    ]
+   ]
+  }
+ },
+ "event": {
+  "run_started": {
+   "doc": "A run began.",
+   "gives": [
+    "run",
+    "session"
+   ]
+  },
+  "model_request": {
+   "doc": "A request was sent to a model.",
+   "only_in": "record.sent"
+  },
+  "model_response": {
+   "doc": "A model replied. Its totals move the run on.",
+   "gives": [
+    "run"
+   ]
+  },
+  "tool_intent": {
+   "doc": "A tool call was decided and saved before it ran.",
+   "gives": [
+    "item",
+    "step"
+   ]
+  },
+  "tool_result": {
+   "doc": "A tool call ended.",
+   "gives": [
+    "item",
+    "step"
+   ]
+  },
+  "limit_hit": {
+   "doc": "A run reached a limit.",
+   "gives": [
+    "run"
+   ]
+  },
+  "cancelled": {
+   "doc": "A run was stopped.",
+   "gives": [
+    "run"
+   ]
+  },
+  "run_end": {
+   "doc": "A run ended.",
+   "gives": [
+    "run",
+    "session"
+   ]
+  },
+  "route_decided": {
+   "doc": "A model was chosen for a call, or a run moved up to another.",
+   "gives": [
+    "run"
+   ]
+  },
+  "context_trimmed": {
+   "doc": "Older text was dropped to fit the model.",
+   "gives": [
+    "item",
+    "marker"
+   ]
+  },
+  "compaction_request": {
+   "doc": "A summary of older text was asked for.",
+   "only_in": "record.events"
+  },
+  "compaction": {
+   "doc": "Older text was replaced by a summary.",
+   "gives": [
+    "item",
+    "marker"
+   ]
+  },
+  "context_too_large": {
+   "doc": "The conversation could not be made to fit.",
+   "gives": [
+    "item",
+    "marker"
+   ]
+  },
+  "check_verdict": {
+   "doc": "A check gave its verdict on a run.",
+   "gives": [
+    "run"
+   ]
+  },
+  "screen_result": {
+   "doc": "The detector read something a run took in.",
+   "gives": [
+    "item",
+    "step"
+   ]
+  },
+  "undo_planned": {
+   "doc": "An undo was agreed.",
+   "gives": [
+    "item",
+    "undo"
+   ]
+  },
+  "effects_undone": {
+   "doc": "An undo put actions back.",
+   "gives": [
+    "item",
+    "undo",
+    "step"
+   ]
+  },
+  "run_seen": {
+   "doc": "The owner marked a run that could not be checked as seen.",
+   "gives": [
+    "run"
+   ]
+  }
+ }
+}

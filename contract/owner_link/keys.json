@@ -1,0 +1,302 @@
+{
+ "enum": {
+  "KeyAnchor": {
+   "doc": "Where the service reads the owner's public keys from. The anchor is what makes a key the owner's: it must be a place that a program running as the owner cannot write without the owner. The service says which anchors it takes. Which ones it takes is built into the service and is never a setting, because a setting is a file a program could change.",
+   "values": {
+    "admin_file": "A file that belongs to the system. macOS itself asks for an administrator's password or Touch ID before it is written. The service takes it only when the file, its folder and every folder above it belong to root and can be written by root alone. The first anchor to build.",
+    "signed_keychain": "A keychain group that only programs signed by Lamplighter's maker can write. No password is asked. Later, once a run on the Mac has shown it holds.",
+    "store": "A file in the store folder. Any program running as the owner could replace it, so it proves nothing. For the trial copy and for tests only. A service that takes it says `signed_confirmation` is false in `protection.list`."
+   }
+  }
+ },
+ "record": {
+  "Secret": {
+   "doc": "One secret the product uses, by name. Never its value.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "Its name in the Keychain, such as `telegram`. The key of a model provider is under its name, such as `anthropic`. Under `chatgpt` is the sign-in to a ChatGPT plan, which is no key."
+    ],
+    [
+     "set",
+     "bool",
+     "Whether the Keychain has it."
+    ],
+    [
+     "works",
+     "bool?",
+     "What the last check found. Null when it has not been checked."
+    ],
+    [
+     "checked_at",
+     "Time?",
+     "When it was last checked."
+    ]
+   ]
+  },
+  "ScanResult": {
+   "doc": "What a scan of saved data for a secret's forms found.",
+   "fields": [
+    [
+     "looked_in",
+     "[string]",
+     "The stores it looked in."
+    ],
+    [
+     "hits",
+     "int",
+     "Places a form of a secret was found."
+    ],
+    [
+     "lines",
+     "[MarkedText]",
+     "Where, without the secret."
+    ]
+   ]
+  },
+  "SigningKey": {
+   "doc": "One enrolled key. Only its public half ever leaves the chip that made it.",
+   "fields": [
+    [
+     "id",
+     "string",
+     "Its id: the SHA-256 of the public key, in hex. The owner can compare it with what the app shows."
+    ],
+    [
+     "public_key",
+     "string",
+     "The public key, in base64."
+    ],
+    [
+     "algorithm",
+     "string",
+     "`p256_sha256`: the one kind of key the Secure Enclave makes."
+    ],
+    [
+     "anchor",
+     "KeyAnchor",
+     "Where the service read it from."
+    ],
+    [
+     "enrolled_at",
+     "Time",
+     "When it proved it could sign and was taken into use."
+    ],
+    [
+     "last_used_at",
+     "Time?",
+     "When it last signed a confirmation."
+    ],
+    [
+     "uses",
+     "int",
+     "How many confirmations it has signed."
+    ]
+   ]
+  },
+  "Enrolment": {
+   "doc": "The service's test for a key that asks to be enrolled: a text made for this one try, which the key must sign.",
+   "fields": [
+    [
+     "id",
+     "ChallengeId",
+     "Its id."
+    ],
+    [
+     "key",
+     "string",
+     "The id of the key it is for."
+    ],
+    [
+     "sign",
+     "string",
+     "The exact text to sign. It names the key, this try and the time it ends."
+    ],
+    [
+     "expires_at",
+     "Time",
+     "After this the try is gone."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "signed_confirmation": {
+   "doc": "The stronger confirmation as a signature by a key that only Touch ID or the Mac's password unlocks, which another program cannot give.",
+   "after": [
+    "sessions",
+    "protections"
+   ]
+  },
+  "secrets": {
+   "doc": "Which secrets are set, a check of each, and a scan of saved data. A secret's value never crosses the link.",
+   "after": [
+    "link"
+   ]
+  }
+ },
+ "reason": {
+  "not_anchored": {
+   "kind": "denied",
+   "doc": "The key is in no anchor this service takes. The Mac step that puts it there has not been done, or was refused."
+  }
+ },
+ "method": {
+  "secret.list": {
+   "kind": "read",
+   "needs": "secrets",
+   "doc": "The secrets by name, and whether each is set.",
+   "result": [
+    [
+     "secrets",
+     "[Secret]",
+     "The secrets."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `secrets` collection."
+    ]
+   ]
+  },
+  "secret.took": {
+   "kind": "act",
+   "needs": "secrets",
+   "doc": "Say that a secret was just put in the Keychain or taken out of it, by name. The service reads it again and checks it. The value is not in this call.",
+   "params": [
+    [
+     "name",
+     "string",
+     "The secret's name."
+    ]
+   ],
+   "result": [
+    [
+     "secret",
+     "Secret",
+     "The secret as it now stands."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "secret.scan": {
+   "kind": "act",
+   "needs": "secrets",
+   "doc": "Scan saved data for any form of a secret. The scan is a net: it can miss a form it does not know.",
+   "result": [
+    [
+     "operation",
+     "Operation",
+     "The scan."
+    ]
+   ],
+   "gives": "ScanResult",
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "key.list": {
+   "kind": "read",
+   "needs": "signed_confirmation",
+   "doc": "The enrolled keys, the anchors this service takes, and which proofs it takes now.",
+   "result": [
+    [
+     "keys",
+     "[SigningKey]",
+     "Every enrolled key."
+    ],
+    [
+     "anchors",
+     "[KeyAnchor]",
+     "The anchors this service takes a key from."
+    ],
+    [
+     "proofs",
+     "[ProofKind]",
+     "The proofs it takes now, as in `link.hello`. With a key enrolled, only `signature`."
+    ]
+   ]
+  },
+  "key.offer": {
+   "kind": "act",
+   "needs": "signed_confirmation",
+   "doc": "Offer a public key for enrolment. Nothing is enrolled: the answer is a text the key must sign, to prove the app really holds it. This guards against a key in the anchor that nothing can sign with, which would lock the owner out. One try is open for a key at a time: a new offer of the same key replaces the old one.",
+   "params": [
+    [
+     "public_key",
+     "string",
+     "The public half of a key the app has just made, in base64."
+    ]
+   ],
+   "result": [
+    [
+     "enrolment",
+     "Enrolment",
+     "The text to sign."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "bad_request"
+   ]
+  },
+  "key.enroll": {
+   "kind": "act",
+   "needs": "signed_confirmation",
+   "doc": "Take a key into use. The service checks two things: the signature over the enrolment text fits the offered key, and that key is in an anchor it takes. From then on it takes only `signature` for the stronger confirmation, and a saved notice says a key was enrolled. Every open `strong` question comes again on the stream with its new `accepts`, so no client is left offering a proof that is no longer taken.",
+   "params": [
+    [
+     "enrolment",
+     "ChallengeId",
+     "The try, from `key.offer`."
+    ],
+    [
+     "signature",
+     "string",
+     "The key's signature over the enrolment's text, in base64."
+    ]
+   ],
+   "result": [
+    [
+     "key",
+     "SigningKey",
+     "The key, now enrolled."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "not_anchored",
+    "proof_refused",
+    "challenge_gone"
+   ]
+  },
+  "key.took": {
+   "kind": "act",
+   "needs": "signed_confirmation",
+   "doc": "Tell the service the anchor changed, so that it reads it again. A key that is no longer in the anchor is dropped, with a saved notice. When the last key goes, the service takes `presence` again: going back is possible only through the anchor, so it takes what the anchor takes. Open `strong` questions come again on the stream with their new `accepts`.",
+   "result": [
+    [
+     "keys",
+     "[SigningKey]",
+     "The enrolled keys now."
+    ],
+    [
+     "proofs",
+     "[ProofKind]",
+     "The proofs the service takes now."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  }
+ },
+ "collection": {
+  "secrets": {
+   "doc": "Which secrets are set.",
+   "read": "secret.list"
+  }
+ }
+}

@@ -1,0 +1,451 @@
+{
+ "enum": {
+  "ConnectorState": {
+   "doc": "Whether a connector can be used.",
+   "values": {
+    "ready": "Its tools are approved and its sign-in works.",
+    "held_back": "Its tools changed since the owner approved them. Nothing of it is used until they have looked.",
+    "not_approved": "Its tools have never been approved.",
+    "sign_in_needed": "It is not signed in, or its sign-in has ended.",
+    "down": "Its server does not answer."
+   }
+  },
+  "SignInNeeds": {
+   "doc": "What the owner must give Lamplighter to sign in to an account.",
+   "values": {
+    "nothing": "Nothing: the sign-in opens in the browser.",
+    "client_id": "The id of an app the owner makes at the service.",
+    "client_id_and_secret": "The id and the secret of an app the owner makes at the service.",
+    "token": "An access token, and the day it ends."
+   }
+  },
+  "ToolChange": {
+   "doc": "How a tool differs from the copy the owner approved.",
+   "values": {
+    "same": "Unchanged.",
+    "changed": "Its description or its arguments changed.",
+    "new": "It was not there when the owner approved.",
+    "gone": "It was approved and is no longer offered."
+   }
+  }
+ },
+ "record": {
+  "Connector": {
+   "doc": "One connector server.",
+   "fields": [
+    [
+     "server",
+     "string",
+     "Its name."
+    ],
+    [
+     "state",
+     "ConnectorState",
+     "Whether it can be used."
+    ],
+    [
+     "signed_in_since",
+     "Time?",
+     "Since when it is signed in."
+    ],
+    [
+     "sign_in_ends",
+     "Time?",
+     "When its sign-in ends, when that is known."
+    ],
+    [
+     "approved_at",
+     "Time?",
+     "When its tools were last approved."
+    ],
+    [
+     "tools",
+     "int",
+     "How many tools it has."
+    ],
+    [
+     "tools_hash",
+     "Hash",
+     "The hash of its tools as they are now. An approval passes it back."
+    ]
+   ]
+  },
+  "SetUpStep": {
+   "doc": "One step of connecting an account, done by the owner.",
+   "fields": [
+    [
+     "title",
+     "string",
+     "What the step is, in a few words."
+    ],
+    [
+     "say",
+     "string?",
+     "How it is done, in plain words. Left out when the title says it all."
+    ],
+    [
+     "page",
+     "string?",
+     "The web page to do it on, filled in where the service allows it."
+    ]
+   ]
+  },
+  "OfferedConnector": {
+   "doc": "One account Lamplighter knows how to connect to, whether or not it is connected.",
+   "fields": [
+    [
+     "server",
+     "string",
+     "The name of its connector."
+    ],
+    [
+     "title",
+     "string",
+     "What the owner calls it, such as Google Calendar."
+    ],
+    [
+     "added",
+     "bool",
+     "Whether its connector is there already."
+    ],
+    [
+     "needs",
+     "SignInNeeds",
+     "What the owner gives to sign in, as things stand now."
+    ],
+    [
+     "steps",
+     "[SetUpStep]",
+     "What the owner does, in order. The last is the sign-in. When `needs` is not `nothing`, the one before it is where the owner gives it."
+    ]
+   ]
+  },
+  "ConnectorTool": {
+   "doc": "One tool of a connector. What kind of action it is comes from Lamplighter's own mapping, never from the server's word.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "The name the model sees."
+    ],
+    [
+     "server_tool",
+     "string",
+     "The server's own name for it."
+    ],
+    [
+     "action_class",
+     "ActionClass",
+     "What kind of change it makes, from Lamplighter's mapping."
+    ],
+    [
+     "seen_by_others",
+     "bool",
+     "Whether someone else can see what it does."
+    ],
+    [
+     "can_undo",
+     "bool",
+     "Whether the mapping gives a way to put it back."
+    ],
+    [
+     "on",
+     "bool",
+     "Whether the owner has it switched on."
+    ],
+    [
+     "change",
+     "ToolChange",
+     "How it differs from the approved copy."
+    ],
+    [
+     "allows",
+     "MarkedText?",
+     "What having it on allows, in the harness's own words. New to build."
+    ],
+    [
+     "description",
+     "MarkedText",
+     "The server's own words for it. Outside text."
+    ],
+    [
+     "approved_description",
+     "MarkedText?",
+     "The words the owner approved, when they differ."
+    ],
+    [
+     "other_changes",
+     "MarkedText?",
+     "What else the server changed in it since, such as its inputs, in the form git diff writes. Outside text."
+    ]
+   ]
+  },
+  "Site": {
+   "doc": "One web site the browser may read.",
+   "fields": [
+    [
+     "host",
+     "string",
+     "The site's host name."
+    ],
+    [
+     "signed_in",
+     "bool",
+     "Whether a sign-in is saved for it."
+    ],
+    [
+     "signed_in_since",
+     "Time?",
+     "Since when."
+    ],
+    [
+     "sign_in_ends",
+     "Time?",
+     "When the sign-in ends, when that is known."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "connectors": {
+   "doc": "Connector servers and their tools: read, review a change, approve, check, sign out.",
+   "after": [
+    "sessions"
+   ]
+  },
+  "sites": {
+   "doc": "The web sites the browser may read, and their sign-ins.",
+   "after": [
+    "sessions"
+   ]
+  }
+ },
+ "method": {
+  "connector.list": {
+   "kind": "read",
+   "needs": "connectors",
+   "doc": "The connector servers and whether each can be used.",
+   "result": [
+    [
+     "connectors",
+     "[Connector]",
+     "The connectors."
+    ],
+    [
+     "offered",
+     "[OfferedConnector]?",
+     "The accounts Lamplighter knows how to connect to, in the order to show them."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `connectors` collection."
+    ]
+   ]
+  },
+  "connector.get": {
+   "kind": "read",
+   "needs": "connectors",
+   "doc": "One connector tool by tool, with every line that is new or changed since the copy the owner approved.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "connector",
+     "Connector",
+     "The connector."
+    ],
+    [
+     "tools",
+     "[ConnectorTool]",
+     "Its tools."
+    ]
+   ]
+  },
+  "connector.add": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Add the connector of an account Lamplighter offers. It is used by no run until the owner signs in and approves its tools. One that is there already is left as it is.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which, from `connector.list`'s `offered`."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "connector.approve": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Approve a connector's tools exactly as they were shown. The connector is used from the next run, with no restart.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which."
+    ],
+    [
+     "tools_hash",
+     "Hash",
+     "The tools as the owner saw them."
+    ],
+    [
+     "off",
+     "[string]?",
+     "The tools the owner leaves off, and every other is on. When it is left out, each tool stays as it is, and one that is new since an earlier approval is off."
+    ]
+   ],
+   "confirm": "strong",
+   "safe_mode": "works",
+   "why": "Approving a connector's tools lets every later run use them, also a job's run with nobody watching, and what is approved is text the server wrote. That is adding standing power on outside text. The challenge names each tool that is new or changed and what it newly allows, and each tool this switches on; a new tool stays off until the owner switches it on. Today's command takes a typed yes after showing the same. The owner agreed on 10 Dec 2026.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown"
+   ]
+  },
+  "connector.set_tool": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Switch one tool of a connector on or off. After a change the tools are looked over once more before the connector is used.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which connector."
+    ],
+    [
+     "tool",
+     "string",
+     "Which tool."
+    ],
+    [
+     "on",
+     "bool",
+     "On or off."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "Switching a tool off takes power away and is a press. Switching one on adds standing power and takes the stronger confirmation.",
+   "reasons": [
+    "confirmation_needed"
+   ]
+  },
+  "connector.check": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Check that a connector's sign-in works, by one harmless call to its server. Also call it after the owner has signed in, so that the service reads the new sign-in from the Keychain.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "connector",
+     "Connector",
+     "The connector as it now stands."
+    ],
+    [
+     "line",
+     "MarkedText",
+     "What the check found."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "connector.sign_out": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Sign a connector out. Its sign-in is removed from the Keychain.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  },
+  "connector.remove": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Disconnect a connector: it is signed out, its approval is dropped, and it leaves the list. Its file is set aside, not deleted.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  },
+  "site.list": {
+   "kind": "read",
+   "needs": "sites",
+   "doc": "The web sites the browser may read, and which are signed in.",
+   "result": [
+    [
+     "sites",
+     "[Site]",
+     "The sites."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `sites` collection."
+    ]
+   ]
+  },
+  "site.sign_out": {
+   "kind": "act",
+   "needs": "sites",
+   "doc": "Remove a site's saved sign-in.",
+   "params": [
+    [
+     "host",
+     "string",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  },
+  "site.took_sign_in": {
+   "kind": "act",
+   "needs": "sites",
+   "doc": "Say that the owner has just signed in to a site in the sign-in window, so that the service reads the saved sign-in again.",
+   "params": [
+    [
+     "host",
+     "string",
+     "Which."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  }
+ },
+ "collection": {
+  "connectors": {
+   "doc": "Connector servers and their tools.",
+   "read": "connector.list"
+  },
+  "sites": {
+   "doc": "Web sites and their sign-ins.",
+   "read": "site.list"
+  }
+ }
+}

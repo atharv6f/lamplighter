@@ -5,10 +5,12 @@ An always-on personal agent that runs on a Mac, written in Python. Claude writes
 ## Who writes what
 
 - You write the code, including everything under `src/lamplighter/`, with its tests. You also write config, CI, scripts and docs. Do not stop to ask the author to type code.
-- Be thorough. Run `make check`, see each new test fail once with the code broken on purpose, and run a review against `REVIEW.md` with each finding fixed or answered before you call a change done.
+- Be thorough. Run `make check`, see each new test fail once with the code broken on purpose, and run one code review against `REVIEW.md` and one security review, with each finding fixed or answered, before you call a change done.
 - The author learns from reading the code, so write it to be read: plain names, small functions, and a comment wherever the reason is not obvious.
 
 ## Check your work
+
+New work joins the branch `next`, not `main`. How it joins, and which checks it needs, is in `CONTRIBUTING.md` under "How work reaches `main`".
 
 Run `make check` before you say a change is done, and show its output. It runs:
 

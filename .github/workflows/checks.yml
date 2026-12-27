@@ -2,7 +2,7 @@ name: checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, next]
   pull_request:
 
 permissions:
@@ -10,33 +10,37 @@ permissions:
 
 # A new push to a pull request stops the run of the push before it.
 #
-# Runs on main share one group and are never stopped once they start: each
-# is the run that leaves no job out. While one runs, GitHub keeps only the
+# Runs on `next` share one group and are never stopped once they start: each
+# is a run that leaves no job out. While one runs, GitHub keeps only the
 # newest push waiting and cancels any older waiting run. The newest commit
 # holds every older one, so its run checks them all, and a burst of merges
-# costs two runs instead of one each. Re-run jobs only on main's newest
+# costs two runs instead of one each. Re-run jobs only on the branch's newest
 # run: a re-run of an older one joins the group and takes the newest one's
-# place in the wait.
+# place in the wait. Runs on `main` share a group of their own, in the same
+# way.
 #
 # Every job below has a time limit, at least twice the longest a passing
 # run of it took in the week before 2026-12-11, so a hung job stops within
-# the hour and holds neither a machine nor main's group. Without one, GitHub
-# stops a job after six hours. The limit counts only time on a machine, not
-# the wait for one. GitHub shows a job stopped by its limit as cancelled,
+# the hour and holds neither a machine nor its branch's group. Without one,
+# GitHub stops a job after six hours. The limit counts only time on a
+# machine, not the wait for one. GitHub shows a job stopped by its limit as cancelled,
 # with its steps started; a job that never got a machine has none.
 concurrency:
   group: checks-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Says which of the jobs below this run needs. A push to main needs them
-  # all. A pull request needs those its files can change the result of.
-  # A job is skipped only on a `no`, so it runs if this one gave no answer.
+  # Says which of the jobs below this run needs. A push to `main` or `next`
+  # needs them all. A pull request needs those its files can change the
+  # result of. A job is skipped only on a `no`, so it runs if this one gave
+  # no answer.
   #
-  # A pull request with another open one stacked on it needs none: the one
-  # above holds its commits and tests, and that one's run is judged by all
-  # the stack changes since `main`. So each push to a stack costs the run
-  # of its top, not one for each pull request under it.
+  # A pull request into `next` needs none: its author ran the checks, merges
+  # it at once, and the push to `next` runs every job. Nor does one with
+  # another open one stacked on it: the one above holds its commits and
+  # tests, and that one's run is judged by all the stack changes. So each
+  # push to a stack costs the run of its top, not one for each pull request
+  # under it.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -57,28 +61,30 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # All of history, to find where the branch left main.
+          # All of history, to find where the branch left `main` or `next`.
           fetch-depth: 0
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       # The commit is left with a pending status named `checked by`, so it
       # never reads as passed when no job ran on it. Not for a pull request
       # from a fork: its branch may share a name with one here, and its
       # token cannot write the status.
-      - id: stacked
+      - id: elsewhere
         if: >-
           github.event_name == 'pull_request' && github.run_attempt == 1
           && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.ref }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
           COMMIT: ${{ github.event.pull_request.head.sha }}
         run: >-
-          uv run --no-project python scripts/stacked_above.py
-          "$GITHUB_REPOSITORY" "$BRANCH" "$COMMIT"
-      # A run asked for again checks the pull request alone, whatever is
-      # stacked on it: the way to land the lower part of a stack before its
-      # top. The step above is left out, so the jobs run, and the status it
-      # left pending the first time is set to passed.
+          uv run --no-project python scripts/checked_elsewhere.py
+          "$GITHUB_REPOSITORY" "$BASE" "$BRANCH" "$COMMIT"
+      # A run asked for again checks the pull request alone, whatever else
+      # checks it: the way to run here what its author could not run, or to
+      # land the lower part of a stack before its top. The step above is left
+      # out, so the jobs run, and the status it left pending the first time is
+      # set to passed.
       - if: >-
           github.event_name == 'pull_request' && github.run_attempt > 1
           && github.event.pull_request.head.repo.full_name == github.repository
@@ -92,8 +98,11 @@ jobs:
       - id: needed
         env:
           EVENT: ${{ github.event_name }}
-          STACKED_ABOVE: ${{ steps.stacked.outputs.above }}
-        run: uv run --no-project python scripts/jobs_needed.py "$EVENT" "$STACKED_ABOVE"
+          BASE: ${{ github.event.pull_request.base.ref }}
+          ELSEWHERE: ${{ steps.elsewhere.outputs.by }}
+        run: >-
+          uv run --no-project python scripts/jobs_needed.py
+          "$EVENT" "$BASE" "$ELSEWHERE"
 
   # `lint` and `tests` are `make check`, with its tests split over three
   # machines. Each machine runs two tests at a time on its four cores, and
@@ -216,14 +225,15 @@ jobs:
       - run: uv run lamplighter bench check --set "${{ matrix.set }}"
 
   # Kills the chat, and the running service, at every write of the crash
-  # tables. Only on a pull request: nightly.yml runs the double kills.
+  # tables. Not on a push to `main`: what reaches it was a pull request from
+  # `next` or its own, and ran them there. nightly.yml runs the double kills.
   #
   # Four tests at a time, on the four cores of the machine. These tests
   # run on a made-up clock, so a busy machine does not fail them, and one
   # that fails is not run again.
   simulation:
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.simulation != 'no'
+    if: github.ref != 'refs/heads/main' && needs.changes.outputs.simulation != 'no'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -234,15 +244,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       # Each shard plays eight drawn stretches of seeds of the pull request's
-      # number, so a run again after a fix plays the same ones. The number
-      # comes in through `env`, as GitHub's advice on script injection says,
-      # though a number is safe.
+      # number, so a run again after a fix plays the same ones. A push to
+      # `next` has no such number and takes its run's own. The number comes in
+      # through `env`, as GitHub's advice on script injection says, though a
+      # number is safe.
       - id: seeds
         env:
-          PR: ${{ github.event.pull_request.number }}
+          NUMBER: ${{ github.event.pull_request.number || github.run_number }}
           SHARD: ${{ matrix.shard }}
         run: |
-          start=$(( (PR * 4 + SHARD) * 8 ))
+          start=$(( (NUMBER * 4 + SHARD) * 8 ))
           echo "range=$start:$((start + 8))" >> "$GITHUB_OUTPUT"
       - run: uv sync --locked
       # The determinism check of drawn seeds runs each night, as it plays

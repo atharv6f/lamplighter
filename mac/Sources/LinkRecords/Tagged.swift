@@ -1,14 +1,20 @@
 // swift-format-ignore-file
-// Written by scripts/owner_records_swift.py from contract/owner_link.json.
-// Do not edit it by hand: change the schema file and run `make records`.
+// Written by scripts/owner_records_swift.py from contract/owner_link/.
+// Do not edit it by hand: change the area's file there and run `make records`.
 
 import Foundation
 
-/// Proof that the owner was present for one challenge or one question.
-public enum Proof: Codable, Sendable, Equatable {
-    case presence(PresenceProof)
-    case signature(SignatureProof)
-    case code(CodeProof)
+/// One thing in a session's timeline. A client that does not know a value of `kind` shows nothing
+/// for it and does not fail.
+public enum Item: Codable, Sendable, Equatable {
+    case message(MessageItem)
+    case step(StepItem)
+    case question(Question)
+    case reply(ReplyItem)
+    case undo(UndoItem)
+    case copySaved(CopySavedItem)
+    case fact(FactItem)
+    case marker(MarkerItem)
     /// A kind this app does not know. Every reader skips it.
     case unknown(kind: String)
 
@@ -21,9 +27,14 @@ public enum Proof: Codable, Sendable, Equatable {
         let container = try decoder.container(keyedBy: TagKey.self)
         let kind = try container.decode(String.self, forKey: .tag)
         switch kind {
-        case "presence": self = .presence(try PresenceProof(from: decoder))
-        case "signature": self = .signature(try SignatureProof(from: decoder))
-        case "code": self = .code(try CodeProof(from: decoder))
+        case "message": self = .message(try MessageItem(from: decoder))
+        case "step": self = .step(try StepItem(from: decoder))
+        case "question": self = .question(try Question(from: decoder))
+        case "reply": self = .reply(try ReplyItem(from: decoder))
+        case "undo": self = .undo(try UndoItem(from: decoder))
+        case "copy_saved": self = .copySaved(try CopySavedItem(from: decoder))
+        case "fact": self = .fact(try FactItem(from: decoder))
+        case "marker": self = .marker(try MarkerItem(from: decoder))
         default: self = .unknown(kind: kind)
         }
     }
@@ -31,15 +42,20 @@ public enum Proof: Codable, Sendable, Equatable {
     /// Writes the case. A kind this app does not know is never sent.
     public func encode(to encoder: any Encoder) throws {
         switch self {
-        case .presence(let value): try value.encode(to: encoder)
-        case .signature(let value): try value.encode(to: encoder)
-        case .code(let value): try value.encode(to: encoder)
+        case .message(let value): try value.encode(to: encoder)
+        case .step(let value): try value.encode(to: encoder)
+        case .question(let value): try value.encode(to: encoder)
+        case .reply(let value): try value.encode(to: encoder)
+        case .undo(let value): try value.encode(to: encoder)
+        case .copySaved(let value): try value.encode(to: encoder)
+        case .fact(let value): try value.encode(to: encoder)
+        case .marker(let value): try value.encode(to: encoder)
         case .unknown(let kind):
             throw EncodingError.invalidValue(
                 kind,
                 EncodingError.Context(
                     codingPath: encoder.codingPath,
-                    debugDescription: "An unknown Proof is not sent."))
+                    debugDescription: "An unknown Item is not sent."))
         }
     }
 }
@@ -143,17 +159,11 @@ public enum Signal: Codable, Sendable, Equatable {
     }
 }
 
-/// One thing in a session's timeline. A client that does not know a value of `kind` shows nothing
-/// for it and does not fail.
-public enum Item: Codable, Sendable, Equatable {
-    case message(MessageItem)
-    case step(StepItem)
-    case question(Question)
-    case reply(ReplyItem)
-    case undo(UndoItem)
-    case copySaved(CopySavedItem)
-    case fact(FactItem)
-    case marker(MarkerItem)
+/// Proof that the owner was present for one challenge or one question.
+public enum Proof: Codable, Sendable, Equatable {
+    case presence(PresenceProof)
+    case signature(SignatureProof)
+    case code(CodeProof)
     /// A kind this app does not know. Every reader skips it.
     case unknown(kind: String)
 
@@ -166,14 +176,9 @@ public enum Item: Codable, Sendable, Equatable {
         let container = try decoder.container(keyedBy: TagKey.self)
         let kind = try container.decode(String.self, forKey: .tag)
         switch kind {
-        case "message": self = .message(try MessageItem(from: decoder))
-        case "step": self = .step(try StepItem(from: decoder))
-        case "question": self = .question(try Question(from: decoder))
-        case "reply": self = .reply(try ReplyItem(from: decoder))
-        case "undo": self = .undo(try UndoItem(from: decoder))
-        case "copy_saved": self = .copySaved(try CopySavedItem(from: decoder))
-        case "fact": self = .fact(try FactItem(from: decoder))
-        case "marker": self = .marker(try MarkerItem(from: decoder))
+        case "presence": self = .presence(try PresenceProof(from: decoder))
+        case "signature": self = .signature(try SignatureProof(from: decoder))
+        case "code": self = .code(try CodeProof(from: decoder))
         default: self = .unknown(kind: kind)
         }
     }
@@ -181,20 +186,15 @@ public enum Item: Codable, Sendable, Equatable {
     /// Writes the case. A kind this app does not know is never sent.
     public func encode(to encoder: any Encoder) throws {
         switch self {
-        case .message(let value): try value.encode(to: encoder)
-        case .step(let value): try value.encode(to: encoder)
-        case .question(let value): try value.encode(to: encoder)
-        case .reply(let value): try value.encode(to: encoder)
-        case .undo(let value): try value.encode(to: encoder)
-        case .copySaved(let value): try value.encode(to: encoder)
-        case .fact(let value): try value.encode(to: encoder)
-        case .marker(let value): try value.encode(to: encoder)
+        case .presence(let value): try value.encode(to: encoder)
+        case .signature(let value): try value.encode(to: encoder)
+        case .code(let value): try value.encode(to: encoder)
         case .unknown(let kind):
             throw EncodingError.invalidValue(
                 kind,
                 EncodingError.Context(
                     codingPath: encoder.codingPath,
-                    debugDescription: "An unknown Item is not sent."))
+                    debugDescription: "An unknown Proof is not sent."))
         }
     }
 }
