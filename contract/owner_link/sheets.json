@@ -3,6 +3,7 @@
   "ArtifactFile": {
    "doc": "What a file made from an artifact is.",
    "values": {
+    "word": "A Word file of a document, with its look.",
     "excel": "An Excel file of a sheet, with its formulas and what they come to.",
     "csv": "A sheet's rows as plain text, with what its formulas come to."
    }

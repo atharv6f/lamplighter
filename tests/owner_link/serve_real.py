@@ -25,6 +25,7 @@ from lamplighter.adapters import (
     FakePdfReader,
     FakeSecrets,
     FakeSkillSource,
+    WordDocuments,
     XlsxWorkbooks,
 )
 from lamplighter.adapters.in_memory import InMemoryLedger
@@ -38,6 +39,7 @@ from lamplighter.app.config_record import config_record
 from lamplighter.app.link import LinkWiring, OwnParts
 from lamplighter.app.link.bench_book import BenchBook
 from lamplighter.app.link.skill_adding import LinkReader
+from lamplighter.app.link.wire_artifact_files import WordSource
 from lamplighter.app.link.wire_files import FileSource
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
 from lamplighter.app.link.wire_sheets import SheetSource
@@ -105,6 +107,7 @@ def _wired_as_main(made: Served) -> Served:
             BenchBook(bench),
             FileSource(FakePdfReader()),
             SheetSource(IronCalcCalculator(()), XlsxWorkbooks()),
+            WordSource(WordDocuments()),
             LinkReader(FakeSkillSource({}, otherwise=MADE_UP_SKILL)),
         ]
     )

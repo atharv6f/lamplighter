@@ -1,11 +1,9 @@
-"""The parts of a sheet's reads and of the files made from artifacts."""
+"""The parts of a sheet's reads."""
 
 from dataclasses import dataclass
 
-from lamplighter.app.link.artifact_files import FileMakers
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.link.sheets import SheetParts
-from lamplighter.app.sheet_files import SheetFiles
 from lamplighter.ports import SheetCalculator, WorkbookWriter
 
 
@@ -21,12 +19,3 @@ def wire_sheets(sources: WireSources) -> SheetParts | None:
     """Give the calculator in the service and in the reader alike: it saves nothing."""
     built = sources.built.find(SheetSource)
     return None if built is None else SheetParts(built.calculator)
-
-
-def wire_artifact_files(sources: WireSources) -> FileMakers | None:
-    """Give what makes a file from each type of artifact."""
-    built = sources.built.find(SheetSource)
-    if built is None:
-        return None
-    sheets = SheetFiles(built.calculator, built.writer)
-    return FileMakers({("sheet", "excel"): sheets.excel, ("sheet", "csv"): sheets.csv})

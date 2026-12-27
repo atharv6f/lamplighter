@@ -19,7 +19,11 @@ from lamplighter.ports.owner_records import (
 # Of bytes, which take a third more room as base64. It stays inside one line.
 MOST_PIECE_BYTES = 600_000
 _MOST_NAME_CHARS = 100
-_ENDINGS: Mapping[ArtifactFile, str] = {"excel": ".xlsx", "csv": ".csv"}
+_ENDINGS: Mapping[ArtifactFile, str] = {
+    "word": ".docx",
+    "excel": ".xlsx",
+    "csv": ".csv",
+}
 
 _NO_FILE = "An artifact of this type can't be made into such a file."
 _OFFSET_OUTSIDE = "offset: must be from 0 to the end of the file."

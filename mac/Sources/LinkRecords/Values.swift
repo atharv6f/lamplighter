@@ -1863,6 +1863,9 @@ public struct ArtifactFile: RawRepresentable, Codable, Sendable, Hashable {
         self.rawValue = rawValue
     }
 
+    /// A Word file of a document, with its look.
+    public static let word = ArtifactFile(rawValue: "word")
+
     /// An Excel file of a sheet, with its formulas and what they come to.
     public static let excel = ArtifactFile(rawValue: "excel")
 
@@ -1870,7 +1873,7 @@ public struct ArtifactFile: RawRepresentable, Codable, Sendable, Hashable {
     public static let csv = ArtifactFile(rawValue: "csv")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [ArtifactFile] = [ArtifactFile.excel, ArtifactFile.csv]
+    public static let known: [ArtifactFile] = [ArtifactFile.word, ArtifactFile.excel, ArtifactFile.csv]
 }
 
 /// What a row of a sheet came from.

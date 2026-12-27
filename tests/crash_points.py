@@ -166,6 +166,7 @@ READS: Mapping[str, frozenset[str]] = {
     "PdfReader": frozenset({"read", "draw"}),
     "SheetCalculator": frozenset({"work_out"}),
     "WorkbookWriter": frozenset({"write"}),
+    "DocumentWriter": frozenset({"write"}),
     "Anchor": frozenset({"kind", "read"}),
     "KeyFile": frozenset({"read"}),
     # Asks the provider for a page that costs nothing.

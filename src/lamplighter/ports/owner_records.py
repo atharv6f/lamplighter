@@ -898,8 +898,9 @@ PROOF_KIND_VALUES: tuple[ProofKind, ...] = (
 )
 
 # What a file made from an artifact is.
-type ArtifactFile = Literal["excel", "csv"]
+type ArtifactFile = Literal["word", "excel", "csv"]
 ARTIFACT_FILE_VALUES: tuple[ArtifactFile, ...] = (
+    "word",
     "excel",
     "csv",
 )

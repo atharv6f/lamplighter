@@ -62,6 +62,7 @@ from lamplighter.adapters.toml_tables import (
     with_table,
     without_entry,
 )
+from lamplighter.adapters.word_documents import WordDocuments
 from lamplighter.adapters.xlsx_workbooks import XlsxWorkbooks
 
 __all__ = [
@@ -133,5 +134,6 @@ __all__ = [
     "with_entry_inserted",
     "with_table",
     "without_entry",
+    "WordDocuments",
     "XlsxWorkbooks",
 ]

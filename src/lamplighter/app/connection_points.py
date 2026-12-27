@@ -23,6 +23,7 @@ from lamplighter.ports import (
     ConfigStore,
     Conversations,
     CredentialBroker,
+    DocumentWriter,
     EffectLedger,
     EventLog,
     Executor,
@@ -174,6 +175,7 @@ POINTS: tuple[Point, ...] = (
     Point(Undoer, ("BuiltinUndoer",), ("test_undoer.py",)),
     Point(WallProcesses, ("SeatbeltWallProcesses",), ("test_wall_processes.py",)),
     Point(WebSearch, ("ParallelSearch", "KeenableSearch"), ("test_web_search.py",)),
+    Point(DocumentWriter, ("WordDocuments",), ("test_document_writer.py",)),
     Point(WorkbookWriter, ("XlsxWorkbooks",), ("test_workbook_writer.py",)),
     Point(Workspace, ("GitWorkspace",), ("test_workspace.py",)),
 )
