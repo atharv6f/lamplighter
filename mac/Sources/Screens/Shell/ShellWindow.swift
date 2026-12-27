@@ -17,13 +17,13 @@ enum ShellLines {
     /// The view of each route this build draws.
     @MainActor static let views: [ViewLine] =
         [HomeView.line] + ChatViews.lines + QuestionsViews.lines + ChatsInOrderViews.lines
-        + ActivityViews.lines + DashboardViews.lines + JobsViews.lines + MemoryViews.lines
+        + LookingBackViews.lines + JobsViews.lines + MemoryViews.lines
         + ConnectionsViews.lines
         + SkillsViews.lines + SettingsViews.lines + StatusViews.lines + SetUpViews.lines
         + MenuBarViews.lines + DeveloperViews.lines + SignedConfirmationViews.lines
     /// The view of each part this build draws.
     @MainActor static let partViews: [PartViewLine] =
-        ChatViews.parts + QuestionsViews.parts + ChatsInOrderViews.parts + ActivityViews.parts
+        ChatViews.parts + QuestionsViews.parts + ChatsInOrderViews.parts
         + JobsViews.parts + MemoryViews.parts + ConnectionsViews.parts + SkillsViews.parts
         + SettingsViews.parts + StatusViews.parts + SetUpViews.parts + MenuBarViews.parts
         + DeveloperViews.parts + SignedConfirmationViews.parts + LinksViews.parts
@@ -45,6 +45,10 @@ public struct ShellWindow: View {
     /// The routes that count as built: those this build has a view line
     /// for, or, in a picture, every route.
     let built: Set<RouteName>
+    /// The open chat, when it needed nothing as it was opened. It keeps its
+    /// row among the chats if it asks something, so the list does not jump
+    /// under the owner who reads it.
+    @State private var keepsItsRow: SessionId?
     /// Whether a sheet covers the page, so no card under it waits for a finger.
     @State private var isUnderASheet = false
 
@@ -110,6 +114,11 @@ public struct ShellWindow: View {
                 .onAppear { isUnderASheet = true }
                 .onDisappear { isUnderASheet = false }
         }
+        .onChange(of: frame.navigation.current, initial: true) { old, new in
+            guard old.session != new.session || keepsItsRow == nil else { return }
+            keepsItsRow = chatThatKeepsItsRow(
+                new, store: frame.main.store, now: frame.now())
+        }
         .onChange(of: frame.navigation.current) {
             context.leaveRenames(listsChats: settingsPage == nil && !drawsPageAlone)
         }
@@ -164,9 +173,9 @@ public struct ShellWindow: View {
                         main: frame.main.store, chats: frame.source.store,
                         chatsRead: frame.source.loader.list(
                             Calls.sessionList, SessionListParams())),
-                    now: frame.now(), zone: frame.zone, lamp: frame.lamp, live: frame.live,
+                    now: frame.now(), lamp: frame.lamp, live: frame.live,
                     route: frame.navigation.current, showsDeveloper: showsDeveloper,
-                    staying: context.chatsKeptListed, opens: opens),
+                    staying: context.chatsKeptListed, keepsItsRow: keepsItsRow, opens: opens),
                 navigation: frame.navigation, parts: lines.sideMenuParts(offered: offered),
                 context: context,
                 readChatsAgain: { [source = frame.source] in

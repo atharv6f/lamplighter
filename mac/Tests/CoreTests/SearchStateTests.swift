@@ -51,18 +51,18 @@ private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
 }
 
 @MainActor @Test func aPageIsFoundWhenItsNameHoldsEveryWord() {
-    let phone = search("phone", answer([]))
-    #expect(phone.goTo.map(\.name) == ["Phone", "Token for the phone"])
-    #expect(phone.goTo.map(\.place) == ["Settings", "Settings, Privacy"])
-    let token = search("PHONE token", answer([]))
-    #expect(token.goTo.map(\.name) == ["Token for the phone"])
+    let left = search("left this", answer([]))
+    #expect(left.goTo.map(\.name) == ["What left this Mac"])
+    #expect(left.goTo.map(\.place) == ["Settings, Privacy"])
+    #expect(search("THIS what", answer([])).goTo.map(\.name) == ["What left this Mac"])
     // A word in a page's line only does not find it.
-    #expect(search("unpair", answer([])).goTo.isEmpty)
+    #expect(search("keychain", answer([])).goTo.isEmpty)
 }
 
 @MainActor @Test func aPageTheGateRefusesIsLeftOut() {
-    let state = search("phone", answer([])) { $0 != .settings(.phone) }
-    #expect(state.goTo.map(\.name) == ["Token for the phone"])
+    let state = search("privacy", answer([])) { $0 != .settings(.privacy) }
+    #expect(state.goTo.isEmpty)
+    #expect(search("privacy", answer([])).goTo.map(\.name) == ["Privacy"])
 }
 
 @MainActor @Test func theHitsComeInGroupsInTheCanvasOrderKeepingTheServicesOrderInside() {
@@ -161,10 +161,10 @@ private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
 }
 
 @MainActor @Test func theReadOnItsWayAndAFailedReadAreSaid() {
-    #expect(search("phone", .loading).found == .searching)
-    #expect(search("phone", .failed(.noAnswer)).found == .failed)
+    #expect(search("privacy", .loading).found == .searching)
+    #expect(search("privacy", .failed(.noAnswer)).found == .failed)
     // The pages are found while the service is still searching.
-    #expect(search("phone", .loading).goTo.count == 2)
+    #expect(search("privacy", .loading).goTo.count == 1)
 }
 
 @MainActor @Test func theChatsFoundThatTheStoreDoesNotHoldAreReadEachOnce() {

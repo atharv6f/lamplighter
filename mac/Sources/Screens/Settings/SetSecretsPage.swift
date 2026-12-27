@@ -279,7 +279,7 @@ struct SecretAddPage: View {
                     control: {
                         SettingsPicker(
                             shown: .words(state.picked.words),
-                            choices: SettingsSecret.allCases.map { (value: $0, words: $0.words) },
+                            choices: SettingsSecret.askedFor.map { (value: $0, words: $0.words) },
                             chosen: state.picked
                         ) { presses.picked = $0 }
                     })

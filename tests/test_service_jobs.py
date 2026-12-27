@@ -192,7 +192,12 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     # The model is told the time in the owner's zone.
     assert str(brief.payload["told_time"]).endswith(", 21:25, Pacific/Chatham")
     (end,) = [e for e in events if e.type == RUN_END]
-    assert end.payload["job_ending"] == {"ending": "done", "headline": "Notes read"}
+    assert end.payload["job_ending"] == {
+        "ending": "done",
+        "headline": "Notes read",
+        "user_must": "",
+        "otherwise": "",
+    }
 
 
 def test_the_service_answers_a_chat_while_a_job_s_call_is_out(

@@ -164,7 +164,7 @@ private struct UsageMonthView: View {
                     bottomTrailingRadius: day.isLast ? Radius.small : 0,
                     topTrailingRadius: day.isLast ? Radius.small : 0
                 )
-                .fill(isEnd ? Palette.teal : day.isShown ? Palette.hover : Palette.bg)
+                .fill(isEnd ? Palette.teal : day.isShown ? Palette.hover : .clear)
             }
             .contentShape(Rectangle())
         }

@@ -105,7 +105,7 @@ private struct SearchField: View {
         .padding(.vertical, Space.blocks)
         .padding(.horizontal, Space.inCard)
         .frame(minHeight: 52)
-        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.sheet))
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line))
         .dropShadow(.card)
         // The field takes the keys as the page opens, so the owner can type

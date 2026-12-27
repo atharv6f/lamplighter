@@ -9,7 +9,7 @@ import SwiftUI
 
 /// The canvas's kinds of button.
 public enum ButtonKind: Sendable {
-    /// The one thing to do on a page: white words on ink.
+    /// The one thing to do on a page: white words on the app's colour.
     case ink
     /// Anything else: ink words in a thin border.
     case line
@@ -75,11 +75,11 @@ public struct CanvasButtonStyle: ButtonStyle {
     /// private, so the contrast test reads the colours the button draws.
     var kindColours: (words: Color, ground: Color, border: Color) {
         switch kind {
-        case .ink: (Palette.white, Palette.ink, Palette.ink)
-        case .line: (Palette.ink, Palette.bg, Palette.line)
+        case .ink: (Palette.white, Palette.teal, Palette.teal)
+        case .line: (Palette.ink, Palette.sheet, Palette.line)
         case .night: (Palette.ntext, Palette.night2, Palette.nline)
         case .nightInk: (Palette.night, Palette.ntext, Palette.ntext)
-        case .remove: (Palette.fail, Palette.bg, Palette.failLine)
+        case .remove: (Palette.fail, Palette.sheet, Palette.failLine)
         }
     }
 

@@ -1,7 +1,7 @@
 // The app's own fixed words for a step of a run, from the label the service
 // built from the saved call, never from anything the model said. A label
 // this app does not know is shown by the tool's plain name, as the contract
-// asks it be named by its tool. The chat, a job's live run and the activity board all use these.
+// asks it be named by its tool. The chat and a job's live run use these.
 
 import LinkRecords
 import Words

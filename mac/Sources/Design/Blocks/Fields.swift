@@ -29,7 +29,7 @@ extension View {
             .padding(.vertical, Space.related)
             .padding(.horizontal, Space.inCard)
             .frame(minHeight: 40)
-            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.sheet))
             .overlay(fieldBorder)
             .modifier(FocusRing())
     }
@@ -66,7 +66,7 @@ extension View {
             .frame(minHeight: CGFloat(lines) * TextStyle.body.lineHeight)
             .padding(.vertical, Space.blocks)
             .padding(.horizontal, Space.inCard)
-            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.sheet))
             .overlay(fieldBorder)
             .modifier(FocusRing())
             .onKeyPress(.tab, phases: .down) { press in

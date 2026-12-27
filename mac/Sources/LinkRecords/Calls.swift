@@ -167,7 +167,7 @@ public enum Calls {
             reasons: []))
 
     /// Everything that needs the owner now, worked out in one place so that the home line, the menu
-    /// bar, the side menu and Activity always agree.
+    /// bar, the side menu and each page always agree.
     public static let attentionList =
         Call<AttentionListParams, AttentionListReturns>(
         row: CallRow(

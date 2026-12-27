@@ -244,18 +244,18 @@ private func stepPanel(_ panel: ChatPanel) -> ChatStepPanel? {
 }
 
 @MainActor @Test func movingBetweenPanelsLeavesOnePageAndClosingShowsTheChat() {
-    let navigation = Navigation(top: .activity)
+    let navigation = Navigation(top: .jobs)
     navigation.open(.runDetails(chat, run))
     navigation.openChatPanel(.runStep(chat, run, ItemId(rawValue: "st1")))
     navigation.openChatPanel(.runStep(chat, run, ItemId(rawValue: "st2")))
-    #expect(navigation.trail == [.activity, .runStep(chat, run, ItemId(rawValue: "st2"))])
+    #expect(navigation.trail == [.jobs, .runStep(chat, run, ItemId(rawValue: "st2"))])
     // Closed, the chat stands where its panel was, so "Back" leads to the
     // page the run was opened from.
     navigation.closeChatPanel(of: chat)
-    #expect(navigation.trail == [.activity, .chat(chat)])
+    #expect(navigation.trail == [.jobs, .chat(chat)])
     navigation.openChatPanel(.runDetails(chat, run))
     navigation.closeChatPanel(of: chat)
-    #expect(navigation.trail == [.activity, .chat(chat)])
+    #expect(navigation.trail == [.jobs, .chat(chat)])
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aRunAtWorkIsNotYetJudged() async throws {

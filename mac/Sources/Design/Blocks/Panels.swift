@@ -55,7 +55,7 @@ public struct SidePanel<Content: View>: View {
         .padding(.bottom, Space.cards)
         .frame(width: width.rawValue)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Palette.bg)
+        .background(Palette.sheet)
         .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: title.text))
@@ -129,7 +129,7 @@ public struct Drawer<Title: View, Content: View>: View {
         .padding(.bottom, Space.cards)
         .frame(width: 420)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Palette.bg.dropShadow(.drawer))
+        .background(Palette.sheet.dropShadow(.drawer))
         .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: 1) }
         .accessibilityElement(children: .contain)
         .liesOverThePage()

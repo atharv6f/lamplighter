@@ -179,7 +179,7 @@ import Words
 
 extension Route {
     /// The session a route shows, if it shows one.
-    var session: SessionId? {
+    public var session: SessionId? {
         switch self {
         case .chat(let session), .chatAround(let session, _, _), .chatDetails(let session),
             .runStep(let session, _, _),

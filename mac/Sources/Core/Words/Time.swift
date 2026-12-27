@@ -50,11 +50,6 @@ public func clockTimeOrMidnight(_ date: Date, in zone: DrawingZone) -> AppWords 
     return "midnight"
 }
 
-/// The hour of the day in the zone, from 0 to 23.
-public func hourOfDay(_ date: Date, in zone: DrawingZone) -> Int {
-    zone.parts(of: date).hour ?? 0
-}
-
 /// The day and the time, as "Dec 9, 2:02 PM".
 public func dayAndTime(_ date: Date, in zone: DrawingZone) -> AppWords {
     dayAndMonth(date, in: zone) + ", " + clockTime(date, in: zone)

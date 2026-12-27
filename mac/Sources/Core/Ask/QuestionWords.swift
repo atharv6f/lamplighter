@@ -26,7 +26,7 @@ public func askWords(for question: Question, now: Date, in zone: DrawingZone) ->
     let answers = kind.answers(strong: strong)
     let middle = strong ? strongWords(question, kind: kind) : pressWords(question, kind: kind)
     let closes: AppWords =
-        "No answer by " + activityMoment(question.expiresAt.date, now: now, in: zone)
+        "No answer by " + nearMoment(question.expiresAt.date, now: now, in: zone)
         + " means no."
     return AskWords(
         sentence: .joined(

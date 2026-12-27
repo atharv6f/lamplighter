@@ -7,7 +7,7 @@ import Words
 /// An entry of the settings' side menu, in the canvas's order. "Developer"
 /// is always listed here, whatever the app's own switch for it says.
 public enum SettingsEntry: Sendable, Hashable, CaseIterable {
-    case general, models, permissions, usage, privacy, phone, developer
+    case general, models, permissions, usage, privacy, developer
 
     /// The page the entry opens.
     public var page: SettingsPage {
@@ -17,7 +17,6 @@ public enum SettingsEntry: Sendable, Hashable, CaseIterable {
         case .permissions: .permissions
         case .usage: .usage
         case .privacy: .privacy
-        case .phone: .phone
         case .developer: .developer
         }
     }
@@ -31,7 +30,6 @@ public enum SettingsEntry: Sendable, Hashable, CaseIterable {
         case .permissions: "Permissions"
         case .usage: "Usage"
         case .privacy: "Privacy"
-        case .phone: "Phone"
         case .developer: "Developer"
         }
     }
@@ -48,7 +46,6 @@ extension SettingsPage {
         case .privacy, .privacyLeft, .protections, .limits, .signedConfirmation, .secrets,
             .secretAdd:
             .privacy
-        case .phone: .phone
         case .developer, .modelTest: .developer
         }
     }
@@ -64,7 +61,7 @@ extension SettingsPage {
         case .usageLimits: (.usage, SettingsEntry.usage.words)
         case .limits, .signedConfirmation: (.protections, "How you are protected")
         case .secretAdd: (.secrets, "Secrets")
-        case .general, .models, .permissions, .usage, .privacy, .phone, .developer: nil
+        case .general, .models, .permissions, .usage, .privacy, .developer: nil
         }
     }
 }
