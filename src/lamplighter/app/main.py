@@ -102,8 +102,8 @@ from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
+from lamplighter.adapters.github_account import TokenOwner, github_token_owner
 from lamplighter.adapters.github_repos import GitHubRepos
-from lamplighter.adapters.github_token_end import github_token_end
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
@@ -186,6 +186,7 @@ from lamplighter.adapters.sqlite import (
     SqliteArtifactComments,
     SqliteArtifactLibrary,
     SqliteArtifactStore,
+    SqliteChangesMade,
     SqliteConversations,
     SqliteDeletedStore,
     SqliteEffectLedger,
@@ -307,9 +308,10 @@ from lamplighter.app.connector_commands import (
     sign_in_command,
     sign_out_command,
 )
-from lamplighter.app.connector_file import FileLimits, server_names
+from lamplighter.app.connector_file import server_names
+from lamplighter.app.connector_limits import connector_limits
 from lamplighter.app.connector_offers import FILES as CONNECTOR_FILES
-from lamplighter.app.connector_offers import REACHES, TITLES
+from lamplighter.app.connector_offers import REACHES
 from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
 from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
@@ -323,6 +325,7 @@ from lamplighter.app.file_server import (
 )
 from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.folder_writes import writes_done_file
+from lamplighter.app.github_accounts import GitHubAccounts
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.jobs_commands import jobs_list
@@ -1218,6 +1221,9 @@ def _add_connectors_parts(connectors: argparse.ArgumentParser) -> None:
     sign_in.add_argument(
         "--register", action="store_true", help="use a new client, not the one kept"
     )
+    sign_in.add_argument(
+        "--key-of", help="an account of the same person, whose client this one uses"
+    )
     sign_in.add_argument("--json", action="store_true", help=_JSON_HELP)
     sign_out = actions.add_parser("sign-out", help="remove a server's sign-in")
     sign_out.add_argument("server")
@@ -1288,13 +1294,13 @@ async def _connectors(
         if args.action == "sign-in" and args.json:
             return await _sign_in_json(args, parts)
         if args.action == "sign-in":
-            return await sign_in_command(args.server, args.register, parts)
+            return await sign_in_command(args.server, args.register, parts, args.key_of)
         return await sign_out_command(args.server, parts)
 
 
 async def _sign_in_json(args: argparse.Namespace, parts: ConnectorParts) -> int:
     piped = piped_parts(parts)
-    ended = await sign_in_command(args.server, args.register, piped)
+    ended = await sign_in_command(args.server, args.register, piped, args.key_of)
     sys.stdout.write(step_line(ended, piped.refusals))
     return ended
 
@@ -1356,21 +1362,23 @@ def connector_parts(
         link_for=connector_link_for(config, lambda server, text: None),
         read_hidden=stops_at_ctrl_c(getpass.getpass),
         on_new_secret=redaction.add,
-        token_end=token_end,
+        token_owner=token_owner,
         clock=clock,
         say=print,
     )
 
 
-async def token_end(transport: ServerTransport, token: Secret) -> date | None:
-    """Give the day a token you typed ends, when its server is GitHub's own.
+async def token_owner(
+    transport: ServerTransport, token: Secret
+) -> TokenOwner | Failure | None:
+    """Give whose token you typed, and its end, when its server is GitHub's own.
 
     GitHub is the one service known to say. A token for any other server is
     never sent to GitHub.
     """
     if not isinstance(transport, HttpServer) or transport.url != GITHUB_SERVER:
         return None
-    return await github_token_end(token)
+    return await github_token_owner(token)
 
 
 def connector_broker(
@@ -1426,15 +1434,6 @@ def connector_sources(
     # A listing's refusal is in the answer, so a link says nothing.
     link_for = connector_link_for(config, lambda server, text: None)
     return ConnectorSources(brokers, link_for, connector_limits(config))
-
-
-def connector_limits(config: Config) -> FileLimits:
-    """Give the limits a mapping file is read under, from the settings."""
-    return FileLimits(
-        config.tools.output_cap_chars,
-        sys.executable,
-        str(BENCH / "connectors" / "fake_server.py"),
-    )
 
 
 def connector_link_for(
@@ -2732,21 +2731,38 @@ def coding_build(
     The git the settings name is asked for its version by the service, once,
     at its start: a git without the fix refuses every coding session. The
     tools in a copy have your connectors, as a config's tools do. Every
-    fetch, push and list of your repositories signs in with your GitHub
-    connection.
+    fetch, push and list of your repositories signs in with one of your GitHub
+    accounts: a copy's pushes with the one it was fetched with.
     """
     code = config.code
     if code is None:
         return NoCoding(NO_CODE_SETTINGS)
     rules = RepoMap(code, rules_of_repo)
 
-    async def github_token() -> Secret | Failure:
-        return await connectors.github_token(config)
+    github = connectors.github(config)
 
-    remote = code_remote(code, github_token)
-    workspace = code_workspace(config, code, clock, remote.fetch_for_copy)
+    async def fetched(name: str) -> Mapping[str, str] | Failure:
+        accounts = await github.accounts_for(name)
+        if isinstance(accounts, Failure):
+            return accounts
+        got = await remote_with(code, github, accounts).fetch_for_copy(name)
+        return got if isinstance(got, Failure) else accounts
+
+    async def found_token(repo: str) -> Secret | Failure:
+        accounts = await github.accounts_for(repo)
+        if isinstance(accounts, Failure):
+            return accounts
+        return await github.token_for(accounts.get(repo))
+
+    workspace = code_workspace(config, code, clock, fetched)
     runner = tests_runner(config, code, clock, workspace)
-    pushes = functools.partial(pushing_of, code, workspace, remote, rules)
+
+    def pushes(handle: WorkspaceHandle) -> Pushing | None:
+        remote = remote_with(code, github, handle.accounts)
+        return pushing_of(code, workspace, remote, rules, handle)
+
+    # A review's pull request is fetched before there is a copy to ask.
+    remote = code_remote(code, found_token)
     shown = copy_tooling(clock, open_web(), workspace, runner, rules, pushes)
 
     def joined(
@@ -2768,7 +2784,7 @@ def coding_build(
         ReviewStartParts(remote, runner, RepoMap(code, lambda repo, _: repo.github)),
         RepoMap(code, lambda repo, _: repo.default_branch),
         runner,
-        GitHubRepos(github_token),
+        github,
     )
 
 
@@ -2800,8 +2816,15 @@ def remotes_of(code: CodeSettings) -> Mapping[str, str]:
     return RepoMap(code, lambda repo, _: repo.remote)
 
 
+def remote_with(
+    code: CodeSettings, github: GitHubAccounts, accounts: Mapping[str, str]
+) -> GitRemote:
+    """Build the remote that reaches each repository with the account given for it."""
+    return code_remote(code, lambda repo: github.token_for(accounts.get(repo)))
+
+
 def code_remote(
-    code: CodeSettings, token: Callable[[], Awaitable[Secret | Failure]]
+    code: CodeSettings, token: Callable[[str], Awaitable[Secret | Failure]]
 ) -> GitRemote:
     """Build the remote of each repository that has one, signed in with `token`.
 
@@ -2958,9 +2981,7 @@ def copy_tooling(
     return build
 
 
-# The name of the GitHub connector's file, and so of its server.
-GITHUB = "github"
-# The address its shipped file gives, GitHub's own.
+# The address the GitHub file shipped with the app gives, GitHub's own.
 GITHUB_SERVER = "https://api.githubcopilot.com/mcp/"
 
 
@@ -3015,19 +3036,34 @@ class ProcessConnectors:
             tooling, tools=JoinedTools(tooling.tools, provider), connectors=connectors
         )
 
-    async def github_token(self, config: Config) -> Secret | Failure:
-        """Give the token of your GitHub connection, or `needs_user` with none.
+    def github(self, config: Config) -> GitHubAccounts:
+        """Give your GitHub accounts, as they are at each call.
 
-        It is the one the chats' GitHub tools sign in with, so connecting
-        GitHub once is enough for both.
+        They are the ones the chats' GitHub tools sign in with, so connecting
+        one is enough for both.
         """
+
+        def ids() -> tuple[str, ...]:
+            ready = ready_servers(
+                config.context.own_dir, config.store.dir, connector_limits(config)
+            )
+            return github_ids(ready)
+
+        async def token(account: str) -> Secret | Failure:
+            return await self._token_of(config, account)
+
+        return GitHubAccounts(
+            ids, lambda each: GitHubRepos(functools.partial(token, each)), token
+        )
+
+    async def _token_of(self, config: Config, server: str) -> Secret | Failure:
         if self._now is not None:
-            return await _github_token_of(self._now.connectors)
+            return await _token_of(self._now.connectors, server)
         # Asked before any tools were built. No tool is called through
         # these, so no image comes to be kept.
         alone = self._built_keeping(config, _keep_none).connectors
         try:
-            return await _github_token_of(alone)
+            return await _token_of(alone, server)
         finally:
             await alone.close()
 
@@ -3106,15 +3142,32 @@ async def _closed_by_the_first() -> None:
     return None
 
 
-async def _github_token_of(connectors: Connectors) -> Secret | Failure:
-    if connectors.broker is None or GITHUB not in connectors.signed_in:
+def github_ids(ready: ReadyServers) -> tuple[str, ...]:
+    """Give the accounts of GitHub itself that any chat may use, the main one first.
+
+    A file of yours that names another address is not GitHub's, whatever it
+    calls itself, so its token is never sent there. An account only for private
+    chats is not said to the others to be there.
+    """
+    server = HttpServer("http", GITHUB_SERVER)
+    theirs = [
+        ready.accounts[each.name] for each in ready.servers if each.transport == server
+    ]
+    usable = (each for each in theirs if each.use != "private")
+    # The ids of an app's accounts grow with each one added.
+    ordered = sorted(usable, key=lambda each: (not each.main, len(each.id), each.id))
+    return tuple(each.id for each in ordered)
+
+
+async def _token_of(connectors: Connectors, server: str) -> Secret | Failure:
+    if connectors.broker is None or server not in connectors.signed_in:
         return Failure(
             kind="needs_user",
             effect="none",
             message="Connect GitHub on the Connections page first.",
             source="connectors",
         )
-    return await connectors.broker.token(GITHUB)
+    return await connectors.broker.token(server)
 
 
 def _connectors_of(
@@ -3164,7 +3217,7 @@ def _connectors_of(
             link.kill_now()
 
     connectors = Connectors(
-        granted_sets(ready.servers, TITLES, REACHES),
+        granted_sets(ready.servers, ready.accounts, REACHES, ready.answers),
         ready.left_out,
         close,
         held_back,
@@ -3174,14 +3227,13 @@ def _connectors_of(
         compensator=McpCompensator(ready.servers, links, broker, clock),
     )
     provider: ToolProvider = McpToolProvider(ready.servers, links, broker, keep, clock)
-    # The list is asked of GitHub itself, so a file of yours that signs in
-    # elsewhere under this name never has its token sent there.
-    if any(
-        s.name == GITHUB and s.transport == HttpServer("http", GITHUB_SERVER)
-        for s in ready.servers
-    ):
-        token = functools.partial(broker.token, GITHUB)
-        provider = JoinedTools(provider, RepoListing(GitHubRepos(token)))
+    # The list is asked of GitHub itself, so an account that signs in elsewhere
+    # never has its token sent there.
+    for server in ready.servers:
+        if server.transport == HttpServer("http", GITHUB_SERVER):
+            token = functools.partial(broker.token, server.name)
+            listing = RepoListing(server.name, GitHubRepos(token))
+            provider = JoinedTools(provider, listing)
     return _Generation(provider, connectors, close_links)
 
 
@@ -3542,6 +3594,7 @@ def stores_on(
         deleted=SqliteDeletedStore(connection),
         looks_secret=secret_rule(redaction),
         close=connection.close,
+        changes_made=SqliteChangesMade(connection),
     )
 
 
@@ -4451,7 +4504,7 @@ async def _around_chats(
     # Said, since a fact or an account left out can lead to a wrong offer.
     for line in (*facts.skipped, *ready.left_out):
         print(f"Left out: {line}", file=sys.stderr)
-    connected = tuple(server.name for server in ready.servers)
+    connected = tuple({server.service for server in ready.servers})
     return Around(jobs, facts.items, connected)
 
 

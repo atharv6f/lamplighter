@@ -13,11 +13,19 @@ this form.
 """
 
 import json
-from collections.abc import Sequence
-from dataclasses import replace
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from typing import cast
 
-from lamplighter.core.connector_grant import is_connector_name
-from lamplighter.core.reply import Reply
+from lamplighter.core.account_picks import SavedPick
+from lamplighter.core.accounts import (
+    Account,
+    full_name,
+    is_connector_name,
+    server_of,
+    tool_of,
+)
 from lamplighter.ports import (
     JsonObject,
     Message,
@@ -28,6 +36,7 @@ from lamplighter.ports import (
 )
 
 USE_ACCOUNT_TOOL = "use_account_tool"
+_TAKES = frozenset({"tool", "arguments", "account"})
 USE_ENTRY = ToolEntry(
     spec=ToolSpec(
         USE_ACCOUNT_TOOL,
@@ -60,33 +69,85 @@ USE_ENTRY = ToolEntry(
 )
 
 
-def with_own_names(reply: Reply, listed: Sequence[ToolSpec]) -> Reply:
-    """Give a reply with each call made through the one tool as the call it asks for.
+def use_entry(accounts: Sequence[Account]) -> ToolEntry:
+    """Give the entry of the one tool, for these accounts.
 
-    `listed` are the tools of the request it answers. A call that names no
-    account's tool, or that does not fit the one tool's arguments, stays as
-    it is, and is answered with what is wrong with it.
+    It takes an account only when some app has two or more. With one of each it
+    is the same as when no app could have two.
     """
-    if not _calls_through_one(listed):
-        return reply
-    parts = tuple(
-        _own_call(part) if isinstance(part, ToolCallPart) else part
-        for part in reply.message.parts
+    if not apps_with_more(accounts):
+        return USE_ENTRY
+    schema = USE_ENTRY.spec.arguments_schema
+    properties = {
+        **cast(JsonObject, schema["properties"]),
+        "account": {
+            "type": "string",
+            "description": "Only if the user named one in their newest message."
+            " Otherwise leave it out.",
+        },
+    }
+    spec = replace(
+        USE_ENTRY.spec, arguments_schema={**schema, "properties": properties}
     )
-    return replace(reply, message=replace(reply.message, parts=parts))
+    return replace(USE_ENTRY, spec=spec)
 
 
-def as_model_called(message: Message, listed: Sequence[ToolSpec]) -> Message:
+def apps_with_more(accounts: Sequence[Account]) -> frozenset[str]:
+    """Give the apps that two or more of the accounts are of."""
+    count = Counter(each.service for each in accounts)
+    return frozenset(app for app, how_many in count.items() if how_many > 1)
+
+
+@dataclass(frozen=True, slots=True)
+class ThroughOne:
+    """What a call through the one tool asks for: a tool, its arguments, an account.
+
+    `app` is what stands before the `__` of the name the model wrote, which may
+    be an account's id as well as an app's name.
+    """
+
+    app: str
+    tool: str
+    arguments: JsonObject
+    account: str | None
+
+
+def through_one(call: ToolCallPart) -> ThroughOne | None:
+    """Read a call through the one tool, or None when it names no account's tool.
+
+    A call that does not fit the one tool's arguments gives None too, and is
+    answered with what is wrong with it.
+    """
+    given = call.arguments
+    if call.name != USE_ACCOUNT_TOOL or given is None:
+        return None
+    # Models leave the arguments out for a tool that takes none.
+    name, arguments = given.get("tool"), given.get("arguments", {})
+    account = given.get("account")
+    if not isinstance(name, str) or not is_connector_name(name):
+        return None
+    if not isinstance(arguments, dict) or given.keys() - _TAKES:
+        return None
+    if not isinstance(account, str | None):
+        return None
+    return ThroughOne(server_of(name), tool_of(name), arguments, account)
+
+
+def as_model_called(
+    message: Message, listed: Sequence[ToolSpec], picks: Mapping[str, SavedPick]
+) -> Message:
     """Give a saved reply's message as its model wrote it, for a request.
 
-    `listed` are the tools of that request. A call of an account's tool that
-    they hold was made by the tool's own name, and stays so.
+    `listed` are the tools of that request, and `picks` the reply's own, by the
+    call's id. A call of an account's tool that is listed was made by the
+    tool's own name, and stays so. A call of an app with more than one account
+    says which it was made in, whether the model said so or the pick did.
     """
-    if not _calls_through_one(listed):
+    if not any(tool.name == USE_ACCOUNT_TOOL for tool in listed):
         return message
     direct = {tool.name for tool in listed}
     parts = tuple(
-        _through_one(part)
+        _through_one(part, picks.get(part.id))
         if isinstance(part, ToolCallPart)
         and is_connector_name(part.name)
         and part.name not in direct
@@ -116,25 +177,13 @@ def not_an_account_s(arguments: JsonObject) -> ToolResult:
     )
 
 
-def _calls_through_one(listed: Sequence[ToolSpec]) -> bool:
-    return any(tool.name == USE_ACCOUNT_TOOL for tool in listed)
-
-
-def _own_call(call: ToolCallPart) -> ToolCallPart:
-    given = call.arguments
-    if call.name != USE_ACCOUNT_TOOL or given is None:
-        return call
-    # Models leave the arguments out for a tool that takes none.
-    name, arguments = given.get("tool"), given.get("arguments", {})
-    if not isinstance(name, str) or not is_connector_name(name):
-        return call
-    if not isinstance(arguments, dict) or given.keys() - {"tool", "arguments"}:
-        return call
-    return replace(call, name=name, arguments=arguments)
-
-
-def _through_one(call: ToolCallPart) -> ToolCallPart:
+def _through_one(call: ToolCallPart, pick: SavedPick | None) -> ToolCallPart:
     if call.arguments is None:
         return call
-    asked: JsonObject = {"tool": call.name, "arguments": call.arguments}
+    # A call from before there were picks was of the one account there was.
+    tool = call.name if pick is None else full_name(pick.service, tool_of(call.name))
+    whose: JsonObject = (
+        {"account": pick.name} if pick is not None and pick.several else {}
+    )
+    asked: JsonObject = {"tool": tool, **whose, "arguments": call.arguments}
     return replace(call, name=USE_ACCOUNT_TOOL, arguments=asked)

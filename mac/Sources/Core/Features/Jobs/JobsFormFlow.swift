@@ -137,10 +137,12 @@ public enum JobsReviewCard {
 
     /// The card the review draws: the draft's own lines before the press,
     /// and the challenge's once the service asked for its confirmation.
-    public func reviewCard(zone: DrawingZone) -> JobsReviewCard? {
+    public func reviewCard(accounts: [Connector] = [], zone: DrawingZone) -> JobsReviewCard? {
         guard case .review(let draft) = stage else { return nil }
         if let card = saving?.card { return .challenged(card) }
-        return .drafted(texts(of: draft)?.lines(zone: zone) ?? jobsCardLines(draft, zone: zone))
+        return .drafted(
+            texts(of: draft)?.lines(accounts: accounts, zone: zone)
+                ?? jobsCardLines(draft, accounts: accounts, zone: zone))
     }
 
     /// A text of the draft under review, read whole or as it came.

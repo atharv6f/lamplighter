@@ -1,6 +1,18 @@
 """The agent's own logic. Imports ports, never adapters."""
 
 from lamplighter.core import harness_texts
+from lamplighter.core.account_rules import (
+    described_for_accounts,
+    rules_with_accounts,
+    shown_answer,
+)
+from lamplighter.core.accounts import (
+    Account,
+    full_name,
+    is_connector_name,
+    server_of,
+    tool_of,
+)
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.arguments_check import problems, unsupported
 from lamplighter.core.asking import asking_run_spec, with_asking, with_asking_rule
@@ -46,10 +58,11 @@ from lamplighter.core.config_id import config_id
 from lamplighter.core.connector_grant import (
     GrantedSet,
     account_tools,
+    always_asks,
     granted_sets,
-    is_connector_name,
+    named_account,
     narrowed_sets,
-    server_of,
+    sets_for,
 )
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.conversation_routing import RouteDeps
@@ -463,6 +476,9 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import HOLDERS_UNKNOWN, workspaces_text
 
 __all__ = [
+    "described_for_accounts",
+    "rules_with_accounts",
+    "shown_answer",
     "NO_LIMITS",
     "RunLimits",
     "held_to",
@@ -793,6 +809,7 @@ __all__ = [
     "RunSettings",
     "RunSpec",
     "GrantedSet",
+    "named_account",
     "WakePages",
     "CLAIMS_REF",
     "RunningSessions",
@@ -916,8 +933,13 @@ __all__ = [
     "fit_settings",
     "read_counts",
     "read_losses",
+    "always_asks",
     "granted_sets",
     "is_connector_name",
+    "full_name",
+    "tool_of",
+    "sets_for",
+    "Account",
     "narrowed_sets",
     "server_of",
     "WantedAction",
