@@ -20,7 +20,7 @@ from lamplighter.adapters.browser.egress_guard import (
     passed_headers,
     read_config,
 )
-from lamplighter.adapters.builtin_tools.public_address import (
+from lamplighter.adapters.public_address import (
     is_public as web_fetch_is_public,
 )
 

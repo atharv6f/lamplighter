@@ -53,7 +53,8 @@ public struct SkillsTile: Sendable, Equatable, Identifiable {
     public let name: RecordText
     /// What it does: its one line, as the model sees it.
     public let description: MarkedText
-    /// Where it stands, when it isn't simply in use: "Being tried".
+    /// Where it stands, when it isn't simply in use: "Being tried", or "Off"
+    /// for one the owner turned off.
     public let standing: ShownValue?
     /// The page the tile opens.
     public let opens: Route
@@ -90,8 +91,13 @@ private func skillsTile(_ skill: Skill) -> SkillsTile {
     let candidate = skill.state == .onTrial ? skill.candidate : nil
     return SkillsTile(
         id: skill.name, name: skillName(skill.name), description: skill.description,
-        standing: skill.state == .inUse ? nil : SkillsWords.skillState.shown(skill.state),
+        standing: skillsStanding(skill),
         opens: candidate.map { .candidate($0) } ?? .skill(skill.name))
+}
+
+private func skillsStanding(_ skill: Skill) -> ShownValue? {
+    if skill.state != .inUse { return SkillsWords.skillState.shown(skill.state) }
+    return skill.on ? nil : .words(SkillsWords.off)
 }
 
 /// A skill left out has no suggestion to open, and says the service's reason.

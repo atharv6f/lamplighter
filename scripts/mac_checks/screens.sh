@@ -6,6 +6,8 @@
 # and deleted after it. So no check meets what another one left, and a check
 # stopped half way harms nothing that is kept.
 
+# SCREEN_TESTS names the classes to run. Without it, all of them run.
+
 # Each step is printed as it starts, so the output says which one failed.
 set -eux
 
@@ -42,7 +44,8 @@ tart exec "$machine" zsh -lc \
 tart exec "$machine" zsh -lc \
     'cp -R "/Volumes/My Shared Files/code" check'
 passed=yes
-tart exec "$machine" zsh -lc 'cd check && make mac-ui-test' || passed=no
+tart exec "$machine" zsh -lc \
+    "cd check && make mac-ui-test SCREEN_TESTS='${SCREEN_TESTS:-}'" || passed=no
 # The tests run quietly, and what they left says how many ran, which failed
 # and why.
 tart exec "$machine" zsh -lc \

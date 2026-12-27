@@ -749,7 +749,7 @@ class _Service:
             parts.servers_now,
         )
         self._skills_of = BuiltConfigs[frozenset[str]](
-            lambda each: frozenset(skill.name for skill in each.own.skills),
+            lambda each: frozenset(skill.name for skill in each.own.index()),
             parts.configs,
             parts.place,
             parts.servers_now,

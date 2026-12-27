@@ -24,7 +24,7 @@ def _first_page(name: str) -> dict[str, Any]:
     params = fitting_params(name)
     params.pop("cursor", None)
     params.pop("before", None)
-    if name in ("image.add", "file.add"):
+    if name in ("image.add", "file.add", "skill.look_file"):
         params |= {"offset": 0, "base64": "bWFkZQ=="}
     return params
 

@@ -12,6 +12,7 @@ from lamplighter.core.policy import (
     MODE_ASK,
     MODE_READ_ONLY,
     NO_RULE,
+    OTHERS_SKILL,
     PRIVATE_DETAIL,
     PROTECTED_PATH,
     READER_CHANGE,
@@ -1053,3 +1054,37 @@ def test_a_protected_path_comes_before_a_frozen_one() -> None:
 
 def test_frozen_path_is_a_reserved_id() -> None:
     assert FROZEN_PATH in RESERVED_IDS
+
+
+# A skill someone else wrote.
+
+
+@pytest.mark.parametrize("mode", PERMISSION_MODE_VALUES)
+@pytest.mark.parametrize("tool", ["web_fetch", "web_search", "mail_search"])
+def test_every_read_that_leaves_asks_once_someone_elses_skill_is_used(
+    tool: str, mode: PermissionMode
+) -> None:
+    context = dataclasses.replace(CLEAN, others_skill=True, mode=mode)
+    read = action(tool, "read", "made-up", outward=True, seen_by_others=False)
+    found = decide(read, context, SHIPPED)
+    assert (found.decision, found.rule_id) == ("ask", OTHERS_SKILL)
+
+
+def test_a_web_read_spared_in_a_tainted_chat_asks_with_someone_elses_skill() -> None:
+    read = action("web_fetch", "read", "made-up", outward=True)
+    assert decide(read, TAINTED, SHIPPED).decision == "allow"
+    context = dataclasses.replace(TAINTED, others_skill=True)
+    assert decide(read, context, SHIPPED).rule_id == OTHERS_SKILL
+
+
+def test_what_stays_on_this_mac_does_not_ask_for_someone_elses_skill() -> None:
+    context = dataclasses.replace(CLEAN, others_skill=True)
+    assert decide(action("read_file", "read"), context, SHIPPED).decision == "allow"
+    assert decide(action(), context, SHIPPED).decision == "allow"
+
+
+def test_a_deny_of_the_table_stands_over_someone_elses_skill() -> None:
+    context = dataclasses.replace(CLEAN, others_skill=True)
+    deny = Rule(id="no-web", decision="deny", tool="web_fetch")
+    read = action("web_fetch", "read", "made-up", outward=True)
+    assert decide(read, context, (*SHIPPED, deny)).rule_id == "no-web"
