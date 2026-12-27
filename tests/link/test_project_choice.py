@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -230,7 +231,7 @@ def test_a_press_that_does_not_fit_is_refused(
     bench: ChatBench,
     text: str,
     answers: str | None,
-    more: dict[str, object],
+    more: dict[str, Any],
     reason: str,
 ) -> None:
     (choice,) = choices(asked_then())

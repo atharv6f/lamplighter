@@ -137,29 +137,32 @@ _HARNESS_STATES: dict[str, records.StepState] = {
 _UNKNOWN_CLASS: records.ActionClass = "irreversible"
 
 
-def step_asked(
+def steps_asked(
     fold: SessionFold, question: records.Question
-) -> tuple[SessionFold, records.StepItem]:
-    """Make or update the step a question is put for, in the state `asking`.
+) -> tuple[SessionFold, tuple[records.StepItem, ...]]:
+    """Make or update the steps a question is put for, in the state `asking`.
 
-    The question's own case calls this, so the two change in one event.
+    The question's own case calls this, so they change in one event.
     """
-    place = int(question.step.rsplit("/", 1)[1])
-    known = fold.steps.get(place)
-    step = known or _new_step(
-        fold, question.step, question.tool, question.at, question.action_class
-    )
-    step = replace(
-        step,
-        state="asking",
-        decision="ask",
-        rule=question.rule,
-        rule_reason=question.rule_reason,
-        outward=question.outward,
-        action_class=question.action_class,
-        target=question.target,
-    )
-    return _with_step(fold, place, step), step
+    steps: list[records.StepItem] = []
+    for asked in (question, *(question.also or ())):
+        place = int(asked.step.rsplit("/", 1)[1])
+        step = fold.steps.get(place) or _new_step(
+            fold, asked.step, asked.tool, question.at, asked.action_class
+        )
+        step = replace(
+            step,
+            state="asking",
+            decision="ask",
+            rule=question.rule,
+            rule_reason=question.rule_reason,
+            outward=asked.outward,
+            action_class=asked.action_class,
+            target=asked.target,
+        )
+        fold = _with_step(fold, place, step)
+        steps.append(step)
+    return fold, tuple(steps)
 
 
 def tool_intent(fold: SessionFold, event: Event) -> Folded | None:

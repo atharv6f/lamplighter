@@ -6,6 +6,8 @@ ASCII on one line: nothing in it can move the cursor, hide text, reorder
 it, or pass one letter for another.
 """
 
+from collections.abc import Sequence
+
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
 from lamplighter.core.policy import (
     NO_RULE,
@@ -82,6 +84,13 @@ def summary_of(
     for name in sorted(arguments):
         lines.append(f"  {escaped(name)}: {value_text(arguments[name])}")
     return "\n".join(lines)
+
+
+def several_text(summaries: Sequence[str]) -> str:
+    """Give the summary of one question for several calls, each with its own."""
+    first = f"{len(summaries)} changes, and one yes runs them all."
+    numbered = (f"{place}. {text}" for place, text in enumerate(summaries, 1))
+    return "\n".join((first, *numbered))
 
 
 def server_asks_decision(policy: Decision) -> Decision:

@@ -6,12 +6,20 @@ an undo can take back does not ask at all, so it never gets here unless you
 chose to be asked.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.ports import ActionClass, CodeReason
 
 # The kinds of change no undo puts back.
 CANNOT_UNDO: tuple[ActionClass, ...] = ("irreversible", "external_message")
+
+_GRAVEST_FIRST: tuple[CodeReason, ...] = (
+    "outside_text",
+    "standing_change",
+    "others_see",
+    "cannot_undo",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +62,11 @@ def yes_needed(call: AskedCall) -> YesNeeded:
     """
     reason = _reason(call)
     return YesNeeded(reason, only_on_mac=call.standing and reason is not None)
+
+
+def strictest(reasons: Sequence[CodeReason | None]) -> CodeReason | None:
+    """Give the gravest of the reasons, or None when a press will do for each."""
+    return next((reason for reason in _GRAVEST_FIRST if reason in reasons), None)
 
 
 def _reason(call: AskedCall) -> CodeReason | None:

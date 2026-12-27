@@ -37,7 +37,7 @@ from lamplighter.core.event_types import (
     WORKSPACE_SAVED,
 )
 from lamplighter.core.harness_texts import without_repeat_warning
-from lamplighter.core.late_yes import LateYes, late_yeses
+from lamplighter.core.late_yes import LateYes, late_yeses, question_named
 from lamplighter.core.live_path import live_path
 from lamplighter.core.memory_snapshot import saved_indexes
 from lamplighter.core.model_choice import LastChoice, Signal
@@ -157,6 +157,28 @@ class Request:
     def action_hash(self) -> str:
         """Give the hash of the action the question was put for."""
         return _field(self.payload, "action_hash")
+
+    @property
+    def shown(self) -> str:
+        """Give the hash your yes is bound to: the action's, or that of all it shows."""
+        return _field(self.payload, "card_hash" if self.shared else "action_hash")
+
+    @property
+    def shared(self) -> bool:
+        """Say whether the question was put for other calls of the reply too."""
+        return "card_hash" in self.payload
+
+    @property
+    def named(self) -> JsonObject:
+        """Give the fields that name the question in what its call saves.
+
+        Calls that share a question are told apart by their place, so that a
+        yes used by one is not used up for the rest.
+        """
+        if not self.shared:
+            return {"approval_id": self.approval_id}
+        place = self.payload["call_index"]
+        return {"approval_id": self.approval_id, "approval_place": place}
 
     @property
     def expires_at(self) -> str:
@@ -563,7 +585,9 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             workspace_marks=_workspace_marks(events),
             tests=_newest_tests(events),
             your_words=_your_words(live),
-            open_requests=sum(not request.closed for request in requests.values()),
+            open_requests=len(
+                {each.approval_id for each in requests.values() if not each.closed}
+            ),
             memory_indexes=saved_indexes(events),
             session_size=_session_size(*_outside_repairs(live)),
             had_run=any(event.type == RUN_STARTED for event in events),
@@ -736,9 +760,9 @@ def _late_yeses(
     newest = {request.action_hash: request for request in requests.values()}
     unused = late_yeses(run)
     return {
-        asked_hash: (request, unused[request.approval_id])
+        asked_hash: (request, unused[question_named(request.named)])
         for asked_hash, request in newest.items()
-        if request.approval_id in unused
+        if question_named(request.named) in unused
     }
 
 
@@ -1055,35 +1079,57 @@ def _your_words(events: Sequence[Event]) -> tuple[tuple[int, str], ...]:
 def _requests(events: Sequence[Event]) -> dict[tuple[int, int], Request]:
     """Give each question of the session, by the reply's seq and the call's place.
 
+    A question put for several calls is found at the place of each.
     A closing event that names no question, a second closing event for one
     question, and a second question for one call can only come from a bug,
     so each is a broken log.
     """
     by_place: dict[tuple[int, int], Request] = {}
-    by_id: dict[str, tuple[int, int]] = {}
+    by_id: dict[str, tuple[tuple[int, int], ...]] = {}
     for event in events:
         if event.type == APPROVAL_ASKED:
-            place = (_whole(event, "reply_seq"), _whole(event, "call_index"))
+            put = _requests_put(event)
             approval_id = _text(event, "approval_id")
-            if place in by_place or approval_id in by_id:
+            if by_place.keys() & put.keys() or approval_id in by_id:
                 raise ValueError("approval_asked for a call that has a question")
-            for name in ("call_id", "action_hash", "summary", "expires_at", "rule_id"):
-                _text(event, name)
-            by_place[place] = Request(event.payload, event.at, event.seq, None, False)
-            by_id[approval_id] = place
+            by_place.update(put)
+            by_id[approval_id] = tuple(put)
         elif event.type in _CLOSINGS:
-            place = by_id.get(_text(event, "approval_id"))
-            if place is None or by_place[place].closed:
+            places = by_id.get(_text(event, "approval_id"))
+            if places is None or by_place[places[0]].closed:
                 raise ValueError(f"{event.type} names no open question")
             answer = (
                 _one_of(_ANSWERS, event, "answer")
                 if event.type == APPROVAL_ANSWERED
                 else None
             )
-            by_place[place] = dataclasses.replace(
-                by_place[place], answer=answer, closed=True
-            )
+            for place in places:
+                by_place[place] = dataclasses.replace(
+                    by_place[place], answer=answer, closed=True
+                )
     return by_place
+
+
+def _requests_put(event: Event) -> dict[tuple[int, int], Request]:
+    # One for each call the question shows. Those after the first have what
+    # is theirs in `also`, and share the rest.
+    reply_seq = _whole(event, "reply_seq")
+    also = event.payload.get("also", [])
+    if not isinstance(also, list):
+        raise ValueError("approval_asked has a list of calls that is no list")
+    put: dict[tuple[int, int], Request] = {}
+    own_fields: list[JsonValue] = [{}, *also]
+    for own in own_fields:
+        if not isinstance(own, dict):
+            raise ValueError("approval_asked names a call that is no object")
+        asked = dataclasses.replace(event, payload={**event.payload, **own})
+        for name in ("call_id", "action_hash", "summary", "expires_at", "rule_id"):
+            _text(asked, name)
+        place = (reply_seq, _whole(asked, "call_index"))
+        if place in put:
+            raise ValueError("approval_asked names one call twice")
+        put[place] = Request(asked.payload, event.at, event.seq, None, False)
+    return put
 
 
 def _holds(run: Sequence[Event]) -> dict[tuple[int, int], str]:

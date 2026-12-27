@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from lamplighter.core.arguments_check import problems
-from lamplighter.core.asking import ASK_YOU, ASKED, asked_in, asked_text
+from lamplighter.core.asking import ASK_YOU, ASKED, ASKING_TOOLS, asked_in, asked_text
 from lamplighter.core.button_answers import (
     NotTaken,
     has_buttons,
@@ -948,7 +948,7 @@ def _for_open_call(
     going_nowhere = _going_nowhere(view, first)
     if going_nowhere is not None:
         return EndRun("failed", REPEATED_CALL, "notice", going_nowhere)
-    not_run = _why_never_run(view, first, entries)
+    not_run = why_never_run(view, first, entries)
     if not_run is not None:
         return AnswerCall(first, not_run)
     if first.request is not None:
@@ -961,10 +961,31 @@ def _for_open_call(
     return RunCall(first, None, messages_waiting=bool(rows))
 
 
-def _why_never_run(
+def calls_after(
+    view: RunView, entries: Mapping[str, ToolEntry]
+) -> tuple[OpenCall, ...]:
+    """Give the open calls after the first that could each be asked about next.
+
+    They end at the first that would be answered without a decision. A log
+    tells two calls of one id apart only by the order of their results, so
+    they never share a question.
+    """
+    found: list[OpenCall] = []
+    ids = {call.call.id for call in view.open_calls[:1]}
+    for call in view.open_calls[1:]:
+        if call.call.id in ids or call.call.name in ASKING_TOOLS:
+            break
+        if why_never_run(view, call, entries) is not None:
+            break
+        ids.add(call.call.id)
+        found.append(call)
+    return tuple(found)
+
+
+def why_never_run(
     view: RunView, first: OpenCall, entries: Mapping[str, ToolEntry]
 ) -> HarnessKind | None:
-    # What is wrong with the call itself, or with its place in the reply.
+    """Say what is wrong with the call itself or its place in the reply, or None."""
     if asked_in(view.calls, first.reply_seq) is not None:
         return "after_question"
     if first.place >= MOST_CALLS_OF_A_REPLY:
@@ -992,6 +1013,9 @@ def _for_asked_call(
     # nothing that arrives later can run the call.
     now, proofs = read
     if request.answer == "yes":
+        if request.shared and any(row.inbound.kind == "message" for row in rows):
+            # "Wait, not the second one" still stops those not started.
+            return MakeWay()
         return RunCall(first, request, messages_waiting=bool(rows))
     if request.answer == "no":
         return AnswerCall(first, "declined")
@@ -1051,9 +1075,9 @@ def _for_mac_press(
 
 
 def _proof_holds(proofs: ProofsNow, proof: SavedProof, request: Request) -> bool:
-    # The text a signature says yes to: the question's id, its action's
-    # hash, which the question shows as `shown`, and its expiry.
-    text = question_text(request.approval_id, request.action_hash, request.expires_at)
+    # The text a signature says yes to: the question's id, the hash of all it
+    # shows, and its expiry.
+    text = question_text(request.approval_id, request.shown, request.expires_at)
     return saved_proof_holds(proofs, proof, text)
 
 

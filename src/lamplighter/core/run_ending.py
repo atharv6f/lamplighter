@@ -94,12 +94,13 @@ async def end_run(
         batch.append(in_run(view, at, LIMIT_HIT, payload))
     if move.reason == "cancelled":
         batch.append(in_run(view, at, CANCELLED, {}))
-    for call in view.open_calls:
-        request = call.request
-        if request is not None and not request.closed:
-            closing = {"approval_id": request.approval_id, "by": "run_end"}
-            cause = event_id_for(session_id, request.seq)
-            batch.append(in_run(view, at, APPROVAL_SUPERSEDED, closing, cause=cause))
+    asked = (call.request for call in view.open_calls if call.request is not None)
+    # Calls that share a question close it once.
+    still_open = {each.approval_id: each for each in asked if not each.closed}
+    for request in still_open.values():
+        closing = {"approval_id": request.approval_id, "by": "run_end"}
+        cause = event_id_for(session_id, request.seq)
+        batch.append(in_run(view, at, APPROVAL_SUPERSEDED, closing, cause=cause))
     answered = [
         (call, harness_result(call, "not_run", harness_texts.not_run(call.call.name)))
         for call in view.open_calls

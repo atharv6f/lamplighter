@@ -325,7 +325,7 @@ async def nothing_to_change(
     payload = await tool_payload(view, call, entry, planned, deps)
     if call.request is not None:
         # Named as in a result the harness writes, so the yes is used up.
-        payload = {**payload, "approval_id": call.request.approval_id}
+        payload = {**payload, **call.request.named}
     closed = await close_unstarted(session_id, ((call, payload),), deps)
     if isinstance(closed, Failure):
         return closed

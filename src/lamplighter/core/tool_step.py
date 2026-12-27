@@ -427,7 +427,7 @@ def harness_result(call: OpenCall, harness: HarnessKind, text: str) -> JsonObjec
         "harness": harness,
     }
     if call.request is not None:
-        payload["approval_id"] = call.request.approval_id
+        payload = {**payload, **call.request.named}
     return payload
 
 

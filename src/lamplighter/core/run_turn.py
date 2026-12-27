@@ -71,10 +71,12 @@ from lamplighter.core.next_move import (
     UseUp,
     Wait,
     WakeTest,
+    calls_after,
     next_move,
 )
 from lamplighter.core.not_taken import drop_press, use_up
 from lamplighter.core.open_account import WithOpenings, request_tools, run_entries
+from lamplighter.core.policy import Decision
 from lamplighter.core.proofs_taken import ProofsNow
 from lamplighter.core.rehearsals import rehearsal_tools
 from lamplighter.core.route_step import is_private, profiles, route_step
@@ -92,6 +94,7 @@ from lamplighter.core.run_view import OpenCall, RunView, view_of
 from lamplighter.core.save_step import mark_workspace, save_workspace
 from lamplighter.core.screen_move import screen_results
 from lamplighter.core.send_back_step import send_back
+from lamplighter.core.shared_card import NextCall
 from lamplighter.core.shared_words import leaving, words_of
 from lamplighter.core.sign_in_step import (
     await_sign_in,
@@ -638,7 +641,16 @@ async def _tool_move(
     if name in ASKING_TOOLS:
         read = await _asking_read(view, move.call, events, spec, deps)
         deps = replace(deps, tools=WithAsking(deps.tools, read))
-    arguments = move.call.call.arguments or {}
+
+    def wrong_day(call: OpenCall) -> Decision | None:
+        return wrong_day_refusal(
+            call.call.arguments or {},
+            shown[call.call.name],
+            view,
+            lambda: heard_in(events, view, spec, deps.clock.now(), deps.zone()),
+        )
+
+    following = () if move.approved is not None else calls_after(view, shown)
     return await decide_and_run(
         session_id,
         view,
@@ -648,12 +660,8 @@ async def _tool_move(
         deps,
         mode,
         await leaving(move.call, events, view, spec, deps.name_finder),
-        wrong_day_refusal(
-            arguments,
-            shown[name],
-            view,
-            lambda: heard_in(events, view, spec, deps.clock.now(), deps.zone()),
-        ),
+        wrong_day(move.call),
+        [NextCall(call, shown[call.call.name], wrong_day(call)) for call in following],
     )
 
 

@@ -157,6 +157,50 @@ def test_a_question_s_step_shows_what_it_would_touch_while_it_asks() -> None:
     assert step.target is not None and step.target.text == "notes/plan.txt"
 
 
+def test_a_question_for_two_calls_shows_both_and_both_steps_ask() -> None:
+    also: list[JsonValue] = [
+        {
+            "call_index": 1,
+            "call_id": "call-2",
+            "action_hash": "b" * 64,
+            "action_class": "irreversible",
+            "outward": True,
+            "target": "one second",
+        }
+    ]
+    folded = _asked(Log(), also=also, card_hash="c" * 64)
+    question = _question(folded)
+    assert question.shown == "c" * 64
+    assert question.also is not None
+    [other] = question.also
+    assert (other.step, other.tool) == (f"{SESSION}/4/1", "wait")
+    assert (other.can_undo, other.outward) == (False, True)
+    assert other.target is not None and other.target.text == "one second"
+    assert [(a.name, a.value.text) for a in other.arguments] == [("seconds", "1")]
+    steps = [
+        change.item
+        for change in folded.changes
+        if isinstance(change, ItemChange) and isinstance(change.item, StepItem)
+    ]
+    assert [(step.id, step.state) for step in steps] == [
+        (f"{SESSION}/4/0", "asking"),
+        (f"{SESSION}/4/1", "asking"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "also",
+    ["none", ["none"], [{"call_index": 1, "call_id": "another"}]],
+)
+def test_a_question_whose_other_call_does_not_read_is_not_placed(
+    also: JsonValue,
+) -> None:
+    state, seq = _asking(Log())
+    event = Log().question(seq)
+    payload = {**event.payload, "also": also, "card_hash": "c" * 64}
+    assert fold(state, replace(event, payload=payload)).placed is False
+
+
 def test_a_question_makes_its_run_ask_and_names_it_in_the_session() -> None:
     folded = _asked(Log())
     question, run, session = _question(folded), _run(folded), _session(folded)

@@ -234,6 +234,45 @@
   "running": true,
   "what": "made-up text"
  },
+ "AlsoAsked": {
+  "action_class": "external_message",
+  "arguments": [
+   {
+    "name": "made-up text",
+    "value": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   }
+  ],
+  "can_undo": true,
+  "label": "made-up text",
+  "outward": true,
+  "step": "made-up ItemId",
+  "target": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "tool": "made-up text"
+ },
  "AppModel": {
   "can_delete": true,
   "label": "made-up text",
@@ -5803,6 +5842,37 @@
    "code"
   ],
   "action_class": "external_message",
+  "also": [
+   {
+    "action_class": "external_message",
+    "arguments": [
+     {
+      "name": "made-up text",
+      "value": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     }
+    ],
+    "can_undo": true,
+    "label": "made-up text",
+    "outward": true,
+    "step": "made-up ItemId",
+    "target": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "tool": "made-up text"
+   }
+  ],
   "answer_waiting": {
    "answer": "unexpected",
    "at": "2026-12-09T22:15:04Z"
@@ -6119,6 +6189,23 @@
     "code"
    ],
    "action_class": "external_message",
+   "also": [
+    {
+     "action_class": "external_message",
+     "arguments": [],
+     "can_undo": true,
+     "label": "made-up text",
+     "outward": true,
+     "step": "made-up ItemId",
+     "target": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "tool": "made-up text"
+    }
+   ],
    "answer_waiting": {
     "answer": "unexpected",
     "at": "2026-12-09T22:15:04Z"
@@ -6378,6 +6465,16 @@
      "code"
     ],
     "action_class": "external_message",
+    "also": [
+     {
+      "action_class": "external_message",
+      "arguments": [],
+      "can_undo": true,
+      "outward": true,
+      "step": "made-up ItemId",
+      "tool": "made-up text"
+     }
+    ],
     "answer_waiting": {
      "answer": "unexpected",
      "at": "2026-12-09T22:15:04Z"
@@ -11213,6 +11310,16 @@
      "code"
     ],
     "action_class": "external_message",
+    "also": [
+     {
+      "action_class": "external_message",
+      "arguments": [],
+      "can_undo": true,
+      "outward": true,
+      "step": "made-up ItemId",
+      "tool": "made-up text"
+     }
+    ],
     "answer_waiting": {
      "answer": "unexpected",
      "at": "2026-12-09T22:15:04Z"

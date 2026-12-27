@@ -4884,6 +4884,11 @@ public struct Question: Codable, Sendable, Equatable {
     /// Every argument, each with its marks.
     public let arguments: [Argument]
 
+    /// The other changes the same question is put for, in the order they would run, after the one
+    /// the fields above name. One answer is for all of them, and `shown` covers them all. Null for
+    /// a question about one change.
+    public let also: [AlsoAsked]?
+
     /// Whether an undo would put it back.
     public let canUndo: Bool
 
@@ -4953,7 +4958,7 @@ public struct Question: Codable, Sendable, Equatable {
     public let endedOn: Place?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -4970,6 +4975,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.target = target
         self.actionClass = actionClass
         self.arguments = arguments
+        self.also = also
         self.canUndo = canUndo
         self.outward = outward
         self.rule = rule
@@ -5010,6 +5016,7 @@ public struct Question: Codable, Sendable, Equatable {
         case target
         case actionClass = "action_class"
         case arguments
+        case also
         case canUndo = "can_undo"
         case outward
         case rule
@@ -5051,6 +5058,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.target = try container.decodeIfPresent(MarkedText.self, forKey: .target)
         self.actionClass = try container.decode(ActionClass.self, forKey: .actionClass)
         self.arguments = try container.decode([Argument].self, forKey: .arguments)
+        self.also = try container.decodeIfPresent([AlsoAsked].self, forKey: .also)
         self.canUndo = try container.decode(Bool.self, forKey: .canUndo)
         self.outward = try container.decode(Bool.self, forKey: .outward)
         self.rule = try container.decode(String.self, forKey: .rule)
@@ -5093,6 +5101,7 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encodeIfPresent(target, forKey: .target)
         try container.encode(actionClass, forKey: .actionClass)
         try container.encode(arguments, forKey: .arguments)
+        try container.encodeIfPresent(also, forKey: .also)
         try container.encode(canUndo, forKey: .canUndo)
         try container.encode(outward, forKey: .outward)
         try container.encode(rule, forKey: .rule)
@@ -5113,6 +5122,56 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encodeIfPresent(answeredKey, forKey: .answeredKey)
         try container.encodeIfPresent(endedAt, forKey: .endedAt)
         try container.encodeIfPresent(endedOn, forKey: .endedOn)
+    }
+}
+
+/// One more change that a question is put for, beside its first.
+public struct AlsoAsked: Codable, Sendable, Equatable {
+    /// The step that asks.
+    public let step: ItemId
+
+    /// The tool.
+    public let tool: String
+
+    /// A fixed name for what the call would do, as in `Question`.
+    public let label: String?
+
+    /// What the call would touch, as in `Question`.
+    public let target: MarkedText?
+
+    /// What kind of change it is.
+    public let actionClass: ActionClass
+
+    /// Every argument, each with its marks.
+    public let arguments: [Argument]
+
+    /// Whether an undo would put it back.
+    public let canUndo: Bool
+
+    /// Whether it sends something off this Mac.
+    public let outward: Bool
+
+    /// Makes the record from its fields.
+    public init(step: ItemId, tool: String, label: String? = nil, target: MarkedText? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool) {
+        self.step = step
+        self.tool = tool
+        self.label = label
+        self.target = target
+        self.actionClass = actionClass
+        self.arguments = arguments
+        self.canUndo = canUndo
+        self.outward = outward
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case step
+        case tool
+        case label
+        case target
+        case actionClass = "action_class"
+        case arguments
+        case canUndo = "can_undo"
+        case outward
     }
 }
 

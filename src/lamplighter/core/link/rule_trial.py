@@ -25,7 +25,8 @@ def rule_trial(
 
     Only a question the rule itself would let through counts: one the
     table with it allows and the table without it does not. So a rule that
-    asks or denies removes no question.
+    asks or denies removes no question. One put for several changes counts
+    once for each of them.
     """
     removed: list[str] = []
     still: list[str] = []
@@ -39,10 +40,14 @@ def rule_trial(
             removed.append(question.id)
         elif question.answer == "no":
             against.append(question.id)
-    examples = (
-        *removed[:EXAMPLES_EACH],
-        *still[:EXAMPLES_EACH],
-        *against[:EXAMPLES_EACH],
+    examples = tuple(
+        dict.fromkeys(
+            (
+                *removed[:EXAMPLES_EACH],
+                *still[:EXAMPLES_EACH],
+                *against[:EXAMPLES_EACH],
+            )
+        )
     )
     return RuleTrial(
         looked_at=len(questions),

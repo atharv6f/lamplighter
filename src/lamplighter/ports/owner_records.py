@@ -3646,6 +3646,11 @@ class Question:
     # Every argument, each with its marks.
     arguments: tuple[Argument, ...]
 
+    # The other changes the same question is put for, in the order they would run, after
+    # the one the fields above name. One answer is for all of them, and `shown` covers
+    # them all. Null for a question about one change.
+    also: tuple[AlsoAsked, ...] | None = None
+
     # Whether an undo would put it back.
     can_undo: bool
 
@@ -3716,6 +3721,35 @@ class Question:
 
     # Where the answer came from.
     ended_on: Place | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AlsoAsked:
+    """One more change that a question is put for, beside its first."""
+
+    # The step that asks.
+    step: ItemId
+
+    # The tool.
+    tool: str
+
+    # A fixed name for what the call would do, as in `Question`.
+    label: str | None = None
+
+    # What the call would touch, as in `Question`.
+    target: MarkedText | None = None
+
+    # What kind of change it is.
+    action_class: ActionClass
+
+    # Every argument, each with its marks.
+    arguments: tuple[Argument, ...]
+
+    # Whether an undo would put it back.
+    can_undo: bool
+
+    # Whether it sends something off this Mac.
+    outward: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
