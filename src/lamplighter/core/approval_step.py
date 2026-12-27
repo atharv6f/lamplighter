@@ -889,7 +889,8 @@ def _answered_at_once(
 ) -> JsonObject | None:
     # The answer saved with the question when no person answers it.
     match spec.kind:
-        case "chat":
+        # A comment's only tool is one its own table allows, so it asks nothing.
+        case "chat" | "comment":
             return None
         case "shadow":
             answer, by = "no", "shadow"

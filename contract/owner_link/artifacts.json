@@ -3,6 +3,14 @@
   "ArtifactId": {
    "doc": "The id of an artifact: a document, slides, a sheet, a page or a whiteboard.",
    "base": "string"
+  },
+  "PartId": {
+   "doc": "The id of a part of an artifact, such as a paragraph or a box on a slide.",
+   "base": "string"
+  },
+  "CommentId": {
+   "doc": "The id of a comment on an artifact: `c-` and twelve small hex digits. The client makes it.",
+   "base": "string"
   }
  },
  "enum": {
@@ -22,6 +30,23 @@
     "tight": "Little.",
     "normal": "The usual.",
     "airy": "A lot."
+   }
+  },
+  "CommentState": {
+   "doc": "Where a comment stands after one of its lines.",
+   "values": {
+    "waiting": "You wrote it, and it has no answer yet.",
+    "asks": "Lamplighter needs something from you before it can go on.",
+    "done": "It is answered, and what it changed is in the artifact.",
+    "kept": "You kept it.",
+    "undone": "You took back what it changed."
+   }
+  },
+  "CommentWriter": {
+   "doc": "Who wrote a line of a comment.",
+   "values": {
+    "you": "The owner.",
+    "lamplighter": "Lamplighter."
    }
   }
  },
@@ -120,6 +145,111 @@
      "Its newest version."
     ]
    ]
+  },
+  "MarkedWords": {
+   "doc": "The words of a part that a comment is about, with a few on each side to find them by.",
+   "fields": [
+    [
+     "before",
+     "string",
+     "What stands before them."
+    ],
+    [
+     "words",
+     "string",
+     "The words."
+    ],
+    [
+     "after",
+     "string",
+     "What stands after them."
+    ]
+   ]
+  },
+  "CommentLine": {
+   "doc": "One line of a comment.",
+   "fields": [
+    [
+     "number",
+     "int",
+     "Its place, from 1."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was written."
+    ],
+    [
+     "by",
+     "CommentWriter",
+     "Who wrote it."
+    ],
+    [
+     "state",
+     "CommentState",
+     "Where the comment stood after it."
+    ],
+    [
+     "text",
+     "MarkedText",
+     "What it says. Empty for a Keep and an Undo. It may repeat text from outside when the artifact holds some."
+    ],
+    [
+     "landed_in",
+     "int?",
+     "The version of the artifact it made. Null when it changed nothing."
+    ]
+   ]
+  },
+  "Comment": {
+   "doc": "A comment on an artifact, with its answers.",
+   "fields": [
+    [
+     "id",
+     "CommentId",
+     "Its id."
+    ],
+    [
+     "artifact",
+     "ArtifactId",
+     "What it is on."
+    ],
+    [
+     "part",
+     "PartId?",
+     "The part it is on, which may be gone by now. Null for all of it."
+    ],
+    [
+     "label",
+     "string?",
+     "A few words that name the part, such as its heading. Null for all of it, and while the service is down."
+    ],
+    [
+     "marked",
+     "MarkedWords?",
+     "The words it is about. Null for the whole part."
+    ],
+    [
+     "session",
+     "SessionId?",
+     "The chat it is shown in."
+    ],
+    [
+     "changed",
+     "bool",
+     "Whether what it changed is still in the artifact, so an Undo has something to take back."
+    ],
+    [
+     "parts",
+     "[PartId]",
+     "The parts that still read as it left them, for the app to mark."
+    ],
+    [
+     "lines",
+     "[CommentLine]",
+     "Its lines, oldest first. The newest one's `state` is the comment's."
+    ]
+   ]
   }
  },
  "capability": {
@@ -177,8 +307,241 @@
      "next_offset",
      "int?",
      "Where the next piece starts. Null at the end."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `artifacts` collection."
     ]
    ]
+  },
+  "artifact.comments": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "The comments on an artifact. When they are too many for one answer, the oldest that were kept or undone are left out first. A deleted artifact is `no_such`.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "comments",
+     "[Comment]",
+     "The comments, oldest first."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `comments` collection."
+    ]
+   ]
+  },
+  "session.comments": {
+   "kind": "read",
+   "needs": "artifacts",
+   "doc": "The comments shown in a chat, but those on a deleted artifact. A client sets them among the messages by their times. When they are too many for one answer, the oldest that were kept or undone are left out first.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "comments",
+     "[Comment]",
+     "The comments, oldest first."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `comments` collection."
+    ]
+   ]
+  },
+  "artifact.comment": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Say what to change in an artifact, or ask about it. It is saved before the call returns, and answered by a helper of its own beside the chat. In safe mode it waits. The same comment sent again is saved once.",
+   "params": [
+    [
+     "comment",
+     "CommentId",
+     "Its id, made by the client."
+    ],
+    [
+     "artifact",
+     "ArtifactId",
+     "What it is on."
+    ],
+    [
+     "part",
+     "PartId?",
+     "The part it is on. Null for all of it."
+    ],
+    [
+     "version",
+     "int",
+     "The version you were shown."
+    ],
+    [
+     "marked",
+     "MarkedWords?",
+     "The words it is about."
+    ],
+    [
+     "text",
+     "string",
+     "What you say."
+    ],
+    [
+     "session",
+     "SessionId?",
+     "The chat it is shown in."
+    ]
+   ],
+   "result": [
+    [
+     "comment",
+     "Comment",
+     "The comment as it now is."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "session_gone"
+   ]
+  },
+  "artifact.comment_reply": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Say more under a comment that has its answer. The same helper goes on with it.",
+   "params": [
+    [
+     "comment",
+     "CommentId",
+     "Which."
+    ],
+    [
+     "after",
+     "int",
+     "The number of the last line you were shown."
+    ],
+    [
+     "text",
+     "string",
+     "What you say."
+    ]
+   ],
+   "result": [
+    [
+     "comment",
+     "Comment",
+     "The comment as it now is."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
+  },
+  "artifact.comment_keep": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Keep what a comment changed, or put its answer away.",
+   "params": [
+    [
+     "comment",
+     "CommentId",
+     "Which."
+    ],
+    [
+     "after",
+     "int",
+     "The number of the last line you were shown."
+    ]
+   ],
+   "result": [
+    [
+     "comment",
+     "Comment",
+     "The comment as it now is."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
+  },
+  "artifact.comment_undo": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Take back all that a comment changed, in one new version. When something in the same place changed later, nothing is taken back and `changed_up_to` says so: ask, and send it again as `up_to` to lose that too.",
+   "params": [
+    [
+     "comment",
+     "CommentId",
+     "Which."
+    ],
+    [
+     "after",
+     "int",
+     "The number of the last line you were shown."
+    ],
+    [
+     "up_to",
+     "int?",
+     "The version up to which later changes in the same places may be lost: `changed_up_to` of the answer before."
+    ]
+   ],
+   "result": [
+    [
+     "comment",
+     "Comment",
+     "The comment as it now is."
+    ],
+    [
+     "changed_up_to",
+     "int?",
+     "Set when nothing was taken back, since something in the same place changed later. The artifact's version then."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
+  },
+  "artifact.comment_delete": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Delete a comment, answered or not. Its helper stops, and what it changed stays in the artifact. It is kept for 30 days, and `deleted.bring_back` puts it back.",
+   "params": [
+    [
+     "comment",
+     "CommentId",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  }
+ },
+ "collection": {
+  "artifacts": {
+   "doc": "The artifacts and their versions.",
+   "read": "artifact.get"
+  },
+  "comments": {
+   "doc": "The comments on artifacts.",
+   "read": "artifact.comments"
   }
  }
 }

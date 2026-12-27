@@ -14,6 +14,8 @@ public struct CollectionRow: Sendable, Equatable {
 
 /// Every collection, in the contract's order.
 public let collectionRows: [CollectionRow] = [
+    CollectionRow(name: "artifacts", read: "artifact.get"),
+    CollectionRow(name: "comments", read: "artifact.comments"),
     CollectionRow(name: "attention", read: "attention.list"),
     CollectionRow(name: "copies", read: "copy.list"),
     CollectionRow(name: "connectors", read: "connector.list"),

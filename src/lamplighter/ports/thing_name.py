@@ -8,6 +8,7 @@ from typing import Literal
 from lamplighter.ports.value_rules import (
     is_account_id,
     is_artifact_id,
+    is_comment_id,
     is_id,
     is_item_id,
     is_job_id,
@@ -16,7 +17,7 @@ from lamplighter.ports.value_rules import (
 )
 
 type ThingKind = Literal[
-    "chat", "job", "fact", "skill", "folder", "account", "artifact"
+    "chat", "job", "fact", "skill", "folder", "account", "artifact", "comment"
 ]
 
 # Each kind, and the rule its ids keep. A job's run is a chat, so it has no
@@ -29,6 +30,7 @@ _ID_RULES: Mapping[ThingKind, Callable[[str], bool]] = {
     "folder": is_id,
     "account": is_account_id,
     "artifact": is_artifact_id,
+    "comment": is_comment_id,
 }
 THING_KINDS: tuple[ThingKind, ...] = tuple(_ID_RULES)
 _KIND_OF_WORD: Mapping[str, ThingKind] = {kind: kind for kind in THING_KINDS}

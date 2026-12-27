@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
+from lamplighter.core.counted_runs import counts_as_a_run
 from lamplighter.core.day_tally import local_day
 from lamplighter.core.event_types import (
     COMPACTION,
@@ -62,7 +63,7 @@ class DayCosts:
                     event.payload.get("cost_micro_dollars"),
                     asked.get(event.run_id),
                 )
-            elif event.type == RUN_STARTED and event.payload.get("trigger") != "shadow":
+            elif event.type == RUN_STARTED and counts_as_a_run(event.payload):
                 day.runs += 1
             elif event.type == SPEND_NOTED:
                 _called(day, event.payload.get("micro_dollars"), None)
