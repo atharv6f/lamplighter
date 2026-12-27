@@ -2682,6 +2682,52 @@ public struct SelftestPartReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Save what was typed into a document in the app as its next version, all of it or none.
+public struct DocumentTypeParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version it was typed into. Changes to other parts since then don't matter.
+    public let version: Int
+
+    /// What was typed, at most once for each part or cell.
+    public let typed: [DocumentTyped]
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int, typed: [DocumentTyped]) {
+        self.artifact = artifact
+        self.version = version
+        self.typed = typed
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case typed
+    }
+}
+
+/// Save what was typed into a document in the app as its next version, all of it or none.
+public struct DocumentTypeReturns: Codable, Sendable, Equatable {
+    /// The version that holds it. The one it was typed into, when it changes nothing.
+    public let version: Int
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, atPos: Pos) {
+        self.version = version
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case atPos = "at_pos"
+    }
+}
+
 /// The folders, in the owner's order.
 public struct FolderListParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.

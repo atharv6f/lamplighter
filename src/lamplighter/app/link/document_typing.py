@@ -1,0 +1,128 @@
+"""The act `document.type`: saves what you typed into a document in the app."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+from lamplighter.app.link.act_runner import ActRow, Plan, Written
+from lamplighter.app.link.artifact_change import ChangeParts, save_yours
+from lamplighter.app.link.artifacts import artifact_at
+from lamplighter.app.link.context import LinkContext
+from lamplighter.core.artifact_changes import Edited, part_ids
+from lamplighter.core.artifact_edits import with_edits
+from lamplighter.ports import (
+    ArtifactAt,
+    Failure,
+    JsonObject,
+    Typed,
+    TypedAway,
+    TypedPart,
+    TypedText,
+    TypedTick,
+    TypedWords,
+    Unreadable,
+    artifact_part_id_for,
+)
+from lamplighter.ports.owner_link import Refusal, refusal
+from lamplighter.ports.owner_records import (
+    DocumentRun,
+    DocumentTyped,
+    DocumentTypeParams,
+    DocumentTypeReturns,
+)
+
+# More pieces than anyone types between two saves, a long paste included.
+MOST_TYPED = 2_000
+_TOO_MANY = f"typed: from 1 to {MOST_TYPED}."
+_NO_TEXT = "This artifact is no document."
+_LEFT_OUT = "typed: a piece lacks what its kind needs."
+
+
+@dataclass(frozen=True)
+class TypingParts:
+    """What the act uses: what turns typing in a document into edits."""
+
+    typing: TypedText
+
+
+async def document_type(
+    context: LinkContext, params: DocumentTypeParams, client: str
+) -> Plan:
+    """Plan to save the typing as one version.
+
+    It is worked out on the version you typed in, so the same request run
+    again asks for the very same save.
+    """
+    artifacts = context.own.get(ChangeParts).artifacts
+    typing = context.own.get(TypingParts).typing
+
+    async def write() -> DocumentTypeReturns | Refusal | Failure:
+        typed = _typed(params.typed)
+        if isinstance(typed, Refusal):
+            return typed
+        at = await artifact_at(context, params.artifact, params.version)
+        if isinstance(at, Refusal | Failure):
+            return at
+        if at.head.type != "document" or at.head.type not in artifacts.forms:
+            return refusal("bad_request", _NO_TEXT)
+        edited = _edited(typing, at, typed, params.request_id)
+        if isinstance(edited, Refusal):
+            return edited
+        if not edited.edits:
+            return DocumentTypeReturns(version=at.version, at_pos=0)
+        version = await save_yours(artifacts, edited, params.request_id, client)
+        if isinstance(version, Refusal | Failure):
+            return version
+        return DocumentTypeReturns(version=version, at_pos=0)
+
+    return Plan(way=Written(write), state="")
+
+
+def _edited(
+    typing: TypedText, at: ArtifactAt, typed: Sequence[Typed], request_id: str
+) -> Edited | Refusal:
+    ids = part_ids(lambda count: artifact_part_id_for(request_id, count))
+    edits = typing.edits(at, typed, ids)
+    if isinstance(edits, Unreadable):
+        return refusal("bad_change", "\n".join(edits.problems))
+    return Edited(with_edits(at, edits), edits)
+
+
+def _typed(asked: Sequence[DocumentTyped]) -> list[Typed] | Refusal:
+    if not 1 <= len(asked) <= MOST_TYPED:
+        return refusal("bad_request", _TOO_MANY)
+    found = [_one(each) for each in asked]
+    whole = [each for each in found if each is not None]
+    return whole if len(whole) == len(found) else refusal("bad_request", _LEFT_OUT)
+
+
+def _one(asked: DocumentTyped) -> Typed | None:
+    runs = tuple(_run(run) for run in asked.runs or ())
+    if asked.kind == "add":
+        return TypedPart(asked.part, runs, asked.like)
+    if asked.part is None:
+        return None
+    match asked.kind:
+        case "write" if asked.runs is not None:
+            if asked.row is None or asked.column is None:
+                return TypedWords(asked.part, runs)
+            return TypedWords(asked.part, runs, (asked.row, asked.column))
+        case "tick" if asked.done is not None:
+            return TypedTick(asked.part, asked.done)
+        case "remove":
+            return TypedAway(asked.part)
+        case _:
+            return None
+
+
+def _run(run: DocumentRun) -> JsonObject:
+    return {
+        "text": run.text,
+        "bold": run.bold,
+        "italic": run.italic,
+        "strike": run.strike,
+        "code": run.code,
+        "link": run.link,
+    }
+
+
+ACTS: Mapping[str, ActRow] = {"document.type": ActRow(handler=document_type)}

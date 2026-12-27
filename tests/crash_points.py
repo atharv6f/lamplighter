@@ -185,6 +185,7 @@ READS: Mapping[str, frozenset[str]] = {
             "faults",
         }
     ),
+    "TypedText": frozenset({"edits"}),
     "ArtifactLibrary": frozenset(
         {"head", "get", "get_at", "part_at", "versions", "all", "find"}
     ),

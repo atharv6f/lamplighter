@@ -96,6 +96,7 @@ from tests.owner_link.no_artifacts import (
     file_makers,
     no_things,
     sheet_parts,
+    typing_parts,
 )
 from tests.owner_link.no_exports import manage_sessions_parts
 from tests.owner_link.no_folders import folder_parts
@@ -354,6 +355,7 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     sheet_parts,
     file_makers,
     change_parts,
+    typing_parts,
     manage_sessions_parts,
     _memory,
     _memory_test,

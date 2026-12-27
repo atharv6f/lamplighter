@@ -1694,6 +1694,93 @@ public struct ConnectionPoint: Codable, Sendable, Equatable {
     }
 }
 
+/// A piece of a document's text with its marks. A line end in the text is a new line in the same
+/// part.
+public struct DocumentRun: Codable, Sendable, Equatable {
+    /// The words.
+    public let text: String
+
+    /// Whether they are bold.
+    public let bold: Bool?
+
+    /// Whether they are in italics.
+    public let italic: Bool?
+
+    /// Whether they are struck through.
+    public let strike: Bool?
+
+    /// Whether they are code.
+    public let code: Bool?
+
+    /// The web page or mail address they lead to. Any other address is left out.
+    public let link: String?
+
+    /// Makes the record from its fields.
+    public init(text: String, bold: Bool? = nil, italic: Bool? = nil, strike: Bool? = nil, code: Bool? = nil, link: String? = nil) {
+        self.text = text
+        self.bold = bold
+        self.italic = italic
+        self.strike = strike
+        self.code = code
+        self.link = link
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text
+        case bold
+        case italic
+        case strike
+        case code
+        case link
+    }
+}
+
+/// One thing typed into a document.
+public struct DocumentTyped: Codable, Sendable, Equatable {
+    /// What it is.
+    public let kind: DocumentTypedKind
+
+    /// The id of the part. For `add`, the part to go after, and first without one. Parts added
+    /// after the same one stand in the order given.
+    public let part: String?
+
+    /// For `write` and `add`: all the words there are now.
+    public let runs: [DocumentRun]?
+
+    /// For `write` in a table: the cell's row. The names of the columns are row 0.
+    public let row: Int?
+
+    /// For `write` in a table: the cell's column, from 0.
+    public let column: Int?
+
+    /// For `add`: the id of the part it is the same kind as. A paragraph without one.
+    public let like: String?
+
+    /// For `tick`: whether the box has its tick.
+    public let done: Bool?
+
+    /// Makes the record from its fields.
+    public init(kind: DocumentTypedKind, part: String? = nil, runs: [DocumentRun]? = nil, row: Int? = nil, column: Int? = nil, like: String? = nil, done: Bool? = nil) {
+        self.kind = kind
+        self.part = part
+        self.runs = runs
+        self.row = row
+        self.column = column
+        self.like = like
+        self.done = done
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case part
+        case runs
+        case row
+        case column
+        case like
+        case done
+    }
+}
+
 /// A folder of chats.
 public struct Folder: Codable, Sendable, Equatable {
     /// Its id.

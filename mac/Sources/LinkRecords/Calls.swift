@@ -718,6 +718,17 @@ public enum Calls {
             safeMode: "refused",
             reasons: ["no_trial_copy"]))
 
+    /// Save what was typed into a document in the app as its next version, all of it or none.
+    public static let documentType =
+        Call<DocumentTypeParams, DocumentTypeReturns>(
+        row: CallRow(
+            name: "document.type",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_change", "changed_since_shown"]))
+
     /// The folders, in the owner's order.
     public static let folderList =
         Call<FolderListParams, FolderListReturns>(
@@ -2127,6 +2138,7 @@ public enum Calls {
         selftestKill.row,
         selftestPoints.row,
         selftestPart.row,
+        documentType.row,
         folderList.row,
         folderCreate.row,
         folderRename.row,

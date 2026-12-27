@@ -2131,6 +2131,55 @@
  "DeliveryShownReturns": {
   "at_pos": 7
  },
+ "DocumentRun": {
+  "bold": true,
+  "code": true,
+  "italic": true,
+  "link": "made-up text",
+  "strike": true,
+  "text": "made-up text"
+ },
+ "DocumentTypeParams": {
+  "artifact": "made-up ArtifactId",
+  "typed": [
+   {
+    "column": 7,
+    "done": true,
+    "kind": "remove",
+    "like": "made-up text",
+    "part": "made-up text",
+    "row": 7,
+    "runs": [
+     {
+      "text": "made-up text"
+     }
+    ]
+   }
+  ],
+  "version": 7
+ },
+ "DocumentTypeReturns": {
+  "at_pos": 7,
+  "version": 7
+ },
+ "DocumentTyped": {
+  "column": 7,
+  "done": true,
+  "kind": "remove",
+  "like": "made-up text",
+  "part": "made-up text",
+  "row": 7,
+  "runs": [
+   {
+    "bold": true,
+    "code": true,
+    "italic": true,
+    "link": "made-up text",
+    "strike": true,
+    "text": "made-up text"
+   }
+  ]
+ },
  "DrillResult": {
   "attempts": 7,
   "lines": [

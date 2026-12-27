@@ -465,6 +465,32 @@ public struct ToolChange: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ToolChange] = [ToolChange.same, ToolChange.changed, ToolChange.new, ToolChange.gone]
 }
 
+/// What was typed into a document.
+public struct DocumentTypedKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The words of a part or of one cell of a table are now `runs`.
+    public static let write = DocumentTypedKind(rawValue: "write")
+
+    /// A box was ticked or its tick taken away, as `done` says.
+    public static let tick = DocumentTypedKind(rawValue: "tick")
+
+    /// A new part, with `runs` as its words, right after `part` or first.
+    public static let add = DocumentTypedKind(rawValue: "add")
+
+    /// The part was deleted. A heading goes alone, and its section stays.
+    public static let remove = DocumentTypedKind(rawValue: "remove")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [DocumentTypedKind] = [DocumentTypedKind.write, DocumentTypedKind.tick, DocumentTypedKind.add, DocumentTypedKind.remove]
+}
+
 /// What kind of thing a candidate changes.
 public struct Surface: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

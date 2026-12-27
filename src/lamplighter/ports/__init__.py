@@ -631,6 +631,14 @@ from lamplighter.ports.trace_sink import (
     TraceSink,
 )
 from lamplighter.ports.trace_viewer import TraceViewer
+from lamplighter.ports.typed_words import (
+    Typed,
+    TypedAway,
+    TypedPart,
+    TypedText,
+    TypedTick,
+    TypedWords,
+)
 from lamplighter.ports.undoer import (
     OWNER_BITS,
     ChangeSet,
@@ -739,6 +747,12 @@ __all__ = [
     "PartDraft",
     "Place",
     "Unreadable",
+    "Typed",
+    "TypedAway",
+    "TypedPart",
+    "TypedText",
+    "TypedTick",
+    "TypedWords",
     "added",
     "ArtifactAt",
     "ArtifactHead",
