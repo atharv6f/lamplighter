@@ -81,7 +81,7 @@ async def _send_new(
     events = await context.log.read(session.id, 0)
     if isinstance(events, Failure):
         return events
-    reach = await reach_in(context, session, events, params.send_out)
+    reach = await reach_in(context, session.id, params.send_out)
     if isinstance(reach, Failure):
         return reach
     added = await attached(context, params.images, params.files, params.links, reach)

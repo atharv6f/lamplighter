@@ -81,6 +81,7 @@ from lamplighter.core.next_move import (
     Wait,
     WakeTest,
     calls_after,
+    ends_the_open_run,
     next_move,
     starts_work,
 )
@@ -326,25 +327,30 @@ async def _read_pass(
     pending = await deps.inbox.pending()
     if isinstance(pending, Failure):
         return pending
-    # A message kept on this Mac is left for a run that is kept here too. It
-    # can meet another one only when you change the model in the moment that
-    # one starts.
+    view = view_of(events)
+    if isinstance(view, Failure):
+        return view
+    is_open = view.run_id is not None
     rows = [
         row
         for row in pending
         if row.inbound.conversation == session_id
-        # One you took back is used up with no model reading it.
-        and (kept or row.taken_back or not row.inbound.private)
+        and (kept or _needs_no_model(row, is_open))
     ]
-    view = view_of(events)
-    if isinstance(view, Failure):
-        return view
     # Read once for the pass, so every check of it sees one time.
     now = utc_text(deps.clock.now())
     limits = await _limits(deps)
     if isinstance(limits, Failure):
         return limits
     return view, rows, now, limits
+
+
+def _needs_no_model(row: InboxEntry, is_open: bool) -> bool:
+    # A message kept on this Mac is left for a run that is kept here too. One you
+    # took back is used up with no model reading it, and one that replaces an
+    # earlier message first ends the open run, as a stop does.
+    ends_it = is_open and ends_the_open_run(row.inbound)
+    return row.taken_back or ends_it or not row.inbound.private
 
 
 # What a pass reads once: the caps reached, the configs out of use, the

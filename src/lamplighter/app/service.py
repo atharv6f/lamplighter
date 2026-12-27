@@ -1903,6 +1903,7 @@ class _Service:
             roots=SessionRoots(stores.log),
             default_branches=_default_branches(self._parts.coding),
             pairing=self._phone.code_sent,
+            starts_here=self._starts_here,
         )
 
     def _ticker_parts(self, safe: bool) -> TickerParts:

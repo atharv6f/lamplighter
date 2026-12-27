@@ -46,6 +46,12 @@ class Saved:
         ]
         return tuple(held[:limit])
 
+    async def open_texts(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        shown = [each for each in self.messages if not each.once_private]
+        return await Saved(shown, self.failure).texts(words, limit)
+
 
 async def title_of(session_id: str) -> str | Failure:
     """Give the made-up title of a chat."""
@@ -231,6 +237,12 @@ def test_you_are_told_of_each_chat_left_out_and_the_model_is_not() -> None:
     assert result(saved, "tower", "private_run").left_out == ()
     # One with some of the words only is no answer to them.
     assert result(saved, "lamp tower").left_out == ()
+
+
+def test_many_kept_here_take_no_place_of_one_that_may_be_given() -> None:
+    kept = [message(f"tower {n}", n, once_private=True) for n in range(100, 200)]
+    text = search(Saved([message("the open tower", 1), *kept]), "tower")
+    assert "the open tower" in text
 
 
 def test_a_title_that_cannot_be_read_is_the_failure() -> None:

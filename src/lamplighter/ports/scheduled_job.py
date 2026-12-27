@@ -124,8 +124,8 @@ class Standing:
 
     `headline` says it in a line, and `line` adds to it. `due_at` and
     `session_id` are of the run that wrote it, and so are the two marks: the
-    run had read outside text, and the run was private. A job may stop being
-    private later, and what a private run wrote stays private.
+    run had read outside text, and the run was kept on this Mac. You may send the
+    job out later, and what a kept run wrote stays here.
     """
 
     headline: str

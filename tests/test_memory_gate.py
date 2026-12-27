@@ -170,8 +170,13 @@ def test_replaces_must_name_an_item_in_use() -> None:
     decided = decide(candidate(replaces=gone.id), gone, same)
     assert decided.reason == "bad_replaces"
     assert decide(candidate(replaces="m-999999999999")).reason == "bad_replaces"
-    hidden = item("m-1a1a1a1a1a1a", "Sam eats fish.", private=True)
+    hidden = dataclasses.replace(
+        item("m-1a1a1a1a1a1a", "Sam eats fish.", private=True), session_id="other"
+    )
     assert decide(candidate(replaces=hidden.id), hidden).reason == "bad_replaces"
+    # A chat you sent out may mend what it saved itself while it was kept here.
+    own = dataclasses.replace(hidden, session_id=candidate().session_id)
+    assert decide(candidate(replaces=own.id), own).replace == (own.id,)
 
 
 def test_a_correction_kept_here_leaves_the_shared_item_to_the_others() -> None:

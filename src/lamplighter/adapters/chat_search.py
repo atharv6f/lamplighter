@@ -135,10 +135,10 @@ class ChatSearch:
         if not 0 < len(words) <= MOST_WORDS:
             text = f"search_chats needs 1 to {MOST_WORDS} words."
             return ToolResult(text, is_error=True, effect="none", clean=True)
-        found = await self._sessions.texts(words, _LOOKED_AT)
+        found = await self._texts(words)
         if isinstance(found, Failure):
             return found
-        left_out = await self._passed_over(found)
+        left_out = await self._passed_over(words)
         if isinstance(left_out, Failure):
             return left_out
         result = await self._of(words, found)
@@ -146,10 +146,20 @@ class ChatSearch:
             return result
         return replace(result, left_out=left_out)
 
-    async def _passed_over(
-        self, found: Sequence[FoundText]
-    ) -> tuple[LeftOut, ...] | Failure:
+    async def _texts(self, words: Sequence[str]) -> Sequence[FoundText] | Failure:
+        # What is kept on this Mac takes no place among the newest ones a chat on
+        # another model gets, which would tell it that something is there.
+        if may_know(self._asker, True):
+            return await self._sessions.texts(words, _LOOKED_AT)
+        return await self._sessions.open_texts(words, _LOOKED_AT)
+
+    async def _passed_over(self, words: Sequence[str]) -> tuple[LeftOut, ...] | Failure:
         # Each chat kept on this Mac with a text that holds every word.
+        if may_know(self._asker, True):
+            return ()
+        found = await self._sessions.texts(words, _LOOKED_AT)
+        if isinstance(found, Failure):
+            return found
         hidden = dict.fromkeys(
             each.session_id
             for each in found
@@ -193,7 +203,7 @@ class ChatSearch:
         by_id: dict[str, FoundText] = {}
         held: Counter[str] = Counter()
         for word in words:
-            found = await self._sessions.texts((word,), _LOOKED_AT)
+            found = await self._texts((word,))
             if isinstance(found, Failure):
                 return found
             by_id.update((each.event_id, each) for each in found)

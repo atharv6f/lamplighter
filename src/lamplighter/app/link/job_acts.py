@@ -53,7 +53,7 @@ async def job_run_now(
     # TODO: refuse with `cap_reached` and `local_model_down` before the
     # save, by the chat's own check of a run that would end at once, once
     # that check is on the main branch. Until then the tick refuses a
-    # private job's row when the model on this Mac is down, and the lane
+    # row of a job kept on this Mac when the model on this Mac is down, and the lane
     # ends a run at the cap.
     row = await run_by_hand(context, params.job, context.clock.now())
     if not isinstance(row, OccurrenceRow):

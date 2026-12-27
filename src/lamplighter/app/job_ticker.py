@@ -339,12 +339,27 @@ class JobTicker:
         paused = job_state(job, self._parts.clock.now()) == "paused"
         return paused or job.ended_at is not None
 
+    async def _keep_job_here(self, row: OccurrenceRow) -> Failure | None:
+        # A job you gave a model elsewhere while this run waited goes on there.
+        # The run is kept all the same, and no later one is told of it.
+        jobs = await set_up_jobs(self._parts.saved)
+        if isinstance(jobs, Failure):
+            return jobs
+        job = job_with_id(jobs, row.job_id)
+        if job is not None and job.model is not None:
+            here = await self._parts.starts_here(job.model)
+            if isinstance(here, Failure):
+                return here
+            if not here:
+                return None
+        return await self._parts.saved.keep_here(row.job_id, row.claimed_at)
+
     async def _put_in(self, row: OccurrenceRow, job: ScheduledJob) -> Failure | None:
         parts = self._parts
         if job.private:
             # Before the run can write anything. A kill here does it again at the
             # next tick.
-            kept = await parts.saved.keep_here(job.id, row.claimed_at)
+            kept = await self._keep_job_here(row)
             if kept is not None:
                 return kept
         # The rehearsal goes in before the brief, so a kill between them
@@ -699,8 +714,8 @@ def job_spec(
     `yours` are the limits you set for any run, which hold where the job
     has none of its own.
 
-    It is private when the job is, or when the session has become private,
-    as when you attach to it with --private. The hashes of the check and
+    It is private when the job is, or when the session has become private, as
+    when a chat's run in it started on a model on this Mac. The hashes of the check and
     the wake test are the ones its row kept at the claim, never the files'
     now, so every run of the occurrence is judged by the same scripts. A
     call it holds while you keep all work on this Mac is given up once
@@ -729,6 +744,7 @@ def job_spec(
         wake=_wake_of(row, job),
         hold_lapses_at=lapses_at,
         go_without=job.without,
+        own_job_sent_out=None if job.sent_out_at is None else (job.id, job.sent_out_at),
     )
 
 

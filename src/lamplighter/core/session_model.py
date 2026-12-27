@@ -50,7 +50,7 @@ def with_chat_model(spec: RunSpec, name: str | None) -> RunSpec:
     if name is None:
         return _kept_on_main(spec)
     if name not in known or not known[name].tool_calls:
-        return spec
+        return _kept_on_main(spec)
     # The last route is the one every run can take: your main model, and then
     # its backups.
     backups = [model for model in spec.routes[-1].models[1:] if model != name]

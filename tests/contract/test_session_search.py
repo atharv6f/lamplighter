@@ -124,6 +124,11 @@ class World:
         assert not isinstance(found, Failure), found
         return found
 
+    def open_texts(self, *words: str, limit: int = 50) -> tuple[FoundText, ...]:
+        found = run(self.search.open_texts(words, limit))
+        assert not isinstance(found, Failure), found
+        return found
+
     def names(self, *words: str, limit: int = 50) -> tuple[FoundName, ...]:
         found = run(self.search.names(words, limit))
         assert not isinstance(found, Failure), found
@@ -384,6 +389,10 @@ def test_a_hit_says_whether_its_chat_is_kept_here_now_and_ever_was(
     assert {hit.session_id: hit.private for hit in texts} == now
     assert {hit.session_id: hit.private for hit in names} == now
     assert {hit.session_id: hit.once_private for hit in texts} == ever
+    # One never kept here is found however many that were are newer.
+    assert [hit.session_id for hit in world.open_texts("budget", limit=1)] == [
+        "sess-paid"
+    ]
 
 
 def test_other_events_are_not_searched(world: World) -> None:

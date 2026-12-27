@@ -135,7 +135,8 @@ class JobLookup:
         """Give every job in short, or one job's setup, or what its runs said.
 
         Your yes to send out a job kept on this Mac opens the job as it was then:
-        its setup while that is the same, and the runs due up to then.
+        its setup while that is the same, and the runs that had ended by then. A
+        job you gave a model elsewhere has your yes for its own earlier runs.
         """
         del name, confirmed
         jobs = await set_up_jobs(self._parts.saved)
@@ -146,14 +147,14 @@ class JobLookup:
             return await self._every_job(jobs)
         if not isinstance(job_id, str):
             return refused(SAY_WHICH)
-        job, opened_at = job_named(self._parts, jobs, job_id), None
+        job = job_named(self._parts, jobs, job_id)
         if job is None:
-            job, opened_at = _sent_out(jobs, job_id, arguments), time_of_yes(arguments)
+            job = _sent_out(jobs, job_id, arguments)
         if job is None:
             return no_such_job(self._parts, jobs, job_id)
         if show == "setup":
             return self._setup(job)
-        return await self._results(job, arguments.get("day"), opened_at)
+        return await self._results(job, arguments.get("day"), time_of_yes(arguments))
 
     async def _every_job(self, jobs: Sequence[ScheduledJob]) -> ToolResult | Failure:
         seen = [job for job in jobs if self._parts.may_see(job)]
@@ -163,10 +164,7 @@ class JobLookup:
         zone = seen[0].zone
         lines = [self._now_line(zone)]
         for job in seen:
-            newest = await self._parts.ledger.page(RowsQuery(job_id=job.id, limit=1))
-            if isinstance(newest, Failure):
-                return newest
-            told = await self._in_short(job, newest, zone)
+            told = await self._in_short(job, zone)
             if isinstance(told, Failure):
                 return told
             lines.extend(told)
@@ -174,9 +172,7 @@ class JobLookup:
         # so it never makes a chat count as one that read outside text.
         return replace(_clean("\n".join(lines)), left_out=left_out)
 
-    async def _in_short(
-        self, job: ScheduledJob, newest: Sequence[OccurrenceRow], listed_in: str
-    ) -> list[str] | Failure:
+    async def _in_short(self, job: ScheduledJob, listed_in: str) -> list[str] | Failure:
         zone = ZoneInfo(job.zone)
         accounts = accounts_words(job, self._parts.account_tools(job.private))
         uses = "" if accounts is None else f" Uses {accounts}."
@@ -189,19 +185,28 @@ class JobLookup:
             lines.append(f"{_INDENT}Its words hold text from outside: see its setup.")
         else:
             lines.append(f"{_INDENT}Brief: {_cut(_on_one_line(told_text(job)))}")
-        for row in newest:
+        last = await self._last_run(job, zone)
+        return last if isinstance(last, Failure) else [*lines, *last]
+
+    async def _last_run(self, job: ScheduledJob, zone: ZoneInfo) -> list[str] | Failure:
+        # The newest run this chat may know of. One kept on this Mac is passed
+        # over, so how it went is not told either.
+        rows = await self._parts.ledger.page(RowsQuery(job_id=job.id, limit=MOST_RUNS))
+        if isinstance(rows, Failure):
+            return rows
+        for row in rows:
             events = await self._events_of(row)
             if isinstance(events, Failure):
                 return events
+            if not self._may_see_run(row, events, None):
+                continue
             outcome = outcome_words(row, _said_how(events))
-            lines.append(
-                f"{_INDENT}Last run: {time_words(row.due_at, zone)}, {outcome}."
-            )
+            last = f"{_INDENT}Last run: {time_words(row.due_at, zone)}, {outcome}."
             if row.state == "waiting" and awaited_account(row) is None:
-                hidden = not self._may_see_run(row, events, None)
-                asks = "" if hidden else _asked(events)
-                lines.append(f"{_INDENT}{asks}{WAITS}")
-        return lines if newest else [*lines, f"{_INDENT}It has not run yet."]
+                return [last, f"{_INDENT}{_asked(events)}{WAITS}"]
+            return [last]
+        none = "It has no run to show." if rows else "It has not run yet."
+        return [f"{_INDENT}{none}"]
 
     def _setup(self, job: ScheduledJob) -> ToolResult:
         accounts = accounts_words(job, self._parts.account_tools(job.private))
@@ -280,7 +285,9 @@ class JobLookup:
         kept = job_of(row).private or session_is_private(events)
         if may_know(self._parts.asker, kept):
             return True
-        return opened_at is not None and all(each.at <= opened_at for each in events)
+        if opened_at is None or row.due_at > opened_at:
+            return False
+        return all(each.at <= opened_at for each in events)
 
     async def _events_of(self, row: OccurrenceRow) -> Sequence[Event] | Failure:
         # A time that was skipped has no session, so nothing was said.

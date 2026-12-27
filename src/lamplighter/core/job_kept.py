@@ -49,15 +49,3 @@ def sent_out(job: ScheduledJob, now: datetime) -> ScheduledJob:
 def sends_out(before: ScheduledJob, after: ScheduledJob) -> bool:
     """Say whether saving `after` over `before` is a new yes to send words out."""
     return after.sent_out_at != before.sent_out_at
-
-
-def may_know_run(
-    job: ScheduledJob, private: bool, run_kept: bool, claimed_at: str
-) -> bool:
-    """Say whether a run of a job may know what an earlier run of the same job did.
-
-    `private` says the new run is kept on this Mac, and `run_kept` that the
-    earlier one was, which was claimed at `claimed_at`. Your yes to send the job
-    out opens the runs claimed up to then to the job's own runs, and to no other.
-    """
-    return private or not run_kept or claimed_at <= (job.sent_out_at or "")

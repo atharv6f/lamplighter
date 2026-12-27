@@ -1220,6 +1220,26 @@ def test_a_job_whose_run_starts_here_is_kept_here_before_its_brief_goes_in(
     assert all(job_of(each).private for each in jobs.rows())
 
 
+def test_a_job_given_a_model_elsewhere_while_a_run_here_waited_goes_on_there(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.here = {None}
+    # The run is claimed as one kept here, and does not start yet.
+    jobs.rehearsal = MADE_UP_FAILURE
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.at(5)
+    assert run(jobs.ticker.tick()) == MADE_UP_FAILURE
+    elsewhere = dataclasses.replace(saved_job(jobs), model="frontier", private=False)
+    write_jobs(jobs.folder, [elsewhere])
+    jobs.rehearsal = None
+    jobs.tick()
+    (row,) = jobs.rows()
+    # The run is kept, and the job is not: nothing would let its next one start.
+    assert job_of(row).private and not saved_job(jobs).private
+
+
 def test_a_run_claimed_here_stays_here_when_your_main_model_changes_first(
     tmp_path: Path,
 ) -> None:
@@ -1421,6 +1441,21 @@ def test_a_job_s_run_is_told_which_apps_to_do_without(tmp_path: Path) -> None:
     row = job_row('without = ["slack"]')
     spec = job_spec(config, row, tooling, tooling, "rev", False, NO_LIMITS)
     assert spec.go_without == ("slack",)
+
+
+def test_a_job_you_sent_out_has_your_yes_for_its_own_earlier_runs(
+    tmp_path: Path,
+) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    row = job_row()
+    assert (
+        job_spec(config, row, tooling, tooling, "rev", False, NO_LIMITS)
+    ).own_job_sent_out is None
+    job = dataclasses.replace(job_of(row), sent_out_at="2026-11-26T07:00:00.000Z")
+    sent = dataclasses.replace(row, job_json=job_json(job))
+    spec = job_spec(config, sent, tooling, tooling, "rev", False, NO_LIMITS)
+    assert spec.own_job_sent_out == (row.job_id, "2026-11-26T07:00:00.000Z")
 
 
 def test_a_job_s_run_is_offered_no_sub_run(tmp_path: Path) -> None:

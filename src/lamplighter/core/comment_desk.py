@@ -95,8 +95,8 @@ class _Seen:
     artifacts: dict[str, ArtifactAt | None] = field(
         default_factory=dict[str, ArtifactAt | None]
     )
-    here: dict[tuple[str | None, bool], bool] = field(
-        default_factory=dict[tuple[str | None, bool], bool]
+    here: dict[tuple[str | None, str], bool] = field(
+        default_factory=dict[tuple[str | None, str], bool]
     )
 
 
@@ -230,7 +230,7 @@ class CommentDesk:
         self, comment: ArtifactComment, at: ArtifactAt, seen: _Seen
     ) -> bool | Failure:
         # Whether its helper's model is on this Mac.
-        asked = (comment.session_id, at.head.private)
+        asked = (comment.session_id, at.head.artifact_id)
         if asked not in seen.here:
             spec = await self._chat_spec(comment, at)
             if isinstance(spec, Failure) and spec.kind != "needs_user":
@@ -324,7 +324,9 @@ class CommentDesk:
         if isinstance(private, Failure):
             return private
         by = ByRun(comment_session_id(comment.comment_id), end.run_id)
-        landing = Landing(comment, change, end, attempt, by, run_asker(private))
+        # A kept artifact stays kept, whichever model wrote in it.
+        asker = run_asker(private or at.head.private)
+        landing = Landing(comment, change, end, attempt, by, asker)
         return await land(landing, self._artifacts.store, self._artifacts.comments)
 
     async def _newest_attempt(self, comment: ArtifactComment) -> int | Failure:
@@ -482,7 +484,7 @@ class CommentDesk:
         reader = ArtifactReader(
             comment.session_id, False, sent_out_things(live_path(events))
         )
-        known = await may_know_artifact(self._artifacts, at.head, reader)
+        known = await may_know_artifact(self._artifacts, at.head, reader, log)
         return known if isinstance(known, Failure) else not known
 
     async def _scope(
@@ -524,7 +526,7 @@ class CommentDesk:
             return private
         session_id = comment_session_id(comment.comment_id)
         by = ByRun(session_id, session_id)
-        asker = run_asker(private)
+        asker = run_asker(private or at.head.private)
         return await save_answer(
             self._artifacts.comments, comment, state, words, by, asker, False
         )

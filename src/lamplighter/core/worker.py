@@ -19,6 +19,7 @@ from lamplighter.core.coding_start import (
 from lamplighter.core.from_step import is_from_step_key
 from lamplighter.core.from_step_turn import NotStarted, from_step_parts
 from lamplighter.core.hold_step import Holding
+from lamplighter.core.job_kept import row_kept_here
 from lamplighter.core.job_runs import (
     NO_CONFIG_REASON,
     NO_CONFIG_WHY,
@@ -540,7 +541,8 @@ class Worker:
     def _wakes(self, root: str, row: InboxEntry) -> bool:
         inbound = row.inbound
         if inbound.private and not row.taken_back and root in self._open_elsewhere:
-            return False
+            # A message you changed ends that run, which never reads its words.
+            return ends_the_open_run(inbound)
         child = self._child_asking.get(root)
         mine = child is None or inbound.conversation == child
         return mine or ends_the_open_run(inbound)
@@ -814,6 +816,12 @@ class Worker:
         job = await (parts.rehearsal_row(key) if yours else self._real_row(key))
         if isinstance(job, Failure):
             return job
+        briefs = await self._briefs_of(session_id)
+        if isinstance(briefs, Failure):
+            return briefs
+        if job is not None:
+            # You may have sent the job out since, but its brief went in as kept.
+            job = row_kept_here(job, any(brief.private for brief in briefs))
         turn = None if job is None else await parts.rehearsal_parts(events, job)
         if isinstance(turn, Failure):
             return turn
@@ -827,6 +835,14 @@ class Worker:
             return name
         turned = await self._turn_shown(session_id, turn.spec, turn.deps, name, None)
         return await self._after(session_id, turned)
+
+    async def _briefs_of(self, session_id: str) -> tuple[Inbound, ...] | Failure:
+        pending = await self._parts.deps.inbox.pending()
+        if isinstance(pending, Failure):
+            return pending
+        return tuple(
+            row.inbound for row in pending if row.inbound.conversation == session_id
+        )
 
     async def _rerun(
         self, session_id: str, events: Sequence[Event], key: str

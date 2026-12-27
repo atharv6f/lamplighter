@@ -114,6 +114,7 @@ SELECT e.session_id, e.event_id, e.at, json_extract(e.payload, '$.text'), e.type
 FROM events AS e
 WHERE e.type IN ('{message}', '{reply}') AND json_type(e.payload, '$.text') = 'text'
   AND NOT {comments}
+  {only}
   {holds}
 ORDER BY e.pos DESC
 LIMIT ?
@@ -154,7 +155,20 @@ class SqliteSessionSearch:
         self, words: Sequence[str], limit: int
     ) -> tuple[FoundText, ...] | Failure:
         """Give the messages and replies that hold every word, newest first."""
+        return self._texts(words, limit, "")
+
+    async def open_texts(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        """Give as `texts` does, with those that are `once_private` left out first."""
+        kept = f"{private_now('e.session_id')} OR {ever_private('e.session_id')}"
+        return self._texts(words, limit, f"AND NOT ({kept})")
+
+    def _texts(
+        self, words: Sequence[str], limit: int, only: str
+    ) -> tuple[FoundText, ...] | Failure:
         sql = _TEXTS.format(
+            only=only,
             private=private_now("e.session_id"),
             once=ever_private("e.session_id"),
             may_hold_outside=_MAY_HOLD_OUTSIDE.format(

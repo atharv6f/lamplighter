@@ -37,9 +37,18 @@ def sent_out_things(
         named = [*links_of(event.payload), *(() if about is None else (about,))]
         for thing in named:
             if thing.sent_out is not None:
-                yes: JsonObject = {"version": thing.sent_out, "at": event.at}
+                # The time you pressed Send. The event is saved later: a message
+                # may wait, and what is done meanwhile was not shown to you.
+                at = event.payload["received_at"]
+                yes: JsonObject = {"version": thing.sent_out, "at": at}
                 found[(thing.kind, thing.id)] = yes
     return found
+
+
+def yes_for_own_job(own: tuple[str, str] | None) -> dict[tuple[str, str], JsonObject]:
+    """Give your yes to send out a job as its own run has it: by id and time."""
+    # A job that was sent out is no longer kept, so no version of it is asked for.
+    return {} if own is None else {("job", own[0]): {"version": "", "at": own[1]}}
 
 
 def with_your_yes(

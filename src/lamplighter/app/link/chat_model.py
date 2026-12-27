@@ -46,6 +46,8 @@ from lamplighter.ports.owner_records import (
 )
 
 NOT_A_CHAT = "Only a chat can have a model of its own."
+# A job's session is one too, once its run is over: your messages go on in it.
+_CHATS = ("chat", "job")
 GOES_OUT = (
     "This model isn't on this Mac, and the chat was only read by one that is."
     " Nothing was changed."
@@ -129,7 +131,7 @@ def model_set(session_id: str, model: str | None, client: str, at: str) -> NewEv
 
 
 def _refused(session: Session) -> Refusal | None:
-    if session.session_kind != "chat":
+    if session.session_kind not in _CHATS:
         return refusal("bad_request", NOT_A_CHAT)
     if session.state != "idle":
         return refusal("run_open", BUSY)

@@ -152,6 +152,9 @@ class RunSpec:
     in the code, and empty for any other run. It is in no config id, as it
     changes only the answer to an ask for one of them.
 
+    `own_job_sent_out` is, for a run of a job that you sent out, the job's id
+    and when you did. It opens what the job's own runs did up to then to it.
+
     `sub_runs` are the kinds of sub-run this run may start, each through
     its tool, and a sub-run's report is cut to `sub_run_output_cap`
     characters. `sub_run_kind` is the kind of a child's run, and None for a
@@ -241,6 +244,7 @@ class RunSpec:
     artifact_types: tuple[ArtifactType, ...] = ()
     asks_you: bool = False
     go_without: tuple[str, ...] = ()
+    own_job_sent_out: tuple[str, str] | None = None
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
     screen: ScreenSettings | None = None

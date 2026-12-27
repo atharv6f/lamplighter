@@ -37,7 +37,7 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import elapsed_ms, in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
-from lamplighter.core.sent_out_things import with_your_yes
+from lamplighter.core.sent_out_things import with_your_yes, yes_for_own_job
 from lamplighter.core.session_images import with_named_file
 from lamplighter.ports import (
     Failure,
@@ -188,7 +188,7 @@ async def _raced(
             with_your_yes(
                 part.name,
                 with_named_file(part.name, _arguments(part), view.images, view.files),
-                view.sent_out,
+                {**view.sent_out, **yes_for_own_job(spec.own_job_sent_out)},
             ),
             confirmed_of(read.decision),
         ),

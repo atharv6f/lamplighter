@@ -51,6 +51,7 @@ from lamplighter.ports import (
     ArtifactHead,
     BlobStore,
     ByRun,
+    EventLog,
     Failure,
     JsonObject,
     JsonValue,
@@ -94,6 +95,7 @@ class _Call:
     view: RunView
     artifacts: ArtifactParts
     blobs: BlobStore
+    log: EventLog
 
     def said(self, name: str) -> str | None:
         """Give one of the call's texts, or None when it was left out."""
@@ -146,6 +148,7 @@ async def run_artifact_call(
         view=view,
         artifacts=artifacts,
         blobs=deps.blobs,
+        log=deps.log,
     )
     kept = await _kept(call, work)
     if isinstance(kept, Failure):
@@ -235,7 +238,7 @@ async def _head(work: _Call) -> ArtifactHead | ToolResult | Failure:
 
 async def _may_read(work: _Call, head: ArtifactHead) -> bool | Failure:
     reader = ArtifactReader(work.session_id, work.private, work.view.sent_out)
-    return await may_know_artifact(work.artifacts, head, reader)
+    return await may_know_artifact(work.artifacts, head, reader, work.log)
 
 
 async def _opened(

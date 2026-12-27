@@ -22,6 +22,12 @@ class FindsNothing:
         """Find no text."""
         return ()
 
+    async def open_texts(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        """Find no text."""
+        return ()
+
     async def missed(
         self, words: Sequence[str], limit: int
     ) -> tuple[FoundMissed, ...] | Failure:

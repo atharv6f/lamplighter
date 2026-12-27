@@ -6,6 +6,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
+from typing import cast
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import ScriptedReply
@@ -27,7 +28,8 @@ from lamplighter.core.event_types import (
     USER_MESSAGE,
 )
 from lamplighter.core.from_step import FromStep, from_step_inbound, from_step_key
-from lamplighter.core.job_runs import job_inbound
+from lamplighter.core.job_kept import row_kept_here
+from lamplighter.core.job_runs import job_inbound, job_of
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.occurrence_facts import REHEARSAL_KEY_END
 from lamplighter.core.open_questions import OpenQuestions
@@ -71,6 +73,7 @@ from lamplighter.ports import (
     side_log_id,
     utc_text,
 )
+from tests.ladder_kit import on_this_mac
 from tests.loop_kit import Loop, in_memory, in_order, note_tools
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import (
@@ -232,7 +235,8 @@ class Service:
         self.rehearsed.append(row)
         if not self.in_shadow:
             return None
-        return TurnParts(dataclasses.replace(self.spec, kind="shadow"), self.deps, None)
+        spec = self.kept_or_not(self.spec, job_of(row).private)
+        return TurnParts(dataclasses.replace(spec, kind="shadow"), self.deps, None)
 
     def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
         self.job_specs.append((row, private))
@@ -993,6 +997,48 @@ def your_rehearsal() -> OccurrenceRow:
     """Give the row of a rehearsal you asked for, of the made-up job."""
     key = job_row().key + REHEARSAL_KEY_END
     return dataclasses.replace(job_row(), key=key, session_id=rehearsal_session_id(key))
+
+
+def test_a_rehearsal_whose_job_was_sent_out_as_it_waited_still_runs_here() -> None:
+    made = service(BACKGROUND_LANE)
+    made.spec = on_this_mac(SPEC, private=False)
+    row = your_rehearsal()
+    # Its brief went in while the job was kept. The row is of the job as it is now.
+    made.yours[row.key] = row
+    session_id = rehearsal_session_id(row.key)
+
+    async def scenario() -> tuple[Event, ...]:
+        await made.say(owner_rehearsal_inbound(row_kept_here(row, True)))
+        await made.work_until(lambda: False, most_s=60)
+        assert await made.loop.inbox.pending() == ()
+        return await made.events(session_id)
+
+    assert asyncio.run(scenario())[-1].type == RUN_END
+    assert [job_of(each).private for each in made.rehearsed] == [True]
+
+
+def test_a_changed_message_kept_here_ends_the_open_run_and_is_not_read_in_it() -> None:
+    made, scene = asking_service()
+    model = cast(ModelByRequest, scene.loop.model)
+
+    async def scenario() -> tuple[Event, ...]:
+        await made.say(chat("n1", "sess-a", "telegram", AT_1))
+        await made.work_until(lambda: bool(made.ready.parked) and bool(made.phone.sent))
+        asked = len(model.requests)
+        (first,) = [e for e in await made.events("sess-a") if e.type == USER_MESSAGE]
+        edited = dataclasses.replace(
+            chat("n2", "sess-a", "telegram", AT_2),
+            text="Edited",
+            private=True,
+            replaces=first.event_id,
+        )
+        await made.say(edited)
+        await made.work_until(lambda: made.questions.of("sess-a") is None)
+        assert len(model.requests) == asked
+        return await made.events("sess-a")
+
+    events = asyncio.run(scenario())
+    assert any(event.type == RUN_END for event in events)
 
 
 def test_a_rehearsal_you_asked_for_runs_with_no_job_s_session() -> None:

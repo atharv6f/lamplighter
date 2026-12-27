@@ -844,6 +844,13 @@ class CountedSessionSearch:
             "search.texts", lambda: self.inner.texts(words, limit)
         )
 
+    async def open_texts(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        return await self.counter.around(
+            "search.open_texts", lambda: self.inner.open_texts(words, limit)
+        )
+
 
 class CountedMissedRunSearch:
     # A read, counted so a process that has died dies at it too.

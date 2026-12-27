@@ -12,12 +12,15 @@ from lamplighter.app.link.files import file_add
 from lamplighter.app.link.linked import GOES_OUT, GONE, ITSELF, NOT_A_LINK
 from lamplighter.core.chat_turns import in_full, turns_of
 from lamplighter.core.session_files import MOST_SHOWN_CHARS
+from lamplighter.core.things import Deleted, Thing, Things
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
+    Asker,
     Failure,
     Inbound,
     NewerTurns,
     SentLink,
+    ThingName,
     inbound_event_id,
 )
 from lamplighter.ports import owner_records as records
@@ -220,6 +223,30 @@ def test_a_chat_kept_here_is_linked_elsewhere_only_by_your_yes(
     # The yes is for the chat as it is now, and for no other.
     assert kept.sent_out == str(bench.events("sess-p")[-1].seq)
     assert trip.sent_out is None
+
+
+def test_a_turn_that_comes_as_you_press_send_is_not_in_what_you_sent(
+    bench: ChatBench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answered(bench, "sess-p", "A secret.", "Kept.", private=True)
+    seen = str(bench.events("sess-p")[-1].seq)
+    answered(bench, "sess-p", "More.", "A later secret.", private=True)
+    look = Things.look
+
+    # The second turn was saved after the chat was looked at.
+    async def look_before_it(
+        things: Things, name: ThingName, asker: Asker
+    ) -> Thing | Deleted | None | Failure:
+        found = await look(things, name, asker)
+        if name.id != "sess-p" or not isinstance(found, Thing):
+            return found
+        return replace(found, version=seen)
+
+    monkeypatch.setattr(Things, "look", look_before_it)
+    link = "lamplighter://chat/sess-p"
+    (kept,) = _row(bench, _send(bench, link, send_out=True)).links
+    assert (kept.turns, kept.sent_out) == (1, seen)
+    assert "later" not in kept.shown
 
 
 def test_a_fact_kept_here_does_the_same(tmp_path: Path) -> None:

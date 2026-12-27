@@ -62,6 +62,10 @@ _log = logging.getLogger(__name__)
 _FINAL_KINDS = ("invalid_input", "conflict", "needs_user")
 NO_CODE_SETTINGS = "The settings have no [code] table, so no copy can be made."
 REVIEW_STOPPED = "You stopped the review before it began."
+COPY_KEPT_HERE = (
+    "A model on this Mac has worked in this copy since, and this chat's model isn't"
+    " on this Mac. Continue the copy in a new chat, or choose a model on this Mac."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -340,6 +344,28 @@ class CodingStarts:
         self._failures.pop(asked.session_id)
         return await self._end(asked, STOPPED)
 
+    async def _turn_of_copy(
+        self, asked: _Asked, parts: CodingParts, copy: WorkspaceHandle, now: str
+    ) -> CodingTurn | HeldBack | TurnEnd | Failure:
+        # The turn in a copy that is ready, once its private mark is as it must be.
+        marked = await _marked_for(asked, parts.workspace, copy, now)
+        if isinstance(marked, Failure):
+            return await self._failed(asked, marked)
+        if marked.private and not asked.spec.private:
+            return await self._refuse(asked, COPY_KEPT_HERE)
+        # The copy was made from this ask, which its first run keeps.
+        ask = asked_workspace(asked.events, asked.rows)
+        spec = replace(asked.spec, asked=ask)
+        turn = _turn_in(parts, marked, spec, asked.copies)
+        if isinstance(turn, Failure):
+            return await self._failed(asked, turn)
+        self._failures.pop(asked.session_id, None)
+        if _has_a_run(asked.view, asked.rows):
+            # The run holds the copy from its turn's start, so the list
+            # of workspaces names the session at work.
+            self._holders[copy.workspace_id] = asked.session_id
+        return turn
+
     async def _in_copy(
         self, asked: _Asked
     ) -> CodingTurn | HeldBack | TurnEnd | Failure:
@@ -364,22 +390,7 @@ class CodingStarts:
             now,
         )
         if isinstance(copy, WorkspaceHandle):
-            marked = await _marked_for(asked, parts.workspace, copy, now)
-            if isinstance(marked, Failure):
-                return await self._failed(asked, marked)
-            copy = marked
-            # The copy was made from this ask, which its first run keeps.
-            ask = asked_workspace(asked.events, asked.rows)
-            spec = replace(asked.spec, asked=ask)
-            turn = _turn_in(parts, copy, spec, asked.copies)
-            if isinstance(turn, Failure):
-                return await self._failed(asked, turn)
-            self._failures.pop(asked.session_id, None)
-            if _has_a_run(asked.view, asked.rows):
-                # The run holds the copy from its turn's start, so the list
-                # of workspaces names the session at work.
-                self._holders[copy.workspace_id] = asked.session_id
-            return turn
+            return await self._turn_of_copy(asked, parts, copy, now)
         if isinstance(copy, Busy):
             self._waiting_for[asked.session_id] = copy.holder
             return self._dropped(asked.session_id)
@@ -468,7 +479,8 @@ async def _marked_for(
     asked: _Asked, workspace: Workspace, copy: WorkspaceHandle, now: str
 ) -> WorkspaceHandle | Failure:
     # The copy with its private mark as this turn needs it, before the turn can
-    # read or write the copy. A yes that sent the chat out is for its copy too.
+    # read or write the copy. A yes that sent the chat out is for its copy too, up
+    # to what a run kept here did in it later.
     if asked.spec.private:
         failed = await workspace.mark_private(copy.workspace_id, now)
         return failed or replace(copy, private=True)
@@ -488,8 +500,7 @@ def _turn_in(
 ) -> CodingTurn | Failure:
     if copies is None:
         raise ValueError("a coding turn's config gives the ports of a copy")
-    private = spec.private or handle.private
-    ports = copies.private(handle) if private else copies.shown(handle)
+    ports = copies.private(handle) if spec.private else copies.shown(handle)
     if isinstance(ports, Failure):
         return ports
     coding = _spec_in(parts, handle, spec, ports.wall)

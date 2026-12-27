@@ -17,6 +17,7 @@ from lamplighter.app.job_lookup import (
     JobLookup,
 )
 from lamplighter.app.job_ticker import REFUSAL_REASONS
+from lamplighter.core.sent_out_things import with_your_yes, yes_for_own_job
 from lamplighter.ports import (
     Failure,
     JsonObject,
@@ -130,7 +131,9 @@ def test_what_a_run_kept_here_asks_stays_out_of_another_chat(tmp_path: Path) -> 
     run = (log.started(), log.run(trigger="job", private=True), log.question(1))
     asyncio.run(save_made(bench.log, *run))
     text = look(JobLookup(bench.parts()), "all").text
-    assert WAITS in text and "asks for a yes" not in text
+    # Nor that there was a run, or that one waits.
+    assert WAITS not in text and "Last run" not in text
+    assert "It has no run to show." in text
     assert (
         "asks for a yes to put"
         in look(JobLookup(bench.parts("private_run")), "all").text
@@ -289,8 +292,31 @@ def test_your_yes_opens_a_job_kept_here_as_it_was_then(tmp_path: Path) -> None:
     # What a run said after your yes is not what you said yes to.
     before = with_yes(bench, "results", version, "2026-11-30T00:00:00.000Z")
     assert "secret" not in before.text and len(before.left_out) == 1
+    # Nor is a run that was not due yet, though nothing is said in it so far.
+    bench.row("old-letters", 24)
+    early = with_yes(bench, "results", version, "2026-11-24T00:00:00.000Z")
+    assert "2026-11-24" not in early.text
     # Nor is the job once it has changed.
     assert with_yes(bench, "setup", "0" * 64, later).is_error
+
+
+def test_a_job_you_sent_out_reads_its_own_kept_runs_up_to_then(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    bench.said(bench.row("morning-mail", 23), "A made-up secret.", private=True)
+    tool = JobLookup(bench.parts())
+    own = yes_for_own_job(("morning-mail", "2026-12-02T00:00:00.000Z"))
+    asked: JsonObject = {"show": "results", "job": "morning-mail"}
+
+    def said(arguments: JsonObject) -> str:
+        found = asyncio.run(tool.call(LOOK_AT_JOBS, arguments))
+        assert isinstance(found, ToolResult), found
+        return found.text
+
+    assert "secret" in said(with_your_yes(LOOK_AT_JOBS, asked, own))
+    # Any other chat, and any other job's run, still goes without it.
+    assert "secret" not in said(asked)
+    other = yes_for_own_job(("tide-watch", "2026-12-02T00:00:00.000Z"))
+    assert "secret" not in said(with_your_yes(LOOK_AT_JOBS, asked, other))
 
 
 def test_a_reply_to_the_person_in_the_job_s_session_is_not_the_job_s(

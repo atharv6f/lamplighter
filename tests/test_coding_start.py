@@ -20,6 +20,7 @@ from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core.coding_refusal import TURNED_AWAY
 from lamplighter.core.coding_spec import coding_spec, job_coding_spec
 from lamplighter.core.coding_start import (
+    COPY_KEPT_HERE,
     RETRY_AFTER,
     CodingParts,
     CodingStarts,
@@ -319,6 +320,24 @@ class PrivateSpecs(Service):
     def spec_for(self, private: bool) -> RunSpec:
         self.specs.append(private)
         return dataclasses.replace(self.spec, private=private)
+
+
+def test_a_chat_elsewhere_does_not_start_in_a_copy_worked_in_here_since(
+    tmp_path: Path,
+) -> None:
+    made, workspace, shown, _ = coding_service(tmp_path)
+
+    async def scenario() -> None:
+        await made.say(coding_chat("n1", "sess-a"))
+        await made.work_until(lambda: bool(made.phone.sent))
+        # Another session, on a model on this Mac, works in the same copy.
+        assert await workspace.mark_private(ONE, AT_2) is None
+        await made.say(coding_chat("n2", "sess-a"))
+        await made.work_until(lambda: len(made.phone.sent) == 2)
+
+    asyncio.run(scenario())
+    assert COPY_KEPT_HERE in made.phone.sent[-1].text
+    assert len(shown.asked) == 1
 
 
 def test_a_chat_kept_here_runs_its_copy_on_the_ports_for_it(tmp_path: Path) -> None:

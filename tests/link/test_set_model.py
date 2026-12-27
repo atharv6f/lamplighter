@@ -24,6 +24,7 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.core.session_model import model_now
 from lamplighter.ports import (
+    COMMENT_CHANNEL,
     RUN_END,
     RUN_STARTED,
     ActChange,
@@ -32,6 +33,7 @@ from lamplighter.ports import (
     NewEvent,
     SavedAct,
     Sender,
+    job_session_id,
     session_id_for,
     side_log_id,
     utc_text,
@@ -134,9 +136,13 @@ def test_an_open_run_keeps_the_model_it_started_with(bench: ChatBench) -> None:
 
 
 def test_only_a_chat_that_is_there_has_a_model_of_its_own(bench: ChatBench) -> None:
-    job: JsonObject = {"channel": "jobs", "conversation": "sess-job", "mode": "auto"}
-    bench.save("sess-job", SESSION_STARTED, job)
-    refused(set_model(bench, "local", session="sess-job"), "bad_request")
+    helper: JsonObject = {
+        "channel": COMMENT_CHANNEL,
+        "conversation": "sess-helper",
+        "mode": "auto",
+    }
+    bench.save("sess-helper", SESSION_STARTED, helper)
+    refused(set_model(bench, "local", session="sess-helper"), "bad_request")
     refused(set_model(bench, "local", session="sess-none"), "no_such")
 
 
@@ -242,6 +248,20 @@ def test_a_chat_kept_here_goes_elsewhere_only_by_your_yes(
     assert side_types(bench)[-2:] == [CHAT_SENT_OUT, CHAT_MODEL_SET]
     # What other chats go by has not changed.
     assert session_is_private(bench.events(CHAT))
+
+
+def test_a_job_s_session_is_sent_out_too_once_its_run_is_over(
+    bench: ChatBench,
+) -> None:
+    # A night run that stopped on the Mac's model is answered in its own session.
+    job = job_session_id("morning-mail:made-up")
+    began: JsonObject = {"channel": "jobs", "conversation": job, "mode": "auto"}
+    bench.save(job, SESSION_STARTED, began)
+    bench.save(job, RUN_STARTED, {**RUN_START, "private": True}, run_id="run-j")
+    bench.save(job, RUN_END, RUN_DONE, run_id="run-j")
+    refused(set_model(bench, "frontier", session=job), "goes_out")
+    sent = set_model(bench, "frontier", session=job, send_out=True)
+    assert shown(sent) == "frontier"
 
 
 def test_it_is_asked_also_when_the_chat_names_that_model_already(

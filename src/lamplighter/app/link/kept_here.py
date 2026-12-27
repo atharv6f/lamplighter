@@ -1,16 +1,15 @@
 """Where the words of a session's next run go, and whether you let them go there."""
 
-from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import partial
 
 from lamplighter.app.chosen_routes import models_in_use
 from lamplighter.app.draft_in_use import version_now
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.models import entries_of, names_here, routes_of
-from lamplighter.core.session_privacy import open_run_is_private
-from lamplighter.ports import Event, Failure
-from lamplighter.ports.owner_records import Session
+from lamplighter.core.message_kept import is_kept_message
+from lamplighter.ports import Failure
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,20 +40,10 @@ async def starts_here(context: LinkContext, own_model: str | None) -> bool | Fai
 
 
 async def reach_in(
-    context: LinkContext,
-    session: Session,
-    events: Sequence[Event],
-    send_out: bool | None,
+    context: LinkContext, session_id: str, send_out: bool | None
 ) -> Reach | Failure:
-    """Give where a message to this session goes: into its open run, or a new one.
-
-    An open run keeps to what it began as, whatever model you chose since.
-    `events` are the session's own.
-    """
-    open_one = open_run_is_private(events)
-    if session.private or open_one is not None:
-        return Reach(session.private or open_one is True, send_out is True)
-    here = await starts_here(context, session.model)
+    """Give where a message to this session goes: into its open run, or a new one."""
+    here = await is_kept_message(session_id, context.log, partial(starts_here, context))
     return here if isinstance(here, Failure) else Reach(here, send_out is True)
 
 

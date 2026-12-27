@@ -164,7 +164,8 @@ async def _found(context: LinkContext, name: ThingName) -> FoundLink | None | Fa
     events = await context.log.read(name.id, 0)
     if isinstance(events, Failure):
         return events
-    turns = turns_of(events)
+    # No further than the version looked at, which is what your yes is for.
+    turns = turns_of([e for e in events if e.seq <= int(thing.version or 0)])
     link = SentLink(
         kind="chat",
         id=name.id,

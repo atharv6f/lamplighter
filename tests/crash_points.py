@@ -229,7 +229,7 @@ READS: Mapping[str, frozenset[str]] = {
     "ChangeStore": frozenset({"of"}),
     "ChangesMade": frozenset({"newest"}),
     "PutOffStore": frozenset({"after"}),
-    "SessionSearch": frozenset({"names", "texts"}),
+    "SessionSearch": frozenset({"names", "texts", "open_texts"}),
     "MissedRunSearch": frozenset({"missed"}),
     "WebSearch": frozenset({"search"}),
     "NameFinder": frozenset({"people_in"}),

@@ -8,7 +8,11 @@ request of the chat reads the same.
 from collections.abc import Mapping, Sequence
 
 from lamplighter.core.answered_comment import AnsweredComment, answered_in
-from lamplighter.core.artifact_known import ArtifactReader, may_know_artifact
+from lamplighter.core.artifact_known import (
+    ArtifactReader,
+    helper_words_known,
+    may_know_artifact,
+)
 from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.comment_label import comment_label
 from lamplighter.core.live_path import live_path, path_without
@@ -21,8 +25,10 @@ from lamplighter.ports import (
     ArtifactComment,
     CommentLine,
     Event,
+    EventLog,
     Failure,
     InboxEntry,
+    comment_session_id,
 )
 
 # The rest goes with the message after, so one message never grows without end.
@@ -60,7 +66,7 @@ async def comments_to_tell(
         if line is not None and line.number > told.get(comment.comment_id, 0)
     ]
     reader = ArtifactReader(session_id, private, sent_out_things(live_path(events)))
-    found = await _worded(fresh, reader, deps.artifacts)
+    found = await _worded(fresh, reader, deps.artifacts, deps.log)
     if isinstance(found, Failure):
         return found
     return {carrier.inbox_id: found} if found else {}
@@ -85,6 +91,7 @@ async def _worded(
     fresh: Sequence[tuple[ArtifactComment, CommentLine]],
     reader: ArtifactReader,
     artifacts: ArtifactParts,
+    log: EventLog,
 ) -> tuple[AnsweredComment, ...] | Failure:
     known: dict[str, ArtifactAt | None] = {}
     found: list[AnsweredComment] = []
@@ -99,7 +106,12 @@ async def _worded(
         at = known[comment.artifact_id]
         if at is None:
             continue
-        known_to = await may_know_artifact(artifacts, at.head, reader)
+        known_to = await may_know_artifact(artifacts, at.head, reader, log)
+        if known_to is True:
+            # An answer that changed nothing made no version, so it is asked of
+            # by itself.
+            helper = comment_session_id(comment.comment_id)
+            known_to = await helper_words_known(log, reader, helper, line.at)
         if isinstance(known_to, Failure):
             return known_to
         if not known_to:

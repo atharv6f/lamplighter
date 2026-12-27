@@ -260,9 +260,15 @@ def _text_you_wrote(candidate: Candidate, text: str) -> str | None:
 
 def _names_one_in_use(candidate: Candidate, stored: Sequence[MemoryItem]) -> bool:
     return any(
-        item.id == candidate.replaces and in_use(item, stored, candidate.sees_private)
+        item.id == candidate.replaces
+        and in_use(item, stored, candidate.sees_private or _is_own(item, candidate))
         for item in stored
     )
+
+
+def _is_own(item: MemoryItem, candidate: Candidate) -> bool:
+    # A chat you sent out may name what it saved itself while it was kept here.
+    return item.session_id is not None and item.session_id == candidate.session_id
 
 
 def _change_saved_already(
