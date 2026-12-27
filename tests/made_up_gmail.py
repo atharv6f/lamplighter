@@ -33,7 +33,8 @@ class MadeUpGmail:
     """One account's mailbox. `answer` serves an `httpx.MockTransport`.
 
     `forgets` makes Gmail forget every place before it, `page` is how many
-    records a page of the history holds, and `refuse` answers a request in
+    records a page of the history or of a search holds, and `header` is how a
+    message spells the name of its From line. `refuse` answers a request in
     place of the mailbox when it gives a response.
     """
 
@@ -41,6 +42,7 @@ class MadeUpGmail:
     letters: list[Letter] = field(default_factory=list[Letter])
     forgets: int = 0
     page: int = 500
+    header: str = "From"
     refuse: Callable[[httpx.Request], httpx.Response | None] = lambda _: None
     asked: list[httpx.Request] = field(default_factory=list[httpx.Request])
 
@@ -67,7 +69,7 @@ class MadeUpGmail:
         if path == "history":
             return self._history(request.url.params)
         if path == "messages":
-            return self._search(request.url.params["q"])
+            return self._search(request.url.params)
         return self._message(path.removeprefix("messages/"))
 
     def _history(self, asked: httpx.QueryParams) -> httpx.Response:
@@ -92,7 +94,8 @@ class MadeUpGmail:
             body["nextPageToken"] = str(first + self.page)
         return httpx.Response(200, json=body)
 
-    def _search(self, words: str) -> httpx.Response:
+    def _search(self, asked: httpx.QueryParams) -> httpx.Response:
+        words = asked["q"]
         after = re.search(r"after:(\d+)", words)
         assert after is not None
         since = datetime.fromtimestamp(int(after[1]), UTC)
@@ -109,11 +112,16 @@ class MadeUpGmail:
                 or any(sender in each.sender for sender in senders)
             )
         ]
-        return httpx.Response(200, json={"messages": found} if found else {})
+        first = int(asked.get("pageToken", "0"))
+        shown = found[first : first + self.page]
+        body: dict[str, object] = {"messages": shown} if shown else {}
+        if first + self.page < len(found):
+            body["nextPageToken"] = str(first + self.page)
+        return httpx.Response(200, json=body)
 
     def _message(self, message: str) -> httpx.Response:
         for each in self.letters:
             if each.id == message:
-                line = {"name": "From", "value": each.sender}
+                line = {"name": self.header, "value": each.sender}
                 return httpx.Response(200, json={"payload": {"headers": [line]}})
         return httpx.Response(404, json={"error": {"code": 404}})

@@ -7,7 +7,7 @@ keeps once, and settling reads only what is saved.
 
 import dataclasses
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Set
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -118,7 +118,8 @@ def _never_paused() -> bool:
     return False
 
 
-def _no_mail() -> Mapping[MailPlace, MailLook]:
+async def _no_mail(could_start: Set[str]) -> Mapping[MailPlace, MailLook]:
+    del could_start
     return {}
 
 
@@ -138,8 +139,9 @@ class JobParts:
     gives the connectors the service's chats hold now, none until its
     tools are built. `workspaces()` lists every copy, discarded ones too,
     none while coding is off, for the copy a coding job asks for. `paused()`
-    says whether you have all work paused, read at each tick. `mail()` gives
-    what the watch of your email found in each account since its mark.
+    says whether you have all work paused, read at each tick. `mail(could_start)`
+    gives what the watch of your email found in each account since its mark. The
+    mail of a job among `could_start` is given only when a run of it would start.
     """
 
     folder: Path
@@ -160,7 +162,9 @@ class JobParts:
         _no_workspaces
     )
     paused: Callable[[], bool] = _never_paused
-    mail: Callable[[], Mapping[MailPlace, MailLook]] = _no_mail
+    mail: Callable[[Set[str]], Awaitable[Mapping[MailPlace, MailLook] | Failure]] = (
+        _no_mail
+    )
 
 
 class JobTicker:
@@ -234,7 +238,10 @@ class JobTicker:
         # A job that a time starts now takes its new email up after that run.
         busy = open_jobs | {row.job_id for row in plan.rows if row.state == "running"}
         newest = {**newest, **{row.job_id: row.due_at for row in plan.rows}}
-        mail = mail_plan(jobs, marks, self._parts.mail(), now, busy, newest, hashes)
+        looks = await self._parts.mail({job.id for job in jobs} - busy)
+        if isinstance(looks, Failure):
+            return looks
+        mail = mail_plan(jobs, marks, looks, now, busy, newest, hashes)
         rows = (*plan.rows, *mail.rows)
         return await ledger.record_tick(rows, plan.horizons, plan.removed, mail.marks)
 
@@ -704,7 +711,12 @@ def job_spec(
     spec = with_chat_model(spec, job.model)
     lapses_at = catch_up_ends(row.due_at, job.catch_up_hours)
     spec = held_to(spec, job_limits(job, yours))
-    return dataclasses.replace(spec, wake=_wake_of(row, job), hold_lapses_at=lapses_at)
+    return dataclasses.replace(
+        spec,
+        wake=_wake_of(row, job),
+        hold_lapses_at=lapses_at,
+        started_by_mail=bool(row.mail),
+    )
 
 
 def _wake_of(row: OccurrenceRow, job: ScheduledJob) -> CheckRef | WakePages | None:

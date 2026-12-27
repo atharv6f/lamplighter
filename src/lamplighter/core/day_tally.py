@@ -72,6 +72,16 @@ class DayCaps:
 NONE_REACHED = CapsReached(micro_dollars=None, runs=None, half_spent=False)
 
 
+def no_room_for_a_run(used: DayCount, caps: DayCaps, free: bool) -> bool:
+    """Say whether a run that started now would be ended at once by a cap.
+
+    `free` says it would ask only a model on this Mac, which costs nothing.
+    """
+    if caps.runs is not None and used.runs >= caps.runs:
+        return True
+    return not free and _at_least(used.micro_dollars, caps.micro_dollars)
+
+
 class DayTally:
     """A fold over events: today's cost of model calls, those with no price, and runs.
 

@@ -79,6 +79,8 @@ class Mailbox(Protocol):
     - With `senders`, only mail from one of them is given. A sender is an
       address, or a domain with every domain under it. Whoever sends a mail
       writes its sender's name, so this says what is wanted, never whom to trust.
+      After a long time with no call, a message may be given whose sender only
+      looks like one of them.
     - Only ids come back: no address, subject or text of a mail.
     - An answer names at most `MOST_NEW_MAIL` messages. When more came, the
       mark is short of the rest, or `more` counts them.

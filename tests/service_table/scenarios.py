@@ -657,6 +657,21 @@ def _run_capped(config: Config) -> Config:
     return dataclasses.replace(config, service=service)
 
 
+def _costly_job_or_hi(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+    reply = _job_or_hi(request)
+    assert isinstance(reply, ScriptedReply)
+    return dataclasses.replace(reply, usage=COSTLY)
+
+
+# The run of the first two spends past the day's cap. A run for the third would
+# end at once and use it up unread, so it waits for the next day.
+MAIL_PAST_THE_CAP = dataclasses.replace(
+    STARTED_BY_MAIL,
+    name="new email that comes after the day's cap is reached, which waits",
+    choose=_costly_job_or_hi,
+    settings=_day_capped,
+)
+
 # A daily cap ends the run as a limit, but it is the day's limit, not the
 # run's, so no `limit_hit` is saved: the end state is what is new here.
 SPENT_FOR_THE_DAY = ServiceScenario(

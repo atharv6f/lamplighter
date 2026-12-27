@@ -547,6 +547,14 @@ def test_auto_reads_a_page_after_outside_text_without_asking(tool: str) -> None:
     assert found == Decision("allow", "reads", "rule reads")
 
 
+@pytest.mark.parametrize("tool", WEB_TOOLS)
+def test_a_run_that_new_email_started_asks_before_it_reads_the_web(tool: str) -> None:
+    by_mail = dataclasses.replace(TAINTED, started_by_mail=True)
+    assert decide(web_read(tool), by_mail, SHIPPED) == TAINTED_ASK
+    # Your own mail is read as in any run.
+    assert decide(search(), by_mail, SHIPPED) == decide(search(), TAINTED, SHIPPED)
+
+
 @pytest.mark.parametrize("mode", ["ask", "read_only"])
 @pytest.mark.parametrize("tool", WEB_TOOLS)
 def test_ask_and_read_only_ask_before_a_page_read_after_outside_text(

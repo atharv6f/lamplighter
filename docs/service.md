@@ -82,8 +82,10 @@ A job can start when new email comes into a Gmail account that it uses. The serv
 
 - All the mail that is new at a look starts one run. The run's first line names each message by its id, and holds no sender, subject or word of it: the run reads the mail with the job's own tools, as text from outside. A look names at most 40 messages, and says about how many more there were.
 - Each job has a mark for each account, up to where its mail was looked at. The mark moves in the write that starts the run, so a crash at any point loses no mail and starts no second run for it.
-- Mail that comes while a run of the job is open, while the job is paused, or while it could not run, waits. It starts the next run. Mail from before the job was set up never counts.
+- Each account starts at most one run of a job every five minutes. Several jobs on one account each have their own run, so a daily limit is what bounds the cost of a busy inbox.
+- Mail that comes while a run of the job is open, while the job is paused, while it could not run, or after one of the day's limits is reached, waits. It starts the next run. Mail from before the job was set up never counts.
 - What you sent, drafts, spam and the trash are not new mail, so a job that writes a draft does not start itself.
+- A run that new email started asks you before each read of the web, in the mode Auto too. A stranger chose that it runs and what it reads, so an address must not carry your mail out.
 - When it can't look, you are told: at once when only you can mend it, such as a Gmail API that is off, and after a day for a network that is down. An ended sign-in is told as for any job.
 - A list of senders says what you want to hear of, and not whom to trust. Anyone can write any name in an email's From line.
 - A job that new email starts has no wake test and no pages to watch, since either could use the mail up with no run to read it.

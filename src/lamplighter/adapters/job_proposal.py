@@ -34,6 +34,7 @@ from lamplighter.ports import (
     JobStore,
     JsonObject,
     JsonValue,
+    OnEmail,
     Plan,
     ScheduledJob,
     ToolEntry,
@@ -65,6 +66,7 @@ DAYS_UNSAID = (
     "Say which days it runs on: give days with times, all seven for every day."
 )
 NO_SUCH_ACCOUNT = "No account named {name} is connected. The connected ones: {others}."
+MAIL_STARTS_IT = "New email from {senders} in {account} starts it."
 PRIVATE_STAYS = (
     "This chat is private, so its job can only reply on this Mac. Leave out channel."
 )
@@ -321,6 +323,7 @@ class JobProposals:
                 "check": _script_text(arguments, "check"),
                 "first_look": _script_text(arguments, "wake_test"),
             },
+            said=_mail_words(job),
         )
 
     def _unfit(self, arguments: JsonObject) -> str | None:
@@ -607,3 +610,15 @@ def _unwritten(message: str) -> Failure:
 
 def _refused(text: str) -> ToolResult:
     return ToolResult(text, is_error=True, effect="none")
+
+
+def _mail_words(job: ScheduledJob) -> str | None:
+    # The arguments don't say that an empty list of senders lets anyone in.
+    said = [
+        MAIL_STARTS_IT.format(
+            senders=", ".join(start.senders) or "anyone", account=start.account
+        )
+        for start in job.starts
+        if isinstance(start, OnEmail)
+    ]
+    return " ".join(said) or None

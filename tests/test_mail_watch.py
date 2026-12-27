@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+from collections.abc import Mapping
 
 from lamplighter.adapters.in_memory import (
     InMemoryJobLedger,
@@ -10,6 +11,7 @@ from lamplighter.adapters.in_memory import (
 )
 from lamplighter.app.chat import Connectors
 from lamplighter.app.mail_watch import LOOK_S, RETRY_S, MailWatch, MailWatchParts
+from lamplighter.core import MailLook, MailPlace
 from lamplighter.ports import (
     Every,
     Failure,
@@ -77,6 +79,9 @@ class Watch:
     def ids(self) -> tuple[str, ...]:
         found = self.watch.found().get(HERE)
         return () if found is None else found.found.ids
+
+    def ready(self, *could_start: str) -> Mapping[MailPlace, MailLook] | Failure:
+        return asyncio.run(self.watch.ready(frozenset(could_start)))
 
     def fails(self, kind: FailureKind, message: str = "Made up.") -> None:
         self.mailbox.failure = Failure(kind, "none", message, "test")
@@ -196,6 +201,61 @@ def test_a_job_that_could_not_run_reads_no_mail_and_says_why() -> None:
     watch.problem = None
     watch.look(RETRY_S)
     assert watch.ids() == ("m1",)
+
+
+def test_found_mail_is_let_go_when_its_job_could_not_run_by_then() -> None:
+    watch = Watch(mail_job())
+    watch.comes("m1")
+    watch.look()
+    # The job waited behind an open run, and its model went meanwhile.
+    watch.problem = ("model_missing", "its model is gone")
+    assert watch.ready("post-room") == {}
+    watch.look()
+    assert len(watch.told()) == 1
+    watch.problem = None
+    watch.look(RETRY_S)
+    assert watch.ready("post-room") == watch.watch.found() != {}
+
+
+def test_found_mail_of_a_job_with_an_open_run_is_kept_and_not_asked_about() -> None:
+    watch = Watch(mail_job())
+    watch.comes("m1")
+    watch.look()
+    watch.problem = ("model_missing", "its model is gone")
+    assert watch.ready() == watch.watch.found() != {}
+
+
+def test_a_store_that_fails_as_a_tick_asks_is_given() -> None:
+    watch = Watch(mail_job())
+    watch.comes("m1")
+    watch.look()
+    watch.problem = Failure("unavailable", "none", "The drive is full.", "test")
+    assert watch.ready("post-room") == watch.problem
+
+
+def test_mail_that_waits_for_the_day_to_turn_is_not_told_of() -> None:
+    watch = Watch(mail_job())
+    watch.problem = ("daily_cap", "the day's cap on use is reached")
+    watch.look()
+    watch.look(23 * 3_600)
+    assert watch.told() == []
+
+
+def test_what_a_private_job_can_t_do_is_said_on_the_mac_alone() -> None:
+    private = dataclasses.replace(mail_job(), private=True, channel="terminal")
+    for watch, on_phone in (
+        (Watch(mail_job()), None),
+        (
+            Watch(private),
+            "A private job can't start on new email now. The reason is on your Mac."
+            " The email that comes meanwhile waits, and the job gets it after that.",
+        ),
+    ):
+        watch.problem = ("check_missing", "its check tidy-letters is gone")
+        watch.look()
+        ((_, told),) = watch.teller.asked
+        assert "tidy-letters" in told.text
+        assert told.on_phone == on_phone
 
 
 def test_an_ended_sign_in_is_awaited_and_not_told_here() -> None:

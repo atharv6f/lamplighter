@@ -6,7 +6,7 @@ one write. A kill before that loses nothing: the mark has not moved, so the next
 look finds the same mail.
 """
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Set
 from dataclasses import dataclass, field
 from datetime import timedelta
 
@@ -40,8 +40,11 @@ _WAKE_S = 15.0
 _PASSES = {
     "unavailable": timedelta(days=1).total_seconds(),
     "throttled": timedelta(days=1).total_seconds(),
+    # The cap says so itself, and it is over at midnight.
+    "daily_cap": timedelta(days=1).total_seconds(),
     "local_model_down": timedelta(minutes=10).total_seconds(),
 }
+_ON_YOUR_MAC = "The reason is on your Mac."
 _NOT_GMAIL = (
     "Its account {account} is not Google's own Gmail, so it can't be asked for new"
     " email."
@@ -96,6 +99,40 @@ class MailWatch:
     _watched: dict[MailPlace, _Watched] = field(
         default_factory=dict[MailPlace, _Watched]
     )
+
+    async def ready(
+        self, could_start: Set[str]
+    ) -> Mapping[MailPlace, MailLook] | Failure:
+        """Give what the newest look at each start found, for a tick to use up.
+
+        Mail can wait for hours behind an open run. So whether a run of a job among
+        `could_start` would start is asked again before its mail is given, and
+        the mail is let go when it would not: a later look finds it again.
+        """
+        jobs = await set_up_jobs(self.parts.saved)
+        if isinstance(jobs, Failure):
+            return jobs
+        for job in jobs:
+            if job.id not in could_start or not self._has_mail(job):
+                continue
+            problem = await self.parts.why_not_now(job)
+            if isinstance(problem, Failure):
+                return problem
+            if problem is not None:
+                self._let_go(job)
+        return self.found()
+
+    def _has_mail(self, job: ScheduledJob) -> bool:
+        return any(
+            place[0] == job.id and look.found.ids
+            for place, look in self.found().items()
+        )
+
+    def _let_go(self, job: ScheduledJob) -> None:
+        # The next look asks again why the job can't run, and tells you.
+        for place, each in self._watched.items():
+            if place[0] == job.id:
+                each.found, each.next_at = None, 0.0
 
     def found(self) -> Mapping[MailPlace, MailLook]:
         """Give what the newest look at each start found."""
@@ -204,14 +241,18 @@ class MailWatch:
             each.trouble, each.trouble_from = reason, at
         if at - each.trouble_from < _PASSES.get(reason, 0.0):
             return None
-        # The mark moves at each look that works, so it names this stretch,
-        # after a restart too.
+        # The words may name the job's own check or account, and what is private
+        # stays on this Mac.
+        on_phone = _cannot_look(job, _ON_YOUR_MAC) if job.private else None
         return await self.parts.teller.tell(
             Told(
                 "connector",
                 _cannot_look(job, why),
+                on_phone=on_phone,
                 needs_you=True,
                 about={"job": job.id, "connector": each.start.account},
+                # The mark moves at each look that works, so it names this
+                # stretch, after a restart too.
                 episode=f"{reason} since {mark.at}",
             )
         )

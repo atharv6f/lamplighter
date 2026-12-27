@@ -21,8 +21,8 @@ public func jobsSchedule(_ job: Job, ownerZone: DrawingZone) -> JobsLine {
     return line
 }
 
-/// The days and times, the interval, or the one time.
-private func jobsRhythm(_ job: Job) -> JobsLine {
+/// The days and times, the interval, the one time, or each of its several starts.
+func jobsRhythm(_ job: Job) -> JobsLine {
     if let starts = job.starts, starts.count > 1 || jobsStartsOnEmail(job) {
         return JobsLine.joined(starts.map { jobsStart($0, of: job) }, separator: ". ")
     }

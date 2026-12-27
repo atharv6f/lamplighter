@@ -30,6 +30,7 @@ from lamplighter.ports import (
     JobPut,
     JsonObject,
     JsonValue,
+    OnEmail,
     Plan,
     ScheduledJob,
     ToolEntry,
@@ -210,6 +211,7 @@ class JobChanges:
                 "replaces": before,
             },
             press_is_enough=only_pauses(change.before, change.after, now),
+            said=_starts_words(change),
         )
 
     async def apply(
@@ -330,16 +332,35 @@ class JobChanges:
         return f"{runs} Next: {time_words(utc_text(at), ZoneInfo(job.zone))}."
 
 
+def _starts_words(change: _Change) -> str | None:
+    # What starts the job before and after. The arguments name only what is new,
+    # and an empty list in them does not say that it lets anyone in.
+    before, after = change.before, change.after
+    if before.starts == after.starts:
+        return None
+    return (
+        f"It runs {schedule_words(before)} now, and {schedule_words(after)} after"
+        " your yes."
+    )
+
+
+def _senders(job: ScheduledJob) -> set[str]:
+    mail = (start for start in job.starts if isinstance(start, OnEmail))
+    return {sender for start in mail for sender in start.senders}
+
+
 def _with_words(
     before: ScheduledJob, after: ScheduledJob, arguments: JsonObject
 ) -> ScheduledJob | str:
     # The changed job with the marks its new words give it, or why this chat
     # may not write them. Nothing to do when none of its words are new.
     named, told = after.name != before.name, after.told != before.told
-    if not named and not told:
+    senders = not _senders(after) <= _senders(before)
+    if not named and not told and not senders:
         return after
     if arguments.get("private") is True and not before.private:
-        return WORDS_STAY_PRIVATE.format(field="brief" if told else "name")
+        field = "brief" if told else "name" if named else "senders"
+        return WORDS_STAY_PRIVATE.format(field=field)
     # Words written after the chat read outside text may hold it, so the
     # job's runs start as ones that read it too.
     outside = before.outside or arguments.get("outside") is True

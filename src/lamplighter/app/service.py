@@ -166,6 +166,7 @@ from lamplighter.core import (
     WorkerParts,
     account_tools,
     held_to,
+    no_room_for_a_run,
     none_coming,
     project_while_open,
     run_chat_intake,
@@ -199,6 +200,7 @@ from lamplighter.ports import (
     OccurrenceRow,
     OperationStore,
     RolloutLedger,
+    ScheduledJob,
     Secret,
     SecretStore,
     ToolProvider,
@@ -215,6 +217,7 @@ from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import NewConnection
 from lamplighter.ports.owner_records import OwnerFacts, PermissionMode, Status
 
+DAY_IS_FULL = "the day's cap on use is reached"
 EXIT_CRASH = 70
 EXIT_STORE = 74
 EXIT_LOCK_HELD = 75
@@ -774,6 +777,12 @@ class _Service:
             parts.place,
             parts.servers_now,
         )
+        self._settings_of = BuiltConfigs[Config](
+            lambda each: each,
+            parts.configs,
+            parts.place,
+            parts.servers_now,
+        )
         # Every tooling made for a config, whose commands a stop ends.
         self._toolings: list[Tooling] = []
         # The tools kept in each copy, shown and private, once the workers
@@ -906,7 +915,7 @@ class _Service:
                 ledger=self._opened.jobs,
                 clock=parts.clock,
                 connectors=self._chat_connectors,
-                why_not_now=self._jobs.why_not_now,
+                why_not_now=self._why_no_job_now,
                 paused=self._paused,
                 teller=self._teller,
             )
@@ -937,7 +946,7 @@ class _Service:
             rehearse=self._rollout.rehearse,
             workspaces=self._all_workspaces,
             paused=self._paused,
-            mail=lambda: self._mail.found(),
+            mail=lambda could_start: self._mail.ready(could_start),
         )
 
     async def run(self, safe: bool, off_since: datetime | None) -> int:
@@ -1436,6 +1445,7 @@ class _Service:
         started_on = first.spec(False).portable_config_id
         built.keep(started_on, first)
         self._local_of.keep(started_on, self._local)
+        self._settings_of.keep(started_on, self._config)
         self._config_parts_of = built
 
         configs = RunConfigs(self._parts.rollout, built)
@@ -1543,6 +1553,34 @@ class _Service:
         if isinstance(coding, NoCoding):
             return ()
         return await coding.workspace.workspaces()
+
+    async def _why_no_job_now(
+        self, job: ScheduledJob
+    ) -> tuple[str, str] | None | Failure:
+        # New email can wait for tomorrow. Started now, a run that one of the
+        # day's caps ends at once would use the mail up and read none of it.
+        problem = await self._jobs.why_not_now(job)
+        if problem is not None:
+            return problem
+        used = await self._caps.used()
+        free = await self._is_free(job)
+        if isinstance(used, Failure):
+            return used
+        if isinstance(free, Failure):
+            return free
+        if no_room_for_a_run(used, self._caps.caps, free):
+            return "daily_cap", DAY_IS_FULL
+        return None
+
+    async def _is_free(self, job: ScheduledJob) -> bool | Failure:
+        # Whether a run of the job starts on a model of this Mac.
+        if job.private or self._keep_here():
+            return True
+        config = await self._of_active(self._settings_of)
+        if config is None or isinstance(config, Failure):
+            return config or False
+        first = job.model or config.routes[-1].models[0]
+        return any(m.name == first and m.profile.stays_on_mac for m in config.models)
 
     async def _active_local_models(
         self,

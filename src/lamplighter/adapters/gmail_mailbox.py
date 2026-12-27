@@ -5,10 +5,10 @@ was added since the last one. That history lasts about a week: a place older
 than it is answered 404, and then the messages are found by their time.
 """
 
+import re
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from email.utils import getaddresses
 from typing import Any
 
 import httpx
@@ -42,6 +42,11 @@ _MOST_PAGES = 5
 # Each message whose sender is looked at is a request of its own, so one look
 # reads this many at most and the next look goes on from there.
 _MOST_SENDERS_READ = 150
+# A From line is another's text of any shape, so it is only searched, never
+# parsed: the parser of Python's own library fails on one with many brackets.
+# Neither pattern can go back over a long line again and again.
+_IN_BRACKETS = re.compile(r"<([^<>@\s]+@[^<>@\s]+)>")
+_BETWEEN_WORDS = re.compile(r"[\s<>(),;:\"]+")
 # A message can show in Gmail a little after the time it is stamped with.
 _LATE = timedelta(minutes=10)
 # What you sent or wrote yourself, and what Gmail put aside.
@@ -236,27 +241,38 @@ async def _by_time(
     after = datetime.fromisoformat(mark.at)
     if mark.place is not None:
         after -= _LATE
-    listed = await asking.read(
-        "messages",
-        {
-            "q": _search(after, senders),
-            "maxResults": _A_PAGE,
-            "fields": "messages(id)",
-        },
-    )
-    if isinstance(listed, Failure):
-        return listed
-    newest_first = [
-        _id_in(as_object(each)) for each in list_or_empty(listed.get("messages"))
-    ]
-    checked = newest_first[:_MOST_SENDERS_READ] if senders else newest_first
-    wanted = await _wanted(asking, checked, senders)
+    newest_first = await _listed(asking, _search(after, senders))
+    if isinstance(newest_first, Failure):
+        return newest_first
+    wanted = await _wanted(asking, newest_first[:_MOST_SENDERS_READ], senders)
     if isinstance(wanted, Failure):
         return wanted
+    # The search found the rest by their sender too, and no later look comes
+    # back to them. One too many is better than a mail that nobody is told of.
+    wanted += newest_first[_MOST_SENDERS_READ:]
     named = wanted[:MOST_NEW_MAIL]
-    unread = len(newest_first) - len(checked)
-    more = len(wanted) - len(named) + (unread if named else 0)
-    return _new_mail(named[::-1], more, upto)
+    return _new_mail(named[::-1], len(wanted) - len(named), upto)
+
+
+async def _listed(asking: _Asking, search: str) -> list[str] | Failure:
+    """Give the ids a search finds, the newest first."""
+    asked = {
+        "q": search,
+        "maxResults": _A_PAGE,
+        "fields": "messages(id),nextPageToken",
+    }
+    found: list[str] = []
+    for _ in range(_MOST_PAGES):
+        listed = await asking.read("messages", asked)
+        if isinstance(listed, Failure):
+            return listed
+        messages = list_or_empty(listed.get("messages"))
+        found.extend(_id_in(as_object(each)) for each in messages)
+        page = listed.get("nextPageToken")
+        if page is None:
+            break
+        asked = {**asked, "pageToken": page}
+    return found
 
 
 def _search(after: datetime, senders: Sequence[str]) -> str:
@@ -275,15 +291,15 @@ async def _wanted(
         return list(ids)
     wanted: list[str] = []
     for each in ids:
-        found = await _addresses(asking, each)
+        found = await _sender(asking, each)
         if isinstance(found, Failure):
             return found
-        if any(is_from(address, senders) for address in found):
+        if found is not None and is_from(found, senders):
             wanted.append(each)
     return wanted
 
 
-async def _addresses(asking: _Asking, message: str) -> list[str] | Failure:
+async def _sender(asking: _Asking, message: str) -> str | None | Failure:
     answer = await asking.get(
         f"messages/{message}",
         {
@@ -296,13 +312,24 @@ async def _addresses(asking: _Asking, message: str) -> list[str] | Failure:
         return answer
     if answer.status_code == _GONE:
         # It was deleted since, so there is nothing to start a run for.
-        return []
+        return None
     if answer.status_code != _OK:
         return _refused(answer)
     payload = object_or_empty(as_object(answer.json()).get("payload"))
     headers = map(as_object, list_or_empty(payload.get("headers")))
-    lines = [text_in(h, "value") for h in headers if text_in(h, "name") == "From"]
-    return [address for _, address in getaddresses(lines)]
+    # Gmail gives a header's name as the message spelled it.
+    lines = [h for h in headers if text_in(h, "name").lower() == "from"]
+    return _address_in(text_in(lines[0], "value")) if lines else None
+
+
+def _address_in(line: str) -> str | None:
+    # The address stands last, in brackets, after a name that can hold anything,
+    # another address too. With no brackets the line is the address.
+    bracketed = _IN_BRACKETS.findall(line)
+    if bracketed:
+        return bracketed[-1]
+    words = _BETWEEN_WORDS.split(line)
+    return next((word for word in words if "@" in word), None)
 
 
 def _added_in(record: dict[str, Any]) -> list[str]:

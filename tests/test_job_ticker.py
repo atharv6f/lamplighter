@@ -4,7 +4,7 @@ import asyncio
 import dataclasses
 import hashlib
 import logging
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import Callable, Coroutine, Mapping, Set
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -46,6 +46,7 @@ from lamplighter.core.job_runs import job_of
 from lamplighter.ports import (
     JOBS_CHANNEL,
     USER_MESSAGE,
+    ArrivedMail,
     AtTimes,
     CheckRef,
     DeliveryReceipt,
@@ -188,6 +189,9 @@ class Jobs:
         self.copies: tuple[WorkspaceInfo, ...] | Failure = ()
         # What the watch of your email found, by job and account.
         self.mail: dict[MailPlace, MailLook] = {}
+        self.mail_fails: Failure | None = None
+        # The jobs the watch was told could start, at the newest tick.
+        self.could_start: Set[str] = frozenset()
         self.ticker = JobTicker(
             JobParts(
                 folder=folder,
@@ -206,9 +210,15 @@ class Jobs:
                 connectors=lambda: self.connectors,
                 workspaces=self.workspaces,
                 paused=lambda: self.paused,
-                mail=lambda: self.mail,
+                mail=self.mail_for,
             )
         )
+
+    async def mail_for(
+        self, could_start: Set[str]
+    ) -> Mapping[MailPlace, MailLook] | Failure:
+        self.could_start = could_start
+        return self.mail_fails or self.mail
 
     async def workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:
         return self.copies
@@ -1574,6 +1584,39 @@ def test_new_email_starts_one_run_told_of_its_ids(tmp_path: Path) -> None:
     jobs.at(5)
     jobs.tick()
     assert len(jobs.rows()) == 1
+
+
+def test_the_watch_is_told_which_jobs_could_start(tmp_path: Path) -> None:
+    jobs = waits_for_mail(tmp_path)
+    assert jobs.could_start == {"post-room"}
+    jobs.at(5)
+    mail_came(jobs, "m1")
+    jobs.tick()
+    jobs.at(5)
+    jobs.tick()
+    # Its run is open, so its next mail waits, whatever else is wrong.
+    assert jobs.could_start == frozenset()
+
+
+def test_a_watch_that_fails_ends_the_tick_and_starts_nothing(tmp_path: Path) -> None:
+    jobs = waits_for_mail(tmp_path)
+    jobs.at(5)
+    mail_came(jobs, "m1")
+    jobs.mail_fails = Failure("unavailable", "none", "The drive is full.", "test")
+    assert run(jobs.ticker.tick()) == jobs.mail_fails
+    assert jobs.rows() == ()
+
+
+def test_the_spec_of_a_run_says_whether_new_email_started_it(tmp_path: Path) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    row = job_row()
+    by_mail = dataclasses.replace(row, mail=(ArrivedMail("gmail", ("m1",)),))
+
+    def spec_of(row: OccurrenceRow) -> RunSpec:
+        return job_spec(config, row, tooling, tooling, "rev", False, NO_LIMITS)
+
+    assert spec_of(by_mail).started_by_mail and not spec_of(row).started_by_mail
 
 
 def test_mail_that_comes_while_a_run_is_open_starts_the_next_after_it(

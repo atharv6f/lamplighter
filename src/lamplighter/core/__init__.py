@@ -60,6 +60,7 @@ from lamplighter.core.day_tally import (
     DailyCaps,
     DayCaps,
     DayCount,
+    no_room_for_a_run,
 )
 from lamplighter.core.deleted_session import (
     service_session_started,
@@ -766,6 +767,7 @@ __all__ = [
     "TOOL_RESULT",
     "CapsReached",
     "DailyCaps",
+    "no_room_for_a_run",
     "DayCaps",
     "DayCount",
     "DayReport",

@@ -325,6 +325,59 @@ def test_a_from_line_is_read_by_its_address_and_not_its_name(gmail: World) -> No
     assert gmail.new(mark, [JO]).ids == ("m2",)
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"{JO} <{JO}>",
+        f"Jo [Larkspur] <{JO}>",
+        f"Jo, of <the> post room <{JO}>",
+        f"=?utf-8?q?J=C3=B6?= <{JO}>",
+        JO,
+        f"{JO} (Jo)",
+        "(" * 5_000 + f" <{JO}>",
+        "<" * 5_000 + f"{JO}>",
+    ],
+)
+def test_a_from_line_of_any_shape_is_read(gmail: World, line: str) -> None:
+    mark = gmail.new(gmail.start).upto
+    gmail.comes("m1", line)
+    assert gmail.new(mark, [JO]).ids == ("m1",)
+
+
+# The long ones would hold the service up for minutes, or end it, if read badly.
+NO_ADDRESS = ("", "Jo", "<>", "(" * 50_000, "a" * 200_000, "<" + "a@" * 90_000)
+
+
+@pytest.mark.parametrize("line", NO_ADDRESS)
+def test_a_from_line_with_no_address_is_from_nobody_named(
+    gmail: World, line: str
+) -> None:
+    mark = gmail.new(gmail.start).upto
+    gmail.comes("m1", line)
+    assert gmail.new(mark, [JO]).ids == ()
+
+
+def test_the_name_of_a_from_line_is_read_however_it_is_spelled(gmail: World) -> None:
+    mark = gmail.new(gmail.start).upto
+    gmail.gmail.header = "FROM"
+    gmail.comes("m1", f"Jo <{JO}>")
+    assert gmail.new(mark, [JO]).ids == ("m1",)
+
+
+def test_a_search_by_time_leaves_out_no_mail_it_did_not_read_the_sender_of(
+    gmail: World,
+) -> None:
+    gmail.gmail.page = 100
+    gmail.comes("wanted", JO)
+    for number in range(230):
+        gmail.comes(f"m{number}", f"{JO} by way of <{SAM}>")
+    found = gmail.new(gmail.start, [JO])
+    read = [r for r in gmail.gmail.asked if "/messages/" in r.url.path]
+    assert len(read) == 150
+    # The 81 oldest were not read, and the wanted one is the oldest of all.
+    assert len(found.ids) + found.more == 81
+
+
 def test_one_record_with_more_than_a_look_names_moves_on(gmail: World) -> None:
     many = [{"message": {"id": f"m{number}"}} for number in range(60)]
     body = {"history": [{"id": "1001", "messagesAdded": many}], "historyId": "1002"}

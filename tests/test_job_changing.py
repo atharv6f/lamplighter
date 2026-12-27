@@ -591,6 +591,39 @@ def test_new_email_is_added_to_the_times_and_each_kind_changes_apart(
     assert bench.job("tide-watch").starts == (Every(30),)
 
 
+def test_the_question_says_what_starts_the_job_before_and_after(
+    tmp_path: Path,
+) -> None:
+    _, tool = with_mail(tmp_path)
+
+    def said(**fields: JsonValue) -> str | None:
+        plan = planned(tool, "tide-watch", **fields)
+        assert isinstance(plan, Plan), plan
+        return plan.said
+
+    anyone: JsonObject = {"account": "gmail", "senders": []}
+    assert said(accounts=["gmail"], on_email=[anyone]) == (
+        "It runs every 30 minutes now, and every 30 minutes, and when new email from"
+        " anyone comes into gmail after your yes."
+    )
+    assert said(name="Tides") is None
+
+
+def test_senders_are_words_of_the_chat_that_gives_them(tmp_path: Path) -> None:
+    bench, tool = with_mail(tmp_path)
+    anyone: JsonObject = {"account": "gmail", "senders": []}
+    jo: JsonObject = {"account": "gmail", "senders": ["jo@larkspur.example"]}
+    changed(tool, "tide-watch", accounts=["gmail"], on_email=[anyone], outside=True)
+    assert not bench.job("tide-watch").outside
+    refused = planned(tool, "tide-watch", on_email=[jo], private=True)
+    assert "so its senders can't be written from here" in str(refused)
+    changed(tool, "tide-watch", on_email=[jo], outside=True)
+    assert bench.job("tide-watch").outside
+    # Taking senders away writes none.
+    changed(tool, "tide-watch", on_email=[anyone], private=True)
+    assert bench.job("tide-watch").starts[1] == OnEmail("gmail")
+
+
 def test_a_job_keeps_no_start_on_an_account_it_may_not_use(tmp_path: Path) -> None:
     bench, tool = with_mail(tmp_path)
     anyone: JsonObject = {"account": "gmail", "senders": []}

@@ -54,7 +54,7 @@ def schedule_words(job: ScheduledJob) -> str:
     """Give when a job runs, each of its starts in turn.
 
     One reads `at 09:00 on mon, fri`, `every 30 minutes`, `once, at ...` or
-    `when new email comes into gmail`, with the senders it is limited to.
+    `when new email from anyone comes into gmail`.
     Every day is said as such, since a model took a job with no days
     named for one it had to ask about.
     """
@@ -83,8 +83,8 @@ def _start_words(start: Start) -> str:
         case Once(at):
             return f"once, at {at}"
         case OnEmail(account, senders):
-            whose = f" from {', '.join(senders)}" if senders else ""
-            return f"when new email{whose} comes into {account}"
+            whose = ", ".join(senders) or "anyone"
+            return f"when new email from {whose} comes into {account}"
 
 
 def time_words(at: str, zone: ZoneInfo) -> str:

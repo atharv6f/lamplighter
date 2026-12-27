@@ -275,6 +275,37 @@ def test_a_job_that_new_email_starts_is_saved_with_its_account_s_id(
     )
 
 
+def test_the_question_says_whose_email_starts_the_job(tmp_path: Path) -> None:
+    made = tool(tmp_path, accounts=MAILS)
+
+    def said(asked: JsonObject) -> str | None:
+        plan = asyncio.run(made.plan(PROPOSE_JOB, asked))
+        assert isinstance(plan, Plan), plan
+        return plan.said
+
+    start: JsonObject = {"account": "Gmail: Work", "senders": []}
+    assert said(on_mail(start)) == "New email from anyone in gmail2 starts it."
+    two: JsonObject = {**start, "senders": ["jo@larkspur.example", "rowan.example"]}
+    assert said(on_mail(two)) == (
+        "New email from jo@larkspur.example, rowan.example in gmail2 starts it."
+    )
+    assert said(proposed()) is None
+
+
+def test_the_question_shows_what_the_tool_says_of_the_job(tmp_path: Path) -> None:
+    start: JsonObject = {"account": "gmail", "senders": []}
+    asked_by_model = {
+        **{k: v for k, v in asked_for().items() if k not in ("times", "days")},
+        "accounts": ["gmail"],
+        "on_email": [start],
+    }
+    ended, events = run_with_job_tool(tmp_path, SPEC, asked_by_model, MAILS)
+    assert isinstance(ended, Waiting)
+    (asked,) = of_type(events, "approval_asked")
+    line = "\n  New email from anyone in gmail starts it."
+    assert line in str(asked.payload["summary"])
+
+
 def test_a_start_on_email_that_can_t_be_is_refused(tmp_path: Path) -> None:
     made = tool(tmp_path, accounts=MAILS)
     work: JsonObject = {"account": "Gmail: Work", "senders": []}
@@ -523,10 +554,13 @@ def job_call(arguments: JsonObject) -> ScriptedReply:
 
 
 def run_with_job_tool(
-    store: Path, spec: RunSpec, arguments: JsonObject
+    store: Path,
+    spec: RunSpec,
+    arguments: JsonObject,
+    accounts: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[Turned, tuple[Event, ...]]:
     clock = JumpingClock()
-    tools = JoinedTools(StubTools(clock), tool(store))
+    tools = JoinedTools(StubTools(clock), tool(store, accounts=accounts or {}))
     played = in_order(job_call(arguments), DONE, DONE)
     loop = in_memory(ModelByRequest(played), clock, tools)
 

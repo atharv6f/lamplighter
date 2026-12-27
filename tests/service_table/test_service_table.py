@@ -59,6 +59,7 @@ from tests.service_table.scenarios import (
     EMPTIED,
     JOB_ON_TIME,
     LONG_RUN,
+    MAIL_PAST_THE_CAP,
     MOVED,
     NEW_SESSION,
     NOTES,
@@ -582,6 +583,12 @@ def test_new_email_starts_one_run_for_all_that_came_between_two_looks() -> None:
     # Each run asks the model twice, the second time for how the job went, and
     # your message once. The looks that found nothing asked it for nothing.
     assert len(world.requests) == 5
+
+
+def test_new_email_waits_for_a_day_with_room() -> None:
+    world = calm(MAIL_PAST_THE_CAP)
+    (row,) = world.saved().occurrences
+    assert row.mail[0].ids == ("m1", "m2")
 
 
 def test_the_coding_job_works_in_one_copy_and_its_tests_judge_it() -> None:
