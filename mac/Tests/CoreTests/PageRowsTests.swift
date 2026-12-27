@@ -124,6 +124,24 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
         #expect(rig.changes == 3)
     }
 
+    @Test(.timeLimit(.minutes(1))) func rowsChangedElsewhereAreDrawnAgain() async {
+        let rig = await Rig()
+        // A page that never asked for rows shows none, so nothing is asked.
+        await rig.rows.artifactsChanged()
+        await rig.reads(version: 3)
+        for (version, changes) in [(3, 0), (4, 1)] {
+            async let looked: Void = rig.rows.artifactsChanged()
+            let sent = await rig.answer("page.rows") {
+                resultLine($0, piece("{}", version: version, next: 2))
+            }
+            #expect(sent["version"] == nil)
+            await looked
+            #expect(rig.changes == changes)
+        }
+        // The page hasn't drawn version 4 yet, so its save is still on 3.
+        #expect(await rig.saves(writes, savedAs: 5) == .int(3))
+    }
+
     @Test(.timeLimit(.minutes(1))) func aRowIsAddedBeforeAnyWasAskedFor() async {
         let rig = await Rig()
         rig.rows.pressed()

@@ -35,7 +35,8 @@ public enum PageAnswer: Sendable, Equatable {
     /// The most asks that wait at once. A page can ask in a loop.
     static let mostWaiting = 50
 
-    /// Runs after a row was saved, or couldn't be since it changed.
+    /// Runs after a row was saved, or couldn't be since it changed, and when
+    /// the rows were changed elsewhere.
     public var changed: @MainActor () -> Void = {}
     /// How many asks have no answer yet.
     public private(set) var waiting = 0
@@ -72,6 +73,21 @@ public enum PageAnswer: Sendable, Equatable {
     /// script says so.
     public func pressed() {
         pressedAt = now()
+    }
+
+    /// Some artifact was changed, by a chat, a job or the owner. The page
+    /// draws its rows again if it was the sheet they are in. What it asks for
+    /// here never counts as read by the page, so a save meanwhile is still
+    /// compared with the rows the page shows.
+    public func artifactsChanged() async {
+        _ = await saving?.value
+        guard let shown = known else { return }
+        let newest = await loader.readOnce(Calls.pageRows, PageRowsParams(page: page))
+        guard case .answered(let piece) = newest, piece.version > max(shown, known ?? 0) else {
+            return
+        }
+        reading = nil
+        changed()
     }
 
     /// Does what the page's script asks.

@@ -67,6 +67,7 @@ struct ArtifactPanel: View {
         .holdingRead(Calls.artifactGet, open.read, in: loader)
         .holdingRead(Calls.artifactComments, beside.read, in: loader)
         .task(id: open.moment) { await open.follow() }
+        .task(id: open.moment) { await page.page?.rows.artifactsChanged() }
         .task(id: Drawn(page: openPage, began: beside.began, text: beside.marks)) {
             // Many changes close together are marked once.
             guard openPage != nil, (try? await Task.sleep(for: .milliseconds(50))) != nil else {
