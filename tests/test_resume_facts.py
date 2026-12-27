@@ -3,6 +3,7 @@
 import dataclasses
 
 from lamplighter.core.link import LastRun, changed_since, resume_lines
+from lamplighter.ports import ToldLine
 from lamplighter.ports.owner_records import ResumeFacts
 from tests.schedule_kit import job
 
@@ -65,9 +66,9 @@ def test_a_claims_job_with_no_wake_test_reads_no_file() -> None:
 
 def lines(facts: ResumeFacts, outside: bool = False) -> list[tuple[str, str]]:
     found = dataclasses.replace(
-        CHECKED, brief="Tidy my made-up folder.", outside=outside
+        CHECKED, told=(ToldLine("Tidy my made-up folder."),), outside=outside
     )
-    return [(line.text, line.source) for line in resume_lines(found, facts)]
+    return [(line.text, line.source) for line in resume_lines(found, found, facts)]
 
 
 def test_the_lines_say_what_runs_what_changed_and_what_runs_at_once() -> None:

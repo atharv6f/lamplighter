@@ -33,25 +33,31 @@ import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import pytest
 
 from lamplighter.app.job_tools_parts import skill_not_in_use
-from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.model_set import ModelSet
 from lamplighter.core import TurnEnd, Waiting
 from lamplighter.core.event_types import REPLY_READY
 from lamplighter.core.job_ending import job_run_spec
 from lamplighter.core.job_runs import first_line
 from lamplighter.core.run_summary import run_summary
-from lamplighter.ports import ScheduledJob, Secret, job_from_json, utc_text
+from lamplighter.ports import (
+    ScheduledJob,
+    Secret,
+    ToldLine,
+    job_from_json,
+    told_text,
+    utc_text,
+)
+from scripts.made_up_jobs import write_jobs
 from tests.live import live_chat
 from tests.live.connected_worlds import ConnectedWorlds
 from tests.live.live_chat import LiveChat
 from tests.live.test_account_questions import SEED, called, final_text
 from tests.live.test_job_endings import GivesWay
-from tests.live.test_job_questions import ZONE, After, JobsPlace, changes_in
+from tests.live.test_job_questions import After, JobsPlace, changes_in
 from tests.live.test_picked_skill import (
     MESSAGES,
     SKILLS,
@@ -199,13 +205,13 @@ ASKED = (
         "a new time",
         "none",
         ("Move my harbour news to 7:30.",),
-        lambda a: a.only("harbour-news", "times"),
+        lambda a: a.only("harbour-news", "starts"),
     ),
     Ask(
         "a new brief",
         "none",
         ("From now on, leave newsletters out of my morning mail summary.",),
-        lambda a: a.only("mail-to-answer", "brief"),
+        lambda a: a.only("mail-to-answer", "told"),
     ),
     Ask(
         "not there",
@@ -241,9 +247,9 @@ async def one_chat(folder: Path, model: str, ask: Ask) -> dict[str, object]:
         None if given is None else Path(given), datetime.now().astimezone()
     )
     place = JobsPlace(chat, worlds, skill_problem)
-    file = place.folder / JOBS_FILE
-    named = 'id = "flat-finder"\n'
-    file.write_text(file.read_text().replace(named, f'{named}skill = "trip-plans"\n'))
+    jobs = place.jobs()
+    finder = dataclasses.replace(jobs["flat-finder"], skill="trip-plans")
+    write_jobs(place.folder, tuple({**jobs, finder.id: finder}.values()))
     await place.fill()
     before = place.jobs()
     started = time.monotonic()
@@ -290,11 +296,13 @@ async def one_run(
     models = one_at_a_time(chat)
     row = row_of(mode="on_time")
     job = dataclasses.replace(
-        job_from_json(row.job_json)[0], id="morning-job", brief=MESSAGES[skill.name]
+        job_from_json(row.job_json),
+        id="morning-job",
+        told=(ToldLine(MESSAGES[skill.name]),),
     )
     now = utc_text(datetime.now(UTC))
     due = dataclasses.replace(row, due_at=now, claimed_at=now)
-    brief = f"{first_line(due, job, ZoneInfo(ZONE), None)}\n{job.brief}"
+    brief = f"{first_line(due, job, None)}\n{told_text(job)}"
     started = time.monotonic()
     try:
         ended = await chat.brief(

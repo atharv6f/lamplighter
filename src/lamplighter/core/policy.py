@@ -21,6 +21,10 @@ type DecisionValue = Verdict | Literal["skipped"]
 PROTECTED_PATH = "protected_path"
 FROZEN_PATH = "frozen_path"
 TAINTED_OUTWARD = "tainted_outward"
+# A session that loaded a skill someone else wrote. Such a skill is the one text
+# from outside whose instructions are meant to be followed, so what it may lead to
+# is held to more than a page's words are.
+OTHERS_SKILL = "others_skill"
 STANDING_FLAGS = "standing_flags"
 TAINTED_STANDING = "tainted_standing"
 STANDING_CHANGE = "standing_change"
@@ -59,14 +63,15 @@ MODE_ASK = "mode_ask"
 # yes to before the mode changed.
 READ_ONLY_REASON = "this session's mode is read only, so it changes nothing"
 _ASK_REASON = "this session's mode asks before each change"
-# The tool that sets up a new job, the only call that keeps its chat.
-_NEW_JOB = "propose_job"
 # A change others will see that names a day that looks wrong, refused once.
 WRONG_DAY = "wrong_day"
+# The tools that write what a job is told.
+_JOB_WORDS = frozenset({"propose_job", "change_job"})
 RESERVED_IDS = (
     PROTECTED_PATH,
     FROZEN_PATH,
     TAINTED_OUTWARD,
+    OTHERS_SKILL,
     STANDING_FLAGS,
     TAINTED_STANDING,
     STANDING_CHANGE,
@@ -150,7 +155,8 @@ class PolicySettings:
 class PolicyContext:
     """What the policy knows of the session and the machine, beside the action.
 
-    `tainted` says the session has read text you did not type, and
+    `tainted` says the session has read text you did not type,
+    `others_skill` that it loaded a skill someone else wrote, and
     `private` that only a model on this Mac may read it. `protected` are
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `standing` says the call's tool sets up
@@ -181,6 +187,7 @@ class PolicyContext:
     private_details: tuple[PrivateDetail, ...] = ()
     held_back: tuple[str, ...] = ()
     repeat: Repeat = "no"
+    others_skill: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -215,6 +222,10 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     asks, and so does a change that others can see. No table can make any of them
     looser.
 
+    In a session that loaded a skill someone else wrote, every call that leaves this
+    Mac asks as `others_skill` when nothing above asks already: a read of the web or
+    of one of your accounts too, under every mode.
+
     In a page reader or a researcher, a read is spared `tainted_outward`:
     every page it reads taints it, and its reads are the pages it was
     started to read. Each of a page reader's changes the table allows asks
@@ -241,13 +252,9 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     web_read = context.mode == "auto" and action.tool in WEB_READS
     web_reader = context.sub_run_kind in _WEB_READERS
     spared = action.action_class == "read" and (web_reader or web_read)
-    if action.seen_by_others and context.tainted and not spared:
-        return Decision(
-            "ask",
-            TAINTED_OUTWARD,
-            "this session has read text from outside, and others can see what"
-            " this call sends",
-        )
+    leaving = _leaving_ask(action, context, spared)
+    if leaving is not None:
+        return leaving
     if context.standing:
         return _standing_ask(context)
     if action.action_class == "read":
@@ -267,6 +274,27 @@ def _change_after_the_table(
     if action.seen_by_others and found.decision == "allow":
         return Decision("ask", OTHERS_SEE, "others can see it, so it always asks")
     return found
+
+
+def _leaving_ask(
+    action: Action, context: PolicyContext, spared: bool
+) -> Decision | None:
+    # A call that leaves this Mac from a session that read words of others.
+    if action.seen_by_others and context.tainted and not spared:
+        return Decision(
+            "ask",
+            TAINTED_OUTWARD,
+            "this session has read text from outside, and others can see what"
+            " this call sends",
+        )
+    if context.others_skill and action.outward:
+        return Decision(
+            "ask",
+            OTHERS_SKILL,
+            "this session uses a skill someone else wrote, and this call leaves this"
+            " Mac",
+        )
+    return None
 
 
 def _refused_once(action: Action, context: PolicyContext) -> Decision | None:
@@ -322,18 +350,30 @@ def _moded(table: Decision, action: Action, mode: PermissionMode) -> Decision:
 
 
 def with_marks(
-    name: str, arguments: JsonObject, session_id: str, private: bool, tainted: bool
+    name: str,
+    arguments: JsonObject,
+    run: tuple[str, str],
+    message: int | None,
+    private: bool,
+    tainted: bool,
 ) -> JsonObject:
     """Give a standing call's arguments with its session's own marks put in.
 
     A job run later keeps the marks of the session that made it, so a
     private session's job stays private and a tainted one's starts tainted.
     A skill's candidate keeps the outside mark, so the loop treats its
-    text as from outside. A new job keeps the session too, so its page can
-    show the chat that set it up. A changed job keeps the one it has.
+    text as from outside. `run` is the session's id and the run's. A job
+    keeps the session, and `message`, the seq of your message the call
+    answers, so its page can show where you told it. The chat a job was set up
+    in never changes. The list of a job's changes keeps the run.
     """
     marked = {**arguments, "private": private, "outside": tainted}
-    return {**marked, "from_chat": session_id} if name == _NEW_JOB else marked
+    if name not in _JOB_WORDS:
+        return marked
+    # A number the model gave is never kept, also when there is none to put in.
+    marked.pop("message", None)
+    marked["from_chat"], marked["from_run"] = run
+    return marked if message is None else {**marked, "message": message}
 
 
 def _marks_match(action: Action, context: PolicyContext) -> bool:

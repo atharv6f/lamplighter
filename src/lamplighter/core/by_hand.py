@@ -8,12 +8,11 @@ from collections.abc import Mapping, Set
 from datetime import datetime, timedelta
 
 from lamplighter.core.occurrence_facts import facts_of
-from lamplighter.ports import JobsFile, OccurrenceRow, ScheduledJob
+from lamplighter.ports import OccurrenceRow, ScheduledJob
 
 
 def by_hand_row(
     job: ScheduledJob,
-    jobs: JobsFile,
     check_hashes: Mapping[str, str | None],
     now: datetime,
     taken: Set[str],
@@ -27,7 +26,7 @@ def by_hand_row(
     names, as a tick's claim keeps them.
     """
     second = now.replace(microsecond=0)
-    facts = facts_of(job, jobs, check_hashes, now)
+    facts = facts_of(job, check_hashes, now)
     row = facts.claimed(second, "by_hand")
     while row.key in taken:
         second += timedelta(seconds=1)

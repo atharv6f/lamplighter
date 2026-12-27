@@ -464,6 +464,22 @@ type Move = (
 )
 
 
+def starts_work(move: Move) -> bool:
+    """Say whether a move begins something, which waits while all work is paused.
+
+    What it leaves out only saves, answers, closes or settles what has begun.
+    A sub-run is carried on, since your answer may be for its question, and
+    its own steps wait as any run's do. With a stop waiting, a check is only
+    carried to its end.
+    """
+    if isinstance(move, RunCheck):
+        return not move.stop_pending
+    return isinstance(
+        move,
+        WakeTest | StartRun | CallModel | Escalate | ScreenResults | RunCall | RunReads,
+    )
+
+
 def is_stop(inbound: Inbound) -> bool:
     """Say whether an inbox row is a stop: the command named `stop`."""
     return inbound.kind == "command" and inbound.command == STOP_COMMAND

@@ -109,6 +109,7 @@ from lamplighter.app.sign_in_state import sign_in_state, signed_in_at
 from lamplighter.app.signing_keys import KeySources, SigningKeys
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_changing import SkillChanges
+from lamplighter.app.stay_awake import StayAwake
 from lamplighter.app.ticker import TickerParts, run_ticker
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.trace_address import trace_url
@@ -140,6 +141,7 @@ from lamplighter.core import (
     ProofsNow,
     ReadySessions,
     ReplyPlaces,
+    RightOfWay,
     RolloutRule,
     RouteDeps,
     RunConfigs,
@@ -186,6 +188,8 @@ from lamplighter.ports import (
     HealthCheck,
     IdSource,
     JobLedger,
+    JobStore,
+    ModelProfile,
     NameFinder,
     OccurrenceRow,
     OperationStore,
@@ -246,6 +250,7 @@ _log = logging.getLogger(__name__)
 class ServiceStores:
     """The chat's stores, the conversations of chats that are not sessions, the jobs.
 
+    `jobs` is the run ledger, and `saved_jobs` how each job is set up.
     `acts` saves the owner link's acts, each with the change it makes.
     `operations` holds the rows of long work the link's acts start.
     `feed_flag` is the owner link's feed's flag. `stores.log` raises it
@@ -262,6 +267,7 @@ class ServiceStores:
     stores: Stores
     conversations: Conversations
     jobs: JobLedger
+    saved_jobs: JobStore
     acts: ActStore
     operations: OperationStore
     feed_flag: Wake
@@ -295,7 +301,7 @@ async def _no_swap() -> Connectors | None:
 # why no job can work by a skill.
 type JobTools = Callable[
     [
-        JobLedger,
+        JobStore,
         Callable[[], str | None],
         Callable[[], bool],
         Callable[[], Mapping[str, Sequence[str]]],
@@ -313,8 +319,8 @@ class ServiceParts:
     `tooling(config, blobs)` build a config's models and tools, once for
     each config a run takes. `configs` holds the stored configs, each
     built to run where `place` says.
-    `job_tools(ledger, zone, phone_paired)` gives the tool that proposes a
-    job, on the store's ledger, a reader of your zone, which gives None when
+    `job_tools(saved, zone, phone_paired)` gives the tool that proposes a
+    job, on the store's saved jobs, a reader of your zone, which gives None when
     none is set, and one that says whether a phone is paired. `skill_tools`
     is the tool that proposes a skill. `open_stores` opens the stores once
     the folder is locked. `held` holds the model
@@ -365,7 +371,8 @@ class ServiceParts:
     strong yes as a service with no key does. `trace_viewer` builds what
     asks the trace viewer at an address for a span, or is None when traces
     go nowhere, and in a service a test builds, whose link then gives no
-    trace.
+    trace. `keep_awake` keeps the Mac from sleeping on power until what it
+    gives is called, and does nothing in a service a test builds.
     """
 
     models: Callable[[Config], ModelSet]
@@ -409,6 +416,7 @@ class ServiceParts:
     coming: Callable[[], frozenset[str]] = none_coming
     not_fetched: Callable[[], frozenset[str]] = none_coming
     trace_viewer: Callable[[str], TraceViewer] | None = None
+    keep_awake: Callable[[], Callable[[], None]] = lambda: lambda: None
 
 
 @dataclass(frozen=True)
@@ -476,6 +484,7 @@ class RunningService:
     connectors_changed: Callable[[], Awaitable[None]]
     sign_in_seen: Callable[[], None]
     wake_lanes: Callable[[], None]
+    pause_changed: Callable[[], None]
     undo: Callable[[], UndoDeps | None]
     holders: Callable[[], Mapping[str, str] | None]
     model_health: Callable[[], Mapping[str, HealthCheck]]
@@ -651,7 +660,11 @@ def store_tools(
     nothing in a service that has no settings file.
     """
     jobs = parts.job_tools(
-        opened.jobs, zone, phone_paired, on_jobs.account_tools, on_jobs.skill_problem
+        opened.saved_jobs,
+        zone,
+        phone_paired,
+        on_jobs.account_tools,
+        on_jobs.skill_problem,
     )
     ordinary = tools_on_jobs(replace(on_jobs, asker="run"))
     return StoreTools(
@@ -740,7 +753,13 @@ class _Service:
             parts.servers_now,
         )
         self._skills_of = BuiltConfigs[frozenset[str]](
-            lambda each: frozenset(skill.name for skill in each.own.skills),
+            lambda each: frozenset(skill.name for skill in each.own.index()),
+            parts.configs,
+            parts.place,
+            parts.servers_now,
+        )
+        self._profiles_of = BuiltConfigs[Mapping[str, ModelProfile]](
+            lambda each: {entry.name: entry.profile for entry in each.models},
             parts.configs,
             parts.place,
             parts.servers_now,
@@ -763,6 +782,8 @@ class _Service:
         self._channels = ReplyPlaces(stores.log, self._job_sessions)
         # One for the process: every config's tools change the same folder.
         self._folder_turns = FolderTurns()
+        self._way = RightOfWay(self._woken, self._paused)
+        self._awake = StayAwake(parts.keep_awake, self._stays_awake)
         # The queue of each lane: the lanes run at once.
         self._readies = tuple(ReadySessions(self._lanes_moved) for _ in LANES)
         # The text each session's model is writing now, for the app.
@@ -865,6 +886,7 @@ class _Service:
         stores = self._opened.stores
         return JobParts(
             folder=self._folder,
+            saved=self._opened.saved_jobs,
             ledger=self._opened.jobs,
             inbox=stores.inbox,
             outbox=stores.outbox,
@@ -873,11 +895,12 @@ class _Service:
             repos=code_repos(self._config),
             local_models=self._active_local_models,
             skills=lambda: self._of_active(self._skills_of),
-            tell=self._teller,
+            profiles=lambda: self._of_active(self._profiles_of),
             wake=self._woken,
             connectors=self._chat_connectors,
             rehearse=self._rollout.rehearse,
             workspaces=self._all_workspaces,
+            paused=self._paused,
         )
 
     async def run(self, safe: bool, off_since: datetime | None) -> int:
@@ -988,6 +1011,7 @@ class _Service:
             connectors_changed=self._connectors_changed,
             sign_in_seen=self._sign_in_seen,
             wake_lanes=self._woken,
+            pause_changed=self._pause_changed,
             undo=lambda: self._undo,
             holders=self._holders,
             model_health=lambda: self._local,
@@ -1055,6 +1079,7 @@ class _Service:
                 viewer_up=self._viewer_up,
                 restart_viewer=self._parts.restart_viewer,
                 versions=self._versions(),
+                changed=self._awake.look,
             ),
             operations=LongWork(operations, clock, self._opened.signals),
             default_mode=self._default_mode,
@@ -1317,7 +1342,6 @@ class _Service:
         marked = await built.mark_unfinished()
         if marked is None:
             self._open_runs_noted = True
-            marked = await self._jobs.begin()
         if marked is not None:
             return _store_failed(marked)
         return built
@@ -1328,6 +1352,7 @@ class _Service:
         socket: OwnerSocketServer,
         link_failed: asyncio.Task[Failure | None],
     ) -> int:
+        self._awake.look()
         tasks = self._tasks(workers, link_failed)
         try:
             ended = await self._until_stopped(tasks)
@@ -1396,6 +1421,7 @@ class _Service:
                     coding=_shared(coding),
                     lane=lane,
                     lanes=lanes,
+                    way=self._way,
                 )
             )
 
@@ -1775,6 +1801,18 @@ class _Service:
         # settings, not a hand edit of the file.
         return self._settings.get().default_mode
 
+    def _paused(self) -> bool:
+        return self._settings.get().paused_since is not None
+
+    def _pause_changed(self) -> None:
+        self._way.look_at_pause()
+        self._awake.look()
+
+    def _stays_awake(self) -> bool:
+        # With nothing to run on time, in safe mode or while you have all
+        # work paused, the Mac may sleep.
+        return self._settings.get().stay_awake and not (self._safe or self._paused())
+
     def _keep_here(self) -> bool:
         # Read at each pass of a run, and at each pick while a run holds a
         # call, so switching it through the link is taken up at once.
@@ -1813,7 +1851,7 @@ class _Service:
         return self._viewer is not None and await self._viewer.health() is None
 
     def _zone_named(self) -> str | None:
-        # A proposed job's first file needs a zone you set, never a guess.
+        # A proposed job needs a zone you set, never a guess.
         return self._settings.get().zone
 
     def _phone_paired(self) -> bool:
@@ -1841,7 +1879,7 @@ class _Service:
             self._phone_paired,
             JobToolsParts(
                 folder=self._folder,
-                repos=code_repos(self._config),
+                saved=self._opened.saved_jobs,
                 ledger=self._opened.jobs,
                 log=self._opened.stores.log,
                 clock=self._parts.clock,
@@ -1950,8 +1988,9 @@ class _Service:
             telegram=self._phone.paired_channel(),
             heartbeat=self._heartbeat,
             health=self._health,
-            jobs=self._jobs.reading,
+            jobs=self._opened.saved_jobs,
             unused_copies=self._unused_copies,
+            paused_since=self._settings.get().paused_since,
         )
 
     async def _until_stopped(

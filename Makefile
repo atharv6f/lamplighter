@@ -1,4 +1,4 @@
-.PHONY: check lint records mac-core-check mac-check mac-ui-test mac-sweep mac-link-check mac-project mac-app mac-trial
+.PHONY: check lint records mac-core-check mac-check mac-ui-test named-screen-tests-exist mac-sweep mac-link-check mac-project mac-app mac-trial
 check: lint
 	uv run pytest -q
 
@@ -47,16 +47,24 @@ mac-link-check:
 
 # The UI test: XCTest starts the trial app on a fixture and drives it. It
 # moves the pointer and types, so the `mac-app` job runs it on GitHub and
-# `make mac-check` leaves it out.
-mac-ui-test: mac-project
+# `make mac-check` leaves it out. SCREEN_TESTS names some of its classes, such as
+# "MemoryUITests JobsUITests", to run those alone.
+mac-ui-test: named-screen-tests-exist mac-project
 	rm -rf mac/build/ui-test.xcresult
 	xcodebuild test -project mac/Lamplighter.xcodeproj -scheme LamplighterTrial \
 		-destination platform=macOS -derivedDataPath mac/build/derived \
-		-resultBundlePath mac/build/ui-test.xcresult -quiet
+		-resultBundlePath mac/build/ui-test.xcresult -quiet \
+		$(SCREEN_TESTS:%=-only-testing:LamplighterUITests/%)
 	# The nightly sweep is built here too, so a pull request that breaks
 	# its code fails now and not at night.
 	xcodebuild build-for-testing -project mac/Lamplighter.xcodeproj -scheme LamplighterSweep \
 		-destination platform=macOS -derivedDataPath mac/build/derived -quiet
+
+# A mistyped name must not come back as a pass of no test.
+named-screen-tests-exist:
+	@for name in $(SCREEN_TESTS); do \
+		test -e "mac/UITests/$$name.swift" || { echo "There is no $$name." >&2; exit 1; }; \
+	done
 
 # The nightly sweep over every fixture, on its own scheme.
 mac-sweep: mac-project

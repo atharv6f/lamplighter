@@ -65,7 +65,7 @@ from lamplighter.core.question import (
     summary_of,
 )
 from lamplighter.core.run_deps import Deps
-from lamplighter.core.run_events import in_run
+from lamplighter.core.run_events import in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, Request, RunView, SavedCopy
 from lamplighter.core.saved_change_text import saved_change_text
@@ -382,10 +382,21 @@ def _with_session_marks(
     if part.arguments is None:
         raise ValueError("a call whose arguments did not parse is never decided")
     marked = with_marks(
-        part.name, part.arguments, session_id, _is_private(view, spec), view.tainted
+        part.name,
+        part.arguments,
+        (session_id, open_run_id(view)),
+        _message_before(view, move.call.reply_seq),
+        _is_private(view, spec),
+        view.tainted,
     )
     call = replace(move.call, call=replace(part, arguments=marked))
     return replace(move, call=call)
+
+
+def _message_before(view: RunView, reply_seq: int) -> int | None:
+    # Your newest message the reply could answer. One sent since the call was
+    # made is not it, or a yes would be to another action than the one asked.
+    return max((seq for seq, _ in view.your_words if seq < reply_seq), default=None)
 
 
 def _is_private(view: RunView, spec: RunSpec) -> bool:
@@ -534,6 +545,7 @@ def _decided(
         return Decision("deny", POLICY_ERROR, harness_texts.SAFETY_CHECK_FAILED)
     context = PolicyContext(
         tainted=view.tainted,
+        others_skill=view.others_skill,
         private=_is_private(view, spec),
         work_dir=spec.work_dir,
         protected=spec.protected,
@@ -800,8 +812,10 @@ async def ask(
     }
     kept = command_to_allow(action, shown, spec.rules)
     # A rule gives more power, so it is offered only where the yes takes your
-    # touch, and never where a page may have chosen the command.
-    if kept is not None and needed.reason is not None and not view.tainted:
+    # touch, and never where a page or someone else's skill may have chosen the
+    # command.
+    others_words = view.tainted or view.others_skill
+    if kept is not None and needed.reason is not None and not others_words:
         asked = {**asked, "always": list(kept)}
     if server_asked is not None:
         asked = {**asked, "question_hash": server_asked.hash}

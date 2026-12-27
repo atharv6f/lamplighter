@@ -55,6 +55,7 @@ from lamplighter.adapters import (
     ScriptedModel,
     ScriptedReply,
     SearchInTurn,
+    SkillLinks,
     StoreKeyFolder,
     SystemClock,
     SystemIds,
@@ -192,6 +193,7 @@ from lamplighter.adapters.sqlite import (
     SqliteEventLog,
     SqliteInbox,
     SqliteJobLedger,
+    SqliteJobStore,
     SqliteOperationStore,
     SqliteOutbox,
     SqliteSessionSearch,
@@ -323,11 +325,10 @@ from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.held_secrets import HeldSecrets
-from lamplighter.app.job_ticker import code_repos
-from lamplighter.app.jobs_commands import jobs_check, jobs_list
+from lamplighter.app.jobs_commands import jobs_list
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.json_line import failed, step_line, worked
-from lamplighter.app.keep_awake import keep_awake
+from lamplighter.app.keep_awake import keep_awake, keep_awake_on_power
 from lamplighter.app.keyed_clients import KeyedClients
 from lamplighter.app.launch_agents import LaunchAgents
 from lamplighter.app.launchd import (
@@ -347,6 +348,7 @@ from lamplighter.app.link import (
 )
 from lamplighter.app.link.bench_book import BenchBook
 from lamplighter.app.link.checks_parts import CheckRunning
+from lamplighter.app.link.skill_adding import LinkReader
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_developer import TraceParts
@@ -1000,10 +1002,6 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
 
 def _without_store(args: argparse.Namespace, config: Config) -> int | None:
     # The exit code of a command that opens no store, or None for one that does.
-    if args.command == "jobs" and args.action == "check":
-        # The file is read as the service reads it, with no store opened.
-        folder, repos = Path(config.store.dir), code_repos(config)
-        return jobs_check(folder, repos, connector_rows(config), sys.stdout, sys.stderr)
     if args.command != "traces":
         return None
     if args.action == "viewer":
@@ -1135,8 +1133,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     jobs = commands.add_parser("jobs", help="the jobs that run on their own")
     job_steps = jobs.add_subparsers(dest="action", required=True)
-    job_steps.add_parser("list", help="list the jobs in force and the last runs")
-    job_steps.add_parser("check", help="read jobs.toml as the service would")
+    job_steps.add_parser("list", help="list your jobs and the last runs")
     reader = commands.add_parser(
         "reader", help="answer the app from the store while the service is down"
     )
@@ -1438,14 +1435,6 @@ def connector_limits(config: Config) -> FileLimits:
         sys.executable,
         str(BENCH / "connectors" / "fake_server.py"),
     )
-
-
-def connector_rows(config: Config) -> frozenset[str]:
-    """Give the model name of every row of each server that passed its checks."""
-    ready = ready_servers(
-        config.context.own_dir, config.store.dir, connector_limits(config)
-    )
-    return frozenset(row.model_name for server in ready.servers for row in server.rows)
 
 
 def connector_link_for(
@@ -1979,6 +1968,7 @@ def link_wired(
             hosted_clients(clock, config.store),
             ImageSource(image_preparer(config)),
             FileSource(pdf_reader(config)),
+            _link_reader(),
             _app_models(hub),
             *(() if hub is None else (hub,)),
             FreeMemory(free_memory_percent),
@@ -2256,6 +2246,7 @@ def service_parts(
             dataclasses.replace(stores, log=log, inbox=inbox),
             SqliteConversations(connection),
             SqliteJobLedger(connection),
+            SqliteJobStore(connection),
             act_store_on(connection, config, clock, redaction),
             operation_store_on(connection, config, redaction),
             feed_flag,
@@ -2290,14 +2281,8 @@ def service_parts(
         tooling=lambda each, blobs: connectors.joined(
             each, blobs, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
-        job_tools=lambda ledger, zone, phone, accounts, skill_problem: JobProposals(
-            Path(config.store.dir),
-            zone,
-            phone,
-            accounts,
-            skill_problem,
-            code_repos(config),
-            ledger,
+        job_tools=lambda saved, zone, phone, accounts, skill_problem: JobProposals(
+            Path(config.store.dir), saved, zone, phone, accounts, skill_problem, clock
         ),
         skill_tools=skills,
         clock=clock,
@@ -2313,6 +2298,7 @@ def service_parts(
         trace_viewer=_phoenix_viewer(config),
         sink=trace_sinks(config, clock, redaction),
         restart_viewer=viewer_restart(config),
+        keep_awake=keep_awake_on_power,
         cursor=trace_cursor(config),
         code_revision=revision,
         pid=os.getpid(),
@@ -2685,6 +2671,11 @@ def open_web() -> WebAccess:
     # A free service refuses past a limit it does not say, so a second one
     # stands behind the first.
     return system_web(SearchInTurn(ParallelSearch(version), KeenableSearch(version)))
+
+
+def _link_reader() -> LinkReader:
+    web = open_web()
+    return LinkReader(SkillLinks(web.resolve, web.transport))
 
 
 def builtin_tooling(
@@ -4407,7 +4398,7 @@ def _offers(config: Config) -> int:
 async def _offers_marked(
     config: Config, store: Path, connection: sqlite3.Connection
 ) -> int:
-    around = await _around_chats(config, store)
+    around = await _around_chats(config, store, connection)
     if isinstance(around, Failure):
         return _failed(around)
     owner = read_owner(store)
@@ -4436,8 +4427,10 @@ async def _offers_marked(
         await models.close()
 
 
-async def _around_chats(config: Config, store: Path) -> Around | Failure:
-    jobs = known_jobs(store, code_repos(config))
+async def _around_chats(
+    config: Config, store: Path, connection: sqlite3.Connection
+) -> Around | Failure:
+    jobs = await known_jobs(SqliteJobStore(connection))
     if isinstance(jobs, Failure):
         return jobs
     facts = await FileMemoryStore(store / "memory").items()
@@ -4725,9 +4718,8 @@ async def _store_command(
         return await _report(log, config, ledger, day, states, args.config)
     if args.command == "jobs":
         ledger = SqliteJobLedger(connection)
-        folder, repos = Path(config.store.dir), code_repos(config)
-        now = clock.now()
-        return await jobs_list(folder, repos, ledger, now, sys.stdout, sys.stderr)
+        saved = SqliteJobStore(connection)
+        return await jobs_list(saved, ledger, clock.now(), sys.stdout, sys.stderr)
     match args.action:
         case "sessions":
             return await _sessions(config, connection)

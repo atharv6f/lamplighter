@@ -101,10 +101,11 @@ def test_every_fact_is_carried_with_its_times_in_utc() -> None:
             Health("Local model", NOW - timedelta(hours=1)),
         ),
         next_jobs=(NextJob(notes, NOW + timedelta(hours=10)),),
-        jobs_problem="jobs.toml has a problem.",
         unused_copies=None,
+        paused_since="2026-11-26T21:10:00.000Z",
     )
     record = status_record(facts, reading=False, results_waiting=5, keep_here=True)
+    assert record.paused_since == "2026-11-26T21:10:00.000Z"
     named = records.JobName(job="morning-notes", private=True, rehearsal=False)
     assert record.working == (
         records.Working(
@@ -134,7 +135,6 @@ def test_every_fact_is_carried_with_its_times_in_utc() -> None:
     assert record.next_jobs == (
         records.NextJob(job=named, at="2026-11-27T07:40:05.678Z"),
     )
-    assert record.jobs_problem == _harness("jobs.toml has a problem.")
     assert (record.unused_copies, record.results_waiting, record.keep_here) == (
         None,
         5,
@@ -161,13 +161,12 @@ def test_the_day_is_the_one_the_spend_was_counted_for() -> None:
     )
 
 
-def test_a_character_from_the_jobs_file_that_cannot_be_seen_is_marked() -> None:
-    line = 'jobs.toml: job "notes": brief​ is not a key of a job.'
-    facts = dataclasses.replace(FACTS, jobs_problem=line)
+def test_a_character_of_the_phone_s_problem_that_cannot_be_seen_is_marked() -> None:
+    facts = dataclasses.replace(FACTS, telegram_stopped="Unauth​orized.")
     record = status_record(facts, reading=False, results_waiting=0, keep_here=False)
-    assert record.jobs_problem == records.MarkedText(
-        text=line,
+    assert record.phone.stopped == records.MarkedText(
+        text="Unauth​orized.",
         source="harness",
-        unseen=(records.Unseen(start=29, end=30, name="ZERO WIDTH SPACE"),),
+        unseen=(records.Unseen(start=6, end=7, name="ZERO WIDTH SPACE"),),
         cut=False,
     )

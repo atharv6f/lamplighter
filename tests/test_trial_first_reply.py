@@ -25,6 +25,7 @@ from lamplighter.ports import (
 )
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
+from scripts.made_up_jobs import write_jobs
 from scripts.numbers import Arrival, ReplyTime, Sending
 from scripts.trial.first_reply_plan import (
     ASKS,
@@ -35,6 +36,7 @@ from scripts.trial.first_reply_plan import (
     FirstReplyPlan,
     draw_first_reply,
 )
+from scripts.trial.kills_plan import JOB
 from scripts.trial.link_client import CHANNEL, Line, Talk
 from scripts.trial.sessions.first_reply import Played, play_first_reply
 from scripts.trial.sessions.first_reply_judged import (
@@ -47,6 +49,7 @@ from scripts.trial.sessions.kills import Trial
 from tests.in_use_kit import in_use_of
 from tests.invariants import Saved
 from tests.made_up_link import MadeUpConnection, MadeUpLink
+from tests.saved_jobs_kit import jobs_saved
 from tests.scaled_clock import ScaledClock
 
 STAMP = "20261205T000000Z"
@@ -476,12 +479,12 @@ def test_the_command_times_each_message_then_reports_and_passes(
         assert given == plan
         return _played(plan)
 
-    # A jobs file a `kills` session killed part way left is gone before
+    # The job a `kills` session killed part way left is gone before
     # the install, so no job shares the model with the messages.
-    (store / "jobs.toml").write_text("made-up\n")
+    write_jobs(store, (JOB,))
 
     def up(*_: object) -> bool:
-        return not (store / "jobs.toml").exists()
+        return jobs_saved(store) == ()
 
     monkeypatch.setattr(trial_main, "_installed_and_up", up)
     monkeypatch.setattr(trial_main, "play_first_reply", play)

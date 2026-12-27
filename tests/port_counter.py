@@ -52,8 +52,10 @@ from lamplighter.ports import (
     Inbox,
     InboxEntry,
     JobLedger,
+    JobPut,
     JobResult,
     JobSkip,
+    JobStore,
     JsonObject,
     KeyFile,
     MissedRunSearch,
@@ -80,6 +82,7 @@ from lamplighter.ports import (
     RolloutRow,
     RowsQuery,
     SavedAct,
+    SavedJob,
     SentRow,
     ServerQuestion,
     SessionInfo,
@@ -87,6 +90,7 @@ from lamplighter.ports import (
     SessionState,
     Snapshot,
     Span,
+    Standing,
     TestJob,
     TestReport,
     TestRules,
@@ -621,6 +625,27 @@ class CountedJobs:
 
     async def skips(self) -> tuple[JobSkip, ...] | Failure:
         return await self.counter.around("jobs.skips", self.inner.skips)
+
+
+class CountedJobStore:
+    def __init__(self, inner: JobStore, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def all(self) -> tuple[SavedJob, ...] | Failure:
+        return await self.counter.around("saved_jobs.all", self.inner.all)
+
+    async def put(self, put: JobPut, at: str) -> None | Failure:
+        return await self.counter.around(
+            "saved_jobs.put", lambda: self.inner.put(put, at)
+        )
+
+    async def stand(self, job_id: str, standing: Standing) -> None | Failure:
+        return await self.counter.around(
+            "saved_jobs.stand", lambda: self.inner.stand(job_id, standing)
+        )
+
+    async def used_ids(self) -> frozenset[str] | Failure:
+        return await self.counter.around("saved_jobs.used_ids", self.inner.used_ids)
 
 
 class CountedCheck:

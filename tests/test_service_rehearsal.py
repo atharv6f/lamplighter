@@ -3,7 +3,6 @@
 import asyncio
 from pathlib import Path
 
-from lamplighter.app.job_ticker import JOBS_FILE
 from lamplighter.app.rollout_notices import shadow_notice
 from lamplighter.app.service import run_service
 from lamplighter.ports import (
@@ -15,6 +14,7 @@ from lamplighter.ports import (
     service_session_id,
     shadow_session_id,
 )
+from scripts.made_up_jobs import write_jobs
 from tests.rollout_kit import candidate, gate_passed
 from tests.service_kit import (
     REVISION,
@@ -41,7 +41,7 @@ def test_a_job_is_rehearsed_on_the_candidate_and_only_the_real_run_is_sent(
     )
 
     async def scene(made: Served) -> int:
-        (made.folder / JOBS_FILE).write_text(JOBS)
+        write_jobs(made.folder, JOBS)
         running = asyncio.ensure_future(run_service(made.config, made.parts))
 
         def both_ran() -> bool:

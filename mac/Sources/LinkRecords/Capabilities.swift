@@ -16,6 +16,7 @@ public struct CapabilityRow: Sendable, Equatable {
 
 /// Every capability, in the contract's order.
 public let capabilityRows: [CapabilityRow] = [
+    CapabilityRow(name: "artifacts", calls: ["artifact.get"], after: ["sessions"]),
     CapabilityRow(name: "notices", calls: ["notice.list"], after: ["watch"]),
     CapabilityRow(name: "sessions", calls: ["session.list", "session.get", "session.timeline", "session.start", "session.send", "session.stop", "session.waiting", "question.answer", "question.history", "run.get", "run.mark_seen", "run.again"], after: ["watch"]),
     CapabilityRow(name: "images", calls: ["image.add"], after: ["sessions", "run_record"]),
@@ -36,7 +37,7 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "improvement", calls: ["candidate.list", "candidate.get", "candidate.try", "candidate.promote", "candidate.withdraw", "improvement.get", "improvement.go_back", "improvement.set"], after: ["sessions", "notices"]),
     CapabilityRow(name: "configs", calls: ["config.list", "config.diff", "config.use_draft"], after: ["sessions"]),
     CapabilityRow(name: "experiments", calls: ["experiment.list", "experiment.get"], after: ["sessions"]),
-    CapabilityRow(name: "jobs", calls: ["activity.board", "job.list", "job.get", "job.runs", "job.day", "job.use", "job.run_now", "job.skip", "job.pause", "job.resume"], after: ["sessions"]),
+    CapabilityRow(name: "jobs", calls: ["activity.board", "job.list", "job.get", "job.runs", "job.day", "job.use", "job.run_now", "job.skip", "job.pause", "job.end", "job.resume"], after: ["sessions"]),
     CapabilityRow(name: "job_edit", calls: ["job.remove", "job.draft", "job.save", "job.discard_draft"], after: ["jobs", "operations"]),
     CapabilityRow(name: "checks", calls: ["check.get", "check.try"], after: ["jobs", "operations"]),
     CapabilityRow(name: "audit", calls: ["audit.sample", "audit.label"], after: ["sessions"]),
@@ -49,6 +50,7 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "memory", calls: ["memory.list", "memory.get", "memory.add", "memory.decide", "memory.confirm", "memory.forget"], after: ["sessions"]),
     CapabilityRow(name: "memory_test", calls: ["memory.test", "memory.test_last"], after: ["memory", "operations"]),
     CapabilityRow(name: "models", calls: ["model.list", "model.choose", "model.assign", "model.on_apps", "model.assign_from_app", "model.providers", "model.other_providers", "model.assign_from_provider", "model.search", "model.downloads", "model.download", "model.cancel_download", "model.delete_file", "model.rename", "model.compare", "model.compared", "model.tests", "model.test", "model.stop_test"], after: ["settings"]),
+    CapabilityRow(name: "pause_work", calls: ["work.pause", "work.resume"], after: ["link"]),
     CapabilityRow(name: "phone", calls: ["phone.get", "phone.pair", "phone.unpair"], after: ["settings", "notices"]),
     CapabilityRow(name: "privacy", calls: ["privacy.left", "privacy.keep_here", "privacy.set_keep_here"], after: ["sessions"]),
     CapabilityRow(name: "protections", calls: ["protection.list", "protection.drill"], after: ["sessions", "operations"]),
@@ -56,6 +58,7 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "undo", calls: ["undo.plan", "undo.apply"], after: ["sessions"]),
     CapabilityRow(name: "settings", calls: ["settings.get", "settings.set"], after: ["sessions"]),
     CapabilityRow(name: "rules", calls: ["rule.list", "rule.try", "rule.put", "rule.remove", "instructions.get", "instructions.save"], after: ["settings"]),
-    CapabilityRow(name: "skills", calls: ["skill.list", "skill.get", "skill.save", "skill.go_back", "skill.remove"], after: ["sessions"]),
+    CapabilityRow(name: "skills", calls: ["skill.list", "skill.get", "skill.save", "skill.go_back", "skill.switch", "skill.remove"], after: ["sessions"]),
+    CapabilityRow(name: "skill_adding", calls: ["skill.look_link", "skill.look_file", "skill.add"], after: ["skills"]),
     CapabilityRow(name: "usage", calls: ["usage.get", "usage.set_limits"], after: ["settings"]),
 ]

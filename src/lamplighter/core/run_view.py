@@ -22,6 +22,7 @@ from lamplighter.core.event_types import (
     COMPACTION_REQUEST,
     CONTEXT_TOO_LARGE,
     MEMORY_CANDIDATE,
+    MODEL_GAVE_WAY,
     MODEL_REQUEST,
     MODEL_RESPONSE,
     OUTWARD_HELD,
@@ -58,7 +59,7 @@ from lamplighter.core.server_questions import AskedQuestion, server_questions
 from lamplighter.core.session_files import session_files
 from lamplighter.core.session_images import session_images
 from lamplighter.core.sign_in_wait import SignInNeed, sign_in_need
-from lamplighter.core.taint import holds_outside_text
+from lamplighter.core.taint import holds_others_skill, holds_outside_text
 from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
 from lamplighter.core.user_message import is_typed
@@ -281,7 +282,7 @@ class RouteFact:
 
     `position` is the model's place on the route's ladder as the settings
     write it, and `seq` the sequence number of the `route_decided` event.
-    `step` and `used_ms` are the run's steps and milliseconds when the
+    `step` and `used_ms` are the run's counted steps and milliseconds when the
     choice was made, so what the model has used since can be told.
     """
 
@@ -383,6 +384,10 @@ class RunView:
     chances the first one had. `cut_streak` counts the newest replies in a
     row that stopped at the output limit with no tool call.
 
+    `step` numbers the run's model calls, and `gave_way` is how many of them
+    were dropped so a chat could go first. Those are no steps the run used, so
+    a limit is held to `counted_steps`.
+
     A summary call counts as a step, and its reply's time, tokens and cost
     are used as a step's are. `context_failure` is the run's newest event
     when it says the context step could not go on: a summary that failed,
@@ -394,7 +399,8 @@ class RunView:
     `tainted` says a tool result or a message of the session, in any run,
     holds text you did not type, such as a forwarded message, or a run of
     it started in a copy marked tainted, and `tainted_from` is the seq of
-    the first such event, or None. `workspace_marks` are the marks the
+    the first such event, or None. `others_skill` says a result gave it a
+    skill someone else wrote. `workspace_marks` are the marks the
     session's `workspace_marked` events put on its copy. `tests` is the
     newest tests result a tool result of the session holds, in any run.
     `your_words` are the seq and the text of each of your messages in the
@@ -472,6 +478,7 @@ class RunView:
     files: tuple[AttachedFile, ...] = ()
     tainted: bool = False
     tainted_from: int | None = None
+    others_skill: bool = False
     workspace_marks: frozenset[WorkspaceMark] = frozenset()
     tests: TestsOnTree | None = None
     your_words: tuple[tuple[int, str], ...] = ()
@@ -495,6 +502,7 @@ class RunView:
     repeats: Repeats = Repeats()
     first_attempt_config_id: str | None = None
     step: int = 0
+    gave_way: int = 0
     used_ms: int = 0
     used_tokens: int = 0
     used_micro_dollars: int = 0
@@ -522,12 +530,18 @@ class RunView:
         default_factory=dict[str, tuple[Request, LateYes]]
     )
 
+    @property
+    def counted_steps(self) -> int:
+        """The steps the run has used of its limit: its calls but the dropped ones."""
+        return self.step - self.gave_way
+
 
 @dataclass
 class _Tally:
     run_id: str
     config_id: str | None
     step: int = 0
+    gave_way: int = 0
     used_ms: int = 0
     used_tokens: int = 0
     used_micro_dollars: int = 0
@@ -588,6 +602,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             files=session_files(live),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
+            others_skill=any(holds_others_skill(event) for event in events),
             workspace_marks=_workspace_marks(events),
             tests=_newest_tests(events),
             your_words=_your_words(live),
@@ -715,6 +730,7 @@ def _run_view(
         files=base.files,
         tainted=base.tainted,
         tainted_from=base.tainted_from,
+        others_skill=base.others_skill,
         workspace_marks=base.workspace_marks,
         tests=base.tests,
         your_words=base.your_words,
@@ -732,6 +748,7 @@ def _run_view(
         attempt=attempt_of(first),
         took_yours=any(_is_yours(event) for event in run),
         step=tally.step,
+        gave_way=tally.gave_way,
         used_ms=tally.used_ms,
         used_tokens=tally.used_tokens,
         used_micro_dollars=tally.used_micro_dollars,
@@ -856,6 +873,8 @@ def _count(
         _count_reply(tally, calls, intents, event)
     elif event.type == COMPACTION_REQUEST:
         tally.step += 1
+    elif event.type == MODEL_GAVE_WAY:
+        tally.gave_way += 1
     elif event.type == COMPACTION:
         _count_use(tally, event, from_stored(Reply, event.payload))
         tally.newest_compaction = event.seq
@@ -916,7 +935,7 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             model=_text(event, "model"),
             position=_whole(event, "position"),
             seq=event.seq,
-            step=tally.step,
+            step=tally.step - tally.gave_way,
             used_ms=tally.used_ms,
         )
         tally.bad_streak = 0

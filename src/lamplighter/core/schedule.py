@@ -1,13 +1,21 @@
 """When a job fires: the instants of its schedule in a range, worked out in its zone.
 
-Every function here is pure. Instants are worked out in the jobs file's
-named zone and given in UTC, which is how the run ledger keys them.
+Every function here is pure. Instants are worked out in the job's own
+zone and given in UTC, which is how the run ledger keys them.
 """
 
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from lamplighter.ports import WEEKDAYS, ScheduledJob
+from lamplighter.core.job_state import ends_at, goes_on_at
+from lamplighter.ports import (
+    WEEKDAYS,
+    AtTimes,
+    Every,
+    Once,
+    ScheduledJob,
+    Start,
+)
 
 # The most minutes a missing local time is moved on to find one that exists.
 # No zone's clocks have jumped by more than three hours in one go, so a
@@ -15,6 +23,11 @@ from lamplighter.ports import WEEKDAYS, ScheduledJob
 MOST_SKIPPED_MINUTES = 180
 _MINUTE = timedelta(minutes=1)
 _DAY = timedelta(days=1)
+# A span leaves out its start and takes its end, so a moment that is to be
+# in it, or out of it, moves by the least there is.
+_TICK = timedelta(microseconds=1)
+# Later than any time a job may hold.
+_FAR_AWAY = datetime(3001, 1, 1, tzinfo=UTC)
 
 
 def local_instant(day: date, at: time, zone: ZoneInfo) -> datetime | None:
@@ -34,37 +47,73 @@ def local_instant(day: date, at: time, zone: ZoneInfo) -> datetime | None:
 
 
 def occurrences(
-    job: ScheduledJob, zone: str, after: datetime, upto: datetime
+    job: ScheduledJob, after: datetime, upto: datetime
 ) -> tuple[datetime, ...]:
-    """Give every instant of the job with `after < t <= upto`, in UTC, oldest first.
+    """Give every instant the job is due at with `after < t <= upto`, oldest first.
 
-    Each instant is given once, even when two times of the job land on it.
-    A job that is not enabled still has its instants: whether they run is
-    the tick's call.
+    They are in UTC, and those of all its starts. Each is given once, also
+    when two starts land on it. A job is due at no time once it has ended or
+    while it is paused.
     """
-    if upto <= after:
+    span = _span_when_on(job, after, upto)
+    if span is None:
         return ()
-    if job.every_minutes is not None:
-        found = _every(job.every_minutes, after, upto)
-    elif job.once is not None:
-        found = _once(job.once, ZoneInfo(zone))
-    else:
-        found = _times(job, ZoneInfo(zone), after, upto)
-    return tuple(sorted({t for t in found if after < t <= upto}))
+    after, upto = span
+    zone = ZoneInfo(job.zone)
+    found: set[datetime] = set()
+    for start in job.starts:
+        found.update(_instants(start, zone, after, upto))
+    return tuple(sorted(t for t in found if after < t <= upto))
 
 
-def next_after(job: ScheduledJob, zone: str, after: datetime) -> datetime | None:
-    """Give the job's first instant after `after`, or None when it has no more.
+def next_after(job: ScheduledJob, after: datetime) -> datetime | None:
+    """Give the first instant after `after` that the job is due at, or None.
 
-    A job on times fires within a week and one every few minutes within a
-    day, so only that far is looked at. A job once has its one instant.
+    A start at times of the day comes within a week and one every few
+    minutes within a day, so only that far is looked at. A start that is once
+    has its one instant.
     """
-    if job.once is not None:
-        found = _once(job.once, ZoneInfo(zone))
-        return next((t for t in found if t > after), None)
-    window = _DAY if job.every_minutes is not None else 8 * _DAY
-    found = occurrences(job, zone, after, after + window)
-    return found[0] if found else None
+    span = _span_when_on(job, after, _FAR_AWAY)
+    if span is None:
+        return None
+    after, upto = span
+    zone = ZoneInfo(job.zone)
+    firsts = [_first(start, zone, after) for start in job.starts]
+    return min((t for t in firsts if t is not None and t <= upto), default=None)
+
+
+def _first(start: Start, zone: ZoneInfo, after: datetime) -> datetime | None:
+    window = _DAY if isinstance(start, Every) else 8 * _DAY
+    found = _instants(start, zone, after, after + window)
+    return min((t for t in found if t > after), default=None)
+
+
+def _span_when_on(
+    job: ScheduledJob, after: datetime, upto: datetime
+) -> tuple[datetime, datetime] | None:
+    # The part of the span in which the job is neither paused nor over.
+    if job.ended_at is not None:
+        return None
+    goes_on, ends = goes_on_at(job), ends_at(job)
+    if job.paused_at is not None:
+        if goes_on is None:
+            return None
+        after = max(after, goes_on - _TICK)
+    if ends is not None:
+        upto = min(upto, ends - _TICK)
+    return (after, upto) if after < upto else None
+
+
+def _instants(
+    start: Start, zone: ZoneInfo, after: datetime, upto: datetime
+) -> list[datetime]:
+    match start:
+        case AtTimes():
+            return _times(start, zone, after, upto)
+        case Every(minutes):
+            return _every(minutes, after, upto)
+        case Once(at):
+            return _once(at, zone)
 
 
 # How a key writes its instant, in UTC.
@@ -95,17 +144,16 @@ def _once(text: str, zone: ZoneInfo) -> list[datetime]:
 
 
 def _times(
-    job: ScheduledJob, zone: ZoneInfo, after: datetime, upto: datetime
+    start: AtTimes, zone: ZoneInfo, after: datetime, upto: datetime
 ) -> list[datetime]:
     # A day on each side, because a local date and its UTC instants can
     # differ by a day, and a missing time can move past midnight.
     day = after.astimezone(zone).date() - _DAY
     last = upto.astimezone(zone).date() + _DAY
-    days = job.days or WEEKDAYS
-    clock_times = [time.fromisoformat(text) for text in job.times or ()]
+    clock_times = [time.fromisoformat(text) for text in start.times]
     found: list[datetime] = []
     while day <= last:
-        if WEEKDAYS[day.weekday()] in days:
+        if WEEKDAYS[day.weekday()] in start.days:
             for at in clock_times:
                 instant = local_instant(day, at, zone)
                 if instant is not None:

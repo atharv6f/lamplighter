@@ -42,6 +42,19 @@ public struct Call<Params: Codable & Sendable, Returns: Codable & Sendable>: Sen
 
 /// Every call of the link.
 public enum Calls {
+    /// One artifact with its look and its parts, as it is now or as it was at a version. A long one
+    /// comes in pieces: ask again with the `version` of the first answer and its `next_offset`, and
+    /// join the pieces of `parts`. A deleted artifact is `no_such`.
+    public static let artifactGet =
+        Call<ArtifactGetParams, ArtifactGetReturns>(
+        row: CallRow(
+            name: "artifact.get",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Say that a message to the owner has been shown on this Mac. A client sends it for every
     /// message it draws that carries an `out_id`. The first receipt marks the outbox row sent when
     /// the row's place is the Mac. A later one, or one for a row whose place is the phone, changes
@@ -987,9 +1000,21 @@ public enum Calls {
             capability: "jobs",
             confirm: "press",
             safeMode: "works",
-            reasons: []))
+            reasons: ["bad_job", "changed_since_shown"]))
 
-    /// Turn a paused job back on. It always takes the stronger confirmation.
+    /// End a job. It starts no more, and its runs and all it made stay. It takes power away, so it
+    /// is a press.
+    public static let jobEnd =
+        Call<JobEndParams, JobEndReturns>(
+        row: CallRow(
+            name: "job.end",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
+    /// Turn a job that is paused or has ended back on. It always takes the stronger confirmation.
     public static let jobResume =
         Call<JobResumeParams, JobResumeReturns>(
         row: CallRow(
@@ -1025,8 +1050,7 @@ public enum Calls {
             safeMode: "refused",
             reasons: ["bad_job", "private_stays", "cap_reached", "local_model_down"]))
 
-    /// Put a draft in force, exactly as it was shown. The service writes the jobs file. A job
-    /// cannot be saved without a check.
+    /// Put a draft in force, exactly as it was shown. A job cannot be saved without a check.
     public static let jobSave =
         Call<JobSaveParams, JobSaveReturns>(
         row: CallRow(
@@ -1594,6 +1618,32 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// Pause all work but the chats: jobs, checks and coding work stop before their next step and
+    /// start nothing new. A request to a hosted model, a command or a message already sent is let
+    /// finish. Chats, a stop, an undo and an answer still work. It is saved, so it survives a
+    /// restart, and lasts until `work.resume`.
+    public static let workPause =
+        Call<WorkPauseParams, WorkPauseReturns>(
+        row: CallRow(
+            name: "work.pause",
+            kind: CallKind.act,
+            capability: "pause_work",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Let the paused work go on, each run from where it stopped. It allows nothing the owner had
+    /// not allowed before.
+    public static let workResume =
+        Call<WorkResumeParams, WorkResumeReturns>(
+        row: CallRow(
+            name: "work.resume",
+            kind: CallKind.act,
+            capability: "pause_work",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
     /// The phone's pairing.
     public static let phoneGet =
         Call<PhoneGetParams, PhoneGetReturns>(
@@ -1952,8 +2002,8 @@ public enum Calls {
             reasons: []))
 
     /// Save a skill the owner wrote or edited by hand. It is in use at once, and its earlier text
-    /// is kept. The text is the owner's own words; a skill pasted in from someone else is not
-    /// supported, and the app says so.
+    /// is kept. The text is the owner's own words; one from someone else comes in by `skill.add`.
+    /// An edit keeps the marks of who wrote the skill, and keeps one turned off as it is.
     public static let skillSave =
         Call<SkillSaveParams, SkillSaveReturns>(
         row: CallRow(
@@ -1975,6 +2025,17 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed"]))
 
+    /// Turn a skill on or off. One turned off is kept, and no chat or job uses it.
+    public static let skillSwitch =
+        Call<SkillSwitchParams, SkillSwitchReturns>(
+        row: CallRow(
+            name: "skill.switch",
+            kind: CallKind.act,
+            capability: "skills",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "bad_skill"]))
+
     /// Remove a skill from use. It takes power away, so it is a press. Its texts are kept.
     public static let skillRemove =
         Call<SkillRemoveParams, SkillRemoveReturns>(
@@ -1985,6 +2046,44 @@ public enum Calls {
             confirm: "service",
             safeMode: "works",
             reasons: ["confirmation_needed"]))
+
+    /// Read the skill a link leads to, from GitHub or any public site, and say what it is. Nothing
+    /// in it is run, and nothing is added. The service holds what it read for a while, so that
+    /// `skill.add` adds the same.
+    public static let skillLookLink =
+        Call<SkillLookLinkParams, SkillLookLinkReturns>(
+        row: CallRow(
+            name: "skill.look_link",
+            kind: CallKind.read,
+            capability: "skill_adding",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["no_skill_there"]))
+
+    /// Read the skill in a file, given in pieces small enough for one line each: a SKILL.md, or a
+    /// zip or .skill file that holds one. The last piece reads it, as `skill.look_link` reads a
+    /// link.
+    public static let skillLookFile =
+        Call<SkillLookFileParams, SkillLookFileReturns>(
+        row: CallRow(
+            name: "skill.look_file",
+            kind: CallKind.read,
+            capability: "skill_adding",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["no_skill_there"]))
+
+    /// Add a skill that was looked at, and put it in use at once. Refused with `no_such` when the
+    /// service no longer holds it: look again.
+    public static let skillAdd =
+        Call<SkillAddParams, SkillAddReturns>(
+        row: CallRow(
+            name: "skill.add",
+            kind: CallKind.act,
+            capability: "skill_adding",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "bad_skill", "no_such"]))
 
     /// Cost and runs by day, and the owner's limits.
     public static let usageGet =
@@ -2011,6 +2110,7 @@ public enum Calls {
 
     /// Every call's row, in the contract's order.
     public static let all: [CallRow] = [
+        artifactGet.row,
         deliveryShown.row,
         attentionList.row,
         attentionPutOff.row,
@@ -2092,6 +2192,7 @@ public enum Calls {
         jobRunNow.row,
         jobSkip.row,
         jobPause.row,
+        jobEnd.row,
         jobResume.row,
         jobRemove.row,
         jobDraft.row,
@@ -2143,6 +2244,8 @@ public enum Calls {
         modelTests.row,
         modelTest.row,
         modelStopTest.row,
+        workPause.row,
+        workResume.row,
         phoneGet.row,
         phonePair.row,
         phoneUnpair.row,
@@ -2175,7 +2278,11 @@ public enum Calls {
         skillGet.row,
         skillSave.row,
         skillGoBack.row,
+        skillSwitch.row,
         skillRemove.row,
+        skillLookLink.row,
+        skillLookFile.row,
+        skillAdd.row,
         usageGet.row,
         usageSetLimits.row,
     ]

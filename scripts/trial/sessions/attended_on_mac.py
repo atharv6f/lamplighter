@@ -1,4 +1,4 @@
-"""The `attended` session on the Mac: its jobs file, its Mac, its rules and its report.
+"""The `attended` session on the Mac: its job, its Mac, its rules and its report.
 
 The report holds each step: the sleep and wake lines read back, with
 their reasons, how far each clock moved over the first lid close, the
@@ -17,7 +17,7 @@ from typing import TextIO
 
 from lamplighter.adapters import SystemClock
 from lamplighter.app.service_log import LOG_FILE, log_folder
-from lamplighter.ports import JsonObject
+from lamplighter.ports import JsonObject, Once, ScheduledJob, ToldLine
 from scripts.trial.clocks import read_clocks
 from scripts.trial.link_client import Line
 from scripts.trial.macos import idle_seconds, wifi_power
@@ -44,18 +44,17 @@ SLACK_S = 2.0
 _COUNTING = ("service_monotonic", "clock_monotonic", "clock_monotonic_raw")
 
 
-def once_job(at: datetime) -> str:
-    """Give a jobs file with one job, due once at `at`'s minute, in UTC."""
-    at = at.astimezone(UTC)
-    return f"""v = 1
-zone = "UTC"
-[[jobs]]
-id = "{JOB_ID}"
-brief = "Write a 1,500 word story about a lighthouse keeper trimming a wick."
-once = "{at:%Y-%m-%d %H:%M}"
-catch_up_hours = 1
-channel = "telegram"
-"""
+def once_job(at: datetime) -> ScheduledJob:
+    """Give a job that is due once, at `at`'s minute."""
+    brief = "Write a 1,500 word story about a lighthouse keeper trimming a wick."
+    return ScheduledJob(
+        id=JOB_ID,
+        name="Once job",
+        zone="UTC",
+        starts=(Once(f"{at.astimezone(UTC):%Y-%m-%d %H:%M}"),),
+        told=(ToldLine(brief),),
+        catch_up_hours=1,
+    )
 
 
 def attended_of(mac: OnMac, wifi_device: str, home: Path, zone: tzinfo) -> Attended:

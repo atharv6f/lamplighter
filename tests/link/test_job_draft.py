@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses
 import json
+import sqlite3
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -17,12 +18,17 @@ from lamplighter.adapters import (
     ScriptedReply,
     SystemClock,
 )
-from lamplighter.adapters.in_memory import InMemoryJobLedger, InMemoryRolloutLedger
+from lamplighter.adapters.in_memory import InMemoryRolloutLedger
 from lamplighter.adapters.script_check import measured_path
+from lamplighter.adapters.sqlite import SqliteJobLedger, SqliteJobStore
 from lamplighter.app.check_drafting import drafted_check_name
 from lamplighter.app.config import Config
-from lamplighter.app.job_drafts import DRAFTS_FOLDER, draft_checks, making_folder
-from lamplighter.app.jobs_file_lock import JOBS_FILE
+from lamplighter.app.job_drafts import (
+    DRAFTS_FOLDER,
+    draft_checks,
+    making_folder,
+    read_draft,
+)
 from lamplighter.app.link import JobsParts
 from lamplighter.app.link.checks_parts import CheckRunning, ChecksParts
 from lamplighter.app.link.job_draft import (
@@ -30,11 +36,9 @@ from lamplighter.app.link.job_draft import (
     ASKING_AGAIN,
     ASKING_AGAIN_GOT_WRONG,
     CAP_REACHED,
-    FILE_PROBLEM,
     MOST_DRAFTS,
     NO_CONFIG,
     NO_FAIR_CHECK,
-    NO_JOB,
     NO_MODEL,
     NO_NAME,
     NO_SKILL,
@@ -46,24 +50,24 @@ from lamplighter.app.link.job_draft import (
 )
 from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.jobs import job_list
+from lamplighter.app.link.saved_job import NO_SUCH_JOB
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.own_files import ReadSkill
-from lamplighter.core import CapsReached, JobsReading, cost_micro_dollars
+from lamplighter.core import CapsReached, cost_micro_dollars
 from lamplighter.core.day_tally import NONE_REACHED
 from lamplighter.core.event_types import SPEND_NOTED
+from lamplighter.core.job_settings import CodeRepos
 from lamplighter.core.route_table import Route
 from lamplighter.ports import (
     CLAIMS,
     ActChange,
-    CodeRepos,
     Failure,
-    JobsFile,
     ModelRequest,
     OperationRow,
+    ScheduledJob,
     TextPart,
     ToolEntry,
     ToolResultPart,
-    read_jobs_file,
 )
 from lamplighter.ports.owner_records import (
     Confirm,
@@ -74,6 +78,7 @@ from lamplighter.ports.owner_records import (
     JobSaveParams,
     OperationCancelParams,
 )
+from scripts.made_up_jobs import jobs_in, saved_in, set_jobs
 from tests.check_draft_kit import (
     USAGE,
     draft_reply,
@@ -88,15 +93,16 @@ from tests.model_by_request import ModelByRequest, model_set
 from tests.planted_kit import TOTAL, planting
 from tests.schedule_kit import NO_REPOS
 from tests.settings_text import with_local
+from tests.sqlite.helpers import opened
 
-TEXT = """v = 1
+(NOTES,) = jobs_in("""
 zone = "UTC"
 
 [[jobs]]
 id = "notes"
 times = ["07:30"]
 brief = "Read my made-up notes."
-"""
+""")
 # Real scripts run for each planted case, so a draft's end is waited for.
 WAIT_S = 30.0
 TIDY = JobForm(
@@ -132,9 +138,10 @@ class FakeHealth:
 
 @dataclass
 class Drafting:
-    """A store with a jobs file, the bench's book, a made-up drafter, and the link."""
+    """A store with a job, the bench's book, a made-up drafter, and the link."""
 
     store: Path
+    connection: sqlite3.Connection
     model: ModelByRequest
     config: Config
     link: Linked
@@ -147,6 +154,10 @@ class Drafting:
     tools_of: list[tuple[ToolEntry, ...] | Failure] = field(
         default_factory=lambda: [READING]
     )
+
+    async def set(self, *jobs: ScheduledJob) -> None:
+        """Make these the jobs, as another writer of the store would."""
+        await set_jobs(self.connection, jobs)
 
     async def start(self, form: JobForm = TIDY, request: str = "r-1") -> Any:
         params = JobDraftParams(form=form, request_id=request)
@@ -199,7 +210,7 @@ def drafting(
     reply: Callable[[ModelRequest], ScriptedReply | ScriptedBreak] = (
         lambda request: draft_reply()
     ),
-    zone: str | None = None,
+    zone: str | None = "UTC",
     repos: CodeRepos = NO_REPOS,
     seconds: float = 0.0,
     routes: tuple[Route, ...] | None = None,
@@ -207,7 +218,9 @@ def drafting(
     plant = planting(tmp_path)
     store = plant.parts.store_dir
     store.mkdir(parents=True, exist_ok=True)
-    (store / JOBS_FILE).write_text(TEXT)
+    # The acts of the link save the job, so both are on its database.
+    connection = opened(tmp_path / "link" / "state.db")
+    asyncio.run(set_jobs(connection, (NOTES,)))
     book = cast(FileLedger, plant.parts.ledger)
     config = loaded(tmp_path, with_local())
     # One skill in use, which a job may work by.
@@ -221,14 +234,6 @@ def drafting(
     built: list[ModelSet] = []
     cannot_run: list[Failure] = []
     tools_of: list[tuple[ToolEntry, ...] | Failure] = [READING]
-
-    def reading() -> JobsReading:
-        path = store / JOBS_FILE
-        if not path.exists():
-            return JobsReading(None, None, None)
-        found = read_jobs_file(path.read_bytes(), repos)
-        assert isinstance(found, JobsFile), found
-        return JobsReading(found, None, None)
 
     async def config_now() -> Config | Failure:
         return cannot_run[0] if cannot_run else config
@@ -261,12 +266,17 @@ def drafting(
         zone=lambda: zone,
     )
     jobs = JobsParts(
-        InMemoryJobLedger(), reading, store, repos, InMemoryRolloutLedger()
+        SqliteJobLedger(connection),
+        SqliteJobStore(connection),
+        store,
+        repos,
+        InMemoryRolloutLedger(),
     )
     checks = ChecksParts(plant.parts.checks_dir, book)
     link = linked(tmp_path / "link", FakeClock(), jobs, checks, parts)
     return Drafting(
         store,
+        connection,
         model,
         config,
         link,
@@ -284,7 +294,7 @@ def scene(test: Callable[[], Awaitable[None]]) -> None:
 
 
 async def saved(made: Drafting, result: dict[str, Any]) -> dict[str, str]:
-    """Save the draft with your yes, and give each job in force with its check."""
+    """Save the draft with your yes, and give each job with its check."""
     params = JobSaveParams(
         draft=result["draft"], draft_hash=result["draft_hash"], request_id="r-save"
     )
@@ -293,9 +303,8 @@ async def saved(made: Drafting, result: dict[str, Any]) -> dict[str, str]:
     params = dataclasses.replace(params, confirm=confirm)
     found = await made.link.runner.run("job.save", params, "Made-up Mac app")
     assert isinstance(found, dict), found
-    in_force = read_jobs_file((made.store / JOBS_FILE).read_bytes(), NO_REPOS)
-    assert isinstance(in_force, JobsFile), in_force
-    return {job.id: job.check for job in in_force.jobs}
+    now = await saved_in(made.connection)
+    return {each.job.id: each.job.check for each in now}
 
 
 def test_a_drafted_check_is_tried_on_its_cases_and_the_draft_waits_whole(
@@ -320,12 +329,12 @@ def test_a_drafted_check_is_tried_on_its_cases_and_the_draft_waits_whole(
         checks = draft_checks(made.store, shown.draft)
         assert (checks / f"{CHECK}.sh").read_bytes() == TOTAL
         assert measured_path(checks, CHECK).is_file()
-        # The brief went to the drafter, and nothing of the jobs file did.
+        # The brief went to the drafter, and nothing of your other jobs did.
         (request,) = made.model.requests
         assert "Tidy the made-up desk." in str(request.messages)
         assert "Read my made-up notes." not in str(request.messages)
-        # Nothing is in force until the save.
-        assert (made.store / JOBS_FILE).read_text() == TEXT
+        # No job is set up until the save.
+        assert [each.job for each in await saved_in(made.connection)] == [NOTES]
 
     scene(test)
 
@@ -347,7 +356,7 @@ def test_the_drafter_s_spend_is_noted_where_the_day_s_caps_count_it(
     scene(test)
 
 
-def test_a_saved_draft_puts_the_job_and_its_tried_check_in_force(
+def test_a_saved_draft_sets_up_the_job_with_its_tried_check(
     tmp_path: Path,
 ) -> None:
     made = drafting(tmp_path)
@@ -381,10 +390,10 @@ def test_a_new_job_that_asks_for_no_check_is_drafted_at_once_and_set_up(
 
 def test_a_job_s_check_can_be_taken_off(tmp_path: Path) -> None:
     made = drafting(tmp_path)
-    (made.store / JOBS_FILE).write_text(f'{TEXT}check = "notes-ok"\n')
     form = dataclasses.replace(NOTES_WITH_A_NEW_CHECK, draft_check=False)
 
     async def test() -> None:
+        await made.set(dataclasses.replace(NOTES, check="notes-ok"))
         result = await made.drafted(form)
         assert (result["changed"], result["check_text"]) == (["check"], None)
         assert made.model.requests == []
@@ -393,7 +402,7 @@ def test_a_job_s_check_can_be_taken_off(tmp_path: Path) -> None:
     scene(test)
 
 
-def test_a_change_of_a_job_in_force_keeps_its_id_and_names_what_it_replaces(
+def test_a_change_of_a_job_keeps_its_id_and_names_what_it_replaces(
     tmp_path: Path,
 ) -> None:
     made = drafting(tmp_path)
@@ -457,16 +466,14 @@ def test_a_change_that_leaves_the_words_alone_is_drafted_at_once_and_saved(
         ]
         found = await save(result, present(confirm))
         assert isinstance(found, dict), found
-        in_force = read_jobs_file((made.store / JOBS_FILE).read_bytes(), NO_REPOS)
-        assert isinstance(in_force, JobsFile), in_force
-        (notes,) = in_force.jobs
+        (notes,) = [each.job for each in await saved_in(made.connection)]
         assert (notes.check, notes.connector_tools) == ("claims", ("mail__search",))
         assert await made.listed() == ()
 
     scene(test)
 
 
-def test_a_new_job_never_takes_an_id_in_force(tmp_path: Path) -> None:
+def test_a_new_job_never_takes_the_id_of_another(tmp_path: Path) -> None:
     made = drafting(tmp_path)
 
     async def test() -> None:
@@ -488,7 +495,7 @@ def test_a_new_job_never_takes_an_id_in_force(tmp_path: Path) -> None:
     ("changes", "reason", "message"),
     [
         ({"name": "!!"}, "bad_job", NO_NAME),
-        ({"id": "gone"}, "no_such", NO_JOB),
+        ({"id": "gone"}, "no_such", NO_SUCH_JOB),
         ({"skill": "trips"}, "bad_job", NO_SKILL.format("trips")),
         ({"reply_place": "phone", "private": True}, "private_stays", PHONE_PRIVATE),
     ],
@@ -522,10 +529,9 @@ def test_a_job_whose_skill_has_gone_can_still_be_changed(
     tmp_path: Path, sent: str | None
 ) -> None:
     made = drafting(tmp_path)
-    file = made.store / JOBS_FILE
-    file.write_text(f'{TEXT}skill = "trips"\n')
 
     async def test() -> None:
+        await made.set(dataclasses.replace(NOTES, skill="trips"))
         found = await job_list(made.link.context, JobListParams())
         assert not isinstance(found, Failure), found
         (before,) = found.jobs
@@ -545,7 +551,7 @@ def test_a_job_whose_skill_has_gone_can_still_be_changed(
     scene(test)
 
 
-def test_a_form_the_jobs_file_would_not_take_says_why(tmp_path: Path) -> None:
+def test_a_form_that_makes_no_job_says_why(tmp_path: Path) -> None:
     made = drafting(tmp_path)
     form = JobForm(
         name="Both",
@@ -558,38 +564,31 @@ def test_a_form_the_jobs_file_would_not_take_says_why(tmp_path: Path) -> None:
 
     async def test() -> None:
         found = refused(await made.start(form), "bad_job")
-        assert found.message.text.startswith('jobs.toml: job "both": times')
+        assert found.message.text.startswith("The job can't be so: times")
 
     scene(test)
 
 
-def test_with_no_jobs_file_a_draft_needs_your_zone(tmp_path: Path) -> None:
-    made = drafting(tmp_path)
-    (made.store / JOBS_FILE).unlink()
+def test_a_new_job_needs_your_zone_and_a_change_keeps_the_job_s_own(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path, zone=None)
 
     async def test() -> None:
         assert refused(await made.start(), "bad_job").message.text == NO_ZONE
+        changed = dataclasses.replace(NOTES_WITH_A_NEW_CHECK, times=("08:00",))
+        result = await made.drafted(changed, "r-2")
+        assert result["job"]["zone"] == "UTC"
 
     scene(test)
 
 
-def test_with_no_jobs_file_a_draft_is_made_in_your_zone(tmp_path: Path) -> None:
+def test_a_new_job_is_drafted_in_your_zone(tmp_path: Path) -> None:
     made = drafting(tmp_path, zone="Asia/Tokyo")
-    (made.store / JOBS_FILE).unlink()
 
     async def test() -> None:
         result = await made.drafted()
         assert result["job"]["zone"] == "Asia/Tokyo"
-
-    scene(test)
-
-
-def test_a_jobs_file_with_a_problem_drafts_nothing(tmp_path: Path) -> None:
-    made = drafting(tmp_path)
-    (made.store / JOBS_FILE).write_text("v = 1\nzone = 3\n")
-
-    async def test() -> None:
-        assert refused(await made.start(), "bad_job").message.text == FILE_PROBLEM
 
     scene(test)
 
@@ -1132,14 +1131,11 @@ def test_a_draft_a_kill_left_after_its_save_is_tidied_by_the_next(
 
     async def test() -> None:
         first = await made.drafted()
-        # The save wrote the file, and was killed before it took the draft away.
+        # The job was saved, and the service was killed before it took the draft away.
         assert len(await made.listed()) == 1
-        in_force = (made.store / JOBS_FILE).read_text()
-        table = (
-            f'\n[[jobs]]\nid = "tidy-desk"\nevery_minutes = 30\n'
-            f'brief = "Tidy the made-up desk."\nchannel = "mac"\ncheck = "{CHECK}"\n'
-        )
-        (made.store / JOBS_FILE).write_text(in_force + table)
+        drafted = read_draft(made.store, first["draft"])
+        assert drafted is not None
+        await made.set(NOTES, drafted.job)
         assert await made.listed() == ()
         assert (made.store / DRAFTS_FOLDER / first["draft"]).is_dir()
         second = await made.drafted(dataclasses.replace(TIDY, name="Other"), "r-2")

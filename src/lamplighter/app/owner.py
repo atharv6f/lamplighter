@@ -29,9 +29,11 @@ _KEYS = frozenset(
         "default_mode",
         "notices_to_phone",
         "day_follows_zone",
+        "stay_awake",
         "trace_port",
         "keep_here",
         "keep_here_since",
+        "paused_since",
         "phone",
     }
 )
@@ -54,7 +56,9 @@ class Owner:
     `trace_port` is the trace viewer's port on this Mac, or None for the
     one the settings file names. `keep_here` says all work is kept on this
     Mac, and `keep_here_since` is when you switched it on, as a saved time,
-    or None while it is off or when it is not known. `phone_paired_at` is
+    or None while it is off or when it is not known. `paused_since` is when
+    you paused all work but the chats, as a saved time, or None while it is
+    not paused. `phone_paired_at` is
     when the phone was paired, in the saved time form, or None when no
     phone is or the pairing was saved before the time was.
     """
@@ -64,16 +68,18 @@ class Owner:
     notices_to_phone: bool = True
     default_mode: PermissionMode = "auto"
     day_follows_zone: bool = False
+    stay_awake: bool = False
     trace_port: int | None = None
     keep_here: bool = False
     keep_here_since: str | None = None
+    paused_since: str | None = None
     phone_paired_at: str | None = None
 
 
 def zone_of(name: str) -> ZoneInfo | Failure:
     """Give the zone of that name, or say it is not one.
 
-    The name is checked as the jobs file's zone is. `localtime` is refused:
+    The name is checked as a job's zone is. `localtime` is refused:
     it is whatever the Mac is set to at the moment, so the times of jobs
     would move when the Mac's setting does.
     """
@@ -149,6 +155,60 @@ def _first_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
 
 
 def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
+    phone = _phone_of_known_keys(path, data)
+    if isinstance(phone, Failure):
+        return phone
+    switches = _switches(path, data)
+    if isinstance(switches, Failure):
+        return switches
+    default_mode = _default_mode(path, data.get("default_mode", "auto"))
+    if isinstance(default_mode, Failure):
+        return default_mode
+    trace_port = _trace_port(path, data.get("trace_port"))
+    if isinstance(trace_port, Failure):
+        return trace_port
+    kept = _kept_here(path, data.get("keep_here", False), data.get("keep_here_since"))
+    if isinstance(kept, Failure):
+        return kept
+    paused = _paused(path, data.get("paused_since"))
+    if isinstance(paused, Failure):
+        return paused
+    paired = _paired_phone(path, phone)
+    zone = _zone(path, data.get("zone"))
+    if isinstance(paired, Failure):
+        return paired
+    if isinstance(zone, Failure):
+        return zone
+    return Owner(
+        telegram_user_id=paired[0],
+        zone=zone,
+        notices_to_phone=switches["notices_to_phone"],
+        default_mode=default_mode,
+        day_follows_zone=switches["day_follows_zone"],
+        stay_awake=switches["stay_awake"],
+        trace_port=trace_port,
+        keep_here=kept[0],
+        keep_here_since=kept[1],
+        paused_since=paused,
+        phone_paired_at=paired[1],
+    )
+
+
+def _switches(path: Path, data: dict[str, JsonValue]) -> dict[str, bool] | Failure:
+    # Each setting that is on or off, as it is when the file leaves it out.
+    found = {"notices_to_phone": True, "day_follows_zone": False, "stay_awake": False}
+    for name, unset in found.items():
+        on = data.get(name, unset)
+        if not isinstance(on, bool):
+            return _invalid(f"{path} must have {name} true or false.")
+        found[name] = on
+    return found
+
+
+def _phone_of_known_keys(
+    path: Path, data: dict[str, JsonValue]
+) -> dict[str, JsonValue] | Failure:
+    # The phone's part of a file with no other key than the service knows.
     # A key the service does not know is refused rather than ignored, so a
     # misspelt setting is not silently left at its default.
     unknown = sorted(data.keys() - _KEYS)
@@ -159,38 +219,7 @@ def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
         return _invalid(
             f"{path} must have only telegram_user_id and paired_at under [phone]."
         )
-    notices_to_phone = data.get("notices_to_phone", True)
-    if not isinstance(notices_to_phone, bool):
-        return _invalid(f"{path} must have notices_to_phone true or false.")
-    day_follows_zone = data.get("day_follows_zone", False)
-    if not isinstance(day_follows_zone, bool):
-        return _invalid(f"{path} must have day_follows_zone true or false.")
-    default_mode = _default_mode(path, data.get("default_mode", "auto"))
-    if isinstance(default_mode, Failure):
-        return default_mode
-    trace_port = _trace_port(path, data.get("trace_port"))
-    if isinstance(trace_port, Failure):
-        return trace_port
-    kept = _kept_here(path, data.get("keep_here", False), data.get("keep_here_since"))
-    if isinstance(kept, Failure):
-        return kept
-    paired = _paired_phone(path, phone)
-    zone = _zone(path, data.get("zone"))
-    if isinstance(paired, Failure):
-        return paired
-    if isinstance(zone, Failure):
-        return zone
-    return Owner(
-        telegram_user_id=paired[0],
-        zone=zone,
-        notices_to_phone=notices_to_phone,
-        default_mode=default_mode,
-        day_follows_zone=day_follows_zone,
-        trace_port=trace_port,
-        keep_here=kept[0],
-        keep_here_since=kept[1],
-        phone_paired_at=paired[1],
-    )
+    return phone
 
 
 def _paired_phone(
@@ -223,6 +252,14 @@ def _kept_here(
     if not isinstance(since, str) or not is_time_text(since):
         return _invalid(f"{path} must have keep_here_since as a saved time.")
     return on, since
+
+
+def _paused(path: Path, since: JsonValue | None) -> str | None | Failure:
+    if since is None:
+        return None
+    if not isinstance(since, str) or not is_time_text(since):
+        return _invalid(f"{path} must have paused_since, a time such as {_TIME_FORM}.")
+    return since
 
 
 def _trace_port(path: Path, found: JsonValue | None) -> int | None | Failure:
@@ -271,6 +308,7 @@ def owner_text(owner: Owner) -> str:
     lines.append(f'default_mode = "{owner.default_mode}"')
     lines.append(f"notices_to_phone = {_toml_bool(owner.notices_to_phone)}")
     lines.append(f"day_follows_zone = {_toml_bool(owner.day_follows_zone)}")
+    lines.append(f"stay_awake = {_toml_bool(owner.stay_awake)}")
     if owner.trace_port is not None:
         lines.append(f"trace_port = {owner.trace_port}")
     if owner.keep_here:
@@ -278,6 +316,8 @@ def owner_text(owner: Owner) -> str:
     if owner.keep_here and owner.keep_here_since is not None:
         # A saved time has no quote or backslash in it.
         lines.append(f'keep_here_since = "{owner.keep_here_since}"')
+    if owner.paused_since is not None:
+        lines.append(f'paused_since = "{owner.paused_since}"')
     if owner.telegram_user_id is not None:
         lines += ["", "[phone]", f"telegram_user_id = {owner.telegram_user_id}"]
         if owner.phone_paired_at is not None:

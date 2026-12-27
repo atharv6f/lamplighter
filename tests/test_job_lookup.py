@@ -1,6 +1,7 @@
 """The `look_at_jobs` tool: what it tells of the jobs and their runs, and to whom."""
 
 import asyncio
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ import pytest
 from lamplighter.app.job_lookup import (
     LOOK_AT_JOBS,
     MOST_REPLY_CHARS,
+    NO_JOBS,
     NOT_A_DAY,
     OLDER_REPLY_CHARS,
     SAY_WHICH,
@@ -16,11 +18,9 @@ from lamplighter.app.job_lookup import (
 )
 from lamplighter.app.job_ticker import REFUSAL_REASONS
 from lamplighter.app.job_tools_parts import (
-    FILE_PROBLEM,
-    NO_JOBS,
     SOME_PRIVATE,
 )
-from lamplighter.ports import Plan, ToolResult
+from lamplighter.ports import Failure, Plan, ToolResult, Until
 from tests.job_tools_kit import JOBS, JobsBench
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
@@ -42,10 +42,11 @@ def test_every_job_is_told_with_its_times_and_how_its_last_run_went(
     assert found.text == (
         "It is Wed 2026-11-25 23:35 in America/Los_Angeles, the zone of every time"
         f" here. {SOME_PRIVATE}\n"
-        "- morning-mail: at 08:30 on mon, fri. Next: Fri 2026-11-27 08:30. Uses mail.\n"
+        '- morning-mail ("Morning mail"): at 08:30 on mon, fri.'
+        " Next: Fri 2026-11-27 08:30. Uses mail.\n"
         "   Brief: Say which mail needs a reply. Leave out newsletters.\n"
         "   Last run: Mon 2026-11-23 08:30, failed, because no model could answer.\n"
-        "- tide-watch: every 30 minutes. Next: Thu 2026-11-26 00:00.\n"
+        '- tide-watch ("Tide watch"): every 30 minutes. Next: Thu 2026-11-26 00:00.\n'
         "   Brief: Say when the made-up tide turns.\n"
         "   It has not run yet."
     )
@@ -175,7 +176,9 @@ def test_a_reply_that_never_arrived_still_says_how_the_job_went(
 def test_a_brief_from_outside_is_kept_out_of_the_list_and_marks_its_setup(
     tmp_path: Path,
 ) -> None:
-    bench = JobsBench(tmp_path, JOBS.replace("tide turns.", 'turns."\noutside = true#'))
+    bench = JobsBench(tmp_path)
+    mail, tide, letters = bench.jobs()
+    bench.save(mail, dataclasses.replace(tide, outside=True), letters)
     tool = JobLookup(bench.parts())
     every = look(tool, "all")
     assert "made-up" not in every.text and every.clean
@@ -196,7 +199,8 @@ def test_the_setup_holds_the_whole_brief_and_the_accounts(tmp_path: Path) -> Non
     bench = JobsBench(tmp_path)
     found = look(JobLookup(bench.parts()), "setup", job="morning-mail")
     assert found.text.splitlines()[1:] == [
-        "Job morning-mail runs at 08:30 on mon, fri. Next: Fri 2026-11-27 08:30.",
+        'Job morning-mail, named "Morning mail", runs at 08:30 on mon, fri.'
+        " Next: Fri 2026-11-27 08:30.",
         "Accounts it may use: mail.",
         "Its replies go to the person's phone.",
         "Its brief, whole:",
@@ -207,7 +211,7 @@ def test_the_setup_holds_the_whole_brief_and_the_accounts(tmp_path: Path) -> Non
 def test_a_paused_job_is_told_as_paused(tmp_path: Path) -> None:
     text = JOBS.replace("every_minutes = 30", "every_minutes = 30\nenabled = false")
     found = look(JobLookup(JobsBench(tmp_path, text).parts()), "all")
-    assert "tide-watch: every 30 minutes. PAUSED" in found.text
+    assert 'tide-watch ("Tide watch"): every 30 minutes. PAUSED' in found.text
 
 
 def test_the_results_give_the_newest_reply_whole_and_the_start_of_the_others(
@@ -280,14 +284,35 @@ def test_one_job_s_look_needs_its_id(tmp_path: Path, show: str) -> None:
     assert (found.text, found.is_error) == (SAY_WHICH, True)
 
 
-def test_a_missing_file_has_no_job_and_a_broken_one_is_not_repeated(
-    tmp_path: Path,
-) -> None:
-    bench = JobsBench(tmp_path, None)
+def test_with_no_job_saved_the_list_says_so(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    bench.save()
     assert look(JobLookup(bench.parts()), "all").text == NO_JOBS
-    broken = JobsBench(tmp_path, JOBS.replace('"21:00"', '"25:00"'))
-    found = look(JobLookup(broken.parts()), "all")
-    assert (found.text, found.is_error) == (FILE_PROBLEM, True)
+
+
+def test_jobs_that_cannot_be_read_are_a_failure(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    bench.connection.execute("UPDATE jobs SET setup = '{}'")
+    found = asyncio.run(JobLookup(bench.parts()).call(LOOK_AT_JOBS, {"show": "all"}))
+    assert isinstance(found, Failure) and found.kind == "fatal"
+
+
+def test_a_job_s_name_and_how_long_it_goes_on_are_told(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    tide = bench.job("tide-watch")
+    until = Until("2026-12-24", "The made-up ferry leaves.")
+    bench.save(dataclasses.replace(tide, name="The tide", until=until, model="small"))
+    text = look(JobLookup(bench.parts()), "setup", job="tide-watch").text
+    assert "The tide" in text and "2026-12-24" in text
+    assert "The made-up ferry leaves." in text and "small" in text
+
+
+def test_a_job_that_ended_is_told_as_ended(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    tide = bench.job("tide-watch")
+    bench.save(dataclasses.replace(tide, ended_at="2026-11-25T00:00:00.000Z"))
+    found = look(JobLookup(bench.parts()), "all")
+    assert "ENDED" in found.text and "PAUSED" not in found.text
 
 
 def test_the_tool_changes_nothing(tmp_path: Path) -> None:
