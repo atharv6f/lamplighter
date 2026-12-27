@@ -11,6 +11,7 @@ from lamplighter.adapters.in_memory.job_ledger import InMemoryJobLedger
 from lamplighter.adapters.in_memory.key_file import InMemoryKeyFile
 from lamplighter.adapters.in_memory.ledger import InMemoryLedger
 from lamplighter.adapters.in_memory.made_up_stage import MadeUpStage
+from lamplighter.adapters.in_memory.mailbox import InMemoryMailbox, MadeUpMail
 from lamplighter.adapters.in_memory.memory_store import InMemoryMemoryStore
 from lamplighter.adapters.in_memory.outbox import InMemoryOutbox
 from lamplighter.adapters.in_memory.repo_host import InMemoryRepoHost
@@ -48,6 +49,8 @@ __all__ = [
     "MadeUpRepo",
     "joined_repo",
     "InMemoryRepoHost",
+    "InMemoryMailbox",
+    "MadeUpMail",
     "InMemoryRepoRemote",
     "MadeUpPull",
     "MadeUpStage",

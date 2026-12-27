@@ -494,11 +494,12 @@ TELLING_VALUES: tuple[Telling, ...] = (
 )
 
 # What starts a job.
-type JobStartKind = Literal["times", "every", "once"]
+type JobStartKind = Literal["times", "every", "once", "email"]
 JOB_START_KIND_VALUES: tuple[JobStartKind, ...] = (
     "times",
     "every",
     "once",
+    "email",
 )
 
 # Where the service reads the owner's public keys from. The anchor is what makes a key
@@ -2718,6 +2719,22 @@ class OnceStart:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class EmailStart:
+    """A job starts when new email comes into one account. The service looks every
+    five minutes."""
+
+    # `email`.
+    kind: Literal["email"] = "email"
+
+    # The account's id, as gmail2, which is its connector's name.
+    account: str
+
+    # The addresses and domains whose email counts, none for anyone's. Whoever sends an
+    # email writes its sender, so this is no proof of who sent it.
+    senders: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class JobUntil:
     """When a job is over. It has a day, words, or both."""
 
@@ -2866,7 +2883,8 @@ class Job:
     # form.
     from_chat: SessionId | None = None
 
-    # When it is next due.
+    # When it is next due. New email comes at no known time, so a job that only email
+    # starts has none, and so has one that is paused or over.
     next_due: Time | None = None
 
 
@@ -5516,7 +5534,7 @@ type Item = (
 
 # One thing that starts a job. A client that does not know a value of `kind` says that
 # the job starts in a way it cannot show.
-type JobStart = AtTimesStart | EveryStart | OnceStart
+type JobStart = AtTimesStart | EveryStart | OnceStart | EmailStart
 
 # One thing a saved event changed. A client replaces what it holds under the same id. A
 # client that does not know a value of `kind` skips that change.
@@ -5554,7 +5572,13 @@ UNIONS = {
         },
     ),
     "JobStart": Tagged(
-        "kind", {"times": AtTimesStart, "every": EveryStart, "once": OnceStart}
+        "kind",
+        {
+            "times": AtTimesStart,
+            "every": EveryStart,
+            "once": OnceStart,
+            "email": EmailStart,
+        },
     ),
     "Change": Tagged(
         "kind",
