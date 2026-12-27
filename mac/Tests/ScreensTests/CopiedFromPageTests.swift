@@ -83,6 +83,14 @@ import Testing
         #expect(!holdsTheAddress)
     }
 
+    /// That WebKit still starts its drags here is tried by hand.
+    @Test func aDragStartsInThePagesOwnMethod() {
+        #expect(CleanDrags.isOn)
+        #expect(
+            WalledWebView.instanceMethod(for: CleanDrags.start)
+                != NSView.instanceMethod(for: CleanDrags.start))
+    }
+
     @Test func aCopyMadeInAnotherAppIsLeftAlone() {
         defer { board.releaseGlobally() }
         let watch = CopyWatch(board, isInFront: { false })
