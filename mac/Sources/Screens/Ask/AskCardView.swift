@@ -232,7 +232,7 @@ struct AskCardView: View {
 
     /// Under the answers and not among them, since it says yes to more than this.
     private func alwaysRow(_ program: String, control: AnswerControl) -> some View {
-        FlowRow(spacing: Space.inCard, packedTo: .trailing) {
+        FlowRow(spacing: Space.related, packedTo: .trailing) {
             TextLink(QuestionWords.alwaysAllow) {
                 guard control == .enabled, answerIsAtAnEnd, let pick = facts.pick else { return }
                 pressedYes = true
@@ -242,7 +242,7 @@ struct AskCardView: View {
             }
             .accessibilityHint(Text(verbatim: program))
             .disabled(control != .enabled || !answerIsAtAnEnd)
-            RecordTextView(program, role: .exactName)
+            RecordTextView(RecordText(program), role: .exactName)
             Phrase(QuestionWords.alwaysAllowsHow, .note)
         }
     }
