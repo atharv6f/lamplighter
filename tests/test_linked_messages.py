@@ -77,6 +77,21 @@ def test_a_linked_fact_says_its_words_and_whether_they_came_from_outside(
     }
 
 
+@pytest.mark.parametrize(("outside", "key"), [(False, "title"), (True, "outside_text")])
+def test_a_linked_artifact_is_named_and_a_tool_reads_it(
+    outside: bool, key: str
+) -> None:
+    history = History()
+    linking(
+        history, SentLink("artifact", "a-00000000000a", "Boat trip", "", outside, 4)
+    )
+    assert json.loads(shown(history)[0]) == {
+        "from": "artifact a-00000000000a",
+        key: "Boat trip",
+        "note": harness_texts.linked_artifact(),
+    }
+
+
 def test_the_note_says_which_turns_are_here() -> None:
     whole = harness_texts.linked_chat(3, None, shown=True)
     assert whole.endswith("When turns disagree, the later one holds.")

@@ -502,10 +502,11 @@ OPERATION_STATE_VALUES: tuple[OperationState, ...] = (
 )
 
 # What a message can link.
-type LinkedKind = Literal["chat", "fact"]
+type LinkedKind = Literal["chat", "fact", "artifact"]
 LINKED_KIND_VALUES: tuple[LinkedKind, ...] = (
     "chat",
     "fact",
+    "artifact",
 )
 
 # Whether a linked thing can still be shown.
@@ -3206,7 +3207,8 @@ class MessageLink:
     # Its id.
     id: str
 
-    # A chat's name then, or the start of its first message, or the start of the fact.
+    # A chat's name then, or the start of its first message, or the start of the fact,
+    # or an artifact's title then.
     title: str
 
 
@@ -12920,6 +12922,7 @@ CAPABILITIES = {
             "sessions",
             "manage_sessions",
             "memory",
+            "artifacts",
         ),
     ),
     "memory": CapabilityRow(

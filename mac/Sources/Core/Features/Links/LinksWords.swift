@@ -10,10 +10,10 @@ public enum LinksWords {
     public static let nothingFits: AppWords = "Nothing with that name"
     /// On a thing linked in a draft: takes it out.
     public static let remove: AppWords = "Remove"
-    /// In the menu of the "+": files, or a chat or a saved fact.
+    /// In the menu of the "+": files, or a chat, a saved fact or an artifact.
     public static let addFiles: AppWords = "Files"
     /// In the same menu.
-    public static let addLink: AppWords = "Chat or memory"
+    public static let addLink: AppWords = "Chat, memory or artifact"
     /// The "+" with that menu.
     public static let add: AppWords = "Add"
     /// Under a draft that links something private in an ordinary chat.
@@ -57,22 +57,35 @@ public enum LinksWords {
 
     /// A thing with no name to show.
     public static func thing(_ kind: LinkedKind) -> AppWords {
-        kind == .fact ? "A saved memory" : "A chat"
+        switch kind {
+        case .fact: "A saved memory"
+        case .artifact: "An artifact"
+        default: "A chat"
+        }
     }
 
     /// One that was deleted.
     public static func deleted(_ kind: LinkedKind) -> AppWords {
-        kind == .fact ? "A deleted memory" : "A deleted chat"
+        switch kind {
+        case .fact: "A deleted memory"
+        case .artifact: "A deleted artifact"
+        default: "A deleted chat"
+        }
     }
 
     /// One that is private now.
     public static func hidden(_ kind: LinkedKind) -> AppWords {
-        kind == .fact ? "A private memory" : "A private chat"
+        switch kind {
+        case .fact: "A private memory"
+        case .artifact: "A private artifact"
+        default: "A private chat"
+        }
     }
 
-    /// Under a name in the list: "Chat, today", or "From Memory".
+    /// Under a name in the list: "Chat, today", "Artifact, today", or "From Memory".
     public static func detail(of choice: LinkChoice, now: Date, in zone: DrawingZone) -> AppWords {
         guard choice.thingKind != .fact else { return "From Memory" }
-        return "Chat, " + skillsDay(choice.at.date, now: now, in: zone)
+        let kind: AppWords = choice.thingKind == .artifact ? "Artifact, " : "Chat, "
+        return kind + skillsDay(choice.at.date, now: now, in: zone)
     }
 }

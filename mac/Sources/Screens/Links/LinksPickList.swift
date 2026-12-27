@@ -145,5 +145,11 @@ struct PrivateMark: View {
 
 extension LinkedKind {
     /// The icon of a thing of this kind.
-    var icon: Icon { self == .fact ? .memory : .talk }
+    var icon: Icon {
+        switch self {
+        case .fact: .memory
+        case .artifact: .page
+        default: .talk
+        }
+    }
 }

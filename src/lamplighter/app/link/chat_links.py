@@ -14,11 +14,14 @@ from lamplighter.core.link.link_uses import linked_in, told_of
 from lamplighter.core.link.project_session import title_of
 from lamplighter.core.live_path import live_path
 from lamplighter.ports import (
+    LINKED_KINDS,
+    ArtifactLibrary,
     Event,
     Failure,
     LinkedKind,
     LinkStore,
     MemoryStore,
+    ThingKind,
     ThingName,
     may_know,
     read_thing_link,
@@ -39,16 +42,17 @@ _TITLE_CHARS = 80
 
 @dataclass(frozen=True)
 class ChatLinkParts:
-    """What the links of a chat are read from: their index, and your saved facts."""
+    """Where links are read from, and what can be linked beside chats."""
 
     links: LinkStore
     facts: MemoryStore
+    artifacts: ArtifactLibrary
 
 
 async def link_find(
     context: LinkContext, params: records.LinkFindParams
 ) -> records.LinkFindReturns | Refusal | Failure:
-    """Give the chats and facts whose name has every word typed, newest first.
+    """Give the things whose name has every word typed, newest first.
 
     A link typed in place of words gives the one thing it names.
     """
@@ -70,10 +74,13 @@ async def link_find(
     facts = await _facts(context)
     if isinstance(facts, Failure):
         return facts
+    artifacts = await _artifacts(context)
+    if isinstance(artifacts, Failure):
+        return artifacts
     fits = _fitting(params.words)
     fitting = [
         choice
-        for choice in (*chats, *facts)
+        for choice in (*chats, *facts, *artifacts)
         if may_know(run_asker(may_be_private), choice.private)
         and choice.id != params.session
         and fits(choice)
@@ -164,8 +171,28 @@ async def _facts(context: LinkContext) -> list[records.LinkChoice] | Failure:
     ]
 
 
+async def _artifacts(context: LinkContext) -> list[records.LinkChoice] | Failure:
+    heads = await context.own.get(ChatLinkParts).artifacts.all(private=True)
+    if isinstance(heads, Failure):
+        return heads
+    return [
+        _choice(
+            ThingName("artifact", head.artifact_id),
+            head.title,
+            head.changed_at,
+            head.private,
+        )
+        for head in heads
+    ]
+
+
+def _linked_kind(kind: ThingKind) -> LinkedKind:
+    """Give the kind of a thing that can be linked."""
+    return next(each for each in LINKED_KINDS if each == kind)
+
+
 def _choice(name: ThingName, title: str, at: str, private: bool) -> records.LinkChoice:
-    kind: LinkedKind = "chat" if name.kind == "chat" else "fact"
+    kind = _linked_kind(name.kind)
     return records.LinkChoice(
         thing_kind=kind,
         id=name.id,
@@ -201,7 +228,7 @@ async def _used(
     told: int,
 ) -> records.LinkInUse | Failure:
     # `told` is the last event of a chat that this session's model has read.
-    kind: LinkedKind = "chat" if name.kind == "chat" else "fact"
+    kind = _linked_kind(name.kind)
     thing = await context.own.get(Things).look(name, "you")
     if isinstance(thing, Failure):
         return thing

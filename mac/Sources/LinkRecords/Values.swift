@@ -871,8 +871,11 @@ public struct LinkedKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A saved fact.
     public static let fact = LinkedKind(rawValue: "fact")
 
+    /// An artifact, such as a document or a sheet.
+    public static let artifact = LinkedKind(rawValue: "artifact")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [LinkedKind] = [LinkedKind.chat, LinkedKind.fact]
+    public static let known: [LinkedKind] = [LinkedKind.chat, LinkedKind.fact, LinkedKind.artifact]
 }
 
 /// Whether a linked thing can still be shown.

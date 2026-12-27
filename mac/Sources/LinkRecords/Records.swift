@@ -4024,7 +4024,8 @@ public struct MessageLink: Codable, Sendable, Equatable {
     /// Its id.
     public let id: String
 
-    /// A chat's name then, or the start of its first message, or the start of the fact.
+    /// A chat's name then, or the start of its first message, or the start of the fact, or an
+    /// artifact's title then.
     public let title: String
 
     /// Makes the record from its fields.

@@ -553,6 +553,7 @@ from lamplighter.ports.secret_store import (
     is_missing,
 )
 from lamplighter.ports.sent_link import (
+    LINKED_KINDS,
     MOST_MESSAGE_LINKS,
     LinkedKind,
     NewerTurns,
@@ -739,6 +740,7 @@ __all__ = [
     "SentLink",
     "NewerTurns",
     "LinkedKind",
+    "LINKED_KINDS",
     "MOST_MESSAGE_LINKS",
     "check_artifact_change",
     "check_comment",
