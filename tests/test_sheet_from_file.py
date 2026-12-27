@@ -428,3 +428,9 @@ def test_a_tab_s_name_and_a_note_that_start_like_a_formula_stay_texts() -> None:
 def test_a_file_and_a_tab_with_no_name_still_make_a_table() -> None:
     found = made(ReadTab(" ", cells(FLAT)), name="\u2028")
     assert json.loads(found.text)["tables"][0]["name"] == "Table"
+
+
+def test_an_empty_row_in_a_table_of_texts_starts_no_new_one() -> None:
+    rows: Rows = (("Tea", "From"), ("Oolong", "Fujian"), (), ("Assam", "India"))
+    table, _ = one((*rows, ("Sencha", "Japan")))
+    assert [row["Tea"] for row in table["rows"]] == ["Oolong", "Assam", "Sencha"]

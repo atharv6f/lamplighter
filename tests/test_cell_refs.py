@@ -2,6 +2,7 @@
 
 import pytest
 
+from lamplighter.core import cell_refs
 from lamplighter.core.cell_refs import (
     Area,
     column_letters,
@@ -77,7 +78,6 @@ def test_a_formula_of_a_row_is_said_with_names(formula: str, said: str | None) -
         "={1,2}",
         "=TABLE()",
         "=SUM(B3:",
-        "=B3" + "+1" * 5_000,
     ],
 )
 def test_a_formula_names_cannot_say_is_left_alone(formula: str) -> None:
@@ -139,3 +139,16 @@ def test_areas_taken_row_by_row_start_at_the_same_row(
 def test_only_a_place_outside_of_quotes_is_the_formula_s_own_row() -> None:
     assert same_in_each_row('="B2"&B2', 2) == '="B2"&B#'
     assert same_in_each_row('="a ""B2"" b"&B2', 2) == '="a ""B2"" b"&B#'
+
+
+def test_a_formula_longer_than_excel_s_is_not_looked_at(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cell_refs, "_MOST_CHARS", 10)
+    assert named("=SUM(B2:B4)", None) is None
+
+
+def test_a_number_over_the_names_in_a_sum_is_not_left_out() -> None:
+    under_a_rate = Area(AREA.columns, (3, 4), 2, {2: (1, 2, 3, 4)})
+    assert named("=SUM(B2:B4)", None, under_a_rate) == "=SUM([Price])"
+    assert named("=SUM(B1:B4)", None, under_a_rate) is None

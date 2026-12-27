@@ -41,6 +41,10 @@ _LEAVE = "Don't change it again for these. Tell the user which of them are left.
 _NOT_CHECKED = "It could not be checked for mistakes ({kind}). Don't say it was."
 _RESULTS = "It comes to this now. Work out no other totals yourself:"
 _FROM_FILE = "Every row of {name} is in it. The file itself is as it was."
+_ADD_THE_REST = (
+    "If the user asked for more than a copy, read it and add that now with"
+    " change_artifact."
+)
 _LEFT_OUT = "Tell the user what is not as in the file:"
 TEXT_OR_FILE = "Give text or file, and not both."
 ONLY_SHEETS = "Only a sheet is made from a file. Read the file, and write the text."
@@ -104,6 +108,7 @@ def from_file_text(name: str, left_out: Sequence[str]) -> str:
     lines = [_FROM_FILE.format(name=name)]
     if left_out:
         lines += [_LEFT_OUT, *(f"- {each}" for each in left_out)]
+    lines.append(_ADD_THE_REST)
     return "\n".join(lines)
 
 

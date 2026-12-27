@@ -256,8 +256,6 @@ async def _make_from_file(work: _Call, form: ArtifactForm) -> _Did:
     if isinstance(made, str):
         return _not_made(made)
     title = work.said("title") or file_title(file)
-    # What a file says is text from outside, whoever added it.
-    work = replace(work, outside=True)
     told = replies.from_file_text(file.name, made.left_out)
     return await _make_of(work, form, title, made.text, told)
 

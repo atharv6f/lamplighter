@@ -279,8 +279,8 @@ def _whole(
         raise _NotSaid
     # Something else in the area, such as the total itself, would be left out.
     filled = area.filled.get(column, ())
-    first, over = bisect_left(filled, top), bisect_left(filled, start)
-    names_only = over == first or (over == first + 1 and filled[first] == area.header)
+    above, at = bisect_left(filled, top), bisect_left(filled, start)
+    names_only = at == above or (at == above + 1 and filled[above] == area.header)
     if bisect_right(filled, bottom) > bisect_right(filled, end) or not names_only:
         raise _NotSaid
     said.spans.add((top, bottom))

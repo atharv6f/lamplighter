@@ -8,6 +8,7 @@ from datetime import date, datetime, time
 
 import pytest
 from openpyxl import Workbook
+from openpyxl.drawing.image import Image as SheetImage
 from openpyxl.worksheet.table import Table
 from PIL import Image
 
@@ -91,6 +92,21 @@ def test_what_is_no_cell_is_named_and_never_opened() -> None:
     found = read(data)
     assert isinstance(found, ReadWorkbook), found
     assert found.not_cells == ("pictures", "macros")
+
+
+def test_a_drawing_is_never_opened() -> None:
+    book = Workbook()
+    page = book.active
+    assert page is not None
+    page["A1"] = "Tea"
+    picture = io.BytesIO()
+    Image.new("RGB", (2, 2)).save(picture, "PNG")
+    page.add_image(SheetImage(picture))
+    out = io.BytesIO()
+    book.save(out)
+    # openpyxl would give up on the file over what the drawing says.
+    broken = with_part(out.getvalue(), "xl/drawings/drawing1.xml", b"<no drawing")
+    assert [cell.value for cell in only_tab(broken).cells] == ["Tea"]
 
 
 def test_a_cell_far_away_and_a_joined_area_as_large_as_a_tab_take_no_time() -> None:
