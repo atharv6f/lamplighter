@@ -7933,7 +7933,8 @@ class LinkFindParams:
     """Find what the owner can link, as they type its name. With no words, what
     changed last."""
 
-    # What they typed. Each word must start a word of the name.
+    # What they typed. Each word must start a word of the name. A link finds the one
+    # thing it names.
     words: str
 
     # The session the message goes to. Private things are left out when it is not

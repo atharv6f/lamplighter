@@ -110,6 +110,17 @@ def test_a_new_chat_is_offered_private_things_and_an_ordinary_one_is_not(
     assert {each.id for each in here} == {SECRET, TRIP, TEA.id, MINE.id}
 
 
+def test_a_link_finds_the_one_thing_it_names(bench: ChatBench) -> None:
+    assert [choice.id for choice in _find(bench, f" {LINK}/3?at=4\n")] == [TRIP]
+    fact = f"lamplighter://fact/{TEA.id}"
+    assert [choice.link for choice in _find(bench, fact)] == [fact]
+    assert _find(bench, f"lamplighter://fact/{HELD.id}") == ()
+    assert _find(bench, "lamplighter://chat/sess-nowhere") == ()
+    secret = f"lamplighter://chat/{SECRET}"
+    assert [choice.private for choice in _find(bench, secret)] == [True]
+    assert _find(bench, secret, session=HERE) == ()
+
+
 def test_a_chat_that_was_private_once_is_offered_as_private(bench: ChatBench) -> None:
     off: JsonObject = {"session": SECRET, "to": False, "client": "made-up client"}
     bench.save(side_log_id(SECRET), PRIVACY_CHANGED, off)

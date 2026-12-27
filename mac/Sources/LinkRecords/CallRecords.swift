@@ -4660,7 +4660,8 @@ public struct OperationCancelReturns: Codable, Sendable, Equatable {
 
 /// Find what the owner can link, as they type its name. With no words, what changed last.
 public struct LinkFindParams: Codable, Sendable, Equatable {
-    /// What they typed. Each word must start a word of the name.
+    /// What they typed. Each word must start a word of the name. A link finds the one thing it
+    /// names.
     public let words: String
 
     /// The session the message goes to. Private things are left out when it is not private, and so

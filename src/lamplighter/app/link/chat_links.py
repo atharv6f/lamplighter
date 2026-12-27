@@ -1,7 +1,7 @@
 """The capability `links`: what you can link in a message, and what a chat links."""
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 
 from lamplighter.app.link.context import LinkContext
@@ -21,6 +21,7 @@ from lamplighter.ports import (
     MemoryStore,
     ThingName,
     may_know,
+    read_thing_link,
     run_asker,
     thing_link,
     thing_name,
@@ -47,7 +48,10 @@ class ChatLinkParts:
 async def link_find(
     context: LinkContext, params: records.LinkFindParams
 ) -> records.LinkFindReturns | Refusal | Failure:
-    """Give the chats and facts whose name has every word typed, newest first."""
+    """Give the chats and facts whose name has every word typed, newest first.
+
+    A link typed in place of words gives the one thing it names.
+    """
     limit = _CHOICES if params.limit is None else params.limit
     if not 1 <= limit <= PAGE:
         return refusal("bad_request", f"The limit is from 1 to {PAGE}.")
@@ -66,13 +70,13 @@ async def link_find(
     facts = await _facts(context)
     if isinstance(facts, Failure):
         return facts
-    words = _words(params.words)
+    fits = _fitting(params.words)
     fitting = [
         choice
         for choice in (*chats, *facts)
         if may_know(run_asker(may_be_private), choice.private)
         and choice.id != params.session
-        and _has_words(choice.title, words)
+        and fits(choice)
     ]
     fitting.sort(key=lambda choice: (choice.at, choice.id), reverse=True)
     # Cut only now, so a word further on in a long fact finds it too.
@@ -170,6 +174,14 @@ def _choice(name: ThingName, title: str, at: str, private: bool) -> records.Link
         at=at,
         private=private,
     )
+
+
+def _fitting(typed: str) -> Callable[[records.LinkChoice], bool]:
+    named = read_thing_link(typed.strip())
+    if named is not None:
+        return lambda choice: (choice.thing_kind, choice.id) == (named.kind, named.id)
+    words = _words(typed)
+    return lambda choice: _has_words(choice.title, words)
 
 
 def _words(typed: str) -> list[str]:

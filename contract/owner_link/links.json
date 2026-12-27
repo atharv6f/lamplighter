@@ -133,7 +133,7 @@
     [
      "words",
      "string",
-     "What they typed. Each word must start a word of the name."
+     "What they typed. Each word must start a word of the name. A link finds the one thing it names."
     ],
     [
      "session",
