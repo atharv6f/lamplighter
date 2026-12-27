@@ -16,7 +16,7 @@ public struct CapabilityRow: Sendable, Equatable {
 
 /// Every capability, in the contract's order.
 public let capabilityRows: [CapabilityRow] = [
-    CapabilityRow(name: "artifacts", calls: ["artifact.get"], after: ["sessions"]),
+    CapabilityRow(name: "artifacts", calls: ["artifact.get", "artifact.change", "artifact.comments", "session.comments", "artifact.comment", "artifact.comment_reply", "artifact.comment_keep", "artifact.comment_undo", "artifact.comment_delete", "document.type", "page.rows", "page.save", "page.broke", "sheet.values", "sheet.behind", "artifact.file"], after: ["sessions"]),
     CapabilityRow(name: "notices", calls: ["notice.list"], after: ["watch"]),
     CapabilityRow(name: "sessions", calls: ["session.list", "session.get", "session.timeline", "session.start", "session.send", "session.stop", "session.waiting", "question.answer", "question.history", "run.get", "run.mark_seen", "run.again"], after: ["watch"]),
     CapabilityRow(name: "images", calls: ["image.add"], after: ["sessions", "run_record"]),
@@ -33,6 +33,7 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "developer", calls: ["record.events", "record.sent", "record.decisions", "record.trace", "record.day", "machinery.get"], after: ["run_record"]),
     CapabilityRow(name: "reruns", calls: ["record.compare", "record.first_failure", "rerun.ask_again", "rerun.from_step"], after: ["developer", "operations", "rehearsal"]),
     CapabilityRow(name: "self_tests", calls: ["selftest.kill", "selftest.points", "selftest.part"], after: ["developer", "operations"]),
+    CapabilityRow(name: "disk_folders", calls: ["disk_folder.list", "disk_folder.close"], after: ["sessions"]),
     CapabilityRow(name: "folders", calls: ["folder.list", "folder.create", "folder.rename", "folder.remove"], after: ["sessions"]),
     CapabilityRow(name: "improvement", calls: ["candidate.list", "candidate.get", "candidate.try", "candidate.promote", "candidate.withdraw", "improvement.get", "improvement.go_back", "improvement.set"], after: ["sessions", "notices"]),
     CapabilityRow(name: "configs", calls: ["config.list", "config.diff", "config.use_draft"], after: ["sessions"]),
@@ -47,10 +48,11 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "link", calls: ["link.hello", "status.get"], after: []),
     CapabilityRow(name: "watch", calls: ["delivery.shown", "attention.list", "attention.put_off", "attention.bring_back", "watch.open", "watch.close"], after: ["link"]),
     CapabilityRow(name: "operations", calls: ["operation.list", "operation.get", "operation.cancel"], after: ["watch"]),
-    CapabilityRow(name: "links", calls: ["link.find", "link.list"], after: ["sessions", "manage_sessions", "memory"]),
+    CapabilityRow(name: "links", calls: ["link.find", "link.list"], after: ["sessions", "manage_sessions", "memory", "artifacts"]),
     CapabilityRow(name: "memory", calls: ["memory.list", "memory.get", "memory.add", "memory.decide", "memory.confirm", "memory.use_in_every_chat", "memory.forget", "memory.bring_back"], after: ["sessions"]),
     CapabilityRow(name: "memory_test", calls: ["memory.test", "memory.test_last"], after: ["memory", "operations"]),
     CapabilityRow(name: "models", calls: ["model.list", "model.choose", "model.assign", "model.on_apps", "model.assign_from_app", "model.providers", "model.other_providers", "model.assign_from_provider", "model.search", "model.downloads", "model.download", "model.cancel_download", "model.delete_file", "model.rename", "model.compare", "model.compared", "model.tests", "model.test", "model.stop_test"], after: ["settings"]),
+    CapabilityRow(name: "page_layouts", calls: ["page_layout.wanted", "page_layout.answer"], after: ["artifacts", "watch"]),
     CapabilityRow(name: "pause_work", calls: ["work.pause", "work.resume"], after: ["link"]),
     CapabilityRow(name: "phone", calls: ["phone.get", "phone.pair", "phone.unpair"], after: ["settings", "notices"]),
     CapabilityRow(name: "privacy", calls: ["privacy.left", "privacy.keep_here", "privacy.set_keep_here"], after: ["sessions"]),

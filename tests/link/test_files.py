@@ -1,6 +1,7 @@
 """You add a file through the link, then name it as you send a message."""
 
 import base64
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,7 @@ from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.app.link.files import FILE_NOT_HERE, FileParts, file_add
 from lamplighter.app.link.images import image_add
 from lamplighter.app.link.sessions import ACTS, session_waiting
-from lamplighter.core.kept_file import EMPTY, NOT_TAKEN, TOO_LARGE
+from lamplighter.core.kept_file import EMPTY, NOT_TAKEN, TOO_LARGE, FileReaders
 from lamplighter.core.link import message_file
 from lamplighter.ports import (
     MOST_FILE_BYTES,
@@ -21,6 +22,7 @@ from lamplighter.ports import (
 )
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal
+from tests.file_readers import FAKE_READERS
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.made_pdf import SCAN, drawn_pdf, words
 from tests.made_up_images import png
@@ -168,10 +170,13 @@ def test_a_locked_pdf_is_the_file_s_fault_and_a_broken_reader_is_not(
             del data
             return self.failure
 
+    def failing(failure: Failure) -> FileReaders:
+        return dataclasses.replace(FAKE_READERS, pdfs=Failing(failure))
+
     parts = bench.context.own.get(FileParts)
-    parts.reader = Failing(Failure("denied", "none", "It needs a password.", "test"))
+    parts.readers = failing(Failure("denied", "none", "It needs a password.", "test"))
     assert _reason(_piece(bench, PDF)) == "bad_file"
-    parts.reader = Failing(Failure("unavailable", "none", "Made-up.", "test"))
+    parts.readers = failing(Failure("unavailable", "none", "Made-up.", "test"))
     found = _piece(bench, PDF)
     assert isinstance(found, Failure) and found.kind == "unavailable"
 

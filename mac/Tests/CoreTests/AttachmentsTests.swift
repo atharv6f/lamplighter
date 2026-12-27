@@ -365,6 +365,7 @@ private func answerFilePiece(
     #expect(AttachmentWords.kind(of: madeUpFile("f", pages: 1)).text == "PDF, 1 page")
     #expect(AttachmentWords.kind(of: madeUpFile("f", pages: 12)).text == "PDF, 12 pages")
     #expect(AttachmentWords.kind(of: madeUpFile("f", kind: .text, pages: nil)).text == "Text")
+    #expect(AttachmentWords.kind(of: madeUpFile("f", kind: .workbook, pages: nil)).text == "Excel")
 }
 
 @Test func theWordsOfAnOpenImageSayWhichItIs() {

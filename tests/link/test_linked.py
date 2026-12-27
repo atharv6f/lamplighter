@@ -23,7 +23,15 @@ from lamplighter.ports import (
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
-from tests.link.linked_kit import LINK, TRIP, answered, go_on, link_bench, set_up
+from tests.link.linked_kit import (
+    LINK,
+    TRIP,
+    answered,
+    artifact_made,
+    go_on,
+    link_bench,
+    set_up,
+)
 from tests.memory_kit import by_command
 from tests.run_history import inbound
 from tests.schedule_kit import job
@@ -93,6 +101,22 @@ def test_a_linked_chat_is_saved_with_all_its_turns(bench: ChatBench) -> None:
 def test_a_linked_fact_is_saved_with_its_words(bench: ChatBench) -> None:
     (link,) = _row(bench, _start(bench, FACT_LINK)).links
     assert link == SentLink("fact", FACT_ID, "Tea is green. Milk is oat.", WORDS, False)
+
+
+def test_a_linked_artifact_is_saved_with_its_version(bench: ChatBench) -> None:
+    artifact = artifact_made(bench, "Boat trip")
+    (link,) = _row(bench, _send(bench, f"lamplighter://artifact/{artifact}")).links
+    assert link == SentLink("artifact", artifact, "Boat trip", "", False, at=1)
+
+
+def test_an_artifact_kept_here_is_linked_elsewhere_only_by_your_yes(
+    bench: ChatBench,
+) -> None:
+    link = f"lamplighter://artifact/{artifact_made(bench, 'Boat trip', private=True)}"
+    _refused(bench, _send(bench, link), "goes_out", GOES_OUT)
+    row = _row(bench, _send(bench, link, send_out=True))
+    # The yes is for the version there is now.
+    assert row.links[0].sent_out == "1" and not row.private
 
 
 @pytest.mark.parametrize("outside", [False, True])

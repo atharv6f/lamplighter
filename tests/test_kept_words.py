@@ -81,8 +81,8 @@ async def _answers(tooling: Tooling) -> dict[str, list[str]]:
     for name, cases in ASKED.items():
         for arguments in cases:
             got = await tooling.tools.call(name, arguments)
-            text = got.text if isinstance(got, ToolResult) else got.message
-            found.setdefault(name, []).append(text)
+            assert isinstance(got, ToolResult), got
+            found.setdefault(name, []).append(got.text)
     return found
 
 

@@ -13,7 +13,15 @@ from lamplighter.ports import SentLink
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import ChatBench, chat_bench, run
-from tests.link.linked_kit import LINK, TRIP, answered, go_on, link_bench, set_up
+from tests.link.linked_kit import (
+    LINK,
+    TRIP,
+    answered,
+    artifact_made,
+    go_on,
+    link_bench,
+    set_up,
+)
 from tests.memory_kit import by_command
 from tests.run_history import inbound
 from tests.schedule_kit import job
@@ -83,6 +91,21 @@ def test_a_choice_has_the_name_the_link_and_the_marks_of_its_thing(
     )
     # What is kept on this Mac says so, for the line that asks before it goes.
     assert (mine.id, mine.private) == (MINE.id, True)
+
+
+def test_an_artifact_is_found_by_its_title(bench: ChatBench) -> None:
+    artifact = artifact_made(bench, "Porto: what to see")
+    kept = artifact_made(bench, "Porto, kept to me", private=True)
+    first, *_ = _find(bench, "porto see", session=HERE)
+    assert (first.thing_kind, first.id, first.title, first.link) == (
+        "artifact",
+        artifact,
+        "Porto: what to see",
+        f"lamplighter://artifact/{artifact}",
+    )
+    # One kept on this Mac is listed too, and says so: Send asks before it goes.
+    marks = {each.id: each.private for each in _find(bench, "porto", session=HERE)}
+    assert (marks[artifact], marks[kept]) == (False, True)
 
 
 def test_every_word_typed_starts_a_word_of_the_name(bench: ChatBench) -> None:
@@ -191,6 +214,17 @@ def test_a_chat_lists_what_it_uses_as_it_is_now(bench: ChatBench) -> None:
     )
     assert (uses[TEA.id].title, uses[TEA.id].newer_turns) == ("Tea is green.", 0)
     assert (uses[gone.id].state, uses[gone.id].title) == ("deleted", None)
+
+
+def test_a_chat_lists_the_artifacts_it_uses(bench: ChatBench) -> None:
+    artifact = artifact_made(bench, "Boat trip")
+    _link(bench, HERE, SentLink("artifact", artifact, "An old name", "", False, 1))
+    (used,) = _list(bench).uses
+    assert (used.thing_kind, used.title, used.state) == (
+        "artifact",
+        "Boat trip",
+        "there",
+    )
 
 
 def test_a_chat_kept_here_since_is_still_named_to_you(bench: ChatBench) -> None:

@@ -17,7 +17,8 @@
     "job": "A job's occurrence.",
     "repair": "The service carrying on a run that a kill cut off.",
     "sub_run": "A helper run started by another run.",
-    "shadow": "A rehearsal beside a real job, which does nothing in the world."
+    "shadow": "A rehearsal beside a real job, which does nothing in the world.",
+    "comment": "A comment of the owner's on an artifact."
    }
   },
   "RunState": {

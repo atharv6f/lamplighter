@@ -14,6 +14,7 @@ from lamplighter.core.link.link_uses import linked_in, told_of
 from lamplighter.core.link.project_session import title_of
 from lamplighter.core.live_path import live_path
 from lamplighter.ports import (
+    ArtifactLibrary,
     Event,
     Failure,
     JobStore,
@@ -38,17 +39,18 @@ _TITLE_CHARS = 80
 
 @dataclass(frozen=True)
 class ChatLinkParts:
-    """What the links of a chat are read from: their index, and what can be linked."""
+    """Where links are read from, and what can be linked beside chats."""
 
     links: LinkStore
     facts: MemoryStore
+    artifacts: ArtifactLibrary
     jobs: JobStore
 
 
 async def link_find(
     context: LinkContext, params: records.LinkFindParams
 ) -> records.LinkFindReturns | Refusal | Failure:
-    """Give the chats, facts and jobs whose name has every word typed, newest first.
+    """Give the things whose name has every word typed, newest first.
 
     A link typed in place of words gives the one thing it names.
     """
@@ -62,20 +64,12 @@ async def link_find(
         session = await _session(context, params.session)
         if not isinstance(session, records.Session):
             return session
-    chats = await _chats(context)
-    if isinstance(chats, Failure):
-        return chats
-    facts = await _facts(context)
-    if isinstance(facts, Failure):
-        return facts
-    jobs = await _jobs(context)
-    if isinstance(jobs, Failure):
-        return jobs
+    linkable = await _linkable(context)
+    if isinstance(linkable, Failure):
+        return linkable
     fits = _fitting(params.words)
     fitting = [
-        choice
-        for choice in (*chats, *facts, *jobs)
-        if choice.id != params.session and fits(choice)
+        choice for choice in linkable if choice.id != params.session and fits(choice)
     ]
     fitting.sort(key=lambda choice: (choice.at, choice.id), reverse=True)
     # Cut only now, so a word further on in a long fact finds it too.
@@ -147,6 +141,17 @@ async def _chats(context: LinkContext) -> list[records.LinkChoice] | Failure:
     ]
 
 
+async def _linkable(context: LinkContext) -> list[records.LinkChoice] | Failure:
+    """Give everything that can be linked, the private things too."""
+    choices: list[records.LinkChoice] = []
+    for read in (_chats, _facts, _jobs, _artifacts):
+        found = await read(context)
+        if isinstance(found, Failure):
+            return found
+        choices += found
+    return choices
+
+
 async def _facts(context: LinkContext) -> list[records.LinkChoice] | Failure:
     # A held fact is left out: you haven't said yet that it is right.
     saved = await context.own.get(ChatLinkParts).facts.items()
@@ -162,6 +167,16 @@ async def _facts(context: LinkContext) -> list[records.LinkChoice] | Failure:
         )
         for item in saved.items
         if item.status == "active"
+    ]
+
+
+async def _artifacts(context: LinkContext) -> list[records.LinkChoice] | Failure:
+    heads = await context.own.get(ChatLinkParts).artifacts.all(private=True)
+    if isinstance(heads, Failure):
+        return heads
+    return [
+        _choice("artifact", head.artifact_id, head.title, head.changed_at, head.private)
+        for head in heads
     ]
 
 

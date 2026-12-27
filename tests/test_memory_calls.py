@@ -437,7 +437,9 @@ def test_what_a_recall_left_out_reaches_no_model() -> None:
     async def scene() -> str:
         loop = await loop_of((calling(recall("dentist letter")), DONE), (letter,))
         await turn(loop)
-        return repr(loop.model.requests)
+        model = loop.deps.models["made-up"]
+        assert isinstance(model, ModelByRequest)
+        return repr(model.requests)
 
     asked = asyncio.run(scene())
     assert "No memory matches" in asked

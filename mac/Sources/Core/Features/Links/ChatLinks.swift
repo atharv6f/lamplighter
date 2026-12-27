@@ -51,26 +51,29 @@ public struct ChatLinksMenu: Sendable, Equatable {
     public var count: Int { uses.count + usedIn.count }
 }
 
-/// The menu, or nil for a chat with no link that leads anywhere.
-public func chatLinksMenu(_ links: LinkListReturns?) -> ChatLinksMenu? {
+/// The menu of a chat, or nil for one with no link that leads anywhere.
+public func chatLinksMenu(_ links: LinkListReturns?, of session: SessionId) -> ChatLinksMenu? {
     guard let links else { return nil }
     let menu = ChatLinksMenu(
-        uses: links.uses.compactMap(entry), usedIn: links.usedIn.compactMap(entry))
+        uses: links.uses.compactMap { entry($0, in: session) },
+        usedIn: links.usedIn.compactMap { entry($0, in: session) })
     return menu.count == 0 ? nil : menu
 }
 
-private func entry(_ use: LinkInUse) -> LinkedEntry? {
+private func entry(_ use: LinkInUse, in session: SessionId) -> LinkedEntry? {
     guard let title = use.title,
-        let page = linkedPage(use.thingKind, use.id)
+        let page = linkedPage(use.thingKind, use.id, in: session)
     else { return nil }
     return LinkedEntry(title: RecordText(title), page: page)
 }
 
-/// The page of a linked thing. Nil for a kind this app does not know.
-public func linkedPage(_ kind: LinkedKind, _ id: String) -> Route? {
+/// The page of a thing linked in a chat, which an artifact opens beside. Nil
+/// for a kind this app does not know.
+public func linkedPage(_ kind: LinkedKind, _ id: String, in session: SessionId) -> Route? {
     switch kind {
     case .chat: .chat(SessionId(rawValue: id))
     case .fact: .memoryFact(MemoryId(rawValue: id))
+    case .artifact: .artifact(session, ArtifactId(rawValue: id))
     case .job: .job(JobId(rawValue: id))
     default: nil
     }

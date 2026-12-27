@@ -2,20 +2,28 @@
 
 import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
+from lamplighter.adapters import (
+    FakeWorkbookReader,
+    ScriptedReply,
+    ScriptedTool,
+    ScriptedTools,
+)
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.core import ArtifactParts, RunSpec, artifact_run_spec, run_turn
 from lamplighter.ports import (
     ArtifactForm,
     ArtifactType,
+    AttachedFile,
     Failure,
     JsonObject,
     JsonValue,
     ModelRequest,
+    SentFile,
+    SentLink,
     TextPart,
     ToolCallPart,
     ToolResult,
@@ -25,11 +33,12 @@ from tests.artifact_kit import World, open_world
 from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import ModelByRequest
 from tests.run_history import SESSION, SPEC, inbound
+from tests.sheet_kit import NO_SHEETS
 
 type Say = Callable[[str], ToolCallPart]
 
 DOCUMENTS = MarkdownDocuments()
-FORMS: dict[ArtifactType, ArtifactForm] = {"document": DOCUMENTS}
+FORMS: dict[ArtifactType, ArtifactForm] = {"document": DOCUMENTS, "sheet": NO_SHEETS}
 PAGE = ToolSpec("page", "Read a page.", {"type": "object", "properties": {}})
 
 
@@ -53,22 +62,33 @@ class ArtifactChat:
     messages: int = 0
 
     def run(
-        self, *calls: ToolCallPart | Say, session: str = SESSION
+        self,
+        *calls: ToolCallPart | Say,
+        session: str = SESSION,
+        files: Sequence[AttachedFile] = (),
+        links: Sequence[SentLink] = (),
     ) -> list[JsonObject]:
         """Send a message whose run makes these calls, and give their results.
 
-        A call may be worked out from the text of the result before it.
+        A call may be worked out from the text of the result before it. The
+        first one that makes something is told how before, and that result is
+        left out.
         """
         self.messages += 1
         sent = inbound(f"m{self.messages}", "Go on.", session)
+        sent = replace(sent, files=tuple(SentFile(file, "") for file in files))
+        sent = replace(sent, links=tuple(links))
         accepted = asyncio.run(self.loop.inbox.accept(sent))
         assert not isinstance(accepted, Failure), accepted
         before = len(self.results(session))
         self.carry_on(*calls, session=session)
-        return self.results(session)[before:]
+        results = self.results(session)[before:]
+        first = _first_made(calls)
+        return results if first is None else results[:first] + results[first + 1 :]
 
     def carry_on(self, *calls: ToolCallPart | Say, session: str = SESSION) -> None:
         """Run the session on, as after a kill when a call is still open."""
+        calls = _told_how(calls)
 
         def choose(request: ModelRequest) -> ScriptedReply:
             told = _results_since_you(request)
@@ -89,10 +109,34 @@ class ArtifactChat:
         events = asyncio.run(self.loop.events(session))
         return [event.payload for event in events if event.type == "tool_result"]
 
-    def one(self, asked: ToolCallPart, session: str = SESSION) -> str:
+    def one(
+        self,
+        asked: ToolCallPart,
+        session: str = SESSION,
+        links: Sequence[SentLink] = (),
+    ) -> str:
         """Make one call, and give its text, out of the wrapper for outside text."""
-        (result,) = self.run(asked, session=session)
+        (result,) = self.run(asked, session=session, links=links)
         return plain_text(result)
+
+
+def _first_made(calls: Sequence[ToolCallPart | Say]) -> int | None:
+    """Give the place of the first call that makes something, unless it asks how."""
+    for place, asked in enumerate(calls):
+        if isinstance(asked, ToolCallPart) and asked.name == "make_artifact":
+            return place if "text" in (asked.arguments or {}) else None
+    return None
+
+
+def _told_how(calls: tuple[ToolCallPart | Say, ...]) -> tuple[ToolCallPart | Say, ...]:
+    """Put the call that asks how to write one before the first that makes one."""
+    first = _first_made(calls)
+    if first is None:
+        return calls
+    asked = calls[first]
+    assert isinstance(asked, ToolCallPart) and asked.arguments is not None
+    how = call("make_artifact", type=asked.arguments["type"])
+    return (*calls[:first], how, *calls[first:])
 
 
 def plain_text(result: JsonObject) -> str:
@@ -116,7 +160,7 @@ def _results_since_you(request: ModelRequest) -> list[str]:
 
 async def _page(arguments: JsonObject) -> ToolResult:
     del arguments
-    return ToolResult("Soup is free today.", is_error=False, effect="none")
+    return ToolResult("Soup is free today for all 14.", is_error=False, effect="none")
 
 
 def open_chat(folder: Path, spec: RunSpec = SPEC) -> ArtifactChat:
@@ -124,5 +168,7 @@ def open_chat(folder: Path, spec: RunSpec = SPEC) -> ArtifactChat:
     world = open_world(folder)
     tools = ScriptedTools([ScriptedTool(PAGE, _page, taints=True, outside=True)])
     loop = in_memory(ModelByRequest(lambda _: ScriptedReply((), "end")), tools=tools)
-    loop.artifacts = ArtifactParts(world.store, world.library, FORMS)
+    loop.artifacts = ArtifactParts(
+        world.store, world.library, world.comments, FORMS, FakeWorkbookReader()
+    )
     return ArtifactChat(world, loop, artifact_run_spec(spec, FORMS))

@@ -134,6 +134,7 @@ extension LinkedKind {
     var icon: Icon {
         switch self {
         case .fact: .memory
+        case .artifact: .page
         case .job: .clock
         default: .talk
         }

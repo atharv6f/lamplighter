@@ -35,6 +35,7 @@
     "improvement": "Candidates, their moves and reports, and the active config.",
     "experiments": "The book of experiments.",
     "connectors": "Connector servers and their tools.",
+    "disk_folders": "The folders of the Mac the owner opened.",
     "sites": "The web sites the browser may read signed in.",
     "copies": "Working copies.",
     "models": "The models, the routes and whether each local server is up.",
@@ -44,7 +45,10 @@
     "secrets": "Which secrets are set. Never their values.",
     "phone": "The phone's pairing.",
     "folders": "Folders of chats.",
+    "page_layouts": "Pages the service waits for the app to lay out.",
     "operations": "Long pieces of work the service does for a client.",
+    "artifacts": "The documents, slides, sheets, pages and whiteboards.",
+    "comments": "The comments on them.",
     "deleted": "What the owner deleted and can bring back."
    }
   },

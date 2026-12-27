@@ -9,6 +9,7 @@ with the call's intent.
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime
 
 from lamplighter.core import artifact_replies as replies
 from lamplighter.core.artifact_changes import (
@@ -20,6 +21,7 @@ from lamplighter.core.artifact_changes import (
     since,
 )
 from lamplighter.core.artifact_edits import with_edits
+from lamplighter.core.artifact_known import ArtifactReader, may_know_artifact
 from lamplighter.core.artifact_looks import (
     PLAIN,
     look_changed,
@@ -33,6 +35,8 @@ from lamplighter.core.artifact_tools import (
     MAKE_ARTIFACT,
 )
 from lamplighter.core.core_call import CoreCall, CoreDone, run_in_core
+from lamplighter.core.file_into_sheet import file_into_sheet, file_title
+from lamplighter.core.given_numbers import not_given
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import open_run_id
 from lamplighter.core.run_spec import RunSpec
@@ -45,9 +49,8 @@ from lamplighter.ports import (
     ArtifactEdit,
     ArtifactForm,
     ArtifactHead,
+    BlobStore,
     ByRun,
-    ByYou,
-    ChangedBy,
     Failure,
     JsonObject,
     JsonValue,
@@ -63,12 +66,14 @@ from lamplighter.ports import (
     artifact_id_for,
     artifact_part_id_for,
     effect_key,
-    may_know,
     run_asker,
 )
 
 # The most a search or a list gives.
 _MOST_FOUND = 20
+# From this many characters on, new text is worth the time of a second reading.
+_MUCH = 600
+_WRITES = (MAKE_ARTIFACT, CHANGE_ARTIFACT)
 _VERSION, _TITLE = "artifact_version", "artifact_title"
 
 
@@ -88,6 +93,7 @@ class _Call:
     session_id: str
     view: RunView
     artifacts: ArtifactParts
+    blobs: BlobStore
 
     def said(self, name: str) -> str | None:
         """Give one of the call's texts, or None when it was left out."""
@@ -124,8 +130,8 @@ async def run_artifact_call(
     """Save `tool_intent`, do the tool's work, and save its result.
 
     A result of a call that saved something has a field `artifact` with the
-    `id`, the `version` and whether it was `made` or `changed`, so a client
-    can show it without reading the text.
+    `id`, the `version`, the `type` and whether it was `made` or `changed`, so
+    a client can show it without reading the text.
     """
     arguments, artifacts = call.call.arguments, deps.artifacts
     if arguments is None or artifacts is None:
@@ -139,6 +145,7 @@ async def run_artifact_call(
         session_id=session_id,
         view=view,
         artifacts=artifacts,
+        blobs=deps.blobs,
     )
     kept = await _kept(call, work)
     if isinstance(kept, Failure):
@@ -227,28 +234,8 @@ async def _head(work: _Call) -> ArtifactHead | ToolResult | Failure:
 
 
 async def _may_read(work: _Call, head: ArtifactHead) -> bool | Failure:
-    """Say whether the call's run may know of the artifact.
-
-    A chat that was kept on this Mac goes on with another model only after your
-    yes to send that model the whole chat. What the chat made is part of it, so
-    the chat goes on with that too, as long as no other chat wrote in it.
-    """
-    if may_know(run_asker(work.private), head.private):
-        return True
-    versions = await work.artifacts.library.versions(head.artifact_id)
-    if isinstance(versions, Failure):
-        return versions
-    writers = [each.by for each in versions]
-    # The newest is first, so the last one made it.
-    return (
-        bool(writers)
-        and _is_this_chat(work, writers[-1])
-        and all(isinstance(by, ByYou) or _is_this_chat(work, by) for by in writers)
-    )
-
-
-def _is_this_chat(work: _Call, by: ChangedBy) -> bool:
-    return isinstance(by, ByRun) and by.session_id == work.session_id
+    reader = ArtifactReader(work.session_id, work.private, work.view.sent_out)
+    return await may_know_artifact(work.artifacts, head, reader)
 
 
 async def _opened(
@@ -273,11 +260,44 @@ async def _make(work: _Call) -> _Did:
         for name, each in work.artifacts.forms.items()
         if name == work.arguments["type"]
     )
+    if "file" in work.arguments:
+        return await _make_from_file(work, form)
     title, text = work.said("title"), work.said("text")
     if text is None:
         return _Did(_told(form.how_to))
     if title is None:
         return _not_made("Give it a title.")
+    # Without its rules a model draws a chart with signs in place of a chart.
+    # A file is copied by code, which needs no rules.
+    if not any(form.how_to in (call.result or "") for call in work.view.calls):
+        return _not_made(f"{replies.READ_HOW_FIRST}\n\n{form.how_to}")
+    return await _make_of(work, form, title, text)
+
+
+async def _make_from_file(work: _Call, form: ArtifactForm) -> _Did:
+    """Make a sheet of a file you added. A copy of it: the file stays as it is."""
+    number, files = work.arguments["file"], work.view.files
+    if work.said("text") is not None:
+        return _not_made(replies.TEXT_OR_FILE)
+    if form.type != "sheet":
+        return _not_made(replies.ONLY_SHEETS)
+    if type(number) is not int or not 1 <= number <= len(files):
+        return _not_made(replies.NO_FILE.format(number=number))
+    file = files[number - 1]
+    made = await file_into_sheet(work.artifacts.workbooks, work.blobs, file)
+    if isinstance(made, Failure):
+        return _failed(made, replies.NOTHING_MADE)
+    if isinstance(made, str):
+        return _not_made(made)
+    title = work.said("title") or file_title(file)
+    told = replies.from_file_text(file.name, made.left_out)
+    return await _make_of(work, form, title, made.text, told)
+
+
+async def _make_of(
+    work: _Call, form: ArtifactForm, title: str, text: str, told: str = ""
+) -> _Did:
+    """Make an artifact of its text. `told` is said after what was saved."""
     look = _look(PLAIN, work)
     if isinstance(look, str):
         return _not_made(look)
@@ -298,7 +318,7 @@ async def _make(work: _Call) -> _Did:
     saved = await work.artifacts.store.make(new)
     if isinstance(saved, Failure):
         return _failed(saved, replies.NOTHING_MADE)
-    return await _saved(work, form, artifact_id, saved, "made", ())
+    return await _saved(work, form, artifact_id, saved, "made", told=told)
 
 
 def _not_made(why: str) -> _Did:
@@ -453,7 +473,8 @@ async def _saved(
     artifact_id: str,
     saved: SavedVersion,
     what: str,
-    theirs: Sequence[str],
+    theirs: Sequence[str] = (),
+    told: str = "",
 ) -> _Did:
     """Say what was saved, and what code finds wrong in it."""
     fact: dict[str, JsonValue] = {
@@ -466,10 +487,40 @@ async def _saved(
         # It is saved all the same, and the model must know that.
         text = f"Saved {artifact_id} as version {saved.version}. Read it for the ids."
         return _Did(_told(text), fact)
-    lines = [replies.saved_text(at, form, saved.parts, theirs)]
+    fact["type"] = at.head.type
+    lines = [replies.saved_text(at, form, saved.parts, theirs), told]
+    results = await form.results(at)
+    if not isinstance(results, Failure):
+        # A sheet that can't be worked out is told of as one not checked.
+        lines.append(replies.results_text(results))
     lines.append(await _faults(work, form, at))
+    lines.append(_read_again(work, form, at, saved.parts))
     text = "\n".join(filter(None, lines))
     return _Did(_told(text, at.head.outside), fact)
+
+
+def _read_again(
+    work: _Call, form: ArtifactForm, at: ArtifactAt, parts: Sequence[str]
+) -> str:
+    """Ask for a second reading of a text the first time a run writes much of one."""
+    view, head = work.view, at.head
+    text = form.written(at, parts)
+    if head.type not in replies.READ_TWICE or len(text) < _MUCH:
+        return ""
+    if replies.was_read_again(view.calls, head.artifact_id):
+        return ""
+    given = [words for _, words in view.your_words]
+    if view.stamp is not None:
+        # The model is told the day, and a report often names its year.
+        given.append(str(datetime.fromisoformat(view.stamp.sent_at).year))
+    # How to write one is told by the first call, with made-up numbers in it,
+    # and what a change answers repeats what the model wrote.
+    given += [
+        call.result
+        for call in view.calls
+        if call.result is not None and call.key[0] not in _WRITES
+    ]
+    return replies.read_again_text(not_given(text, given))
 
 
 async def _faults(work: _Call, form: ArtifactForm, at: ArtifactAt) -> str:

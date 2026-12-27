@@ -5,6 +5,7 @@
    "values": {
     "chat": "A chat, or the session of a job's run.",
     "fact": "A saved fact.",
+    "artifact": "An artifact, such as a document or a sheet.",
     "job": "A job."
    }
   },
@@ -33,7 +34,7 @@
     [
      "title",
      "string",
-     "A chat's name then, or the start of its first message, or the start of the fact, or the job's name."
+     "A chat's name then, or the start of its first message, or the start of the fact, or an artifact's title or a job's name then."
     ]
    ]
   },
@@ -115,11 +116,12 @@
  },
  "capability": {
   "links": {
-   "doc": "Link a chat, a saved fact or a job in a message, and see what a session uses and where it is used.",
+   "doc": "Link a chat, a job, a saved fact or an artifact in a message, and see what a session uses and where it is used.",
    "after": [
     "sessions",
     "manage_sessions",
-    "memory"
+    "memory",
+    "artifacts"
    ]
   }
  },

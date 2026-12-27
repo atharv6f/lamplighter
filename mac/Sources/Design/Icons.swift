@@ -39,6 +39,7 @@ public enum Icon: CaseIterable, Sendable {
     case delete
     case edit
     case key
+    case touchID
     case talk
     case readText
     case command
@@ -53,6 +54,7 @@ public enum Icon: CaseIterable, Sendable {
     case onHold
     case tool
     case page
+    case table
     case messages
     case look
     case star
@@ -98,6 +100,7 @@ extension Icon {
         case .delete: "trash"
         case .edit: "pencil"
         case .key: "key"
+        case .touchID: "touchid"
         case .talk: "bubble.left"
         case .readText: "doc.text"
         case .command: "terminal"
@@ -112,6 +115,7 @@ extension Icon {
         case .onHold: "pause.fill"
         case .tool: "wrench.and.screwdriver"
         case .page: "doc.plaintext"
+        case .table: "tablecells"
         case .messages: "bubble.left.and.bubble.right"
         case .look: "eye"
         case .star: "star"

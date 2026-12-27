@@ -39,14 +39,19 @@ SETS = {"try": TRY, "count": COUNT}
 
 
 def as_job(number: int, news: News) -> MadeUpJob:
-    """Give the case as a job that finds its news in a file."""
+    """Give the case as a job that finds its news in a file.
+
+    The file only tells of a paper or a story. A brief that didn't say so had the
+    model search the folder for it and call it lost, which is a fault of the
+    made-up case and says nothing of what it takes for yours.
+    """
     held = f"So already: {news.already or 'nothing.'}\n\nCame in now: {news.came}\n"
     return MadeUpJob(
         f"news {number}",
         "done",
-        f"I'm Nina Park. {news.asked} news.txt holds what was so already and what"
-        " came in now, and there's nothing else to look up. Read it and tell me how"
-        " things stand.",
+        f"I'm Nina Park. {news.asked} You've already looked, and wrote what was so"
+        " before and what came in now in news.txt. The things it names aren't in this"
+        " folder, and needn't be. Read it and tell me how things stand.",
         files={"news.txt": held},
     )
 

@@ -19,6 +19,7 @@ RUN_SPANS = {
     "repair": "repair",
     "sub_run": "sub-run",
     "shadow": "rehearsal",
+    "comment": "comment",
 }
 RUN_SPAN = "run"
 STEP_SPAN = "step"

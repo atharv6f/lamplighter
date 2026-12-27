@@ -58,7 +58,7 @@ struct MessageLinks: View {
             ForEach(Array(links.enumerated()), id: \.offset) { _, link in
                 SentLinkChip(
                     chip: linkChip(link, now: now), kind: link.thingKind,
-                    page: linkedPage(link.thingKind, link.id), context: context)
+                    page: linkedPage(link.thingKind, link.id, in: session), context: context)
             }
         }
     }

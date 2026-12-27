@@ -3,6 +3,8 @@
 from dataclasses import replace
 
 from lamplighter.adapters.sqlite import (
+    SqliteArtifactLibrary,
+    SqliteArtifactStore,
     SqliteChangeStore,
     SqliteDeletedStore,
     SqliteJobLedger,
@@ -16,18 +18,22 @@ from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.images import ImageParts
 from lamplighter.app.link.session_shelf import SessionShelf
 from lamplighter.app.link.wire_memory import MemoryParts
-from lamplighter.app.readers import ChatReader, FactReader, JobReader
+from lamplighter.app.readers import ArtifactReader, ChatReader, FactReader, JobReader
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
     ByYou,
+    Failure,
     JobPut,
     MemoryItem,
+    NewArtifact,
     ScheduledJob,
     inbound_event_id,
+    run_asker,
 )
 from lamplighter.ports.json_value import JsonObject
+from tests.artifact_kit import PLAIN, YOU
 from tests.link.chat_kit import ChatBench, run
 from tests.link.memory_link import memory_bench
 from tests.things_kit import things_with
@@ -40,6 +46,7 @@ def link_bench(bench: ChatBench, *facts: MemoryItem) -> ChatBench:
     """Give the bench with chats and these facts to look up."""
     own = bench.context.own
     memory = memory_bench(*facts).context.own.get(MemoryParts)
+    artifacts = SqliteArtifactLibrary(bench.connection)
     jobs = SqliteJobStore(bench.connection)
     rows, changes = (
         SqliteJobLedger(bench.connection),
@@ -51,6 +58,7 @@ def link_bench(bench: ChatBench, *facts: MemoryItem) -> ChatBench:
             "chat": ChatReader(bench.log, deleted),
             "fact": FactReader(memory.store),
             "job": JobReader(jobs, deleted, rows, changes),
+            "artifact": ArtifactReader(artifacts),
         }
     )
     parts = [
@@ -58,12 +66,22 @@ def link_bench(bench: ChatBench, *facts: MemoryItem) -> ChatBench:
         own.get(ImageParts),
         own.get(FileParts),
         SessionShelf(),
-        ChatLinkParts(SqliteLinkStore(bench.connection), memory.store, jobs),
+        ChatLinkParts(SqliteLinkStore(bench.connection), memory.store, artifacts, jobs),
         things,
         own.get(VersionStores),
     ]
     bench.context = replace(bench.context, own=OwnParts(parts))
     return bench
+
+
+def artifact_made(bench: ChatBench, title: str, private: bool = False) -> str:
+    """Save an artifact with no part in it, and give its id."""
+    store = SqliteArtifactStore(bench.connection, bench.clock, 1_000_000)
+    artifact_id = f"a-{len(title):012x}"
+    asker = run_asker(private)
+    new = NewArtifact(artifact_id, "document", title, PLAIN, (), YOU, asker, False)
+    assert not isinstance(run(store.make(new)), Failure)
+    return artifact_id
 
 
 def set_up(bench: ChatBench, job: ScheduledJob, at: str) -> None:

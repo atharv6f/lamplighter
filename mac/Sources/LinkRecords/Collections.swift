@@ -14,11 +14,14 @@ public struct CollectionRow: Sendable, Equatable {
 
 /// Every collection, in the contract's order.
 public let collectionRows: [CollectionRow] = [
+    CollectionRow(name: "artifacts", read: "artifact.get"),
+    CollectionRow(name: "comments", read: "artifact.comments"),
     CollectionRow(name: "attention", read: "attention.list"),
     CollectionRow(name: "copies", read: "copy.list"),
     CollectionRow(name: "connectors", read: "connector.list"),
     CollectionRow(name: "sites", read: "site.list"),
     CollectionRow(name: "deleted", read: "deleted.list"),
+    CollectionRow(name: "disk_folders", read: "disk_folder.list"),
     CollectionRow(name: "folders", read: "folder.list"),
     CollectionRow(name: "improvement", read: "improvement.get"),
     CollectionRow(name: "experiments", read: "experiment.list"),
@@ -30,6 +33,7 @@ public let collectionRows: [CollectionRow] = [
     CollectionRow(name: "models", read: "model.list"),
     CollectionRow(name: "downloads", read: "model.downloads"),
     CollectionRow(name: "model_tests", read: "model.tests"),
+    CollectionRow(name: "page_layouts", read: "page_layout.wanted"),
     CollectionRow(name: "phone", read: "phone.get"),
     CollectionRow(name: "settings", read: "settings.get"),
     CollectionRow(name: "skills", read: "skill.list"),

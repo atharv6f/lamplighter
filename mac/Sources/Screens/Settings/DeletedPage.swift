@@ -101,6 +101,7 @@ private struct DeletedRowView: View {
         switch row.thing.thingKind {
         case .artifact: .page
         case .chat: .talk
+        case .comment: .edit
         case .fact: .memory
         case .folder: .folder
         case .job: .clock

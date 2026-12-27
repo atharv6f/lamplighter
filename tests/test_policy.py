@@ -32,6 +32,7 @@ from lamplighter.core.policy import (
     Rule,
     decide,
     in_protected,
+    table_decision,
     with_marks,
 )
 from lamplighter.core.private_detail import DetailKind, PrivateDetail
@@ -392,7 +393,7 @@ def test_a_job_the_table_allows_or_asks_about_always_asks() -> None:
     asking = Decision(
         "ask",
         STANDING_CHANGE,
-        "a job or a skill outlasts this session, so it always asks",
+        "a job, skill or open folder outlasts this session, so it always asks",
     )
     ask_jobs = (Rule(id="jobs", decision="ask", tool="propose_job"),)
     for rules in (ALLOW_JOBS, ask_jobs, ()):
@@ -406,7 +407,7 @@ def test_a_job_from_a_tainted_session_asks_and_says_why() -> None:
         "ask",
         TAINTED_STANDING,
         "this session has read text from outside, and this call sets up or changes"
-        " a job or a skill",
+        " a job, a skill or a folder of this Mac",
     )
 
 
@@ -1091,6 +1092,25 @@ def test_a_protected_path_comes_before_a_frozen_one() -> None:
 
 def test_frozen_path_is_a_reserved_id() -> None:
     assert FROZEN_PATH in RESERVED_IDS
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "textutil -convert txt a.txt -output .git/config",
+        "textutil a.txt --output=./.GIT/hooks/post-checkout",
+        "textutil a.txt --output=.git",
+    ],
+)
+def test_a_rule_for_a_program_never_lets_it_into_gits_folder(line: str) -> None:
+    # What is planted there runs outside the wall when you next use git yourself.
+    allow = Rule("made_up", "allow", tool="shell", command=("textutil", "*"))
+    deny = Rule("no_text", "deny", tool="shell", command=("textutil", "*"))
+    args: JsonObject = {"command": line}
+    assert table_decision("shell", "irreversible", args, [allow]).decision == "ask"
+    assert table_decision("shell", "irreversible", args, [deny]).decision == "deny"
+    named: JsonObject = {"command": "textutil a.gitignore b.git"}
+    assert table_decision("shell", "irreversible", named, [allow]).decision == "allow"
 
 
 # A skill someone else wrote.

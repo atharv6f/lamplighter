@@ -123,6 +123,7 @@ def test_a_place_looked_up_outside_wins_over_the_channel() -> None:
     [
         ("service", Outside(), None, "service"),
         ("sub_run", Outside(place="mac"), PARENT, "helper"),
+        ("comment", Outside(), None, "helper"),
         ("jobs", Outside(), None, "job"),
         ("telegram", Outside(job=DIGEST), None, "job"),
         ("terminal", Outside(), None, "chat"),
