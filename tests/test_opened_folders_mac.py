@@ -38,6 +38,9 @@ def test_a_search_in_an_open_folder_runs_and_leaves_hidden_files_out(
     config = with_tool_folders(load_config(SETTINGS), root / "store")
     for folder in (config.store.dir, config.tools.scratch_dir):
         Path(folder).mkdir()
+    # The app makes these two as it starts, and the wall's self-test writes there.
+    for name in ("home", "tmp"):
+        Path(config.tools.scratch_dir, name).mkdir()
     (root / "Taxes" / "a.txt").write_text("made-up words\n")
     (root / "Taxes" / ".env").write_text("made-up words of a program\n")
     blobs = InMemoryBlobStore(1_000_000)
