@@ -41,6 +41,7 @@ from lamplighter.app.copies_at_start import (
 )
 from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.file_sweep import FileSweep
+from lamplighter.app.folder_handles import undoer_on
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
@@ -88,10 +89,16 @@ from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_deleted import kept_things
 from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
-from lamplighter.app.look_at_use import LookAtUse
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.model_settings import ServerPlace
+from lamplighter.app.model_settings import MODELS_FOLDER, ServerPlace
+from lamplighter.app.open_folder_tool import OpenFolderTool
+from lamplighter.app.opened_folders import (
+    FileToolsInFolders,
+    OpenedFolders,
+    ToolsOn,
+    UndoInFolders,
+)
 from lamplighter.app.other_version import other_version
 from lamplighter.app.owner import (
     Owner,
@@ -182,6 +189,7 @@ from lamplighter.core import (
     undo_deps,
     workspaces_text,
 )
+from lamplighter.core.disk_folders import Places
 from lamplighter.core.link import (
     LEVELS,
     Challenges,
@@ -190,19 +198,17 @@ from lamplighter.core.link import (
     is_waiting,
     outside_of,
 )
-from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     ActStore,
-    Asker,
     BlobStore,
     Channel,
     Clock,
     ConfigStore,
     Conversations,
+    DiskFolderStore,
     Event,
     Failure,
-    FolderStore,
     HealthCheck,
     IdSource,
     JobLedger,
@@ -280,10 +286,8 @@ class ServiceStores:
     reads through its own adapter, such as the folders. `chat_search` is the
     tool that searches your past chats, but the private ones, and
     `private_chat_search` the one a private session has, which searches
-    those too. `use` counts what every run took: it is held once, since its
-    first count reads the whole log. `artifacts` is what a run makes and
-    changes artifacts with, and `artifact_stores` where they are saved, which
-    deleting reads.
+    those too. `artifacts` is what a run makes and changes artifacts with, and
+    `artifact_stores` where they are saved, which deleting reads.
     """
 
     stores: Stores
@@ -298,8 +302,6 @@ class ServiceStores:
     connection: sqlite3.Connection
     chat_search: ToolProvider
     private_chat_search: ToolProvider
-    folders: FolderStore
-    use: OwnUse
     artifacts: ArtifactParts
 
 
@@ -312,10 +314,12 @@ class StoreTools:
     model and to the proposer. Only a private one's
     tools on chats read private chats, and only its tools on the jobs see the
     private jobs, since an ordinary session's model may not be on this Mac.
+    `folders` says which folders of this Mac you opened, for both.
     """
 
     ordinary: tuple[ToolProvider, ...]
     private: tuple[ToolProvider, ...]
+    folders: DiskFolderStore
 
 
 async def _no_swap() -> Connectors | None:
@@ -401,6 +405,8 @@ class ServiceParts:
     out, or is None in a service a test builds, whose link then offers none.
     `keep_awake` keeps the Mac from sleeping on power until what it
     gives is called, and does nothing in a service a test builds.
+    `folder_tools` builds the file tools on one folder of this Mac you
+    opened, or is None in a service a test builds, which then asks for none.
     """
 
     models: Callable[[Config], ModelSet]
@@ -446,6 +452,7 @@ class ServiceParts:
     trace_viewer: Callable[[str], TraceViewer] | None = None
     page_layouts: PageLayouts | None = None
     keep_awake: Callable[[], Callable[[], None]] = lambda: lambda: None
+    folder_tools: Callable[[Config, BlobStore], ToolsOn] | None = None
 
 
 @dataclass(frozen=True)
@@ -685,15 +692,13 @@ def store_tools(
     phone_paired: Callable[[], bool],
     on_jobs: JobToolsParts,
     skill_changes: tuple[ToolProvider, ...],
-    told_zone: Callable[[], ZoneInfo],
 ) -> StoreTools:
     """Give the tools on the store, which are the same whatever the config.
 
     `on_jobs` is what the tools on the jobs set up already are built from,
     with every job in sight: an ordinary session's are kept to the jobs that
     are not private. `skill_changes` is the tool that changes a skill, or
-    nothing in a service that has no settings file. `told_zone` gives the
-    zone of the days your use is counted in, which are the days the app shows.
+    nothing in a service that has no settings file.
     """
     jobs = parts.job_tools(
         opened.saved_jobs,
@@ -706,14 +711,10 @@ def store_tools(
     log, gone = opened.stores.log, opened.stores.deleted
     chats = (opened.chat_search, ReadChat(log, gone, "run"))
     private_chats = (opened.private_chat_search, ReadChat(log, gone, "private_run"))
-    saved, folders = opened.saved_jobs, opened.folders
-
-    def use_for(asker: Asker) -> LookAtUse:
-        return LookAtUse(opened.use, saved, folders, parts.clock, told_zone, asker)
-
     return StoreTools(
-        (jobs, *ordinary, *chats, use_for("run"), parts.skill_tools, *skill_changes),
-        (jobs, *tools_on_jobs(on_jobs), *private_chats, use_for("private_run")),
+        (jobs, *ordinary, *chats, parts.skill_tools, *skill_changes),
+        (jobs, *tools_on_jobs(on_jobs), *private_chats),
+        opened.stores.disk_folders,
     )
 
 
@@ -724,11 +725,59 @@ def session_toolings(
     on_store: StoreTools,
 ) -> tuple[Tooling, Tooling]:
     """Give the tools of an ordinary session and of a private one, on `config`."""
-    tooling = parts.tooling(config, blobs)
+    tooling = with_opened_folders(parts, config, blobs, on_store.folders)(
+        parts.tooling(config, blobs)
+    )
     return (
         _with_store_tools(tooling, on_store.ordinary),
         _with_store_tools(tooling, on_store.private),
     )
+
+
+def never_opened(config: Config, home: Path) -> tuple[str, ...]:
+    """Give the folders of Lamplighter's own, which no yes opens to the file tools.
+
+    A coding session's copy has a wall and frozen files of its own, and the
+    programs and weights of a local model run outside every wall, so a change
+    to one through a folder you opened would pass them all.
+    """
+    code = () if config.code is None else (config.code.dir,)
+    return (
+        *config.protected,
+        config.tools.scratch_dir,
+        config.checks.scratch_dir,
+        str(home / MODELS_FOLDER.removeprefix("~/")),
+        *code,
+    )
+
+
+def with_opened_folders(
+    parts: ServiceParts, config: Config, blobs: BlobStore, folders: DiskFolderStore
+) -> Callable[[Tooling], Tooling]:
+    """Give what lets a set of tools reach the folders you opened, and ask for one.
+
+    What it changes there, its undoer puts back.
+    """
+
+    def reaching(tooling: Tooling) -> Tooling:
+        if parts.folder_tools is None:
+            return tooling
+        home = Path.home().resolve()
+        places = Places(str(home), config.tools.work_dir, never_opened(config, home))
+        reach = FileToolsInFolders(
+            tooling.tools,
+            OpenedFolders(folders, places),
+            parts.folder_tools(config, blobs),
+        )
+        asks = OpenFolderTool(folders, places)
+        undoer = tooling.undoer
+        return replace(
+            tooling,
+            tools=JoinedTools(reach, asks),
+            undoer=undoer and UndoInFolders(undoer, folders, undoer_on(blobs)),
+        )
+
+    return reaching
 
 
 def _with_store_tools(tooling: Tooling, tools: Sequence[ToolProvider]) -> Tooling:
@@ -1544,7 +1593,10 @@ class _Service:
                     # hidden characters.
                     shown = VisibleResults(copy.tooling.tools)
                     return replace(copy, tooling=replace(copy.tooling, tools=shown))
-                return replace(copy, tooling=_with_store_tools(copy.tooling, tools))
+                # It gets no folder you opened: a repository's own files may
+                # lie in one, and a coding run writes only its copy.
+                shown = _with_store_tools(copy.tooling, tools)
+                return replace(copy, tooling=shown)
 
             return made
 
@@ -1988,7 +2040,6 @@ class _Service:
                 asker="private_run",
             ),
             self._skill_changes(),
-            self._told_zone,
         )
 
     def _skill_changes(self) -> tuple[ToolProvider, ...]:

@@ -81,6 +81,7 @@ from lamplighter.adapters.browser import (
     sweep_browsers,
 )
 from lamplighter.adapters.builtin_tools import (
+    HIDDEN_NAMES,
     BuiltinTools,
     BuiltinUndoer,
     FolderCopies,
@@ -200,6 +201,7 @@ from lamplighter.adapters.sqlite import (
     SqliteChangesMade,
     SqliteConversations,
     SqliteDeletedStore,
+    SqliteDiskFolderStore,
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteFolderStore,
@@ -336,6 +338,7 @@ from lamplighter.app.file_server import (
     ServedFile,
 )
 from lamplighter.app.file_sweep import FileSweep
+from lamplighter.app.folder_handles import handle_on
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.github_accounts import GitHubAccounts
 from lamplighter.app.held_back import HeldBackNotices
@@ -424,6 +427,7 @@ from lamplighter.app.offers import (
 )
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
+from lamplighter.app.opened_folders import ToolsOn
 from lamplighter.app.other_version import other_version
 from lamplighter.app.owner import Owner, read_owner, today_for_you, told_zone
 from lamplighter.app.probe_set import load_probe_set
@@ -548,7 +552,6 @@ from lamplighter.core import (
 )
 from lamplighter.core.kept_file import FileReaders, keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
-from lamplighter.core.link.use_tally import OwnUse
 from lamplighter.core.page_breaks import PageBreaks
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
@@ -2300,8 +2303,6 @@ def service_parts(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
-            SqliteFolderStore(connection),
-            OwnUse(log),
             artifact_parts(
                 artifact_stores_on(connection, config, clock, redaction),
                 SheetForm(
@@ -2368,6 +2369,9 @@ def service_parts(
         swap_connectors=connectors.swap,
         connector_swaps=connectors.swaps,
         signing=_signing_keys(config),
+        folder_tools=lambda each, blobs: tools_in_folders(
+            each, clock, open_web(), blobs
+        ),
         page_layouts=pages,
     )
 
@@ -2776,6 +2780,40 @@ def builtin_tooling(
         return Tooling(built, executor, undoer, check, close=work.close)
 
     return build
+
+
+def tools_in_folders(
+    config: Config, clock: Clock, web: WebAccess, blobs: BlobStore
+) -> ToolsOn:
+    """Build the file tools on a folder of this Mac you opened, for one call each.
+
+    A search there runs behind a wall of the folder's own, since the work
+    folder's wall is closed to the rest of your home folder. No command runs
+    there, so nothing is copied before one.
+    """
+    walls: dict[str, SeatbeltExecutor] = {}
+
+    @contextlib.contextmanager
+    def tools_on(path: str) -> Generator[BuiltinTools]:
+        tools = dataclasses.replace(config.tools, work_dir=path)
+        if path not in walls:
+            walls[path] = SeatbeltExecutor(
+                path, tools.scratch_dir, config.store.dir, config.protected, clock
+            )
+        with handle_on(path) as folder:
+            yield BuiltinTools(
+                tools,
+                blobs,
+                walls[path],
+                clock,
+                web,
+                work=folder,
+                copies=None,
+                images=image_use(config, blobs),
+                never_searched=HIDDEN_NAMES,
+            )
+
+    return tools_on
 
 
 def coding_build(
@@ -3649,6 +3687,7 @@ def stores_on(
         blobs=RedactingBlobStore(blobs, redaction),
         memory=RedactingMemoryStore(FileMemoryStore(folder / "memory"), redaction),
         deleted=SqliteDeletedStore(connection),
+        disk_folders=SqliteDiskFolderStore(connection),
         looks_secret=secret_rule(redaction),
         close=connection.close,
         changes_made=SqliteChangesMade(connection),
@@ -4956,13 +4995,10 @@ async def _delete(
     name = thing_name("chat", session_id)
     if name is None:
         return _failed(_no_session(session_id))
-    events = await log.read(session_id, 0)
-    if isinstance(events, Failure):
-        return _failed(events)
     found = await ChatReader(log, SqliteDeletedStore(connection))(name)
     if isinstance(found, Failure):
         return _failed(found)
-    if not isinstance(found, Thing):
+    if not isinstance(found, Thing) or found.version is None:
         return _failed(_no_session(session_id))
     filed = await SqliteFolderStore(connection).filed()
     if isinstance(filed, Failure):
@@ -4972,7 +5008,7 @@ async def _delete(
         title=found.title,
         private=found.private,
         folder=filed.get(session_id),
-        events=events,
+        events=int(found.version),
     )
     clock = SystemClock()
     acts = SqliteActStore(connection, clock, config.store.max_record_bytes)

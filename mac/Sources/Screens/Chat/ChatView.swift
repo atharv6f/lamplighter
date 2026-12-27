@@ -46,8 +46,7 @@ struct ChatView: View {
     /// and its acts are another's; opening a panel, or going from a
     /// stretch to the newest, keeps the page.
     static let lines = [
-        RouteName.chat, .chatAround, .chatDetails, .runDetails, .runStep, .undoPlan, .runChanges,
-        .artifact,
+        RouteName.chat, .chatAround, .runDetails, .runStep, .undoPlan, .runChanges, .artifact,
     ].map { name in
         ViewLine(route: name) { route, parts, context in
             guard let session = chatSession(of: route) else { return AnyView(EmptyView()) }
@@ -482,9 +481,9 @@ private struct ChatAbove: View {
             // A refused send offers no press of its own: the text is back in
             // the box, and Return sends it again.
             ActAfterLines(refused.after, drawing: []) { _ in }
-            if refused.offersTheCap, context.opens(.settings(.usageLimits)) {
+            if refused.offersTheCap, context.opens(.settings(.usage)) {
                 Button(ChatWords.changeLimit.text) {
-                    context.navigation.open(.settings(.usageLimits))
+                    context.navigation.open(.settings(.usage))
                 }
                 .buttonStyle(.canvas(.line, height: .small))
             }

@@ -335,58 +335,6 @@ CHOICE_ENDING_VALUES: tuple[ChoiceEnding, ...] = (
     "replaced",
 )
 
-# What a count of the owner's own use counts, which says what its amounts are in.
-type UseCount = Literal[
-    "money",
-    "work_time",
-    "messages",
-    "job_runs",
-    "chats",
-    "tool_calls",
-    "permission_asks",
-    "tokens",
-]
-USE_COUNT_VALUES: tuple[UseCount, ...] = (
-    "money",
-    "work_time",
-    "messages",
-    "job_runs",
-    "chats",
-    "tool_calls",
-    "permission_asks",
-    "tokens",
-)
-
-# What each row of a count of the owner's own use is of.
-type UseBy = Literal[
-    "total",
-    "tool",
-    "model",
-    "chat",
-    "folder",
-    "job",
-    "day",
-    "weekday",
-    "hour",
-    "part",
-    "run",
-    "step",
-]
-USE_BY_VALUES: tuple[UseBy, ...] = (
-    "total",
-    "tool",
-    "model",
-    "chat",
-    "folder",
-    "job",
-    "day",
-    "weekday",
-    "hour",
-    "part",
-    "run",
-    "step",
-)
-
 # Where a working copy stands.
 type CopyState = Literal["ready", "discarded", "unfinished"]
 COPY_STATE_VALUES: tuple[CopyState, ...] = (
@@ -453,6 +401,13 @@ DELETED_KIND_VALUES: tuple[DeletedKind, ...] = (
     "folder",
     "job",
     "skill",
+)
+
+# What the file tools may do in a folder of the Mac the owner opened.
+type FolderAccess = Literal["read", "change"]
+FOLDER_ACCESS_VALUES: tuple[FolderAccess, ...] = (
+    "read",
+    "change",
 )
 
 # What was typed into a document.
@@ -589,6 +544,7 @@ type CollectionName = Literal[
     "improvement",
     "experiments",
     "connectors",
+    "disk_folders",
     "sites",
     "copies",
     "models",
@@ -613,6 +569,7 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
     "improvement",
     "experiments",
     "connectors",
+    "disk_folders",
     "sites",
     "copies",
     "models",
@@ -1124,32 +1081,6 @@ UNSAFE_SKILL_VALUES: tuple[UnsafeSkill, ...] = (
     "installs",
     "loads_later",
     "hides_text",
-)
-
-# What a row of the usage page is of.
-type UseKind = Literal[
-    "chat",
-    "job",
-    "folder",
-    "no_folder",
-    "jobs",
-    "comments",
-    "deleted_chats",
-    "deleted_jobs",
-    "model",
-    "other",
-]
-USE_KIND_VALUES: tuple[UseKind, ...] = (
-    "chat",
-    "job",
-    "folder",
-    "no_folder",
-    "jobs",
-    "comments",
-    "deleted_chats",
-    "deleted_jobs",
-    "model",
-    "other",
 )
 
 
@@ -1824,57 +1755,6 @@ class HandedItem:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UseItemRow:
-    """One row of a count of the owner's own use."""
-
-    # What it is of, such as a chat's title or a tool as the code names it.
-    label: MarkedText
-
-    # How much, in what the count is in.
-    amount: int
-
-    # The link to the chat or job it is of. Null when it is of neither.
-    opens: str | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UseItem:
-    """A count of the owner's own use that a run made for its answer, for the client
-    to draw. The numbers are the service's own, never the model's. A run has one at
-    most, its newest."""
-
-    # `use`.
-    kind: Literal["use"] = "use"
-
-    # Its id.
-    id: ItemId
-
-    # The run that asked for it.
-    run: RunId
-
-    # When it was counted.
-    at: Time
-
-    # What was counted.
-    count: UseCount
-
-    # What each row is of.
-    by: UseBy
-
-    # The first day counted. Null when every day until `last` was.
-    first: Day | None = None
-
-    # The last day counted.
-    last: Day
-
-    # The biggest first, or days in their order.
-    rows: tuple[UseItemRow, ...]
-
-    # How many rows there are beside these.
-    more: int
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class Copy:
     """One working copy, as the list shows it. It follows the code's `WorkspaceInfo`."""
 
@@ -2350,6 +2230,32 @@ class ConnectionPoint:
 
     # How many tests the point has.
     tests: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolder:
+    """A folder of the Mac, beside the work folder, that the owner opened to the file
+    tools."""
+
+    # Its whole path.
+    path: str
+
+    # What the file tools may do there.
+    access: FolderAccess
+
+    # When it was opened, or its access last changed.
+    opened_at: Time
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderAsked:
+    """The folder of the Mac a question would open."""
+
+    # Its whole path.
+    path: str
+
+    # What was asked for.
+    access: FolderAccess
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4429,6 +4335,16 @@ class Question:
     # field.
     only_on_mac: bool | None = None
 
+    # The `command` of the rule that "Always allow" would add, such as `sips`, `*`.
+    # Offered only for one plain command of a program on a short list that the service
+    # holds, where no rule but the missing one makes it ask. Null otherwise, and in a
+    # chat that has read text from outside.
+    always: tuple[str, ...] | None = None
+
+    # The folder of the Mac its yes opens to the file tools, in later chats and jobs
+    # too. Null for every other question.
+    opens: DiskFolderAsked | None = None
+
     # The proofs the service takes for a yes, when it is strong.
     accepts: tuple[ProofKind, ...]
 
@@ -4470,6 +4386,10 @@ class Question:
     # Whether it sends something off this Mac.
     outward: bool
 
+    # Whether other people would see it, such as an email that is sent and not one that
+    # is only drafted. Null from a service older than this field.
+    seen_by_others: bool | None = None
+
     # The id of the rule that asked.
     rule: str
 
@@ -4483,6 +4403,15 @@ class Question:
     # The exact text a `signature` proof signs, when `accepts` lists `signature`. The
     # service writes it from the question's id, its `shown` hash and its expiry.
     sign: str | None = None
+
+    # The exact text a `signature` proof signs for a yes with `always`, when `accepts`
+    # lists `signature` and `always` is not null. It is another text than `sign`, so a
+    # yes can never be made into an "always".
+    sign_always: str | None = None
+
+    # The exact text a `signature` proof signs for a yes with `read_only`, when
+    # `accepts` lists `signature` and `opens` asks for `change`.
+    sign_read_only: str | None = None
 
     # The four digits a client that asks for a typed code shows and takes back, when
     # `accepts` lists `code`. It is worked out from the question's id, as today, so it
@@ -4566,6 +4495,9 @@ class AlsoAsked:
 
     # Whether it sends something off this Mac.
     outward: bool
+
+    # Whether other people would see it, as in `Question`.
+    seen_by_others: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5578,6 +5510,26 @@ class DayUse:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class DayCost:
+    """One day's cost and runs."""
+
+    # The day, as the service counts it.
+    day: Day
+
+    # The sum of the priced calls.
+    cost: Money
+
+    # Calls with no price. They are in no sum, and never counted as zero.
+    unpriced_calls: int
+
+    # Runs started.
+    runs: int
+
+    # The cost of each model's priced calls, by model name.
+    by_model: Mapping[str, Money]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class UsageLimits:
     """The limits the owner has set. One left out is no limit, which is how
     Lamplighter comes."""
@@ -5598,149 +5550,6 @@ class UsageLimits:
     run_steps: int | None = None
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UseTotals:
-    """What a chat or one answer took. A helper's money belongs to the answer it
-    worked for."""
-
-    # The sum of the priced model calls.
-    cost: Money
-
-    # Model calls with no price. They are in no sum, and never counted as zero.
-    unpriced_calls: int
-
-    # How long the models and tools worked, in milliseconds, with what was done side by
-    # side counted once. Waiting for the owner is in none of it.
-    work_ms: int
-
-    # How long the work waited for the owner's yes, in milliseconds.
-    waited_ms: int
-
-    # The models that worked, by their names in the settings, in order of first use.
-    models: tuple[str, ...]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UseCreated:
-    """Something a chat or one answer made, such as a document."""
-
-    # Which.
-    artifact: ArtifactId
-
-    # Its title now.
-    title: MarkedText
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UseSource:
-    """Somewhere a chat or one answer read from."""
-
-    # The fixed name of what was done there, as a step's `label` is.
-    label: str
-
-    # The file's path, the site's host, or what the owner calls the account.
-    name: MarkedText
-
-    # How many were read there, such as emails or pages of a site.
-    count: int
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UseStep:
-    """What an answer spent time on, all calls of one kind together."""
-
-    # The fixed name of what the tool did, as a step's `label` is. Null for the models'
-    # own work.
-    label: str | None = None
-
-    # The tool, as the code names it. Null for the models' own work.
-    tool: str | None = None
-
-    # How many calls.
-    count: int
-
-    # How long they took, in milliseconds. The rows of an answer add up to its work
-    # time.
-    ms: int
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class AnswerUse:
-    """What one answer in a chat cost."""
-
-    # The run that gave it.
-    run: RunId
-
-    # When it began.
-    at: Time
-
-    # The first words of the message it answers. Empty when it answers none.
-    said: MarkedText
-
-    # The sum of its priced model calls.
-    cost: Money
-
-    # Its model calls with no price.
-    unpriced_calls: int
-
-    # How long the models and tools worked, in milliseconds.
-    work_ms: int
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UseAmount:
-    """What something took on the days counted."""
-
-    # The sum of the priced model calls.
-    cost: Money
-
-    # Calls with no price of models that aren't on this Mac. They are in no sum, and
-    # never counted as zero.
-    unpriced_calls: int
-
-    # How long the models and tools worked, in milliseconds, with what was done side by
-    # side counted once. Waiting for the owner is in none of it.
-    work_ms: int
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UseKey:
-    """Which row of the usage page. A client keeps to it by giving it back."""
-
-    # What it is of.
-    kind: UseKind
-
-    # Which chat, job, folder or model, by its id or its name in the settings. Null for
-    # a kind that is one row.
-    id: str | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UseRow:
-    """What one chat, job, folder or model took."""
-
-    # Which.
-    key: UseKey
-
-    # What it is called now. Null for a kind that is one row, and for a chat with no
-    # name.
-    name: MarkedText | None = None
-
-    # What it took.
-    took: UseAmount
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UseDay:
-    """What one day took."""
-
-    # The day, in the zone the owner's times are shown in.
-    day: Day
-
-    # What it took.
-    took: UseAmount
-
-
 # Tagged records. A reader of results skips a case it does not know.
 
 # One thing in a session's timeline. A client that does not know a value of `kind` shows
@@ -5756,7 +5565,6 @@ type Item = (
     | MarkerItem
     | ChoiceItem
     | HandedItem
-    | UseItem
 )
 
 # One thing that starts a job. A client that does not know a value of `kind` says that
@@ -5796,7 +5604,6 @@ UNIONS = {
             "marker": MarkerItem,
             "choice": ChoiceItem,
             "handed": HandedItem,
-            "use": UseItem,
         },
     ),
     "JobStart": Tagged(
@@ -8051,6 +7858,57 @@ class SelftestPartReturns:
 
     # The run.
     operation: Operation
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderListParams:
+    """The folders opened, by path."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderListReturns:
+    """The folders opened, by path."""
+
+    # The folders.
+    folders: tuple[DiskFolder, ...]
+
+    # The mark of the `disk_folders` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderCloseParams:
+    """Close a folder, with each open folder it lies in and each open one inside it,
+    so nothing in it can be reached. It is closed for the next step of a run that is
+    going, too. Nothing in the folder changes, and what was changed there can be
+    undone again once it is open to change."""
+
+    # Its whole path, as the list gives it.
+    path: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderCloseReturns:
+    """Close a folder, with each open folder it lies in and each open one inside it,
+    so nothing in it can be reached. It is closed for the next step of a run that is
+    going, too. Nothing in the folder changes, and what was changed there can be
+    undone again once it is open to change."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -10910,7 +10768,11 @@ class QuestionAnswerParams:
     ran out or an earlier message set it aside, that ending stands and the answer is
     not used. In safe mode nothing can act on an answer, so it is refused: a question
     left open by a kill is closed with its run when the service next starts normally,
-    and no answer means no."""
+    and no answer means no. With `always`, the rule is in force before the answer is
+    saved. A kill in between leaves the rule and the open question, and the same
+    answer sent again ends it. The rule stays when the question closes another way
+    right after, as when a message set it aside. After the question's time no rule is
+    added."""
 
     # Which.
     question: QuestionId
@@ -10923,6 +10785,15 @@ class QuestionAnswerParams:
 
     # For a yes to a `strong` question.
     proof: Proof | None = None
+
+    # With a yes to a question whose `always` is not null: also add that rule, in force
+    # from the next run. A `signature` is then over `sign_always`, and a typed code is
+    # not taken.
+    always: bool | None = None
+
+    # With a yes to a question whose `opens` asks for `change`: open the folder only to
+    # read. A `signature` is then over `sign_read_only`.
+    read_only: bool | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -10944,7 +10815,11 @@ class QuestionAnswerReturns:
     ran out or an earlier message set it aside, that ending stands and the answer is
     not used. In safe mode nothing can act on an answer, so it is refused: a question
     left open by a kill is closed with its run when the service next starts normally,
-    and no answer means no."""
+    and no answer means no. With `always`, the rule is in force before the answer is
+    saved. A kill in between leaves the rule and the open question, and the same
+    answer sent again ends it. The rule stays when the question closes another way
+    right after, as when a message set it aside. After the question's time no rule is
+    added."""
 
     # The question as it now is: closed, or still open with `answer_waiting` set. A
     # repeat sent after a worker turned the answer down gives it open with
@@ -11932,67 +11807,29 @@ class SkillAddReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UsageLimitsParams:
-    """The owner's limits."""
+class UsageGetParams:
+    """Cost and runs by day, and the owner's limits."""
 
-    # The call takes nothing, or gives nothing, but its common fields.
+    # How many days back. Left out: 7.
+    days: int | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UsageLimitsReturns:
-    """The owner's limits."""
+class UsageGetReturns:
+    """Cost and runs by day, and the owner's limits."""
+
+    # Today against the day's limits.
+    today: DayUse
+
+    # Newest first.
+    days: tuple[DayCost, ...]
 
     # The limits in force now.
     limits: UsageLimits
 
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UsageViewParams:
-    """What the days asked for took: the sum, each day, and each chat, job, folder
-    and model."""
-
-    # The first day. Left out: six days before the last.
-    first: Day | None = None
-
-    # The last day. Left out: today.
-    last: Day | None = None
-
-    # Only what these rows are of: any of the chats, jobs and folders, and any of the
-    # models. Left out: everything.
-    keep: tuple[UseKey, ...] | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UsageViewReturns:
-    """What the days asked for took: the sum, each day, and each chat, job, folder
-    and model."""
-
-    # The first day counted.
-    first: Day
-
-    # The last day counted.
-    last: Day
-
-    # Today.
-    today: Day
-
-    # What was kept took together.
-    total: UseAmount
-
-    # Each day that took anything, oldest first.
-    days: tuple[UseDay, ...]
-
-    # By chat and job, the one that cost most first, 500 at most.
-    things: tuple[UseRow, ...]
-
-    # By folder, likewise.
-    folders: tuple[UseRow, ...]
-
-    # By model, likewise.
-    models: tuple[UseRow, ...]
+    # Runs that moved up to a paid model in the period, by the code's reason for the
+    # move.
+    move_ups: Mapping[str, int]
 
     # The place in the event log this answer was read at.
     at_pos: Pos
@@ -12021,68 +11858,6 @@ class UsageSetLimitsReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UsageChatParams:
-    """What a chat read from and took, all its answers together and each on its own."""
-
-    # Which.
-    session: SessionId
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UsageChatReturns:
-    """What a chat read from and took, all its answers together and each on its own."""
-
-    # What it made, in the order it did. One deleted since is left out.
-    created: tuple[UseCreated, ...]
-
-    # Where it read from, in the order it first did.
-    sources: tuple[UseSource, ...]
-
-    # What it took.
-    totals: UseTotals
-
-    # What each answer cost, newest first, 200 at most.
-    answers: tuple[AnswerUse, ...]
-
-    # How many older answers there are beside these.
-    more: int
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UsageAnswerParams:
-    """What one answer read from, what it took and where its time went."""
-
-    # The run that gave it.
-    run: RunId
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UsageAnswerReturns:
-    """What one answer read from, what it took and where its time went."""
-
-    # The first words of the message it answers. Empty when it answers none.
-    said: MarkedText
-
-    # What it made, in the order it did. One deleted since is left out.
-    created: tuple[UseCreated, ...]
-
-    # Where it read from, in the order it first did.
-    sources: tuple[UseSource, ...]
-
-    # What it took.
-    totals: UseTotals
-
-    # Where its time went, the longest first.
-    steps: tuple[UseStep, ...]
-
-    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -12871,6 +12646,26 @@ CALLS = {
         confirm="press",
         safe_mode="refused",
         reasons=("no_trial_copy",),
+    ),
+    "disk_folder.list": CallRow(
+        name="disk_folder.list",
+        kind="read",
+        capability="disk_folders",
+        params=DiskFolderListParams,
+        returns=DiskFolderListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "disk_folder.close": CallRow(
+        name="disk_folder.close",
+        kind="act",
+        capability="disk_folders",
+        params=DiskFolderCloseParams,
+        returns=DiskFolderCloseReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
     ),
     "document.type": CallRow(
         name="document.type",
@@ -13932,6 +13727,7 @@ CALLS = {
             "proof_needed",
             "proof_refused",
             "changed_since_shown",
+            "bad_setting",
         ),
     ),
     "question.history": CallRow(
@@ -14278,22 +14074,12 @@ CALLS = {
             "no_such",
         ),
     ),
-    "usage.limits": CallRow(
-        name="usage.limits",
+    "usage.get": CallRow(
+        name="usage.get",
         kind="read",
         capability="usage",
-        params=UsageLimitsParams,
-        returns=UsageLimitsReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "usage.view": CallRow(
-        name="usage.view",
-        kind="read",
-        capability="usage",
-        params=UsageViewParams,
-        returns=UsageViewReturns,
+        params=UsageGetParams,
+        returns=UsageGetReturns,
         confirm=None,
         safe_mode=None,
         reasons=(),
@@ -14307,26 +14093,6 @@ CALLS = {
         confirm="none",
         safe_mode="works",
         reasons=("bad_setting",),
-    ),
-    "usage.chat": CallRow(
-        name="usage.chat",
-        kind="read",
-        capability="usage",
-        params=UsageChatParams,
-        returns=UsageChatReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "usage.answer": CallRow(
-        name="usage.answer",
-        kind="read",
-        capability="usage",
-        params=UsageAnswerParams,
-        returns=UsageAnswerReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
     ),
 }
 
@@ -14511,6 +14277,14 @@ CAPABILITIES = {
             "developer",
             "operations",
         ),
+    ),
+    "disk_folders": CapabilityRow(
+        "disk_folders",
+        (
+            "disk_folder.list",
+            "disk_folder.close",
+        ),
+        ("sessions",),
     ),
     "folders": CapabilityRow(
         "folders",
@@ -14839,11 +14613,8 @@ CAPABILITIES = {
     "usage": CapabilityRow(
         "usage",
         (
-            "usage.limits",
-            "usage.view",
+            "usage.get",
             "usage.set_limits",
-            "usage.chat",
-            "usage.answer",
         ),
         ("settings",),
     ),

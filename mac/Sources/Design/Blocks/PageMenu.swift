@@ -17,16 +17,6 @@ public enum PageMenuWidth: Sendable {
     /// A menu whose entries carry a line under their words, such as the
     /// permission modes.
     case wide
-    /// As wide as what is in it, such as a calendar.
-    case fitted
-
-    fileprivate var points: CGFloat? {
-        switch self {
-        case .regular: 264
-        case .wide: 400
-        case .fitted: nil
-        }
-    }
 }
 
 /// A menu drawn in the window: its entries in a raised card.
@@ -67,7 +57,7 @@ public struct PageMenu<Entries: View>: View {
                 }
             }
             .padding(Space.related)
-            .frame(width: width.points, alignment: .leading)
+            .frame(width: width == .regular ? 264 : 400, alignment: .leading)
             .background(shape.fill(Palette.bg).dropShadow(.menu))
             .overlay(shape.strokeBorder(Palette.line))
             .liesOverThePage()

@@ -129,12 +129,6 @@ public enum StepWords {
         stepPhrases[label].map { counted(size, $0.thing) }
     }
 
-    /// How many different things calls of a label read: "4 emails". Nil for a
-    /// label this app does not know.
-    static func things(label: String, count: Int) -> AppWords? {
-        stepPhrases[label].map { counted(count, $0.manyCalls) }
-    }
-
     /// The size beside a search in the list of a run's steps: "12 found".
     /// Other labels say their count in their name.
     public static func found(label: String, size: Int?) -> AppWords? {
@@ -180,6 +174,21 @@ public enum StepWords {
     /// failed.
     public static func failed(_ failed: Int, of total: Int, labels: Set<String>) -> AppWords {
         "\(countWords(failed)) of " + counted(total, act(labels)) + " didn't happen"
+    }
+
+    /// "1 of 3 reads failed", or "3 reads failed" when none came through. A
+    /// step that only reads was to change nothing, so it is no change that
+    /// didn't happen.
+    public static func readsFailed(
+        _ failed: Int, of total: Int, labels: Set<String>
+    ) -> AppWords {
+        let share: AppWords = failed == total ? "" : "\(countWords(failed)) of "
+        return share + several(total, labels: labels) + " failed"
+    }
+
+    /// "14 edits blocked", for a run whose changes the mode refused.
+    public static func refused(_ refused: Int, labels: Set<String>) -> AppWords {
+        counted(refused, act(labels)) + " blocked"
     }
 
     /// One act of the labels, one and many: "edit" and "edits" for one

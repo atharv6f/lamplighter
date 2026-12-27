@@ -278,8 +278,7 @@ VERSION_READS: dict[str, JsonObject] = {
     },
     "instructions.get": {},
     "model.list": {},
-    "usage.limits": {},
-    "usage.view": {},
+    "usage.get": {},
 }
 
 
@@ -293,6 +292,10 @@ async def _version_reads(socket: Path, store: Path) -> None:
             fault = isinstance(answer, Refusal) and answer.reason == "service_fault"
             assert not fault, (call, answer)
             assert _files(store) == files, call
+        usage = await link.read("usage.get", {})
+        assert not isinstance(usage, Refusal), usage
+        # The reader starts no coding, so it gives no coding limits.
+        assert usage.get("coding_limits") is None
     finally:
         await link.close()
 

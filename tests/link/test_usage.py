@@ -1,17 +1,22 @@
-"""Your limits through the link: shown, set and taken away."""
+"""Your usage through the link: each day's cost, and your limits, set and taken away."""
 
 import asyncio
+import dataclasses
 import tomllib
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from lamplighter.app.link.usage import usage_limits
+from lamplighter.app.link import OwnParts
+from lamplighter.app.link.usage import usage_get
 from lamplighter.app.link.wire_usage import UsageParts
-from lamplighter.core import NO_LIMITS, DayCaps, RunLimits
+from lamplighter.core import NO_LIMITS, DailyCaps, DayCaps, RunLimits
+from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
+    DayUse,
+    UsageGetParams,
+    UsageGetReturns,
     UsageLimits,
-    UsageLimitsParams,
-    UsageLimitsReturns,
 )
 from tests.link.version_kit import (
     VersionLink,
@@ -19,7 +24,9 @@ from tests.link.version_kit import (
     refused,
     rows_of,
 )
+from tests.run_history import History
 
+TODAY = "2026-11-26"
 # One of each limit.
 EACH = {
     "day_cost": 3_000_000,
@@ -38,10 +45,10 @@ KEYS = {
 }
 
 
-def limits_shown(link: VersionLink) -> UsageLimits:
-    found = asyncio.run(usage_limits(link.context, UsageLimitsParams()))
-    assert isinstance(found, UsageLimitsReturns), found
-    return found.limits
+def got(link: VersionLink, days: int | None = None) -> UsageGetReturns:
+    found = asyncio.run(usage_get(link.context, UsageGetParams(days=days)))
+    assert isinstance(found, UsageGetReturns), found
+    return found
 
 
 def usage_of(link: VersionLink) -> UsageParts:
@@ -56,21 +63,120 @@ def in_file(link: VersionLink) -> dict[str, Any]:
     return tomllib.loads(link.stores.settings.read_text())["service"]
 
 
+def model_call(history: History, model: str, cost: int | None) -> None:
+    history.add("model_request", {"deadline_ms": 600_000, "model_name": model})
+    history.add("model_response", {"cost_micro_dollars": cost})
+
+
+# The page.
+
+
+def test_today_is_shown_with_no_limits_when_none_is_set(tmp_path: Path) -> None:
+    found = got(in_use_link(tmp_path))
+    assert found.today == DayUse(
+        day=TODAY,
+        resets_at="2026-11-27T00:00:00.000Z",
+        spent=0,
+        unpriced_calls=0,
+        runs=0,
+    )
+    assert found.limits == UsageLimits()
+    assert [day.day for day in found.days] == [
+        "2026-11-26",
+        "2026-11-25",
+        "2026-11-24",
+        "2026-11-23",
+        "2026-11-22",
+        "2026-11-21",
+        "2026-11-20",
+    ]
+    assert found.move_ups == {}
+
+
+def test_each_day_shows_what_its_runs_spent(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    history = History().start()
+    model_call(history, "frontier", 1_500)
+    model_call(history, "frontier", None)
+    yesterday = History("sess-yesterday").start(native_id="m2")
+    model_call(yesterday, "frontier", 200)
+    moved = [
+        dataclasses.replace(e, at="2026-11-25T12:00:00.000Z") for e in yesterday.events
+    ]
+    # Older than the page's three days.
+    old = History("sess-old").start(native_id="m3")
+    model_call(old, "frontier", 9_000)
+    older = [dataclasses.replace(e, at="2026-11-23T12:00:00.000Z") for e in old.events]
+    link.saved([*history.events, *moved, *older])
+    found = got(link, days=3)
+    assert [(d.day, d.cost, d.unpriced_calls, d.runs) for d in found.days] == [
+        (TODAY, 1_500, 1, 1),
+        ("2026-11-25", 200, 0, 1),
+        ("2026-11-24", 0, 0, 0),
+    ]
+    assert found.days[0].by_model == {"frontier": 1_500}
+    assert (found.today.spent, found.today.unpriced_calls, found.today.runs) == (
+        1_500,
+        1,
+        1,
+    )
+
+
+def test_runs_that_moved_up_are_counted_by_why(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    history = History()
+    for number, reason in enumerate(("model_failed", "too_large", "model_failed")):
+        history.start(run_id=f"run-{number}", native_id=f"m{number}")
+        history.chose("local")
+        model_call(history, "local", 0)
+        history.chose("frontier", 1, reason)
+        model_call(history, "frontier", 10)
+    link.saved(history.events)
+    assert got(link).move_ups == {"model_failed": 2, "too_large": 1}
+
+
+def test_a_count_of_days_out_of_range_is_refused(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    for days in (0, 367):
+        found = asyncio.run(usage_get(link.context, UsageGetParams(days=days)))
+        assert isinstance(found, Refusal) and found.reason == "bad_request", found
+    assert len(got(link, days=1).days) == 1
+
+
+def test_the_day_is_counted_in_the_zone_that_turns_it(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    tokyo = ZoneInfo("Asia/Tokyo")
+    usage = usage_of(link)
+    parts = dataclasses.replace(
+        usage,
+        tally=DailyCaps(link.context.log, link.stores.clock, usage.caps, lambda: tokyo),
+        day_zone=lambda: tokyo,
+    )
+    context = dataclasses.replace(link.context, own=OwnParts([link.stores, parts]))
+    found = asyncio.run(usage_get(context, UsageGetParams(days=1)))
+    assert isinstance(found, UsageGetReturns), found
+    # 07:35 in UTC is 16:35 in Tokyo, whose next midnight is 15:00 UTC.
+    assert (found.today.day, found.today.resets_at) == (
+        TODAY,
+        "2026-11-26T15:00:00.000Z",
+    )
+
+
 # The limits.
 
 
 def test_each_limit_is_written_and_holds_at_once_with_no_yes(tmp_path: Path) -> None:
     link = in_use_link(tmp_path)
     configs = len(rows_of(link.stores))
-    # By default there are none.
-    assert limits_shown(link) == UsageLimits()
     assert set_limits(link, **EACH) == {"at_pos": 0}
     assert {key: in_file(link)[key] for key in KEYS} == KEYS
     assert usage_of(link).caps.get() == DayCaps(3_000_000, 100)
     assert usage_of(link).run_limits.get() == RunLimits(
         steps=40, seconds=1_200, micro_dollars=2_345_678
     )
-    assert limits_shown(link) == UsageLimits(**EACH)
+    found = got(link)
+    assert found.limits == UsageLimits(**EACH)
+    assert (found.today.cap, found.today.cap_runs) == (3_000_000, 100)
     # They are no part of the version in use, so none is made.
     assert len(rows_of(link.stores)) == configs
 

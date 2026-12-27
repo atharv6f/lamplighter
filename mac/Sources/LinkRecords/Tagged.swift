@@ -17,7 +17,6 @@ public enum Item: Codable, Sendable, Equatable {
     case marker(MarkerItem)
     case choice(ChoiceItem)
     case handed(HandedItem)
-    case use(UseItem)
     /// A kind this app does not know. Every reader skips it.
     case unknown(kind: String)
 
@@ -40,7 +39,6 @@ public enum Item: Codable, Sendable, Equatable {
         case "marker": self = .marker(try MarkerItem(from: decoder))
         case "choice": self = .choice(try ChoiceItem(from: decoder))
         case "handed": self = .handed(try HandedItem(from: decoder))
-        case "use": self = .use(try UseItem(from: decoder))
         default: self = .unknown(kind: kind)
         }
     }
@@ -58,7 +56,6 @@ public enum Item: Codable, Sendable, Equatable {
         case .marker(let value): try value.encode(to: encoder)
         case .choice(let value): try value.encode(to: encoder)
         case .handed(let value): try value.encode(to: encoder)
-        case .use(let value): try value.encode(to: encoder)
         case .unknown(let kind):
             throw EncodingError.invalidValue(
                 kind,

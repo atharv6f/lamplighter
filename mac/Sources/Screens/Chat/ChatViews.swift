@@ -10,6 +10,6 @@ enum ChatViews {
     /// The views of its part lines.
     @MainActor static let parts = [
         privateSwitch, privateModel, planInUse, privateCard, modelWait, homePrivate,
-        homeModel, modelMenu, modelCard, detailsMenu,
+        homeModel, modelMenu, modelCard,
     ]
 }

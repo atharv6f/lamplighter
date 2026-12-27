@@ -185,6 +185,11 @@ from lamplighter.ports.derived_ids import (
     turned_away_out_id,
     workspace_notice_out_id,
 )
+from lamplighter.ports.disk_folder_store import (
+    DiskFolder,
+    DiskFolderStore,
+    FolderAccess,
+)
 from lamplighter.ports.document_writer import DocumentWriter
 from lamplighter.ports.effect_check import (
     check_begin,
@@ -727,7 +732,6 @@ from lamplighter.ports.undoer import (
     on_the_way,
 )
 from lamplighter.ports.upcast import upcast
-from lamplighter.ports.use_card import UseBy, UseCard, UseCount, UseRow
 from lamplighter.ports.value_rules import (
     is_account_id,
     is_artifact_id,
@@ -815,10 +819,6 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
-    "UseBy",
-    "UseCard",
-    "UseCount",
-    "UseRow",
     "page_error_name",
     "PageErrorName",
     "PageFault",
@@ -894,6 +894,9 @@ __all__ = [
     "is_part_id",
     "MODEL_LABEL_ATTRIBUTE",
     "SESSION_ATTRIBUTE",
+    "DiskFolder",
+    "DiskFolderStore",
+    "FolderAccess",
     "FolderRow",
     "FolderStore",
     "PutOffRow",

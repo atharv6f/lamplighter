@@ -126,10 +126,5 @@ def test_a_delete_from_before_chats_were_kept_reads_up_as_one_for_good() -> None
     read = upcast(SESSION_DELETED, 1, saved, AT, UPCASTERS)
     assert read == (
         READ_VERSION[SESSION_DELETED],
-        {"session": "sess-a", "events": 11, "for_good": True, "spent": []},
+        {"session": "sess-a", "events": 11, "for_good": True},
     )
-
-
-def test_a_delete_from_before_its_spend_was_kept_reads_up_as_none_kept() -> None:
-    read = upcast(SESSION_DELETED, 2, {"session": "a", "events": 3}, AT, UPCASTERS)
-    assert read == (3, {"session": "a", "events": 3, "spent": []})

@@ -262,7 +262,6 @@ class History:
         attempt: int = 0,
         on_this_mac: bool = False,
         replaces: str | None = None,
-        code_revision: str | None = None,
     ) -> "History":
         if not self.events:
             self.add("session_started", {"channel": "terminal", "conversation": "s"})
@@ -277,9 +276,6 @@ class History:
         }
         if on_this_mac:
             started["on_this_mac"] = True
-        if code_revision is not None:
-            # A timeline shows only a run that says which code it ran on.
-            started["code_revision"] = code_revision
         self.add("run_started", started)
         self.said(text, native_id, replaces=replaces)
         return self

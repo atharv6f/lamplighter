@@ -16,8 +16,6 @@ from lamplighter.ports import (
     ToolResult,
     ToolSpec,
     Usage,
-    UseCard,
-    UseRow,
     output_id,
 )
 from tests.loop_kit import Loop, in_memory, in_order
@@ -33,7 +31,6 @@ SAY = ToolSpec(
     arguments_schema={"type": "object", "properties": {"text": {"type": "string"}}},
 )
 CAP = 100
-CARD = UseCard("money", "chat", None, "2026-12-27", (UseRow("Tea", 5),), 1)
 
 
 def loop_saying(
@@ -189,25 +186,6 @@ def test_a_tool_that_taints_marks_its_failure_too() -> None:
     payload = result_of(run_once(loop))
     assert payload["failure_kind"] == "unavailable"
     assert payload["tainted"] is True
-
-
-def test_the_rows_of_a_count_are_saved_beside_its_text() -> None:
-    async def counts(arguments: JsonObject) -> ToolResult:
-        del arguments
-        return ToolResult(text="Two chats.", is_error=False, effect="none", use=CARD)
-
-    loop = loop_saying(HOSTILE)
-    loop.tools = ScriptedTools([ScriptedTool(SAY, counts)])
-    payload = result_of(run_once(loop))
-    assert payload["use"] == {
-        "count": "money",
-        "by": "chat",
-        "first": None,
-        "last": "2026-12-27",
-        "rows": [{"label": "Tea", "amount": 5, "opens": None, "outside": False}],
-        "more": 1,
-    }
-    assert "use" not in result_of(run_once(loop_saying(HOSTILE)))
 
 
 def test_a_failure_keeps_its_detail_in_the_result_and_never_shows_it() -> None:

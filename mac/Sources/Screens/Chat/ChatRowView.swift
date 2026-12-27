@@ -54,8 +54,6 @@ struct ChatRowView: View {
             AskedRowView(asked: asked)
         case .handed(let handed):
             HandedRowView(handed: handed)
-        case .use(let item):
-            UseCardView(card: useCard(item), context: context)
         case .handedOn(let item):
             PartsHost(kind: .chatItem, plugged: parts, context: context)
                 .environment(\.chatItem, item)
@@ -287,8 +285,8 @@ private struct NoticeRowView: View {
     }
 
     @ViewBuilder private var changeTheLimit: some View {
-        if context.opens(.settings(.usageLimits)) {
-            Button(ChatWords.changeLimit.text) { context.navigation.open(.settings(.usageLimits)) }
+        if context.opens(.settings(.usage)) {
+            Button(ChatWords.changeLimit.text) { context.navigation.open(.settings(.usage)) }
                 .buttonStyle(.canvas(.line, height: .small))
         }
     }

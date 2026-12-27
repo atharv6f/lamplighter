@@ -18,6 +18,11 @@ struct WindowSheetKey: PreferenceKey {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether a sheet covers the window's page.
+    @Entry var isUnderASheet = false
+}
+
 extension View {
     /// Draws a sheet over the whole window while there is an `item` for it.
     func windowSheet<Item, Sheet: View>(

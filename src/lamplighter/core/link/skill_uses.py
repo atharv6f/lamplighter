@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from lamplighter.core.event_types import SESSION_DELETED, SESSION_STARTED, USER_MESSAGE
-from lamplighter.core.log_tally import LogTally
+from lamplighter.core.link.log_tally import LogTally
 from lamplighter.core.skill_loads import SkillLoads
 from lamplighter.ports import RUN_END, RUN_STARTED, Event, EventLog, Failure
 from lamplighter.ports import owner_records as records

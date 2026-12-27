@@ -229,7 +229,7 @@ async def session_delete(
         title=title_of(session),
         private=was_private(session, events),
         folder=session.folder,
-        events=events,
+        events=len(events),
     )
     result = SessionDeleteReturns(events=len(events), at_pos=0)
     clash = refusal("changed_since_shown", _CHANGED)

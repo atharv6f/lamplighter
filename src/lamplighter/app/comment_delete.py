@@ -87,7 +87,7 @@ class CommentDelete:
         )
         return ActChange(
             set_aside=(thing,),
-            service=session_deleted(session_id, events, at),
+            service=session_deleted(session_id, len(events), at),
             changes=(_line(thing, "deleted", at, by),),
         )
 

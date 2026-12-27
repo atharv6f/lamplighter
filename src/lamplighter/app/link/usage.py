@@ -1,4 +1,4 @@
-"""The capability `usage`: what your days and chats took, and your limits.
+"""The capability `usage`: what each day spent and started, and your limits.
 
 `usage.set_limits` writes your limits into the settings file's `[service]`
 table and puts them in the holders that the day's tally and the next turn of
@@ -10,6 +10,7 @@ The limits are an end state, so setting them as they are writes nothing.
 Killed after the file and before the holders, the next start reads the file.
 
 Expected failures, and what each becomes:
+- a count of days out of range: `bad_request`;
 - a limit the settings would refuse, or a settings file that does not read:
   `bad_setting`.
 Any other failure of a store is a fault.
@@ -17,44 +18,94 @@ Any other failure of a store is a fault.
 
 import asyncio
 import tomllib
+from collections import Counter
 from collections.abc import Mapping
+from datetime import date, timedelta
 from pathlib import Path
 from typing import cast
+from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import TomlPlain, TomlTable, replace_flushed, with_table
 from lamplighter.app.config import MOST_COUNTS, MOST_DOLLARS
+from lamplighter.app.config_record import Draft
+from lamplighter.app.draft_in_use import VersionNow, version_now
 from lamplighter.app.link.act_runner import ActRow, Plan, Written
-from lamplighter.app.link.chat_use import usage_answer, usage_chat
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, ReadHandler
-from lamplighter.app.link.use_view import usage_view
+from lamplighter.app.link.recent_sessions import sessions_since
 from lamplighter.app.link.wire_usage import UsageParts
+from lamplighter.app.model_settings import read_model_behaviour
 from lamplighter.core import DayCaps, RunLimits
-from lamplighter.ports import Failure
+from lamplighter.core.day_tally import next_midnight
+from lamplighter.core.link.day_costs import DayCosts
+from lamplighter.core.link.moved_up import moves_up_by_reason
+from lamplighter.ports import Failure, JsonObject
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
+    DayUse,
+    UsageGetParams,
+    UsageGetReturns,
     UsageLimits,
-    UsageLimitsParams,
-    UsageLimitsReturns,
     UsageSetLimitsParams,
     UsageSetLimitsReturns,
 )
 
+DEFAULT_DAYS = 7
+MOST_DAYS = 366
 _SERVICE = ("service",)
 _MILLIONTHS = 1_000_000
 
 
-async def usage_limits(
-    context: LinkContext, params: UsageLimitsParams
-) -> UsageLimitsReturns | Failure:
-    """Give your limits."""
-    del params
+async def usage_get(
+    context: LinkContext, params: UsageGetParams
+) -> UsageGetReturns | Refusal | Failure:
+    """Give today, each day's cost back from today, and your limits."""
+    count = DEFAULT_DAYS if params.days is None else params.days
+    if not 1 <= count <= MOST_DAYS:
+        return refusal("bad_request", f"days: must be from 1 to {MOST_DAYS}.")
     # The place is read first: what is read after it is at least as new.
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    limits = _limits_now(context.own.get(UsageParts))
-    return UsageLimitsReturns(limits=limits, at_pos=at_pos)
+    parts = context.own.get(UsageParts)
+    used = await parts.tally.used()
+    if isinstance(used, Failure):
+        return used
+    now = await version_now(version_stores(context))
+    if isinstance(now, Failure):
+        return now
+    record = _record_in_force(now)
+    if isinstance(record, Refusal):
+        return record
+    zone = ZoneInfo(used.zone)
+    days = _days_back(used.day, count)
+    # The first moment of the oldest day: the midnight after the day before.
+    since = next_midnight(_day_before(days[-1]), zone)
+    sessions = await sessions_since(context.log, since)
+    if isinstance(sessions, Failure):
+        return sessions
+    costs = DayCosts(days, zone)
+    moves: Counter[str] = Counter()
+    paid = _paid(record)
+    for events in sessions:
+        costs.add(events)
+        moves.update(moves_up_by_reason(events, since, paid))
+    caps = parts.caps.get()
+    return UsageGetReturns(
+        today=DayUse(
+            day=used.day,
+            resets_at=next_midnight(used.day, zone),
+            spent=used.micro_dollars,
+            cap=caps.micro_dollars,
+            unpriced_calls=used.unpriced,
+            runs=used.runs,
+            cap_runs=caps.runs,
+        ),
+        days=costs.costs(),
+        limits=_limits_now(parts),
+        move_ups=dict(moves),
+        at_pos=at_pos,
+    )
 
 
 async def usage_set_limits(
@@ -176,6 +227,32 @@ def _service_table(text: str) -> TomlTable | None:
     return cast(TomlTable, found) if isinstance(found, dict) else None
 
 
+def _record_in_force(now: VersionNow) -> JsonObject | Refusal:
+    # Before the first config is put in use, runs follow your draft.
+    if now.active is not None:
+        return now.active
+    if isinstance(now.draft, Draft):
+        return now.draft.record
+    return refusal(
+        "bad_setting", f"No config is in use, and your draft does not load: {now.draft}"
+    )
+
+
+def _paid(record: JsonObject) -> frozenset[str]:
+    settings = cast(JsonObject, record["settings"])
+    entries = read_model_behaviour(settings["models"])
+    return frozenset(e.name for e in entries if not e.profile.stays_on_mac)
+
+
+def _days_back(today: str, count: int) -> list[str]:
+    first = date.fromisoformat(today)
+    return [(first - timedelta(days=back)).isoformat() for back in range(count)]
+
+
+def _day_before(day: str) -> str:
+    return (date.fromisoformat(day) - timedelta(days=1)).isoformat()
+
+
 def _drive_failure(error: OSError) -> Failure:
     return Failure(
         kind="unavailable",
@@ -185,11 +262,6 @@ def _drive_failure(error: OSError) -> Failure:
     )
 
 
-READS: Mapping[str, ReadHandler] = {
-    "usage.limits": usage_limits,
-    "usage.view": usage_view,
-    "usage.chat": usage_chat,
-    "usage.answer": usage_answer,
-}
+READS: Mapping[str, ReadHandler] = {"usage.get": usage_get}
 
 ACTS: Mapping[str, ActRow] = {"usage.set_limits": ActRow(handler=usage_set_limits)}

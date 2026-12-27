@@ -3200,6 +3200,73 @@ public struct SelftestPartReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The folders opened, by path.
+public struct DiskFolderListParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// The folders opened, by path.
+public struct DiskFolderListReturns: Codable, Sendable, Equatable {
+    /// The folders.
+    public let folders: [DiskFolder]
+
+    /// The mark of the `disk_folders` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(folders: [DiskFolder], rev: Rev, atPos: Pos) {
+        self.folders = folders
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case folders
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// Close a folder, with each open folder it lies in and each open one inside it, so nothing in it
+/// can be reached. It is closed for the next step of a run that is going, too. Nothing in the
+/// folder changes, and what was changed there can be undone again once it is open to change.
+public struct DiskFolderCloseParams: Codable, Sendable, Equatable {
+    /// Its whole path, as the list gives it.
+    public let path: String
+
+    /// Makes the record from its fields.
+    public init(path: String) {
+        self.path = path
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case path
+    }
+}
+
+/// Close a folder, with each open folder it lies in and each open one inside it, so nothing in it
+/// can be reached. It is closed for the next step of a run that is going, too. Nothing in the
+/// folder changes, and what was changed there can be undone again once it is open to change.
+public struct DiskFolderCloseReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Save what was typed into a document in the app as its next version, all of it or none.
 public struct DocumentTypeParams: Codable, Sendable, Equatable {
     /// Which.
@@ -7218,7 +7285,11 @@ public struct ProtectionDrillReturns: Codable, Sendable, Equatable {
 /// says so. If the question closes another way before the worker reaches the answer, because it ran
 /// out or an earlier message set it aside, that ending stands and the answer is not used. In safe
 /// mode nothing can act on an answer, so it is refused: a question left open by a kill is closed
-/// with its run when the service next starts normally, and no answer means no.
+/// with its run when the service next starts normally, and no answer means no. With `always`, the
+/// rule is in force before the answer is saved. A kill in between leaves the rule and the open
+/// question, and the same answer sent again ends it. The rule stays when the question closes
+/// another way right after, as when a message set it aside. After the question's time no rule is
+/// added.
 public struct QuestionAnswerParams: Codable, Sendable, Equatable {
     /// Which.
     public let question: QuestionId
@@ -7232,12 +7303,22 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
     /// For a yes to a `strong` question.
     public let proof: Proof?
 
+    /// With a yes to a question whose `always` is not null: also add that rule, in force from the
+    /// next run. A `signature` is then over `sign_always`, and a typed code is not taken.
+    public let always: Bool?
+
+    /// With a yes to a question whose `opens` asks for `change`: open the folder only to read. A
+    /// `signature` is then over `sign_read_only`.
+    public let readOnly: Bool?
+
     /// Makes the record from its fields.
-    public init(question: QuestionId, answer: Answer, shown: Hash, proof: Proof? = nil) {
+    public init(question: QuestionId, answer: Answer, shown: Hash, proof: Proof? = nil, always: Bool? = nil, readOnly: Bool? = nil) {
         self.question = question
         self.answer = answer
         self.shown = shown
         self.proof = proof
+        self.always = always
+        self.readOnly = readOnly
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -7245,6 +7326,8 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
         case answer
         case shown
         case proof
+        case always
+        case readOnly = "read_only"
     }
 }
 
@@ -7256,7 +7339,11 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
 /// says so. If the question closes another way before the worker reaches the answer, because it ran
 /// out or an earlier message set it aside, that ending stands and the answer is not used. In safe
 /// mode nothing can act on an answer, so it is refused: a question left open by a kill is closed
-/// with its run when the service next starts normally, and no answer means no.
+/// with its run when the service next starts normally, and no answer means no. With `always`, the
+/// rule is in force before the answer is saved. A kill in between leaves the rule and the open
+/// question, and the same answer sent again ends it. The rule stays when the question closes
+/// another way right after, as when a message set it aside. After the question's time no rule is
+/// added.
 public struct QuestionAnswerReturns: Codable, Sendable, Equatable {
     /// The question as it now is: closed, or still open with `answer_waiting` set. A repeat sent
     /// after a worker turned the answer down gives it open with `answer_waiting` null.
@@ -8757,110 +8844,52 @@ public struct SkillAddReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// The owner's limits.
-public struct UsageLimitsParams: Codable, Sendable, Equatable {
+/// Cost and runs by day, and the owner's limits.
+public struct UsageGetParams: Codable, Sendable, Equatable {
+    /// How many days back. Left out: 7.
+    public let days: Int?
+
     /// Makes the record from its fields.
-    public init() {
+    public init(days: Int? = nil) {
+        self.days = days
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case days
     }
 }
 
-/// The owner's limits.
-public struct UsageLimitsReturns: Codable, Sendable, Equatable {
+/// Cost and runs by day, and the owner's limits.
+public struct UsageGetReturns: Codable, Sendable, Equatable {
+    /// Today against the day's limits.
+    public let today: DayUse
+
+    /// Newest first.
+    public let days: [DayCost]
+
     /// The limits in force now.
     public let limits: UsageLimits
 
-    /// The place in the event log this answer was read at.
-    public let atPos: Pos
-
-    /// Makes the record from its fields.
-    public init(limits: UsageLimits, atPos: Pos) {
-        self.limits = limits
-        self.atPos = atPos
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case limits
-        case atPos = "at_pos"
-    }
-}
-
-/// What the days asked for took: the sum, each day, and each chat, job, folder and model.
-public struct UsageViewParams: Codable, Sendable, Equatable {
-    /// The first day. Left out: six days before the last.
-    public let first: Day?
-
-    /// The last day. Left out: today.
-    public let last: Day?
-
-    /// Only what these rows are of: any of the chats, jobs and folders, and any of the models. Left
-    /// out: everything.
-    public let keep: [UseKey]?
-
-    /// Makes the record from its fields.
-    public init(first: Day? = nil, last: Day? = nil, keep: [UseKey]? = nil) {
-        self.first = first
-        self.last = last
-        self.keep = keep
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case first
-        case last
-        case keep
-    }
-}
-
-/// What the days asked for took: the sum, each day, and each chat, job, folder and model.
-public struct UsageViewReturns: Codable, Sendable, Equatable {
-    /// The first day counted.
-    public let first: Day
-
-    /// The last day counted.
-    public let last: Day
-
-    /// Today.
-    public let today: Day
-
-    /// What was kept took together.
-    public let total: UseAmount
-
-    /// Each day that took anything, oldest first.
-    public let days: [UseDay]
-
-    /// By chat and job, the one that cost most first, 500 at most.
-    public let things: [UseRow]
-
-    /// By folder, likewise.
-    public let folders: [UseRow]
-
-    /// By model, likewise.
-    public let models: [UseRow]
+    /// Runs that moved up to a paid model in the period, by the code's reason for the move.
+    public let moveUps: [String: Int]
 
     /// The place in the event log this answer was read at.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(first: Day, last: Day, today: Day, total: UseAmount, days: [UseDay], things: [UseRow], folders: [UseRow], models: [UseRow], atPos: Pos) {
-        self.first = first
-        self.last = last
+    public init(today: DayUse, days: [DayCost], limits: UsageLimits, moveUps: [String: Int], atPos: Pos) {
         self.today = today
-        self.total = total
         self.days = days
-        self.things = things
-        self.folders = folders
-        self.models = models
+        self.limits = limits
+        self.moveUps = moveUps
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
-        case first
-        case last
         case today
-        case total
         case days
-        case things
-        case folders
-        case models
+        case limits
+        case moveUps = "move_ups"
         case atPos = "at_pos"
     }
 }
@@ -8894,116 +8923,6 @@ public struct UsageSetLimitsReturns: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case atPos = "at_pos"
-    }
-}
-
-/// What a chat read from and took, all its answers together and each on its own.
-public struct UsageChatParams: Codable, Sendable, Equatable {
-    /// Which.
-    public let session: SessionId
-
-    /// Makes the record from its fields.
-    public init(session: SessionId) {
-        self.session = session
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case session
-    }
-}
-
-/// What a chat read from and took, all its answers together and each on its own.
-public struct UsageChatReturns: Codable, Sendable, Equatable {
-    /// What it made, in the order it did. One deleted since is left out.
-    public let created: [UseCreated]
-
-    /// Where it read from, in the order it first did.
-    public let sources: [UseSource]
-
-    /// What it took.
-    public let totals: UseTotals
-
-    /// What each answer cost, newest first, 200 at most.
-    public let answers: [AnswerUse]
-
-    /// How many older answers there are beside these.
-    public let more: Int
-
-    /// The place in the event log this answer was read at.
-    public let atPos: Pos
-
-    /// Makes the record from its fields.
-    public init(created: [UseCreated], sources: [UseSource], totals: UseTotals, answers: [AnswerUse], more: Int, atPos: Pos) {
-        self.created = created
-        self.sources = sources
-        self.totals = totals
-        self.answers = answers
-        self.more = more
-        self.atPos = atPos
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case created
-        case sources
-        case totals
-        case answers
-        case more
-        case atPos = "at_pos"
-    }
-}
-
-/// What one answer read from, what it took and where its time went.
-public struct UsageAnswerParams: Codable, Sendable, Equatable {
-    /// The run that gave it.
-    public let run: RunId
-
-    /// Makes the record from its fields.
-    public init(run: RunId) {
-        self.run = run
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case run
-    }
-}
-
-/// What one answer read from, what it took and where its time went.
-public struct UsageAnswerReturns: Codable, Sendable, Equatable {
-    /// The first words of the message it answers. Empty when it answers none.
-    public let said: MarkedText
-
-    /// What it made, in the order it did. One deleted since is left out.
-    public let created: [UseCreated]
-
-    /// Where it read from, in the order it first did.
-    public let sources: [UseSource]
-
-    /// What it took.
-    public let totals: UseTotals
-
-    /// Where its time went, the longest first.
-    public let steps: [UseStep]
-
-    /// The place in the event log this answer was read at.
-    public let atPos: Pos
-
-    /// Makes the record from its fields.
-    public init(said: MarkedText, created: [UseCreated], sources: [UseSource], totals: UseTotals, steps: [UseStep], atPos: Pos) {
-        self.said = said
-        self.created = created
-        self.sources = sources
-        self.totals = totals
-        self.steps = steps
-        self.atPos = atPos
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case said
-        case created
-        case sources
-        case totals
-        case steps
         case atPos = "at_pos"
     }
 }

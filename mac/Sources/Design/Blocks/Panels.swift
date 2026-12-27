@@ -11,24 +11,19 @@ public struct SidePanel<Content: View>: View {
     let title: AppWords
     let closeWords: AppWords
     let closeTip: AppWords
-    let width: PanelWidth
-    let back: PanelBack?
     let close: () -> Void
     let content: Content
 
     /// The panel: its title, the words VoiceOver says for its close control,
-    /// its tooltip, how wide it is, the way back to the panel it was opened
-    /// from, what closing does, and its parts.
+    /// its tooltip, what closing does, and its parts.
     public init(
-        _ title: AppWords, closeWords: AppWords, closeTip: AppWords, width: PanelWidth = .wide,
-        back: PanelBack? = nil, close: @escaping () -> Void,
+        _ title: AppWords, closeWords: AppWords, closeTip: AppWords,
+        close: @escaping () -> Void,
         @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self.closeWords = closeWords
         self.closeTip = closeTip
-        self.width = width
-        self.back = back
         self.close = close
         self.content = content()
     }
@@ -37,7 +32,6 @@ public struct SidePanel<Content: View>: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.cards) {
             HStack(spacing: 0) {
-                if let back { IconButton(.back, back.words, action: back.action) }
                 Text(verbatim: title.text)
                     .textStyle(.title)
                     .foregroundStyle(Palette.ink)
@@ -53,32 +47,12 @@ public struct SidePanel<Content: View>: View {
         .padding(.top, Space.inCard)
         .padding(.horizontal, Space.cards)
         .padding(.bottom, Space.cards)
-        .frame(width: width.rawValue)
+        .frame(width: 400)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Palette.bg)
         .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: title.text))
-    }
-}
-
-/// How wide a side panel stands.
-public enum PanelWidth: CGFloat, Sendable {
-    /// Room for a call or a change, before and after.
-    case wide = 400
-    /// Room for short lines with a number at their end.
-    case narrow = 300
-}
-
-/// The way from a side panel back to the one it was opened from.
-public struct PanelBack {
-    let words: AppWords
-    let action: () -> Void
-
-    /// What VoiceOver says for the control, and what it does.
-    public init(_ words: AppWords, action: @escaping () -> Void) {
-        self.words = words
-        self.action = action
     }
 }
 

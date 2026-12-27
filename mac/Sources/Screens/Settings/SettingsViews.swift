@@ -12,8 +12,7 @@ enum SettingsViews {
     @MainActor static let lines = [
         SetGeneralPage.line, DeletedPage.line, SetModelsPage.line, ModelTestPage.line,
         SetPermissionsPage.line,
-        RuleTryPage.line, SetUsagePage.line, UsageLimitsPage.line, LimitsPage.line,
-        SetPrivacyPage.line,
+        RuleTryPage.line, SetUsagePage.line, LimitsPage.line, SetPrivacyPage.line,
         PrivacyLeftPage.line, ProtectionsPage.line, SetSecretsPage.line, SecretAddPage.line,
         SetPhonePage.line, SetDeveloperPage.line,
     ]

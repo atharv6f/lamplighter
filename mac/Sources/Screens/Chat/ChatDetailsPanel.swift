@@ -1,6 +1,6 @@
-// One answer's details beside its chat: the message it answers, what it
-// changed, how it came out when that needs saying, what it read, what it took
-// and where its time went. Its tokens and its trace show with Developer on.
+// A run's details beside its chat: its duration, cost and cache hit rate at
+// the top, then what it changed, how it came out when that needs saying,
+// what it read, where its time and tokens went, and its model.
 
 import Core
 import Design
@@ -8,7 +8,7 @@ import LinkRecords
 import SwiftUI
 import Words
 
-/// One answer's details.
+/// A run's details.
 struct ChatDetailsPanel: View {
     let details: ChatDetails
     let session: SessionId
@@ -20,11 +20,9 @@ struct ChatDetailsPanel: View {
     var body: some View {
         SidePanel(
             ChatWords.details, closeWords: ChatWords.closePanel, closeTip: ChatWords.closePanelTip,
-            width: .narrow, back: toTheChat, close: close
+            close: close
         ) {
-            if case .shown(let use)? = details.use, let said = use.said {
-                MarkedTextView(said, role: .detailMessage, outsideLabel: ShellWords.fromOutside)
-            }
+            if !details.figures.isEmpty { figures }
             if let changes = details.changes {
                 LabelledPart(ChatWords.changes) { changesPart(changes) }
             }
@@ -32,52 +30,40 @@ struct ChatDetailsPanel: View {
             if let result = details.result {
                 LabelledPart(ChatWords.result) { resultPart(result) }
             }
-            if let use = details.use { usePart(use) }
-            if context.showsDeveloper { developerPart }
-        }
-    }
-
-    /// Back to the whole chat's details, from a service that counts them.
-    private var toTheChat: PanelBack? {
-        guard context.opens(.chatDetails(session)) else { return nil }
-        return PanelBack(ChatWords.detailsOfChat) {
-            context.navigation.openChatPanel(.chatDetails(session))
-        }
-    }
-
-    @ViewBuilder private func usePart(_ use: ChatUsePart) -> some View {
-        switch use {
-        case .reading:
-            EmptyView()
-        case .failed:
-            Phrase(ReadWords.couldNotRead, .chatDetailText)
-        case .shown(let use):
-            ChatCreatedPart(created: use.created, session: session, context: context)
-            ChatSourcesPart(sources: use.sources)
-            LabelledPart(ChatWords.usage) { ChatFiguresView(use: use) }
-            if !use.steps.isEmpty {
-                LabelledPart(ChatWords.timeByStep) { steps(use.steps) }
+            if let sources = details.sources {
+                LabelledPart(ChatWords.sources) { sourcesPart(sources) }
             }
-        }
-    }
-
-    private func steps(_ steps: [ChatUseStep]) -> some View {
-        VStack(alignment: .leading, spacing: Space.related) {
-            ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
-                FigureLine(value: step.time) {
-                    ChatStepName(name: step.name, role: .chatDetailText)
+            if let timeline = details.timeline {
+                LabelledPart(ChatWords.timeline) {
+                    openTrace
+                } content: {
+                    timelinePart(timeline)
                 }
             }
+            if let tokens = details.tokens {
+                LabelledPart(ChatWords.tokens) { TokensView(tokens: tokens) }
+            }
+            if !details.models.isEmpty {
+                LabelledPart(ChatWords.model) { modelPart }
+            }
         }
     }
 
-    /// What the model was sent, and the way to it in Phoenix.
-    @ViewBuilder private var developerPart: some View {
-        if let tokens = details.tokens {
-            LabelledPart(ChatWords.tokens) { TokensView(tokens: tokens) }
+    private var place: StepPlace {
+        StepPlace(session: session, run: details.run, context: context)
+    }
+
+    private var figures: some View {
+        HStack(alignment: .top, spacing: Space.inCard) {
+            ForEach(details.figures, id: \.name) { figure in
+                VStack(alignment: .leading, spacing: Space.inControl) {
+                    Phrase(figure.value, .detailFigure)
+                    Phrase(figure.name, .chatQuiet)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+            }
         }
-        openTrace
-        traceNote
     }
 
     @ViewBuilder private func changesPart(_ changes: ChatChangesPart) -> some View {
@@ -112,6 +98,57 @@ struct ChatDetailsPanel: View {
     @ViewBuilder private func resultPart(_ result: RunResult) -> some View {
         Outcome(result.look.dot, result.words)
         if let reason = result.reason { ResultReasonView(reason: reason) }
+    }
+
+    private func sourcesPart(_ sources: ChatSources) -> some View {
+        VStack(alignment: .leading, spacing: Space.related) {
+            ForEach(Array(sources.first.enumerated()), id: \.offset) { _, source in
+                DetailRow(icon: source.kind.icon) {
+                    MarkedTextView(
+                        inRow: source.name, role: .chatStep, outsideLabel: ShellWords.fromOutside)
+                }
+            }
+            if sources.more > 0 { Phrase(ChatWords.andMore(sources.more), .chatQuiet) }
+        }
+    }
+
+    @ViewBuilder private func timelinePart(_ timeline: RunTimeline) -> some View {
+        switch timeline {
+        case .counted(let words):
+            Phrase(words, .chatDetailText)
+        case .shown(let rows):
+            HStack(spacing: Space.blocks) {
+                ColourKey(colour: Palette.teal, words: ChatWords.modelTime)
+                ColourKey(colour: Palette.soft, words: ChatWords.toolTime)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in timelineRow(row) }
+            }
+        }
+        traceNote
+    }
+
+    /// A row opens its call in Phoenix, or where that cannot open, a tool's
+    /// row opens the call's record here.
+    @ViewBuilder private func timelineRow(_ row: TimelineRow) -> some View {
+        if tracePort != nil {
+            Button {
+                open(row.trace)
+            } label: {
+                TimelineRowView(row: row)
+            }
+            .buttonStyle(.press(.row))
+            .disabled(traces.opening)
+        } else if let step = row.opens, place.opens(step) {
+            Button {
+                place.openRecord(of: step)
+            } label: {
+                TimelineRowView(row: row)
+            }
+            .buttonStyle(.press(.row))
+        } else {
+            TimelineRowView(row: row)
+        }
     }
 
     /// Phoenix's port, where this app can open the browser. The trial app
@@ -150,10 +187,24 @@ struct ChatDetailsPanel: View {
                 trace, of: details.run, port: port, client: context.source.client, opener: opener)
         }
     }
+
+    private var modelPart: some View {
+        VStack(alignment: .leading, spacing: Space.related) {
+            ForEach(Array(details.models.enumerated()), id: \.offset) { _, model in
+                DetailRow(icon: model.onThisMac ? .thisMac : .online) {
+                    HStack(spacing: Space.related) {
+                        RecordTextView(model.name, role: .detailValue)
+                        Spacer(minLength: 0)
+                        if model.onThisMac { Phrase(ChatWords.onThisMac, .chatQuiet) }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// A line of the panel led by an icon.
-struct DetailRow<Content: View>: View {
+private struct DetailRow<Content: View>: View {
     let icon: Icon
     @ViewBuilder let content: Content
 
@@ -165,21 +216,121 @@ struct DetailRow<Content: View>: View {
     }
 }
 
-/// The answer's tokens: what was sent, how much of it the model had already,
-/// and what it wrote.
+/// A colour of a bar and what it stands for.
+private struct ColourKey: View {
+    let colour: Color
+    let words: AppWords
+
+    var body: some View {
+        HStack(spacing: Space.inControl) {
+            ColourKeyMark(colour: colour)
+            Phrase(words, .chatQuiet)
+        }
+    }
+}
+
+/// The small square of a bar's colour.
+private struct ColourKeyMark: View {
+    let colour: Color
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: Radius.mark).fill(colour).frame(width: 8, height: 8)
+    }
+}
+
+/// One stretch of the run: who worked, its bar at its place in the whole
+/// run, and its time.
+private struct TimelineRowView: View {
+    let row: TimelineRow
+    private let barWidth: CGFloat = 96
+
+    var body: some View {
+        HStack(spacing: Space.related) {
+            IconView(icon, size: .size14).foregroundStyle(Palette.ink3)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: Space.inControl) {
+                    // The name shortens and the panel keeps its width.
+                    ChatStepName(name: row.name, role: .timelineName).lineLimit(1)
+                    if let aside = row.aside {
+                        Phrase("· " + aside, .chatQuiet).fixedSize()
+                    }
+                }
+                if row.waitedForYou { Phrase(ChatWords.waitedForYou, .chatQuiet) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ZStack(alignment: .leading) {
+                Capsule().fill(Palette.fill)
+                // Never so thin that a short stretch cannot be seen.
+                Capsule().fill(isModels ? Palette.teal : Palette.soft)
+                    .frame(width: max(3, barWidth * row.length))
+                    .offset(x: min(barWidth * row.start, barWidth - 3))
+            }
+            .frame(width: barWidth, height: 6)
+            .accessibilityHidden(true)
+            Phrase(row.took, .timelineTime).frame(width: 64, alignment: .trailing)
+        }
+        .frame(minHeight: 28)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private var isModels: Bool {
+        row.worker == .thinking || row.worker == .response
+    }
+
+    private var icon: Icon {
+        switch row.worker {
+        case .thinking: .thought
+        case .response: .response
+        case .check: .passed
+        case .tool(let kind): kind.icon
+        }
+    }
+}
+
+/// The run's tokens: a bar filled as far as the input came from the cache,
+/// then each count.
 private struct TokensView: View {
     let tokens: RunTokens
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.related) {
-            line(ChatWords.tokensInput, tokens.input)
-            if let part = tokens.fromCache { line(ChatWords.tokensCached, part) }
-            line(ChatWords.tokensOutput, tokens.output)
+            if let cache = tokens.cache {
+                GeometryReader { room in
+                    Rectangle().fill(Palette.teal)
+                        .frame(width: room.size.width * min(max(cache.share, 0), 1))
+                }
+                .frame(height: 8)
+                .background(Palette.fill)
+                .clipShape(Capsule())
+                .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                total(ChatWords.tokensInput, tokens.input)
+                if let cache = tokens.cache { cached(cache) }
+                total(ChatWords.tokensOutput, tokens.output)
+            }
         }
     }
 
-    private func line(_ name: AppWords, _ count: AppWords) -> some View {
-        FigureLine(value: count) { Phrase(name, .chatDetailText) }
+    private func total(_ name: AppWords, _ count: AppWords) -> some View {
+        HStack(spacing: Space.related) {
+            Phrase(name, .detailTotal).frame(maxWidth: .infinity, alignment: .leading)
+            Phrase(count, .detailTotal)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func cached(_ cache: CachedInput) -> some View {
+        HStack(spacing: Space.related) {
+            ColourKeyMark(colour: Palette.teal)
+            Phrase(ChatWords.tokensCached, .chatDetailText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Phrase(cache.cachedPercent, .timelineTime)
+            Phrase(cache.cached, .detailCount).frame(minWidth: 56, alignment: .trailing)
+        }
+        .padding(.leading, Space.inCard)
+        .accessibilityElement(children: .combine)
     }
 }
 

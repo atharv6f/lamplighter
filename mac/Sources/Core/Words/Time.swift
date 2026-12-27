@@ -79,11 +79,6 @@ func wholeMonth(_ month: Int) -> AppWords {
     AppWords(wholeMonthNames[month - 1])
 }
 
-/// A month's short name, from 1 for January.
-func shortMonth(_ month: Int) -> AppWords {
-    AppWords(monthNames[month - 1])
-}
-
 /// The owner's day now, for a call that takes a `Day`: "2026-12-09".
 public func ownerDay(_ now: Date, in zone: DrawingZone) -> Day {
     let parts = zone.parts(of: now)
@@ -124,7 +119,7 @@ public func dayWords(_ day: Day) -> ShownValue {
 
 /// The calendar a day the service wrote is read in: a day is a date, not a
 /// moment, so it has no zone of its own.
-let utcCalendar: Calendar = {
+private let utcCalendar: Calendar = {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "UTC")!
     return calendar

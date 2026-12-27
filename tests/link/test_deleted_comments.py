@@ -16,7 +16,6 @@ from lamplighter.app.link import MARKS
 from lamplighter.app.link.comments import CommentsLink
 from lamplighter.app.readers import CommentReader
 from lamplighter.core import Deleted, Thing
-from lamplighter.core.deleted_use import spent_before_delete
 from lamplighter.core.event_types import (
     SESSION_BROUGHT_BACK,
     SESSION_DELETED,
@@ -189,18 +188,6 @@ def test_a_deleted_comment_goes_with_its_helper_and_leaves_the_artifact(
     change = changes_of(bench, ThingName("comment", SHORTER))[-1]
     assert (change.what, change.by) == ("deleted", ByYou(CLIENT))
     assert change.before == {"artifact": ARTIFACT}
-
-
-def test_what_a_deleted_comment_spent_is_kept_without_its_words(bench: Bench) -> None:
-    session = comment_session_id(SHORTER)
-    bench.save(session, "run_started", {"trigger": "comment"}, run_id="run-1")
-    bench.save(session, "model_response", {"cost_micro_dollars": 700}, run_id="run-1")
-    done(delete(bench), bench)
-    events = run(bench.log.tail(0, 100))
-    assert not isinstance(events, Failure)
-    (gone_,) = (each for each in events if each.type == SESSION_DELETED)
-    assert [(s.micro_dollars, s.runs) for s in spent_before_delete(gone_)] == [(700, 0)]
-    assert "Shorter" not in str(gone_.payload)
 
 
 def test_a_comment_comes_back_with_its_helper_and_is_worked_on_again(

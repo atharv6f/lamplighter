@@ -441,94 +441,6 @@ public struct ChoiceEnding: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ChoiceEnding] = [ChoiceEnding.answered, ChoiceEnding.skipped, ChoiceEnding.typed, ChoiceEnding.newer, ChoiceEnding.replaced]
 }
 
-/// What a count of the owner's own use counts, which says what its amounts are in.
-public struct UseCount: RawRepresentable, Codable, Sendable, Hashable {
-    /// The value's text, as the contract writes it.
-    public let rawValue: String
-
-    /// Makes the value from its text, which this app may not know.
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    /// What was spent, in millionths of a dollar.
-    public static let money = UseCount(rawValue: "money")
-
-    /// How long the work took, in milliseconds.
-    public static let workTime = UseCount(rawValue: "work_time")
-
-    /// Messages the owner sent.
-    public static let messages = UseCount(rawValue: "messages")
-
-    /// Runs of jobs.
-    public static let jobRuns = UseCount(rawValue: "job_runs")
-
-    /// Chats.
-    public static let chats = UseCount(rawValue: "chats")
-
-    /// Tool calls.
-    public static let toolCalls = UseCount(rawValue: "tool_calls")
-
-    /// Times the owner was asked for a yes.
-    public static let permissionAsks = UseCount(rawValue: "permission_asks")
-
-    /// Tokens.
-    public static let tokens = UseCount(rawValue: "tokens")
-
-    /// Every value this app knows, in the contract's order.
-    public static let known: [UseCount] = [UseCount.money, UseCount.workTime, UseCount.messages, UseCount.jobRuns, UseCount.chats, UseCount.toolCalls, UseCount.permissionAsks, UseCount.tokens]
-}
-
-/// What each row of a count of the owner's own use is of.
-public struct UseBy: RawRepresentable, Codable, Sendable, Hashable {
-    /// The value's text, as the contract writes it.
-    public let rawValue: String
-
-    /// Makes the value from its text, which this app may not know.
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    /// All of it.
-    public static let total = UseBy(rawValue: "total")
-
-    /// A tool, by the name the code gives it.
-    public static let tool = UseBy(rawValue: "tool")
-
-    /// A model.
-    public static let model = UseBy(rawValue: "model")
-
-    /// A chat.
-    public static let chat = UseBy(rawValue: "chat")
-
-    /// A folder of chats.
-    public static let folder = UseBy(rawValue: "folder")
-
-    /// A job.
-    public static let job = UseBy(rawValue: "job")
-
-    /// A day.
-    public static let day = UseBy(rawValue: "day")
-
-    /// A day of the week.
-    public static let weekday = UseBy(rawValue: "weekday")
-
-    /// An hour of the day.
-    public static let hour = UseBy(rawValue: "hour")
-
-    /// Models, tools and waiting for the owner.
-    public static let part = UseBy(rawValue: "part")
-
-    /// One run.
-    public static let run = UseBy(rawValue: "run")
-
-    /// One step of a run.
-    public static let step = UseBy(rawValue: "step")
-
-    /// Every value this app knows, in the contract's order.
-    public static let known: [UseBy] = [UseBy.total, UseBy.tool, UseBy.model, UseBy.chat, UseBy.folder, UseBy.job, UseBy.day, UseBy.weekday, UseBy.hour, UseBy.part, UseBy.run, UseBy.step]
-}
-
 /// Where a working copy stands.
 public struct CopyState: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -713,6 +625,26 @@ public struct DeletedKind: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [DeletedKind] = [DeletedKind.artifact, DeletedKind.chat, DeletedKind.comment, DeletedKind.fact, DeletedKind.folder, DeletedKind.job, DeletedKind.skill]
+}
+
+/// What the file tools may do in a folder of the Mac the owner opened.
+public struct FolderAccess: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Read what is in it, and change nothing.
+    public static let read = FolderAccess(rawValue: "read")
+
+    /// Read and change what is in it.
+    public static let change = FolderAccess(rawValue: "change")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [FolderAccess] = [FolderAccess.read, FolderAccess.change]
 }
 
 /// What was typed into a document.
@@ -1068,6 +1000,9 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     /// Connector servers and their tools.
     public static let connectors = CollectionName(rawValue: "connectors")
 
+    /// The folders of the Mac the owner opened.
+    public static let diskFolders = CollectionName(rawValue: "disk_folders")
+
     /// The web sites the browser may read signed in.
     public static let sites = CollectionName(rawValue: "sites")
 
@@ -1111,7 +1046,7 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     public static let deleted = CollectionName(rawValue: "deleted")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.pageLayouts, CollectionName.operations, CollectionName.artifacts, CollectionName.comments, CollectionName.deleted]
+    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.diskFolders, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.pageLayouts, CollectionName.operations, CollectionName.artifacts, CollectionName.comments, CollectionName.deleted]
 }
 
 /// Where a piece of work stands.
@@ -2405,48 +2340,4 @@ public struct UnsafeSkill: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [UnsafeSkill] = [UnsafeSkill.installs, UnsafeSkill.loadsLater, UnsafeSkill.hidesText]
-}
-
-/// What a row of the usage page is of.
-public struct UseKind: RawRepresentable, Codable, Sendable, Hashable {
-    /// The value's text, as the contract writes it.
-    public let rawValue: String
-
-    /// Makes the value from its text, which this app may not know.
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    /// A chat.
-    public static let chat = UseKind(rawValue: "chat")
-
-    /// A job.
-    public static let job = UseKind(rawValue: "job")
-
-    /// The chats in a folder.
-    public static let folder = UseKind(rawValue: "folder")
-
-    /// The chats in no folder.
-    public static let noFolder = UseKind(rawValue: "no_folder")
-
-    /// All jobs.
-    public static let jobs = UseKind(rawValue: "jobs")
-
-    /// Work on comments on artifacts.
-    public static let comments = UseKind(rawValue: "comments")
-
-    /// All chats and comments deleted since. Their names are gone.
-    public static let deletedChats = UseKind(rawValue: "deleted_chats")
-
-    /// All jobs deleted since.
-    public static let deletedJobs = UseKind(rawValue: "deleted_jobs")
-
-    /// A model.
-    public static let model = UseKind(rawValue: "model")
-
-    /// Work of no chat or job, or money the service spent on no named model.
-    public static let other = UseKind(rawValue: "other")
-
-    /// Every value this app knows, in the contract's order.
-    public static let known: [UseKind] = [UseKind.chat, UseKind.job, UseKind.folder, UseKind.noFolder, UseKind.jobs, UseKind.comments, UseKind.deletedChats, UseKind.deletedJobs, UseKind.model, UseKind.other]
 }

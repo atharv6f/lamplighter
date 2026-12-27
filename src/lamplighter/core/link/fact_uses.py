@@ -12,7 +12,7 @@ from collections.abc import Container, Sequence
 from typing import cast
 
 from lamplighter.core.event_types import MEMORY_SNAPSHOT, SESSION_DELETED, TOOL_RESULT
-from lamplighter.core.log_tally import LogTally
+from lamplighter.core.link.log_tally import LogTally
 from lamplighter.ports import RUN_STARTED, Event, EventLog, Failure
 from lamplighter.ports import owner_records as records
 

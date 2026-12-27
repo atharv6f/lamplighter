@@ -1277,117 +1277,6 @@ public struct HandedItem: Codable, Sendable, Equatable {
     }
 }
 
-/// One row of a count of the owner's own use.
-public struct UseItemRow: Codable, Sendable, Equatable {
-    /// What it is of, such as a chat's title or a tool as the code names it.
-    public let label: MarkedText
-
-    /// How much, in what the count is in.
-    public let amount: Int
-
-    /// The link to the chat or job it is of. Null when it is of neither.
-    public let opens: String?
-
-    /// Makes the record from its fields.
-    public init(label: MarkedText, amount: Int, opens: String? = nil) {
-        self.label = label
-        self.amount = amount
-        self.opens = opens
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case label
-        case amount
-        case opens
-    }
-}
-
-/// A count of the owner's own use that a run made for its answer, for the client to draw. The
-/// numbers are the service's own, never the model's. A run has one at most, its newest.
-public struct UseItem: Codable, Sendable, Equatable {
-    /// Its id.
-    public let id: ItemId
-
-    /// The run that asked for it.
-    public let run: RunId
-
-    /// When it was counted.
-    public let at: Time
-
-    /// What was counted.
-    public let count: UseCount
-
-    /// What each row is of.
-    public let by: UseBy
-
-    /// The first day counted. Null when every day until `last` was.
-    public let first: Day?
-
-    /// The last day counted.
-    public let last: Day
-
-    /// The biggest first, or days in their order.
-    public let rows: [UseItemRow]
-
-    /// How many rows there are beside these.
-    public let more: Int
-
-    /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId, at: Time, count: UseCount, by: UseBy, first: Day? = nil, last: Day, rows: [UseItemRow], more: Int) {
-        self.id = id
-        self.run = run
-        self.at = at
-        self.count = count
-        self.by = by
-        self.first = first
-        self.last = last
-        self.rows = rows
-        self.more = more
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case kind
-        case id
-        case run
-        case at
-        case count
-        case by
-        case first
-        case last
-        case rows
-        case more
-    }
-
-    /// Reads the record. The tagged record that holds it read its tag.
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.id = try container.decode(ItemId.self, forKey: .id)
-        self.run = try container.decode(RunId.self, forKey: .run)
-        self.at = try container.decode(Time.self, forKey: .at)
-        self.count = try container.decode(UseCount.self, forKey: .count)
-        self.by = try container.decode(UseBy.self, forKey: .by)
-        self.first = try container.decodeIfPresent(Day.self, forKey: .first)
-        self.last = try container.decode(Day.self, forKey: .last)
-        self.rows = try container.decode([UseItemRow].self, forKey: .rows)
-        self.more = try container.decode(Int.self, forKey: .more)
-    }
-
-    /// Writes the record with its fixed tag.
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode("use", forKey: .kind)
-        try container.encode(id, forKey: .id)
-        try container.encode(run, forKey: .run)
-        try container.encode(at, forKey: .at)
-        try container.encode(count, forKey: .count)
-        try container.encode(by, forKey: .by)
-        try container.encodeIfPresent(first, forKey: .first)
-        try container.encode(last, forKey: .last)
-        try container.encode(rows, forKey: .rows)
-        try container.encode(more, forKey: .more)
-    }
-}
-
 /// One working copy, as the list shows it. It follows the code's `WorkspaceInfo`.
 public struct Copy: Codable, Sendable, Equatable {
     /// Its id, which is also the name the owner types to discard it.
@@ -2199,6 +2088,51 @@ public struct ConnectionPoint: Codable, Sendable, Equatable {
         case line
         case part
         case tests
+    }
+}
+
+/// A folder of the Mac, beside the work folder, that the owner opened to the file tools.
+public struct DiskFolder: Codable, Sendable, Equatable {
+    /// Its whole path.
+    public let path: String
+
+    /// What the file tools may do there.
+    public let access: FolderAccess
+
+    /// When it was opened, or its access last changed.
+    public let openedAt: Time
+
+    /// Makes the record from its fields.
+    public init(path: String, access: FolderAccess, openedAt: Time) {
+        self.path = path
+        self.access = access
+        self.openedAt = openedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case path
+        case access
+        case openedAt = "opened_at"
+    }
+}
+
+/// The folder of the Mac a question would open.
+public struct DiskFolderAsked: Codable, Sendable, Equatable {
+    /// Its whole path.
+    public let path: String
+
+    /// What was asked for.
+    public let access: FolderAccess
+
+    /// Makes the record from its fields.
+    public init(path: String, access: FolderAccess) {
+        self.path = path
+        self.access = access
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case path
+        case access
     }
 }
 
@@ -5829,6 +5763,15 @@ public struct Question: Codable, Sendable, Equatable {
     /// power. A no is taken from anywhere. Null from a service older than this field.
     public let onlyOnMac: Bool?
 
+    /// The `command` of the rule that "Always allow" would add, such as `sips`, `*`. Offered only
+    /// for one plain command of a program on a short list that the service holds, where no rule but
+    /// the missing one makes it ask. Null otherwise, and in a chat that has read text from outside.
+    public let always: [String]?
+
+    /// The folder of the Mac its yes opens to the file tools, in later chats and jobs too. Null for
+    /// every other question.
+    public let opens: DiskFolderAsked?
+
     /// The proofs the service takes for a yes, when it is strong.
     public let accepts: [ProofKind]
 
@@ -5870,6 +5813,10 @@ public struct Question: Codable, Sendable, Equatable {
     /// Whether it sends something off this Mac.
     public let outward: Bool
 
+    /// Whether other people would see it, such as an email that is sent and not one that is only
+    /// drafted. Null from a service older than this field.
+    public let seenByOthers: Bool?
+
     /// The id of the rule that asked.
     public let rule: String
 
@@ -5883,6 +5830,15 @@ public struct Question: Codable, Sendable, Equatable {
     /// The exact text a `signature` proof signs, when `accepts` lists `signature`. The service
     /// writes it from the question's id, its `shown` hash and its expiry.
     public let sign: String?
+
+    /// The exact text a `signature` proof signs for a yes with `always`, when `accepts` lists
+    /// `signature` and `always` is not null. It is another text than `sign`, so a yes can never be
+    /// made into an "always".
+    public let signAlways: String?
+
+    /// The exact text a `signature` proof signs for a yes with `read_only`, when `accepts` lists
+    /// `signature` and `opens` asks for `change`.
+    public let signReadOnly: String?
 
     /// The four digits a client that asks for a typed code shows and takes back, when `accepts`
     /// lists `code`. It is worked out from the question's id, as today, so it is no secret: it
@@ -5933,7 +5889,7 @@ public struct Question: Codable, Sendable, Equatable {
     public let endedOn: Place?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, always: [String]? = nil, opens: DiskFolderAsked? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, signAlways: String? = nil, signReadOnly: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -5943,6 +5899,8 @@ public struct Question: Codable, Sendable, Equatable {
         self.level = level
         self.whyStrong = whyStrong
         self.onlyOnMac = onlyOnMac
+        self.always = always
+        self.opens = opens
         self.accepts = accepts
         self.summary = summary
         self.tool = tool
@@ -5954,10 +5912,13 @@ public struct Question: Codable, Sendable, Equatable {
         self.also = also
         self.canUndo = canUndo
         self.outward = outward
+        self.seenByOthers = seenByOthers
         self.rule = rule
         self.ruleReason = ruleReason
         self.shown = shown
         self.sign = sign
+        self.signAlways = signAlways
+        self.signReadOnly = signReadOnly
         self.code = code
         self.askedOn = askedOn
         self.answerWaiting = answerWaiting
@@ -5985,6 +5946,8 @@ public struct Question: Codable, Sendable, Equatable {
         case level
         case whyStrong = "why_strong"
         case onlyOnMac = "only_on_mac"
+        case always
+        case opens
         case accepts
         case summary
         case tool
@@ -5996,10 +5959,13 @@ public struct Question: Codable, Sendable, Equatable {
         case also
         case canUndo = "can_undo"
         case outward
+        case seenByOthers = "seen_by_others"
         case rule
         case ruleReason = "rule_reason"
         case shown
         case sign
+        case signAlways = "sign_always"
+        case signReadOnly = "sign_read_only"
         case code
         case askedOn = "asked_on"
         case answerWaiting = "answer_waiting"
@@ -6028,6 +5994,8 @@ public struct Question: Codable, Sendable, Equatable {
         self.level = try container.decode(ConfirmLevel.self, forKey: .level)
         self.whyStrong = try container.decodeIfPresent(StrongReason.self, forKey: .whyStrong)
         self.onlyOnMac = try container.decodeIfPresent(Bool.self, forKey: .onlyOnMac)
+        self.always = try container.decodeIfPresent([String].self, forKey: .always)
+        self.opens = try container.decodeIfPresent(DiskFolderAsked.self, forKey: .opens)
         self.accepts = try container.decode([ProofKind].self, forKey: .accepts)
         self.summary = try container.decode(MarkedText.self, forKey: .summary)
         self.tool = try container.decode(String.self, forKey: .tool)
@@ -6039,10 +6007,13 @@ public struct Question: Codable, Sendable, Equatable {
         self.also = try container.decodeIfPresent([AlsoAsked].self, forKey: .also)
         self.canUndo = try container.decode(Bool.self, forKey: .canUndo)
         self.outward = try container.decode(Bool.self, forKey: .outward)
+        self.seenByOthers = try container.decodeIfPresent(Bool.self, forKey: .seenByOthers)
         self.rule = try container.decode(String.self, forKey: .rule)
         self.ruleReason = try container.decode(MarkedText.self, forKey: .ruleReason)
         self.shown = try container.decode(Hash.self, forKey: .shown)
         self.sign = try container.decodeIfPresent(String.self, forKey: .sign)
+        self.signAlways = try container.decodeIfPresent(String.self, forKey: .signAlways)
+        self.signReadOnly = try container.decodeIfPresent(String.self, forKey: .signReadOnly)
         self.code = try container.decodeIfPresent(String.self, forKey: .code)
         self.askedOn = try container.decode(Place.self, forKey: .askedOn)
         self.answerWaiting = try container.decodeIfPresent(WaitingAnswer.self, forKey: .answerWaiting)
@@ -6072,6 +6043,8 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encode(level, forKey: .level)
         try container.encodeIfPresent(whyStrong, forKey: .whyStrong)
         try container.encodeIfPresent(onlyOnMac, forKey: .onlyOnMac)
+        try container.encodeIfPresent(always, forKey: .always)
+        try container.encodeIfPresent(opens, forKey: .opens)
         try container.encode(accepts, forKey: .accepts)
         try container.encode(summary, forKey: .summary)
         try container.encode(tool, forKey: .tool)
@@ -6083,10 +6056,13 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encodeIfPresent(also, forKey: .also)
         try container.encode(canUndo, forKey: .canUndo)
         try container.encode(outward, forKey: .outward)
+        try container.encodeIfPresent(seenByOthers, forKey: .seenByOthers)
         try container.encode(rule, forKey: .rule)
         try container.encode(ruleReason, forKey: .ruleReason)
         try container.encode(shown, forKey: .shown)
         try container.encodeIfPresent(sign, forKey: .sign)
+        try container.encodeIfPresent(signAlways, forKey: .signAlways)
+        try container.encodeIfPresent(signReadOnly, forKey: .signReadOnly)
         try container.encodeIfPresent(code, forKey: .code)
         try container.encode(askedOn, forKey: .askedOn)
         try container.encodeIfPresent(answerWaiting, forKey: .answerWaiting)
@@ -6133,8 +6109,11 @@ public struct AlsoAsked: Codable, Sendable, Equatable {
     /// Whether it sends something off this Mac.
     public let outward: Bool
 
+    /// Whether other people would see it, as in `Question`.
+    public let seenByOthers: Bool?
+
     /// Makes the record from its fields.
-    public init(step: ItemId, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool) {
+    public init(step: ItemId, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil) {
         self.step = step
         self.tool = tool
         self.label = label
@@ -6144,6 +6123,7 @@ public struct AlsoAsked: Codable, Sendable, Equatable {
         self.arguments = arguments
         self.canUndo = canUndo
         self.outward = outward
+        self.seenByOthers = seenByOthers
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -6156,6 +6136,7 @@ public struct AlsoAsked: Codable, Sendable, Equatable {
         case arguments
         case canUndo = "can_undo"
         case outward
+        case seenByOthers = "seen_by_others"
     }
 }
 
@@ -7931,6 +7912,41 @@ public struct DayUse: Codable, Sendable, Equatable {
     }
 }
 
+/// One day's cost and runs.
+public struct DayCost: Codable, Sendable, Equatable {
+    /// The day, as the service counts it.
+    public let day: Day
+
+    /// The sum of the priced calls.
+    public let cost: Money
+
+    /// Calls with no price. They are in no sum, and never counted as zero.
+    public let unpricedCalls: Int
+
+    /// Runs started.
+    public let runs: Int
+
+    /// The cost of each model's priced calls, by model name.
+    public let byModel: [String: Money]
+
+    /// Makes the record from its fields.
+    public init(day: Day, cost: Money, unpricedCalls: Int, runs: Int, byModel: [String: Money]) {
+        self.day = day
+        self.cost = cost
+        self.unpricedCalls = unpricedCalls
+        self.runs = runs
+        self.byModel = byModel
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case day
+        case cost
+        case unpricedCalls = "unpriced_calls"
+        case runs
+        case byModel = "by_model"
+    }
+}
+
 /// The limits the owner has set. One left out is no limit, which is how Lamplighter comes.
 public struct UsageLimits: Codable, Sendable, Equatable {
     /// The most to spend in a day.
@@ -7963,249 +7979,5 @@ public struct UsageLimits: Codable, Sendable, Equatable {
         case runCost = "run_cost"
         case runSeconds = "run_seconds"
         case runSteps = "run_steps"
-    }
-}
-
-/// What a chat or one answer took. A helper's money belongs to the answer it worked for.
-public struct UseTotals: Codable, Sendable, Equatable {
-    /// The sum of the priced model calls.
-    public let cost: Money
-
-    /// Model calls with no price. They are in no sum, and never counted as zero.
-    public let unpricedCalls: Int
-
-    /// How long the models and tools worked, in milliseconds, with what was done side by side
-    /// counted once. Waiting for the owner is in none of it.
-    public let workMs: Int
-
-    /// How long the work waited for the owner's yes, in milliseconds.
-    public let waitedMs: Int
-
-    /// The models that worked, by their names in the settings, in order of first use.
-    public let models: [String]
-
-    /// Makes the record from its fields.
-    public init(cost: Money, unpricedCalls: Int, workMs: Int, waitedMs: Int, models: [String]) {
-        self.cost = cost
-        self.unpricedCalls = unpricedCalls
-        self.workMs = workMs
-        self.waitedMs = waitedMs
-        self.models = models
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case cost
-        case unpricedCalls = "unpriced_calls"
-        case workMs = "work_ms"
-        case waitedMs = "waited_ms"
-        case models
-    }
-}
-
-/// Something a chat or one answer made, such as a document.
-public struct UseCreated: Codable, Sendable, Equatable {
-    /// Which.
-    public let artifact: ArtifactId
-
-    /// Its title now.
-    public let title: MarkedText
-
-    /// Makes the record from its fields.
-    public init(artifact: ArtifactId, title: MarkedText) {
-        self.artifact = artifact
-        self.title = title
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case artifact
-        case title
-    }
-}
-
-/// Somewhere a chat or one answer read from.
-public struct UseSource: Codable, Sendable, Equatable {
-    /// The fixed name of what was done there, as a step's `label` is.
-    public let label: String
-
-    /// The file's path, the site's host, or what the owner calls the account.
-    public let name: MarkedText
-
-    /// How many were read there, such as emails or pages of a site.
-    public let count: Int
-
-    /// Makes the record from its fields.
-    public init(label: String, name: MarkedText, count: Int) {
-        self.label = label
-        self.name = name
-        self.count = count
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case label
-        case name
-        case count
-    }
-}
-
-/// What an answer spent time on, all calls of one kind together.
-public struct UseStep: Codable, Sendable, Equatable {
-    /// The fixed name of what the tool did, as a step's `label` is. Null for the models' own work.
-    public let label: String?
-
-    /// The tool, as the code names it. Null for the models' own work.
-    public let tool: String?
-
-    /// How many calls.
-    public let count: Int
-
-    /// How long they took, in milliseconds. The rows of an answer add up to its work time.
-    public let ms: Int
-
-    /// Makes the record from its fields.
-    public init(label: String? = nil, tool: String? = nil, count: Int, ms: Int) {
-        self.label = label
-        self.tool = tool
-        self.count = count
-        self.ms = ms
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case label
-        case tool
-        case count
-        case ms
-    }
-}
-
-/// What one answer in a chat cost.
-public struct AnswerUse: Codable, Sendable, Equatable {
-    /// The run that gave it.
-    public let run: RunId
-
-    /// When it began.
-    public let at: Time
-
-    /// The first words of the message it answers. Empty when it answers none.
-    public let said: MarkedText
-
-    /// The sum of its priced model calls.
-    public let cost: Money
-
-    /// Its model calls with no price.
-    public let unpricedCalls: Int
-
-    /// How long the models and tools worked, in milliseconds.
-    public let workMs: Int
-
-    /// Makes the record from its fields.
-    public init(run: RunId, at: Time, said: MarkedText, cost: Money, unpricedCalls: Int, workMs: Int) {
-        self.run = run
-        self.at = at
-        self.said = said
-        self.cost = cost
-        self.unpricedCalls = unpricedCalls
-        self.workMs = workMs
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case run
-        case at
-        case said
-        case cost
-        case unpricedCalls = "unpriced_calls"
-        case workMs = "work_ms"
-    }
-}
-
-/// What something took on the days counted.
-public struct UseAmount: Codable, Sendable, Equatable {
-    /// The sum of the priced model calls.
-    public let cost: Money
-
-    /// Calls with no price of models that aren't on this Mac. They are in no sum, and never counted
-    /// as zero.
-    public let unpricedCalls: Int
-
-    /// How long the models and tools worked, in milliseconds, with what was done side by side
-    /// counted once. Waiting for the owner is in none of it.
-    public let workMs: Int
-
-    /// Makes the record from its fields.
-    public init(cost: Money, unpricedCalls: Int, workMs: Int) {
-        self.cost = cost
-        self.unpricedCalls = unpricedCalls
-        self.workMs = workMs
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case cost
-        case unpricedCalls = "unpriced_calls"
-        case workMs = "work_ms"
-    }
-}
-
-/// Which row of the usage page. A client keeps to it by giving it back.
-public struct UseKey: Codable, Sendable, Equatable {
-    /// What it is of.
-    public let kind: UseKind
-
-    /// Which chat, job, folder or model, by its id or its name in the settings. Null for a kind
-    /// that is one row.
-    public let id: String?
-
-    /// Makes the record from its fields.
-    public init(kind: UseKind, id: String? = nil) {
-        self.kind = kind
-        self.id = id
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case kind
-        case id
-    }
-}
-
-/// What one chat, job, folder or model took.
-public struct UseRow: Codable, Sendable, Equatable {
-    /// Which.
-    public let key: UseKey
-
-    /// What it is called now. Null for a kind that is one row, and for a chat with no name.
-    public let name: MarkedText?
-
-    /// What it took.
-    public let took: UseAmount
-
-    /// Makes the record from its fields.
-    public init(key: UseKey, name: MarkedText? = nil, took: UseAmount) {
-        self.key = key
-        self.name = name
-        self.took = took
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case key
-        case name
-        case took
-    }
-}
-
-/// What one day took.
-public struct UseDay: Codable, Sendable, Equatable {
-    /// The day, in the zone the owner's times are shown in.
-    public let day: Day
-
-    /// What it took.
-    public let took: UseAmount
-
-    /// Makes the record from its fields.
-    public init(day: Day, took: UseAmount) {
-        self.day = day
-        self.took = took
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case day
-        case took
     }
 }

@@ -28,7 +28,7 @@ import Testing
     }
     #expect(
         back.map(\.0) == [
-            .deleted, .modelTest, .ruleTry(nil), .usageLimits, .limits, .privacyLeft, .protections,
+            .deleted, .modelTest, .ruleTry(nil), .limits, .privacyLeft, .protections,
             .signedConfirmation,
             .secrets, .secretAdd(name: nil),
         ])
@@ -74,7 +74,7 @@ private func capability(_ page: SettingsPage) -> String {
     case .deleted: "deleted"
     case .models, .modelTest: "models"
     case .permissions, .ruleTry: "rules"
-    case .usage, .usageLimits: "usage"
+    case .usage: "usage"
     case .limits, .protections: "protections"
     case .privacy, .privacyLeft: "privacy"
     case .secrets, .secretAdd: "secrets"

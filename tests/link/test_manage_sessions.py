@@ -649,29 +649,13 @@ def test_a_delete_keeps_every_row_aside_and_says_so(bench: Bench) -> None:
     assert answer == {"events": 2, "at_pos": run(bench.log.head())}
     assert bench.rows_of(CHAT) == {}
     assert _service_events(bench)[1:] == [
-        (SESSION_DELETED, {"session": CHAT, "events": 2, "spent": []})
+        (SESSION_DELETED, {"session": CHAT, "events": 2})
     ]
     (kept,) = _kept(bench)
     at = utc_text(bench.clock.now())
     assert kept == DeletedThing(
         ThingName("chat", CHAT), "Porto trip", False, at, kept={"folder": trips}
     )
-
-
-def test_a_delete_keeps_what_the_chat_had_spent(bench: Bench) -> None:
-    bench.started(CHAT)
-    _run_started(bench, CHAT, private=False)
-    asked: JsonObject = {"model": "m", "model_name": "local"}
-    bench.save(CHAT, "model_request", asked, run_id="run-1")
-    bench.save(CHAT, "model_response", {"cost_micro_dollars": 70}, run_id="run-1")
-    bench.save(CHAT, RUN_END, {"outcome": "finished"}, run_id="run-1")
-    bench.delete(CHAT)
-    (_, (_, payload)) = _service_events(bench)
-    rows = cast(list[dict[str, object]], payload["spent"])
-    assert [(row["model"], row["micro_dollars"], row["runs"]) for row in rows] == [
-        ("", 0, 1),
-        ("local", 70, 0),
-    ]
 
 
 def _kept(bench: Bench) -> tuple[DeletedThing, ...]:

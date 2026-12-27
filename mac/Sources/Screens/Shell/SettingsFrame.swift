@@ -17,7 +17,6 @@ struct SettingsSideMenu: View {
             // Out of the settings, to the page they were opened over.
             SideItem(SettingsFrameWords.back, icon: .back, isHere: false) {
                 navigation.leaveSettings()
-                SettingsWindow.of(navigation).left()
             }
         } pages: {
             ForEach(state.entries, id: \.self) { entry in

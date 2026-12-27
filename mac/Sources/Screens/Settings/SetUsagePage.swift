@@ -1,6 +1,8 @@
-// The usage page, "SetUsage" and "SetUsageLocal": the days and what is
-// counted at the top, what they cost and took, a bar for each day, what of it
-// took the most, and the row that opens the limits.
+// The usage page, "SetUsage" and "SetUsageLocal": today in two cards, the
+// last days' bars, where today's money went by model, and the limits, each a
+// field that is empty until the owner sets one. With only the model on this
+// Mac the spend card is "No price" and the money is taken out. What a change
+// comes back with stands under the limit that was changed.
 
 import Core
 import Design
@@ -11,12 +13,7 @@ import Words
 /// The usage page.
 struct SetUsagePage: View {
     let context: ScreenContext
-    /// What is open over the page.
-    @State private var open: UsageOpen?
-    /// The newest answers, drawn on while those of a new pick are on their
-    /// way, so the page doesn't blink at each press.
-    @State private var lastBars: UsageViewReturns?
-    @State private var lastList: UsageViewReturns?
+    @State private var presses: SetUsagePresses
 
     /// The route's view line.
     static let line = ViewLine(route: .settingsUsage) { _, _, context in
@@ -25,397 +22,269 @@ struct SetUsagePage: View {
 
     init(context: ScreenContext) {
         self.context = context
-        _open = State(initialValue: UsageOpen(picture: context.local["usage.open"]))
+        _presses = State(initialValue: SetUsagePresses(acts: context.acts))
     }
 
     var body: some View {
-        @Bindable var window = SettingsWindow.of(context.navigation, local: context.local)
-        let choice = window.usage
         let loader = context.source.loader
-        let bars = loader.state(Calls.usageView, choice.barsRead)
-        let list = loader.state(Calls.usageView, choice.listRead)
         let state = setUsageState(
             SetUsageInputs(
-                choice: choice, bars: bars.or(lastBars), list: list.or(lastList),
-                models: loader.state(Calls.modelList, ModelListParams())))
-        PlacePage(
-            SetUsageWords.title,
-            action: {
-                if case .read(let read) = state {
-                    UsagePicks(
-                        read: read, choice: $window.usage, open: $open, loader: loader)
+                state: context.state, usage: loader.state(Calls.usageGet, UsageGetParams()),
+                models: loader.state(Calls.modelList, ModelListParams()),
+                facts: context.source.store.facts, zone: context.zone))
+        PlacePage(SetUsageWords.title) {
+            switch state.shown {
+            case .loading: EmptyView()
+            case .couldNotRead:
+                SettingsNotRead {
+                    Task { await loader.tryAgain(Calls.usageGet, UsageGetParams()) }
                 }
-            },
-            content: {
-                switch state {
-                case .loading: EmptyView()
-                case .couldNotRead:
-                    SettingsNotRead {
-                        Task {
-                            await loader.tryAgain(Calls.usageView, choice.barsRead)
-                            await loader.tryAgain(Calls.usageView, choice.listRead)
-                        }
-                    }
-                case .read(let read):
-                    VStack(alignment: .leading, spacing: Space.cards) {
-                        if !choice.kept.isEmpty { UsageChips(choice: $window.usage) }
-                        UsageTotal(read: read, choice: $window.usage)
-                        UsageBarsView(read: read, choice: $window.usage)
-                    }
-                    UsageListView(
-                        read: read, choice: $window.usage, open: $open, context: context)
+            case .read(let read):
+                UsageMeters(read: read)
+                if !read.week.isEmpty {
+                    UsageWeek(read: read)
                 }
-                UsageLimitsLink(context: context)
+                if let spend = read.spend, !read.byModel.isEmpty {
+                    UsageByModel(read: read, spent: spend.count)
+                }
+                UsageLimitGroups(read: read, presses: presses, zone: context.zone)
             }
-        )
-        .holdingRead(Calls.usageView, choice.barsRead, in: loader)
-        .holdingRead(Calls.usageView, choice.listRead, in: loader)
-        .onChange(of: bars.answer, initial: true) { lastBars = bars.answer ?? lastBars }
-        .onChange(of: list.answer, initial: true) { lastList = list.answer ?? lastList }
-    }
-}
-
-/// What is open over the usage page.
-enum UsageOpen: String {
-    case calendar, filter, list
-
-    /// What a picture's fixture opens.
-    init?(picture value: Json?) {
-        guard case .string(let name) = value else { return nil }
-        self.init(rawValue: name)
-    }
-}
-
-extension ReadState<UsageViewReturns> {
-    /// The answer, once it came.
-    fileprivate var answer: UsageViewReturns? {
-        if case .loaded(let answer) = self { return answer }
-        return nil
-    }
-
-    /// This, or the answer before it while this one is on its way.
-    fileprivate func or(_ last: UsageViewReturns?) -> ReadState<UsageViewReturns> {
-        switch self {
-        case .notAsked, .loading: last.map { .loaded($0) } ?? self
-        case .loaded, .failed: self
         }
+        .holdingRead(Calls.usageGet, UsageGetParams(), in: loader)
+        .onDisappear { presses.limits?.leave() }
     }
 }
 
 extension TextRole {
-    /// What the days cost, the page's biggest number.
-    fileprivate static let usageTotal = TextRole(.pageTitle, Palette.ink, oneLine: true)
-    /// How long the work took, beside it.
-    fileprivate static let usageTotalNote = TextRole(.body, Palette.ink3)
-    /// A bar's name.
+    /// A count in a usage card: "$0.40", "14".
+    fileprivate static let usageFigure = TextRole(.pageTitle, Palette.ink, oneLine: true)
+    /// What a count is "of", beside it.
+    fileprivate static let usageOf = TextRole(.body, Palette.ink3)
+    /// The note under a card's bar.
+    fileprivate static let usageNote = TextRole(.small, Palette.ink3)
+    /// A bar's value and day.
     fileprivate static let usageBar = TextRole(.small, Palette.ink3, oneLine: true)
-    /// A control over the page's list, and a column's name.
-    static let usageControl = TextRole(.body, Palette.ink2, oneLine: true)
-    fileprivate static let usageColumn = TextRole(.small, Palette.ink3, oneLine: true)
-    /// A row's name and its numbers.
-    static let usageRow = TextRole(.body, Palette.ink, oneLine: true)
-    static let usageAmount = TextRole(.body, Palette.ink3, oneLine: true)
+    /// Today's bar's value and day.
+    fileprivate static let usageBarToday = TextRole(.small, Palette.ink, oneLine: true)
 }
 
-/// The days with an arrow at each side, and Filter. Each opens its list or
-/// calendar over the page.
-private struct UsagePicks: View {
-    let read: SetUsageRead
-    @Binding var choice: UsageChoice
-    @Binding var open: UsageOpen?
-    let loader: ReadLoader
+/// A soft card of the usage page's top row.
+private struct UsageCard<Content: View>: View {
+    @ViewBuilder let content: Content
 
     var body: some View {
-        HStack(spacing: Space.related) {
-            HStack(spacing: 0) {
-                arrow(.back, SetUsageWords.earlier, by: -1)
-                Button {
-                    open = .calendar
-                } label: {
-                    control(.calendar, read.daysName)
-                }
-                .buttonStyle(.press(.mark(radius: Radius.control)))
-                arrow(.chev, SetUsageWords.later, by: 1).disabled(!read.canGoLater)
-            }
-            .overlay(
-                RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line)
-                    .allowsHitTesting(false))
-            Button {
-                open = .filter
-            } label: {
-                control(.filter, SetUsageWords.filter)
-            }
-            .buttonStyle(.press(.mark(radius: Radius.control)))
-        }
-        .menuOverPage(isOpen: open == .calendar || open == .filter) {
-            let close = { open = nil }
-            if open == .calendar {
-                UsageCalendarMenu(read: read, choice: $choice, loader: loader, close: close)
-            } else {
-                UsageFilterMenu(read: read, choice: $choice, loader: loader, close: close)
-            }
-        }
-    }
-
-    private func arrow(_ icon: Icon, _ words: AppWords, by steps: Int) -> some View {
-        IconButton(icon, words, size: .small) { choice.move(steps, today: read.today) }
-    }
-
-    private func control(_ icon: Icon, _ words: AppWords) -> some View {
-        HStack(spacing: Space.related) {
-            IconView(icon, size: .size14).foregroundStyle(Palette.ink3)
-            Phrase(words, .usageControl)
-        }
-        .padding(.horizontal, Space.related)
-        .frame(minHeight: 34)
-        .contentShape(Rectangle())
-    }
-}
-
-/// What is counted by name: a chip each, which takes it away again.
-private struct UsageChips: View {
-    @Binding var choice: UsageChoice
-
-    var body: some View {
-        FlowRow(spacing: Space.related) {
-            ForEach(choice.kept.indices, id: \.self) { index in
-                let thing = choice.kept[index]
-                Button {
-                    choice.toggle(thing)
-                } label: {
-                    HStack(spacing: Space.related) {
-                        IconView(thing.icon, size: .size14).foregroundStyle(Palette.ink3)
-                        UsageName(thing.name, role: .usageRow)
-                        IconView(.close, size: .size12).foregroundStyle(Palette.ink3)
-                    }
-                    .padding(.horizontal, Space.blocks)
-                    .frame(minHeight: 32)
-                    .background(Capsule().fill(Palette.fill))
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.press(.mark(radius: Radius.card)))
-            }
-            TextLink(SetUsageWords.clear) { choice.keepEverything() }
-                .frame(minHeight: 32)
-        }
-    }
-}
-
-/// What the days cost and how long the work took.
-private struct UsageTotal: View {
-    let read: SetUsageRead
-    @Binding var choice: UsageChoice
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.related) {
-            Phrase(read.total, .usageTotal)
-            Phrase(read.totalNote, .usageTotalNote)
-            Spacer(minLength: 0)
-            if let every = read.showEveryBar {
-                TextLink(every) { choice.showEveryBar() }
-            }
-        }
-    }
-}
-
-/// The bars, each a press that shows only its days.
-private struct UsageBarsView: View {
-    let read: SetUsageRead
-    @Binding var choice: UsageChoice
-    private let tallest: CGFloat = 112
-
-    var body: some View {
-        // Many days stand closer, so each keeps a bar that can be pressed.
-        let spacing = read.bars.count > 12 ? Space.inControl : Space.related
-        VStack(spacing: Space.related) {
-            HStack(alignment: .bottom, spacing: spacing) {
-                ForEach(read.bars.indices, id: \.self) { index in bar(read.bars[index]) }
-            }
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(Palette.line).frame(height: 1).allowsHitTesting(false)
-            }
-            HStack(spacing: spacing) {
-                ForEach(read.bars.indices, id: \.self) { index in
-                    Phrase(read.bars[index].name, .usageBar)
-                        .fixedSize()
-                        .frame(maxWidth: .infinity)
-                        // The bar over it says the same and more.
-                        .accessibilityHidden(true)
-                }
-            }
-        }
-    }
-
-    private func bar(_ bar: UsageBar) -> some View {
-        Button {
-            choice.press(bar, today: read.today)
-        } label: {
-            UnevenRoundedRectangle(
-                topLeadingRadius: Space.inControl, topTrailingRadius: Space.inControl
+        VStack(alignment: .leading, spacing: Space.blocks) { content }
+            .padding(
+                EdgeInsets(
+                    top: Space.inCard, leading: Space.inCard, bottom: Space.inCard,
+                    trailing: Space.inCard)
             )
-            .fill(Palette.teal.opacity(bar.isPale ? 0.28 : 1))
-            .frame(maxWidth: 56)
-            // Never so low that a small day looks like none.
-            .frame(height: bar.height > 0 ? max(3, bar.height * tallest) : 0)
-            .frame(maxWidth: .infinity)
-            .frame(height: tallest + Space.related, alignment: .bottom)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.press(.mark(radius: Space.inControl)))
-        .accessibilityLabel(Text(verbatim: bar.said.text))
-        .help(Text(verbatim: bar.said.text))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.side))
     }
 }
 
-/// What took the most, by chat and job, by folder or by model.
-private struct UsageListView: View {
+/// Today's spend and runs side by side, or the runs and "No price".
+private struct UsageMeters: View {
     let read: SetUsageRead
-    @Binding var choice: UsageChoice
-    @Binding var open: UsageOpen?
-    let context: ScreenContext
-    private let numberWidth: CGFloat = 104
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            heading
-            if read.rows.isEmpty {
-                Phrase(SetUsageWords.nothing, .note).padding(.vertical, Space.blocks)
-            }
-            ForEach(read.rows.indices, id: \.self) { index in
-                pressable(read.rows[index])
-                    .overlay(alignment: .top) {
-                        Rectangle().fill(Palette.line).frame(height: 1)
+        VStack(alignment: .leading, spacing: Space.related) {
+            HStack(alignment: .top, spacing: Space.inCard) {
+                if let spend = read.spend {
+                    meter(spend)
+                    meter(read.runs)
+                } else {
+                    meter(read.runs)
+                    UsageCard {
+                        Phrase(SetUsageWords.noPrice, .usageFigure)
+                        Phrase(SetUsageWords.noPriceDetail, .usageNote)
                     }
+                }
             }
-            if let every = read.showEveryRow {
-                TextLink(every) { choice.wholeList = true }.padding(.top, Space.blocks)
+            .fixedSize(horizontal: false, vertical: true)
+            if let unpriced = read.unpricedToday {
+                Phrase(unpriced, .note)
             }
         }
     }
 
-    private var heading: some View {
-        HStack(spacing: Space.blocks) {
-            Button {
-                open = .list
-            } label: {
-                HStack(spacing: Space.inControl) {
-                    Phrase(SetUsageWords.by(choice.list), .usageControl)
-                    IconView(.down, size: .size12).foregroundStyle(Palette.ink3)
-                }
-                .frame(minHeight: 34)
-                .contentShape(Rectangle())
+    private func meter(_ meter: SetUsageMeter) -> some View {
+        UsageCard {
+            HStack(alignment: .firstTextBaseline, spacing: Space.related) {
+                Phrase(meter.count, .usageFigure)
+                Phrase(meter.of, .usageOf)
             }
-            .buttonStyle(.press(.link))
-            .menuOverPage(isOpen: open == .list, edge: .leading) {
-                PageMenu(close: { open = nil }) {
-                    ForEach(UsageList.allCases, id: \.self) { list in
-                        MenuEntry(
-                            SetUsageWords.by(list), mark: list == choice.list ? .chosen : .none
-                        ) {
-                            choice.list = list
-                            choice.wholeList = false
-                            open = nil
-                        }
-                    }
+            if let nearing = meter.nearing {
+                ProgressBar(nearing.share)
+                Phrase(nearing.resets, .usageNote)
+            }
+        }
+    }
+}
+
+/// The last days' bars, today last and dark.
+private struct UsageWeek: View {
+    let read: SetUsageRead
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            HStack {
+                Phrase(SetUsageWords.lastDays, .label)
+                Spacer()
+                Phrase(read.weekTotal, .groupNote)
+            }
+            HStack(alignment: .bottom, spacing: Space.blocks) {
+                ForEach(read.week.indices, id: \.self) { index in
+                    bar(read.week[index])
                 }
             }
+            .padding(
+                EdgeInsets(
+                    top: Space.inCard, leading: Space.inCard, bottom: Space.inCard,
+                    trailing: Space.inCard)
+            )
+            .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.side))
+        }
+    }
+
+    /// One day: its value, its bar, and its name, at the foot of a column
+    /// as tall as the canvas's.
+    private func bar(_ day: SetUsageDay) -> some View {
+        let role: TextRole = day.isToday ? .usageBarToday : .usageBar
+        return VStack(spacing: Space.related) {
             Spacer(minLength: 0)
-            if read.showsMoney { column(SetUsageWords.cost) }
-            column(SetUsageWords.time)
-            // As wide as a row's chevron.
-            Color.clear.frame(width: IconSize.size14.rawValue, height: 1)
+            Phrase(day.cost, role)
+            RoundedRectangle(cornerRadius: Radius.small)
+                .fill(day.isToday ? Palette.ink : Palette.soft)
+                // The tallest bar leaves room in the column for its two
+                // labels; a bar never vanishes, so a day of no spend shows.
+                .frame(maxWidth: 44)
+                .frame(height: max(3, day.height * 64))
+            SettingsShown(day.label, role: role)
         }
-    }
-
-    private func column(_ words: AppWords) -> some View {
-        Phrase(words, .usageColumn).frame(width: numberWidth, alignment: .trailing)
-    }
-
-    @ViewBuilder private func pressable(_ row: UsageListRow) -> some View {
-        switch row.opens {
-        case .page(let route) where context.opens(route):
-            pressable(row) { context.navigation.open(route) }
-        case .only:
-            pressable(row) { choice.open(row.thing) }
-        case .page, .nothing:
-            line(row, opens: false)
-        }
-    }
-
-    private func pressable(_ row: UsageListRow, action: @escaping () -> Void) -> some View {
-        Button(action: action) { line(row, opens: true) }.buttonStyle(.press(.row))
-    }
-
-    private func line(_ row: UsageListRow, opens: Bool) -> some View {
-        HStack(spacing: Space.blocks) {
-            IconView(row.thing.icon, size: .size16).foregroundStyle(Palette.ink3)
-            UsageName(row.thing.name, role: .usageRow)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if read.showsMoney { number(row.cost, .usageRow) }
-            number(row.time, read.showsMoney ? .usageAmount : .usageRow)
-            Chevron().opacity(opens ? 1 : 0)
-        }
-        .frame(minHeight: 46)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
-
-    private func number(_ words: AppWords, _ role: TextRole) -> some View {
-        Phrase(words, role).monospacedDigit()
-            .fixedSize()
-            .frame(width: numberWidth, alignment: .trailing)
+        .frame(maxWidth: .infinity)
+        .frame(height: 112)
     }
 }
 
-/// The name of something counted: the app's words, or the service's text.
-struct UsageName: View {
-    let name: UsageThingName
-    let role: TextRole
-
-    init(_ name: UsageThingName, role: TextRole) {
-        self.name = name
-        self.role = role
-    }
+/// Where today's money went, model by model, and how many runs moved up.
+private struct UsageByModel: View {
+    let read: SetUsageRead
+    let spent: AppWords
 
     var body: some View {
-        switch name {
-        case .words(let words): Phrase(words, role)
-        case .text(let text):
-            MarkedTextView(inRow: text, role: role, outsideLabel: ShellWords.fromOutside)
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            RowGroup(SetUsageWords.whereItWent(spent)) {
+                ForEach(read.byModel.indices, id: \.self) { index in
+                    let row = read.byModel[index]
+                    ListRow(
+                        title: { RecordTextView(row.model, role: .itemTitle) },
+                        trailing: { Phrase(row.cost, .said) })
+                }
+            }
+            if let moved = read.movedUp {
+                Phrase(moved, .note)
+            }
         }
     }
 }
 
-extension UsageKept {
-    /// The icon of its kind.
-    var icon: Icon {
-        switch key.kind {
-        case .chat, .comments, .deletedChats: .talk
-        case .job, .jobs, .deletedJobs: .clock
-        case .folder, .noFolder: .folder
-        case .model: .model
-        default: .other
-        }
-    }
-}
-
-/// The row that opens the limits, with how many are set.
-private struct UsageLimitsLink: View {
-    let context: ScreenContext
+/// The limits on a day and on one run, a field for each.
+private struct UsageLimitGroups: View {
+    let read: SetUsageRead
+    let presses: SetUsagePresses
+    let zone: DrawingZone
 
     var body: some View {
-        let loader = context.source.loader
-        let limits = usageLimitsState(
-            loader.state(Calls.usageLimits, UsageLimitsParams()),
-            models: loader.state(Calls.modelList, ModelListParams()), change: .yes)
-        SettingsCard {
-            SettingsLinkRow(
-                title: { Phrase(SetUsageWords.limits, .itemTitle) },
-                control: {
-                    if case .read(let read) = limits { Phrase(read.set, .said) }
-                },
-                action: { context.navigation.open(.settings(.usageLimits)) })
+        group(SetUsageWords.dayLimits, read.limits.day)
+        group(SetUsageWords.runLimits, read.limits.run)
+        if case .disabled(let state) = read.limits.change {
+            Phrase(state.controlsOffWords, .note)
         }
-        .holdingRead(Calls.usageLimits, UsageLimitsParams(), in: loader)
+    }
+
+    private func group(_ label: AppWords, _ rows: [SetUsageLimitRow]) -> some View {
+        SettingsGroup(label) {
+            ForEach(rows, id: \.limit) { row in
+                UsageLimitRow(row: row, read: read, presses: presses, zone: zone)
+            }
+        }
+    }
+}
+
+/// One limit: its name and its field. What is typed is sent on Return, or
+/// when the owner goes on to something else, as in macOS's own settings.
+private struct UsageLimitRow: View {
+    let row: SetUsageLimitRow
+    let read: SetUsageRead
+    let presses: SetUsagePresses
+    let zone: DrawingZone
+    @State private var typed = ""
+    @State private var notAValue = false
+    /// What was sent last, which leaving the field does not send again.
+    @State private var sent: String?
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        SettingsRow(
+            title: { Phrase(SetUsageWords.name(row.limit), .itemTitle) },
+            detail: {
+                if notAValue {
+                    Phrase(SetUsageWords.notAValue(row.limit), .itemDetail)
+                } else if let detail = SetUsageWords.detail(row.limit) {
+                    Phrase(detail, .itemDetail)
+                }
+                if presses.pressedLast == row.limit, let control = presses.limits {
+                    SettingsActAfter(control: control, zone: zone) { await control.confirm() }
+                }
+            },
+            control: {
+                if row.limit == .dayCost {
+                    // The one limit most often changed, so its field takes
+                    // the keys as the page opens.
+                    field.takesTheKeysAsItOpens()
+                } else {
+                    field
+                }
+            })
+    }
+
+    private var field: some View {
+        TextField(text: $typed, prompt: Text(verbatim: SetUsageWords.noLimit.text)) {
+            Text(verbatim: SetUsageWords.name(row.limit).text)
+        }
+        // A plain field on the Mac does not take its name from the label
+        // view, so VoiceOver would call every one of these "No limit".
+        .accessibilityLabel(Text(verbatim: SetUsageWords.nameSaid(row.limit).text))
+        .fieldLook()
+        .frame(width: 96)
+        .multilineTextAlignment(.trailing)
+        .disabled(!read.limits.change.sends)
+        .focused($typing)
+        .onAppear { typed = row.shown }
+        .onChange(of: row.shown) {
+            typed = row.shown
+            sent = nil
+        }
+        .onChange(of: typed) { notAValue = false }
+        .onChange(of: typing) { if !typing, typed != sent { send() } }
+        .onSubmit { send() }
+    }
+
+    private func send() {
+        guard typed != row.shown else { return }
+        switch SetUsageTyped(typed, for: row.limit) {
+        case .noLimit: set(nil)
+        case .value(let value): set(value)
+        case .notAValue: notAValue = true
+        }
+    }
+
+    private func set(_ value: Int?) {
+        // As the field will show it once the change is read back.
+        typed = SetUsageTyped.shown(value, for: row.limit)
+        sent = typed
+        Task { await presses.set(row.limit, to: value, over: read) }
     }
 }
