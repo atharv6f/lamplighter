@@ -75,6 +75,13 @@ public enum ChatUndoPage: Sendable, Equatable {
         apply = acts?.control(for: Calls.undoApply)
     }
 
+    /// The undo of one action of the session.
+    init(session: SessionId, effect: EffectId, loader: ReadLoader, acts: ActRunner) {
+        plan = UndoPlanParams(session: session, effect: effect)
+        self.loader = loader
+        apply = acts.control(for: Calls.undoApply)
+    }
+
     /// What the panel shows, from the plan's read and the yes.
     public var page: ChatUndoPage {
         if case .done = apply?.state, let result = apply?.result {

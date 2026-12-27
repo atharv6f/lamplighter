@@ -9,7 +9,7 @@ says, so a rule that would allow it still asks it.
 
 from collections.abc import Sequence
 
-from lamplighter.core.button_answers import CANNOT_UNDO
+from lamplighter.core.kind_of_yes import CANNOT_UNDO
 from lamplighter.core.link.past_questions import PastQuestion
 from lamplighter.core.policy import NO_RULE, RESERVED_IDS, Rule, table_decision
 from lamplighter.ports.owner_records import RuleTrial
@@ -25,7 +25,8 @@ def rule_trial(
 
     Only a question the rule itself would let through counts: one the
     table with it allows and the table without it does not. So a rule that
-    asks or denies removes no question.
+    asks or denies removes no question. One put for several changes counts
+    once for each of them.
     """
     removed: list[str] = []
     still: list[str] = []
@@ -39,10 +40,14 @@ def rule_trial(
             removed.append(question.id)
         elif question.answer == "no":
             against.append(question.id)
-    examples = (
-        *removed[:EXAMPLES_EACH],
-        *still[:EXAMPLES_EACH],
-        *against[:EXAMPLES_EACH],
+    examples = tuple(
+        dict.fromkeys(
+            (
+                *removed[:EXAMPLES_EACH],
+                *still[:EXAMPLES_EACH],
+                *against[:EXAMPLES_EACH],
+            )
+        )
     )
     return RuleTrial(
         looked_at=len(questions),

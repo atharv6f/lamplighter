@@ -7,10 +7,10 @@ reply that made the call, and the question's own event.
 from dataclasses import replace
 
 from lamplighter.core.account_picks import SavedPick
-from lamplighter.core.button_answers import CANNOT_UNDO
+from lamplighter.core.kind_of_yes import CANNOT_UNDO
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_session import place_of_channel
-from lamplighter.core.link.project_step import step_asked, step_label, step_target
+from lamplighter.core.link.project_step import step_label, step_target, steps_asked
 from lamplighter.core.link.proposed_job import proposed_job
 from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import Folded, SessionFold
@@ -25,6 +25,7 @@ _CODE_REASONS: tuple[records.StrongReason, ...] = (
     "cannot_undo",
     "outside_text",
     "standing_change",
+    "others_see",
 )
 
 # What is said of why a call has its account. A job's own tools were given to it
@@ -73,17 +74,17 @@ def approval_asked(fold: SessionFold, event: Event) -> Folded | None:
     payload = event.payload
     found = _call_of(fold, payload)
     question = None if found is None else _question(session, run, found, payload, event)
-    if question is None or found is None or fold.reply is None:
+    also = _also(fold, payload)
+    if question is None or found is None or also is None:
         return None
-    question = replace(question, account=_account(fold.reply.picks.get(found[2].id)))
+    question = replace(question, account=_account_of(fold, found[2]), also=also or None)
     session = replace(session, question=question.id)
     run = replace(run, state="asking")
-    asked, step = step_asked(
-        replace(fold, session=session, run=run, question=question), question
-    )
+    fold = replace(fold, session=session, run=run, question=question)
+    asked, steps = steps_asked(fold, question, _rules(payload))
     changes = (
         records.ItemChange(session=session.id, item=question),
-        records.ItemChange(session=session.id, item=step),
+        *(records.ItemChange(session=session.id, item=step) for step in steps),
         records.RunChange(run=run),
         records.SessionChange(session=session),
     )
@@ -149,6 +150,49 @@ def _answered_on(
     return session.began_on if answered_by == "you" else None
 
 
+def _also(
+    fold: SessionFold, payload: JsonObject
+) -> tuple[records.AlsoAsked, ...] | None:
+    # The changes that share the question, or None when one does not read.
+    saved = payload.get("also", [])
+    if not isinstance(saved, list):
+        return None
+    also: list[records.AlsoAsked] = []
+    for own in saved:
+        if not isinstance(own, dict):
+            return None
+        found, kind = _call_of(fold, {**payload, **own}), _kind_of({**payload, **own})
+        if found is None or kind is None:
+            return None
+        seq, place, call = found
+        action_class, outward, _ = kind
+        also.append(
+            records.AlsoAsked(
+                step=f"{fold.session_id}/{seq}/{place}",
+                tool=call.name,
+                label=step_label(call.name),
+                target=step_target(own.get("target")),
+                account=_account_of(fold, call),
+                action_class=action_class,
+                arguments=_arguments(call),
+                can_undo=action_class not in CANNOT_UNDO,
+                outward=outward,
+            )
+        )
+    return tuple(also)
+
+
+def _rules(payload: JsonObject) -> tuple[tuple[str, str], ...]:
+    # The rule that asked about each change, with its reason, in their order.
+    also = payload.get("also")
+    each = (payload, *(also if isinstance(also, list) else ()))
+    return tuple(
+        (str(own.get("rule_id")), str(own.get("reason")))
+        for own in each
+        if isinstance(own, dict)
+    )
+
+
 def _call_of(
     fold: SessionFold, payload: JsonObject
 ) -> tuple[int, int, ToolCallPart] | None:
@@ -176,9 +220,12 @@ def _question(
     texts, kind = _saved_texts(payload), _kind_of(payload)
     if texts is None or kind is None:
         return None
-    approval_id, shown, summary, expires_at, rule, rule_reason = texts
+    approval_id, action_hash, summary, expires_at, rule, rule_reason = texts
     action_class, outward, reason = kind
     seq, place, call = found
+    # A question for several changes is said yes to by the hash of them all.
+    card_hash = payload.get("card_hash")
+    shown = card_hash if isinstance(card_hash, str) else action_hash
     level: records.ConfirmLevel = "press" if reason is None else "strong"
     return records.Question(
         id=approval_id,
@@ -189,6 +236,7 @@ def _question(
         expires_at=expires_at,
         level=level,
         why_strong=reason,
+        only_on_mac=payload.get("only_on_mac") is True,
         accepts=(),
         summary=marked(summary, "harness"),
         tool=call.name,
@@ -210,6 +258,11 @@ def _question(
             payload.get("whole"), (approval_id, shown, level), session.id, event.at
         ),
     )
+
+
+def _account_of(fold: SessionFold, call: ToolCallPart) -> records.AskedAccount | None:
+    # The account the call goes to, as its pick was saved with the reply.
+    return None if fold.reply is None else _account(fold.reply.picks.get(call.id))
 
 
 def _account(pick: SavedPick | None) -> records.AskedAccount | None:

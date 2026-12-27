@@ -15,6 +15,7 @@ from lamplighter.core.accounts import (
 )
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.arguments_check import problems, unsupported
+from lamplighter.core.asking import asking_run_spec, with_asking, with_asking_rule
 from lamplighter.core.audit_due import audit_due
 from lamplighter.core.audit_packet import packet_text
 from lamplighter.core.audit_report import audit_lines, iso_week
@@ -714,6 +715,9 @@ __all__ = [
     "tick",
     "Settled",
     "job_run_spec",
+    "asking_run_spec",
+    "with_asking",
+    "with_asking_rule",
     "JobRunTools",
     "job_run_tools",
     "job_ask",

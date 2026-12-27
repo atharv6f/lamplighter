@@ -50,6 +50,7 @@ from lamplighter.core import (
     TraceProjector,
     TurnParts,
     Wake,
+    asking_run_spec,
     config_id,
     described_for_accounts,
     drive,
@@ -615,7 +616,9 @@ class ChatConfigs:
             name_finder=parts.name_finder,
             changes_made=stores.changes_made,
         )
-        spec = run_spec(config, tooling, parts.code_revision, self._private)
+        spec = asking_run_spec(
+            run_spec(config, tooling, parts.code_revision, self._private)
+        )
         # A chat carries on no coding session, so it makes no copy.
         return TurnParts(spec, deps, None)
 

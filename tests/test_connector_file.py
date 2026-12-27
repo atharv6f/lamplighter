@@ -557,6 +557,12 @@ def test_no_sign_in_is_refused_for_any_program_but_the_bench_s_server(
             "tool add_note.undo: is for class compensable only",
         ),
         (
+            'undo = { tool = "delete_note", from_result = { id = "/id" },'
+            ' note = "Made-up." }',
+            "",
+            "tool add_note.undo: is needed for class compensable",
+        ),
+        (
             'tool = "delete_note"',
             'tool = ""',
             "tool add_note.undo.tool: must be a tool's name",

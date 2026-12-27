@@ -24,6 +24,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.limits import MOST_CALLS_OF_A_REPLY
+from lamplighter.core.link import Outside, fold, new_fold
 from lamplighter.core.policy import Rule
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import tool_calls
@@ -433,3 +434,46 @@ def test_a_question_says_which_account_the_change_goes_to_and_why() -> None:
     assert lines[1] == (
         "In Gmail: Personal (jo@larkspur.example), since it is your main one."
     )
+
+
+def test_a_question_for_changes_in_two_accounts_says_the_account_of_each() -> None:
+    # Only the drafts ask, so the chat stops at one question and no other.
+    looks = ("open_gmail", "gmail__find", "gmail2__find")
+    rules = (
+        *(
+            Rule(f"look-{place}", "allow", tool=each)
+            for place, each in enumerate(looks)
+        ),
+        Rule("drafts", "ask", tool="gmail__draft"),
+        Rule("work-drafts", "ask", tool="gmail2__draft"),
+    )
+    drafts = tuple(
+        asks("draft", {"threadId": f"mail-in-{each.id}"}, call_id=each.id)
+        for each in (HOME, WORK)
+    )
+    chat = Chat().said(
+        "Any news?",
+        OPEN,
+        asks("find", {}),
+        drafts,
+        spec=replace(BOTH, rules=rules),
+    )
+    asked = [each for each in chat.events() if each.type == APPROVAL_ASKED]
+    [put] = asked
+    told = [
+        line
+        for line in str(put.payload["summary"]).splitlines()
+        if line.startswith("In Gmail")
+    ]
+    assert told == [
+        "In Gmail: Personal (jo@larkspur.example), since that is where the thing is.",
+        "In Gmail: Work (sam@halyard.example), since that is where the thing is.",
+    ]
+    state = new_fold(SESSION, Outside())
+    for event in chat.events()[: put.seq + 1]:
+        state = fold(state, event).fold
+    question = state.question
+    assert question is not None and question.account is not None and question.also
+    [other] = question.also
+    assert other.account is not None
+    assert (question.account.id, other.account.id) == ("gmail", "gmail2")
