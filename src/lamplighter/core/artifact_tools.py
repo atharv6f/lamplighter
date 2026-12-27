@@ -193,6 +193,10 @@ def _one_change() -> JsonObject:
                 ),
             },
             "part": _part("The part to change."),
+            # Before the texts: a model writes the fields in this order, and
+            # one that had written a place never went back to the text.
+            "after": _part("A part's id, first or last."),
+            "before": _part("A part's id."),
             "old": _text("The words now, copied exactly.", _MOST_TEXT_CHARS),
             "new": {
                 "type": "string",
@@ -200,8 +204,6 @@ def _one_change() -> JsonObject:
                 "description": "The words in their place. Empty takes them out.",
             },
             "text": _text("The new text, written as in make.", _MOST_TEXT_CHARS),
-            "after": _part("A part's id, first or last."),
-            "before": _part("A part's id."),
         },
         "do",
     )

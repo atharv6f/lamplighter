@@ -149,17 +149,19 @@ def test_a_reference_over_the_characters_of_a_result_is_left_out(
     assert "over tools.output_cap_chars of 30000" in line
 
 
-def test_a_front_over_half_of_the_limit_stops_everything(tmp_path: Path) -> None:
+def test_a_front_with_too_little_room_beside_it_stops_everything(
+    tmp_path: Path,
+) -> None:
     # 8,000 bytes of instructions are 4,000 tokens, and the front of about
-    # 12,500 is over half of a limit of 22,000. With 4,000 bytes the front is
-    # about 10,500, under the half of 11,000.
+    # 12,500 needs a limit of 18,750. With 4,000 bytes the front is about
+    # 10,500, which needs 15,750.
     own = tmp_path / "own"
     own.mkdir()
     (own / "AGENTS.md").write_text("a" * 8_000)
-    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 22_000")
+    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 17_000")
     with pytest.raises(
         ValueError,
-        match="^frontier can take 22000 tokens at once, and",
+        match="^frontier can take 17000 tokens at once, and",
     ):
         loaded(tmp_path, smaller)
     (own / "AGENTS.md").write_text("a" * 4_000)
@@ -226,7 +228,7 @@ def test_a_description_of_the_explorer_is_kept_unless_no_sub_run_may_start(
 def test_the_front_is_counted_with_the_explorer_when_it_is_offered(
     tmp_path: Path,
 ) -> None:
-    # The least limit, under two fronts either way: each refusal gives what
+    # A limit too small either way: each refusal gives what
     # the front needs.
     own = tmp_path / "own"
     own.mkdir()
@@ -260,19 +262,19 @@ def test_a_load_skill_description_goes_when_every_skill_is_left_out(
 
 
 def test_the_front_is_counted_with_the_descriptions_in_place(tmp_path: Path) -> None:
-    # As above, a front of about 10,500 tokens fits a limit of 22,000. Five
+    # As above, a front of about 10,500 tokens fits a limit of 17,000. Five
     # descriptions of 1,000 characters each add about 1,700 tokens over the
-    # code's own, and the front of about 12,200 no longer fits half of it.
+    # code's own, and the front of about 12,200 needs more than that.
     own = tmp_path / "own"
     own.mkdir()
     (own / "AGENTS.md").write_text("a" * 4_000)
-    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 22_000")
+    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 17_000")
     assert loaded(tmp_path, smaller).own.instructions == "a" * 4_000
     for tool in ("shell", "read_file", "write_file", "edit_file", "web_fetch"):
         write_tool_description(own, f"{tool}.md", "b" * 1_000)
     with pytest.raises(
         ValueError,
-        match="^frontier can take 22000 tokens at once, and",
+        match="^frontier can take 17000 tokens at once, and",
     ):
         loaded(tmp_path, smaller)
 

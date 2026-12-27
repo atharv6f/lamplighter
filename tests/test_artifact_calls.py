@@ -292,7 +292,7 @@ def test_every_way_to_change_works_in_one_call(chat: ArtifactChat) -> None:
         ({"do": "write", "part": "p-000000000000", "text": "x"}, "No part has the id"),
         ({"do": "write", "part": "Food", "text": "x"}, "no part's id"),
         ({"do": "write"}, "needs text"),
-        ({"do": "add", "text": "x"}, "either after or before"),
+        ({"do": "add", "text": "x"}, "Give after or before"),
         ({"do": "add", "after": "last", "before": "first", "text": "x"}, "no part's"),
         ({"do": "remove"}, "needs part"),
         ({"do": "move", "after": "last"}, "needs part"),
@@ -308,6 +308,19 @@ def test_a_change_that_can_not_be_made_changes_nothing(
     assert text.startswith("Nothing was changed. Change 2: ") and says in text
     assert result["is_error"] is True and "artifact" not in result
     assert whole(now(chat, artifact_id)) == PLAN
+
+
+def test_a_model_that_names_a_place_loosely_is_understood(chat: ArtifactChat) -> None:
+    artifact_id = made_by(chat)
+    at = now(chat, artifact_id)
+    bread, soup = id_of(at, "Bread"), id_of(at, "Soup")
+    only_part = {"do": "add", "part": bread, "text": "- Pie"}
+    both = {"do": "add", "after": soup, "before": bread, "text": "- Cake"}
+    chat.run(change(artifact_id, 1, only_part, both))
+    after = whole(now(chat, artifact_id))
+    assert after.endswith("- Bread\n- Pie\n- Soup\n- Cake")
+    (result,) = chat.run(change(artifact_id, 2, {"do": "move", "part": bread}))
+    assert "Give after or before" in str(result["text"])
 
 
 def test_a_part_can_not_go_inside_itself(chat: ArtifactChat) -> None:

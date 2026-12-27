@@ -272,8 +272,11 @@ def _move(asked: _Asked) -> _Done:
 def _place(asked: _Asked, moved: Sequence[str]) -> Place | Refused:
     """Give the place a change names, as if the parts to move were not there."""
     after, before = asked.said("after"), asked.said("before")
-    if (after is None) == (before is None):
-        return Refused("Give either after or before.")
+    if after is None and before is None and not moved:
+        # A model that names only a part to add to means to put it after that.
+        after = asked.said("part")
+    if after is None and before is None:
+        return Refused("Give after or before with a part's id.")
     if after in (FIRST, LAST):
         return Place(None, after)
     if after is not None:
