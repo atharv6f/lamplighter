@@ -1,6 +1,6 @@
-// The facts in use on the memory page: one sheet, each heading on the left and
-// its facts on the right, one line each. A press opens a fact in its place,
-// with where it came from and what the owner can do. A row's menu deletes it.
+// The facts in use on the memory page: each heading over its facts, one line
+// each. A press opens a fact in its place, with where it came from and what the
+// owner can do. A fact just forgotten leaves "Undo" in its place.
 
 import Core
 import Design
@@ -23,16 +23,11 @@ struct MemoryListView: View {
                 Task { await context.source.loader.tryAgain(Calls.memoryList, MemoryPage.list) }
             }
         case .groups(let groups, let more):
-            if groups.isEmpty {
-                if state.held.isEmpty { Phrase(MemoryWords.noFacts, .lead) }
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(groups) { group in
-                        MemoryGroupView(group: group, page: page, context: context)
-                        if group.id != groups.last?.id { MemoryRule() }
-                    }
-                }
-                .rowsOnWhiteSheet()
+            if groups.isEmpty && state.held.isEmpty && more == .end {
+                Phrase(page.isSearching ? MemoryWords.noneFound : MemoryWords.noFacts, .lead)
+            }
+            ForEach(groups) { group in
+                MemoryGroupView(group: group, page: page, context: context)
             }
             if case .failed = more {
                 MemoryReadFailed {
@@ -56,115 +51,112 @@ private struct MemoryGroupView: View {
     private static let first = 6
 
     var body: some View {
-        let shown = showsAll ? group.rows : Array(group.rows.prefix(Self.first))
-        HStack(alignment: .firstTextBaseline, spacing: Space.inCard) {
-            Group {
-                switch group.heading {
-                case .words(let words): Phrase(words, .memoryHeading)
-                case .folder(let folder, let name):
-                    Button {
-                        context.navigation.open(.folder(folder))
-                    } label: {
-                        RecordTextView(name, role: .memoryHeading)
-                    }
-                    .buttonStyle(.press(.link))
-                }
-            }
-            .frame(width: 168, alignment: .leading)
+        let shown = foldsNothing ? group.rows : Array(group.rows.prefix(Self.first))
+        VStack(alignment: .leading, spacing: Space.inControl) {
+            heading
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(shown) { row in
+                    if row.id != shown.first?.id { MemoryRule() }
                     MemoryRowView(row: row, page: page, context: context)
                 }
-                if shown.count < group.rows.count {
-                    TextLink(MemoryWords.showMore(group.rows.count - shown.count)) {
-                        showsAll = true
-                    }
-                    .padding(.vertical, Space.inControl)
+            }
+            if shown.count < group.rows.count {
+                TextLink(MemoryWords.showMore(group.rows.count - shown.count)) {
+                    showsAll = true
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, Space.inCard)
+    }
+
+    /// Whether every fact shows: the owner asked for them, looks for words, or
+    /// opened or forgot one that would be folded.
+    private var foldsNothing: Bool {
+        showsAll || page.isSearching
+            || group.rows.dropFirst(Self.first).contains { $0.id == page.open || $0.isForgotten }
+    }
+
+    @ViewBuilder private var heading: some View {
+        switch group.heading {
+        case .words(let words): Phrase(words, .memoryHeading)
+        case .folder(let folder, let name):
+            Button {
+                context.navigation.open(.folder(folder))
+            } label: {
+                RecordTextView(name, role: .memoryHeading)
+            }
+            .buttonStyle(.press(.link))
+        }
     }
 }
 
-/// One fact: its words, a word on it when there is one, and its day. Open, it
-/// has its details under it.
+/// A fact in its place: its line, with its details under it while it is open,
+/// or the way to undo its "Forget".
 private struct MemoryRowView: View {
     let row: MemoryRow
     let page: MemoryPage
     let context: ScreenContext
 
     var body: some View {
-        let isOpen = page.open == row.id
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                page.open = isOpen ? nil : row.id
-            } label: {
-                HStack(alignment: .firstTextBaseline, spacing: Space.inCard) {
-                    MarkedTextView(
-                        inRow: row.text, role: .memoryFact, outsideLabel: ShellWords.fromOutside
-                    )
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if let note = row.note { Phrase(note, .memoryDay) }
-                    Phrase(row.day, .memoryDay).givesWayToRowDots()
+            if row.isForgotten {
+                MemoryForgottenRow(fact: row.id, page: page, context: context)
+            } else {
+                line
+                if page.open == row.id {
+                    MemoryOpenFact(fact: row.id, page: page, context: context)
+                        .padding(.horizontal, Space.inControl)
+                        .padding(.bottom, Space.blocks)
                 }
-                .padding(.vertical, Space.inControl)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.press(.row))
-            .accessibilityAddTraits(isOpen ? .isSelected : [])
-            .deletable(context.canDelete(by: Calls.memoryForget)) {
-                context.askToDelete(fact: row.id, saying: row.text)
-            }
-            if isOpen {
-                MemoryOpenFact(fact: row.id, context: context)
-                    .padding(.top, Space.inControl)
-                    .padding(.bottom, Space.blocks)
             }
         }
     }
+
+    private var line: some View {
+        let isOpen = page.open == row.id
+        return Button {
+            page.open = isOpen ? nil : row.id
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: Space.inCard) {
+                MarkedTextView(
+                    inRow: row.text, role: .memoryLine, outsideLabel: ShellWords.fromOutside
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let note = row.note { Phrase(note, .memoryDay) }
+            }
+            .padding(.vertical, Space.blocks)
+            .padding(.horizontal, Space.inControl)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.press(.row))
+        .accessibilityAddTraits(isOpen ? .isSelected : [])
+    }
 }
 
-/// A fact open in its place. It is a page of its own as far as its read and
-/// its acts go: both end when it closes.
-private struct MemoryOpenFact: View {
+/// What stands in the place of a fact just forgotten.
+private struct MemoryForgottenRow: View {
+    let fact: MemoryId
+    let page: MemoryPage
     let context: ScreenContext
-    @State private var acts: MemoryFactActs
-
-    init(fact: MemoryId, context: ScreenContext) {
-        self.context = context
-        _acts = State(
-            initialValue: MemoryFactActs(
-                fact: fact, loader: context.source.loader, acts: context.acts))
-    }
 
     var body: some View {
-        // A stack holds the read, since a fact still loading is no view.
         VStack(alignment: .leading, spacing: Space.blocks) {
-            switch memoryFactState(
-                acts.read, sessions: context.source.store.sessions, now: context.now(),
-                zone: context.zone)
-            {
-            // A held fact is a card of the page, never a row.
-            case .loading, .held: EmptyView()
-            case .failed:
-                MemoryReadFailed {
-                    Task { await context.source.loader.tryAgain(Calls.memoryGet, acts.params) }
-                }
-            case .fact(let page):
-                MemoryFactDetails(page: page, acts: acts, context: context)
+            HStack(alignment: .firstTextBaseline, spacing: Space.blocks) {
+                Phrase(MemoryWords.forgotten, .note)
+                MemoryActLink(
+                    MemoryWords.undo, maySend: context.memoryMaySend(Calls.memoryBringBack),
+                    state: page.undos[fact]?.state
+                ) { Task { await page.bringBack(fact) } }
             }
+            MemoryAfter(
+                control: page.undos[fact], zone: context.zone,
+                tryAgain: { await page.tryBringBackAgain(fact) })
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Space.inCard)
-        .background(RoundedRectangle(cornerRadius: Radius.small).fill(Palette.side))
-        .holdingRead(Calls.memoryGet, acts.params, in: context.source.loader)
-        .onDisappear { acts.closed() }
+        .padding(.vertical, Space.blocks)
+        .padding(.horizontal, Space.inControl)
     }
 }
 
-/// The line between two headings' facts.
+/// The line between two facts.
 struct MemoryRule: View {
     var body: some View {
         Rectangle().fill(Palette.line).frame(height: 1)

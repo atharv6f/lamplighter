@@ -1,6 +1,7 @@
-// The memory page: a card for each fact that waits for the owner's OK, the
-// form that adds a fact, and the facts in use. It draws the state its builder
-// made from the read it holds, and its presses go through the page's own acts.
+// The memory page: a card for each fact that waits for the owner's OK, then the
+// facts in use, with a search over them and a box to ask or to add one. A press
+// on a fact opens it in its place. It draws the state its builder made from the
+// read it holds, and its presses go through the page's own acts.
 
 import Core
 import Design
@@ -13,14 +14,14 @@ struct MemoryScreen: View {
     let context: ScreenContext
     @State private var page: MemoryPage
 
-    init(context: ScreenContext) {
+    /// The page, with the fact it was opened at open and in view, if there is
+    /// one.
+    init(context: ScreenContext, openedAt: MemoryId? = nil) {
         self.context = context
-        let page = MemoryPage(loader: context.source.loader, acts: context.acts)
-        // A picture of the form open takes the typed words from its fixture.
-        if case .string(let typed) = context.local["memory.adding"] {
-            page.adding.open()
-            page.adding.text = typed
-        }
+        let page = MemoryPage(
+            loader: context.source.loader, acts: context.acts, openedAt: openedAt)
+        // A picture takes what only the page holds from its fixture.
+        if case .string(let typed) = context.local["memory.search"] { page.search = typed }
         if case .string(let fact) = context.local["memory.open"] {
             page.open = MemoryId(rawValue: fact)
         }
@@ -34,21 +35,20 @@ struct MemoryScreen: View {
     var body: some View {
         let loader = context.source.loader
         let state = memoryState(
-            loader.list(Calls.memoryList, MemoryPage.list), by: byDate ? .date : .subject,
-            store: context.source.store, now: context.now(), zone: context.zone)
+            loader.list(Calls.memoryList, MemoryPage.list),
+            page.shown(by: byDate ? .date : .subject), store: context.source.store,
+            now: context.now(), zone: context.zone)
         PlacePage(MemoryWords.title) {
             EmptyView()
         } action: {
             controls
-        } lead: {
-            Phrase(MemoryWords.lead, .lead)
         } foot: {
-            ListPageChatBox(MemoryWords.sayAFact, context: context)
+            ListPageChatBox(MemoryWords.askOrRemember, about: page.asksAbout, context: context)
         } content: {
-            if page.adding.isOpen {
-                MemoryAddForm(adding: page.adding, context: context)
-            }
             VStack(alignment: .leading, spacing: Space.cards) {
+                if let fact = state.outOfUse {
+                    MemoryFactOutOfUse(fact: fact, context: context)
+                }
                 ForEach(state.held) { card in
                     MemoryHeldCardView(card: card, page: page, context: context)
                 }
@@ -60,12 +60,12 @@ struct MemoryScreen: View {
         }
         // Every page of it: a heading's facts may be on any of them.
         .holdingWholeList(Calls.memoryList, MemoryPage.list, in: loader)
-        .holdingModels(in: loader)
         .onDisappear { page.closed() }
     }
 
     private var controls: some View {
         HStack(spacing: Space.blocks) {
+            SmallSearch(MemoryWords.searchField, empty: MemoryWords.search, text: $page.search)
             Segments(
                 MemoryWords.order,
                 choices: [(false, MemoryWords.bySubject), (true, MemoryWords.byDate)],
@@ -74,10 +74,6 @@ struct MemoryScreen: View {
                 context.services.switches.set(.memoryByDate, to: $0)
             }
             .fixedSize()
-            MemoryActButton(
-                MemoryWords.addFact, maySend: context.memoryMaySend(Calls.memoryAdd),
-                state: page.adding.control?.state
-            ) { page.adding.open() }
         }
     }
 }
