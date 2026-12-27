@@ -462,14 +462,20 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// session's model is not answering.
     public let replaces: ItemId?
 
+    /// The choice this message answers by a press. `text` is then one of its answers, or "Skip this
+    /// one.", and nothing is attached. Refused with nothing saved when the choice is closed, or
+    /// when a press for it already waits.
+    public let answers: ItemId?
+
     /// Makes the record from its fields.
-    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, replaces: ItemId? = nil) {
+    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, replaces: ItemId? = nil, answers: ItemId? = nil) {
         self.session = session
         self.text = text
         self.skill = skill
         self.images = images
         self.files = files
         self.replaces = replaces
+        self.answers = answers
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -479,6 +485,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         case images
         case files
         case replaces
+        case answers
     }
 }
 

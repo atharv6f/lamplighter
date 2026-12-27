@@ -7,8 +7,10 @@ its `user_message` will have, so a client that holds it finds it again.
 from collections.abc import Sequence
 from dataclasses import replace
 
+from lamplighter.core.asking import ASKED, Asked, asked_text
 from lamplighter.core.job_runs import brief_alone
 from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.project_choice import after_message
 from lamplighter.core.link.project_session import (
     first_words,
     place_of_channel,
@@ -51,8 +53,10 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         return None
     if skill is not None and not isinstance(skill, str):
         return None
-    replaces = event.payload.get("replaces")
+    replaces, answers = event.payload.get("replaces"), event.payload.get("answers")
     if replaces is not None and not isinstance(replaces, str):
+        return None
+    if answers is not None and not isinstance(answers, str):
         return None
     try:
         images = own_images(event.payload)
@@ -76,6 +80,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         files=file_records(files),
         about=None if _its_own_job(session, about) else about_record(about),
         replaces=replaces,
+        answers=answers,
     )
     changes: list[records.Change] = [
         records.ItemChange(session=session.id, item=message)
@@ -86,7 +91,8 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         words = first_words(text, outside, images, files)
         session = replace(session, first_words=words, started_at=began)
         changes.append(records.SessionChange(session=session))
-    return Folded(replace(fold, session=session), tuple(changes), True)
+    moved = Folded(replace(fold, session=session), tuple(changes), True)
+    return after_message(moved, event)
 
 
 def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
@@ -111,6 +117,8 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
     # The footer is the harness's lines, built from the saved verdict and
     # changes, so it never passes as the model's words.
     words = above_footer(text, footer)
+    if event.payload.get("run_detail") == ASKED and fold.choice is not None:
+        words = _above_question(words, fold.choice)
     reply = records.ReplyItem(
         id=event.event_id,
         run=event.run_id,
@@ -140,6 +148,17 @@ def model_reply(event: Event) -> records.MarkedText | None:
         return None
     text, footer = str(event.payload["text"]), event.payload["footer"]
     return marked(above_footer(text, None if footer is None else str(footer)), "model")
+
+
+def _above_question(words: str, choice: records.ChoiceItem) -> str:
+    # The question ends the reply's text, for a phone or a terminal. Here it
+    # is an item of its own, so it is not shown twice.
+    asked = Asked(
+        choice.question.text,
+        tuple(answer.text for answer in choice.answers),
+        "lamplighter",
+    )
+    return words.removesuffix(asked_text(asked)).rstrip()
 
 
 def _after_steps(text: str, said: Sequence[str]) -> records.MarkedText | None:
@@ -235,5 +254,6 @@ def waiting_message(
         files=file_records(row.files),
         about=about_record(row.about),
         replaces=row.replaces,
+        answers=row.answers,
     )
     return records.WaitingMessage(session=session, message=message)

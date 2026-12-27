@@ -17,6 +17,9 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A question is open.
     public static let question = AttentionKind(rawValue: "question")
 
+    /// Lamplighter asked the owner something only they know. It stays until they answer or skip it.
+    public static let choice = AttentionKind(rawValue: "choice")
+
     /// A run failed, or its check failed.
     public static let failedRun = AttentionKind(rawValue: "failed_run")
 
@@ -44,7 +47,7 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let keptMessage = AttentionKind(rawValue: "kept_message")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
+    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.choice, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
 }
 
 /// What a notice is about.
@@ -277,6 +280,35 @@ public struct AttachedFileKind: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [AttachedFileKind] = [AttachedFileKind.pdf, AttachedFileKind.text]
+}
+
+/// How a choice ended.
+public struct ChoiceEnding: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The owner pressed one of its answers.
+    public static let answered = ChoiceEnding(rawValue: "answered")
+
+    /// The owner pressed Skip.
+    public static let skipped = ChoiceEnding(rawValue: "skipped")
+
+    /// The owner typed something else, which was no question.
+    public static let typed = ChoiceEnding(rawValue: "typed")
+
+    /// Lamplighter asked something newer.
+    public static let newer = ChoiceEnding(rawValue: "newer")
+
+    /// The owner changed an earlier message, and it fell away with the rest.
+    public static let replaced = ChoiceEnding(rawValue: "replaced")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ChoiceEnding] = [ChoiceEnding.answered, ChoiceEnding.skipped, ChoiceEnding.typed, ChoiceEnding.newer, ChoiceEnding.replaced]
 }
 
 /// Where a working copy stands.

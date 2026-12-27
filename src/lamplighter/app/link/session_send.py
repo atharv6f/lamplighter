@@ -1,5 +1,7 @@
 """`session.send`: your message to a session, saved as its inbox row on `mac`."""
 
+from dataclasses import replace
+
 from lamplighter.app.link.act_runner import Plan, Saved, SavedRefusal
 from lamplighter.app.link.attached import attached
 from lamplighter.app.link.changed_message import send_changed
@@ -7,6 +9,7 @@ from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
+from lamplighter.app.link.pressed_answer import why_not_pressed
 from lamplighter.app.link.session_now import session_now
 from lamplighter.core.deleted_session import is_deleted_in
 from lamplighter.ports import (
@@ -40,6 +43,7 @@ async def session_send(
     the inbox's bound. At the cap, or in a private session with the model
     on this Mac down, the message is saved and the answer says so. In safe
     mode it is saved and kept, and nothing is refused for what holds now.
+    A pressed answer is refused as `not_open` once its question is closed.
     A message you changed is planned by `send_changed`, with its refusals.
     """
     del client
@@ -54,6 +58,11 @@ async def session_send(
     session = found.session
     if session.session_kind in _NOT_YOURS:
         return refusal("bad_request", _NOT_YOURS[session.session_kind])
+    if params.answers is not None:
+        choice = found.choice
+        refused = await why_not_pressed(context, params, choice)
+        if refused is not None:
+            return refused
     if params.replaces is not None:
         return await send_changed(context, params, session, params.replaces)
     return await _send_new(context, params, session, head)
@@ -78,6 +87,7 @@ async def _send_new(
         now,
         added,
     )
+    row = replace(row, answers=params.answers)
     problem = unfit(row, context.own.get(ChatParts).max_record_bytes)
     if problem is not None:
         return problem

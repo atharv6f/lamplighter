@@ -21,7 +21,7 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.session_files import files_of
 from lamplighter.core.sub_run_kinds import READ_PAGES, RESEARCH
-from lamplighter.core.user_message import about_of, is_outside
+from lamplighter.core.user_message import about_of, is_typed
 from lamplighter.ports import (
     Event,
     Failure,
@@ -120,12 +120,7 @@ class SessionWords:
         match event.type:
             case event_types.USER_MESSAGE:
                 # A repair's first message quotes the reply it repairs.
-                # An answer you pressed has the model's words, and not yours.
-                typed = not (
-                    is_outside(payload)
-                    or payload.get("repair") is not None
-                    or payload.get("answers") is not None
-                )
+                typed = is_typed(payload) and payload.get("repair") is None
                 self._put(typed, payload)
                 about = about_of(payload)
                 if about is not None and about.words is not None:

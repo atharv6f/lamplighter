@@ -157,10 +157,13 @@ class Inbound:
     you typed it with a job or a fact open. `on_this_mac` asks for the run a
     message starts to use only the model on this Mac. `replaces` is set on a
     message you changed: the event id of the message it is sent in place of,
-    which started a run on the session's live path. A row saved before
-    these existed reads as your own words, answering nothing, not private,
-    no child's, no coding session's, no images or files, no repair, no proof,
-    no skill, about nothing open, not kept on this Mac and replacing nothing.
+    which started a run on the session's live path. `answers` is set on an
+    answer you pressed to what a run asked you: the choice's id. Its words
+    are the model's, which you chose. A row saved before these existed reads
+    as your own words, answering nothing, not private, no child's, no coding
+    session's, no images or files, no repair, no proof, no skill, about
+    nothing open, not kept on this Mac, replacing nothing and no pressed
+    answer.
     """
 
     channel: str
@@ -188,4 +191,5 @@ class Inbound:
     on_this_mac: bool = False
     about: AboutThing | None = None
     replaces: str | None = None
+    answers: str | None = None
     v: int = 1

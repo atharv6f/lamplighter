@@ -124,6 +124,10 @@ def _answer_problem(inbound: Inbound) -> str | None:
         inbound.kind != "message" or not is_native_text(inbound.replaces)
     ):
         return "Only a message replaces another, whose id is 1 to 256 long."
+    if inbound.answers is not None and (
+        inbound.kind != "message" or not is_native_text(inbound.answers)
+    ):
+        return "Only a message answers a choice, whose id is 1 to 256 long."
     return _images_problem(inbound)
 
 

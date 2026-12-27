@@ -13,6 +13,7 @@ from dataclasses import replace
 
 from lamplighter.core.connector_grant import opens_account
 from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.project_choice import asked_or_handed
 from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import Folded, NewestReply, SessionFold
 from lamplighter.core.progress_text import steps_in
@@ -40,6 +41,8 @@ LABELS = {
     "web_search": "searched_web",
     "research_web": "researched_web",
     "search_chats": "searched_chats",
+    "ask_you": "asked_you",
+    "hand_over": "handed_over",
     "shell": "ran_command",
     "read_only_shell": "ran_command",
     "read_output": "read_output",
@@ -89,6 +92,8 @@ _ASKED_FOR = {
     "read_pages": "task",
     "explore": "task",
     "web_search": "query",
+    "ask_you": "question",
+    "hand_over": "what",
     "research_web": "task",
     "search_chats": "words",
     "browser_press": "element",
@@ -237,7 +242,7 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
         closed = end_question(moved, "run_ended", event.at)
         moved = closed.fold
         changes.extend(closed.changes)
-    return Folded(moved, tuple(changes), True)
+    return asked_or_handed(Folded(moved, tuple(changes), True), event)
 
 
 def screen_result(fold: SessionFold, event: Event) -> Folded | None:

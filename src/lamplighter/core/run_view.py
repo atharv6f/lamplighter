@@ -61,7 +61,7 @@ from lamplighter.core.sign_in_wait import SignInNeed, sign_in_need
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
-from lamplighter.core.user_message import is_outside
+from lamplighter.core.user_message import is_typed
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -1044,11 +1044,11 @@ def _session_job(events: Sequence[Event]) -> str | None:
 
 def _your_words(events: Sequence[Event]) -> tuple[tuple[int, str], ...]:
     # A message that came from outside this Mac is not your words, whoever
-    # it says it is from.
+    # it says it is from. Nor is an answer you pressed: the model wrote it.
     return tuple(
         (event.seq, _text(event, "text"))
         for event in events
-        if event.type == USER_MESSAGE and not is_outside(event.payload)
+        if event.type == USER_MESSAGE and is_typed(event.payload)
     )
 
 

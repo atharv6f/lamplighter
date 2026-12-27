@@ -28,6 +28,8 @@ HAND_OVER = "hand_over"
 ASKING_TOOLS = (ASK_YOU, HAND_OVER)
 # The detail of a run that ended with a question to you.
 ASKED = "asked"
+# What your press of Skip sends. The app sends it word for word.
+SKIPPED = "Skip this one."
 
 ASK_YOU_SPEC = ToolSpec(
     name=ASK_YOU,

@@ -73,6 +73,9 @@ class SessionFold:
 
     `waiting_press` is the event id the lane gives the press of an answer
     that is saved and waits, while the open question waits on it.
+
+    `choice` is what a run asked you and nothing has answered yet, and
+    `after_choice` the messages you sent since that left it open.
     """
 
     session_id: records.SessionId
@@ -101,6 +104,8 @@ class SessionFold:
         default_factory=dict[records.RunId, records.Run]
     )
     waiting_press: str | None = None
+    choice: records.ChoiceItem | None = None
+    after_choice: tuple[records.ItemId, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

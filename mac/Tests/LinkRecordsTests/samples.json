@@ -1204,6 +1204,49 @@
    "state": "cancelled"
   }
  },
+ "ChoiceItem": {
+  "answers": [
+   {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  ],
+  "at": "2026-12-09T22:15:04Z",
+  "ended_at": "2026-12-09T22:15:04Z",
+  "ending": "replaced",
+  "id": "made-up ItemId",
+  "kind": "choice",
+  "question": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "run": "made-up RunId",
+  "session": "made-up SessionId"
+ },
  "ClientInfo": {
   "name": "made-up text",
   "version": "made-up text"
@@ -1218,6 +1261,7 @@
   "message": "made-up ItemId",
   "session": {
    "began_on": "phone",
+   "choice": "made-up ItemId",
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -1297,6 +1341,7 @@
   "at_pos": 7,
   "session": {
    "began_on": "phone",
+   "choice": "made-up ItemId",
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -1385,6 +1430,7 @@
   "message": "made-up ItemId",
   "session": {
    "began_on": "phone",
+   "choice": "made-up ItemId",
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -2509,6 +2555,45 @@
   "up": 7,
   "why": "made-up text"
  },
+ "HandedItem": {
+  "at": "2026-12-09T22:15:04Z",
+  "id": "made-up ItemId",
+  "kind": "handed",
+  "opens": "made-up text",
+  "run": "made-up RunId",
+  "search": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "what": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
+ },
  "HeartbeatFacts": {
   "last_ping": "2026-12-09T22:15:04Z",
   "set_up": true
@@ -2688,6 +2773,7 @@
     "about_kind": "fact",
     "id": "made-up text"
    },
+   "answers": "made-up ItemId",
    "at": "2026-12-09T22:15:04Z",
    "files": [
     {
@@ -4598,6 +4684,7 @@
    "about_kind": "fact",
    "id": "made-up text"
   },
+  "answers": "made-up ItemId",
   "at": "2026-12-09T22:15:04Z",
   "files": [
    {
@@ -8514,6 +8601,7 @@
  },
  "Session": {
   "began_on": "phone",
+  "choice": "made-up ItemId",
   "first_words": {
    "cut": true,
    "source": "outside",
@@ -8589,6 +8677,7 @@
   "kind": "session",
   "session": {
    "began_on": "phone",
+   "choice": "made-up ItemId",
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -8694,6 +8783,7 @@
   "at_pos": 7,
   "session": {
    "began_on": "phone",
+   "choice": "made-up ItemId",
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -8774,6 +8864,7 @@
   "sessions": [
    {
     "began_on": "phone",
+    "choice": "made-up ItemId",
     "first_words": {
      "cut": true,
      "source": "outside",
@@ -8837,6 +8928,7 @@
   "at_pos": 7,
   "session": {
    "began_on": "phone",
+   "choice": "made-up ItemId",
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -8911,6 +9003,7 @@
   "at_pos": 7
  },
  "SessionSendParams": {
+  "answers": "made-up ItemId",
   "files": [
    "made-up text"
   ],
@@ -8935,6 +9028,7 @@
   "at_pos": 7,
   "session": {
    "began_on": "phone",
+   "choice": "made-up ItemId",
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -9009,6 +9103,7 @@
   "at_pos": 7,
   "session": {
    "began_on": "phone",
+   "choice": "made-up ItemId",
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -9083,6 +9178,7 @@
   "at_pos": 7,
   "session": {
    "began_on": "phone",
+   "choice": "made-up ItemId",
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -9173,6 +9269,7 @@
   "message": "made-up ItemId",
   "session": {
    "began_on": "phone",
+   "choice": "made-up ItemId",
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -9269,6 +9366,7 @@
      "about_kind": "fact",
      "id": "made-up text"
     },
+    "answers": "made-up ItemId",
     "at": "2026-12-09T22:15:04Z",
     "files": [
      {
@@ -9422,6 +9520,7 @@
       "about_kind": "fact",
       "id": "made-up text"
      },
+     "answers": "made-up ItemId",
      "at": "2026-12-09T22:15:04Z",
      "files": [],
      "id": "made-up ItemId",
@@ -9442,6 +9541,7 @@
     },
     "session": {
      "began_on": "phone",
+     "choice": "made-up ItemId",
      "first_words": {
       "cut": true,
       "source": "outside",
@@ -10807,6 +10907,7 @@
     "about_kind": "fact",
     "id": "made-up text"
    },
+   "answers": "made-up ItemId",
    "at": "2026-12-09T22:15:04Z",
    "files": [
     {
@@ -10858,6 +10959,7 @@
   },
   "session": {
    "began_on": "phone",
+   "choice": "made-up ItemId",
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -10933,6 +11035,7 @@
       "about_kind": "fact",
       "id": "made-up text"
      },
+     "answers": "made-up ItemId",
      "at": "2026-12-09T22:15:04Z",
      "files": [],
      "id": "made-up ItemId",
@@ -10953,6 +11056,7 @@
     },
     "session": {
      "began_on": "phone",
+     "choice": "made-up ItemId",
      "first_words": {
       "cut": true,
       "source": "outside",
@@ -11008,6 +11112,7 @@
     "kind": "session",
     "session": {
      "began_on": "phone",
+     "choice": "made-up ItemId",
      "first_words": {
       "cut": true,
       "source": "outside",
@@ -11390,6 +11495,7 @@
       "about_kind": "fact",
       "id": "made-up text"
      },
+     "answers": "made-up ItemId",
      "at": "2026-12-09T22:15:04Z",
      "files": [],
      "id": "made-up ItemId",
@@ -11410,6 +11516,7 @@
     },
     "session": {
      "began_on": "phone",
+     "choice": "made-up ItemId",
      "first_words": {
       "cut": true,
       "source": "outside",
