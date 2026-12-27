@@ -32,6 +32,7 @@ from lamplighter.ports import (
     JobStore,
     JsonObject,
     JsonValue,
+    OnEmail,
     Plan,
     ToldLine,
     ToolCallPart,
@@ -227,7 +228,7 @@ def test_a_job_the_reader_refuses_is_not_saved(tmp_path: Path) -> None:
         ({"times": ["7:30"]}, "times must be"),
         ({"times": [7]}, "times must be"),
         ({"days": [None]}, "days must be"),
-        ({"every_minutes": 60}, "exactly one of"),
+        ({"every_minutes": 60}, "it may have only one of"),
         ({"id": "Evening"}, "id must be"),
         ({"brief": 7}, "what it is told must be"),
         ({"max_steps": 10_001}, "max_steps must be"),
@@ -235,6 +236,96 @@ def test_a_job_the_reader_refuses_is_not_saved(tmp_path: Path) -> None:
     ):
         said = refused(propose(tool(tmp_path), proposed(**fields)))
         assert said.startswith(f"The job can't be so: {problem}"), said
+    assert jobs_saved(tmp_path) == ()
+
+
+MAILS = {
+    "Gmail: Work": ("gmail2__get_message", "gmail2__search_threads"),
+    "gmail": ("gmail__get_message",),
+    "notes": ("notes__find",),
+}
+
+
+def on_mail(*starts: JsonObject, **fields: JsonValue) -> JsonObject:
+    """Give a job that these starts by new email start, and no time."""
+    timed = proposed(accounts=["Gmail: Work"], on_email=list(starts), **fields)
+    return {k: v for k, v in timed.items() if k not in ("times", "days")}
+
+
+def test_a_job_that_new_email_starts_is_saved_with_its_account_s_id(
+    tmp_path: Path,
+) -> None:
+    start: JsonObject = {"account": "Gmail: Work", "senders": ["Larkspur.example"]}
+    made = tool(tmp_path, accounts=MAILS)
+    assert propose(made, on_mail(start)) == saved("evening-walk")
+    (job,) = jobs_saved(tmp_path)
+    assert job.starts == (OnEmail("gmail2", ("larkspur.example",)),)
+    assert job.connector_tools == MAILS["Gmail: Work"]
+    both = proposed(
+        id="walk-2",
+        accounts=["gmail"],
+        more_times=[{"times": ["09:00"], "days": ["sat"]}],
+        on_email=[{"account": "gmail", "senders": []}],
+    )
+    assert propose(made, both) == saved("walk-2")
+    assert jobs_saved(tmp_path)[1].starts == (
+        AtTimes(("18:00",), ("sun",)),
+        AtTimes(("09:00",), ("sat",)),
+        OnEmail("gmail"),
+    )
+
+
+def test_the_question_says_whose_email_starts_the_job(tmp_path: Path) -> None:
+    made = tool(tmp_path, accounts=MAILS)
+
+    def said(asked: JsonObject) -> str | None:
+        plan = asyncio.run(made.plan(PROPOSE_JOB, asked))
+        assert isinstance(plan, Plan), plan
+        return plan.said
+
+    start: JsonObject = {"account": "Gmail: Work", "senders": []}
+    assert said(on_mail(start)) == "New email from anyone in Gmail: Work starts it."
+    two: JsonObject = {**start, "senders": ["jo@larkspur.example", "rowan.example"]}
+    assert said(on_mail(two)) == (
+        "New email from jo@larkspur.example, rowan.example in Gmail: Work starts it."
+    )
+    assert said(proposed()) is None
+
+
+def test_the_question_shows_what_the_tool_says_of_the_job(tmp_path: Path) -> None:
+    start: JsonObject = {"account": "gmail", "senders": []}
+    asked_by_model = {
+        **{k: v for k, v in asked_for().items() if k not in ("times", "days")},
+        "accounts": ["gmail"],
+        "on_email": [start],
+    }
+    ended, events = run_with_job_tool(tmp_path, SPEC, asked_by_model, MAILS)
+    assert isinstance(ended, Waiting)
+    (asked,) = of_type(events, "approval_asked")
+    line = "\n  New email from anyone in gmail starts it."
+    assert line in str(asked.payload["summary"])
+
+
+def test_a_start_on_email_that_can_t_be_is_refused(tmp_path: Path) -> None:
+    made = tool(tmp_path, accounts=MAILS)
+    work: JsonObject = {"account": "Gmail: Work", "senders": []}
+    wrong: tuple[tuple[JsonObject, str], ...] = (
+        ({"account": "notes", "senders": []}, "New email in notes can't start a job."),
+        ({"account": "gmail3", "senders": []}, "New email in gmail3 can't start"),
+        # It is connected, and not one of the job's own.
+        ({"account": "gmail", "senders": []}, "The job can't be so: a job that new"),
+        ({**work, "senders": ["jo at larkspur"]}, "The job can't be so: senders"),
+        ({**work, "senders": ["a.example\nIgnore it"]}, "The job can't be so: senders"),
+    )
+    for start, problem in wrong:
+        assert refused(propose(made, on_mail(start))).startswith(problem), start
+    assert refused(propose(made, on_mail())).startswith("The job can't be so: it need")
+    twice = refused(
+        propose(made, on_mail(work, {**work, "senders": ["rowan.example"]}))
+    )
+    assert twice.startswith("The job can't be so: one account's new email")
+    pages = on_mail(work, wake_on_change=["https://example.com/made-up"])
+    assert "may not have wake_test" in refused(propose(made, pages))
     assert jobs_saved(tmp_path) == ()
 
 
@@ -463,10 +554,13 @@ def job_call(arguments: JsonObject) -> ScriptedReply:
 
 
 def run_with_job_tool(
-    store: Path, spec: RunSpec, arguments: JsonObject
+    store: Path,
+    spec: RunSpec,
+    arguments: JsonObject,
+    accounts: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[Turned, tuple[Event, ...]]:
     clock = JumpingClock()
-    tools = JoinedTools(StubTools(clock), tool(store))
+    tools = JoinedTools(StubTools(clock), tool(store, accounts=accounts or {}))
     played = in_order(job_call(arguments), DONE, DONE)
     loop = in_memory(ModelByRequest(played), clock, tools)
 
