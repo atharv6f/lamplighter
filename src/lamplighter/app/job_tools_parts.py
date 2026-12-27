@@ -7,6 +7,7 @@ from pathlib import Path
 from lamplighter.app.check_hashes import file_bytes
 from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.ports import (
+    Asker,
     Clock,
     CodeRepos,
     EventLog,
@@ -15,6 +16,7 @@ from lamplighter.ports import (
     JobsFile,
     ScheduledJob,
     ToolResult,
+    may_know,
     read_jobs_file,
 )
 
@@ -29,17 +31,6 @@ SOME_PRIVATE = (
 )
 
 
-def not_private(job: ScheduledJob) -> bool:
-    """Say whether a job may be seen by a chat whose model may be off this Mac."""
-    return not job.private
-
-
-def any_job(job: ScheduledJob) -> bool:
-    """Let every job through, a private one too."""
-    del job
-    return True
-
-
 @dataclass(frozen=True)
 class JobToolsParts:
     """What the job tools of one kind of chat read and write.
@@ -47,9 +38,9 @@ class JobToolsParts:
     `folder` is the store's, which holds the jobs file, and `limits` are the
     ones the file is read with. `account_tools` gives the names of the tools
     of each account connected now, by the account's name. `skill_problem`
-    says why no job can work by a skill, or None when one can. `may_see` says
-    whether this chat may know of a job: `not_private` for an ordinary chat,
-    whose model may be off this Mac, and `any_job` for a private one.
+    says why no job can work by a skill, or None when one can. `asker` is
+    the kind of run the chat has, which says whether it may know of a private
+    job.
     """
 
     folder: Path
@@ -59,7 +50,11 @@ class JobToolsParts:
     clock: Clock
     account_tools: Callable[[], Mapping[str, Sequence[str]]]
     skill_problem: Callable[[str], Awaitable[str | Failure | None]]
-    may_see: Callable[[ScheduledJob], bool]
+    asker: Asker
+
+    def may_see(self, job: ScheduledJob) -> bool:
+        """Say whether this chat may know of the job."""
+        return may_know(self.asker, job.private)
 
 
 def jobs_now(parts: JobToolsParts) -> JobsFile | ToolResult | Failure:

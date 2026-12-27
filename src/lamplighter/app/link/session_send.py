@@ -8,7 +8,7 @@ from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
 from lamplighter.app.link.session_now import session_now
-from lamplighter.core.event_types import SESSION_DELETED
+from lamplighter.core.deleted_session import is_deleted_in
 from lamplighter.ports import (
     ActChange,
     Failure,
@@ -139,9 +139,8 @@ async def _no_session(context: LinkContext, session_id: str) -> Refusal | Failur
     events = await context.log.read(service_session_id(), 0)
     if isinstance(events, Failure):
         return events
-    for event in events:
-        if event.type == SESSION_DELETED and event.payload.get("session") == session_id:
-            return refusal("session_gone", "That session was deleted.")
+    if is_deleted_in(events, session_id):
+        return refusal("session_gone", "That session was deleted.")
     return refusal("no_such", "No session has that id.")
 
 

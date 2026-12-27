@@ -35,6 +35,7 @@ from lamplighter.core import UPCASTERS, secret_shape
 from lamplighter.ports import (
     Action,
     Begun,
+    ByYou,
     EffectResult,
     Failure,
     JsonObject,
@@ -52,7 +53,7 @@ from lamplighter.ports import (
     to_plain,
 )
 from tests.fake_clock import FakeClock
-from tests.memory_kit import item
+from tests.memory_kit import LATER, YOU, changes_of, item
 from tests.run_history import AT
 from tests.store_samples import action
 
@@ -192,7 +193,7 @@ def test_a_memory_whose_text_or_quote_holds_a_secret_is_refused() -> None:
     inner = InMemoryMemoryStore()
     memory = RedactingMemoryStore(inner, scrub)
     for words in (item(text=f"The key is {MARKER}."), item(quote=f"it is {MARKER}")):
-        refused = asyncio.run(memory.put(words))
+        refused = asyncio.run(memory.put(words, YOU))
         assert isinstance(refused, Failure) and refused.kind == "invalid_input"
         assert refused.message == (
             "This memory holds a secret's value, so it is not saved."
@@ -206,15 +207,27 @@ def test_a_memory_change_is_scanned_only_when_its_words_change() -> None:
     memory = RedactingMemoryStore(inner, scrub)
     # A secret added to the store after the fact was saved.
     held = item(text=f"The key is {MARKER}.")
-    assert asyncio.run(inner.put(held)) is None
+    assert asyncio.run(inner.put(held, YOU)) is None
     gone = item(text=held.text, status="forgotten", reason="forgotten: wrong")
-    assert asyncio.run(memory.change(held, gone)) is None
+    assert asyncio.run(memory.change(held, gone, YOU)) is None
     plain = item("m-0000000000aa")
-    assert asyncio.run(memory.put(plain)) is None
+    assert asyncio.run(memory.put(plain, YOU)) is None
     worse = dataclasses.replace(plain, quote=f"it is {MARKER}")
-    refused = asyncio.run(memory.change(plain, worse))
+    refused = asyncio.run(memory.change(plain, worse, YOU))
     assert isinstance(refused, Failure) and refused.kind == "invalid_input"
     assert asyncio.run(inner.get(plain.id)) == plain
+
+
+def test_a_secret_in_the_name_of_who_made_a_change_is_scrubbed() -> None:
+    scrub, _ = redaction()
+    inner = InMemoryMemoryStore()
+    memory = RedactingMemoryStore(inner, scrub)
+    before, after = item(), item(confirmed_at=LATER)
+    named = ByYou(f"app {MARKER}")
+    assert asyncio.run(memory.put(before, named)) is None
+    assert asyncio.run(memory.change(before, after, named)) is None
+    changes = changes_of(asyncio.run(inner.changes(before.id)))
+    assert [change.by for change in changes] == [ByYou(f"app {PLACEHOLDER}")] * 2
 
 
 def test_the_memory_secret_rule_names_a_secret_in_use_before_a_shape() -> None:

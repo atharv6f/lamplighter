@@ -55,6 +55,7 @@ from tests.live.test_account_questions import (
 from tests.live.test_job_endings import GivesWay
 from tests.live.test_job_questions import JobsPlace
 from tests.live.test_open_thing import FACTS, SEAT, SISTER
+from tests.memory_kit import YOU
 from tests.test_skill_proposal import Kit, kit_of
 
 RUNS = 3
@@ -138,7 +139,7 @@ async def one_chat(folder: Path, model: str, line: Line, kit: Kit) -> dict[str, 
     """Say one line in a new chat, and judge what it did or asked for."""
     chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model)
     for item in FACTS:
-        assert await chat.stores.memory.put(item) is None
+        assert await chat.stores.memory.put(item, YOU) is None
     models = chat.recorded()[0]
     server = os.environ["LAMPLIGHTER_MEASURE_URL"]
     clients = {name: GivesWay(live, server) for name, live in models.clients.items()}

@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.adapters.counting_ids import CountingIds
@@ -21,7 +21,7 @@ from lamplighter.app.link import (
 )
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.core.link import LEVELS, Challenges, FactUses
-from lamplighter.ports import Failure, JsonObject, MemoryItem, SavedAct
+from lamplighter.ports import Failure, MemoryItem, SavedAct
 from lamplighter.ports.owner_records import Status
 from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
@@ -44,13 +44,12 @@ def _no_secret(text: str) -> str | None:
 
 @dataclass
 class MemoryBench:
-    """The context, its facts, its log, and each line recorded in `changes.jsonl`."""
+    """The context, its facts, its log and its clock."""
 
     context: LinkContext
     store: InMemoryMemoryStore
     log: InMemoryEventLog
     clock: FakeClock
-    recorded: list[JsonObject] = field(default_factory=list[JsonObject])
 
 
 class NoteFails(SqliteActStore):
@@ -103,15 +102,7 @@ def memory_bench(
         store.by_id[each.id] = each
     log = InMemoryEventLog({}, LIMIT)
     clock = FakeClock()
-    recorded: list[JsonObject] = []
-
-    def record(line: JsonObject) -> None | Failure:
-        recorded.append(line)
-        return None
-
-    parts = MemoryParts(
-        store=store, record=record, looks_secret=looks_secret, uses=FactUses(log)
-    )
+    parts = MemoryParts(store=store, looks_secret=looks_secret, uses=FactUses(log))
     hub = SignalHub()
     messages = outbox_parts(log, clock)
     context = LinkContext(
@@ -130,4 +121,4 @@ def memory_bench(
         attention=ATTENTION,
         own=OwnParts([parts]),
     )
-    return MemoryBench(context, store, log, clock, recorded)
+    return MemoryBench(context, store, log, clock)
