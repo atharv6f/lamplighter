@@ -21,9 +21,7 @@ struct LamplighterApp: App {
 
     /// This Mac's signing keys, and the mark on a card whose touch signs with them.
     private static let signer = EnclaveKey()
-    @MainActor private static let mark = FingerMark(
-        holdsKey: { await signer.heldKeys().contains($0) },
-        sign: { await signer.sign($0, withKey: $1, confirmedIn: $2) })
+    @MainActor private static let mark = makeMark(signer)
 
     init() {
         putBackNoKeptWindows()
@@ -47,6 +45,13 @@ struct LamplighterApp: App {
         // What the window held is not saved between runs, so no chat is
         // written to disk to restore it. Its size and place are kept above.
         .restorationBehavior(.disabled)
+    }
+
+    /// Made in a function, since a start value may not use the signer, an actor.
+    @MainActor private static func makeMark(_ signer: EnclaveKey) -> FingerMark {
+        FingerMark(
+            holdsKey: { await signer.heldKeys().contains($0) },
+            sign: { await signer.sign($0, withKey: $1, confirmedIn: $2) })
     }
 
     @MainActor private static func makeApp() -> OwnersApp {
