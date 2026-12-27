@@ -88,6 +88,7 @@ from lamplighter.ports import (
     IdSource,
     Inbox,
     JsonObject,
+    Mailbox,
     MemoryStore,
     NameFinder,
     Outbox,
@@ -208,6 +209,8 @@ class Connectors:
     `broker` holds the sign-ins of the servers named in `signed_in`.
     `compensator` makes the call that undoes a connector change, over the
     same sessions as the tools.
+    `mailbox` asks the accounts in `mail_accounts` for new email. Those are
+    the ones of Gmail itself: no other sign-in is sent there.
     """
 
     sets: tuple[GrantedSet, ...] = ()
@@ -219,6 +222,8 @@ class Connectors:
     broker: CredentialBroker | None = None
     signed_in: frozenset[str] = frozenset()
     compensator: Compensator | None = None
+    mailbox: Mailbox | None = None
+    mail_accounts: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
