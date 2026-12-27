@@ -173,6 +173,11 @@ class JobChanges:
         if not isinstance(change, _Change):
             return change
         before, after = job_json(change.before), job_json(change.after)
+        shown = change.after
+        pauses = shown.paused_at is not None and change.before.paused_at is None
+        if pauses:
+            # The time of a pause is the yes's, which the question can't know.
+            shown = dataclasses.replace(shown, paused_at=None)
         return Plan(
             target=self.target(name, arguments),
             probe={
@@ -185,7 +190,8 @@ class JobChanges:
             },
             undo=None,
             whole={
-                "job": after,
+                "job": job_json(shown),
+                "pauses": pauses,
                 "check": None,
                 "first_look": None,
                 "replaces": before,

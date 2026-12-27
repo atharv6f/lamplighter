@@ -181,7 +181,7 @@ def micro_dollars(dollars: object) -> int | str:
         micro = math.floor(cast(int | float, dollars) * _MICRO)
         if 1 <= micro <= _MOST_DOLLARS * _MICRO:
             return micro
-    return _WRONG_DOLLARS
+    return cannot_be_so(_WRONG_DOLLARS)
 
 
 def _told_fields(line: ToldLine) -> JsonObject:

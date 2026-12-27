@@ -6,14 +6,15 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import JobProposals
-from lamplighter.adapters.in_memory import InMemoryJobLedger
+from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.ports import JsonObject, Plan, ToolResult
 from tests.any_skill import any_skill
+from tests.fake_clock import FakeClock
+from tests.sqlite.helpers import opened
 from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
 
-REPOS = None
 ARGUMENTS: JsonObject = {
     "id": "made-up",
     "once": "2030-01-01 09:00",
@@ -26,12 +27,12 @@ ARGUMENTS: JsonObject = {
 def jobs(store: Path) -> JobProposals:
     return JobProposals(
         store,
+        SqliteJobStore(opened(store / "state.db")),
         lambda: "Pacific/Auckland",
         lambda: True,
         dict,
         any_skill,
-        REPOS,
-        InMemoryJobLedger(),
+        FakeClock(),
     )
 
 

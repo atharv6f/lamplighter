@@ -62,7 +62,7 @@ def test_a_run_by_hand_is_written_for_the_ticker_to_start(tmp_path: Path) -> Non
     (row,) = rows(bench, "tide-watch")
     assert (row.mode, row.state) == ("by_hand", "running")
     assert row.due_at == "2026-11-26T07:35:12.000Z"
-    assert job_from_json(row.job_json)[0] == bench.job("tide-watch")
+    assert job_from_json(row.job_json) == bench.job("tide-watch")
     assert asyncio.run(tool.check(plan.probe)) is True
     assert asyncio.run(tool.check({"kind": "job_changed"})) is None
 

@@ -10,6 +10,7 @@ the call's arguments.
 from datetime import datetime
 from typing import TypeIs
 
+from lamplighter.core.job_change import paused_from
 from lamplighter.core.link.job_drafts import changed_names, job_differences
 from lamplighter.core.link.job_records import job_record
 from lamplighter.core.link.marked_text import marked_up_to_limit
@@ -27,7 +28,9 @@ def proposed_job(
     """Give the draft of the job a question would set up, or None when it sets up none.
 
     `whole` is what the call's plan showed whole, saved with the question.
-    For a change it holds the job as it is now too, under `replaces`.
+    For a change it holds the job as it is now too, under `replaces`, and says
+    under `pauses` whether it would pause the job, which is drawn as paused when
+    the question was asked.
     `question` is its id, the hash your yes is bound to and its level,
     which are the draft's id, hash and level: the yes saves this job, and
     nothing else does. `session` is the chat that proposed it, and `at`
@@ -43,6 +46,8 @@ def proposed_job(
     job = job_from_json(text)
     draft_id, draft_hash, level = question
     asked_at = datetime.fromisoformat(at)
+    if whole.get("pauses") is True:
+        job = paused_from(job, asked_at)
     record = job_record(SavedJob(job, at), first_look, asked_at)
     before = _before(whole.get("replaces"), asked_at)
     differences = () if before is None else job_differences(before, record)

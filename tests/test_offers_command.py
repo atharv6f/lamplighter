@@ -13,6 +13,7 @@ import pytest
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
 from lamplighter.adapters.memory_files import FileMemoryStore
+from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.connector_servers import ReadyServers
 from lamplighter.app.main import main
 from lamplighter.app.model_settings import YourServer
@@ -36,22 +37,20 @@ from lamplighter.ports import (
     ModelRequest,
     TextPart,
 )
+from scripts.made_up_jobs import jobs_in, set_jobs, write_jobs
 from tests.check_draft_kit import USAGE
 from tests.config_kit import loaded, put_in_use
 from tests.fake_clock import FakeClock
 from tests.memory_kit import item
 from tests.model_by_request import Choose, ModelByRequest
 from tests.offer_log import FRIDAY, OfferLog, before, choosing
-from tests.schedule_kit import NO_REPOS
 from tests.settings_text import with_local
+from tests.sqlite.helpers import opened
 from tests.test_check_drafting import Health, model_set
 from tests.test_trace_commands import saved, settings
 
 BRIEF = "Add up the rows. " * 100
-JOBS = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "sums"\nevery_minutes = 30\n'
-    f'brief = "{BRIEF}"\n'
-)
+JOBS = f'zone = "UTC"\n[[jobs]]\nid = "sums"\nevery_minutes = 30\nbrief = "{BRIEF}"\n'
 MAIL = "Did the plumber mail?"
 
 
@@ -276,12 +275,13 @@ def test_an_offer_is_worded_for_you(reason: Reason, words: str) -> None:
 def test_the_jobs_are_read_by_name_with_the_start_of_their_brief(
     tmp_path: Path,
 ) -> None:
-    assert known_jobs(tmp_path, NO_REPOS) == ()
-    jobs = tmp_path / "jobs.toml"
-    jobs.write_text(JOBS, encoding="utf-8")
-    assert known_jobs(tmp_path, NO_REPOS) == (KnownJob("sums", BRIEF[:300]),)
-    jobs.write_text("v = 9", encoding="utf-8")
-    assert isinstance(known_jobs(tmp_path, NO_REPOS), Failure)
+    connection = opened(tmp_path / "state.db")
+    saved = SqliteJobStore(connection)
+    assert asyncio.run(known_jobs(saved)) == ()
+    asyncio.run(set_jobs(connection, jobs_in(JOBS)))
+    assert asyncio.run(known_jobs(saved)) == (KnownJob("Sums", BRIEF[:300]),)
+    connection.execute("UPDATE jobs SET setup = '{}'")
+    assert isinstance(asyncio.run(known_jobs(saved)), Failure)
 
 
 def refusal(tmp_path: Path, up: bool, by_us: bool, service_runs: bool) -> str | None:
@@ -351,7 +351,7 @@ def test_the_command_is_built_on_what_the_app_has_around_your_chats(
     path, store = settings(tmp_path), tmp_path / "store"
     saved(tmp_path, [])
     put_in_use(Path(path))
-    (store / "jobs.toml").write_text(JOBS, encoding="utf-8")
+    write_jobs(store, JOBS)
     asyncio.run(FileMemoryStore(store / "memory").put(item()))
     write_owner(store, Owner(zone="Asia/Tokyo"))
     built: list[OfferParts] = []
@@ -377,7 +377,7 @@ def test_the_command_is_built_on_what_the_app_has_around_your_chats(
     os.close(held)
     assert main(["--config", path, "offers"]) == 0
     assert told == [True, False]
-    assert [job.name for job in built[0].around.jobs] == ["sums"]
+    assert [job.name for job in built[0].around.jobs] == ["Sums"]
     assert built[0].around.facts == (item(),)
     assert str(built[0].zone) == "Asia/Tokyo"
     assert "Left out: slack: not reviewed\n" in capsys.readouterr().err
