@@ -76,9 +76,9 @@ from lamplighter.ports import (
 )
 
 # A model's prompt limit must be at least twice the front, so the history has
-# as much room as the front or more. The settings check asks the same of the
-# front at start. More than twice would refuse a window of 32,768 tokens, and
-# that is what a Mac with less memory can run and what many servers offer.
+# as much room as the front or more. More than twice would refuse a window of
+# 32,768 tokens, and that is what a Mac with less memory can run and what many
+# servers offer.
 FRONTS_PER_LIMIT = 2
 # The answer describes an account's tools, and it is the only place that does.
 # It is given only when the tools fit beside the front, so this cap, about

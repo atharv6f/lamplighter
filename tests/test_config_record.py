@@ -463,6 +463,12 @@ def test_a_rule_a_run_would_refuse_at_its_start_is_refused(
     assert reason in refusal(record)
 
 
+def test_a_rule_for_an_artifact_tool_is_taken(tmp_path: Path) -> None:
+    rule = {"id": "x", "decision": "deny", "tool": "make_artifact"}
+    record = changed(made_up_record(tmp_path), "settings", "policy", "rules", to=[rule])
+    assert refused_config(record) is None
+
+
 def test_a_rule_for_the_explorer_is_taken_unless_no_sub_run_may_start(
     tmp_path: Path,
 ) -> None:
