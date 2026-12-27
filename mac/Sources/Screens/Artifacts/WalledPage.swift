@@ -27,6 +27,7 @@ import WebKit
     private(set) var view: WalledWebView?
 
     @ObservationIgnored private let walls: PageWalls
+    @ObservationIgnored private let scripts: PageScripts
     /// The text asked for last.
     @ObservationIgnored private var html = ""
     /// Whether the page's own first load is still to come. It is the only
@@ -35,8 +36,10 @@ import WebKit
     /// The page's own first load, to tell its failure from a refused move's.
     @ObservationIgnored private var firstLoad: WKNavigation?
 
-    init(walls: PageWalls = .shared) {
+    /// The scripts are the app's own, for every text this page shows.
+    init(walls: PageWalls = .shared, scripts: [PageScript] = []) {
         self.walls = walls
+        self.scripts = PageScripts(scripts)
     }
 
     /// Shows the text as a page. Each text gets a new view, so nothing of
@@ -55,8 +58,19 @@ import WebKit
         }
     }
 
+    /// Calls a function of one of the scripts, once the page is open. It
+    /// throws a `PageScriptError` when there is no answer.
+    func call(_ function: String, of script: String, with text: String = "") async throws
+        -> String?
+    {
+        guard view != nil else { throw PageScriptError.noPage }
+        return try await scripts.call(function, of: script, with: text)
+    }
+
     private func load(_ html: String, with configuration: WKWebViewConfiguration) {
+        scripts.add(to: configuration)
         let view = WalledWebView(frame: .zero, configuration: configuration)
+        scripts.listen(to: view)
         view.navigationDelegate = self
         view.uiDelegate = self
         // A firm press on a link would load it for a preview.

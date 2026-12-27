@@ -62,6 +62,7 @@ private let onlyIn: [Forbidden] =
             name: "WKWebView", pattern: word("WKWebView"),
             allowedIn: [
                 "Sources/Screens/Text/DiagramRenderer.swift",
+                "Sources/Screens/Artifacts/PageScripts.swift",
                 "Sources/Screens/Artifacts/PageWalls.swift",
                 "Sources/Screens/Artifacts/WalledPage.swift",
             ]),
