@@ -1,8 +1,8 @@
 {
-  "screen": "Connector",
+  "screen": "AddAccount",
   "route": {
-    "connector": {
-      "server": "calendar"
+    "addAccount": {
+      "service": "calendar"
     }
   },
   "now": "2026-12-09T14:15:04Z",
@@ -342,6 +342,12 @@
           "connectors": [
             {
               "server": "gmail",
+              "service": "gmail",
+              "title": "Gmail",
+              "name": "Personal",
+              "address": "jo@larkspur.example",
+              "use": "fits",
+              "main": true,
               "state": "ready",
               "tools": 8,
               "tools_hash": "hash-gmail-1",
@@ -351,11 +357,26 @@
           ],
           "offered": [
             {
-              "server": "gmail",
+              "service": "gmail",
               "title": "Gmail",
-              "added": true,
-              "needs": "nothing",
+              "keys_of": [],
+              "needs": "client_id_and_secret",
               "steps": [
+                {
+                  "title": "Create a key at Google",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
+                  "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
+                },
+                {
+                  "title": "Paste the key here",
+                  "say": "Google shows the secret only once."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Tick every box Google shows."
+                }
+              ],
+              "again": [
                 {
                   "title": "Sign in",
                   "say": "Use the Google account you created the key with, and tick every box."
@@ -363,11 +384,28 @@
               ]
             },
             {
-              "server": "calendar",
+              "service": "calendar",
               "title": "Google Calendar",
-              "added": false,
-              "needs": "nothing",
+              "keys_of": [
+                "gmail"
+              ],
+              "needs": "client_id_and_secret",
               "steps": [
+                {
+                  "title": "Create a key at Google",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
+                  "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
+                },
+                {
+                  "title": "Paste the key here",
+                  "say": "Google shows the secret only once."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Tick every box Google shows."
+                }
+              ],
+              "again": [
                 {
                   "title": "Sign in",
                   "say": "Use the Google account you created the key with, and tick every box."
@@ -375,11 +413,17 @@
               ]
             },
             {
-              "server": "notion",
+              "service": "notion",
               "title": "Notion",
-              "added": false,
+              "keys_of": [],
               "needs": "nothing",
               "steps": [
+                {
+                  "title": "Sign in",
+                  "say": "You can't connect a workspace where you're a guest."
+                }
+              ],
+              "again": [
                 {
                   "title": "Sign in",
                   "say": "You can't connect a workspace where you're a guest."
@@ -387,9 +431,9 @@
               ]
             },
             {
-              "server": "slack",
+              "service": "slack",
               "title": "Slack",
-              "added": false,
+              "keys_of": [],
               "needs": "client_id",
               "steps": [
                 {
@@ -405,14 +449,33 @@
                   "title": "Sign in",
                   "say": "Some workspaces need an admin to approve your app first."
                 }
+              ],
+              "again": [
+                {
+                  "title": "Sign in"
+                }
               ]
             },
             {
-              "server": "github",
+              "service": "github",
               "title": "GitHub",
-              "added": false,
+              "keys_of": [],
               "needs": "token",
               "steps": [
+                {
+                  "title": "Create a token at GitHub",
+                  "say": "The form is filled in. Pick your repositories, then click Generate token.",
+                  "page": "https://github.com/settings/personal-access-tokens/new?name=Lamplighter&description=Lets%20Lamplighter%20read%20and%20change%20the%20repositories%20you%20pick.&expires_in=90&contents=write&pull_requests=write&issues=read&metadata=read"
+                },
+                {
+                  "title": "Paste the token here",
+                  "say": "GitHub shows it only once."
+                },
+                {
+                  "title": "Connect"
+                }
+              ],
+              "again": [
                 {
                   "title": "Create a token at GitHub",
                   "say": "The form is filled in. Pick your repositories, then click Generate token.",

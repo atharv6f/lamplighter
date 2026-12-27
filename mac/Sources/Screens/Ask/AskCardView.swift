@@ -93,7 +93,7 @@ struct AskCardView: View {
         }
     }
 
-    /// The tool by its plain name, then each argument's name and its value
+    /// The tool by its plain name and the account it would use, then each argument's name and its value
     /// whole or to its cut, an edit's lines, then the body of each field the
     /// question carries. Names from the code are for Developer pages only.
     private var exactBox: some View {
@@ -102,6 +102,7 @@ struct AskCardView: View {
             case .words(let words): Phrase(words, .exactName)
             case .named(let name): RecordTextView(name, role: .exactName)
             }
+            if let account = question.account { AskedAccountLine(head: AskedAccountHead(account)) }
             ForEach(card.named, id: \.index) { index, argument in
                 RecordTextView(ToolNames.argument(argument.name), role: .exactName)
                 MarkedTextView(argument.value, role: .exact, outsideLabel: ShellWords.fromOutside)
@@ -216,4 +217,19 @@ struct AskCardView: View {
 /// or was refused as not open, and not on the reader.
 private func drawsAnswers(_ control: AnswerControl) -> Bool {
     control != .notOpen && control != .leftOut
+}
+
+/// The account a question's action would be made in, and why that one.
+private struct AskedAccountLine: View {
+    let head: AskedAccountHead
+
+    var body: some View {
+        HStack(spacing: Space.related) {
+            AccountStampView(head.stamp, size: .chip)
+            VStack(alignment: .leading, spacing: 0) {
+                RecordTextView(head.line, role: .itemTitle)
+                if let why = head.why { ShownValueView(why, role: .itemDetail) }
+            }
+        }
+    }
 }

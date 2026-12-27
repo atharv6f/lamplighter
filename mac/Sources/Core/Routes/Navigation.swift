@@ -84,6 +84,13 @@ import Words
         moved()
     }
 
+    /// Shows a page in place of the one shown, which has done its work, so
+    /// "Back" doesn't come back to it.
+    public func openInstead(_ route: Route) {
+        trail[trail.count - 1] = route
+        moved()
+    }
+
     /// Goes back to the page this one was opened from.
     public func back() {
         guard canGoBack else { return }

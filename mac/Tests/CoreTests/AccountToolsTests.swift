@@ -15,36 +15,52 @@ private let notionTools = [
     madeUpTool("notion__create_page", .compensable, canUndo: true),
 ]
 
+private func account(_ server: String, of service: String? = nil) -> AccountHead {
+    AccountHead(madeUpConnector(server, of: service))
+}
+
 private func titles(_ lines: [ToolLine]) -> [PlainName] { lines.map(\.title) }
 
 @Test func toolsThatDoOneThingShareARow() {
-    let tools = accountTools(notionTools, of: "notion")
+    let tools = accountTools(notionTools, of: account("notion"))
     #expect(titles(tools.lookUps) == [.words("Read your pages")])
     #expect(tools.lookUps.first?.names == ["notion__search", "notion__fetch"])
     #expect(titles(tools.changes) == [.words("Add private pages")])
-    #expect(tools.asks == AccountWords.asksFirst)
+}
+
+@Test func theSecondAccountOfAnAppHasTheSameWordsForItsOwnTools() {
+    let tools = accountTools(
+        [madeUpTool("notion2__search"), madeUpTool("notion2__fetch")],
+        of: account("notion2", of: "notion"))
+    #expect(titles(tools.lookUps) == [.words("Read your pages")])
+    #expect(tools.lookUps.first?.names == ["notion2__search", "notion2__fetch"])
 }
 
 @Test func aToolThatIsNotWhatTheRowSaysIsDrawnFromItsRecord() {
     // Others can see this one, so "private pages" would be false.
     var seen = notionTools
     seen[2] = madeUpTool("notion__create_page", .compensable, seenByOthers: true, canUndo: true)
-    let tools = accountTools(seen, of: "notion")
+    let tools = accountTools(seen, of: account("notion"))
     #expect(titles(tools.changes) == [.named(RecordText("Create page"))])
     #expect(tools.changes.first?.detail == "Others can see it")
     // Without its undo, "undo moves the page" would be false too.
     seen[2] = madeUpTool("notion__create_page", .compensable)
-    #expect(titles(accountTools(seen, of: "notion").changes) == [.named(RecordText("Create page"))])
+    #expect(
+        titles(accountTools(seen, of: account("notion")).changes) == [
+            .named(RecordText("Create page"))
+        ])
 }
 
-@Test func aRowIsSplitWhenItsToolsAreNotAllThereOrNotSwitchedAlike() {
+@Test func aRowIsSplitWhenItsToolsAreNotAllThereOrNotAnsweredAlike() {
     var split = notionTools
-    split[1] = madeUpTool("notion__fetch", on: false)
-    let apart = accountTools(split, of: "notion")
+    split[1] = madeUpTool("notion__fetch", answer: .never)
+    let apart = accountTools(split, of: account("notion"))
     #expect(titles(apart.lookUps) == [.named(RecordText("Search")), .named(RecordText("Fetch"))])
-    #expect(apart.lookUps.map(\.on) == [true, false])
+    #expect(apart.lookUps.map(\.answer) == [.allow, .never])
     split[1] = madeUpTool("notion__fetch", change: .gone)
-    #expect(titles(accountTools(split, of: "notion").lookUps) == [.named(RecordText("Search"))])
+    #expect(
+        titles(accountTools(split, of: account("notion")).lookUps) == [.named(RecordText("Search"))]
+    )
 }
 
 @Test func anAccountThisAppHasNoWordsForIsDrawnFromItsRecords() {
@@ -52,9 +68,9 @@ private func titles(_ lines: [ToolLine]) -> [PlainName] { lines.map(\.title) }
         [
             madeUpTool("files__find"), madeUpTool("files__open", seenByOthers: true),
             madeUpTool("files__tag", .reversibleWrite), madeUpTool("files__move", .compensable),
-            madeUpTool("files__delete", .irreversible, on: false),
+            madeUpTool("files__delete", .irreversible, answer: .never),
             madeUpTool("files__send", .externalMessage, seenByOthers: true),
-        ], of: "files")
+        ], of: account("files"))
     #expect(titles(tools.lookUps) == [.named(RecordText("Find"))])
     #expect(tools.lookUps.first?.detail == nil)
     #expect(
@@ -62,12 +78,61 @@ private func titles(_ lines: [ToolLine]) -> [PlainName] { lines.map(\.title) }
             "Others can see it", nil, "Can't be fully undone",
             "Can't be undone", "Sends something to other people, and can't be undone",
         ])
-    // A change that can be put back by itself is not asked about.
-    #expect(tools.asks == nil)
 }
 
-@Test func anAccountThatOnlyReadsSaysNothingOfAsking() {
-    #expect(accountTools([madeUpTool("files__find")], of: "files").asks == nil)
+@Test func aRowIsAllowedOnlyWhenEveryToolBehindItMayBe() {
+    var tools = notionTools
+    #expect(
+        accountTools(tools, of: account("notion")).lookUps[0].choices == [.allow, .ask, .never])
+    tools[1] = madeUpTool("notion__fetch", mayAllow: false)
+    #expect(accountTools(tools, of: account("notion")).lookUps[0].choices == [.ask, .never])
+}
+
+@Test func whatIsPickedIsSentForEveryToolBehindItsRow() {
+    let lines = accountTools(notionTools, of: account("notion")).lines
+    var picked = PickedAnswers()
+    #expect(picked.answer(of: lines[0]) == .allow)
+    picked.pick(.never, for: lines[0])
+    #expect(picked.answer(of: lines[0]) == .never && picked.answer(of: lines[1]) == .allow)
+    #expect(
+        picked.all(of: lines) == [
+            ToolAnswer(tool: "notion__search", answer: .never),
+            ToolAnswer(tool: "notion__fetch", answer: .never),
+            ToolAnswer(tool: "notion__create_page", answer: .allow),
+        ])
+    #expect(!picked.allowsNothing(of: lines))
+    picked.pick(.never, for: lines[1])
+    #expect(picked.allowsNothing(of: lines))
+}
+
+@Test func anAccountIsToldFromAnotherByItsNameAndStamp() {
+    let work = AccountHead(
+        madeUpConnector("gmail2", of: "gmail", name: "Work", address: "jo@halyard.example"))
+    #expect(work.whole == RecordText("Made-up gmail: Work"))
+    #expect(work.line == RecordText("Made-up gmail, jo@halyard.example"))
+    #expect(work.stamp.letter == RecordText("W") && work.app.icon == .mail)
+    // "Work" looks the same in every app, and not like "Personal".
+    #expect(AccountStamp("work").colour == work.stamp.colour)
+    #expect(AccountStamp("Personal").colour != work.stamp.colour)
+    // A server of the owner's own has no name but its app's.
+    let own = AccountHead(madeUpConnector("files", name: "Made-up files", address: nil))
+    #expect(own.whole == RecordText("Made-up files") && own.person == own.name)
+}
+
+@Test func anIdSaysWhichAppItIsOf() {
+    #expect(serviceOfAccount("gmail") == "gmail" && serviceOfAccount("gmail12") == "gmail")
+    // A number at the end of a name this app does not know is the name's own.
+    #expect(serviceOfAccount("files2") == "files2" && serviceOfAccount("42") == "42")
+}
+
+@Test func anAskCardSaysTheAccountAndWhyThatOne() {
+    let asked = AskedAccountHead(
+        AskedAccount(
+            id: "gmail2", app: "Gmail", name: "Work", address: "jo@halyard.example", why: .people))
+    #expect(asked.line == RecordText("Gmail: Work, jo@halyard.example"))
+    #expect(asked.why == .words("You write to them from it"))
+    #expect(asked.stamp == AccountStamp("Work"))
+    #expect(AskedAccountHead(AskedAccount(id: "a", app: "A", name: "A")).line == RecordText("A"))
 }
 
 @MainActor @Test func whatIsTypedIsOneLineForEachValueWithNoSpaces() {

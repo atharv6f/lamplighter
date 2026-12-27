@@ -8,84 +8,139 @@ import LinkRecords
 import SwiftUI
 import Words
 
-/// The first choice of what Lamplighter may do in an account.
+/// The first answers to what Lamplighter may do in an account.
 struct AccountChoosePage: View {
     let page: ChoosePage
     let acts: ConnectorActs
     let context: ScreenContext
-    @State private var off: Set<String> = []
+    @State private var picked = PickedAnswers()
+    @State private var name: String
+
+    init(page: ChoosePage, acts: ConnectorActs, context: ScreenContext) {
+        self.page = page
+        self.acts = acts
+        self.context = context
+        _name = State(initialValue: page.name)
+    }
 
     var body: some View {
-        AccountFrame(page.head, before: AccountWords.connecting, context: context) {
-            ConnectTrail(at: 1)
+        AccountFrame(context: context) {
+            PageTitle(AccountWords.whatMayItDo)
+        } content: {
             if page.notAnswering {
                 AccountNotAnswering(words: AccountWords.notAnswering, acts: acts, context: context)
             } else {
-                AccountToolsView(tools: page.tools, limit: page.limit) { line in
-                    !off.isSuperset(of: line.names)
-                } flip: { line, on in
-                    if on { off.subtract(line.names) } else { off.formUnion(line.names) }
-                }
-                .disabled(acts.isApproving)
+                card.disabled(acts.isBusy)
+                if page.tools.lines.isEmpty { Phrase(AccountWords.noTools, .note) }
+                if let limit = page.limit { AccountFoot(limit, icon: .lock) }
                 AllowRow(
-                    shown: page.shown, off: off,
-                    allowsNothing: off.isSuperset(of: page.tools.lines.flatMap(\.names)),
+                    shown: page.shown, lines: page.tools.lines, picked: picked, name: name,
                     acts: acts, context: context)
+            }
+        }
+    }
+
+    private var card: some View {
+        LinedCard {
+            HStack(spacing: Space.inCard) {
+                AccountStampView(page.head.stamp, size: .chip)
+                RecordTextView(page.head.person, role: .itemTitle)
+            }
+            .padding(Space.inCard)
+            HStack(spacing: Space.inCard) {
+                Phrase(AccountWords.callIt, .itemTitle).accessibilityHidden(true)
+                Spacer(minLength: 0)
+                TextField(text: $name, prompt: Text(verbatim: "")) {
+                    Text(verbatim: AccountWords.callIt.text)
+                }
+                .fieldLook()
+                .frame(maxWidth: 220)
+                .accessibilityLabel(Text(verbatim: AccountWords.accountName.text))
+            }
+            .padding(Space.inCard)
+            ForEach(page.tools.lines) { line in
+                ToolLineView(line: line, answer: picked.answer(of: line)) {
+                    picked.pick($0, for: line)
+                }
             }
         }
     }
 }
 
 extension ConnectorActs {
-    /// Whether an approval is on its way or waits for the owner's yes. What
-    /// is switched meanwhile would not be in it.
-    fileprivate var isApproving: Bool {
-        guard let approve else { return false }
-        return approve.card != nil || !approve.state.isAtAnEnd
+    /// Whether an approval, or a change to the account, is on its way or
+    /// waits for the owner's yes. What is picked meanwhile would not be in it.
+    fileprivate var isBusy: Bool {
+        waits(approve) || waits(setAnswers) || waits(change)
+    }
+
+    private func waits<Params, Returns>(_ control: ActControl<Params, Returns>?) -> Bool {
+        guard let control else { return false }
+        return control.card != nil || !control.state.isAtAnEnd
     }
 }
 
-/// "Not now" and "Allow", then the card that asks for the owner's yes.
+/// "Cancel" and "Allow", then the card that asks for the owner's yes.
 private struct AllowRow: View {
     let shown: Hash
-    let off: Set<String>
-    let allowsNothing: Bool
+    /// The rows there is an answer for.
+    let lines: [ToolLine]
+    let picked: PickedAnswers
+    /// The account's name as typed, or nil where it has no field.
+    let name: String?
     let acts: ConnectorActs
     let context: ScreenContext
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inCard) {
-            HStack(spacing: Space.related) {
-                if allowsNothing { Phrase(AccountWords.nothingOn, .itemDetail) }
-                Spacer(minLength: 0)
-                Button {
-                    context.navigation.back()
-                } label: {
-                    Text(verbatim: AccountWords.notNow.text)
-                }
-                .buttonStyle(.canvas(.line))
-                MemoryActButton(
-                    AccountWords.allow, kind: .ink,
-                    maySend: context.memoryMaySend(Calls.connectorApprove),
-                    state: acts.approve?.state
-                ) { Task { await acts.allow(shown: shown, off: off) } }
-                .disabled(allowsNothing)
-            }
-            AfterApproval(acts: acts, context: context)
+            // The card of the owner's yes has a "Cancel" and a button of its own.
+            if acts.approve?.card == nil { buttons }
+            AfterAct(control: acts.approve, acts: acts, context: context)
         }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: Space.related) {
+            if let whyOff { Phrase(whyOff, .itemDetail) }
+            Spacer(minLength: 0)
+            Button {
+                context.navigation.back()
+            } label: {
+                Text(verbatim: AccountWords.cancel.text)
+            }
+            .buttonStyle(.canvas(.line))
+            MemoryActButton(
+                AccountWords.allow, kind: .ink,
+                maySend: context.memoryMaySend(Calls.connectorApprove),
+                state: acts.approve?.state
+            ) {
+                let answers = picked.all(of: lines)
+                Task { await acts.allow(shown: shown, answers: answers, name: typedName) }
+            }
+            .disabled(whyOff != nil)
+        }
+    }
+
+    private var typedName: String? {
+        name?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var whyOff: AppWords? {
+        if picked.allowsNothing(of: lines) { return AccountWords.nothingAllowed }
+        return typedName?.isEmpty == true ? AccountWords.noName : nil
     }
 }
 
-/// The card that asks for the owner's yes to an approval, and the lines
-/// after it.
-private struct AfterApproval: View {
+/// The card that asks for the owner's yes to a change, and the lines after it.
+private struct AfterAct<Params: Codable & Sendable, Returns: Codable & Sendable>: View {
+    let control: ActControl<Params, Returns>?
     let acts: ConnectorActs
     let context: ScreenContext
 
     var body: some View {
         MemoryAfter(
-            control: acts.approve, zone: context.zone,
-            confirm: { if let approve = acts.approve { await acts.confirm(approve) } })
+            control: control, zone: context.zone,
+            confirm: { if let control { await acts.confirm(control) } })
     }
 }
 
@@ -114,6 +169,8 @@ struct AccountConnectedPage: View {
     let acts: ConnectorActs
     let context: ScreenContext
     @State private var renewing = false
+    /// The new name being typed, or nil while the field is closed.
+    @State private var newName: String?
     @State private var disconnecting: Bool
 
     init(page: ConnectedPage, acts: ConnectorActs, context: ScreenContext) {
@@ -125,10 +182,20 @@ struct AccountConnectedPage: View {
     }
 
     var body: some View {
-        AccountFrame(page.head, context: context) {
+        AccountFrame(context: context) {
+            AccountTitle(head: page.head)
+        } action: {
+            titleActions
+        } content: {
             if renewing, let renew = page.renew {
-                AccountSignInForm(page: renew, acts: acts, context: context) { renewing = false }
-                TextLink(AccountWords.keep) { renewing = false }
+                AccountSignInForm(page: renew, signIn: acts.signIn, context: context) {
+                    await acts.connect(typed: $0, listed: context.listedAccountIds)
+                }
+                // The service may take the sign-in only at a later "Try again".
+                .onChange(of: acts.signIn.wasTaken) {
+                    if acts.signIn.wasTaken { renewing = false }
+                }
+                TextLink(AccountWords.cancel) { renewing = false }
             } else {
                 parts
             }
@@ -143,23 +210,35 @@ struct AccountConnectedPage: View {
         }
     }
 
+    private var titleActions: some View {
+        HStack(spacing: Space.related) {
+            Button {
+                newName = page.name
+            } label: {
+                Text(verbatim: AccountWords.rename.text)
+            }
+            .buttonStyle(.canvas(.line, height: .small))
+            .disabled(!mayChange)
+            DisconnectButton(isAsked: $disconnecting, context: context)
+        }
+    }
+
     @ViewBuilder private var parts: some View {
+        if newName != nil { nameField }
+        AfterAct(control: acts.change, acts: acts, context: context)
+        MemoryAfter(control: acts.remove, zone: context.zone)
         if let trouble = page.trouble {
             AccountNotAnswering(words: trouble, acts: acts, context: context)
         }
-        if let example = page.example {
-            TryAsking(example: example) { context.navigation.openHome(writing: example) }
+        AccountUseCard(page: page, acts: acts)
+            .disabled(acts.isBusy || !mayChange)
+        AccountToolsView(tools: page.tools, limit: page.limit, answer: \.answer) { answer, line in
+            Task { await acts.answer(answer, for: line) }
         }
-        if page.head.server == gitHubServer, context.memoryOffered.contains("coding") {
+        .disabled(acts.isBusy || !context.memoryMaySend(Calls.connectorSetAnswers).sends)
+        AfterAct(control: acts.setAnswers, acts: acts, context: context)
+        if page.head.app.service == gitHubService, context.memoryOffered.contains("coding") {
             GitHubReposPart(context: context)
-        }
-        AccountToolsView(tools: page.tools, limit: page.limit, isOn: \.on) { line, on in
-            Task { await acts.setLine(line, on: on, page: page) }
-        }
-        .disabled(acts.isApproving || !context.memoryMaySend(Calls.connectorSetTool).sends)
-        AfterApproval(acts: acts, context: context)
-        ForEach(page.tools.lines.flatMap(\.names), id: \.self) { tool in
-            MemoryAfter(control: acts.switches[tool], zone: context.zone)
         }
         let users = jobsUsing(
             account: page.head.server,
@@ -167,12 +246,68 @@ struct AccountConnectedPage: View {
         if !users.isEmpty {
             LabelledPart(JobsWords.usedBy) { JobsUsersNames(users: users, context: context) }
         }
+        if let example = page.example {
+            TryAsking(example: example) { context.navigation.openHome(writing: example) }
+        }
         AccountSignInCard(page: page, acts: acts, context: context) {
-            acts.pageAsks()
+            acts.signIn.pageAsks()
             renewing = true
         }
-        DisconnectButton(
-            title: page.head.title, isAsked: $disconnecting, acts: acts, context: context)
+    }
+
+    private var mayChange: Bool { context.memoryMaySend(Calls.connectorChange).sends }
+
+    private var nameField: some View {
+        NamingField(
+            Binding(get: { newName ?? page.name }, set: { newName = $0 }), icon: .edit,
+            label: AccountWords.accountName, hint: ChatsInOrderWords.namingHint,
+            onSave: {
+                let typed = newName ?? page.name
+                Task { if await acts.rename(to: typed, from: page.name) { newName = nil } }
+            },
+            onCancel: { newName = nil })
+    }
+}
+
+/// When the account is used, and whether it is its app's main one.
+private struct AccountUseCard: View {
+    let page: ConnectedPage
+    let acts: ConnectorActs
+
+    var body: some View {
+        SettingsGroup {
+            SettingsRow {
+                Phrase(AccountWords.usesIt, .itemTitle)
+            } control: {
+                SettingsPicker(
+                    shown: AccountChoices.use.shown(page.use),
+                    choices: AccountChoices.uses.compactMap { use in
+                        AccountChoices.use.words[use].map { (value: use, words: $0) }
+                    },
+                    chosen: page.use
+                ) { use in
+                    guard use != page.use else { return }
+                    Task { await acts.use(use) }
+                }
+            }
+            if let main = page.main { mainRow(main) }
+        }
+    }
+
+    private func mainRow(_ main: MainAccount) -> some View {
+        SettingsRow {
+            MemoryLineText(main.title, role: .itemTitle)
+        } control: {
+            Toggle(
+                isOn: Binding(
+                    get: { main.isOn }, set: { if $0 { Task { await acts.makeMain() } } })
+            ) {
+                Text(MemoryLineText.drawn(main.title))
+            }
+            .toggleStyle(.canvasSwitch)
+            .labelsHidden()
+            .disabled(!main.canTurnOn)
+        }
     }
 }
 
@@ -205,11 +340,12 @@ private struct AccountSignInCard: View {
     let renew: () -> Void
 
     var body: some View {
-        let standing = acts.pictured(context)
+        let standing = acts.signIn.pictured(context)
         LabelledPart(AccountWords.signInLabel) {
-            AccountStandingNotice(standing: standing, acts: acts)
+            AccountStandingNotice(standing: standing, signIn: acts.signIn)
             if standing == .waiting {
-                AccountWaitCard(standing: standing, page: nil, acts: acts, now: context.now)
+                AccountWaitCard(
+                    standing: standing, page: nil, signIn: acts.signIn, now: context.now)
             } else {
                 LinedCard {
                     TileRow {
@@ -253,38 +389,28 @@ private struct AccountSignInCard: View {
     }
 
     private func signInAgain() {
-        let listed = listedServers(
-            context.source.loader.state(Calls.connectorList, ConnectorListParams()))
-        Task { await acts.signInAgain(listed: listed) }
+        let listed = context.listedAccountIds
+        Task { await acts.connect(typed: nil, listed: listed) }
     }
 }
 
-/// "Disconnect Gmail" at the end of a page, which asks first, and what came
-/// of it.
+/// "Disconnect", which asks first.
 private struct DisconnectButton: View {
-    let title: RecordText
     @Binding var isAsked: Bool
-    let acts: ConnectorActs
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.blocks) {
-            Button {
-                isAsked = true
-            } label: {
-                Text(
-                    MemoryLineText.drawn([
-                        .words(AccountWords.disconnect + " "), .record(title),
-                    ]))
-            }
-            .buttonStyle(.canvas(.remove))
-            .disabled(!context.memoryMaySend(Calls.connectorRemove).sends)
-            MemoryAfter(control: acts.remove, zone: context.zone)
+        Button {
+            isAsked = true
+        } label: {
+            Text(verbatim: AccountWords.disconnect.text)
         }
+        .buttonStyle(.canvas(.remove, height: .small))
+        .disabled(!context.memoryMaySend(Calls.connectorRemove).sends)
     }
 }
 
-/// "Disconnect Gmail?", with what it does, what it leaves, and the jobs that
+/// "Disconnect Gmail: Work?", with what it does, what it leaves, and the jobs that
 /// won't run without it.
 private struct DisconnectQuestion: View {
     let head: AccountHead
@@ -298,7 +424,7 @@ private struct DisconnectQuestion: View {
             isAsked = false
         } title: {
             MemoryLineText(
-                [.words(AccountWords.disconnect + " "), .record(head.title), .words("?")],
+                [.words(AccountWords.disconnect + " "), .record(head.whole), .words("?")],
                 role: .askTitle)
         } line: {
             JobsLineView(
@@ -308,7 +434,7 @@ private struct DisconnectQuestion: View {
             Button {
                 isAsked = false
             } label: {
-                Text(verbatim: AccountWords.keep.text)
+                Text(verbatim: AccountWords.cancel.text)
             }
             .buttonStyle(.canvas(.line))
             Button(action: leave) { Text(verbatim: AccountWords.disconnect.text) }
@@ -347,51 +473,45 @@ struct AccountReviewPage: View {
     let page: ConnectorReviewPage
     let acts: ConnectorActs
     let context: ScreenContext
-    @State private var off: Set<String>
+    @State private var picked = PickedAnswers()
     @State private var disconnecting = false
 
-    init(page: ConnectorReviewPage, acts: ConnectorActs, context: ScreenContext) {
-        self.page = page
-        self.acts = acts
-        self.context = context
-        _off = State(initialValue: page.off)
-    }
-
     var body: some View {
-        AccountFrame(
-            page.head, before: AccountWords.review, line: ConnectionsWords.reviewLead,
-            context: context
-        ) {
+        AccountFrame(context: context) {
+            AccountTitle(head: page.head)
+        } action: {
+            // The one way out when the owner does not want the change, or
+            // the service cannot approve it, as with a tool that is gone.
+            DisconnectButton(isAsked: $disconnecting, context: context)
+        } content: {
+            MemoryAfter(control: acts.remove, zone: context.zone)
+            Phrase(ConnectionsWords.reviewLead, .lead)
             VStack(alignment: .leading, spacing: Space.cards) {
                 if !page.changed.isEmpty {
                     LabelledPart(ConnectionsWords.whatChanged) {
                         LinedCard {
                             ForEach(page.changed) { row in
                                 ReviewRowView(
-                                    row: row, isOn: !off.contains(row.id),
+                                    row: row, answer: picked.answer(of: row.line),
                                     isOpen: context.local["connections.open"]
                                         == .string(row.id)
-                                ) { flip([row.id], $0) }
+                                ) { picked.pick($0, for: row.line) }
                             }
                         }
                     }
                 }
                 if !page.unchanged.lines.isEmpty {
-                    AccountToolsView(tools: page.unchanged, limit: nil) { line in
-                        !off.isSuperset(of: line.names)
-                    } flip: { line, on in
-                        flip(line.names, on)
+                    AccountToolsView(
+                        tools: page.unchanged, limit: nil, answer: picked.answer(of:)
+                    ) { answer, line in
+                        picked.pick(answer, for: line)
                     }
                 }
             }
-            .disabled(acts.isApproving)
+            .disabled(acts.isBusy)
             AllowRow(
-                shown: page.shown, off: off, allowsNothing: off.isSuperset(of: stillThere),
+                shown: page.shown, lines: stillThere, picked: picked, name: nil,
                 acts: acts, context: context)
-            // The one way out when the owner does not want the change, or
-            // the service cannot approve it, as with a tool that is gone.
-            DisconnectButton(
-                title: page.head.title, isAsked: $disconnecting, acts: acts, context: context)
         }
         .holdingJobs(in: context.source.loader)
         .overlay {
@@ -401,35 +521,31 @@ struct AccountReviewPage: View {
                     acts: acts, context: context)
             }
         }
-        // The tools changed again while the page was open: what was switched
+        // The tools changed again while the page was open: what was picked
         // for the ones before does not hold for these.
-        .onChange(of: page.shown) { off = page.off }
+        .onChange(of: page.shown) { picked = PickedAnswers() }
     }
 
-    private var stillThere: [String] {
-        page.changed.filter { $0.change != .gone }.map(\.id)
-            + page.unchanged.lines.flatMap(\.names)
-    }
-
-    private func flip(_ tools: [String], _ on: Bool) {
-        if on { off.subtract(tools) } else { off.formUnion(tools) }
+    private var stillThere: [ToolLine] {
+        page.changed.filter { $0.change != .gone }.map(\.line) + page.unchanged.lines
     }
 }
 
-/// One tool that changed, with its switch and the words behind the change.
+/// One tool that changed, with its answer and the words behind the change.
 private struct ReviewRowView: View {
     let row: ReviewRow
-    let isOn: Bool
-    let flip: @MainActor (Bool) -> Void
+    let answer: AccountAnswer
+    let pick: @MainActor (AccountAnswer) -> Void
     @State private var isOpen: Bool
 
     /// `isOpen` is whether the words show from the start, as in a picture.
     init(
-        row: ReviewRow, isOn: Bool, isOpen: Bool, flip: @escaping @MainActor (Bool) -> Void
+        row: ReviewRow, answer: AccountAnswer, isOpen: Bool,
+        pick: @escaping @MainActor (AccountAnswer) -> Void
     ) {
         self.row = row
-        self.isOn = isOn
-        self.flip = flip
+        self.answer = answer
+        self.pick = pick
         _isOpen = State(initialValue: isOpen)
     }
 
@@ -439,14 +555,14 @@ private struct ReviewRowView: View {
                 Dot(.needs)
             } title: {
                 MemoryLineText(
-                    [.words(row.label + " "), plainNamePiece(row.tool.shown)], role: .itemTitle)
+                    [.words(row.label + " "), plainNamePiece(row.line.title)], role: .itemTitle)
             } detail: {
                 if let detail = row.detail { Phrase(detail, .itemDetail) }
             } trailing: {
                 HStack(spacing: Space.inCard) {
                     OpensMore(AccountWords.details, isOpen: $isOpen)
                     if row.change != .gone {
-                        AccountSwitch(name: row.tool.shown, isOn: isOn, flip: flip)
+                        AnswerPicker(line: row.line, answer: answer, pick: pick)
                     }
                 }
             }
@@ -462,7 +578,7 @@ private struct ReviewRowView: View {
                     outsideLabel: ConnectionsWords.approvedWording)
             }
             MarkedTextView(
-                boxed: row.tool.words, role: .itemDetail,
+                boxed: row.line.tools[0].words, role: .itemDetail,
                 outsideLabel: row.approved == nil
                     ? ConnectionsWords.serversDescription : ConnectionsWords.wordingNow)
             if let note = row.changesNote { Phrase(note, .itemDetail) }

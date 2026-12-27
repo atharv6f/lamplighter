@@ -198,7 +198,8 @@ public enum ActivityAnswer: Sendable, Equatable {
     }
 
     private func server(_ entry: AttentionEntry) -> JobsLine {
-        JobsLine([.record(RecordText(entry.connector.map(ToolNames.readable) ?? ""))])
+        let app = entry.connector.map { ToolNames.readable(serviceOfAccount($0)) }
+        return JobsLine([.record(RecordText(app ?? ""))])
     }
 }
 

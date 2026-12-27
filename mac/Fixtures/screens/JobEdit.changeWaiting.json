@@ -635,6 +635,12 @@
           "connectors": [
             {
               "server": "gmail",
+              "service": "gmail",
+              "title": "Gmail",
+              "name": "Personal",
+              "address": "jo@larkspur.example",
+              "use": "fits",
+              "main": true,
               "state": "ready",
               "tools": 8,
               "tools_hash": "hash-gmail-1",
@@ -644,11 +650,26 @@
           ],
           "offered": [
             {
-              "server": "gmail",
+              "service": "gmail",
               "title": "Gmail",
-              "added": true,
-              "needs": "nothing",
+              "keys_of": [],
+              "needs": "client_id_and_secret",
               "steps": [
+                {
+                  "title": "Create a key at Google",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
+                  "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
+                },
+                {
+                  "title": "Paste the key here",
+                  "say": "Google shows the secret only once."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Tick every box Google shows."
+                }
+              ],
+              "again": [
                 {
                   "title": "Sign in",
                   "say": "Use the Google account you created the key with, and tick every box."
@@ -670,6 +691,12 @@
         "result": {
           "connector": {
             "server": "gmail",
+            "service": "gmail",
+            "title": "Gmail",
+            "name": "Personal",
+            "address": "jo@larkspur.example",
+            "use": "fits",
+            "main": true,
             "state": "ready",
             "tools": 8,
             "tools_hash": "hash-gmail-1",
@@ -683,7 +710,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -704,7 +732,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -725,7 +754,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -746,7 +776,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -767,7 +798,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -788,7 +820,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -809,7 +842,8 @@
               "action_class": "irreversible",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "ask",
+              "may_allow": false,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -830,7 +864,8 @@
               "action_class": "compensable",
               "seen_by_others": false,
               "can_undo": true,
-              "on": false,
+              "answer": "never",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
