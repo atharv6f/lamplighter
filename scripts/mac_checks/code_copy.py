@@ -41,6 +41,11 @@ def require_on_a_branch(clone: Path, commit: str) -> None:
         raise UnknownCommit(commit)
 
 
+def branch_point(clone: Path, commit: str) -> str:
+    """Give the commit of `next` that the commit's branch last held."""
+    return _git(clone, "merge-base", commit, "origin/next").strip()
+
+
 def make_copy(clone: Path, copy: Path, commit: str) -> None:
     """Make the copy again from nothing, at the commit.
 

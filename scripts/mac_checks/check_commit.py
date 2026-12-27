@@ -7,7 +7,13 @@ from functools import partial
 from pathlib import Path
 
 from scripts.mac_checks.checks import CHECKS
-from scripts.mac_checks.code_copy import GitRefused, make_copy, new_files
+from scripts.mac_checks.code_copy import (
+    GitRefused,
+    branch_point,
+    make_copy,
+    new_files,
+)
+from scripts.mac_checks.drawn_before import judged
 from scripts.mac_checks.one_command import Clocks, Ended, environment, run_command
 from scripts.mac_checks.waiting_line import Request
 
@@ -42,9 +48,6 @@ def check_commit(
     """
     pictures = output / "pictures"
     pictures.mkdir(parents=True, exist_ok=True)
-    env = environment(
-        given, {"UV_PYTHON": PYTHON, "SNAPSHOT_ARTIFACTS": str(pictures / "differing")}
-    )
 
     def start_clean() -> None:
         # Also here, for a run that was killed before it could do it.
@@ -55,18 +58,13 @@ def check_commit(
     try:
         start_clean()
         for name in request.checks:
-            check = CHECKS[name]
-            run = partial(
-                run_command,
-                (*STAY_AWAKE, *check.command),
-                copy / check.folder,
-                check.minutes * 60,
-                env,
-                output / f"{name}.txt",
-                clocks,
-            )
+            printed = output / f"{name}.txt"
+            run = partial(_run, name, copy, pictures, printed, given, clocks)
             ended[name] = run_until_awake(run, start_clean)
             _keep_new_pictures(copy, pictures / "new")
+            if name == "pictures":
+                draw = partial(_draw_before, request, clone, output, given, clocks)
+                ended[name] = judged(ended[name], printed, pictures, draw)
     except (GitRefused, OSError) as error:
         # This commit's end, and not the queue's: the next may be fine.
         for name in request.checks:
@@ -74,6 +72,50 @@ def check_commit(
     finally:
         forget_built_apps(copy)
     return ended
+
+
+def _run(
+    name: str,
+    copy: Path,
+    pictures: Path,
+    printed: Path,
+    given: Mapping[str, str],
+    clocks: Clocks,
+) -> Ended:
+    check = CHECKS[name]
+    added = {"UV_PYTHON": PYTHON, "SNAPSHOT_ARTIFACTS": str(pictures / "differing")}
+    return run_command(
+        (*STAY_AWAKE, *check.command),
+        copy / check.folder,
+        check.minutes * 60,
+        environment(given, added),
+        printed,
+        clocks,
+    )
+
+
+def _draw_before(
+    request: Request,
+    clone: Path,
+    output: Path,
+    given: Mapping[str, str],
+    clocks: Clocks,
+) -> Path:
+    """Draw the gallery at the commit's branch point, and give the pictures' folder.
+
+    In a copy of its own, so what the commit's own checks built stays.
+    """
+    before = output / "before"
+    copy = before / "copy"
+    before.mkdir(exist_ok=True)
+    start_clean = partial(make_copy, clone, copy, branch_point(clone, request.commit))
+    start_clean()
+    run = partial(
+        _run, "pictures", copy, before, before / "pictures.txt", given, clocks
+    )
+    run_until_awake(run, start_clean)
+    shutil.rmtree(copy)
+    return before / "differing"
 
 
 def run_until_awake(run: Callable[[], Ended], start_clean: Callable[[], None]) -> Ended:

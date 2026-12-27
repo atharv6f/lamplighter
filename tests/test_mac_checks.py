@@ -269,6 +269,52 @@ def test_a_run_started_to_outlive_its_terminal_does(queue: Queue) -> None:
     assert "app: passed" in running.communicate(timeout=20)[0]
 
 
+# A gallery that draws what the commit's own file says for each of two
+# pictures, and is told by the checkout which of them are not as saved.
+GALLERY = """
+mkdir -p "$SNAPSHOT_ARTIFACTS"
+for name in Diagram Chat; do
+    test -e $name.txt && cp $name.txt "$SNAPSHOT_ARTIFACTS/$name.png"
+done
+run="Test run with 65 tests in 0 suites"
+echo "$run failed after 2.1 seconds with $(cat issues) issues."
+exit 1
+"""
+
+
+def drawn(queue: Queue, branch: str, issues: int, **pictures: str) -> str:
+    gallery = queue.github / "mac" / "Gallery"
+    gallery.mkdir(parents=True, exist_ok=True)
+    (gallery / "issues").write_text(str(issues))
+    for name, text in pictures.items():
+        (gallery / f"{name}.txt").write_text(text)
+    return queue.commit("", branch=branch)
+
+
+@pytest.mark.parametrize(
+    ("issues", "chat", "said"),
+    [
+        (2, "old", "passed, with 2 pictures drawn as before this commit"),
+        (2, "new", "failed, with 1 pictures drawn as before this commit"),
+        # Another test of the gallery failed beside the two pictures.
+        (3, "old", "failed, with 2 pictures drawn as before this commit"),
+    ],
+)
+def test_a_picture_this_mac_draws_its_own_way_is_told_from_a_changed_one(
+    queue: Queue, issues: int, chat: str, said: str
+) -> None:
+    program(queue.home / "programs", "swift", GALLERY)
+    drawn(queue, "next", 2, Diagram="smooth", Chat="old")
+    commit = drawn(queue, "work", issues, Diagram="smooth", Chat=chat)
+    queue.ask("add", commit, "pictures", "--asked-by", "A thread")
+
+    assert f"pictures: {said}" in queue.ask("run")
+
+    pictures = queue.folder / "output" / "1" / "pictures"
+    left = {file.name for file in (pictures / "differing").rglob("*.png")}
+    assert left == ({"Chat.png"} if chat == "new" else set())
+
+
 def test_the_built_apps_are_taken_out_of_the_macs_list(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
