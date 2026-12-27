@@ -291,6 +291,7 @@ private let withAPaidModel = StatusReads(
     #expect(
         routeLineProblems(RouteLines(routes: StatusRoutes.lines, parts: StatusRoutes.parts)) == [
             "Status calls into notices, which no line of status needs",
+            "Status calls into pause_work, which no line of status needs",
             "Status calls into privacy, which no line of status needs",
             "StatusLocal calls into models, which no line of status needs",
         ])

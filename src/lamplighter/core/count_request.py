@@ -4,6 +4,7 @@ from lamplighter.core.context_build import Built
 from lamplighter.core.interruptible import CutShort, Finished, NotStarted, interruptible
 from lamplighter.core.limits import time_left_ms
 from lamplighter.core.prompt_limit import own_output
+from lamplighter.core.right_of_way import call_signal
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
@@ -14,7 +15,10 @@ from lamplighter.ports import Failure
 async def count_request(
     session_id: str, view: RunView, built: Built, spec: RunSpec, deps: Deps
 ) -> int | None:
-    """Give the run's model's own count of the step's request, or None for a stop.
+    """Give the run's model's own count of the step's request, or None when cut.
+
+    It is cut by your stop, or by a chat that needs the model: the next pass
+    finds which.
 
     The most that the count can be out by is added to it. A model that
     can't count, or gives no count in time, leaves the request's estimate.
@@ -28,7 +32,9 @@ async def count_request(
     request = built.request(output, deadline_ms, retries=0)
     raced = await interruptible(
         deps.models[named.name].count_tokens(request),
-        deps.running.signal_for(session_id),
+        call_signal(
+            deps.running.signal_for(session_id), deps.way, named.profile.stays_on_mac
+        ),
         deps.clock,
         allowance_s=(deadline_ms + spec.cancel_bound_ms) / 1000,
         bound_s=spec.cancel_bound_ms / 1000,

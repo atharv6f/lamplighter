@@ -221,9 +221,10 @@ def test_the_mark_moves_with_every_setting() -> None:
             Owner(zone="Europe/Lisbon", default_mode="ask", notices_to_phone=False),
             Owner(zone="Europe/Lisbon", default_mode="ask", trace_port=7007),
             Owner(zone="Europe/Lisbon", default_mode="ask", day_follows_zone=True),
+            Owner(zone="Europe/Lisbon", default_mode="ask", stay_awake=True),
         )
     }
-    assert len(marks) == 6
+    assert len(marks) == 7
 
 
 @pytest.mark.parametrize(
@@ -298,6 +299,7 @@ def test_each_change_has_its_own_line(bench: Make) -> None:
         default_mode="auto",
         notices_to_phone=False,
         day_follows_zone=True,
+        stay_awake=True,
         trace_port=7007,
     )
     _, lines = _asked(found, "strong")
@@ -306,6 +308,7 @@ def test_each_change_has_its_own_line(bench: Make) -> None:
         "Notices that need you are no longer copied to your phone.",
         "The trace viewer moves from port 6006 to port 7007.",
         "The spending day turns at your midnight.",
+        "This Mac does not sleep while it is on power, so jobs run on time.",
     ]
 
 
@@ -340,6 +343,14 @@ def test_a_change_from_settings_you_did_not_see_is_refused(bench: Make) -> None:
     made.context.settings.held.put(Owner(zone="Asia/Tokyo"))
     _refused(made.set(rev=old, notices_to_phone=False), "changed_since_shown")
     assert made.kept.written == []
+
+
+def test_staying_awake_is_set_at_once_and_told_once_saved(bench: Make) -> None:
+    made = bench()
+    assert not made.get().settings.stay_awake
+    assert _answer(made.set(stay_awake=True))["stay_awake"]
+    assert made.context.settings.held.get().stay_awake
+    assert made.kept.told == 1
 
 
 def test_a_repeat_of_the_request_writes_nothing_again(bench: Make) -> None:
