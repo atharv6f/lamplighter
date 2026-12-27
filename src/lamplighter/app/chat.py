@@ -88,6 +88,7 @@ from lamplighter.ports import (
     EventLog,
     Executor,
     Failure,
+    FolderStore,
     IdSource,
     Inbox,
     JsonObject,
@@ -184,6 +185,7 @@ class Stores:
     memory: MemoryStore
     deleted: DeletedStore
     disk_folders: DiskFolderStore
+    folders: FolderStore
     looks_secret: Callable[[str], str | None]
     close: Callable[[], None]
     changes_made: ChangesMade | None = None
@@ -470,7 +472,9 @@ async def _served(
         terminal.show_line,
     )
     first = runs.start_on(config, tooling)
-    projector = TraceProjector(stores.log, stores.blobs, parts.sink, parts.cursor)
+    projector = TraceProjector(
+        stores.log, stores.blobs, stores.folders, parts.sink, parts.cursor
+    )
     try:
         failed = await _talk(
             session_id, first.deps, runs, terminal, runs.kill_all, projector

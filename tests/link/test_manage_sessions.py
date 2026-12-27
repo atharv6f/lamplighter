@@ -759,6 +759,19 @@ def test_a_helper_that_moved_on_after_it_was_read_stops_the_delete(
     assert bench.rows_of(CHAT) == {"events": 3}
 
 
+def test_a_helper_is_deleted_with_its_chat_and_not_alone(bench: Bench) -> None:
+    bench.started(CHAT)
+    started: JsonObject = {
+        "channel": "sub_run",
+        "conversation": "made-up-helper",
+        "mode": "auto",
+        "parent": {"session_id": CHAT, "run_id": "run-1", "call_id": "c1"},
+    }
+    bench.save("made-up-helper", SESSION_STARTED, started)
+    _refused(bench.delete("made-up-helper"), "bad_request")
+    _deleted(bench.delete(CHAT))
+
+
 def _kept(bench: Bench) -> tuple[DeletedThing, ...]:
     found = run(SqliteDeletedStore(bench.connection).kept())
     assert not isinstance(found, Failure), found

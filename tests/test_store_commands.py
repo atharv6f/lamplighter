@@ -168,6 +168,25 @@ def test_a_session_you_deleted_is_not_deleted_again(
     assert "There is no session sess-a." in capsys.readouterr().err
 
 
+def test_delete_refuses_a_helper_whose_chat_is_there(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_store(tmp_path)
+    connection = opened(tmp_path / "store" / "state.db")
+    parent: JsonObject = {"session_id": "sess-a", "run_id": "r-1", "call_id": "c1"}
+    started: JsonObject = {
+        "channel": "sub_run",
+        "conversation": "helper",
+        "mode": None,
+        "parent": parent,
+    }
+    helper = NewEvent("session_started", READ_VERSION[SESSION_STARTED], started, AT)
+    asyncio.run(SqliteEventLog(connection, {}, 10_000).append("helper", [helper], 0))
+    connection.close()
+    assert store_command(tmp_path, "delete", "helper") == 1
+    assert "This is a helper of a chat." in capsys.readouterr().err
+
+
 def test_delete_refuses_a_session_whose_run_has_not_ended(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

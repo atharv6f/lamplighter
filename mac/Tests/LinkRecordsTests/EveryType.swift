@@ -320,6 +320,8 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "RecordDecisionsReturns": { try JSONEncoder().encode(try JSONDecoder().decode(RecordDecisionsReturns.self, from: $0)) },
     "RecordTraceParams": { try JSONEncoder().encode(try JSONDecoder().decode(RecordTraceParams.self, from: $0)) },
     "RecordTraceReturns": { try JSONEncoder().encode(try JSONDecoder().decode(RecordTraceReturns.self, from: $0)) },
+    "SessionTraceParams": { try JSONEncoder().encode(try JSONDecoder().decode(SessionTraceParams.self, from: $0)) },
+    "SessionTraceReturns": { try JSONEncoder().encode(try JSONDecoder().decode(SessionTraceReturns.self, from: $0)) },
     "RecordDayParams": { try JSONEncoder().encode(try JSONDecoder().decode(RecordDayParams.self, from: $0)) },
     "RecordDayReturns": { try JSONEncoder().encode(try JSONDecoder().decode(RecordDayReturns.self, from: $0)) },
     "MachineryGetParams": { try JSONEncoder().encode(try JSONDecoder().decode(MachineryGetParams.self, from: $0)) },

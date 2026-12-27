@@ -749,6 +749,18 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// The address of the page that shows a whole chat in the trace viewer on this Mac: every turn
+    /// of it, with its helpers' work. The app opens it; it draws no trace itself.
+    public static let sessionTrace =
+        Call<SessionTraceParams, SessionTraceReturns>(
+        row: CallRow(
+            name: "session.trace",
+            kind: CallKind.read,
+            capability: "developer",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// The day's report: one UTC day counted from the log.
     public static let recordDay =
         Call<RecordDayParams, RecordDayReturns>(
@@ -2523,6 +2535,7 @@ public enum Calls {
         recordSent.row,
         recordDecisions.row,
         recordTrace.row,
+        sessionTrace.row,
         recordDay.row,
         machineryGet.row,
         recordCompare.row,

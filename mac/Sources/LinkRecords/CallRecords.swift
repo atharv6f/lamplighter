@@ -2797,6 +2797,49 @@ public struct RecordTraceReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The address of the page that shows a whole chat in the trace viewer on this Mac: every turn of
+/// it, with its helpers' work. The app opens it; it draws no trace itself.
+public struct SessionTraceParams: Codable, Sendable, Equatable {
+    /// Which chat, or which run of a job.
+    public let session: SessionId
+
+    /// Makes the record from its fields.
+    public init(session: SessionId) {
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+    }
+}
+
+/// The address of the page that shows a whole chat in the trace viewer on this Mac: every turn of
+/// it, with its helpers' work. The app opens it; it draws no trace itself.
+public struct SessionTraceReturns: Codable, Sendable, Equatable {
+    /// The address, always on 127.0.0.1. Null when there is none.
+    public let address: String?
+
+    /// Why there is none: traces are off, the viewer is down, or nothing of the chat is sent yet,
+    /// or its newest turn was deleted in the viewer.
+    public let whyNot: MarkedText?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(address: String? = nil, whyNot: MarkedText? = nil, atPos: Pos) {
+        self.address = address
+        self.whyNot = whyNot
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case address
+        case whyNot = "why_not"
+        case atPos = "at_pos"
+    }
+}
+
 /// The day's report: one UTC day counted from the log.
 public struct RecordDayParams: Codable, Sendable, Equatable {
     /// The UTC day.
