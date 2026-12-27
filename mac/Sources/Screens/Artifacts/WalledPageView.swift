@@ -14,7 +14,7 @@ struct WalledPageView: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .task(id: html) { await page.show(html) }
+            .task(id: html) { await page.open(html) }
     }
 
     @ViewBuilder private var content: some View {

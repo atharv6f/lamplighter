@@ -35,6 +35,8 @@ struct ChatView: View {
     @State private var firstMadeAtOnce: String?
 
     let panel: ChatPanelPlace?
+    /// The artifact open beside the chat.
+    let artifact: ArtifactId?
     /// The item a search found, when the page is the stretch read around it.
     let around: ItemId?
     /// The word the search found in that item.
@@ -45,7 +47,7 @@ struct ChatView: View {
     /// and its acts are another's; opening a panel, or going from a
     /// stretch to the newest, keeps the page.
     static let lines = [
-        RouteName.chat, .chatAround, .runDetails, .runStep, .undoPlan, .runChanges,
+        RouteName.chat, .chatAround, .runDetails, .runStep, .undoPlan, .runChanges, .artifact,
     ].map { name in
         ViewLine(route: name) { route, parts, context in
             guard let session = chatSession(of: route) else { return AnyView(EmptyView()) }
@@ -54,7 +56,8 @@ struct ChatView: View {
             return AnyView(
                 ChatView(
                     context: context, parts: parts, session: session,
-                    panel: ChatPanelPlace(route), around: found?.item, word: found?.word
+                    panel: ChatPanelPlace(route), artifact: artifactShown(by: route),
+                    around: found?.item, word: found?.word
                 )
                 .id(ChatPageKey(source: ObjectIdentifier(context.source), session: session)))
         }
@@ -62,11 +65,12 @@ struct ChatView: View {
 
     init(
         context: ScreenContext, parts: [PartLine], session: SessionId, panel: ChatPanelPlace?,
-        around: ItemId?, word: String?
+        artifact: ArtifactId?, around: ItemId?, word: String?
     ) {
         self.context = context
         self.parts = parts
         self.panel = panel
+        self.artifact = artifact
         self.around = around
         self.word = word
         // Made here rather than when the page appears, so the first frame
@@ -197,7 +201,8 @@ struct ChatView: View {
         ChatPage(
             scroll: scroll, toEnd: (chat.sends?.sends.count ?? 0) + toldToEnd,
             follows: state.stretch == nil && !state.isEarlierVersion,
-            toEndWords: ChatWords.goToNewest
+            toEndWords: ChatWords.goToNewest,
+            columnWidth: artifact == nil ? nil : ArtifactPanel.chatWidth
         ) {
             HStack(spacing: Space.related) {
                 if state.isPrivate {
@@ -274,7 +279,13 @@ struct ChatView: View {
                 composer(state)
             }
         } panel: {
-            if let panel {
+            if let artifact {
+                ArtifactPanel(artifact: artifact, context: context) {
+                    context.navigation.closeChatPanel(of: state.session)
+                }
+                // Another artifact starts afresh.
+                .id(artifact)
+            } else if let panel {
                 ChatPanelView(
                     place: panel, session: state.session, context: context, parts: parts)
             } else {

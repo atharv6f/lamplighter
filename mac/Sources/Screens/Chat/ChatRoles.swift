@@ -52,6 +52,9 @@ extension TextRole {
     static let chatDetailText = TextRole(.body, Palette.ink2)
     /// What one step did, at the head of its panel.
     static let chatStepTitle = TextRole(.heading, Palette.ink, heading: true)
+    /// The title of an artifact, over its page beside the chat.
+    static let artifactTitle = TextRole(
+        .body.semibold, Palette.ink, oneLine: true, heading: true)
     /// When a step ran, and a quiet note in its panel.
     static let chatQuiet = TextRole(.small, Palette.ink3)
     /// What a web page says, in an opened step.
