@@ -42,7 +42,7 @@ import Observation
     }
     /// The images and files the owner added and has not sent. Nil where no act can go.
     public var attachments: Attachments? { unsent.attachments }
-    /// The chats and saved facts the owner linked and has not sent.
+    /// The chats, jobs and saved facts the owner linked and has not sent.
     public var links: DraftLinks { unsent.links }
     /// The chat its messages go to, for the list of what they can link.
     public var linksInto: SessionId? { session }

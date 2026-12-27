@@ -110,8 +110,9 @@ private struct LinkChipFace<Said: View>: View {
         }
         .lineLimit(1)
         .padding(.horizontal, Space.blocks)
+        // The row of chips gives each its own width up to this, and a longer
+        // name ends in dots.
         .frame(maxWidth: 320, alignment: .leading)
-        .fixedSize(horizontal: true, vertical: false)
         .frame(height: 30)
         .background(RoundedRectangle(cornerRadius: LinkChipShape.radius).fill(Palette.fill))
         .contentShape(RoundedRectangle(cornerRadius: LinkChipShape.radius))
@@ -132,9 +133,11 @@ struct LinksPrivateLine: View {
         if chat.waitsForPrivate, let link = chat.links.all.first(where: \.isPrivate) {
             HStack(spacing: Space.related) {
                 PrivateMark()
-                RecordTextView(RecordText(link.thing.title), role: .detailValue)
-                    .lineLimit(1).layoutPriority(-1)
-                Phrase(LinksWords.isPrivate, .notice)
+                HStack(spacing: 0) {
+                    RecordTextView(RecordText(link.thing.title), role: .detailValue)
+                        .lineLimit(1).layoutPriority(-1)
+                    Phrase(LinksWords.isPrivate, .notice)
+                }
                 Spacer(minLength: Space.blocks)
                 Button(LinksWords.makePrivate.text) { Task { await chat.privacy.turnOn() } }
                     .buttonStyle(.canvas(.line, height: .small))
@@ -153,9 +156,11 @@ struct LinksStartPrivateLine: View {
         if let link = links.all.first(where: \.isPrivate) {
             HStack(spacing: Space.related) {
                 PrivateMark()
-                RecordTextView(RecordText(link.thing.title), role: .detailValue)
-                    .lineLimit(1).layoutPriority(-1)
-                Phrase(LinksWords.isPrivateSoIsThis, .notice)
+                HStack(spacing: 0) {
+                    RecordTextView(RecordText(link.thing.title), role: .detailValue)
+                        .lineLimit(1).layoutPriority(-1)
+                    Phrase(LinksWords.isPrivateSoIsThis, .notice)
+                }
             }
             .noteUnderTheDraft()
         }
@@ -172,8 +177,9 @@ struct LinksTooManyLine: View {
 }
 
 extension TextRole {
-    /// The name on a chip of a linked thing.
-    static let linkChip = TextRole(.small, Palette.ink, oneLine: true)
+    /// The name on a chip of a linked thing. It is not kept at its full
+    /// width, so a long one is cut where the chip ends.
+    static let linkChip = TextRole(.small, Palette.ink)
     /// The quiet words after it.
     static let linkChipDetail = TextRole(.small, Palette.ink3, oneLine: true)
 }

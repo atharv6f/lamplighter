@@ -221,7 +221,7 @@
     [
      "links",
      "[string]?",
-     "The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat or a saved fact. The model is told what each says now. One that is not there any more is `no_such`. A private one in a session that is not private is `private_thing`."
+     "The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a saved fact or a job. The model is told what each says now. One that is not there any more is `no_such`. A private one in a session that is not private is `private_thing`."
     ],
     [
      "model",

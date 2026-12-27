@@ -5,6 +5,10 @@ from dataclasses import replace
 from lamplighter.adapters.sqlite import (
     SqliteArtifactLibrary,
     SqliteArtifactStore,
+    SqliteChangeStore,
+    SqliteDeletedStore,
+    SqliteJobLedger,
+    SqliteJobStore,
     SqliteLinkStore,
 )
 from lamplighter.app.link import OwnParts
@@ -13,14 +17,17 @@ from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.images import ImageParts
 from lamplighter.app.link.session_shelf import SessionShelf
 from lamplighter.app.link.wire_memory import MemoryParts
-from lamplighter.app.readers import ArtifactReader, ChatReader, FactReader
+from lamplighter.app.readers import ArtifactReader, ChatReader, FactReader, JobReader
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
+    ByYou,
     Failure,
+    JobPut,
     MemoryItem,
     NewArtifact,
+    ScheduledJob,
     inbound_event_id,
     run_asker,
 )
@@ -39,10 +46,17 @@ def link_bench(bench: ChatBench, *facts: MemoryItem) -> ChatBench:
     own = bench.context.own
     memory = memory_bench(*facts).context.own.get(MemoryParts)
     artifacts = SqliteArtifactLibrary(bench.connection)
+    jobs = SqliteJobStore(bench.connection)
+    rows, changes = (
+        SqliteJobLedger(bench.connection),
+        SqliteChangeStore(bench.connection),
+    )
+    deleted = SqliteDeletedStore(bench.connection)
     things = things_with(
         {
-            "chat": ChatReader(bench.log),
+            "chat": ChatReader(bench.log, deleted),
             "fact": FactReader(memory.store),
+            "job": JobReader(jobs, deleted, rows, changes),
             "artifact": ArtifactReader(artifacts),
         }
     )
@@ -51,7 +65,7 @@ def link_bench(bench: ChatBench, *facts: MemoryItem) -> ChatBench:
         own.get(ImageParts),
         own.get(FileParts),
         SessionShelf(),
-        ChatLinkParts(SqliteLinkStore(bench.connection), memory.store, artifacts),
+        ChatLinkParts(SqliteLinkStore(bench.connection), memory.store, artifacts, jobs),
         things,
     ]
     bench.context = replace(bench.context, own=OwnParts(parts))
@@ -66,6 +80,12 @@ def artifact_made(bench: ChatBench, title: str, private: bool = False) -> str:
     new = NewArtifact(artifact_id, "document", title, PLAIN, (), YOU, asker, False)
     assert not isinstance(run(store.make(new)), Failure)
     return artifact_id
+
+
+def set_up(bench: ChatBench, job: ScheduledJob, at: str) -> None:
+    """Save the job as you set it up at this time."""
+    put = JobPut(job, None, ByYou("mac"))
+    assert run(SqliteJobStore(bench.connection).put(put, at)) is None
 
 
 def answered(

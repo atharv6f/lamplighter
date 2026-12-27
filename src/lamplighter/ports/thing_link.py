@@ -12,7 +12,14 @@ from lamplighter.ports.thing_name import ThingName
 # `made_from` what its text was taken from. A job was `set_up_in` a chat,
 # `works_by` a skill and works `with` an account.
 type HowLinked = Literal[
-    "in", "used", "about", "made_in", "made_from", "set_up_in", "works_by", "with"
+    "in",
+    "used",
+    "about",
+    "made_in",
+    "made_from",
+    "set_up_in",
+    "works_by",
+    "with",
 ]
 
 

@@ -333,8 +333,7 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
-    /// Delete a session's saved data from this Mac. It always exports first, as today. The service
-    /// saves that the session was deleted before it removes anything. It cannot be undone, and it
+    /// Delete a session. It is kept for 30 days, and `deleted.bring_back` puts it back whole. It
     /// takes power from nobody, so it is a press on a control that says so.
     public static let sessionDelete =
         Call<SessionDeleteParams, SessionDeleteReturns>(
@@ -566,6 +565,43 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// Everything deleted that can come back, the newest first. After 30 days a thing is emptied
+    /// and is here no more.
+    public static let deletedList =
+        Call<DeletedListParams, DeletedListReturns>(
+        row: CallRow(
+            name: "deleted.list",
+            kind: CallKind.read,
+            capability: "deleted",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Put a deleted thing back where it was, with its id and everything it held. A chat whose
+    /// folder is gone comes back in no folder. A job comes back on or paused, as it was, and the
+    /// times it missed are not made up for.
+    public static let deletedBringBack =
+        Call<DeletedBringBackParams, DeletedBringBackReturns>(
+        row: CallRow(
+            name: "deleted.bring_back",
+            kind: CallKind.act,
+            capability: "deleted",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown"]))
+
+    /// Empty everything in the list now. It cannot be undone. A list that changed since the owner
+    /// saw it is not emptied.
+    public static let deletedEmpty =
+        Call<DeletedEmptyParams, DeletedEmptyReturns>(
+        row: CallRow(
+            name: "deleted.empty",
+            kind: CallKind.act,
+            capability: "deleted",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
     /// Events of the log as saved, in order.
     public static let recordEvents =
         Call<RecordEventsParams, RecordEventsReturns>(
@@ -762,7 +798,8 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
-    /// Remove a folder. Its sessions are kept and no longer filed.
+    /// Delete a folder. Its sessions are kept and no longer filed. It is kept for 30 days, and
+    /// `deleted.bring_back` puts it back with the sessions it held.
     public static let folderRemove =
         Call<FolderRemoveParams, FolderRemoveReturns>(
         row: CallRow(
@@ -1048,7 +1085,8 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown"]))
 
-    /// Remove a job. Its past runs stay in the record, and its id is never used again.
+    /// Delete a job. It can be brought back for 30 days, with `deleted.bring_back`. Its past runs
+    /// stay in the record, and its id is never used again.
     public static let jobRemove =
         Call<JobRemoveParams, JobRemoveReturns>(
         row: CallRow(
@@ -1401,8 +1439,9 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
-    /// Forget a fact, or every fact that came from one session. It is no longer used. The fact's
-    /// row stays, marked forgotten, so the record of what shaped past replies stays true.
+    /// Forget a fact, or every fact that came from one session. It is no longer used. It is kept
+    /// for 30 days, and `deleted.bring_back` puts it back in use. Then its words go, and its row
+    /// stays, so the record of what shaped past replies stays true.
     public static let memoryForget =
         Call<MemoryForgetParams, MemoryForgetReturns>(
         row: CallRow(
@@ -2116,7 +2155,8 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "bad_skill"]))
 
-    /// Remove a skill from use. It takes power away, so it is a press. Its texts are kept.
+    /// Remove a skill from use. It takes power away, so it is a press. It is kept for 30 days, and
+    /// `deleted.bring_back` puts it back in use.
     public static let skillRemove =
         Call<SkillRemoveParams, SkillRemoveReturns>(
         row: CallRow(
@@ -2234,6 +2274,9 @@ public enum Calls {
         siteList.row,
         siteSignOut.row,
         siteTookSignIn.row,
+        deletedList.row,
+        deletedBringBack.row,
+        deletedEmpty.row,
         recordEvents.row,
         recordSent.row,
         recordDecisions.row,

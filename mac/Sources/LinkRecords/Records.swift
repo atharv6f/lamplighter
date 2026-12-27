@@ -1330,6 +1330,37 @@ public struct Site: Codable, Sendable, Equatable {
     }
 }
 
+/// Something the owner deleted that can still come back.
+public struct DeletedThing: Codable, Sendable, Equatable {
+    /// What it is.
+    public let thingKind: DeletedKind
+
+    /// Its id, which is a skill's name.
+    public let id: String
+
+    /// What it was called: a chat's name or its first words, a fact's words, an artifact's title,
+    /// or a name. Empty for a chat that had neither.
+    public let title: String
+
+    /// When it was deleted.
+    public let deletedAt: Time
+
+    /// Makes the record from its fields.
+    public init(thingKind: DeletedKind, id: String, title: String, deletedAt: Time) {
+        self.thingKind = thingKind
+        self.id = id
+        self.title = title
+        self.deletedAt = deletedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case thingKind = "thing_kind"
+        case id
+        case title
+        case deletedAt = "deleted_at"
+    }
+}
+
 /// One event of the log, exactly as saved, in its newest form. For the Developer page only: every
 /// other screen reads the projected records, so that a change to a payload never breaks them.
 public struct SavedEvent: Codable, Sendable, Equatable {
@@ -4270,7 +4301,7 @@ public struct MessageLink: Codable, Sendable, Equatable {
     public let id: String
 
     /// A chat's name then, or the start of its first message, or the start of the fact, or an
-    /// artifact's title then.
+    /// artifact's title or a job's name then.
     public let title: String
 
     /// Makes the record from its fields.
@@ -4301,7 +4332,7 @@ public struct LinkChoice: Codable, Sendable, Equatable {
     /// Its name, or the start of what it says.
     public let title: String
 
-    /// When it last changed.
+    /// When it last changed, or when a job was set up.
     public let at: Time
 
     /// Whether it is private, or was once: linked in a new session, it makes that private.

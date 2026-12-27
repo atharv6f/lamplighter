@@ -11,13 +11,11 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters import FileBlobStore
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteEventLog,
     SqliteSessionSearch,
 )
-from lamplighter.adapters.sqlite.retention import export_session
 from lamplighter.core.event_types import (
     PRIVACY_CHANGED,
     READ_VERSION,
@@ -37,13 +35,13 @@ from lamplighter.ports import (
     FoundText,
     NewEvent,
     SentLink,
-    SessionDelete,
     SessionSearch,
     SideLogEvents,
     inbound_event_id,
     to_plain,
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
+from tests.deleted_kit import session_delete
 from tests.fake_clock import FakeClock
 from tests.sqlite.helpers import AT, opened, run
 
@@ -330,18 +328,7 @@ def test_other_events_are_not_searched(world: World) -> None:
 def test_a_deleted_session_is_never_found(world: World) -> None:
     world.said("sess-a", "the old draft")
     world.named("sess-a", name="Old draft")
-    blobs = FileBlobStore(world.folder / "blobs", FakeClock(), LIMIT)
-    report = run(
-        export_session(
-            world.log._connection,  # pyright: ignore[reportPrivateUsage]
-            blobs,
-            "sess-a",
-            world.folder / "out",
-            FakeClock(),
-        )
-    )
-    assert not isinstance(report, Failure), report
-    delete = ActChange(delete=SessionDelete("sess-a", report.files_sha256))
+    delete = ActChange(delete=session_delete("sess-a"))
     assert not isinstance(run(world.acts.save(None, delete)), Failure)
     assert world.texts("draft") == () and world.names("draft") == ()
 

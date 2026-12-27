@@ -47,7 +47,7 @@ import Words
     }
     /// The images and files the owner added to the first message. None on the reader.
     public var attachments: Attachments? { unsent.attachments }
-    /// The chats and saved facts linked in the first message.
+    /// The chats, jobs and saved facts linked in the first message.
     public var links: DraftLinks { unsent.links }
     /// A chat not yet started is no chat of the list.
     public var linksInto: SessionId? { nil }

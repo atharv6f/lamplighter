@@ -60,12 +60,14 @@ private let here = SessionId(rawValue: "here")
                 used("trip", "Trip to Porto"), used("secret", nil, state: .hidden),
                 used("m-0123456789ab", "Tea is green", kind: .fact),
                 used("a-00000000000a", "Boat trip", kind: .artifact),
+                used("prices", "Trip prices", kind: .job),
             ],
             usedIn: [used("plan", "Plan")]), of: here)
     #expect(
         menu?.uses.map(\.page) == [
             .chat(SessionId(rawValue: "trip")), .memoryFact(MemoryId(rawValue: "m-0123456789ab")),
             .artifact(here, ArtifactId(rawValue: "a-00000000000a")),
+            .job(JobId(rawValue: "prices")),
         ])
     #expect(menu?.usedIn.map(\.title) == [RecordText("Plan")])
     #expect(menu?.count == 4)
@@ -118,8 +120,23 @@ private let here = SessionId(rawValue: "here")
             == "From Memory")
     let trip = madeUpChoice("trip", "Boat trip", kind: .artifact)
     #expect(LinksWords.detail(of: trip, now: now, in: zone).text == "Artifact, today")
+    #expect(
+        LinksWords.detail(of: madeUpChoice("prices", "Trip prices", kind: .job), now: now, in: zone)
+            .text == "Job")
     #expect(LinksWords.newer(1).text == "1 newer message")
     #expect(LinksWords.newer(2).text == "2 newer messages")
+}
+
+@Test func aThingWithNoNameSaysWhatKindItIs() {
+    let said: [LinkedKind: [String]] = [
+        .chat: ["A chat", "A deleted chat", "A private chat"],
+        .fact: ["A saved memory", "A deleted memory", "A private memory"],
+        .job: ["A job", "A deleted job", "A private job"],
+    ]
+    for (kind, words) in said {
+        let lines = [LinksWords.thing(kind), LinksWords.deleted(kind), LinksWords.hidden(kind)]
+        #expect(lines.map(\.text) == words)
+    }
 }
 
 /// The lines of the steps a chat's page shows.

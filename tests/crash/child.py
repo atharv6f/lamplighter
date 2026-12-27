@@ -23,21 +23,29 @@ from typing import Any
 
 from lamplighter.adapters import FileBlobStore, SystemClock
 from lamplighter.adapters.sqlite import (
+    SqliteActStore,
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
-    delete_session,
     open_database,
 )
-from lamplighter.app.main import told_deleted
+from lamplighter.core.deleted_session import (
+    session_brought_back,
+    session_deleted,
+    sessions_emptied,
+)
 from lamplighter.ports import (
+    ActChange,
     Action,
     Begun,
+    DeletedThing,
     EffectResult,
     Failure,
     Inbound,
     NewEvent,
     Sender,
+    SessionDelete,
+    ThingName,
     effect_key,
 )
 
@@ -45,6 +53,21 @@ AT = "2026-11-26T07:35:12.345Z"
 SESSIONS = ("crash-a", "crash-b", "crash-c")
 MAX_RECORD_BYTES = 4 * 1024 * 1024
 MAX_BLOB_BYTES = 1024 * 1024
+
+
+_CHAT = DeletedThing(ThingName("chat", "crash-a"), "Paint colors", False, AT)
+# The change of each planted mode about a deleted chat.
+OF_DELETED = {
+    "delete_before_commit": ActChange(
+        delete=SessionDelete(_CHAT), service=session_deleted("crash-a", 3, AT)
+    ),
+    "bring_back_before_commit": ActChange(
+        restore=(_CHAT.name,), service=session_brought_back("crash-a", AT)
+    ),
+    "empty_before_commit": ActChange(
+        empty=(_CHAT.name,), service=sessions_emptied(["crash-a"], AT)
+    ),
+}
 
 
 class Reporter:
@@ -232,23 +255,11 @@ async def planted(mode: str, folder: Path, report: Reporter) -> None:  # noqa: C
         # is planted by replacing it in this process only.
         os.replace = _die_instead  # pyright: ignore[reportAttributeAccessIssue]
         await stores.blobs.put(b"a blob that never gets its name", "text/plain")
-    elif mode in ("delete_before_commit", "delete_after_commit"):
-        statement = (
-            "COMMIT"
-            if mode == "delete_before_commit"
-            else ("PRAGMA wal_checkpoint(TRUNCATE)")
-        )
-        trace(kill_at(statement, 1))
-        await delete_session(
-            stores.connection,
-            stores.blobs,
-            "crash-a",
-            folder / "export",
-            SystemClock(),
-            folder / "audit",
-            lambda exported: told_deleted("crash-a", exported, AT),
-            MAX_RECORD_BYTES,
-        )
+    elif mode in OF_DELETED:
+        trace(kill_at("COMMIT", 1))
+        # Killed in the save of the change, with each of its rows written.
+        acts = SqliteActStore(stores.connection, SystemClock(), MAX_RECORD_BYTES)
+        await acts.save(None, OF_DELETED[mode])
     report.say(op="the planted kill did not fire")
 
 

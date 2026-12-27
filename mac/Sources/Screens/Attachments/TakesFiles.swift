@@ -38,7 +38,7 @@ extension EnvironmentValues {
     @Entry var fileIsOver = false
 }
 
-/// The "+" in a composer: it adds files, or a chat or a saved fact, and asks
+/// The "+" in a composer: it adds files, or a chat, a job or a saved fact, and asks
 /// which where the service takes both. Files are picked in the Mac's own file
 /// panel. Any file can be picked: what one is goes by its bytes, and the
 /// service says so when it can't open it.

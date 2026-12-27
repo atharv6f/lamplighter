@@ -8,6 +8,7 @@ from lamplighter.core.chat_turns import ChatTurn, in_full, turns_of
 from lamplighter.core.things import UNREADABLE
 from lamplighter.ports import (
     Asker,
+    DeletedStore,
     EventLog,
     Failure,
     JsonObject,
@@ -56,10 +57,10 @@ _SPEC = ToolSpec(
 class ReadChat:
     """The one tool that reads a whole past chat. Satisfies ToolProvider."""
 
-    def __init__(self, log: EventLog, asker: Asker) -> None:
+    def __init__(self, log: EventLog, deleted: DeletedStore, asker: Asker) -> None:
         """Read the chats in `log` for the runs `asker` is."""
         self._log = log
-        self._reader = ChatReader(log)
+        self._reader = ChatReader(log, deleted)
         self._asker: Asker = asker
 
     def list_tools(self) -> tuple[ToolEntry, ...]:

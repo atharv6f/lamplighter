@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from lamplighter.app.artifact_stores import ArtifactStores
 from lamplighter.app.config import Config
 from lamplighter.ports import (
     Clock,
@@ -85,6 +86,7 @@ class LinkStores:
     outbox: Outbox
     jobs: JobLedger
     operations: OperationStore
+    artifacts: ArtifactStores
     connection: sqlite3.Connection
 
 

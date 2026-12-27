@@ -1,4 +1,4 @@
-// Linking a chat or a saved fact in a message: when the list an "@" opens is
+// Linking a chat, a job or a saved fact in a message: when the list an "@" opens is
 // open, what Return picks from it, what a copied link becomes, and what goes
 // with the message. A private thing makes a new chat private and waits in an
 // ordinary one.

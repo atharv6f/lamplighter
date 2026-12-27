@@ -20,6 +20,8 @@ public enum Deletable: Sendable, Hashable {
     case skill(SkillName)
     /// A fact in memory.
     case fact(MemoryId)
+    /// Everything deleted that could still come back.
+    case everythingDeleted
 }
 
 /// The words that name what is deleted, under the question.
@@ -30,6 +32,8 @@ public enum DeletableName: Sendable, Equatable {
     case record(RecordText)
     /// A fact, which is its own name.
     case marked(MarkedText)
+    /// The app's own words, as for how many things go.
+    case words(AppWords)
 }
 
 /// One deletion, from the question to the service's answer.
@@ -104,7 +108,7 @@ public final class PlainDeletion<
         by: Calls.folderRemove, FolderRemoveParams(folder: folder.id), acts: acts)
 }
 
-/// The deletion of a skill. The service keeps its text in the history.
+/// The deletion of a skill.
 @MainActor public func deletion(ofSkill skill: SkillName, acts: ActRunner) -> any Deletion {
     PlainDeletion(
         of: .skill(skill), named: .record(skillName(skill)), by: Calls.skillRemove,

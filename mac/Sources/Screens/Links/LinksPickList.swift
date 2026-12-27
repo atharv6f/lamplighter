@@ -1,4 +1,4 @@
-// The list an "@" opens over the message box, of the chats and saved facts to
+// The list an "@" opens over the message box, of the chats, jobs and saved facts to
 // link in the message ("Mention"). The owner types on while it is open: Down
 // and Up move the highlight, Return picks, and Escape closes it.
 
@@ -149,6 +149,7 @@ extension LinkedKind {
         switch self {
         case .fact: .memory
         case .artifact: .page
+        case .job: .clock
         default: .talk
         }
     }

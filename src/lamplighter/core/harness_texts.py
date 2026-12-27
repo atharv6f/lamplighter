@@ -388,6 +388,14 @@ def linked_artifact() -> str:
     )
 
 
+def linked_job() -> str:
+    """Give the note beside a job you linked, whose name follows it."""
+    return (
+        "The user linked this job of theirs, which runs on its own at set times."
+        " look_at_jobs gives its setup and its results."
+    )
+
+
 def newer_turns(chat: str, count: int, first: int) -> str:
     """Tell the model that a chat linked by an earlier message has gone on since."""
     turns, gives = ("turn", "it") if count == 1 else ("turns", "them")
@@ -1267,14 +1275,6 @@ the pages the brief needs.
 When you have what the brief asks for, or cannot get it, end with a short
 report: what you found, the addresses you read it on, and what you could
 not do. The report is all the other run receives."""
-
-
-def session_deleted(exported_to: str) -> str:
-    """Tell you that a session was deleted, naming only where its export went.
-
-    It holds no name and no word of the session, which is gone.
-    """
-    return f"A session was deleted. Its export is in {exported_to}."
 
 
 def moved_to(place: str) -> str:

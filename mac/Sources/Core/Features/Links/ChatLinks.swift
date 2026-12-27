@@ -78,6 +78,7 @@ public func linkedPage(_ kind: LinkedKind, _ id: String, in session: SessionId) 
     case .chat: .chat(SessionId(rawValue: id))
     case .fact: .memoryFact(MemoryId(rawValue: id))
     case .artifact: .artifact(session, ArtifactId(rawValue: id))
+    case .job: .job(JobId(rawValue: id))
     default: nil
     }
 }

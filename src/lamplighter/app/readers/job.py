@@ -2,9 +2,11 @@
 
 from dataclasses import dataclass
 
+from lamplighter.app.readers.gone import gone
 from lamplighter.core import Deleted, Thing
 from lamplighter.ports import (
     ChangeStore,
+    DeletedStore,
     Failure,
     JobLedger,
     JobStore,
@@ -15,15 +17,20 @@ from lamplighter.ports import (
     job_json,
 )
 
-# How many of a deleted job's rows are read for whether it was private.
+# How many rows of a job deleted long ago are read for whether it was private.
 _ROWS_READ = 200
 
 
 @dataclass(frozen=True)
 class JobReader:
-    """Reads the saved jobs, and tells a deleted one from its changes and runs."""
+    """Reads the saved jobs and the deleted ones.
+
+    A job deleted before the store kept deleted things is known only from its
+    runs and its changes.
+    """
 
     saved: JobStore
+    deleted: DeletedStore
     ledger: JobLedger
     changes: ChangeStore
 
@@ -37,14 +44,15 @@ class JobReader:
             if job.id == name.id:
                 version = job_hash(job_json(job))
                 return Thing(name, job.name, job.private, job.outside, version)
-        return await self._deleted(name)
+        kept = await gone(self.deleted, name)
+        return await self._deleted_long_ago(name) if kept is None else kept
 
-    async def _deleted(self, name: ThingName) -> Deleted | None | Failure:
+    async def _deleted_long_ago(self, name: ThingName) -> Deleted | None | Failure:
         rows = await self.ledger.page(RowsQuery(job_id=name.id, limit=_ROWS_READ))
         if isinstance(rows, Failure):
             return rows
         if not rows:
-            # Its changes no longer say what it was, so it counts as private.
+            # Its changes don't say what it was, so it counts as private.
             changes = await self.changes.of(name)
             if isinstance(changes, Failure):
                 return changes

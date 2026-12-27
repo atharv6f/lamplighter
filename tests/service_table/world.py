@@ -92,10 +92,10 @@ from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.link import OwnParts, SignalHub
 from lamplighter.app.link.bench_book import BenchBook
-from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
-from lamplighter.app.link.own_parts import LinkWiring, WireSources
+from lamplighter.app.link.own_parts import LinkWiring
 from lamplighter.app.link.wire_checks import wire_checks
 from lamplighter.app.link.wire_coding import wire_coding
+from lamplighter.app.link.wire_deleted import wire_deleted
 from lamplighter.app.link.wire_folders import wire_folders
 from lamplighter.app.link.wire_improvement import (
     LoopBuilt,
@@ -150,6 +150,7 @@ from lamplighter.core.policy import PolicySettings
 from lamplighter.ports import (
     END_STATES,
     JOBS_CHANNEL,
+    SESSION_ATTRIBUTE,
     WAKE_CHECKED,
     BlobStore,
     Check,
@@ -183,7 +184,7 @@ from lamplighter.ports import (
     service_session_id,
     utc_text,
 )
-from lamplighter.ports.owner_link import NewConnection, Refusal
+from lamplighter.ports.owner_link import NewConnection
 from scripts.made_up_jobs import jobs_in, write_jobs
 from tests.account_kit import no_checks
 from tests.crash_table.world import ASKED_TEXT, nothing_left
@@ -283,10 +284,9 @@ from tests.sheet_kit import NO_SHEETS
 from tests.short_folder import short_folder
 from tests.sim_bot_api import SimBotApi, Update
 from tests.store_reading import (
-    read_exported,
+    read_brought_back,
     read_saved,
     read_unsettled,
-    with_exported,
 )
 from tests.test_rollout_rule import RULE_FILE
 from tests.tooling_kit import ENDED_WELL
@@ -354,8 +354,9 @@ class ServiceWorld:
     code of each process that ended by itself, in order. `link` is the
     running process's owner link, `reads` counts its reads of the inbox,
     `racing` says a late take back is being sent from inside one, and
-    `resumed_before` says the process started after your resume. `said_in_delete`
-    says your message from the phone in the delete's moment was sent.
+    `resumed_before` says the process started after your resume. `said_before_delete`
+    says your message from the phone in the delete's moment was sent, and
+    `before_empty` is what the store held before you emptied your chat.
     `configs` and `rollout` are the stored configs and the rollout's rows,
     which outlive every process as the disk would, and `owed` your draft
     and what the rollout's rows left owed, when the scenario puts a rule.
@@ -386,6 +387,7 @@ class ServiceWorld:
     owed: SkillOwed | None = None
     placer: PlaceChanger | None = None
     deleter: ChatDeleter | None = None
+    before_empty: Saved | None = None
     resumer: Resumer | None = None
     promoter: Promoter | None = None
     phone: PhoneChanger | None = None
@@ -414,7 +416,7 @@ class ServiceWorld:
     reads: int = 0
     racing: bool = False
     resumed_before: bool = False
-    said_in_delete: bool = False
+    said_before_delete: bool = False
 
     @property
     def store(self) -> Path:
@@ -472,16 +474,18 @@ class ServiceWorld:
         return read_saved(self.store)
 
     def kept(self) -> Saved:
-        """Give what the store holds, with each deleted chat's export added back.
+        """Give what the store would hold with the chat you deleted brought back.
 
-        A chat you deleted lives on only in its export, so the rules about
-        messages and replies read it there.
+        So the rules about messages and replies hold it too. Once you empty
+        it, it is what the store held just before.
         """
+        if self.before_empty is not None:
+            return self.before_empty
         saved = self.saved()
         deleter = self.deleter
-        if deleter is None or deleter.deleted is None:
+        if deleter is None or deleter.deleted is None or deleter.chat is None:
             return saved
-        return with_exported(saved, read_exported(Path(deleter.deleted.path)))
+        return read_brought_back(self.store, deleter.chat)
 
 
 def native_id(update: Update) -> str:
@@ -570,7 +574,9 @@ def is_done(world: ServiceWorld) -> bool:
     put = world.putter is None or world.putter.done
     placed = world.placer is None or world.placer.done
     deleter = world.deleter
-    deleted = deleter is None or deleter.deleted is not None
+    # An emptied chat goes from the trace store in a pass of its own, which a
+    # kill can cut off. The next start does it again.
+    deleted = deleter is None or (deleter.done and not still_traced(world))
     resumer = world.resumer
     resumed = resumer is None or (resumer.done and (not resumer.late or resumer.raced))
     phoned = world.phone is None or world.phone.done
@@ -606,6 +612,21 @@ def is_done(world: ServiceWorld) -> bool:
         and told
         and nothing_left(saved)
     )
+
+
+def still_traced(world: ServiceWorld) -> list[str]:
+    """Give the spans the trace store holds of the chat you emptied.
+
+    A chat you only deleted keeps its trace, as it can come back.
+    """
+    deleter = world.deleter
+    if deleter is None or deleter.emptied is None:
+        return []
+    return [
+        span.name
+        for span in world.sink.held
+        if span.attributes[SESSION_ATTRIBUTE] == deleter.chat
+    ]
 
 
 def new_world(scenario: ServiceScenario) -> ServiceWorld:
@@ -669,9 +690,10 @@ def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
     if scenario.moves_chat:
         world.placer = PlaceChanger()
     if scenario.deletes_chat:
-        exports = world.root / "exports"
-        exports.mkdir(mode=0o700)
-        world.deleter = ChatDeleter(exports)
+        world.deleter = ChatDeleter(
+            partial(_said_before_delete, world),
+            partial(_kept_before_empty, world) if scenario.empties_deleted else None,
+        )
     if scenario.resumes:
         late = scenario.takes_back_at is not None
         world.resumer = Resumer(kept=len(scenario.said), late=late)
@@ -944,7 +966,7 @@ def _capabilities_used(world: ServiceWorld) -> tuple[str, ...]:
         (world.promoter, ("improvement",)),
         (world.putter, ("rules",)),
         (world.placer, ("reply_place", "manage_sessions")),
-        (world.deleter, ("manage_sessions",)),
+        (world.deleter, ("manage_sessions", "deleted")),
         (world.resumer, ("safe_mode_messages",)),
         (world.phone, ("phone",)),
         (world.signer, ("signed_confirmation",)),
@@ -1289,6 +1311,7 @@ def _parts(
             saved_jobs,
             acts,
             operations,
+            artifact_stores_on(connection, config, clock, world.redaction),
             flag,
             signals,
             connection,
@@ -1432,7 +1455,7 @@ def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring:
         *_CHAT_WIRES,
         *(() if owed is None else (wire_version,)),
         *(() if world.placer is None else (wire_reply_place,)),
-        *(() if world.deleter is None else (_meeting_delete(world),)),
+        *(() if world.deleter is None else (wire_manage_sessions, wire_deleted)),
         *(() if world.resumer is None else (wire_safe_mode_messages,)),
         *(() if promoter is None else (wire_improvement,)),
         *(() if world.phone is None else (wire_phone, wire_secrets)),
@@ -1471,50 +1494,39 @@ def _loop(world: ServiceWorld, clock: Clock, counter: Counter) -> LoopBuilt:
     return LoopBuilt(read, folder, world.ids, no_try)
 
 
-# How long, on the clock, a message from the phone sent in a delete's
-# moment may take to be saved before the world says it never was.
+# How long, on the clock, a message from the phone sent just before a delete
+# may take to be saved before the world says it never was.
 _TAKEN_WITHIN_S = 60
 
 
-def _meeting_delete(
-    world: ServiceWorld,
-) -> Callable[[WireSources], ManageSessionsParts | None]:
-    # The real parts of the acts on whole sessions, but the first export
-    # that reaches its end waits there until a message you send from the
-    # phone is saved, so it lands between the export and the delete's save.
-    text = world.scenario.said_in_delete
+async def _said_before_delete(world: ServiceWorld) -> None:
+    # The app deletes the chat as it last saw it, so the message you send
+    # from the phone just before the first delete makes the service refuse it.
+    text = world.scenario.said_before_delete
+    if text is None or world.said_before_delete:
+        return
+    world.said_before_delete = True
+    world.api.message(text, world.now())
+    await _until_taken(world, text)
 
-    def wire(sources: WireSources) -> ManageSessionsParts | None:
-        parts = wire_manage_sessions(sources)
-        if parts is None or text is None:
-            return parts
-        export, said = parts.export, text
 
-        async def meeting(
-            session_id: str, folder: Path
-        ) -> Exported | Refusal | Failure:
-            exported = await export(session_id, folder)
-            if not world.said_in_delete:
-                world.said_in_delete = True
-                world.api.message(said, world.now())
-                await _until_taken(world, said)
-            return exported
-
-        return dataclasses.replace(parts, export=meeting)
-
-    return wire
+def _kept_before_empty(world: ServiceWorld) -> None:
+    # Nothing can bring your chat back once it is emptied, so the store is
+    # read just before.
+    world.before_empty = None
+    world.before_empty = world.kept()
 
 
 async def _until_taken(world: ServiceWorld, text: str) -> None:
     # Waits on the clock until the store holds your message, so the service
     # does the work of other tasks meanwhile, as a real phone's message
-    # would arrive while the delete still had its save to come.
+    # would arrive while you press Delete.
     for _ in range(_TAKEN_WITHIN_S):
         if any(row.inbound.text == text for row in world.saved().inbox):
             return
         await world.clock.sleep(1)
     assert world.deleter is not None
-    world.deleter.wrong.append(f"{text!r} was not saved while the delete waited")
+    world.deleter.wrong.append(f"{text!r} was not saved before the delete")
 
 
 # What every tests run in a copy gives.

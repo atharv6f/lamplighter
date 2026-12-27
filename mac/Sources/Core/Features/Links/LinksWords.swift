@@ -10,10 +10,10 @@ public enum LinksWords {
     public static let nothingFits: AppWords = "Nothing with that name"
     /// On a thing linked in a draft: takes it out.
     public static let remove: AppWords = "Remove"
-    /// In the menu of the "+": files, or a chat, a saved fact or an artifact.
+    /// In the menu of the "+": files, or a chat, a job, a saved fact or an artifact.
     public static let addFiles: AppWords = "Files"
     /// In the same menu.
-    public static let addLink: AppWords = "Chat, memory or artifact"
+    public static let addLink: AppWords = "Chat, job, memory or artifact"
     /// The "+" with that menu.
     public static let add: AppWords = "Add"
     /// Under a draft that links something private in an ordinary chat.
@@ -60,6 +60,7 @@ public enum LinksWords {
         switch kind {
         case .fact: "A saved memory"
         case .artifact: "An artifact"
+        case .job: "A job"
         default: "A chat"
         }
     }
@@ -69,6 +70,7 @@ public enum LinksWords {
         switch kind {
         case .fact: "A deleted memory"
         case .artifact: "A deleted artifact"
+        case .job: "A deleted job"
         default: "A deleted chat"
         }
     }
@@ -78,14 +80,18 @@ public enum LinksWords {
         switch kind {
         case .fact: "A private memory"
         case .artifact: "A private artifact"
+        case .job: "A private job"
         default: "A private chat"
         }
     }
 
-    /// Under a name in the list: "Chat, today", "Artifact, today", or "From Memory".
+    /// Under a name in the list: "Chat, today", "Artifact, today", "Job" or "From Memory".
     public static func detail(of choice: LinkChoice, now: Date, in zone: DrawingZone) -> AppWords {
-        guard choice.thingKind != .fact else { return "From Memory" }
-        let kind: AppWords = choice.thingKind == .artifact ? "Artifact, " : "Chat, "
-        return kind + skillsDay(choice.at.date, now: now, in: zone)
+        switch choice.thingKind {
+        case .fact: "From Memory"
+        case .job: "Job"
+        case .artifact: "Artifact, " + skillsDay(choice.at.date, now: now, in: zone)
+        default: "Chat, " + skillsDay(choice.at.date, now: now, in: zone)
+        }
     }
 }
