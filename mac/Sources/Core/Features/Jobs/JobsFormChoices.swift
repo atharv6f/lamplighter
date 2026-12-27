@@ -66,6 +66,8 @@ public func jobsFormWhen(_ schedule: JobsFormSchedule) -> JobsLine {
     case .atTimes(let times, let days):
         let shown = times.map(jobsTimeShown)
         return JobsLine(jobsDays(days)) + " at " + jobsList(shown)
+    case .asItIs(let line):
+        return line
     }
 }
 

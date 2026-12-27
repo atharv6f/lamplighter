@@ -11,8 +11,10 @@ import Words
 public enum JobsList: Sendable, Equatable {
     case loading
     case failed(ReadFailure)
-    /// The timeline, the jobs with nothing to come, and the drafts.
-    case loaded(days: [JobsTimelineDay], resting: [JobsRow], drafts: [JobsDraftRow])
+    /// The timeline, the jobs that wait for new email, those with nothing to
+    /// come, and the drafts.
+    case loaded(
+        days: [JobsTimelineDay], onEmail: [JobsRow], resting: [JobsRow], drafts: [JobsDraftRow])
 }
 
 /// A job with nothing to come, as the list shows it.
@@ -61,7 +63,7 @@ public struct JobsDraftRow: Sendable, Equatable {
         let facts = JobsTimelineFacts(
             jobs: answer.jobs, today: pages, store: store, now: now, zone: zone)
         return .loaded(
-            days: jobsTimeline(facts), resting: jobsResting(facts),
+            days: jobsTimeline(facts), onEmail: jobsOnEmail(facts), resting: jobsResting(facts),
             drafts: answer.drafts.compactMap { jobsDraftRow($0, jobs: answer.jobs) } + left)
     default:
         return .loading
@@ -73,12 +75,22 @@ public struct JobsDraftRow: Sendable, Equatable {
 private func jobsResting(_ facts: JobsTimelineFacts) -> [JobsRow] {
     let ranToday = Set(facts.occurrences.filter { !$0.job.rehearsal }.map(\.job.job))
     return facts.jobs.filter { job in
-        !job.enabled || job.nextDue == nil && !ranToday.contains(job.id)
-    }.map { job in
-        JobsRow(
-            job: job.id, name: jobsName(job.id),
-            detail: jobsDetail(job, now: facts.now, zone: facts.zone))
-    }
+        guard job.enabled else { return true }
+        return job.nextDue == nil && !jobsStartsOnEmail(job) && !ranToday.contains(job.id)
+    }.map { jobsRow($0, facts) }
+}
+
+/// The jobs that only new email starts. They are always to come, at no known
+/// time, so the timeline has no place for them until they run.
+private func jobsOnEmail(_ facts: JobsTimelineFacts) -> [JobsRow] {
+    facts.jobs.filter { $0.enabled && $0.nextDue == nil && jobsStartsOnEmail($0) }
+        .map { jobsRow($0, facts) }
+}
+
+private func jobsRow(_ job: Job, _ facts: JobsTimelineFacts) -> JobsRow {
+    JobsRow(
+        job: job.id, name: jobsName(job.id),
+        detail: jobsDetail(job, now: facts.now, zone: facts.zone))
 }
 
 /// "Every day at 2:00 AM. Private. Next: tomorrow 2:00 AM", or "Paused" in place

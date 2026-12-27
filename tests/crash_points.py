@@ -237,6 +237,7 @@ READS: Mapping[str, frozenset[str]] = {
     "TraceSink": frozenset({"leaves_this_mac"}),
     "TraceCursor": frozenset({"read"}),
     "TraceViewer": frozenset({"holds"}),
+    "Mailbox": frozenset({"since"}),
     "JobLedger": frozenset(
         {
             "horizons",
@@ -250,6 +251,7 @@ READS: Mapping[str, frozenset[str]] = {
             "of_session",
             "newest_ok",
             "skips",
+            "mail_marks",
         }
     ),
     # A check reads the work folder and changes nothing, and its verdict
