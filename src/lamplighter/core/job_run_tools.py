@@ -3,6 +3,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from lamplighter.core.artifact_tools import SAVING_ARTIFACT_TOOLS
 from lamplighter.core.connector_grant import is_connector_name
 from lamplighter.core.job_ending import END_JOB
 from lamplighter.core.memory_tools import FORGET, REMEMBER
@@ -12,7 +13,7 @@ from lamplighter.ports import ScheduledJob, ToolEntry, ToolSpec
 # They need no yes, as a read doesn't, but look nothing up for the job. A check
 # is not told of their calls: it would take a run that saved a fact, and whose
 # every look failed, for one that found what it was asked about.
-LOOKS_NOTHING_UP = frozenset({END_JOB, FORGET, LOAD_SKILL, REMEMBER})
+LOOKS_NOTHING_UP = SAVING_ARTIFACT_TOOLS | {END_JOB, FORGET, LOAD_SKILL, REMEMBER}
 
 
 @dataclass(frozen=True, slots=True)
