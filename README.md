@@ -421,6 +421,24 @@ Some tests run programs only macOS has, such as `lsof` and `caffeinate`, so `mak
 uv run pytest -m mac
 ```
 
+## Mac checks
+
+Some checks need a Mac: the Mac app's build and tests, its pictures, its link with the service, and the sandbox. When several branches need them at once, they take turns in a queue on one Mac:
+
+```
+git clone https://github.com/atharv6f/lamplighter.git ~/lamplighter-mac-checks/repo
+cd ~/lamplighter-mac-checks/repo
+uv run python -m scripts.mac_checks add COMMIT app pictures --asked-by NAME
+uv run python -m scripts.mac_checks run
+uv run python -m scripts.mac_checks show
+```
+
+`add` puts a commit, by its whole id, in the line with the checks it needs: `app`, `pictures`, `link` or `wall`. It takes only a commit that a branch of the repository holds, so a stranger's pull request never runs here. `run` checks what waits, one commit after another, in a copy of the code that belongs to the queue. Start it after each `add`: while one run goes on, a second one leaves the work to it. `show` prints the line and the newest results. What each check printed, and each picture that is new or differs from the saved one, is in `~/lamplighter-mac-checks/output/`, under the number `add` gave.
+
+No check calls a model, and none takes the screen. A run keeps the Mac from falling asleep on its own while a check is going. With the lid shut it sleeps, and a check that failed because of that is run again.
+
+A check runs as you, with your home folder and your Keychain in reach. So a commit on a branch is code you let run on this Mac: give the right to push only to people you would give that to.
+
 ## Live tests
 
 Ten tests call the real Anthropic API. Five of them run the loop on a real store with the built-in tools, and their commands run in the sandbox, so they need macOS. They cost a little money, so `make check` leaves them out.
