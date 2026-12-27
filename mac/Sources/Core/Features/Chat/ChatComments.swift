@@ -294,7 +294,7 @@ public struct LaterChange: Sendable, Equatable {
             }
         let row = CommentRow(
             comment: id, line: 1, artifact: params.artifact, label: part.label,
-            words: .typed(RecordText(params.text)), onItsWay: onItsWay, answer: nil,
+            words: .typed(RecordText(params.text)), first: nil, onItsWay: onItsWay, answer: nil,
             undone: false, at: nil)
         return [row]
     }

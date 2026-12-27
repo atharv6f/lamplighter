@@ -152,3 +152,43 @@ def test_safe_mode_leaves_a_comment_as_it_is(short_tmp: Path) -> None:
     assert asyncio.run(newest_state(world)) == "waiting"
     assert made.model.requests == []
     world.connection.close()
+
+
+def test_a_delete_stops_the_helper_and_what_comes_back_is_answered(
+    short_tmp: Path,
+) -> None:
+    made = wired_as_main(served(short_tmp, helper_model(DOES), held=True))
+    world = world_of(made)
+    commented(world)
+
+    async def scenario() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        socket = made.folder / SOCKET_FILE
+        await until(socket.exists, "open its socket")
+        client = OwnerSocketClient(socket)
+        assert isinstance(await client.hello(HELLO), LinkHelloReturns)
+        await until(lambda: made.model.begun == 1, "ask the model")
+        gone = await client.act(
+            "artifact.comment_delete", {"request_id": "made-up-1", "comment": COMMENT}
+        )
+        assert not isinstance(gone, Refusal), gone
+        made.model.release()
+        # Long enough for a helper that was not stopped to end its run.
+        await asyncio.sleep(0.2)
+        assert made.model.requests == []
+        assert await world.comments.get(COMMENT) is None
+        back = await client.act(
+            "deleted.bring_back",
+            {"request_id": "made-up-2", "thing_kind": "comment", "id": COMMENT},
+        )
+        assert not isinstance(back, Refusal), back
+        for _ in range(2_000):
+            if await newest_state(world) == "done":
+                break
+            await asyncio.sleep(0.002)
+        assert await newest_state(world) == "done"
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scenario()) == 0
+    world.connection.close()

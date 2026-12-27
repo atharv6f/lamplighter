@@ -9,7 +9,6 @@ from typing import Any, cast
 import pytest
 
 from lamplighter.adapters.sqlite import SqliteDeletedStore
-from lamplighter.app.comment_delete import NO_HELPERS
 from lamplighter.app.link.comments import (
     CommentsLink,
     artifact_comments,
@@ -204,7 +203,7 @@ def bench(tmp_path: Path) -> Iterator[Bench]:
         tmp_path,
         FakeClock(),
         things,
-        CommentsLink(parts, lambda: told.append(None), NO_HELPERS),
+        CommentsLink(parts, lambda: told.append(None)),
     )
     yield Bench(link, world, chats, told)
     world.connection.close()

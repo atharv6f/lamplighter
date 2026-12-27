@@ -27,7 +27,7 @@ from lamplighter.adapters.sqlite import (
     SqliteInbox,
     SqliteOutbox,
 )
-from lamplighter.app.comment_delete import NO_HELPERS
+from lamplighter.app.comment_delete import NO_HELPERS, CommentDelete
 from lamplighter.app.link import (
     ActRow,
     ActRunner,
@@ -342,8 +342,9 @@ def chat_bench(tmp_path: Path) -> ChatBench:
                     connection,
                     InMemoryMemoryStore(),
                     artifacts,
-                    SqliteActStore(connection, clock, LIMIT),
-                    NO_HELPERS,
+                    CommentDelete(
+                        NO_HELPERS, log, SqliteActStore(connection, clock, LIMIT)
+                    ),
                     None,
                     tmp_path,
                 ),

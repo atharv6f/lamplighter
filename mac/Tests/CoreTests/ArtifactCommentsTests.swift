@@ -145,6 +145,8 @@ private func comment(
     #expect(
         rows.map(\.answer) == [text("asks 2", .model), text("done 4", .model), nil])
     #expect(rows.map(\.undone) == [false, true, false])
+    // A delete from any of them names the whole comment by its first words.
+    #expect(rows.map(\.first) == Array(repeating: text("waiting 1"), count: 3))
     #expect(Set(rows.map(\.id)).count == 3)
 }
 

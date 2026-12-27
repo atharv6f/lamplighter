@@ -19,7 +19,7 @@ from lamplighter.adapters.in_memory import (
 )
 from lamplighter.adapters.in_memory.memory_store import InMemoryMemoryStore
 from lamplighter.adapters.sqlite import SqliteActStore
-from lamplighter.app.comment_delete import NO_HELPERS
+from lamplighter.app.comment_delete import NO_HELPERS, CommentDelete
 from lamplighter.app.config import read_place
 from lamplighter.app.config_record import read_draft, refused_config
 from lamplighter.app.draft_in_use import VersionStores
@@ -300,8 +300,9 @@ def version_link(
                     connection,
                     InMemoryMemoryStore(),
                     artifacts,
-                    SqliteActStore(connection, clock, LIMIT),
-                    NO_HELPERS,
+                    CommentDelete(
+                        NO_HELPERS, log, SqliteActStore(connection, clock, LIMIT)
+                    ),
                     None,
                     folder,
                 ),

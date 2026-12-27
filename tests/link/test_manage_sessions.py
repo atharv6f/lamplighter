@@ -30,7 +30,7 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
     export_folder_name,
 )
-from lamplighter.app.comment_delete import CommentHelpers
+from lamplighter.app.comment_delete import CommentDelete, CommentHelpers
 from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, SignalHub
@@ -64,6 +64,8 @@ from lamplighter.core.link import LEVELS, Challenges, FactUses
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
+    ArtifactForm,
+    ArtifactType,
     DeletedThing,
     Event,
     Failure,
@@ -89,6 +91,7 @@ from lamplighter.ports.owner_records import (
     SessionRenameParams,
     Status,
 )
+from tests.comment_kit import PlainForm
 from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
 from tests.link.made_events import Log
@@ -304,10 +307,10 @@ def chats_bench(tmp_path: Path) -> Bench:
         told.append(("let go", comment_id))
 
     helpers = CommentHelpers(let_go, lambda each: told.append(("take up", each)))
+    forms: dict[ArtifactType, ArtifactForm] = {"document": PlainForm()}
     comments = CommentsLink(
-        ArtifactParts(artifacts.store, artifacts.library, artifacts.comments, {}),
+        ArtifactParts(artifacts.store, artifacts.library, artifacts.comments, forms),
         lambda: None,
-        helpers,
     )
     context = LinkContext(
         log=log,
@@ -328,7 +331,12 @@ def chats_bench(tmp_path: Path) -> Bench:
                 exports,
                 QuietLanes(lambda: None, tuple, clock),
                 kept_things(
-                    connection, memory, artifacts, acts, helpers, sweeping, tmp_path
+                    connection,
+                    memory,
+                    artifacts,
+                    CommentDelete(helpers, log, acts),
+                    sweeping,
+                    tmp_path,
                 ),
                 comments,
                 things_with({"artifact": ArtifactReader(artifacts.library)}),

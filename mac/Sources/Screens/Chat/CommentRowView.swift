@@ -47,16 +47,11 @@ struct CommentRowView: View {
             }
         }
         // Under the bubble, where an answer's last line leaves room.
-        .deletable(saved != nil && canDelete, at: .bottomTrailing) {
-            guard let saved else { return }
-            context.askToDelete(comment: row.comment, saying: saved)
+        .deletable(row.first != nil && canDelete, at: .bottomTrailing) {
+            guard let first = row.first else { return }
+            // All of the comment goes, also when this row is a reply.
+            context.askToDelete(comment: row.comment, saying: first)
         }
-    }
-
-    /// What the owner wrote, once the service holds it.
-    private var saved: MarkedText? {
-        guard row.onItsWay == nil, case .saved(let text) = row.words else { return nil }
-        return text
     }
 
     private var canDelete: Bool { context.canDelete(by: Calls.artifactCommentDelete) }

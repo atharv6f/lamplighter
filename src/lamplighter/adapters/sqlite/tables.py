@@ -9,7 +9,12 @@ here fails it.
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from lamplighter.ports import ThingKind, comment_session_id, side_log_id
+from lamplighter.ports import (
+    COMMENT_CHANNEL,
+    ThingKind,
+    comment_session_id,
+    side_log_id,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +63,18 @@ UNROUTED_FOR = (
 # A chat's inbox rows: those routed to it, and those taken back that no run
 # has used up yet, which hold its words too.
 INBOX_OF = f"routed_session_id = :id OR (taken_back = 1 AND {UNROUTED_FOR})"
+# What a comment's helper was sent: the comment, with the part it is on. One
+# stopped before its run began leaves a row not yet routed.
+_HELPERS_INBOX = (
+    "routed_session_id = :helper OR (routed_session_id IS NULL"
+    f" AND channel = '{COMMENT_CHANNEL}'"
+    " AND json_extract(inbound, '$.conversation') = :helper)"
+)
+# Each act on a comment answered with the comment as it then was.
+_ACTS_ON_COMMENT = (
+    "call LIKE 'artifact.comment%'"
+    " AND json_extract(result, '$.result.comment.id') = :id"
+)
 _BY_SESSION = "session_id = :id"
 
 # In the order a delete goes through them.
@@ -90,7 +107,7 @@ TABLES = (
         "inbox",
         json=("inbound",),
         plain=("channel", "native_id", "routed_session_id"),
-        rows_of={"chat": INBOX_OF},
+        rows_of={"chat": INBOX_OF, "comment": _HELPERS_INBOX},
     ),
     Table(
         "outbox",
@@ -125,7 +142,7 @@ TABLES = (
         "act_requests",
         json=("result", "proof"),
         plain=("request_id", "call", "args_hash", "session_id", "saved_at"),
-        rows_of={"chat": _BY_SESSION},
+        rows_of={"chat": _BY_SESSION, "comment": _ACTS_ON_COMMENT},
     ),
     Table(
         "operations",

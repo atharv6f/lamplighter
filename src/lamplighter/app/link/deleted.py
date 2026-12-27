@@ -180,7 +180,7 @@ async def take_up_comment(
 ) -> JsonObject:
     """Have a comment that is back answered, if it still waits, then answer."""
     if params.thing_kind == "comment":
-        context.own.get(KeptThings).helpers.take_up(params.id)
+        context.own.get(KeptThings).comments.helpers.take_up(params.id)
     return answer
 
 

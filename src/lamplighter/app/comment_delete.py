@@ -7,12 +7,16 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from lamplighter.core import session_brought_back, session_deleted
+from lamplighter.core.link.project_session import FIRST_WORDS
 from lamplighter.ports import (
     ActChange,
+    ActStore,
     ArtifactComment,
     ChangedBy,
     ChangeWord,
     DeletedThing,
+    EventLog,
+    Failure,
     ThingChange,
     ThingName,
     comment_session_id,
@@ -47,28 +51,55 @@ def _never_started(comment_id: str) -> None:
 NO_HELPERS = CommentHelpers(_none_at_work, _never_started)
 
 
-def deleted_comment(comment: ArtifactComment, private: bool, at: str) -> DeletedThing:
-    """Give the comment as the list of deleted things shows it.
+@dataclass(frozen=True)
+class CommentDelete:
+    """What deleting a comment works with.
 
-    `private` says whether its artifact is.
+    `helpers` are those that answer comments, `log` has the session of each,
+    and `acts` saves a delete that is part of a larger one.
     """
-    return DeletedThing(
-        name=ThingName("comment", comment.comment_id),
-        title=comment.lines[0].text,
-        private=private,
-        at=at,
-        kept={ON_ARTIFACT: comment.artifact_id},
-    )
 
+    helpers: CommentHelpers
+    log: EventLog
+    acts: ActStore
 
-def comment_deleted(thing: DeletedThing, events: int, by: ChangedBy) -> ActChange:
-    """Give the change that deletes a comment, whose helper's session has `events`."""
-    session_id = comment_session_id(thing.name.id)
-    return ActChange(
-        set_aside=(thing,),
-        service=session_deleted(session_id, events, thing.at),
-        changes=(_line(thing, "deleted", thing.at, by),),
-    )
+    async def change(
+        self, comment: ArtifactComment, private: bool, by: ChangedBy, at: str
+    ) -> ActChange | Failure:
+        """Stop the comment's helper, and give the change that deletes the comment.
+
+        `private` says whether its artifact is.
+        """
+        await self.helpers.let_go(comment.comment_id)
+        # Read once the helper has stopped, so nothing is saved after it.
+        session_id = comment_session_id(comment.comment_id)
+        events = await self.log.read(session_id, 0)
+        if isinstance(events, Failure):
+            return events
+        thing = DeletedThing(
+            name=ThingName("comment", comment.comment_id),
+            # Cut as a chat's is, since the list shows many. The kept rows have
+            # all of it.
+            title=comment.lines[0].text[:FIRST_WORDS],
+            private=private,
+            at=at,
+            kept={ON_ARTIFACT: comment.artifact_id},
+        )
+        return ActChange(
+            set_aside=(thing,),
+            service=session_deleted(session_id, len(events), at),
+            changes=(_line(thing, "deleted", at, by),),
+        )
+
+    async def save(
+        self, comment: ArtifactComment, private: bool, by: ChangedBy, at: str
+    ) -> Failure | None:
+        """Delete the comment by itself, as `change` says."""
+        change = await self.change(comment, private, by, at)
+        if isinstance(change, Failure):
+            return change
+        saved = await self.acts.save(None, change)
+        return saved if isinstance(saved, Failure) else None
 
 
 def comment_brought_back(thing: DeletedThing, at: str, by: ChangedBy) -> ActChange:

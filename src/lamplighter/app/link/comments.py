@@ -5,11 +5,7 @@ import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
-from lamplighter.app.comment_delete import (
-    CommentHelpers,
-    comment_deleted,
-    deleted_comment,
-)
+from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Written
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.core import ArtifactParts, Deleted, Things
@@ -28,7 +24,6 @@ from lamplighter.ports import (
     MarkedWords,
     NewComment,
     NewCommentLine,
-    comment_session_id,
     thing_name,
     to_plain,
     utc_text,
@@ -80,12 +75,11 @@ class CommentsLink:
     """What the reads and the acts use.
 
     `changed` tells the clients and the comments' desk that a comment or an
-    artifact moved. `helpers` are those that answer the comments.
+    artifact moved.
     """
 
     artifacts: ArtifactParts
     changed: Callable[[], None]
-    helpers: CommentHelpers
 
 
 async def artifact_comments(
@@ -334,14 +328,11 @@ async def comment_delete(
         return head
 
     async def write() -> Saved | Failure:
-        await context.own.get(CommentsLink).helpers.let_go(params.comment)
-        # Read once the helper has stopped, so nothing is saved after it.
-        events = await context.log.read(comment_session_id(params.comment), 0)
-        if isinstance(events, Failure):
-            return events
         at = utc_text(context.clock.now())
-        thing = deleted_comment(comment, head.private, at)
-        change = comment_deleted(thing, len(events), ByYou(client))
+        deleting = context.own.get(KeptThings).comments
+        change = await deleting.change(comment, head.private, ByYou(client), at)
+        if isinstance(change, Failure):
+            return change
         return Saved(change, ArtifactCommentDeleteReturns(at_pos=0))
 
     return Plan(Written(write), state="")

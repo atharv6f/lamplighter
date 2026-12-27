@@ -30,7 +30,7 @@ from lamplighter.app.chat import (
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild
 from lamplighter.app.children import session_children
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
-from lamplighter.app.comment_delete import CommentHelpers
+from lamplighter.app.comment_delete import CommentDelete, CommentHelpers
 from lamplighter.app.config import Config, Place
 from lamplighter.app.config_record import DraftReader
 from lamplighter.app.copies_at_start import (
@@ -855,8 +855,7 @@ class _Service:
                     opened.connection,
                     stores.memory,
                     opened.artifact_stores,
-                    opened.acts,
-                    self._comment_helpers,
+                    CommentDelete(self._comment_helpers, stores.log, opened.acts),
                     parts.file_sweep,
                     Path(self._config.store.dir),
                 ),

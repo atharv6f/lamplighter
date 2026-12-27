@@ -16,6 +16,9 @@ public struct CommentRow: Sendable, Equatable {
     public let label: RecordText?
     /// What the owner wrote.
     public let words: MessageText
+    /// What the owner wrote first under this comment, which names all of it.
+    /// Nil until it is saved.
+    public let first: MarkedText?
     /// Where it is on its way to the service. Nil once it is saved.
     public let onItsWay: CommentOnItsWay?
     /// The answer. Nil while it is worked on.
@@ -48,7 +51,7 @@ func commentRows(_ comment: Comment) -> [CommentRow] {
             CommentRow(
                 comment: comment.id, line: line.number, artifact: comment.artifact,
                 label: comment.label.map { RecordText($0) }, words: .saved(asChatText(line.text)),
-                onItsWay: nil,
+                first: lines.first.map(\.text), onItsWay: nil,
                 answer: after.first { [.asks, .done].contains($0.state) }.map {
                     asChatText($0.text)
                 },

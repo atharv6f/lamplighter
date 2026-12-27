@@ -4,6 +4,7 @@ The stores are the real SQLite ones. A comment's helper has a session of its
 own, which goes and comes back with the comment.
 """
 
+import dataclasses
 import sqlite3
 from pathlib import Path
 
@@ -22,19 +23,25 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.ports import (
     AUDIT_FOLDER,
+    COMMENT_CHANNEL,
+    Accepted,
     ActChange,
     ArtifactComment,
     ArtifactStore,
     ByYou,
+    CommentedText,
     Event,
     Failure,
+    Inbound,
     NewComment,
+    Sender,
     ThingName,
     comment_session_id,
 )
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_records import (
     ArtifactCommentDeleteParams,
+    ArtifactCommentParams,
     ArtifactCommentReplyParams,
 )
 from tests.artifact_kit import ARTIFACT, YOU, part_id
@@ -66,10 +73,39 @@ def bench(tmp_path: Path) -> Bench:
 
 
 def say(bench: Bench, comment_id: str, words: str) -> None:
-    """Write a comment on the artifact's part, and let its helper begin."""
-    added = run(add(bench, comment_id, words))
-    assert added is None, added
+    """Write a comment on the artifact's part, and let its helper begin.
+
+    Its first message was routed, and the one of a second try waits.
+    """
+    params = ArtifactCommentParams(
+        comment=comment_id,
+        artifact=ARTIFACT,
+        part=part_id(1),
+        version=1,
+        marked=None,
+        text=words,
+        session=None,
+        request_id=bench.request(),
+    )
+    assert isinstance(bench.act("artifact.comment", params), dict)
     session = comment_session_id(comment_id)
+    sent = Inbound(
+        channel=COMMENT_CHANNEL,
+        native_id=f"{comment_id}-1",
+        conversation=session,
+        sender=Sender(id="owner", verified=True),
+        kind="message",
+        text=words,
+        sent_at="2026-01-01T00:00:00.000Z",
+        received_at="2026-01-01T00:00:00.000Z",
+        commented=CommentedText(1, "The part says Bread.", False),
+    )
+    for native_id in (sent.native_id, f"{comment_id}-2"):
+        row = run(bench.inbox.accept(dataclasses.replace(sent, native_id=native_id)))
+        assert isinstance(row, Accepted), row
+        if native_id == sent.native_id:
+            routed = run(bench.inbox.mark_routed(row.inbox_id, session, 1))
+            assert not isinstance(routed, Failure), routed
     bench.started(session)
     bench.save(session, "note", {"text": f"The part says Bread. {words}"})
 
@@ -123,6 +159,16 @@ def words_left(connection: sqlite3.Connection) -> str:
     return "".join(connection.iterdump())
 
 
+def rows_with(bench: Bench, words: str) -> dict[str, int]:
+    """Count the rows of each table that hold these words."""
+    found: dict[str, int] = {}
+    for line in bench.connection.iterdump():
+        if line.startswith("INSERT INTO") and words in line:
+            table = line.split('"')[1]
+            found[table] = found.get(table, 0) + 1
+    return found
+
+
 def test_a_deleted_comment_goes_with_its_helper_and_leaves_the_artifact(
     bench: Bench,
 ) -> None:
@@ -148,10 +194,20 @@ def test_a_comment_comes_back_with_its_helper_and_is_worked_on_again(
     bench: Bench,
 ) -> None:
     before, session = on_it(bench), helper(bench)
+    rows = rows_with(bench, "Shorter")
+    assert rows == {
+        "act_requests": 1,
+        "artifact_comment_lines": 1,
+        "events": 1,
+        "inbox": 2,
+    }
     delete(bench)
+    # What was deleted, and each row it had, and none of them where it was.
+    assert rows_with(bench, "Shorter") == {"deleted_things": 1, "deleted_rows": 5}
     done(bring_back(bench, "comment", SHORTER), bench)
     assert on_it(bench) == before
     assert helper(bench) == session
+    assert rows_with(bench, "Shorter") == rows
     assert bench.helpers[-1] == ("take up", SHORTER)
     assert titles(bench) == []
     assert said_of_sessions(bench, SESSION_BROUGHT_BACK) == [
@@ -211,6 +267,12 @@ def test_a_link_to_a_deleted_comment_says_so(bench: Bench) -> None:
     assert run(reader(name)) == Deleted(name, private=False)
 
 
+def test_a_long_comment_is_listed_by_its_first_words(bench: Bench) -> None:
+    say(bench, WARMER, "Warm " * 40)
+    delete(bench, WARMER)
+    assert titles(bench) == [("comment", ("Warm " * 40)[:80])]
+
+
 def test_an_emptied_comment_leaves_none_of_its_words(
     bench: Bench, tmp_path: Path
 ) -> None:
@@ -241,10 +303,11 @@ def test_an_emptied_artifact_takes_its_comments_and_their_helpers(
     assert "Shorter" not in left and "Warmer" not in left and "Bread" not in left
     assert listed(bench).things == ()
     assert ("let go", WARMER) in bench.helpers
-    assert set(map(str, said_of_sessions(bench, SESSION_EMPTIED))) == {
-        comment_session_id(SHORTER),
-        comment_session_id(WARMER),
-    }
+    for kind in (SESSION_DELETED, SESSION_EMPTIED):
+        assert set(map(str, said_of_sessions(bench, kind))) == {
+            comment_session_id(SHORTER),
+            comment_session_id(WARMER),
+        }
     gone(bring_back(bench, "comment", SHORTER))
 
 

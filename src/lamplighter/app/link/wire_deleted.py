@@ -11,12 +11,12 @@ from lamplighter.adapters.sqlite import (
     remove_packets,
 )
 from lamplighter.app.artifact_stores import ArtifactStores
-from lamplighter.app.comment_delete import NO_HELPERS, CommentHelpers
+from lamplighter.app.comment_delete import NO_HELPERS, CommentDelete
 from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.link.wire_memory import wire_memory
-from lamplighter.ports import AUDIT_FOLDER, ActStore, MemoryStore
+from lamplighter.ports import AUDIT_FOLDER, MemoryStore
 
 
 def wire_deleted(sources: WireSources) -> KeptThings:
@@ -30,10 +30,13 @@ def wire_deleted(sources: WireSources) -> KeptThings:
         connection,
         wire_memory(sources).store,
         sources.stores.artifacts,
-        SqliteActStore(connection, sources.clock, largest)
-        if service is None
-        else service.opened.acts,
-        NO_HELPERS if service is None else service.comment_helpers,
+        CommentDelete(
+            NO_HELPERS if service is None else service.comment_helpers,
+            sources.stores.log,
+            SqliteActStore(connection, sources.clock, largest)
+            if service is None
+            else service.opened.acts,
+        ),
         sources.built.find(FileSweep),
         sources.folder,
     )
@@ -43,8 +46,7 @@ def kept_things(
     connection: sqlite3.Connection,
     memory: MemoryStore,
     artifacts: ArtifactStores,
-    acts: ActStore,
-    helpers: CommentHelpers,
+    comments: CommentDelete,
     sweep: FileSweep | None,
     folder: Path,
 ) -> KeptThings:
@@ -53,8 +55,7 @@ def kept_things(
         store=SqliteDeletedStore(connection),
         memory=memory,
         artifacts=artifacts,
-        acts=acts,
-        helpers=helpers,
+        comments=comments,
         files_unused=(lambda _hashes: None) if sweep is None else sweep.unused,
         remove_packets=partial(remove_packets, folder / AUDIT_FOLDER),
         clear_log=partial(clear_log, connection),

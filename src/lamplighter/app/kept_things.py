@@ -1,18 +1,13 @@
 """The things you deleted that can still come back, of every kind, and emptying them."""
 
 import asyncio
-import dataclasses
 import logging
 from collections.abc import Callable, Sequence, Set
 from dataclasses import dataclass
 from datetime import date, datetime
 
 from lamplighter.app.artifact_stores import ArtifactStores
-from lamplighter.app.comment_delete import (
-    ON_ARTIFACT,
-    CommentHelpers,
-    deleted_comment,
-)
+from lamplighter.app.comment_delete import ON_ARTIFACT, CommentDelete
 from lamplighter.core import emptied, sessions_emptied
 from lamplighter.ports import (
     DELETED_KEPT,
@@ -51,9 +46,8 @@ class KeptThings:
     """Everything deleted that can come back, from the places that keep it.
 
     `memory` keeps the facts you forgot, `artifacts` the artifacts you
-    deleted, and `store` every other kind. `helpers` are those that answer
-    comments. `acts` saves the emptying of an artifact's comments, which has to
-    be there before the artifact's own is.
+    deleted, and `store` every other kind. `comments` deletes those an
+    artifact still has before the artifact is emptied.
     `files_unused` is told which files a thing used once it is emptied, so
     they can go too where nothing else uses them. `remove_packets` removes a
     session's audit packets, a copy of its words outside the store, and says
@@ -64,8 +58,7 @@ class KeptThings:
     store: DeletedStore
     memory: MemoryStore
     artifacts: ArtifactStores
-    acts: ActStore
-    helpers: CommentHelpers
+    comments: CommentDelete
     files_unused: Callable[[Set[str]], None]
     remove_packets: Callable[[str], bool]
     clear_log: Callable[[], bool]
@@ -182,25 +175,25 @@ class KeptThings:
         on = await self.artifacts.comments.on(head.artifact_id)
         if isinstance(on, Failure):
             return on
+        for comment in on:
+            failed = await self.comments.save(comment, head.private, by, at)
+            if failed is not None:
+                return failed
         kept = await self.store.kept()
         if isinstance(kept, Failure):
             return kept
-        for comment in on:
-            await self.helpers.let_go(comment.comment_id)
-        now = tuple(deleted_comment(comment, head.private, at) for comment in on)
-        before = tuple(
+        names = [
             each.name
             for each in kept
             if each.name.kind == "comment"
             and each.kept[ON_ARTIFACT] == head.artifact_id
-        )
-        names = (*before, *(each.name for each in now))
+        ]
         if not names:
             return None
         change = await self._emptying_all(names, by, at)
         if isinstance(change, Failure):
             return change
-        saved = await self.acts.save(None, dataclasses.replace(change, set_aside=now))
+        saved = await self.comments.acts.save(None, change)
         return saved if isinstance(saved, Failure) else None
 
     async def _empty_fact(self, item_id: str, by: ChangedBy, at: str) -> Failure | None:
