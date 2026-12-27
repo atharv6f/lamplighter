@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.owner_rpc import line_of
 from lamplighter.adapters.sqlite import SqliteArtifactLibrary, SqliteEventLog
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.artifacts import (
@@ -26,6 +27,7 @@ from lamplighter.ports.owner_records import (
     ArtifactGetReturns,
     ArtifactLook,
 )
+from lamplighter.ports.owner_wire import to_wire
 from tests.artifact_kit import ARTIFACT, WARM, YOU, World, open_world, part_id, text
 from tests.link.test_notices import context_of
 from tests.port_counter import STORE_FAILURE
@@ -142,9 +144,9 @@ def test_an_earlier_version_is_given_beside_what_the_artifact_is_now(
 
 
 def test_a_long_artifact_comes_in_pieces_that_join(world: World) -> None:
-    # The characters that take the most room on the link: each is 12 bytes.
+    # The characters that take the most room on the link: each is 4 bytes.
     words = "🧺" * 4_900
-    baskets = [{"md": words}] * 40
+    baskets = [{"md": words}] * 120
     world.make(
         *(
             AddPart(part_id(number), "text", None, "last", body)
@@ -155,9 +157,7 @@ def test_a_long_artifact_comes_in_pieces_that_join(world: World) -> None:
     offset: int | None = 0
     while offset is not None:
         piece = got(ask(world, version=1, offset=offset))
-        line = json.dumps(dataclasses.asdict(piece))
-        # Room is left for the line's own words round the answer.
-        assert len(line) < FRAME_BYTES - 1_000
+        assert len(line_of({"id": 1, "result": to_wire(piece)})) < FRAME_BYTES
         pieces.append(piece.parts)
         offset = piece.next_offset
     assert len(pieces) > 2

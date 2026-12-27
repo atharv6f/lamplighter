@@ -58,7 +58,10 @@ import Observation
     private func artifact(_ wanted: PageLayoutWanted) async -> ShownArtifact? {
         let params = ArtifactGetParams(artifact: wanted.artifact, version: wanted.version)
         let answer = await loader.client.read(Calls.artifactGet, params) { _ in }
-        guard case .answered(let first) = answer else { return nil }
-        return await ShownArtifact(startingWith: first, client: loader.client)
+        guard case .answered(let first) = answer,
+            case .joined(let shown) = await ArtifactPieces(
+                startingWith: first, client: loader.client)
+        else { return nil }
+        return shown
     }
 }
