@@ -28,12 +28,12 @@ def test_numbers_that_are_given_or_follow_from_two_are_not_named(text: str) -> N
 @pytest.mark.parametrize(
     "line",
     [
-        "Sales: Mon 14, Tue 41, Wed 23, Thu 12.",
-        "week 1 14, week 2 41, week 3 23, week 4 12",
+        "Sales: Mon 137, Tue 411, Wed 238, Thu 125.",
+        "week 1: 137, week 2: 411, week 3: 238, week 4: 125",
     ],
 )
 def test_the_sum_of_a_list_is_not_named(line: str) -> None:
-    assert not_given("90 in all, 78 by Wednesday, 1,234 hoped for.", [line]) == (
+    assert not_given("911 in all, 786 by Wednesday, 1,234 hoped for.", [line]) == (
         "1234",
     )
 

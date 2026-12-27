@@ -262,12 +262,14 @@ def test_a_long_text_is_read_again_once_in_a_run(chat: ArtifactChat) -> None:
     def rewritten(told: str) -> Any:
         found = re.search(r"a-[0-9a-f]{12}", told)
         assert found is not None
-        return change(found[0], 1, {"do": "write", "text": long + "\n\nBring 77 cups."})
+        anew = long.replace("outside", "by the lake") + " Bring 77 cups."
+        return change(found[0], 1, {"do": "write", "text": anew})
 
     first, second = chat.run(make(long), rewritten)
     asked = "Before you answer, read it once more"
     assert asked in plain_text(first)
     assert plain_text(first).endswith("in nothing you were given: 14, 52.")
+    assert "by the lake" in plain_text(second)
     assert asked not in plain_text(second)
     # A new run is asked again, and what a tool read is given.
     _, third = chat.run(call(PAGE.name), make(long), session="other")

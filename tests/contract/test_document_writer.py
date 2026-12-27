@@ -28,6 +28,8 @@ LOOK = Look(
     "Green", "#f4f7f1", "#1d2b1f", "#6b7a6c", "#2f7d4f", "Georgia", "Verdana",
     24, 11, "airy", 0,
 )  # fmt: skip
+# The first time a file inside a zip can carry.
+NO_TIME = (1980, 1, 1, 0, 0, 0)
 MADE_AT = "2026-01-12T09:00:00.000000Z"
 CHART = "```chart\ntype: bar\ntitle: Visits\nDay, Mine & yours\nSat, 1200\nSun, 95\n```"
 
@@ -190,4 +192,8 @@ def test_a_sign_a_file_cannot_hold_does_not_break_it(writer: DocumentWriter) -> 
 
 def test_the_same_version_gives_the_same_bytes(writer: DocumentWriter) -> None:
     text = f"# Trip\n\n- a\n\n{CHART}"
-    assert made(writer, text) == made(writer, text)
+    first = made(writer, text)
+    assert first == made(writer, text)
+    # Two files made in one second would be the same even with the time in them.
+    with zipfile.ZipFile(io.BytesIO(first)) as inside:
+        assert {each.date_time for each in inside.infolist()} == {NO_TIME}
