@@ -5,6 +5,13 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from lamplighter.ports.failure import Failure
+from lamplighter.ports.mailbox import (
+    ArrivedMail,
+    MailMark,
+    SavedMailMark,
+    is_arrived,
+    is_mail_account,
+)
 from lamplighter.ports.scheduled_job import DeliverTo
 from lamplighter.ports.value_rules import is_hash, is_id, is_time_text
 
@@ -96,7 +103,8 @@ class OccurrenceRow:
     was not there, and None for the claim check or a job with no wake
     test. A version 1 row has both None. `on_this_mac` says the run of a
     row by hand is to use only the model on this Mac; any other row, and
-    a row saved before it existed, has it False.
+    a row saved before it existed, has it False. `mail` is the new email
+    that started the run, each account once, and empty for any other row.
     """
 
     key: str
@@ -115,6 +123,7 @@ class OccurrenceRow:
     check_hash: str | None = None
     wake_hash: str | None = None
     on_this_mac: bool = False
+    mail: tuple[ArrivedMail, ...] = ()
 
 
 def sign_in_wait_reason(server: str) -> str:
@@ -133,11 +142,13 @@ class JobLedger(Protocol):
     """Every occurrence of every job, and each job's horizon.
 
     A job's horizon is the latest wall time the scheduler has looked at for
-    it, in the saved time form. Callers can rely on this:
+    it, in the saved time form. A job that new email starts has a mark in each
+    account too, up to where its mail was looked at. Callers can rely on this:
 
-    - `record_tick` writes all its rows, its horizons and its removals in
-      one transaction, forced to the drive before it returns. A kill leaves
-      all of it or none of it.
+    - `record_tick` writes all its rows, its horizons, its removals and its
+      marks in one transaction, forced to the drive before it returns. A kill
+      leaves all of it or none of it, so mail is never marked as looked at
+      without the row of the run that it started.
     - A key is written at most once. A row whose key is already saved, or
       is given twice in one call, makes the whole call a `conflict`, and
       nothing of it is written.
@@ -192,8 +203,13 @@ class JobLedger(Protocol):
         rows: Sequence[OccurrenceRow],
         horizons: Mapping[str, str],
         removed: Sequence[str],
+        marks: Sequence[SavedMailMark] = (),
     ) -> None | Failure:
-        """Write one tick's rows, set its horizons and remove the ones named."""
+        """Write one tick's rows, horizons and marks, and remove the horizons named."""
+        ...
+
+    async def mail_marks(self) -> Mapping[tuple[str, str], MailMark] | Failure:
+        """Give each job's mark in each account, by job id and account."""
         ...
 
     async def unsettled(self) -> tuple[OccurrenceRow, ...] | Failure:
@@ -244,9 +260,12 @@ class JobLedger(Protocol):
 
 
 def check_tick_rows(
-    rows: Sequence[OccurrenceRow], horizons: Mapping[str, str], source: str
+    rows: Sequence[OccurrenceRow],
+    horizons: Mapping[str, str],
+    marks: Sequence[SavedMailMark],
+    source: str,
 ) -> Failure | None:
-    """Give `invalid_input` when a tick's rows or horizons break the port's rules.
+    """Give `invalid_input` when what a tick writes breaks the port's rules.
 
     A key given twice in the rows is the caller's mistake too, and is a
     `conflict` as a key already saved is.
@@ -266,7 +285,14 @@ def check_tick_rows(
     for job_id, at in horizons.items():
         if not job_id or not is_time_text(at):
             return _invalid(f"The horizon of {job_id!r} is not a saved time.", source)
+    if not all(map(_is_saved_mark, marks)):
+        return _invalid("A mark is not of a job's mail account at a time.", source)
     return None
+
+
+def _is_saved_mark(saved: SavedMailMark) -> bool:
+    timed = saved.mark is None or is_time_text(saved.mark.at)
+    return bool(saved.job_id) and is_mail_account(saved.account) and timed
 
 
 def check_move(
@@ -320,6 +346,8 @@ def _wrong_fields(row: OccurrenceRow) -> str | None:
         return "has a hash that is not 64 hex characters"
     if row.session_id is not None and not is_id(row.session_id):
         return "has a session id that breaks the id rule"
+    if row.mail and (row.mode is None or not _is_mail_of_a_run(row.mail)):
+        return "holds new email that can't have started a run"
     hashes = (row.check_hash, row.wake_hash)
     if row.v < CHECKED_ROW_VERSION and hashes != (None, None):
         return "holds a check's hash at a version before them"
@@ -327,6 +355,11 @@ def _wrong_fields(row: OccurrenceRow) -> str | None:
         if found is not None and found != MISSING_CHECK and not is_hash(found):
             return "has a check's hash that is not 64 hex characters or missing"
     return None
+
+
+def _is_mail_of_a_run(mail: tuple[ArrivedMail, ...]) -> bool:
+    accounts = {each.account for each in mail}
+    return len(accounts) == len(mail) and all(map(is_arrived, mail))
 
 
 def _invalid(message: str, source: str) -> Failure:

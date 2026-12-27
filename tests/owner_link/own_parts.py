@@ -14,7 +14,6 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters import (
     CountingIds,
     FakeImagePreparer,
-    FakePdfReader,
     FakeSecrets,
     FakeSkillSource,
 )
@@ -83,6 +82,7 @@ from lamplighter.ports import (
 )
 from lamplighter.ports.owner_records import Secret as SecretRecord
 from tests.account_kit import no_checks
+from tests.file_readers import FAKE_READERS
 from tests.hub_kit import MadeUpHub
 from tests.link.version_kit import (
     bench_on,
@@ -92,7 +92,14 @@ from tests.link.version_kit import (
     version_on,
 )
 from tests.loop_kit import Loop
-from tests.owner_link.no_artifacts import artifact_parts, no_things
+from tests.owner_link.no_artifacts import (
+    artifact_parts,
+    change_parts,
+    file_makers,
+    no_things,
+    sheet_parts,
+    typing_parts,
+)
 from tests.owner_link.no_deleted import kept_things
 from tests.owner_link.no_exports import manage_sessions_parts
 from tests.owner_link.no_folders import folder_parts
@@ -208,7 +215,7 @@ def image_parts(loop: Loop) -> ImageParts:
 
 def file_parts(loop: Loop) -> FileParts:
     """Give the files' parts, with a reader that opens nothing."""
-    return FileParts(FakePdfReader(), loop.blobs)
+    return FileParts(FAKE_READERS, loop.blobs)
 
 
 def found_skills(loop: Loop) -> FoundSkills:
@@ -363,6 +370,10 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     search_parts,
     no_things,
     artifact_parts,
+    sheet_parts,
+    file_makers,
+    change_parts,
+    typing_parts,
     manage_sessions_parts,
     _memory,
     _memory_test,

@@ -19,9 +19,11 @@ import Testing
 
 @Test(arguments: [
     // The page itself: its first load, then only a jump inside it.
-    ("about:blank", true, true, true),
-    ("about:blank", true, false, false),
-    ("about:blank#rent", true, false, true),
+    ("data:,", true, true, true),
+    ("data:,", true, false, false),
+    ("data:,#rent", true, false, true),
+    ("about:blank", true, true, false),
+    ("data:text/html,x#rent", true, false, false),
     ("about:srcdoc", true, false, false),
     // A frame in it.
     ("about:blank", false, false, true),
@@ -31,9 +33,9 @@ import Testing
     ("blob:null/1", false, false, false),
     ("", false, false, false),
     // Addresses, and other apps.
-    ("https://example.com/#about:blank", true, true, false),
+    ("https://example.com/#data:,", true, true, false),
     ("https://example.com", false, false, false),
-    ("about:blankets", true, true, false),
+    ("data:,x", true, true, false),
     ("mailto:someone@example.com", true, false, false),
     ("lamplighter://chat/made-up", true, false, false),
     ("file:///etc/hosts", true, true, false),
@@ -49,5 +51,5 @@ import Testing
 @Test func aPageDoesNotLoadItselfAgainAfterAJump() {
     #expect(
         !WalledMoves.allows(
-            "about:blank#rent", inPageItself: true, isItsFirstLoad: false, isReload: true))
+            "data:,#rent", inPageItself: true, isItsFirstLoad: false, isReload: true))
 }

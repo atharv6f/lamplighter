@@ -29,6 +29,7 @@ from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
     WAKE_CHECKED,
+    ArrivedMail,
     CameBefore,
     Event,
     Failure,
@@ -216,7 +217,8 @@ def repair_inbound(
     line = (
         f"[Repair {repair.attempt} of {MAX_REPAIRS} for scheduled job {job.id},"
         f" due {due:%Y-%m-%d %H:%M} {job.zone}. The check {check} failed on"
-        " the last attempt. Its evidence, the last reply and what is already done"
+        f" the last attempt.{mail_words(row.mail)} Its evidence, the last reply and"
+        " what is already done"
         " follow this message. Do what the brief asks that is still missing or"
         " wrong. What is already done still stands, so don't do it a second time."
         " The same check will judge all that was done.]"
@@ -232,12 +234,17 @@ def repair_inbound(
 def first_line(row: OccurrenceRow, job: ScheduledJob, ask: WorkspaceAsk | None) -> str:
     """Give the line before a job's brief: what runs, when, and that nobody watches.
 
+    One that new email started names each new message by its id, and holds no
+    word of any: a mail is text from outside, and this line is the harness's own.
     A coding job's line also names its repository and copy, from `ask`. One that
     is over when something holds says what.
     """
     due = _local(row.due_at, job)
     run_at = _local(row.claimed_at, job)
+    started = f"due {due:%Y-%m-%d %H:%M} {job.zone}, run at {run_at:%H:%M}"
     mode = _mode_words(row.mode or "on_time")
+    if row.mail:
+        mode = "because new email came"
     coding = ""
     if ask is not None and ask.request is not None:
         coding = f" Coding in {ask.request.repo}, workspace {ask.workspace_id}."
@@ -254,8 +261,27 @@ def first_line(row: OccurrenceRow, job: ScheduledJob, ask: WorkspaceAsk | None) 
         hours = counted(job.wait_hours, "hour")
         waits = f" A question for a yes waits up to {hours}."
     return (
-        f"{_FIRST_WORDS}{job.id}, due {due:%Y-%m-%d %H:%M} {job.zone}, run at"
-        f" {run_at:%H:%M} {mode}. Nobody is watching.{coding}{waits}{over}]"
+        f"{_FIRST_WORDS}{job.id}, {started} {mode}.{mail_words(row.mail)} Nobody is"
+        f" watching.{coding}{waits}{over}]"
+    )
+
+
+def mail_words(mail: Sequence[ArrivedMail]) -> str:
+    """Give which new messages started a run, by account and id, or an empty text."""
+    return "".join(map(_arrived_words, mail))
+
+
+def _arrived_words(mail: ArrivedMail) -> str:
+    before = ""
+    if mail.more:
+        before = (
+            f" About {mail.more} more came before these: find them with a search if"
+            " the brief is about every new one."
+        )
+    return (
+        f" New messages in {mail.account}, oldest first, by id:"
+        f" {', '.join(mail.ids)}. Read each by its id with that account's"
+        f" tools.{before}"
     )
 
 

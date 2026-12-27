@@ -29,14 +29,21 @@ public struct ShownArtifact: Sendable, Equatable {
     public let version: Int
     /// Its look at that version.
     public let look: ArtifactLook
-    /// Its parts in reading order, each before the parts under it.
+    /// Its parts in reading order, each before the parts under it. Empty for
+    /// a sheet, which is shown by its tables.
     public let parts: [ArtifactPart]
+    /// A sheet's tables with their numbers worked out. Empty for other types.
+    public let tables: [ShownTable]
 
     /// Makes the value.
-    public init(artifact: Artifact, version: Int, look: ArtifactLook, parts: [ArtifactPart]) {
+    public init(
+        artifact: Artifact, version: Int, look: ArtifactLook, parts: [ArtifactPart],
+        tables: [ShownTable] = []
+    ) {
         self.artifact = artifact
         self.version = version
         self.look = look
         self.parts = parts
+        self.tables = tables
     }
 }

@@ -22,12 +22,16 @@ from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.fake_skill_source import FakeSkillSource
 from lamplighter.adapters.fake_wall_processes import FakeWallProcesses
 from lamplighter.adapters.fake_web_search import FakeWebSearch
+from lamplighter.adapters.fake_workbook_reader import (
+    FakeWorkbookReader,
+    fake_workbook,
+)
 from lamplighter.adapters.file_blob_store import BlobTotals, FileBlobStore
 from lamplighter.adapters.file_config_store import FileConfigStore
 from lamplighter.adapters.file_ledger import FileLedger
 from lamplighter.adapters.file_rollout_ledger import FileRolloutLedger
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
-from lamplighter.adapters.job_proposal import JobProposals
+from lamplighter.adapters.job_proposal import MORE_TIMES, ON_EMAIL, JobProposals
 from lamplighter.adapters.json_key_file import KEY_FILE, JsonKeyFile
 from lamplighter.adapters.keychain import KeychainSecrets
 from lamplighter.adapters.loopback_address import local_address
@@ -62,6 +66,8 @@ from lamplighter.adapters.toml_tables import (
     with_table,
     without_entry,
 )
+from lamplighter.adapters.word_documents import WordDocuments
+from lamplighter.adapters.xlsx_workbooks import XlsxWorkbooks
 
 __all__ = [
     "AppleNameFinder",
@@ -71,6 +77,8 @@ __all__ = [
     "write_flushed",
     "shown",
     "JobProposals",
+    "MORE_TIMES",
+    "ON_EMAIL",
     "ChatSearch",
     "CountingIds",
     "ADMIN_KEY_FOLDER",
@@ -95,6 +103,8 @@ __all__ = [
     "ScriptedTools",
     "FakeScreen",
     "FakeWebSearch",
+    "FakeWorkbookReader",
+    "fake_workbook",
     "SearchInTurn",
     "FakeBroker",
     "FakeCompensator",
@@ -132,4 +142,6 @@ __all__ = [
     "with_entry_inserted",
     "with_table",
     "without_entry",
+    "WordDocuments",
+    "XlsxWorkbooks",
 ]

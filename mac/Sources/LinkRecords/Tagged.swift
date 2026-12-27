@@ -72,6 +72,7 @@ public enum JobStart: Codable, Sendable, Equatable {
     case times(AtTimesStart)
     case every(EveryStart)
     case once(OnceStart)
+    case email(EmailStart)
     /// A kind this app does not know. Every reader skips it.
     case unknown(kind: String)
 
@@ -87,6 +88,7 @@ public enum JobStart: Codable, Sendable, Equatable {
         case "times": self = .times(try AtTimesStart(from: decoder))
         case "every": self = .every(try EveryStart(from: decoder))
         case "once": self = .once(try OnceStart(from: decoder))
+        case "email": self = .email(try EmailStart(from: decoder))
         default: self = .unknown(kind: kind)
         }
     }
@@ -97,6 +99,7 @@ public enum JobStart: Codable, Sendable, Equatable {
         case .times(let value): try value.encode(to: encoder)
         case .every(let value): try value.encode(to: encoder)
         case .once(let value): try value.encode(to: encoder)
+        case .email(let value): try value.encode(to: encoder)
         case .unknown(let kind):
             throw EncodingError.invalidValue(
                 kind,

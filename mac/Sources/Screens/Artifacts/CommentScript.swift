@@ -81,6 +81,11 @@ enum CommentScript {
             if (event.isTrusted && event.key === 'Escape') tell({say: 'let_go'})
         }, true)
 
+        // Who types in the part pressed changes it, and says nothing about it.
+        addEventListener('beforeinput', event => {
+            if (event.isTrusted && marks?.pressed) tell({say: 'let_go'})
+        }, true)
+
         const pressed = (start, far, range) => {
             const words = wordsOf(range)
             if (!words) {
