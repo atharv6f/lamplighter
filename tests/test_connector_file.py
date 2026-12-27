@@ -112,6 +112,7 @@ def test_an_http_file_gives_its_server_its_sign_in_its_sets_and_its_rows(
     found = read(HTTP_FILE, tmp_path)
     assert found == MappingFile(
         server="notes",
+        service="notes",
         transport=HttpServer("http", URL),
         sign_in=OAuthSignIn(
             kind="oauth",

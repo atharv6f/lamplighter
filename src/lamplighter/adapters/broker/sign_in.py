@@ -31,6 +31,7 @@ from lamplighter.adapters.broker.token_requests import (
     fetched_json,
     register_client,
 )
+from lamplighter.adapters.broker.who import tells_who
 from lamplighter.adapters.loopback import Loopback
 from lamplighter.adapters.pkce import challenge, random_word
 from lamplighter.ports import (
@@ -195,6 +196,12 @@ def _new_item(
             f"{server} gave no refresh token, so jobs could not use it. Check the"
             " client's settings and sign in again.",
         )
+    if tokens.who is None and tells_who(sign_in):
+        # Without it, another account could take this one's place unseen.
+        return _failed(
+            "needs_user",
+            f"{server} did not say whose account it is, so nothing was saved.",
+        )
     return OAuthItem(
         bound=bound_values(sign_in, transport),
         client_id=client.client_id,
@@ -209,6 +216,7 @@ def _new_item(
         access_expires_at=utc_text(tokens.access_expires_at),
         scopes=sign_in.scopes,
         signed_in_at=utc_text(parts.clock.now()),
+        who=tokens.who,
     )
 
 

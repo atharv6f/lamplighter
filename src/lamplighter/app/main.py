@@ -101,8 +101,8 @@ from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
+from lamplighter.adapters.github_account import TokenOwner, github_token_owner
 from lamplighter.adapters.github_repos import GitHubRepos
-from lamplighter.adapters.github_token_end import github_token_end
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
@@ -1211,6 +1211,9 @@ def _add_connectors_parts(connectors: argparse.ArgumentParser) -> None:
     sign_in.add_argument(
         "--register", action="store_true", help="use a new client, not the one kept"
     )
+    sign_in.add_argument(
+        "--key-of", help="an account of the same person, whose client this one uses"
+    )
     sign_in.add_argument("--json", action="store_true", help=_JSON_HELP)
     sign_out = actions.add_parser("sign-out", help="remove a server's sign-in")
     sign_out.add_argument("server")
@@ -1281,13 +1284,13 @@ async def _connectors(
         if args.action == "sign-in" and args.json:
             return await _sign_in_json(args, parts)
         if args.action == "sign-in":
-            return await sign_in_command(args.server, args.register, parts)
+            return await sign_in_command(args.server, args.register, parts, args.key_of)
         return await sign_out_command(args.server, parts)
 
 
 async def _sign_in_json(args: argparse.Namespace, parts: ConnectorParts) -> int:
     piped = piped_parts(parts)
-    ended = await sign_in_command(args.server, args.register, piped)
+    ended = await sign_in_command(args.server, args.register, piped, args.key_of)
     sys.stdout.write(step_line(ended, piped.refusals))
     return ended
 
@@ -1349,21 +1352,23 @@ def connector_parts(
         link_for=connector_link_for(config, lambda server, text: None),
         read_hidden=stops_at_ctrl_c(getpass.getpass),
         on_new_secret=redaction.add,
-        token_end=token_end,
+        token_owner=token_owner,
         clock=clock,
         say=print,
     )
 
 
-async def token_end(transport: ServerTransport, token: Secret) -> date | None:
-    """Give the day a token you typed ends, when its server is GitHub's own.
+async def token_owner(
+    transport: ServerTransport, token: Secret
+) -> TokenOwner | Failure | None:
+    """Give whose token you typed, and its end, when its server is GitHub's own.
 
     GitHub is the one service known to say. A token for any other server is
     never sent to GitHub.
     """
     if not isinstance(transport, HttpServer) or transport.url != GITHUB_SERVER:
         return None
-    return await github_token_end(token)
+    return await github_token_owner(token)
 
 
 def connector_broker(

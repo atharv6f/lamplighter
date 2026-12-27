@@ -77,11 +77,13 @@ from lamplighter.ports.connector_server import (
     NoSignIn,
     OAuthSignIn,
     ServerTransport,
+    SignedInAs,
     SignIn,
     StaticSignIn,
     StdioServer,
     UndoRule,
     definition_hash,
+    signed_in_as,
 )
 from lamplighter.ports.conversations import Conversations, check_conversation
 from lamplighter.ports.copy_wall import CopyWall
@@ -768,8 +770,10 @@ __all__ = [
     "HttpServer",
     "NoSignIn",
     "OAuthSignIn",
+    "signed_in_as",
     "ServerTransport",
     "SignIn",
+    "SignedInAs",
     "StaticSignIn",
     "StdioServer",
     "UndoRule",

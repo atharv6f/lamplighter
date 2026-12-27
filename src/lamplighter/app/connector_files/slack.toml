@@ -6,6 +6,7 @@
 v = 1
 
 [server]
+service = "slack"
 transport = "http"
 url = "https://mcp.slack.com/mcp"
 

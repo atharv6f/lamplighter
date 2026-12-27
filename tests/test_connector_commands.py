@@ -17,6 +17,7 @@ from lamplighter.adapters.broker.item import (
     encoded,
     item_name,
 )
+from lamplighter.adapters.github_account import TokenOwner
 from lamplighter.adapters.mcp import ServerLink
 from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.app.connector_changed import LiveRead, keep_changed
@@ -29,7 +30,14 @@ from lamplighter.app.connector_commands import (
     sign_out_command,
 )
 from lamplighter.app.connector_file import MappingFile, mapping_path, read_mapping
-from lamplighter.ports import ConfirmRule, Secret, ServerTransport, SignIn
+from lamplighter.ports import (
+    ConfirmRule,
+    Failure,
+    Secret,
+    ServerTransport,
+    SignedInAs,
+    SignIn,
+)
 from tests.broker_world import FlakySecrets, oauth_item
 from tests.fake_clock import START, FakeClock
 from tests.test_broker_sign_in import CODE, Browser, Service
@@ -39,6 +47,7 @@ from tests.test_connector_review import Review
 from tests.test_mcp_provider import NotesServer
 
 ACCESS = "made-up-access-1"
+JO = SignedInAs("4242", "jo-made-up", company=False)
 TYPED = "made-up-typed-token"
 STATIC_FILE = re.sub(
     r"\[server\.sign_in\].*?\n\n",
@@ -65,16 +74,18 @@ class Commands:
         self.said: list[str] = []
         self.told: list[Secret] = []
         self.hidden = TYPED
-        self.ends: date | None = None
-        self.asked_its_end: list[str] = []
+        self.owner: TokenOwner | Failure | None = None
+        self.asked_whose: list[str] = []
 
     def write(self, text: str) -> None:
         mapping_path(str(self.own), "notes").write_text(text)
 
-    async def token_end(self, transport: ServerTransport, token: Secret) -> date | None:
+    async def token_owner(
+        self, transport: ServerTransport, token: Secret
+    ) -> TokenOwner | Failure | None:
         del transport
-        self.asked_its_end.append(token.reveal())
-        return self.ends
+        self.asked_whose.append(token.reveal())
+        return self.owner
 
     async def network(self, sent: httpx.Request) -> httpx.Response:
         if sent.url.host == "mcp.example.invalid" and sent.url.path == "/mcp":
@@ -136,7 +147,7 @@ class Commands:
             link_for=self.link_for,
             read_hidden=lambda prompt: self.hidden,
             on_new_secret=self.told.append,
-            token_end=self.token_end,
+            token_owner=self.token_owner,
             clock=clock,
             say=self.said.append,
         )
@@ -181,14 +192,15 @@ def test_a_typed_token_is_tried_then_saved_with_the_day_its_service_gives(
 ) -> None:
     commands = Commands(tmp_path, STATIC_FILE)
     commands.notes.token = TYPED
-    commands.ends = date(2026, 12, 31)
+    commands.owner = TokenOwner(JO, date(2026, 12, 31))
     assert asyncio.run(sign_in_command("notes", False, commands.parts())) == 0
     assert commands.said[-1] == "Signed in to notes."
     item = commands.saved()
     assert isinstance(item, StaticItem)
     assert item.token.reveal() == TYPED and item.expires_on == "2026-12-31"
     assert [secret.reveal() for secret in commands.told] == [TYPED]
-    assert commands.asked_its_end == [TYPED]
+    assert commands.asked_whose == [TYPED]
+    assert item.who == JO
 
 
 def test_a_typed_token_with_no_day_given_is_saved_without_one(tmp_path: Path) -> None:
@@ -258,7 +270,7 @@ def test_a_typed_token_the_server_refuses_is_never_saved(tmp_path: Path) -> None
     assert commands.said[-1] == (
         "notes refused the new sign-in. Sign in again. Nothing was saved."
     )
-    assert commands.saved() is None and commands.asked_its_end == []
+    assert commands.saved() is None and commands.asked_whose == []
 
 
 def test_a_typed_token_that_is_not_one_is_refused_before_any_call(
@@ -393,7 +405,7 @@ def test_the_list_says_a_sign_in_that_could_not_be_read(tmp_path: Path) -> None:
 
 def test_the_list_names_a_typed_token_s_end(tmp_path: Path) -> None:
     commands = Commands(tmp_path, STATIC_FILE)
-    commands.ends = date(2026, 12, 31)
+    commands.owner = TokenOwner(JO, date(2026, 12, 31))
     commands.notes.token = TYPED
     asyncio.run(sign_in_command("notes", False, commands.parts()))
     commands.said = []

@@ -79,8 +79,9 @@ def test_a_file_you_changed_says_what_it_needs(bench: Bench) -> None:
 
 def test_a_file_you_changed_to_need_nothing_has_the_sign_in_too(bench: Bench) -> None:
     # Any file whose service registers an app by itself will do. Its tools
-    # are in the set of its server's name.
+    # are in the set of its app's name.
     text = (FILES / "notion.toml").read_text()
+    text = text.replace('service = "notion"', 'service = "github"')
     add(bench, "github", text.replace('name = "notion"', 'name = "github"'))
     github = offered(bench)["github"]
     assert (github.needs, len(github.steps)) == ("nothing", 1)

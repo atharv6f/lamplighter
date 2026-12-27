@@ -7,12 +7,14 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from lamplighter.adapters.broker.item import item_name
+from lamplighter.adapters.github_account import TokenOwner
 from lamplighter.app.connector_approval import copy_path
 from lamplighter.app.connector_commands import sign_in_command
 from lamplighter.app.connector_file import mapping_path
 from lamplighter.app.connector_states import ENDS_SOON, states_needing_you
 from tests.fake_clock import START
 from tests.test_connector_commands import (
+    JO,
     STATIC_FILE,
     TYPED,
     Commands,
@@ -89,7 +91,7 @@ def typed_until_new_year(tmp_path: Path) -> Commands:
     review.write(STATIC_FILE)
     assert review.run() == 0
     commands = Commands(tmp_path, STATIC_FILE)
-    commands.ends = date(2026, 12, 31)
+    commands.owner = TokenOwner(JO, date(2026, 12, 31))
     commands.notes.token = TYPED
     assert asyncio.run(sign_in_command("notes", False, commands.parts())) == 0
     return commands

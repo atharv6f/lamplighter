@@ -78,7 +78,7 @@ class EndsBroker(FakeBroker):
             server,
             Failure(kind="needs_user", effect="none", message="none", source="t"),
         )
-        return end if isinstance(end, Failure) else SavedSignIn(SINCE, end)
+        return end if isinstance(end, Failure) else SavedSignIn(SINCE, end, None)
 
 
 @dataclass
