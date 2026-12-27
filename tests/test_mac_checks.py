@@ -473,6 +473,22 @@ def test_xcode_is_told_which_screen_tests_to_run(named: str, options: str) -> No
     assert said.endswith(f"-quiet{options}")
 
 
+@pytest.mark.parametrize(
+    ("named", "ends"),
+    [("", 0), ("MemoryUITests", 0), ("MemoryUITests MemroyUITests", 2)],
+)
+def test_make_refuses_a_screen_test_that_is_not_there(named: str, ends: int) -> None:
+    done = subprocess.run(
+        ["make", "named-screen-tests-exist", f"SCREEN_TESTS={named}"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == ends
+    assert ("There is no MemroyUITests." in done.stderr) == (ends != 0)
+
+
 # Stands in for Tart, with a folder as the machine's home. It writes down each
 # call, and runs what `exec` is given on this machine.
 TART = """
