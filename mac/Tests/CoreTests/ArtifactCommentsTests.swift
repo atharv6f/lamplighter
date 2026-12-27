@@ -152,7 +152,8 @@ private func comment(
     func message(_ id: String, send: Int? = nil) -> ChatRow {
         .message(
             MessageRow(
-                id: id, text: .typed(RecordText(id)), images: [], files: [], moment: .saved,
+                id: id, text: .typed(RecordText(id)), images: [], files: [], links: [],
+                moment: .saved,
                 skill: nil, about: nil, send: send))
     }
     func line(_ id: String) -> ChatRow { .divider(ItemId(rawValue: id), text(id)) }
