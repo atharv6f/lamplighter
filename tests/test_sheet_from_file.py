@@ -417,3 +417,14 @@ def test_only_a_few_formulas_above_a_table_become_numbers() -> None:
     above: Rows = tuple(((f"=1+{at}", 1 + at),) for at in range(60))
     table, *_ = tables(ReadTab("Costs", cells((*above, *FLAT))))
     assert len(table["numbers"]) == 50
+
+
+def test_a_tab_s_name_and_a_note_that_start_like_a_formula_stay_texts() -> None:
+    first = ReadTab("=1+1", cells(FLAT), (CellNote(2, 2, "=2+2"),))
+    *_, notes = tables(first, ReadTab("Teas", cells((("Tea",), ("Oolong",)))))
+    assert notes["rows"] == [{"Where": " =1+1 B2", "Note": " =2+2"}]
+
+
+def test_a_file_and_a_tab_with_no_name_still_make_a_table() -> None:
+    found = made(ReadTab(" ", cells(FLAT)), name="\u2028")
+    assert json.loads(found.text)["tables"][0]["name"] == "Table"

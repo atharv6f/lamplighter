@@ -61,6 +61,10 @@ def cell_value(cell: ReadCell, form: CellForm) -> JsonValue:
     text = str(cell.value)
     if isinstance(cell.value, bool):
         text = "Yes" if cell.value else "No"
-    # A text that starts with = would be taken for a formula.
+    return as_text(text)
+
+
+def as_text(text: str) -> str:
+    """Give a text as a cell keeps it, which takes one that starts with = for more."""
     text = f" {text}" if text.startswith("=") else text
     return text[:MOST_CELL_CHARS]

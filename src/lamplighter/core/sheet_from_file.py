@@ -19,7 +19,7 @@ from lamplighter.core.cell_refs import (
     in_names,
     same_in_each_row,
 )
-from lamplighter.core.cell_types import cell_value, column_form
+from lamplighter.core.cell_types import as_text, cell_value, column_form
 from lamplighter.core.sheet import MOST_COLUMNS, MOST_ROWS, CellForm, form_settings
 from lamplighter.core.sheet_formula import (
     BadFormula,
@@ -60,6 +60,7 @@ TOO_LARGE = (
 )
 _TOTALS = ("", "total", "totals", "sum")
 _NOTES = "Notes"
+_NO_NAME = "Table"
 # A summary beside a table is a name and a number, or a number under its name.
 _MOST_WIDE_SUMMARY = 2
 _ONE_THING = re.compile(r"[\d.]+|[A-Z][A-Z.]*\([^()]*\)")
@@ -125,7 +126,8 @@ def sheet_from_workbook(book: ReadWorkbook, name: str) -> SheetText | str:
         return TOO_LARGE
     for tab, tables_found in found_in:
         # A file's only tab is mostly called Sheet1, which says nothing.
-        called = one_line(tab.name if len(tabs) > 1 else _own(tab.name, name)) or name
+        called = one_line(tab.name if len(tabs) > 1 else _own(tab.name, name))
+        called = called or one_line(name) or _NO_NAME
         where = f"{called} " if len(tabs) > 1 else ""
         held = _tab_cells(tab)
         makers = [_TableMaker(held, each, told, where, notes) for each in tables_found]
@@ -165,12 +167,14 @@ def _own(tab: str, file: str) -> str:
 
 def _notes(tab: ReadTab, where: str) -> list[JsonValue]:
     return [
-        {
-            "Where": f"{where}{column_letters(note.column)}{note.row}",
-            "Note": cell_value(ReadCell(note.row, note.column, note.text), CellForm()),
-        }
+        _note(f"{where}{column_letters(note.column)}{note.row}", note.text)
         for note in tab.notes
     ]
+
+
+def _note(where: str, text: str) -> JsonValue:
+    """Give a row of the notes. A tab's name can start with = as well as a text."""
+    return {"Where": as_text(where), "Note": as_text(text)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,8 +252,7 @@ class _TableMaker:
             label = texts.pop(left, "") or texts.pop(above, "")
             self.beside.append((label, cell))
         self.notes += [
-            {"Where": f"{self.where}beside the table", "Note": text}
-            for text in texts.values()
+            _note(f"{self.where}beside the table", text) for text in texts.values()
         ]
         return True
 
@@ -258,7 +261,7 @@ class _TableMaker:
         rows, under, area = self.rows, self.under, self.area
         # A name is cut at the length a column's may have, and kept whole here.
         self.notes += [
-            {"Where": self._place(cell), "Note": _shown(cell)}
+            _note(self._place(cell), _shown(cell))
             for cell in self.cells
             if cell.row == self.found.header and len(_shown(cell)) > MOST_NAME_CHARS
         ]
@@ -414,10 +417,10 @@ class _TableMaker:
             label = _label(cells)
             if all(map(_is_typed_text, cells.values())):
                 self.notes.append(
-                    {
-                        "Where": f"{self.where}under the table",
-                        "Note": " ".join(map(_shown, cells.values())),
-                    }
+                    _note(
+                        f"{self.where}under the table",
+                        " ".join(map(_shown, cells.values())),
+                    )
                 )
             for at, cell in cells.items():
                 if _is_typed_text(cell):
@@ -464,9 +467,7 @@ class _TableMaker:
         note = ". ".join(lines)
         if len(note) <= MOST_NAME_CHARS:
             return note
-        self.notes += [
-            {"Where": f"{self.where}above the table", "Note": line} for line in lines
-        ]
+        self.notes += [_note(f"{self.where}above the table", line) for line in lines]
         return ""
 
     def _line(self, cells: RowCells) -> str:
