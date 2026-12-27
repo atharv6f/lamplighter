@@ -89,7 +89,10 @@ class OpenpyxlReader:
                 cwd="/",
                 most_out=_MOST_OUT,
             )
-        return ended if isinstance(ended, Failure) else _read(ended)
+        if isinstance(ended, Failure):
+            return ended
+        # A large file takes seconds, in which the service must do other things.
+        return await asyncio.to_thread(_read, ended)
 
 
 def _read(ended: ProcessEnd) -> ReadWorkbook | Failure:

@@ -5,6 +5,7 @@ import io
 import sys
 import zipfile
 from datetime import date, datetime, time
+from pathlib import Path
 
 import pytest
 from openpyxl import Workbook
@@ -124,6 +125,53 @@ def test_a_small_file_that_unpacks_to_too_much_is_not_opened() -> None:
     data = with_part(workbook(Teas=(("Tea",),)), "xl/junk.xml", b" " * 200_000_001)
     assert len(data) < 1_000_000
     assert problem(data) == "too_many_cells"
+
+
+def lying(data: bytes, name: str, size: int, says: int) -> bytes:
+    """Give the file with a part of `size` bytes that says it has `says`."""
+    long = part_of(data, name).encode().ljust(size)
+    honest = with_part(data, name, long)
+    real, false = (number.to_bytes(4, "little") for number in (size, says))
+    assert honest.count(real) == 2, "once in front of the part, once in the list"
+    return honest.replace(real, false)
+
+
+# Started in front of the program, it writes down the most memory that one held.
+# The tests' own process is too large to ask: a program counts from the size of
+# the one that starts it.
+MEASURED = """
+import resource, subprocess, sys
+ended = subprocess.run(sys.argv[2:])
+held = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+open(sys.argv[1], "w").write(str(held if sys.platform == "darwin" else held * 1024))
+sys.exit(ended.returncode)
+"""
+
+
+@pytest.mark.parametrize("name", [SHEET, "xl/workbook.xml", "xl/styles.xml"])
+def test_a_part_that_lies_about_its_size_never_fills_the_memory(
+    name: str, tmp_path: Path
+) -> None:
+    data = lying(workbook(Teas=(("Tea",),)), name, 500_000_003, 900)
+    assert len(data) < 1_000_000
+    held = tmp_path / "held"
+    measured = OpenpyxlReader((sys.executable, "-c", MEASURED, str(held)))
+    found = asyncio.run(measured.read(data))
+    assert isinstance(found, Failure), found
+    assert (found.detail or {}).get("problem") == "damaged"
+    assert int(held.read_text()) < 200_000_000
+
+
+@pytest.mark.parametrize("way", [zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA])
+def test_a_way_of_packing_excel_never_uses_is_refused(way: int) -> None:
+    out = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(workbook(Teas=(("Tea",),)))) as parts,
+        zipfile.ZipFile(out, "w", way) as packed,
+    ):
+        for name in parts.namelist():
+            packed.writestr(name, parts.read(name))
+    assert problem(out.getvalue()) == "damaged"
 
 
 def test_words_that_grow_without_end_are_refused() -> None:

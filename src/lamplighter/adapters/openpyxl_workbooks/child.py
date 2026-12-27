@@ -18,6 +18,7 @@ import signal
 import sys
 import warnings
 import zipfile
+import zlib
 from datetime import date, datetime, time, timedelta
 from typing import Any, NoReturn
 
@@ -31,6 +32,8 @@ from openpyxl.worksheet._reader import WorksheetReader
 _OLD_OR_LOCKED = b"\xd0\xcf\x11\xe0"
 # In such a file the name of the part that holds the locked workbook.
 _LOCKED = "EncryptedPackage".encode("utf-16-le")
+_PACKED_BY_EXCEL = (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+_PIECE = 65_536
 _NOT_CELLS = (
     ("charts", "xl/charts/"),
     ("pictures", "xl/media/"),
@@ -45,22 +48,48 @@ def refuse(problem: str) -> NoReturn:
     sys.exit()
 
 
-def names_in(data: bytes, most_unpacked: int) -> list[str]:
-    """Give the names of the file's parts, once it may be opened at its size."""
+def checked_copy(data: bytes, most_unpacked: int) -> tuple[bytes, list[str]]:
+    """Give the file's parts as a zip with nothing packed in it, and their names.
+
+    A part can say it is small and unpack to more than this Mac holds. Python's
+    zip reader unpacks all of it before it cuts it at the size the part says,
+    and openpyxl reads parts whole. So each is unpacked here in small pieces,
+    and openpyxl only ever sees the copy, which has nothing left to unpack.
+    """
     if data.startswith(_OLD_OR_LOCKED):
         refuse("locked" if _LOCKED in data else "old")
+    copy = io.BytesIO()
+    room = most_unpacked
     try:
-        parts = zipfile.ZipFile(io.BytesIO(data))
-        names = parts.namelist()
-        # Python's own reader stops at the size a part says it has, so a part
-        # that lies about it is cut there and doesn't fill the memory.
-        if sum(part.file_size for part in parts.infolist()) > most_unpacked:
-            refuse("too_many_cells")
-    except zipfile.BadZipFile:
+        with zipfile.ZipFile(io.BytesIO(data)) as packed:
+            names = packed.namelist()
+            if "xl/workbook.xml" not in names:
+                refuse("no_workbook")
+            with zipfile.ZipFile(copy, "w") as plain_copy:
+                for part in packed.infolist():
+                    # Excel uses no other way of packing, and Python unpacks
+                    # those in pieces of any size.
+                    if part.compress_type not in _PACKED_BY_EXCEL:
+                        refuse("damaged")
+                    room = copied(packed, part, plain_copy, room)
+    # Python raises the last two for a part with a password, and for a part
+    # whose packing is broken.
+    except (zipfile.BadZipFile, RuntimeError, EOFError, zlib.error):
         refuse("damaged")
-    if "xl/workbook.xml" not in names:
-        refuse("no_workbook")
-    return names
+    return copy.getvalue(), names
+
+
+def copied(
+    packed: zipfile.ZipFile, part: zipfile.ZipInfo, into: zipfile.ZipFile, room: int
+) -> int:
+    """Copy one part in small pieces, and give the bytes there is still room for."""
+    with packed.open(part) as source, into.open(part.filename, "w") as target:
+        while piece := source.read(_PIECE):
+            room -= len(piece)
+            if room < 0:
+                refuse("too_many_cells")
+            target.write(piece)
+    return room
 
 
 def only_cells() -> None:
@@ -178,12 +207,12 @@ def main() -> None:
     warnings.simplefilter("ignore")
     only_cells()
     data = sys.stdin.buffer.read()
-    names = names_in(data, most_unpacked)
+    plain_zip, names = checked_copy(data, most_unpacked)
     tabs: list[dict[str, Any]] = []
     try:
-        formulas: Workbook = load_workbook(io.BytesIO(data), keep_links=False)
+        formulas: Workbook = load_workbook(io.BytesIO(plain_zip), keep_links=False)
         answers: Workbook = load_workbook(
-            io.BytesIO(data), keep_links=False, data_only=True
+            io.BytesIO(plain_zip), keep_links=False, data_only=True
         )
         for tab in formulas.worksheets:
             tabs.append(

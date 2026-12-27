@@ -1,5 +1,6 @@
 """Reads a file that came in once, and keeps it for a message to name."""
 
+import asyncio
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -153,7 +154,8 @@ async def _keep_workbook(
         return found
     if not any(tab.cells for tab in found.tabs):
         return _refused("invalid_input", EMPTY)
-    text = workbook_text(found)
+    # A large file takes seconds, in which the service must do other things.
+    text = await asyncio.to_thread(workbook_text, found)
     if len(text) > MOST_FILE_CHARS:
         return _refused("too_large", TOO_MUCH_TEXT)
     original = await blobs.put(data, _WORKBOOK_TYPE)
