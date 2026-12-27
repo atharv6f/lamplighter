@@ -16,6 +16,8 @@ MOVED_BY_EVENTS: tuple[CollectionName, ...] = (
     "job_runs",
     "copies",
     "operations",
+    "artifacts",
+    "comments",
 )
 
 

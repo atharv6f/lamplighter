@@ -26,7 +26,15 @@ from lamplighter.core import (
     working_of,
 )
 from lamplighter.core.link import status_record
-from lamplighter.ports import Clock, EventLog, Failure, Inbox, JobStore, Outbox
+from lamplighter.ports import (
+    COMMENT_CHANNEL,
+    Clock,
+    EventLog,
+    Failure,
+    Inbox,
+    JobStore,
+    Outbox,
+)
 from lamplighter.ports.owner_records import Status
 
 NOT_READ = "The status could not be read: {message}"
@@ -144,8 +152,12 @@ async def facts_of(
         leaves_mac=leaves_mac,
         unused_copies=parts.unused_copies,
         paused_since=parts.paused_since,
-        # A message you took back is no longer kept: the lanes use it up.
-        kept_messages=sum(not row.taken_back for row in kept),
+        # A message you took back is no longer kept: the lanes use it up. What
+        # a comment's helper gets is no message of yours.
+        kept_messages=sum(
+            not row.taken_back and row.inbound.channel != COMMENT_CHANNEL
+            for row in kept
+        ),
     )
 
 

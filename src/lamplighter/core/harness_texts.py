@@ -270,14 +270,14 @@ def denied(name: str, reason: str) -> str:
 
 
 def wrong_day(name: str, reason: str) -> str:
-    """Tell the model a call that others will see names a day that looks wrong."""
+    """Tell the model a call that leaves this Mac names a day that looks wrong."""
     return f"{name} was not run: {reason} {WRONG_DAY_AGAIN}"
 
 
 # Ends the text above, so a run can tell that it was told so once already.
 WRONG_DAY_AGAIN = (
-    "Others would see it, so make the call again with the right day. If the day is"
-    " right as it is, send the same call again."
+    "Make the call again with the right day. If the day is right as it is, send the"
+    " same call again."
 )
 
 
@@ -472,6 +472,14 @@ def newer_turns(chat: str, count: int, first: int) -> str:
         f" read_chat gives {gives}, from turn={first}.]"
     )
 
+
+# Said over the comments that helpers answered since your last message.
+ANSWERED_NOTE = (
+    "[Note from the harness: since the last message, the user left comments on"
+    " artifacts of this chat, and helpers answered them. A change that a helper made"
+    " is in the artifact already. This is for you to know. Do nothing about it unless"
+    " the user's message asks.]"
+)
 
 # Said after a message's images, since an image can hold words that look like
 # an instruction, and the one who sent it may not have seen them.
@@ -838,20 +846,23 @@ AUTHORITY_ORDER = (
 )
 
 # How to use `ask_you` and `hand_over`, in the front of every run that has
-# them. The words come from a test of 60 requests with a model on this Mac.
+# them. The words come from a test of requests with a model on this Mac.
 # Change them only with a new one.
 ASKING_RULE = (
     "Do what the user asks, with your tools, and nothing beside it. Look up the"
     " details you need. Don't ask for what you can look up, nor for a small thing"
     " the user can change later, such as a title or a length: pick one. If a detail"
     " is still missing, only the user knows it, and a wrong guess would matter, do"
-    " the part that's certain and ask for that one thing with ask_you. Never ask"
-    " whether you should do something: a change that needs the user's yes asks for"
-    " it by itself. Only the user pays, buys, orders, signs, signs in, types a"
-    " password or closes an account. For those ask nothing: call hand_over at once"
-    " with what you know. When the user only asks something, answer it, with no"
-    " offer after it. After a change, end with one or two short sentences that say"
-    " only what the tools' answers say has happened."
+    " the part that's certain and ask for that one thing with ask_you. When others"
+    " will see it, a wrong guess about what it says, when it is, or which person or"
+    " channel gets it always matters. Never ask whether you should do something: a"
+    " change that needs the user's yes asks for it by itself. Only the user pays,"
+    " buys, orders, signs, signs in, types a password or closes an account. For"
+    " those ask nothing: call hand_over at once with what you know. When the user"
+    " only asks something, answer it, with no offer after it. Before you say you"
+    " don't know, look in your memory, the files, their mail and their apps. After a"
+    " change, end with one or two short sentences that say only what the tools'"
+    " answers say has happened."
 )
 
 # Stands in the facts below for the sentence that names the model in use.

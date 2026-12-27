@@ -1,4 +1,4 @@
-"""The lane each session is carried on in: chats, coding work, and background work."""
+"""The lane each session is carried on in, such as chats or background work."""
 
 from collections.abc import Sequence
 from typing import Literal
@@ -9,6 +9,7 @@ from lamplighter.core.run_view import view_of
 from lamplighter.core.session_copy import asked_workspace, starts_a_run
 from lamplighter.core.whose_run import is_your_run
 from lamplighter.ports import (
+    COMMENT_CHANNEL,
     RUN_STARTED,
     SHADOW_CHANNEL,
     Event,
@@ -19,12 +20,15 @@ from lamplighter.ports import (
 
 # The service runs one worker per lane, at once, so neither a coding
 # session's long turn nor a job ever keeps a chat waiting.
-type Lane = Literal["chat", "code", "background"]
+type Lane = Literal["chat", "code", "background", "comments"]
 CHAT_LANE: Lane = "chat"
 CODE_LANE: Lane = "code"
 BACKGROUND_LANE: Lane = "background"
-# Every lane, the one you wait at first. Whatever goes through the lanes in
-# an order goes in this one.
+# The helpers of comments, several of which run at once. No worker has this
+# lane: the comments' own loop carries them on.
+COMMENT_LANE: Lane = "comments"
+# Every lane with a worker, the one you wait at first. Whatever goes through
+# the lanes in an order goes in this one.
 LANES: tuple[Lane, ...] = (CHAT_LANE, CODE_LANE, BACKGROUND_LANE)
 
 
@@ -33,9 +37,12 @@ def lane_of(events: Sequence[Event], rows: Sequence[InboxEntry]) -> Lane | None:
 
     The rows are oldest first. A session is in the coding lane when its
     first run asked for a copy, or, before its first run, when the message
-    that starts it does. A rehearsal is background work. None when the lane
+    that starts it does. A rehearsal is background work. A comment's helper
+    is told by its channel, also before its first run. None when the lane
     cannot be told yet: no run, and no row that starts one.
     """
+    if _is_a_comments(events, rows):
+        return COMMENT_LANE
     started = any(event.type == RUN_STARTED for event in events)
     if not started and not any(starts_a_run(row) for row in rows):
         return None
@@ -67,6 +74,12 @@ def job_lane_of(events: Sequence[Event], rows: Sequence[InboxEntry]) -> Lane | F
     if isinstance(yours, Failure):
         return yours
     return CHAT_LANE if yours else BACKGROUND_LANE
+
+
+def _is_a_comments(events: Sequence[Event], rows: Sequence[InboxEntry]) -> bool:
+    if events:
+        return events[0].payload.get("channel") == COMMENT_CHANNEL
+    return any(row.inbound.channel == COMMENT_CHANNEL for row in rows)
 
 
 def _rehearses(rows: Sequence[InboxEntry]) -> bool:

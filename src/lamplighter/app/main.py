@@ -547,6 +547,7 @@ from lamplighter.ports import (
     ActStore,
     Anchor,
     ArtifactForm,
+    ArtifactType,
     BlobStore,
     Check,
     ChildStart,
@@ -3682,14 +3683,14 @@ def artifact_parts(
 
     A deck is checked as it is seen, so its form waits in `pages` for the app.
     """
-    forms: tuple[ArtifactForm, ...] = (
-        MarkdownDocuments(),
-        sheets,
-        SlidesForm(AppSlidesLayout(pages.measured)),
-    )
-    return ArtifactParts(
-        stores.store, stores.library, {each.type: each for each in forms}
-    )
+    documents = MarkdownDocuments()
+    slides = SlidesForm(AppSlidesLayout(pages.measured))
+    forms: dict[ArtifactType, ArtifactForm] = {
+        documents.type: documents,
+        sheets.type: sheets,
+        slides.type: slides,
+    }
+    return ArtifactParts(stores.store, stores.library, stores.comments, forms)
 
 
 def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:
