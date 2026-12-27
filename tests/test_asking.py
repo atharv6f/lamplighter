@@ -162,6 +162,8 @@ def test_a_message_that_waits_is_read_before_you_are_asked() -> None:
             "Pay Sam.",
             THEY_FINISH_IT,
         ),
+        (question("Which city?", ["Bath", "Leeds"]), "Buy tickets.", THEY_FINISH_IT),
+        (question(), "Could you please sign it?", THEY_FINISH_IT),
         (question(), "Write to Sam Ortiz.", '"Sam Ortiz"'),
         (
             question("Which day?", ["Thursday 16 July 2027", "Later"]),
@@ -203,6 +205,10 @@ def test_the_same_question_sent_again_is_put() -> None:
         (question(), "Sam Ortiz or Sam Reyes, whoever is free."),
         (question("Should I use the long one or the short one?"), "Print it."),
         (question("When should I send it?", ["Now", "Later"]), "Tell Sam."),
+        # One word of an answer stands in your message by chance.
+        (question("Say what?", ["Hello", "(your own message)"]), "Send a message."),
+        (question(), "Tell Sam what we pay."),
+        (question(), "Signal Sam."),
     ],
 )
 def test_a_question_only_you_can_answer_is_put(asked: ToolCallPart, said: str) -> None:
