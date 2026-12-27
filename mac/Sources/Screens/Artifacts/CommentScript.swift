@@ -64,7 +64,7 @@ enum CommentScript {
             const now = getSelection()
             return now?.rangeCount && !now.isCollapsed ? now.getRangeAt(0).cloneRange() : null
         }
-        let began = null
+        let began = null, letGoes = 0
         addEventListener('mousedown', event => {
             // On slides a press chooses a thing to move. They call `press`.
             began = !lamplighter.slides && event.isTrusted && event.button === 0 && event.target instanceof Element
@@ -88,7 +88,11 @@ enum CommentScript {
             // A press on marked words clears them only once it is over. Words
             // that the page marks meanwhile are not the owner's.
             const range = picked(), words = wordsOf(range)
-            setTimeout(() => pressed(start, far, words && wordsOf(picked()) === words ? range : null))
+            const then = letGoes
+            setTimeout(() => {
+                if (letGoes === then)
+                    pressed(start, far, words && wordsOf(picked()) === words ? range : null)
+            })
         }, true)
         addEventListener('keydown', event => {
             if (event.isTrusted && event.key === 'Escape') tell({say: 'let_go'})
@@ -139,6 +143,7 @@ enum CommentScript {
             g[${attribute}] > :is(rect, path:not(.near)) {
                 stroke: rgb(74 134 146) !important; stroke-width: 3 !important;
             }
+            g[${attribute}] > path:not(.near) { stroke-width: 2 !important }
             [${attribute}~=working] { animation: lamplighter-working 1.6s ease-in-out infinite }
             @keyframes lamplighter-working { 50% { opacity: 0.55 } }
             @media (prefers-reduced-motion: reduce) { [${attribute}] { animation: none } }`)
@@ -228,7 +233,11 @@ enum CommentScript {
                 tellPart({part: part && read(part, 'data-part'), name: nameOf(from)})
             },
             // For one that opens something to type in, before the first key.
-            letGo: () => tell({say: 'let_go'}),
+            letGo: () => {
+                // Also of a press that is still to be told.
+                letGoes += 1
+                tell({say: 'let_go'})
+            },
             show: part => {
                 lamplighter.stage?.reveal(part)
                 const [first] = placed(part)

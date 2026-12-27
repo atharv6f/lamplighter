@@ -197,9 +197,9 @@ private func shownBoard() throws -> ShownArtifact {
             return ['[data-key="b1"] rect', '[data-key="b2"] rect', '.arrow path', '.arrow .near']
                 .map(each => getComputedStyle(document.querySelector(each)).strokeWidth).join()
             """
-        #expect(try await ask(view, lines) == "3px,1.2px,3px,14px")
+        #expect(try await ask(view, lines) == "3px,1.2px,2px,14px")
         _ = try await page.call("draw", of: BoardScript.name, with: drawn.page)
-        #expect(try await comesTrue { try await ask(view, lines) == "3px,1.2px,3px,14px" })
+        #expect(try await comesTrue { try await ask(view, lines) == "3px,1.2px,2px,14px" })
     }
 
     @Test(.timeLimit(.minutes(1))) func aBoardThatIsOnlyReadStaysAsItIs() async throws {
