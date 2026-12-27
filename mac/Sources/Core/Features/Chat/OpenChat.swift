@@ -6,6 +6,7 @@
 
 import LinkRecords
 import Observation
+import Words
 
 /// An open chat.
 @MainActor @Observable public final class OpenChat {
@@ -184,7 +185,14 @@ import Observation
     /// The owner pressed "Continue" under a stopped run: the control's own
     /// words go as the owner's message.
     public func carryOn() async {
-        await sends?.send(ChatWords.carryOnMessage.text)
+        await ask(ChatWords.carryOnMessage)
+    }
+
+    /// The owner pressed a button beside the chat that asks for something in
+    /// the app's own words: they go as the owner's message, and the draft
+    /// stays as it is.
+    public func ask(_ words: AppWords) async {
+        await sends?.send(words.text)
         takeBack()
     }
 

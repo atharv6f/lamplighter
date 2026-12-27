@@ -3,6 +3,7 @@
 import json
 
 from lamplighter.core.harness_texts import (
+    linked_artifact,
     linked_chat,
     linked_fact,
     linked_job,
@@ -76,6 +77,13 @@ def _shown(link: SentLink) -> str:
             "from": f"memory {link.id}",
             "note": linked_fact(),
             "outside_text" if link.outside else "text": link.shown,
+        }
+        return json.dumps(wrapper, ensure_ascii=False)
+    if link.kind == "artifact":
+        wrapper = {
+            "from": f"artifact {link.id}",
+            "outside_text" if link.outside else "title": link.title,
+            "note": linked_artifact(),
         }
         return json.dumps(wrapper, ensure_ascii=False)
     if link.kind == "job":

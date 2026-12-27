@@ -1,0 +1,189 @@
+// The text of a sheet's page: each table with its name, the numbers above
+// it, its rows and its totals. Every part carries its id in `data-part`.
+
+import LinkRecords
+import Words
+
+/// The text of a sheet's page.
+public enum SheetPage {
+    /// The whole page.
+    public static func text(of tables: [ShownTable], look: ArtifactLook, canWrite: Bool) -> String {
+        "<title></title><style>\(style(look))</style>"
+            + "<main>\(content(of: tables, canWrite: canWrite))</main>"
+    }
+
+    /// What stands in the page, to put into it when a cell has changed.
+    /// `canWrite` is whether the owner can type in a cell.
+    public static func content(of tables: [ShownTable], canWrite: Bool) -> String {
+        tables.map { section($0, canWrite) }.joined()
+    }
+
+    private static func section(_ table: ShownTable, _ canWrite: Bool) -> String {
+        var text = "<section><h1 data-part=\"\(escaped(table.id))\">\(escaped(table.name))</h1>"
+        if !table.note.isEmpty { text += "<p class=\"quiet\">\(escaped(table.note))</p>" }
+        if !table.numbers.isEmpty {
+            text += "<div class=\"numbers\">\(table.numbers.map(number).joined())</div>"
+        }
+        text += "<div class=\"wide\"><table>\(head(table))<tbody>"
+        text += table.rows.map { row($0, of: table, canWrite) }.joined()
+        text += "</tbody>\(totals(table))</table></div>"
+        if table.rowsLeft > 0 {
+            let words = SheetWords.shownOf(
+                rows: table.rows.count, of: table.rows.count + table.rowsLeft)
+            text += "<p class=\"quiet\">\(escaped(words.text))</p>"
+        }
+        return text + "</section>"
+    }
+
+    private static func number(_ number: ShownTable.Number) -> String {
+        "<button class=\"number\" aria-expanded=\"false\" data-part=\"\(escaped(number.id))\">"
+            + "<small>\(escaped(number.name))</small><b\(wrong(number.value))>"
+            + "\(escaped(number.value.text))</b></button>"
+    }
+
+    private static func head(_ table: ShownTable) -> String {
+        let names = table.columns.map { column in
+            let choices = column.choices.map { "<option>\(escaped($0))</option>" }.joined()
+            // The choices lie here once, for the field of any cell under it.
+            let kept = choices.isEmpty ? "" : "<template><option></option>\(choices)</template>"
+            return "<th scope=\"col\"\(column.right ? " class=\"right\"" : "") "
+                + "data-part=\"\(escaped(column.id))\">\(escaped(column.name))\(kept)</th>"
+        }
+        return "<thead><tr>\(names.joined())</tr></thead>"
+    }
+
+    private static func row(_ row: ShownTable.Row, of table: ShownTable, _ canWrite: Bool)
+        -> String
+    {
+        let cells = zip(table.columns, row.cells).map { column, value in
+            cell(value, column, part: "\(row.id).\(column.id)", canWrite)
+        }
+        return "<tr data-part=\"\(escaped(row.id))\">\(cells.joined())</tr>"
+    }
+
+    private static func cell(
+        _ value: ShownTable.Value, _ column: ShownTable.Column, part: String, _ canWrite: Bool
+    ) -> String {
+        let opening = "<td\(column.right ? " class=\"right\"" : "")"
+        let named = "data-part=\"\(escaped(part))\""
+        if column.worked {
+            return "\(opening)>\(pressable(value, named))</td>"
+        }
+        if column.type == "tick" {
+            let on = value.text == "Yes"
+            return "\(opening)><button class=\"tick\" role=\"checkbox\" aria-checked=\"\(on)\" "
+                + "aria-label=\"\(escaped(column.name))\"\(canWrite ? "" : " disabled") "
+                + "\(named)></button></td>"
+        }
+        if !canWrite { return "\(opening) \(named)>\(escaped(value.text))</td>" }
+        let day = value.day.map { " data-day=\"\(escaped($0))\"" } ?? ""
+        return "\(opening) tabindex=\"-1\" data-edit=\"\(escaped(column.type))\"\(day) \(named)>"
+            + "\(escaped(value.text))</td>"
+    }
+
+    private static func totals(_ table: ShownTable) -> String {
+        guard table.columns.contains(where: { $0.total != nil }) else { return "" }
+        let cells = table.columns.map { column in
+            let total = column.total.map {
+                pressable($0, "data-part=\"\(escaped(column.id))\"")
+            }
+            return "<td\(column.right ? " class=\"right\"" : "")>\(total ?? "")</td>"
+        }
+        return "<tfoot><tr>\(cells.joined())</tr></tfoot>"
+    }
+
+    /// A number that says what is behind it when it is pressed.
+    private static func pressable(_ value: ShownTable.Value, _ named: String) -> String {
+        "<button aria-expanded=\"false\" \(named)\(wrong(value))>\(escaped(value.text))</button>"
+    }
+
+    private static func wrong(_ value: ShownTable.Value) -> String {
+        value.wrong == true ? " class=\"wrong\"" : ""
+    }
+
+    /// A text as it stands in a page, also inside an attribute's quotes.
+    static func escaped(_ text: String) -> String {
+        var safe = ""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "&": safe += "&amp;"
+            case "<": safe += "&lt;"
+            case ">": safe += "&gt;"
+            case "\"": safe += "&quot;"
+            default: safe.unicodeScalars.append(scalar)
+            }
+        }
+        return safe
+    }
+
+    /// The look's name is free text and stays out. Its colors and fonts are
+    /// checked where the look is saved.
+    private static func style(_ look: ArtifactLook) -> String {
+        let room =
+            switch look.spacing {
+            case .tight: 4
+            case .airy: 12
+            default: 8
+            }
+        return """
+            :root{--page:\(look.pageColor);--text:\(look.textColor);--quiet:\(look.quietColor);\
+            --accent:\(look.accentColor);--corners:\(look.corners)pt;\
+            --line:color-mix(in srgb,var(--text) 10%,transparent);\
+            --shade:color-mix(in srgb,var(--text) 5%,transparent)}
+            *{box-sizing:border-box}
+            body{margin:0;padding:32px 36px 60px;background:var(--page);color:var(--text);\
+            font:\(look.textSize)pt/1.45 "\(look.textFont)",-apple-system,sans-serif}
+            main{position:relative}
+            section+section{margin-top:48px}
+            h1{margin:0;font:400 \(look.headingSize)pt/1.25 "\(look.headingFont)",-apple-system,\
+            sans-serif}
+            .quiet,th,small{color:var(--quiet)}
+            .quiet{margin:4px 0 0}
+            button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;\
+            text-align:inherit;cursor:pointer;border-radius:4px}
+            :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+            .numbers{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+            .number{padding:12px 18px;min-width:132px;border-radius:var(--corners);\
+            background:var(--shade)}
+            .number small{display:block;font-size:.88em}
+            .number b{font-weight:400;font-size:1.5em;font-variant-numeric:tabular-nums}
+            button[aria-expanded=true],button[aria-expanded]:hover{color:var(--accent)}
+            .wide{overflow-x:auto;margin:17px -5px 0;padding:5px}
+            table{border-collapse:collapse;min-width:100%}
+            th,td{padding:\(room)px 16px \(room)px 0;text-align:left;font-weight:400;\
+            border-bottom:1px solid var(--line);max-width:420px;overflow-wrap:break-word;\
+            vertical-align:top}
+            th{font-size:.88em;white-space:nowrap}
+            .right{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+            :is(th,td):last-child{padding-right:0}
+            tfoot td{border:0;font-weight:600}
+            td.wrong,.wrong{color:var(--quiet);font-style:italic}
+            .tick{width:16px;height:16px;border:1.5px solid var(--quiet);border-radius:50%;\
+            vertical-align:-2px}
+            .tick[aria-checked=true]{background:var(--accent);border-color:var(--accent)}
+            td[data-edit]{position:relative}
+            td[data-edit]:empty::before{content:"\\00a0"}
+            .under{visibility:hidden}
+            td input,td select{position:absolute;inset:2px auto 2px -5px;\
+            width:max(calc(100% + 1px),90px);font:inherit;color:inherit;background:var(--page);\
+            margin:0;padding:0 4px;border:1px solid var(--accent);border-radius:4px;\
+            text-align:inherit}
+            td :is(input,select):focus-visible{outline:0}
+            td.right input,td.right select{inset:2px -5px 2px auto}
+            td.right:not(:last-child) input{right:11px}
+            .card{position:absolute;z-index:2;min-width:240px;max-width:420px;max-height:340px;\
+            overflow:auto;padding:14px 18px;background:var(--page);\
+            border-radius:max(var(--corners),8px);\
+            box-shadow:0 0 0 1px var(--line),0 20px 50px -14px rgb(0 0 0/.35)}
+            .card p{margin:0}
+            .card h2{margin:0;font-size:1em;font-weight:600}
+            .card h3{margin:12px 0 0;font-size:1em;font-weight:400;display:flex;gap:24px;\
+            justify-content:space-between}
+            .card table{margin-top:6px}
+            .card td{padding:5px 14px 5px 0}
+            .card td:last-child{text-align:right;padding-right:0;font-variant-numeric:tabular-nums}
+            .card .quiet{margin-top:8px}
+            @media print{.card{display:none}}
+            """
+    }
+}

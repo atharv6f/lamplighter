@@ -1,0 +1,215 @@
+"""The form of a whiteboard: how a model writes, reads and changes one."""
+
+from collections.abc import Sequence
+from dataclasses import replace
+
+from lamplighter.adapters.whiteboards.board import (
+    Board,
+    board_text,
+    quoted,
+    read_board,
+    too_full,
+)
+from lamplighter.adapters.whiteboards.board_changes import board_edits
+from lamplighter.adapters.whiteboards.board_parts import (
+    ARROW,
+    BOARD,
+    BOX,
+    GROUP,
+    KeptBoard,
+    board_drafts,
+    dragged_place,
+    kept_board,
+)
+from lamplighter.ports import (
+    LAST,
+    AddPart,
+    ArtifactAt,
+    ArtifactEdit,
+    ArtifactPart,
+    ArtifactType,
+    JsonObject,
+    NewPartId,
+    Place,
+    Unreadable,
+    added,
+)
+
+HOW_TO = """\
+A whiteboard is boxes and arrows. Write it as JSON only:
+{"way": "down" or "right", "boxes": [{"id": "b1", "text": "...", "shape": "box", \
+"question" or "note", "group": "..."}], "arrows": [{"from": "b1", "to": "b2", \
+"text": "..."}]}
+`way` is where the arrows mostly go: right for steps in time, down for who belongs \
+under what.
+A box holds a few words, at most about ten. Leave `shape` out for a plain box. A box \
+with the shape question is a yes or no question, and each arrow out of it says its \
+answer. A question that isn't answered by yes or no, such as "How do we get more \
+people?", is a plain box. A note is a remark beside the steps. It needs no arrow, \
+and an arrow from a note to a box says what it is about.
+`group` is a name over several boxes, for a board the person describes in parts, \
+such as stages, teams or rooms. Leave it out of every other board. That a step names \
+a person or a place makes no group.
+An arrow's text is short, and left out where it says nothing new.
+Never two boxes for one thing, and never a box or an arrow the person didn't speak \
+of. Code places everything, so say nothing about positions.
+To change a board, give the whole board again with only the asked change made. Every \
+box that stays keeps its id and its words. Where something new comes between two \
+boxes, the arrow between them goes through it.
+Example:
+{"way": "right", "boxes": [{"id": "b1", "text": "Parcel comes in"}, {"id": "b2", \
+"text": "Is it damaged?", "shape": "question"}, {"id": "b3", "text": "Send it \
+back"}, {"id": "b4", "text": "Put it on the shelf"}], "arrows": [{"from": "b1", \
+"to": "b2"}, {"from": "b2", "to": "b3", "text": "yes"}, {"from": "b2", "to": "b4", \
+"text": "no"}]}"""
+
+
+class WhiteboardForm:
+    """`ArtifactForm` for a whiteboard, which is always written as a whole.
+
+    What a change on one box asks for often needs an arrow or a box beside
+    it, so the scope of every part is the whole board. Only what differs is
+    saved, so two changes on different boxes still don't meet.
+    """
+
+    @property
+    def type(self) -> ArtifactType:
+        """Give the type."""
+        return "whiteboard"
+
+    @property
+    def how_to(self) -> str:
+        """Give the words on writing one."""
+        return HOW_TO
+
+    def read(self, text: str, new_id: NewPartId) -> tuple[AddPart, ...] | Unreadable:
+        """Give the parts of a new board."""
+        board = read_board(text)
+        if isinstance(board, Unreadable):
+            return board
+        return added(board_drafts(board), None, LAST, new_id)
+
+    def scope(self, at: ArtifactAt, part_id: str | None) -> tuple[str, ...]:
+        """Give every part, or none for a part that is not there."""
+        ids = tuple(part.part_id for part in at.parts)
+        return ids if part_id is None or part_id in ids else ()
+
+    def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
+        """Give a part with what is under it. The board itself can't go.
+
+        The arrows of a box that is taken out are on no board from then on, and
+        the next change takes them out too.
+        """
+        return tuple(
+            part.part_id
+            for part in at.parts
+            if part_id in (part.part_id, part.parent) and part.kind != BOARD
+        )
+
+    def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
+        """Give the whole board as a model writes it."""
+        return board_text(kept_board(at.parts).board)
+
+    async def shown(self, at: ArtifactAt, part_id: str | None) -> str:
+        """Give the whole board, with the id of each part."""
+        kept = kept_board(at.parts)
+        ids = {key: part.part_id for key, part in kept.boxes.items()}
+        ids |= {f"{a}>{b}": part.part_id for (a, b), part in kept.arrows.items()}
+        ids |= {f"group:{name}": part.part_id for name, part in kept.groups.items()}
+        if kept.root:
+            ids[""] = kept.root.part_id
+        return board_text(kept.board, ids)
+
+    async def rewrite(
+        self, at: ArtifactAt, scope: Sequence[str], text: str, new_id: NewPartId
+    ) -> tuple[ArtifactEdit, ...] | Unreadable:
+        """Give the edits that make the board the one in `text`."""
+        board = read_board(text)
+        if isinstance(board, Unreadable):
+            return board
+        return board_edits(kept_board(at.parts), board, at.version, new_id)
+
+    async def insert(
+        self, at: ArtifactAt, place: Place, text: str, new_id: NewPartId
+    ) -> tuple[ArtifactEdit, ...] | Unreadable:
+        """Give the edits that add boxes and arrows, into a group or beside all."""
+        kept = kept_board(at.parts)
+        more = read_board(text, known=tuple(kept.boxes))
+        if isinstance(more, Unreadable):
+            return more
+        if not more.boxes and not more.arrows:
+            return Unreadable(("Give the boxes or arrows to add.",))
+        group = _group_at(kept, place.parent)
+        boxes = tuple(replace(b, group=b.group or group) for b in more.boxes)
+        drawn = {(arrow.start, arrow.end) for arrow in kept.board.arrows}
+        twice = [a for a in more.arrows if (a.start, a.end) in drawn]
+        if twice:
+            return Unreadable(
+                tuple(f"There is an arrow from {a.start} to {a.end}." for a in twice)
+            )
+        now = kept.board
+        whole = Board(now.way, (*now.boxes, *boxes), (*now.arrows, *more.arrows))
+        if full := too_full(whole):
+            return Unreadable((full,))
+        return board_edits(kept, whole, at.version, new_id)
+
+    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+        """Give a box's settings with where you dragged it."""
+        place = dragged_place(asked.get("at"))
+        if part.kind != BOX or place is None or set(asked) != {"at"}:
+            return None
+        return {**part.settings, "at": place}
+
+    def word(self, part: ArtifactPart) -> str:
+        """Give the plain word for a part."""
+        if part.kind == BOARD:
+            return "whiteboard"
+        if part.kind in (GROUP, ARROW):
+            return part.kind
+        return "note" if part.settings.get("shape") == "note" else "box"
+
+    def label(self, at: ArtifactAt, part_id: str) -> str:
+        """Give a box's words, a group's name, or the boxes an arrow joins."""
+        part = next((each for each in at.parts if each.part_id == part_id), None)
+        if part is None or part.kind == BOARD:
+            return at.head.title
+        if part.kind == GROUP:
+            return part.name
+        if part.kind != ARROW:
+            return str(part.body.get("text", ""))
+        words = {box.key: box.text for box in kept_board(at.parts).board.boxes}
+        ends = (str(part.settings.get(end, "")) for end in ("from", "to"))
+        return " to ".join(words.get(key, key) for key in ends)
+
+    async def faults(self, at: ArtifactAt) -> tuple[str, ...]:
+        """Name each question's arrow with no answer, and each box left alone."""
+        kept = kept_board(at.parts)
+        board = kept.board
+        words = {box.key: box for box in board.boxes}
+        faults: list[str] = []
+        joined = {key for ends in kept.arrows for key in ends}
+        for arrow in board.arrows:
+            asks = words.get(arrow.start)
+            if asks and asks.shape == "question" and not arrow.text:
+                part = kept.arrows[arrow.start, arrow.end]
+                faults.append(
+                    f"The arrow {part.part_id} out of the question {arrow.start} "
+                    "doesn't say its answer."
+                )
+        for box in board.boxes:
+            alone = box.key not in joined and not box.group and box.shape != "note"
+            if alone and len(board.boxes) > 1:
+                faults.append(
+                    f"The box {box.key} ({kept.boxes[box.key].part_id}), "
+                    f"{quoted(box.text)}, has no arrow."
+                )
+        return tuple(faults)
+
+    async def results(self, at: ArtifactAt) -> tuple[str, ...]:
+        """Give nothing: a whiteboard works out nothing."""
+        return ()
+
+
+def _group_at(kept: KeptBoard, parent: str | None) -> str:
+    names = {part.part_id: name for name, part in kept.groups.items()}
+    return names.get(parent or "", "")
