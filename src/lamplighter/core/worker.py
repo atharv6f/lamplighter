@@ -138,6 +138,15 @@ class WorkerParts:
     way: RightOfWay
 
 
+@dataclass(frozen=True)
+class _GaveWay:
+    # A session whose run stopped half way: until when, the channel its
+    # messages go to, and the newest message its last turn found.
+    until: Until
+    channel: str | None
+    seen: int
+
+
 class Worker:
     """Picks the next ready session and carries it on, until a store fails.
 
@@ -222,8 +231,12 @@ class Worker:
         self._parked_awaiting: dict[str, AwaitingModel] = {}
         # The accounts each parked session's run waits for you to sign in to.
         self._parked_sign_ins: dict[str, tuple[tuple[str, str], ...]] = {}
-        # The sessions whose run stopped half way, with what each waits for.
-        self._gave_way: dict[str, Until] = {}
+        # The sessions whose run stopped half way, as each stopped.
+        self._gave_way: dict[str, _GaveWay] = {}
+        # The runs a kill left open that have had no turn since.
+        self._left_open: set[str] = set()
+        # The newest message there was when the turn going on was picked.
+        self._newest_picked = 0
         self._way: Way = (
             GoesFirst(parts.way) if parts.lane == CHAT_LANE else GivesWay(parts.way)
         )
@@ -241,6 +254,15 @@ class Worker:
         """Give the session being carried on, when its messages are of `channel`."""
         working = self._parts.ready.working
         return working if self._working_channel == channel else None
+
+    def gave_way(self, channel: str) -> tuple[str, ...]:
+        """Give the sessions of `channel` whose run stopped half way and waits."""
+        working = self._parts.ready.working
+        return tuple(
+            session_id
+            for session_id, stopped in self._gave_way.items()
+            if stopped.channel == channel and session_id != working
+        )
 
     def holders(self) -> dict[str, str]:
         """Give each copy an open run of this lane holds, with that run's session."""
@@ -324,6 +346,7 @@ class Worker:
             self._undoing.add(session_id)
             self._no_undo_left.clear()
         self._coding.note_open(session_id, events)
+        self._left_open.add(session_id)
         return None
 
     async def undos_finished(self) -> None:
@@ -353,6 +376,8 @@ class Worker:
                     await self.wake.wait_at_most(LOOK_S, clock)
                 continue
             session_id, entries = picked
+            self._left_open.discard(session_id)
+            self._newest_picked = max((row.inbox_id for row in entries), default=0)
             try:
                 async with self._turn:
                     failed = await self._carry_on(session_id, entries)
@@ -460,16 +485,24 @@ class Worker:
             self._parts.ready.drop(found)
 
     def _must_wait(self, session_id: str, rows: Sequence[InboxEntry]) -> bool:
-        # A stop ends the run with no step more, so it waits for nothing. Nor
-        # does an undo a kill cut off, which you said yes to.
+        # An undo a kill cut off waits for nothing, as you said yes to it. Nor
+        # does a stop, since it ends the run with no step more. One the run's
+        # last turn left, as it was not the stop's turn yet, waits with it.
         if session_id in self._undoing:
             return False
-        if any(ends_the_open_run(row.inbound) for row in rows):
+        stopped = self._gave_way.get(session_id)
+        seen = 0 if stopped is None else stopped.seen
+        if any(ends_the_open_run(r.inbound) and r.inbox_id > seen for r in rows):
             return False
         if is_paused(self._way):
-            return True
-        until = self._gave_way.get(session_id)
-        return until == "the_chat_is_done" and self._parts.way.is_taken()
+            # A question is answered, or closed at its end, while you have
+            # work paused: your yes would come too late once you resume. A
+            # run a kill left open gets one turn, which finds its question.
+            asking = self._parts.questions.of(session_id) is not None
+            return not asking and session_id not in self._left_open
+        if stopped is None or stopped.until == "you_resume":
+            return False
+        return self._parts.way.is_taken()
 
     async def _rows_if_mine(self, root: str) -> list[InboxEntry] | None | Failure:
         # The pending rows of a root and its children now, oldest first, or
@@ -864,6 +897,8 @@ class Worker:
         self._parked_held.discard(session_id)
         self._parked_awaiting.pop(session_id, None)
         self._parked_sign_ins.pop(session_id, None)
+        if isinstance(turned, GaveWay):
+            return await self._stopped_half_way(session_id, turned.until)
         used = await self._use_up_children_rows(session_id, _waiting_on(turned))
         if used is not None:
             return used
@@ -883,11 +918,20 @@ class Worker:
             self._park_unasked(session_id, turned, self._next_look(turned.until))
             return None
         self._parked_configs.pop(session_id, None)
-        if isinstance(turned, GaveWay):
-            self._gave_way[session_id] = turned.until
-            return None
         # A message still waiting makes it ready again at the next pick.
         parts.ready.drop(session_id)
+        return None
+
+    async def _stopped_half_way(self, root: str, until: Until) -> Failure | None:
+        # It stays ready, and is passed over until it may go on. A row of a
+        # child stays too, for the turn that carries the child on.
+        parts = self._parts
+        parts.questions.remove(root)
+        self._parked_configs.pop(root, None)
+        channel = await parts.channels.channel_of(root)
+        if isinstance(channel, Failure):
+            return channel
+        self._gave_way[root] = _GaveWay(until, channel, self._newest_picked)
         return None
 
     async def _use_up_children_rows(
@@ -974,10 +1018,10 @@ class Worker:
 
 def _waiting_on(turned: TurnEnd | Paused | None) -> str | None:
     # The session whose question is open, whose call is held, or whose run
-    # waits for a model, a sign-in or a chat.
+    # waits for a model or a sign-in.
     if isinstance(turned, Waiting):
         return turned.question.session_id
-    if isinstance(turned, (Holding, AwaitingModel, AwaitingSignIn, GaveWay)):
+    if isinstance(turned, (Holding, AwaitingModel, AwaitingSignIn)):
         return turned.session_id
     return None
 

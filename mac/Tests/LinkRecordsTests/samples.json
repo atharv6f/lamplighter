@@ -5406,6 +5406,7 @@
   "day_follows_zone": true,
   "default_mode": "auto",
   "notices_to_phone": true,
+  "stay_awake": true,
   "trace_port": 7,
   "trace_viewer_up": true,
   "zone": "made-up text"
@@ -9497,6 +9498,7 @@
    "day_follows_zone": true,
    "default_mode": "auto",
    "notices_to_phone": true,
+   "stay_awake": true,
    "trace_port": 7,
    "trace_viewer_up": true,
    "zone": "made-up text"
@@ -9507,6 +9509,7 @@
   "default_mode": "auto",
   "notices_to_phone": true,
   "rev": "made-up Rev",
+  "stay_awake": true,
   "trace_port": 7,
   "zone": "made-up text"
  },
@@ -9516,6 +9519,7 @@
    "day_follows_zone": true,
    "default_mode": "auto",
    "notices_to_phone": true,
+   "stay_awake": true,
    "trace_port": 7,
    "trace_viewer_up": true,
    "zone": "made-up text"

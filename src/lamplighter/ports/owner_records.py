@@ -4158,6 +4158,10 @@ class OwnerSettings:
     # then the UTC day.
     day_follows_zone: bool
 
+    # Whether the Mac is kept from sleeping on power, so jobs run on time. Its display
+    # may still sleep. Null from a service older than this field.
+    stay_awake: bool | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Rule:
@@ -9326,6 +9330,9 @@ class SettingsSetParams:
 
     # Whether the spending day starts at the owner's midnight.
     day_follows_zone: bool | None = None
+
+    # Keep the Mac from sleeping on power.
+    stay_awake: bool | None = None
 
     # The settings as the owner saw them.
     rev: Rev

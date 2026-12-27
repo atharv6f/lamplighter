@@ -186,6 +186,7 @@ async def reader_link(
             viewer_up=_viewer_down,
             restart_viewer=None,
             versions=facts.versions,
+            changed=lambda: None,
         ),
         operations=LongWork(stores.operations, clock, signals),
         default_mode=lambda: owner.default_mode,

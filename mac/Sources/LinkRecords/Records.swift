@@ -5868,14 +5868,19 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
     /// UTC day.
     public let dayFollowsZone: Bool
 
+    /// Whether the Mac is kept from sleeping on power, so jobs run on time. Its display may still
+    /// sleep. Null from a service older than this field.
+    public let stayAwake: Bool?
+
     /// Makes the record from its fields.
-    public init(zone: String? = nil, defaultMode: PermissionMode, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool) {
+    public init(zone: String? = nil, defaultMode: PermissionMode, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool, stayAwake: Bool? = nil) {
         self.zone = zone
         self.defaultMode = defaultMode
         self.noticesToPhone = noticesToPhone
         self.tracePort = tracePort
         self.traceViewerUp = traceViewerUp
         self.dayFollowsZone = dayFollowsZone
+        self.stayAwake = stayAwake
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -5885,6 +5890,7 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
         case tracePort = "trace_port"
         case traceViewerUp = "trace_viewer_up"
         case dayFollowsZone = "day_follows_zone"
+        case stayAwake = "stay_awake"
     }
 }
 

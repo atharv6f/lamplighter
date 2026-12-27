@@ -111,6 +111,7 @@ from lamplighter.app.sign_in_state import sign_in_state, signed_in_at
 from lamplighter.app.signing_keys import KeySources, SigningKeys
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_changing import SkillChanges
+from lamplighter.app.stay_awake import StayAwake
 from lamplighter.app.ticker import TickerParts, run_ticker
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.trace_address import trace_url
@@ -367,7 +368,8 @@ class ServiceParts:
     strong yes as a service with no key does. `trace_viewer` builds what
     asks the trace viewer at an address for a span, or is None when traces
     go nowhere, and in a service a test builds, whose link then gives no
-    trace.
+    trace. `keep_awake` keeps the Mac from sleeping on power until what it
+    gives is called, and does nothing in a service a test builds.
     """
 
     models: Callable[[Config], ModelSet]
@@ -411,6 +413,7 @@ class ServiceParts:
     coming: Callable[[], frozenset[str]] = none_coming
     not_fetched: Callable[[], frozenset[str]] = none_coming
     trace_viewer: Callable[[str], TraceViewer] | None = None
+    keep_awake: Callable[[], Callable[[], None]] = lambda: lambda: None
 
 
 @dataclass(frozen=True)
@@ -767,6 +770,7 @@ class _Service:
         # One for the process: every config's tools change the same folder.
         self._folder_turns = FolderTurns()
         self._way = RightOfWay(self._woken, self._paused)
+        self._awake = StayAwake(parts.keep_awake, self._stays_awake)
         # The queue of each lane: the lanes run at once.
         self._readies = tuple(ReadySessions(self._lanes_moved) for _ in LANES)
         # The text each session's model is writing now, for the app.
@@ -993,7 +997,7 @@ class _Service:
             connectors_changed=self._connectors_changed,
             sign_in_seen=self._sign_in_seen,
             wake_lanes=self._woken,
-            pause_changed=self._way.look_at_pause,
+            pause_changed=self._pause_changed,
             undo=lambda: self._undo,
             holders=self._holders,
             model_health=lambda: self._local,
@@ -1061,6 +1065,7 @@ class _Service:
                 viewer_up=self._viewer_up,
                 restart_viewer=self._parts.restart_viewer,
                 versions=self._versions(),
+                changed=self._awake.look,
             ),
             operations=LongWork(operations, clock, self._opened.signals),
             default_mode=self._default_mode,
@@ -1334,6 +1339,7 @@ class _Service:
         socket: OwnerSocketServer,
         link_failed: asyncio.Task[Failure | None],
     ) -> int:
+        self._awake.look()
         tasks = self._tasks(workers, link_failed)
         try:
             ended = await self._until_stopped(tasks)
@@ -1784,6 +1790,15 @@ class _Service:
 
     def _paused(self) -> bool:
         return self._settings.get().paused_since is not None
+
+    def _pause_changed(self) -> None:
+        self._way.look_at_pause()
+        self._awake.look()
+
+    def _stays_awake(self) -> bool:
+        # With nothing to run on time, in safe mode or while you have all
+        # work paused, the Mac may sleep.
+        return self._settings.get().stay_awake and not (self._safe or self._paused())
 
     def _keep_here(self) -> bool:
         # Read at each pass of a run, and at each pick while a run holds a

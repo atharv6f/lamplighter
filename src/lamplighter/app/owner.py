@@ -29,6 +29,7 @@ _KEYS = frozenset(
         "default_mode",
         "notices_to_phone",
         "day_follows_zone",
+        "stay_awake",
         "trace_port",
         "keep_here",
         "keep_here_since",
@@ -67,6 +68,7 @@ class Owner:
     notices_to_phone: bool = True
     default_mode: PermissionMode = "auto"
     day_follows_zone: bool = False
+    stay_awake: bool = False
     trace_port: int | None = None
     keep_here: bool = False
     keep_here_since: str | None = None
@@ -156,12 +158,9 @@ def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
     phone = _phone_of_known_keys(path, data)
     if isinstance(phone, Failure):
         return phone
-    notices_to_phone = data.get("notices_to_phone", True)
-    if not isinstance(notices_to_phone, bool):
-        return _invalid(f"{path} must have notices_to_phone true or false.")
-    day_follows_zone = data.get("day_follows_zone", False)
-    if not isinstance(day_follows_zone, bool):
-        return _invalid(f"{path} must have day_follows_zone true or false.")
+    switches = _switches(path, data)
+    if isinstance(switches, Failure):
+        return switches
     default_mode = _default_mode(path, data.get("default_mode", "auto"))
     if isinstance(default_mode, Failure):
         return default_mode
@@ -183,15 +182,27 @@ def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
     return Owner(
         telegram_user_id=paired[0],
         zone=zone,
-        notices_to_phone=notices_to_phone,
+        notices_to_phone=switches["notices_to_phone"],
         default_mode=default_mode,
-        day_follows_zone=day_follows_zone,
+        day_follows_zone=switches["day_follows_zone"],
+        stay_awake=switches["stay_awake"],
         trace_port=trace_port,
         keep_here=kept[0],
         keep_here_since=kept[1],
         paused_since=paused,
         phone_paired_at=paired[1],
     )
+
+
+def _switches(path: Path, data: dict[str, JsonValue]) -> dict[str, bool] | Failure:
+    # Each setting that is on or off, as it is when the file leaves it out.
+    found = {"notices_to_phone": True, "day_follows_zone": False, "stay_awake": False}
+    for name, unset in found.items():
+        on = data.get(name, unset)
+        if not isinstance(on, bool):
+            return _invalid(f"{path} must have {name} true or false.")
+        found[name] = on
+    return found
 
 
 def _phone_of_known_keys(
@@ -297,6 +308,7 @@ def owner_text(owner: Owner) -> str:
     lines.append(f'default_mode = "{owner.default_mode}"')
     lines.append(f"notices_to_phone = {_toml_bool(owner.notices_to_phone)}")
     lines.append(f"day_follows_zone = {_toml_bool(owner.day_follows_zone)}")
+    lines.append(f"stay_awake = {_toml_bool(owner.stay_awake)}")
     if owner.trace_port is not None:
         lines.append(f"trace_port = {owner.trace_port}")
     if owner.keep_here:

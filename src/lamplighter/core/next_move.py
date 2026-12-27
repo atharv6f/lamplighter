@@ -466,9 +466,11 @@ def starts_work(move: Move) -> bool:
     """Say whether a move begins something, which waits while all work is paused.
 
     What it leaves out only saves, answers, closes or settles what has begun.
-    With a stop waiting, a check and a sub-run are only carried to their end.
+    A sub-run is carried on, since your answer may be for its question, and
+    its own steps wait as any run's do. With a stop waiting, a check is only
+    carried to its end.
     """
-    if isinstance(move, RunCheck | CarryChild):
+    if isinstance(move, RunCheck):
         return not move.stop_pending
     return isinstance(
         move,
@@ -982,19 +984,17 @@ def _for_asked_call(
     rows: Sequence[InboxEntry],
     read: tuple[str, ProofsNow],
 ) -> Move:
-    # An answer you gave in time counts however late it is read, as after a
-    # pause. Expiry comes before any other waiting message: once its notice
-    # may be out, nothing that arrives later can run the call.
+    # Expiry comes before any waiting message: once its notice may be out,
+    # nothing that arrives later can run the call.
     now, proofs = read
     if request.answer == "yes":
         return RunCall(first, request, messages_waiting=bool(rows))
     if request.answer == "no":
         return AnswerCall(first, "declined")
-    waiting = _for_waiting_row(view, first, request, rows[0], proofs) if rows else None
     if now >= request.expires_at:
-        return waiting if isinstance(waiting, SaveAnswer) else Expire(first)
-    if waiting is not None:
-        return waiting
+        return Expire(first)
+    if rows:
+        return _for_waiting_row(view, first, request, rows[0], proofs)
     return Wait(first, request.expires_at)
 
 

@@ -27,7 +27,8 @@ class SettingsParts:
     what the settings page shows of your versions, the draft's rules and
     instructions and the id of the one in use, which the settings' mark
     hashes too, or a store's failure. It reads the draft with the reader
-    it is given.
+    it is given. `changed` has what follows a setting take the new ones up
+    at once.
     """
 
     held: Held[Owner]
@@ -36,3 +37,4 @@ class SettingsParts:
     viewer_up: Callable[[], Awaitable[bool]]
     restart_viewer: Callable[[], Awaitable[None]] | None
     versions: Callable[[DraftReader], Awaitable[JsonValue | Failure]]
+    changed: Callable[[], None]

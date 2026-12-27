@@ -324,7 +324,13 @@ class JobTicker:
             return unsettled
         self.awaited_accounts = frozenset()
         for row in unsettled:
-            failed = None if self._parts.paused() else await self._start(row)
+            if self._parts.paused():
+                # It still waits for its sign-in, so you are not told again.
+                account = awaited_account(row)
+                failed = None
+                self.awaited_accounts |= frozenset() if account is None else {account}
+            else:
+                failed = await self._start(row)
             if failed is None:
                 failed = await self._settle(row)
             if failed is not None:

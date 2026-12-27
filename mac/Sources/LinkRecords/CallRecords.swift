@@ -6736,16 +6736,20 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
     /// Whether the spending day starts at the owner's midnight.
     public let dayFollowsZone: Bool?
 
+    /// Keep the Mac from sleeping on power.
+    public let stayAwake: Bool?
+
     /// The settings as the owner saw them.
     public let rev: Rev
 
     /// Makes the record from its fields.
-    public init(zone: String? = nil, defaultMode: PermissionMode? = nil, noticesToPhone: Bool? = nil, tracePort: Int? = nil, dayFollowsZone: Bool? = nil, rev: Rev) {
+    public init(zone: String? = nil, defaultMode: PermissionMode? = nil, noticesToPhone: Bool? = nil, tracePort: Int? = nil, dayFollowsZone: Bool? = nil, stayAwake: Bool? = nil, rev: Rev) {
         self.zone = zone
         self.defaultMode = defaultMode
         self.noticesToPhone = noticesToPhone
         self.tracePort = tracePort
         self.dayFollowsZone = dayFollowsZone
+        self.stayAwake = stayAwake
         self.rev = rev
     }
 
@@ -6755,6 +6759,7 @@ public struct SettingsSetParams: Codable, Sendable, Equatable {
         case noticesToPhone = "notices_to_phone"
         case tracePort = "trace_port"
         case dayFollowsZone = "day_follows_zone"
+        case stayAwake = "stay_awake"
         case rev
     }
 }

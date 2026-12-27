@@ -201,6 +201,8 @@ async def run_turn(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
     try:
         return await _passes(session_id, spec, deps)
     finally:
+        if deps.folder_turns is not None:
+            deps.folder_turns.let_go(session_id)
         deps.running.end(session_id)
 
 
@@ -253,6 +255,7 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
         )
         if isinstance(move, Idle):
             return None
+        _let_the_folder_go(session_id, move, deps)
         if is_paused(deps.way) and starts_work(move):
             return GaveWay(session_id, "you_resume")
         if isinstance(move, CloseRun):
@@ -272,6 +275,14 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
         )
         if stopped is not None:
             return stopped
+
+
+def _let_the_folder_go(session_id: str, move: Move, deps: Deps) -> None:
+    # A change that waited for its turn in the work folder is decided again
+    # with the turn kept for it. Any other step needs no turn, and one such
+    # as a model call would hold up the others' changes for minutes.
+    if deps.folder_turns is not None and not isinstance(move, RunCall):
+        deps.folder_turns.let_go(session_id)
 
 
 async def _read_pass(
