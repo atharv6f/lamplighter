@@ -81,29 +81,29 @@ def test_a_memory_setting_at_the_edge_of_its_range_is_taken(
 def test_the_front_counts_the_whole_budget_of_the_index_when_memory_is_on(
     tmp_path: Path,
 ) -> None:
-    # The front of the built-in tools and memory's is under half of a limit of
-    # 15,000 while the index may take 500 tokens. With 2,000 it is over.
-    least = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 15_000")
+    # The front of the built-in tools and memory's leaves enough of a limit of
+    # 16,000 while the index may take 500 tokens. With 2,000 it doesn't.
+    least = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 16_000")
     small = ("max_index_tokens = 2_000", "max_index_tokens = 500")
     assert load_config(written(tmp_path, least, (OFF, ON), small)).memory.enabled
-    with pytest.raises(ValueError, match="can take 15000 tokens at once"):
+    with pytest.raises(ValueError, match="can take 16000 tokens at once"):
         load_config(written(tmp_path, least, (OFF, ON)))
 
 
 def test_a_skill_that_fits_only_without_the_index_is_left_out(tmp_path: Path) -> None:
-    # At 50 permille one result's share of the room is about 4,770 tokens
-    # with memory off, and 4,615 with the index's 2,000 and memory's three
+    # At 50 permille one result's share of the room is about 4,620 tokens
+    # with memory off, and 4,470 with the index's 2,000 and memory's three
     # tool specs in the front, the explorer's in both. A body of
-    # 9,200 bytes is a result of 4,702 tokens with its wrapper and the
+    # 8,900 bytes is a result of 4,552 tokens with its wrapper and the
     # repeat warning, at 2 bytes a token, so it fits only the first. Each
     # tool text moves both shares a little, so the second is not spelt out.
-    write_skill(tmp_path / "own", "long", body="x" * 9_200)
+    write_skill(tmp_path / "own", "long", body="x" * 8_900)
     fifty = ("result_permille = 250", "result_permille = 50")
     off = load_config(written(tmp_path, fifty))
     assert [skill.name for skill in off.own.skills] == ["long"]
     on = load_config(written(tmp_path, fifty, (OFF, ON)))
     assert on.own.skills == ()
-    assert re.search(r"about 4702 tokens, over the 4[56]\d\d that", on.own.refused[0])
+    assert re.search(r"about 4552 tokens, over the 4[45]\d\d that", on.own.refused[0])
 
 
 def test_the_settings_file_in_the_repo_has_memory_on() -> None:
