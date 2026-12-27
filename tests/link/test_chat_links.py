@@ -227,6 +227,23 @@ def test_a_chat_lists_the_chats_it_is_used_in(bench: ChatBench) -> None:
     assert _list(bench).used_in == ()
 
 
+def test_a_deleted_chat_is_not_offered_and_keeps_its_links_for_its_return(
+    bench: ChatBench,
+) -> None:
+    _link(bench, HERE, _trip())
+    _link(bench, SECRET, _trip())
+    bench.deleted(TRIP)
+    assert _find(bench, "porto") == () == _find(bench, LINK)
+    assert [(use.id, use.state) for use in _list(bench).uses] == [(TRIP, "deleted")]
+    bench.brought_back(TRIP)
+    assert [use.state for use in _list(bench).uses] == ["there"]
+    assert [user.id for user in _list(bench, TRIP).used_in] == [HERE]
+    bench.deleted(HERE)
+    assert _list(bench, TRIP).used_in == ()
+    bench.brought_back(HERE)
+    assert [user.id for user in _list(bench, TRIP).used_in] == [HERE]
+
+
 def test_a_message_you_changed_uses_nothing_any_more(bench: ChatBench) -> None:
     _link(bench, HERE, _trip())
     (message,) = [e.event_id for e in bench.events(HERE) if "links" in e.payload]

@@ -1,10 +1,13 @@
 """The `read_chat` tool: which turns it gives, and to whom."""
 
 import asyncio
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryEventLog
+from lamplighter.adapters.sqlite import SqliteDeletedStore
 from lamplighter.app.read_chat import (
     NO_SUCH_CHAT,
     PAGE_CHARS,
@@ -22,8 +25,11 @@ from lamplighter.ports import (
     saved_json,
 )
 from tests.run_history import History, call
+from tests.sqlite.helpers import opened
 
 CHAT = "sess-a"
+FOLDER = TemporaryDirectory()
+NONE_DELETED = SqliteDeletedStore(opened(Path(FOLDER.name) / "state.db"))
 SEARCH = call("s1", "web_search", query="tea")
 
 
@@ -65,7 +71,7 @@ def chat(*turns: tuple[str, str], private: bool = False) -> History:
 
 
 def read(history: History, asker: Asker = "run", **asked: JsonValue) -> ToolResult:
-    tool = ReadChat(saved(history), asker)
+    tool = ReadChat(saved(history), NONE_DELETED, asker)
     got = asyncio.run(tool.call("read_chat", {"chat": CHAT, **asked}))
     assert isinstance(got, ToolResult), got
     assert not got.is_error and got.effect == "none"
@@ -191,12 +197,12 @@ def test_an_id_that_is_no_chat_says_only_that(chat_id: str) -> None:
 
 
 def test_a_log_that_cannot_be_read_says_nothing_of_the_chat() -> None:
-    tool = ReadChat(UnreadLog({}, 200_000), "run")
+    tool = ReadChat(UnreadLog({}, 200_000), NONE_DELETED, "run")
     assert asyncio.run(tool.call("read_chat", {"chat": CHAT})) == UNREADABLE
 
 
 def test_it_names_the_chat_it_reads_and_changes_nothing() -> None:
-    tool = ReadChat(saved(chat(("Tea?", "Green."))), "run")
+    tool = ReadChat(saved(chat(("Tea?", "Green."))), NONE_DELETED, "run")
     (entry,) = tool.list_tools()
     assert entry.action_class == "read" and entry.taints and entry.outside
     assert not entry.outward and not entry.seen_by_others

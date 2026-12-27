@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from lamplighter.adapters.sqlite import (
     SqliteChangeStore,
+    SqliteDeletedStore,
     SqliteJobLedger,
     SqliteJobStore,
     SqliteLinkStore,
@@ -43,11 +44,12 @@ def link_bench(bench: ChatBench, *facts: MemoryItem) -> ChatBench:
         SqliteJobLedger(bench.connection),
         SqliteChangeStore(bench.connection),
     )
+    deleted = SqliteDeletedStore(bench.connection)
     things = things_with(
         {
-            "chat": ChatReader(bench.log),
+            "chat": ChatReader(bench.log, deleted),
             "fact": FactReader(memory.store),
-            "job": JobReader(jobs, rows, changes),
+            "job": JobReader(jobs, deleted, rows, changes),
         }
     )
     parts = [

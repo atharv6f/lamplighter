@@ -253,12 +253,6 @@ def test_nothing_is_told_of_a_linked_chat_that_turned_private(
     assert _row(bench, _send(bench)).newer == ()
 
 
-def _delete_trip(bench: ChatBench) -> None:
-    # Its events go, and the service's own session tells that it was there.
-    bench.connection.execute("DELETE FROM events WHERE session_id = ?", (TRIP,))
-    bench.connection.commit()
-
-
 def test_a_changed_message_links_again_what_the_earlier_one_did(
     bench: ChatBench,
 ) -> None:
@@ -275,7 +269,7 @@ def test_a_changed_message_keeps_a_link_to_a_chat_that_is_gone_since(
 ) -> None:
     linked = _trip_at(bench, 1)
     _linked(bench, linked)
-    _delete_trip(bench)
+    bench.deleted(TRIP)
     replaces = inbound_event_id("terminal", "m-linked")
     row = _row(bench, _send(bench, LINK, FACT_LINK, replaces=replaces))
     assert row.links[0] == linked and row.links[1].id == FACT_ID

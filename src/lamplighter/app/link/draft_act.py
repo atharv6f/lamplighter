@@ -69,8 +69,9 @@ class DraftChange:
     `after` is the draft's record as it will be once `write` has written
     the act's own file. `write` gives None, the refusal of a file that
     would not take the change, or the drive's failure. `result` is the
-    act's result record, built with `at_pos` 0. `lines` are the act's own
-    lines for a challenge, said before the parts that go in use.
+    act's result record, built with `at_pos` 0, or a `Saved` that holds it with
+    what the act changes in the store once the draft is in use. `lines` are
+    the act's own lines for a challenge, said before the parts that go in use.
     `not_fetched` names the models whose weights are not on this Mac, and
     `as_offered` those the act writes just as an account you added has them.
     """

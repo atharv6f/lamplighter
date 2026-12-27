@@ -13,6 +13,7 @@ from lamplighter.adapters.in_memory import (
 )
 from lamplighter.adapters.sqlite import (
     SqliteChangeStore,
+    SqliteDeletedStore,
     SqliteFolderStore,
     SqliteJobStore,
     SqliteSessionSearch,
@@ -28,10 +29,9 @@ from lamplighter.app.readers import (
 )
 from lamplighter.app.skill_history import skill_rev
 from lamplighter.core import Deleted, Reader, Thing
-from lamplighter.core.deleted_session import deleted_event, service_session_started
+from lamplighter.core.deleted_session import service_session_started
 from lamplighter.core.event_types import (
     PRIVACY_CHANGED,
-    SESSION_DELETED,
     SESSION_NAMED,
     SESSION_STARTED,
     TOOL_RESULT,
@@ -56,6 +56,7 @@ from lamplighter.ports import (
 )
 from scripts.made_up_jobs import set_jobs
 from tests.config_kit import made_up_record, with_skill
+from tests.deleted_kit import deleted_folder
 from tests.link.chat_kit import ChatBench, chat_bench, run
 from tests.memory_kit import YOU, by_command
 from tests.rollout_kit import override
@@ -80,9 +81,13 @@ def read(reader: Reader, name: ThingName) -> Thing | Deleted | None:
     return found
 
 
+def chat_reader(bench: ChatBench) -> ChatReader:
+    return ChatReader(bench.log, SqliteDeletedStore(bench.connection))
+
+
 def chat_now(bench: ChatBench, **more: str | int) -> Thing | Deleted | None:
     name = ThingName("chat", CHAT, **more)  # type: ignore[arg-type]
-    return read(ChatReader(bench.log), name)
+    return read(chat_reader(bench), name)
 
 
 def chat_thing(bench: ChatBench) -> Thing:
@@ -154,13 +159,17 @@ def test_a_chat_has_the_parts_and_versions_its_events_reach(bench: ChatBench) ->
     assert chat_now(bench, at=2) is None
 
 
-def test_a_deleted_chat_reads_as_deleted_and_as_private(bench: ChatBench) -> None:
-    started = service_session_started("2026-11-26T07:35:12.345Z")
-    bench.save(service_session_id(), SESSION_STARTED, started.payload)
-    gone = deleted_event(CHAT, 3, "/exports/tea", "2026-11-26T07:35:12.345Z")
-    bench.save(service_session_id(), SESSION_DELETED, gone.payload)
-    assert chat_now(bench) == Deleted(ThingName("chat", CHAT), private=True)
-    reader = ChatReader(bench.log)
+@pytest.mark.parametrize("private", [True, False])
+def test_a_deleted_chat_reads_as_deleted_with_the_mark_it_had(
+    bench: ChatBench, private: bool
+) -> None:
+    bench.started(CHAT)
+    bench.deleted(CHAT, private=private)
+    assert chat_now(bench) == Deleted(ThingName("chat", CHAT), private=private)
+    # A part or a version of it went with it.
+    part = chat_now(bench, part="1", at=1)
+    assert isinstance(part, Deleted) and part.private == private
+    reader = chat_reader(bench)
     assert read(reader, ThingName("chat", "other")) is None
 
 
@@ -169,7 +178,7 @@ def test_a_stream_that_is_no_chat_reads_as_nothing(bench: ChatBench) -> None:
     set_private(bench, True)
     started = service_session_started("2026-11-26T07:35:12.345Z")
     bench.save(service_session_id(), SESSION_STARTED, started.payload)
-    reader = ChatReader(bench.log)
+    reader = chat_reader(bench)
     for stream in (side_log_id(CHAT), service_session_id()):
         assert read(reader, ThingName("chat", stream)) is None
 
@@ -178,6 +187,7 @@ def jobs_reader(bench: ChatBench, *saved: ScheduledJob) -> JobReader:
     run(set_jobs(bench.connection, saved))
     return JobReader(
         SqliteJobStore(bench.connection),
+        SqliteDeletedStore(bench.connection),
         InMemoryJobLedger(),
         SqliteChangeStore(bench.connection),
     )
@@ -199,7 +209,7 @@ def test_a_job_reads_with_its_own_name_and_marks(bench: ChatBench) -> None:
     assert read(jobs_reader(bench), ThingName("job", "never-there")) is None
 
 
-def test_a_job_that_ran_once_reads_as_deleted_with_the_mark_its_runs_kept(
+def test_a_job_deleted_long_ago_that_ran_reads_as_deleted_with_the_mark_its_runs_kept(
     bench: ChatBench,
 ) -> None:
     name = ThingName("job", "notes")
@@ -218,16 +228,29 @@ def test_a_job_that_ran_once_reads_as_deleted_with_the_mark_its_runs_kept(
         assert read(reader, name) == Deleted(name, private=any(was_private))
 
 
-def test_a_job_removed_before_it_ever_ran_reads_as_deleted_and_private(
-    bench: ChatBench,
+@pytest.mark.parametrize("private", [True, False])
+def test_a_removed_job_reads_as_deleted_with_the_mark_it_had(
+    bench: ChatBench, private: bool
 ) -> None:
-    # Nothing left says whether it was private.
-    reader = jobs_reader(bench, job("notes"))
+    notes = dataclasses.replace(job("notes"), channel="terminal", private=private)
+    reader = jobs_reader(bench, notes)
     removal = ActChange(remove_job=JobRemoval("notes", YOU))
     act = SavedAct("req-1", "job.remove", "a" * 64, {}, "2026-11-26T07:35:12.345Z")
     assert not isinstance(run(bench.acts.save(act, removal)), Failure)
     name = ThingName("job", "notes")
-    assert read(reader, name) == Deleted(name, private=True)
+    assert read(reader, name) == Deleted(name, private)
+
+
+def test_a_job_deleted_long_ago_that_never_ran_reads_as_private(
+    bench: ChatBench,
+) -> None:
+    # Only its changes are left, and they don't say whether it was private.
+    name = ThingName("job", "notes")
+    line = ThingChange(name, "deleted", "2026-11-26T07:35:12.345Z", YOU, None, None)
+    assert not isinstance(
+        run(bench.acts.save(None, ActChange(changes=(line,)))), Failure
+    )
+    assert read(jobs_reader(bench), name) == Deleted(name, private=True)
 
 
 def test_a_fact_reads_until_you_forget_it() -> None:
@@ -281,7 +304,7 @@ def test_a_folder_is_titled_by_its_name(bench: ChatBench) -> None:
     row = FolderRow("f-1", "Garden", "2026-11-26T07:35:12.345Z")
     assert isinstance(run(bench.acts.save(None, ActChange(folders=(row,)))), int)
     reader = FolderReader(
-        SqliteFolderStore(bench.connection), SqliteChangeStore(bench.connection)
+        SqliteFolderStore(bench.connection), SqliteDeletedStore(bench.connection)
     )
     name = ThingName("folder", "f-1")
     assert read(reader, name) == Thing(name, "Garden", False, False, None)
@@ -289,7 +312,7 @@ def test_a_folder_is_titled_by_its_name(bench: ChatBench) -> None:
     removed = ThingChange(
         name, "deleted", row.created_at, ByYou("mac"), {"name": "Garden"}, None
     )
-    change = ActChange(remove_folders=("f-1",), changes=(removed,))
+    change = ActChange(set_aside=(deleted_folder("f-1"),), changes=(removed,))
     assert isinstance(run(bench.acts.save(None, change)), int)
     assert read(reader, name) == Deleted(name, private=False)
 

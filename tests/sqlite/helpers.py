@@ -17,6 +17,15 @@ def run[T](call: Coroutine[Any, Any, T]) -> T:
     return asyncio.run(call)
 
 
+def finished_at_once[T](call: Coroutine[Any, Any, T]) -> T:
+    """Run a call that never waits, such as a store's, inside a running loop."""
+    try:
+        call.send(None)
+    except StopIteration as done:
+        return done.value
+    raise AssertionError("the call waited")
+
+
 def opened(path: Path, timeout_s: float = 0.2) -> sqlite3.Connection:
     connection = open_database(path, timeout_s)
     assert not isinstance(connection, Failure), connection

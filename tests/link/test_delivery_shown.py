@@ -22,7 +22,6 @@ from lamplighter.core import (
     JobSessions,
     ReplyPlaces,
     Sender,
-    deleted_notice,
     results_waiting,
 )
 from lamplighter.core.event_types import READ_VERSION, SESSION_MOVED, SESSION_STARTED
@@ -273,12 +272,6 @@ def test_a_notice_on_the_mac_is_marked_sent(bench: Bench) -> None:
             place="mac",
         )
     )
-    assert isinstance(run(bench.shown(out.out_id)), dict)
-    assert bench.row(out).state == "sent"
-
-
-def test_the_notice_of_a_deleted_session_is_marked_sent(bench: Bench) -> None:
-    out = bench.put(deleted_notice("sess-gone", "/made/up/export"))
     assert isinstance(run(bench.shown(out.out_id)), dict)
     assert bench.row(out).state == "sent"
 

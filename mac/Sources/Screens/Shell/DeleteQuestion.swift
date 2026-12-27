@@ -1,6 +1,5 @@
 // The question before anything is deleted, drawn over the whole window: what
-// is deleted, its name, what goes for good and what stays, then "Cancel" and
-// "Delete". Every "Delete" of a row or a page opens it, and one press of the
+// is deleted, its name, whether it can come back, then "Cancel" and "Delete". Every "Delete" of a row or a page opens it, and one press of the
 // button in it deletes. If the service says no, the question stays and says
 // why.
 
@@ -21,7 +20,7 @@ import Words
     /// Asks whether to delete a chat.
     func askToDelete(chat: SessionId) {
         guard let acts, let shown = source.store.sessions[chat] else { return }
-        ask(ChatDelete(of: shown, in: source.store, home: self.homeFolder, acts: acts), acts)
+        ask(ChatDelete(of: shown, in: source.store, acts: acts), acts)
     }
 
     /// Asks whether to delete a job.
@@ -54,9 +53,21 @@ import Words
         ask(deletion(ofFact: fact, saying: text, acts: acts), acts)
     }
 
+    /// Asks whether to empty the list of what was deleted.
+    func askToEmpty(deleted: DeletedListReturns) {
+        guard let acts else { return }
+        let loader = source.loader
+        let emptying = EmptyDeleted(deleted, acts: acts) {
+            guard case .loaded(let now) = loader.state(Calls.deletedList, DeletedListParams())
+            else { return nil }
+            return now
+        }
+        ask(emptying, acts)
+    }
+
     /// The deletion the window asks about now.
     var deletionAsked: (any Deletion)? {
-        if let acts { deletions.askSeeded(home: self.homeFolder, acts: acts, in: source.store) }
+        if let acts { deletions.askSeeded(acts: acts, in: source.store) }
         return deletions.shown(acts: acts, in: source.store)
     }
 
@@ -126,7 +137,7 @@ private struct DeleteQuestion<Asked: Deletion>: View {
             // Sent, so there is nothing left to cancel.
             .disabled(isSending)
             ActButton(
-                DeletingWords.delete, kind: .remove,
+                deletion.thing.yes, kind: .remove,
                 state: isSending ? .sending : .ready, action: press
             )
             // Not at an end without being on its way: no answer came, and the
@@ -138,9 +149,8 @@ private struct DeleteQuestion<Asked: Deletion>: View {
         .onChange(of: deletion.control.state) { _, state in context.deleteCame(to: state) }
     }
 
-    /// What goes for good and what stays, or why it can't go yet. For a skill
-    /// also the jobs that won't run without it, and for a chat the chats that
-    /// used it.
+    /// What happens with it, or why it can't go yet. For a skill also the
+    /// jobs that won't run without it, and for a chat the chats that used it.
     @ViewBuilder private var consequence: some View {
         if let notYet = deletion.notYet {
             Phrase(notYet, .askWhy)
@@ -173,6 +183,7 @@ private struct DeletedName: View {
         case .marked(let text):
             MarkedTextView(inRow: text, role: .itemTitle, outsideLabel: ShellWords.fromOutside)
                 .lineLimit(3)
+        case .words(let words): Phrase(words, .itemTitle)
         }
     }
 }
