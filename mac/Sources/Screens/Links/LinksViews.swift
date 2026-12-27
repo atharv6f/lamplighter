@@ -45,10 +45,10 @@ enum LinksViews {
 
 extension View {
     /// Lets things be linked in the composer inside: a pasted link becomes a
-    /// chip, and the "@" being typed is marked. With no `picking` it does
-    /// neither.
+    /// chip, and an "@" typed anywhere in the draft opens the list. With no
+    /// `picking` it does neither.
     func linksThings(in picking: (any LinkPicking)?, asking loader: ReadLoader) -> some View {
-        environment(\.composerMarkedEnd, picking?.typedAfterAt.map { $0.count + 1 } ?? 0)
+        environment(\.composerCursor, picking.map(composerCursor))
             .environment(
                 \.composerTakesPastedText,
                 picking.map { picking -> @MainActor (String) -> Bool in
@@ -57,13 +57,22 @@ extension View {
                         Task {
                             // One that leads nowhere is a text like any other.
                             if await !picking.link(copied: link, asking: loader) {
-                                picking.draft += link
+                                picking.write(link)
                             }
                         }
                         return true
                     }
                 })
     }
+}
+
+/// Where the cursor is in a draft things can be linked in, with the "@" and
+/// what is typed after it marked while the list is open.
+@MainActor private func composerCursor(in picking: any LinkPicking) -> ComposerCursor {
+    let links = picking.links
+    return ComposerCursor(
+        after: links.afterCursor, marked: picking.typedAfterAt.map { $0.count + 1 } ?? 0,
+        typed: links.typed, moved: links.moved)
 }
 
 /// In a chat's own menu: starts a new chat with this one linked in it, or

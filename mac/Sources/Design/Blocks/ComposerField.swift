@@ -44,7 +44,9 @@ struct ComposerField: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = scroll.documentView as? PlainTextView else { return }
+        let cursor = context.environment.composerCursor
         context.coordinator.text = $text
+        context.coordinator.cursor = cursor
         view.onReturn = onReturn
         view.filePaste = context.environment.composerFilePaste
         view.isEditable = context.environment.isEnabled
@@ -54,10 +56,10 @@ struct ComposerField: NSViewRepresentable {
         // The screen empties the draft after a send. Writing the same words
         // back while the owner types would move the cursor.
         if view.string != text {
-            view.string = text
+            context.coordinator.write(text, in: view)
         }
         view.takesPastedText = context.environment.composerTakesPastedText
-        view.marksEnd(context.environment.composerMarkedEnd)
+        view.marks(cursor?.marked ?? 0, leaving: cursor?.after ?? 0)
         if view.awaitsKeyboard { view.takeAwaitedKeyboard() }
     }
 
@@ -78,6 +80,10 @@ struct ComposerField: NSViewRepresentable {
     /// Carries what the owner types back to the composer's draft.
     @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
         var text: Binding<String>
+        var cursor: ComposerCursor?
+        /// Whether the screen is writing the draft, which moves the cursor
+        /// with nobody having moved it.
+        private var writes = false
 
         init(text: Binding<String>) {
             self.text = text
@@ -86,6 +92,24 @@ struct ComposerField: NSViewRepresentable {
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
             text.wrappedValue = view.string
+            guard !writes, let view = view as? PlainTextView else { return }
+            cursor?.typed(view.afterCursor)
+        }
+
+        /// AppKit tells this before the change of the words, when typing is
+        /// what moved the cursor.
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard !writes, let view = notification.object as? PlainTextView else { return }
+            cursor?.moved(view.afterCursor)
+        }
+
+        /// The screen changed the draft: the field shows it, with the cursor
+        /// where the screen says it is.
+        func write(_ draft: String, in view: PlainTextView) {
+            writes = true
+            defer { writes = false }
+            view.string = draft
+            if let cursor { view.putCursor(leaving: cursor.after) }
         }
     }
 }
@@ -108,6 +132,30 @@ public struct ComposerFilePaste {
     }
 }
 
+/// The cursor of a composer whose screen opens something for what is typed at
+/// it, such as the list of an "@". A place is told by the characters after it.
+public struct ComposerCursor {
+    /// How many characters stand after it in the draft the screen holds.
+    let after: Int
+    /// How many characters before it are drawn marked.
+    let marked: Int
+    /// The owner typed: so many characters stand after the cursor now.
+    let typed: @MainActor (Int) -> Void
+    /// The owner moved it, and typed nothing.
+    let moved: @MainActor (Int) -> Void
+
+    /// Makes it from its parts.
+    public init(
+        after: Int, marked: Int, typed: @escaping @MainActor (Int) -> Void,
+        moved: @escaping @MainActor (Int) -> Void
+    ) {
+        self.after = after
+        self.marked = marked
+        self.typed = typed
+        self.moved = moved
+    }
+}
+
 extension EnvironmentValues {
     /// How the composers inside take a pasted image or file. Nil: they take none.
     @Entry public var composerFilePaste: ComposerFilePaste? = nil
@@ -116,9 +164,8 @@ extension EnvironmentValues {
     /// field, and says whether it did, such as a link that becomes a chip.
     @Entry public var composerTakesPastedText: (@MainActor (String) -> Bool)? = nil
 
-    /// How many characters at the end of the draft the composers inside draw
-    /// marked: the "@" and what is typed after it, while its list is open.
-    @Entry public var composerMarkedEnd = 0
+    /// The cursor of the composers inside. Nil: their screen doesn't follow it.
+    @Entry public var composerCursor: ComposerCursor? = nil
 
     /// Whether the composers inside take the keyboard as they open.
     @Entry fileprivate var composerTakesTheKeyboard = false
@@ -257,24 +304,39 @@ final class PlainTextView: NSTextView {
         layoutManager?.delegate = centredLines
     }
 
-    /// Draws the last characters of the draft marked. The mark is no part of
-    /// the words: it lies on the layout alone, so what is sent stays plain.
-    func marksEnd(_ count: Int) {
+    /// How many characters stand after the cursor, or after what is selected.
+    var afterCursor: Int {
+        (string as NSString).substring(from: NSMaxRange(selectedRange())).count
+    }
+
+    /// Puts the cursor where so many characters stand after it.
+    func putCursor(leaving after: Int) {
+        // A character can be of several units of the text view's.
+        let place = String(string.dropLast(after)).utf16.count
+        setSelectedRange(NSRange(location: place, length: 0))
+        scrollRangeToVisible(selectedRange())
+    }
+
+    /// Draws `count` characters marked, those before the last `after` ones.
+    /// The mark is no part of the words: it lies on the layout alone, so what
+    /// is sent stays plain.
+    func marks(_ count: Int, leaving after: Int) {
         guard let layoutManager else { return }
         let words = string as NSString
         let everything = NSRange(location: 0, length: words.length)
         for key in [NSAttributedString.Key.backgroundColor, .foregroundColor] {
             layoutManager.removeTemporaryAttribute(key, forCharacterRange: everything)
         }
-        // A character can be of several units of the text view's.
-        let length = String(string.suffix(count)).utf16.count
+        let before = string.dropLast(after)
+        let length = String(before.suffix(count)).utf16.count
         guard length > 0 else { return }
         layoutManager.addTemporaryAttributes(
             [
                 .backgroundColor: Palette.forAppKit(Palette.lampHalo),
                 .foregroundColor: Palette.forAppKit(Palette.teal),
             ],
-            forCharacterRange: NSRange(location: words.length - length, length: length))
+            forCharacterRange: NSRange(
+                location: String(before).utf16.count - length, length: length))
     }
 
     /// How many lines the words take at a width, measured on the words
