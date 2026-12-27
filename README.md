@@ -437,6 +437,8 @@ uv run python -m scripts.mac_checks show
 
 No check calls a model, and none takes the screen. A run keeps the Mac from falling asleep on its own while a check is going. With the lid shut it sleeps, and a check that failed because of that is run again.
 
+A check runs as you, with your home folder and your Keychain in reach. So a commit on a branch is code you let run on this Mac: give the right to push only to people you would give that to.
+
 ## Live tests
 
 Ten tests call the real Anthropic API. Five of them run the loop on a real store with the built-in tools, and their commands run in the sandbox, so they need macOS. They cost a little money, so `make check` leaves them out.
