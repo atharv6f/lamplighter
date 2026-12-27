@@ -12,6 +12,7 @@ from lamplighter.ports import (
     ArtifactAt,
     ArtifactForm,
     ArtifactHead,
+    ArtifactType,
     FoundArtifact,
 )
 
@@ -40,6 +41,21 @@ _MOST_ROUNDS = 2
 _MEND = "Put these right with change_artifact."
 _LEAVE = "Don't change it again for these. Tell the user which of them are left."
 _NOT_CHECKED = "It could not be checked for mistakes ({kind}). Don't say it was."
+# The types made of sentences, which code can't check.
+READ_TWICE: frozenset[ArtifactType] = frozenset({"document"})
+# Measured with a model on this Mac. Change it only with a new measurement.
+_READ_AGAIN = """\
+Before you answer, read it once more against what the user, your tools and what you \
+read say. Take every sentence, list item and note, and the names of a table's \
+columns: a name such as "Found by" is a claim about everything under it. For each, \
+find the fact it rests on. It is wrong when no fact says it, when it says more or \
+less than the fact, when it joins two things that no fact joins (because of, depends \
+on, so), when it gives a person a task or a role nobody gave them, and when it \
+praises. Count, add and compare again, step by step. A view the user asked for may \
+stay. Put right what is wrong with change_artifact, and take out what no fact can \
+put right. Then answer."""
+_NUMBERS = "Code found these numbers in nothing you were given: {numbers}."
+_MOST_NUMBERS = 20
 # Parts named after a save. More would fill the answer to a whole document.
 _MOST_NAMED = 40
 
@@ -109,6 +125,24 @@ def faults_text(faults: Sequence[str], rounds: int) -> str:
         return ""
     todo = _MEND if rounds < _MOST_ROUNDS else _LEAVE
     return "\n".join([_FAULTS, *(f"- {fault}" for fault in faults), todo])
+
+
+def read_again_text(strange: Sequence[str]) -> str:
+    """Ask for a second reading. `strange` are numbers found in nothing it was given."""
+    if not strange:
+        return _READ_AGAIN
+    named = ", ".join(strange[:_MOST_NUMBERS])
+    return f"{_READ_AGAIN}\n{_NUMBERS.format(numbers=named)}"
+
+
+def was_read_again(calls: Sequence[CallRecord], artifact_id: str) -> bool:
+    """Say whether this run was already asked for a second reading of the artifact."""
+    return any(
+        call.result is not None
+        and _READ_AGAIN in call.result
+        and artifact_id in call.result
+        for call in calls
+    )
 
 
 def not_checked_text(kind: str) -> str:

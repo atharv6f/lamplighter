@@ -32,6 +32,7 @@ from lamplighter.ports import (
 from tests.artifact_chat import (
     DOCUMENTS,
     FORMS,
+    PAGE,
     ArtifactChat,
     call,
     make,
@@ -239,6 +240,29 @@ def test_text_from_outside_marks_what_is_made_and_what_reads_it(
     replaced: JsonObject = {"do": "replace", "old": "free", "new": "hot"}
     (result,) = chat.run(change(artifact_id, 1, replaced), session="fifth")
     assert result["tainted"] is True and "Soup is hot." in plain_text(result)
+
+
+def test_a_long_text_is_read_again_once_in_a_run(chat: ArtifactChat) -> None:
+    long = "# Picnic\n\nWe are 14, and 52 came last year. " + "We eat outside. " * 50
+
+    def rewritten(told: str) -> Any:
+        found = re.search(r"a-[0-9a-f]{12}", told)
+        assert found is not None
+        return change(found[0], 1, {"do": "write", "text": long + "\n\nBring 77 cups."})
+
+    first, second = chat.run(make(long), rewritten)
+    asked = "Before you answer, read it once more"
+    assert asked in plain_text(first)
+    assert plain_text(first).endswith("in nothing you were given: 14, 52.")
+    assert asked not in plain_text(second)
+    # A new run is asked again, and what a tool read is given.
+    _, third = chat.run(call(PAGE.name), make(long), session="other")
+    assert plain_text(third).endswith("in nothing you were given: 52.")
+
+
+def test_a_short_text_is_not_read_again(chat: ArtifactChat) -> None:
+    (result,) = chat.run(make(PLAN))
+    assert "read it once more" not in plain_text(result)
 
 
 # --- change

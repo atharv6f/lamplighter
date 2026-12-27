@@ -33,6 +33,7 @@ from lamplighter.core.artifact_tools import (
     MAKE_ARTIFACT,
 )
 from lamplighter.core.core_call import CoreCall, CoreDone, run_in_core
+from lamplighter.core.given_numbers import not_given
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import open_run_id
 from lamplighter.core.run_spec import RunSpec
@@ -66,6 +67,8 @@ from lamplighter.ports import (
 
 # The most a search or a list gives.
 _MOST_FOUND = 20
+# From this many characters on, new text is worth the time of a second reading.
+_MUCH = 600
 _VERSION, _TITLE = "artifact_version", "artifact_title"
 
 
@@ -420,8 +423,29 @@ async def _saved(
     fact["type"] = at.head.type
     lines = [replies.saved_text(at, form, saved.parts, theirs)]
     lines.append(await _faults(work, form, at))
+    lines.append(_read_again(work, form, at, saved.parts))
     text = "\n".join(filter(None, lines))
     return _Did(_told(text, at.head.outside), fact)
+
+
+def _read_again(
+    work: _Call, form: ArtifactForm, at: ArtifactAt, parts: Sequence[str]
+) -> str:
+    """Ask for a second reading of a text the first time a run writes much of one."""
+    view, head = work.view, at.head
+    text = form.written(at, parts)
+    if head.type not in replies.READ_TWICE or len(text) < _MUCH:
+        return ""
+    if replies.was_read_again(view.calls, head.artifact_id):
+        return ""
+    given = [words for _, words in view.your_words]
+    # How to write one is told by the first call, with made-up numbers in it.
+    given += [
+        call.result
+        for call in view.calls
+        if call.result is not None and call.key[0] != MAKE_ARTIFACT
+    ]
+    return replies.read_again_text(not_given(text, given))
 
 
 async def _faults(work: _Call, form: ArtifactForm, at: ArtifactAt) -> str:

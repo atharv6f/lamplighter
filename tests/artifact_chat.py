@@ -116,7 +116,7 @@ def _results_since_you(request: ModelRequest) -> list[str]:
 
 async def _page(arguments: JsonObject) -> ToolResult:
     del arguments
-    return ToolResult("Soup is free today.", is_error=False, effect="none")
+    return ToolResult("Soup is free today for all 14.", is_error=False, effect="none")
 
 
 def open_chat(folder: Path, spec: RunSpec = SPEC) -> ArtifactChat:
