@@ -241,3 +241,61 @@ def test_a_line_has_one_of_the_states(world: World) -> None:
     run(world.comments.add(ASKED))
     odd = replace(ANSWER, state=cast(CommentState, "maybe"))
     assert refusal(answer(world, odd))[0] == "invalid_input"
+
+
+def waiting(world: World) -> list[str]:
+    comments = run(world.comments.waiting())
+    assert isinstance(comments, tuple), comments
+    return [comment.comment_id for comment in comments]
+
+
+def in_chat(world: World, session_id: str) -> list[str]:
+    comments = run(world.comments.in_chat(session_id))
+    assert isinstance(comments, tuple), comments
+    return [comment.comment_id for comment in comments]
+
+
+def later(world: World) -> None:
+    world.clock.wall += timedelta(seconds=1)
+
+
+def test_one_comment_is_given_by_its_id(world: World) -> None:
+    run(world.comments.add(ASKED))
+    assert run(world.comments.get(FIRST_COMMENT)) == on(world)[0]
+    assert run(world.comments.get(SECOND_COMMENT)) is None
+
+
+def test_the_waiting_ones_come_in_the_order_of_their_newest_lines(
+    world: World,
+) -> None:
+    run(world.comments.add(ASKED))
+    later(world)
+    run(world.comments.add(replace(ASKED, comment_id=SECOND_COMMENT)))
+    assert waiting(world) == [FIRST_COMMENT, SECOND_COMMENT]
+    later(world)
+    answer(world)
+    assert waiting(world) == [SECOND_COMMENT]
+    later(world)
+    reply = NewCommentLine(FIRST_COMMENT, 2, "waiting", "Not rye.")
+    assert run(world.comments.add_line(reply, YOU, "you", False)) is None
+    assert waiting(world) == [SECOND_COMMENT, FIRST_COMMENT]
+
+
+def test_a_chat_gives_only_its_own_comments_oldest_first(world: World) -> None:
+    run(world.comments.add(ASKED))
+    later(world)
+    run(world.comments.add(replace(ASKED, comment_id=SECOND_COMMENT)))
+    elsewhere = replace(ASKED, comment_id="c-000000000003", session_id="s-dinner")
+    run(world.comments.add(elsewhere))
+    answer(world)
+    assert in_chat(world, "s-lunch") == [FIRST_COMMENT, SECOND_COMMENT]
+    assert in_chat(world, "s-none") == []
+
+
+def test_comments_go_and_come_back_with_a_deleted_artifact(world: World) -> None:
+    run(world.comments.add(ASKED))
+    assert run(world.store.delete(ARTIFACT, YOU, "you")) is None
+    assert (waiting(world), in_chat(world, "s-lunch")) == ([], [])
+    assert run(world.store.bring_back(ARTIFACT, YOU, "you")) is None
+    assert waiting(world) == [FIRST_COMMENT]
+    assert in_chat(world, "s-lunch") == [FIRST_COMMENT]
