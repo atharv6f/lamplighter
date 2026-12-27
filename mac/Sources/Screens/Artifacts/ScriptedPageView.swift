@@ -20,16 +20,21 @@ struct ScriptedPageView: View {
 
     private let appears: (WalledPage) -> Void
 
-    /// `beside` is another script of the app's own for the same page, and
+    /// `beside` are other scripts of the app's own for the same page, and
     /// `appears` is told of the page, so that its functions can be called.
     init(
-        shown: ShownArtifact, onPage: some ArtifactOnPage, beside other: PageScript,
+        shown: ShownArtifact, onPage: some ArtifactOnPage, beside others: [PageScript],
         appears: @escaping (WalledPage) -> Void
     ) {
         self.shown = shown
         self.appears = appears
-        _page = State(initialValue: ScriptedPage(onPage, beside: other))
-        _html = State(initialValue: PageFonts.added(to: onPage.page(of: shown), look: shown.look))
+        let page = ScriptedPage(onPage, beside: others)
+        _page = State(initialValue: page)
+        let html = onPage.page(of: shown)
+        // A look that comes later may ask for the app's font.
+        _html = State(
+            initialValue: page.fillsLook
+                ? PageFonts.added(to: html) : PageFonts.added(to: html, look: shown.look))
     }
 
     var body: some View {
@@ -37,6 +42,7 @@ struct ScriptedPageView: View {
             // A look is written into the page's style, so a new one loads anew.
             // What was typed is saved before.
             .onChange(of: shown.look) {
+                guard !page.fillsLook else { return }
                 Task {
                     await page.artifact.leaves()
                     html = PageFonts.added(to: page.artifact.page(of: shown), look: shown.look)
@@ -54,18 +60,21 @@ struct ScriptedPageView: View {
 @MainActor final class ScriptedPage {
     let walled: WalledPage
     let artifact: any ArtifactOnPage
+    /// Whether a new look needs no new page.
+    let fillsLook: Bool
     private let script: String
 
-    init<OnPage: ArtifactOnPage>(_ artifact: OnPage, beside other: PageScript? = nil) {
+    init<OnPage: ArtifactOnPage>(_ artifact: OnPage, beside others: [PageScript] = []) {
         self.artifact = artifact
         script = OnPage.scriptName
+        fillsLook = OnPage.fillsLook
         // The script lives as long as the page, and the page's keeper is not
         // made yet when the script is.
         let keeper = Keeper()
         let own = PageScript(name: OnPage.scriptName, source: OnPage.script) { text in
             keeper.page?.hear(text)
         }
-        walled = WalledPage(scripts: [own] + (other.map { [$0] } ?? []))
+        walled = WalledPage(scripts: [own] + others)
         keeper.page = self
     }
 

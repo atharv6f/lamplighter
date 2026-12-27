@@ -33,13 +33,20 @@ enum CommentScript {
         const box = act(Element, 'getBoundingClientRect')
         const intoView = act(Element, 'scrollIntoView'), all = act(Document, 'querySelectorAll')
         const append = act(Node, 'appendChild'), make = act(Document, 'createElement')
+        const shadowOf = get(Element, 'shadowRoot')
+        const allIn = act(DocumentFragment, 'querySelectorAll')
+        const copy = act(Node, 'cloneNode')
         const setText = (node, text) =>
             Object.getOwnPropertyDescriptor(Node.prototype, 'textContent').set.call(node, text)
         const tell = said => say(JSON.stringify(said))
 
         const id = /^p-[0-9a-f]{12}$/
-        const placed = part =>
-            id.test(part) ? [...all(document, `[data-part="${part}"]`)] : []
+        // Slides stand in a shadow of their own, where the document doesn't look.
+        const shadows = () =>
+            [...all(document, '[data-slides]')].map(shadowOf).filter(Boolean)
+        const everywhere = asked =>
+            [...all(document, asked), ...shadows().flatMap(inside => [...allIn(inside, asked)])]
+        const placed = part => id.test(part) ? everywhere(`[data-part="${part}"]`) : []
         const partAt = node => {
             const element = node instanceof Element ? node : node?.parentElement
             return element ? closest(element, '[data-part]') : null
@@ -55,7 +62,8 @@ enum CommentScript {
         }
         let began = null
         addEventListener('mousedown', event => {
-            began = event.isTrusted && event.button === 0 && event.target instanceof Element
+            // On slides a press chooses a thing to move. They call `press`.
+            began = !lamplighter.slides && event.isTrusted && event.button === 0 && event.target instanceof Element
                 ? started(event) : null
         }, true)
         // What is under the pointer is noted before the page hears of the
@@ -128,7 +136,9 @@ enum CommentScript {
         let followed = null, lastTop
         const tellPlace = () => {
             const [first] = placed(followed)
-            const top = first ? Math.round(box(first).top) : null
+            // On a slide that isn't shown it has no height.
+            const at = first && box(first)
+            const top = at?.height ? Math.round(at.top) : null
             if (top !== lastTop) tell({say: 'place', top})
             lastTop = top
         }
@@ -142,14 +152,26 @@ enum CommentScript {
             note(marks.changed, 'changed')
             note(marks.working, 'working')
             note(marks.pressed ? [marks.pressed] : [], 'pressed')
-            for (const element of all(document, `[${attribute}]`))
+            for (const element of everywhere(`[${attribute}]`))
                 if (!found.has(element)) clear(element, attribute)
             for (const [element, words] of found) write(element, attribute, words)
             const root = rootOf(document)
             if (root && !isIn(look)) append(root, look)
+            for (const inside of shadows()) dress(inside)
             if (followed) tellPlace()
         }
+        // A shadow takes no style from outside it, and tells nobody outside
+        // when it changes.
+        const looks = new Map()
+        const dress = inside => {
+            if (!looks.has(inside)) {
+                looks.set(inside, copy(look, true))
+                watcher.observe(inside, {childList: true, subtree: true})
+            }
+            if (!isIn(looks.get(inside))) append(inside, looks.get(inside))
+        }
         const mark = text => {
+            if (!marks) lamplighter.stage?.follow(() => { if (followed) tellPlace() })
             marks = JSON.parse(text)
             followed = marks.follow ?? null
             lastTop = undefined
@@ -158,11 +180,12 @@ enum CommentScript {
         // A page may put new elements in place of the marked ones. One that
         // does so all the time is marked anew ten times a second at most.
         let redraws = false
-        new MutationObserver(() => {
+        const watcher = new MutationObserver(() => {
             if (!marks || redraws) return
             redraws = true
             setTimeout(() => { redraws = false; draw() }, 100)
-        }).observe(document, {childList: true, subtree: true})
+        })
+        watcher.observe(document, {childList: true, subtree: true})
         tell({say: 'began'})
 
         // The page is told apart from a new version of itself by its parts:
@@ -189,7 +212,13 @@ enum CommentScript {
 
         return {
             mark,
+            // For another script of the app's own that knows what was pressed.
+            press: from => {
+                const part = partAt(from)
+                pressed({from, part: part && read(part, 'data-part'), name: nameOf(from)}, false, null)
+            },
             show: part => {
+                lamplighter.stage?.reveal(part)
                 const [first] = placed(part)
                 if (first) intoView(first, {block: 'center'})
             },

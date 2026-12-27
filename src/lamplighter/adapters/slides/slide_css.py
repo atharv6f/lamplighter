@@ -16,6 +16,8 @@ _TURNED = re.compile(
     r"|(?<![\w-])(rotate|scale|zoom|writing-mode)\s*:",
     re.I,
 )
+# It lets a page be typed in where the app doesn't expect it.
+_TYPED_IN = re.compile(r"user-modify", re.I)
 _FIXED = re.compile(r"position\s*:\s*(fixed|sticky)", re.I)
 _FONT = re.compile(r"var\(\s*--(heading|text)-font\b", re.I)
 
@@ -36,6 +38,8 @@ def wrong_in_css(css: str) -> tuple[str, ...]:
         found.append("Leave out every @ rule, such as @import and @media.")
     if _ADDRESS.search(css):
         found.append("The style can't use a picture or an address, such as url().")
+    if _TYPED_IN.search(css):
+        found.append("Leave out user-modify.")
     if css.count("{") != css.count("}"):
         found.append("A { or a } is missing in the style.")
     return tuple(found)
