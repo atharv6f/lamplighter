@@ -65,6 +65,15 @@ def test_an_idle_service_says_when_it_started_and_what_today_cost() -> None:
     )
 
 
+def test_a_pause_of_all_work_is_said_with_when_it_began() -> None:
+    facts = dataclasses.replace(FACTS, paused_since="2026-11-26T07:30:00.000Z")
+    # Before what is at work, which can still be a chat.
+    assert status_text(facts).splitlines()[1:3] == [
+        "You paused all work but your chats, since Nov 26, 9:15 PM.",
+        "Nothing is running.",
+    ]
+
+
 def test_every_line_in_its_order() -> None:
     facts = dataclasses.replace(
         FACTS,

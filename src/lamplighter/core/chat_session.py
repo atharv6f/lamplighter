@@ -12,6 +12,7 @@ from lamplighter.core.delivery import deliver_due
 from lamplighter.core.hold_step import STILL_HELD, Holding, held_text
 from lamplighter.core.model_wait import AwaitingModel
 from lamplighter.core.question import stays_open_text
+from lamplighter.core.right_of_way import GaveWay
 from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_turn import run_turn
@@ -167,6 +168,8 @@ async def _wait_out(
             raise ValueError("only the service, which downloads models, waits for one")
         case AwaitingSignIn():
             raise ValueError("only the service, which you sign in beside, waits for it")
+        case GaveWay():
+            raise ValueError("only the service has other work to give way to")
 
 
 async def _wait_for_answer(

@@ -37,10 +37,15 @@ class WorkerLanes:
     def working_for(self, channel: str) -> tuple[str, ...]:
         """Give the sessions working whose messages go to `channel`.
 
-        The chat lane's comes first.
+        The chat lane's comes first. After those being carried on come those
+        whose run waits half way for a chat or for your Resume, so a stop
+        still reaches them.
         """
-        found = (worker.working_session(channel) for worker in self._in_order())
-        return tuple(session_id for session_id in found if session_id is not None)
+        workers = self._in_order()
+        found = (worker.working_session(channel) for worker in workers)
+        carried = [session_id for session_id in found if session_id is not None]
+        waiting = [each for worker in workers for each in worker.gave_way(channel)]
+        return (*carried, *waiting)
 
     def holders(self) -> dict[str, str]:
         """Give each copy an open run holds, by its id, with that run's session.
