@@ -183,17 +183,17 @@ private struct Numbers: RandomNumberGenerator {
         #expect(layout.clashes == [])
     }
 
-    /// Long arrows past every row of the tallest board that is allowed. When
-    /// all of them were compared with each other this took minutes.
+    /// Long arrows past every row, on a board taller than is allowed, so that
+    /// comparing all of them with each other would take a minute here.
     @Test func manyLongArrowsAreOrderedInTime() {
-        let steps = (0..<59).map { (from: $0, to: $0 + 1) }
-        let far = (0..<41).map { (from: $0 % 9, to: 59 - $0 / 9) }
-        let sizes = Array(repeating: BoardSize(width: 100, height: 40), count: 60)
+        let steps = (0..<89).map { (from: $0, to: $0 + 1) }
+        let far = (0..<61).map { (from: $0 % 9, to: 89 - $0 / 9) }
+        let sizes = Array(repeating: BoardSize(width: 100, height: 40), count: 90)
         let start = ContinuousClock.now
         let rows = BoardRows(
             sizes: sizes, arrows: steps + far, way: .down, between: 60, beside: 30)
-        #expect(rows.chains.count == 100)
-        #expect(ContinuousClock.now - start < .seconds(40))
+        #expect(rows.chains.count == 150)
+        #expect(ContinuousClock.now - start < .seconds(30))
     }
 
     @Test func aBoxShutInStillHasItsArrow() {
