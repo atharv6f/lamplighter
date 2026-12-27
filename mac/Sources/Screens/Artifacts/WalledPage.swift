@@ -24,7 +24,9 @@ import WebKit
 
     private(set) var state = State.opening
     /// The view of the page, once it has one.
-    private(set) var view: WalledWebView?
+    private(set) var view: WalledWebView? {
+        didSet { scripts.listen(to: view) }
+    }
 
     @ObservationIgnored private let walls: PageWalls
     @ObservationIgnored private let scripts: PageScripts
@@ -37,9 +39,12 @@ import WebKit
     @ObservationIgnored private var firstLoad: WKNavigation?
 
     /// The scripts are the app's own, for every text this page shows.
-    init(walls: PageWalls = .shared, scripts: [PageScript] = []) {
+    init(
+        walls: PageWalls = .shared, scripts: [PageScript] = [],
+        timeLimit: Duration = .seconds(10)
+    ) {
         self.walls = walls
-        self.scripts = PageScripts(scripts)
+        self.scripts = PageScripts(scripts, timeLimit: timeLimit)
     }
 
     /// Shows the text as a page. Each text gets a new view, so nothing of
@@ -58,19 +63,18 @@ import WebKit
         }
     }
 
-    /// Calls a function of one of the scripts, once the page is open. It
-    /// throws a `PageScriptError` when there is no answer.
+    /// Calls a function of one of the scripts. It throws a `PageScriptError`
+    /// when there is no answer: the page isn't open, or gave none in time.
     func call(_ function: String, of script: String, with text: String = "") async throws
         -> String?
     {
-        guard view != nil else { throw PageScriptError.noPage }
+        guard state == .open else { throw PageScriptError.noPage }
         return try await scripts.call(function, of: script, with: text)
     }
 
     private func load(_ html: String, with configuration: WKWebViewConfiguration) {
         scripts.add(to: configuration)
         let view = WalledWebView(frame: .zero, configuration: configuration)
-        scripts.listen(to: view)
         view.navigationDelegate = self
         view.uiDelegate = self
         // A firm press on a link would load it for a preview.
