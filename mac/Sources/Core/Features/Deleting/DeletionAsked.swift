@@ -60,12 +60,12 @@ import Observation
 
     /// Asks what a picture's fixture starts with, once it is there to be
     /// drawn.
-    public func askSeeded(home: String?, acts: ActRunner, in store: Store) {
+    public func askSeeded(acts: ActRunner, in store: Store) {
         switch seeded {
         case nil: return
         case .chat(let chat):
             guard let shown = store.sessions[chat] else { return }
-            ask(ChatDelete(of: shown, in: store, home: home, acts: acts), acts: acts)
+            ask(ChatDelete(of: shown, in: store, acts: acts), acts: acts)
         case .job(let job):
             ask(deletion(ofJob: job, acts: acts), acts: acts)
         case .skill(let skill):

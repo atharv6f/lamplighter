@@ -2,7 +2,8 @@
 // menu, with a right click, and a job from its page. A question asks first;
 // Cancel, and Escape, keep what it asks about, and one press of "Delete"
 // takes it off the list. A chat at work is refused first, and the same
-// "Delete" is the one button that asks again.
+// "Delete" is the one button that asks again. What was deleted is brought
+// back, or emptied, on a page of its own.
 
 import XCTest
 
@@ -74,5 +75,29 @@ final class DeleteUITests: XCTestCase {
         app.buttons["Cancel"].firstMatch.click()
         XCTAssertTrue(question.waitForNonExistence(timeout: drawn))
         XCTAssertTrue(app.buttons["Edit"].firstMatch.exists)
+    }
+
+    @MainActor func testADeletedThingIsBroughtBackFromItsRow() {
+        let app = open("Deleted.json")
+        let bringBack = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bring back'"))
+        XCTAssertTrue(bringBack.firstMatch.waitForExistence(timeout: drawn))
+        let before = bringBack.count
+        bringBack.firstMatch.click()
+        let back = "It's back where it was"
+        let said = app.staticTexts.matching(
+            NSPredicate(format: "value == %@ OR label == %@", back, back))
+        XCTAssertTrue(said.firstMatch.waitForExistence(timeout: drawn))
+        XCTAssertEqual(bringBack.count, before - 1)
+    }
+
+    @MainActor func testEmptyingAsksFirst() {
+        let app = open("Deleted.json")
+        let empty = app.buttons["Empty"].firstMatch
+        XCTAssertTrue(empty.waitForExistence(timeout: drawn))
+        empty.click()
+        let question = app.staticTexts["Delete everything here for good?"]
+        XCTAssertTrue(question.waitForExistence(timeout: drawn))
+        app.buttons["Cancel"].firstMatch.click()
+        XCTAssertTrue(question.waitForNonExistence(timeout: drawn))
     }
 }

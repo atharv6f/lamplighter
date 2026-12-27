@@ -28,6 +28,7 @@ from lamplighter.ports import (
     ThingChange,
     ThingName,
 )
+from tests.deleted_kit import deleted_folder
 from tests.memory_kit import YOU, item
 from tests.run_history import AT, inbound
 from tests.store_samples import action
@@ -71,7 +72,9 @@ async def planted(folder: Path, marker: str) -> None:
             change = ThingChange(
                 ThingName("folder", "f-1"), "made", AT, YOU, None, {"name": name}
             )
-            assert await acts.save(None, ActChange(changes=(change,))) is not None
+            thing = deleted_folder("f-1", title=name)
+            saved = ActChange(changes=(change,), set_aside=(thing,))
+            assert isinstance(await acts.save(None, saved), int)
         blobs = FileBlobStore(folder / "blobs", clock, 100_000)
         assert not isinstance(await blobs.put(b"clean", "text/plain"), Failure)
         kept = await blobs.put(f"a\n{marker}\n".encode(), "text/plain")
@@ -97,6 +100,7 @@ def test_the_scan_finds_the_key_in_each_store_and_names_each_place(
         "inbox: 1 (row 2)\n"
         "effect ledger: 1 (effect 1)\n"
         "changes: 1 (folder f-1 change 2)\n"
+        "deleted things: 1 (folder f-1)\n"
         f"blobs: 1 ({sha})\n"
         f"memory: 1 ({HIT_ID})\n"
     )
@@ -110,7 +114,8 @@ def test_a_clean_store_gives_only_zeros(
     store = FakeSecrets({"anthropic": MARKER})
     assert main(["--config", str(settings_in(tmp_path)), "secrets", "scan"], store) == 0
     assert capsys.readouterr().out == (
-        "event log: 0\ninbox: 0\neffect ledger: 0\nchanges: 0\nblobs: 0\nmemory: 0\n"
+        "event log: 0\ninbox: 0\neffect ledger: 0\nchanges: 0\ndeleted things: 0\n"
+        "blobs: 0\nmemory: 0\n"
     )
 
 

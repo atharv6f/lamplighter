@@ -9,6 +9,7 @@ from lamplighter.core.event_types import (
     MODEL_RESPONSE,
     READ_VERSION,
     REPLY_READY,
+    SESSION_DELETED,
     SESSION_STARTED,
 )
 from lamplighter.ports import APPROVAL_ANSWERED, RUN_END, USER_MESSAGE, JsonObject
@@ -112,4 +113,18 @@ def test_a_reply_saved_before_the_hour_was_counted_stored_no_token_for_one(
     assert upcast(kind, 1, {"usage": None}, AT, UPCASTERS) == (
         READ_VERSION[kind],
         {"usage": None},
+    )
+
+
+def test_a_delete_from_before_chats_were_kept_reads_up_as_one_for_good() -> None:
+    saved: JsonObject = {
+        "session": "sess-a",
+        "events": 11,
+        "export": "/made-up/export",
+        "export_sha256": "a" * 64,
+    }
+    read = upcast(SESSION_DELETED, 1, saved, AT, UPCASTERS)
+    assert read == (
+        READ_VERSION[SESSION_DELETED],
+        {"session": "sess-a", "events": 11, "for_good": True},
     )

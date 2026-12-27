@@ -9,6 +9,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryJobLedger,
     InMemoryRolloutLedger,
 )
+from lamplighter.app.artifact_stores import ArtifactStores
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.link import JobsParts, LinkStores, OwnParts
 from lamplighter.app.link.own_parts import WireSources, wired
@@ -42,6 +43,7 @@ def sources_on(
         outbox=cast(Outbox, None),
         jobs=jobs,
         operations=cast(OperationStore, None),
+        artifacts=cast(ArtifactStores, None),
         connection=opened(folder / "state.db"),
     )
     return WireSources(

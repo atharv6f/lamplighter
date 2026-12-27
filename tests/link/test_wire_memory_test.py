@@ -31,9 +31,7 @@ def _sources(folder: Path, service: RunningService | None) -> WireSources:
         folder=folder,
         clock=FakeClock(),
         code_revision=REVISION,
-        stores=LinkStores(
-            InMemoryEventLog({}, 200_000), unused, unused, unused, unused, unused
-        ),
+        stores=LinkStores(InMemoryEventLog({}, 200_000), *(unused,) * 6),
         configs=unused,
         rollout=unused,
         service=service,
