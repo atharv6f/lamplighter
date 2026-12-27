@@ -18,8 +18,8 @@ type Shape = Literal["box", "question", "note"]
 
 # A board past this can't be taken in at a glance, and placing it takes the
 # app longer the more there is.
-MOST_BOXES = 80
-MOST_ARROWS = 160
+MOST_BOXES = 60
+MOST_ARROWS = 100
 LONGEST_TEXT = 200
 LONGEST_LABEL = 60
 _KEY = re.compile(r"[A-Za-z0-9_-]{1,24}")
@@ -85,11 +85,22 @@ def read_board(text: str, known: Sequence[str] = ()) -> Board | Unreadable:
     return Unreadable(tuple(problems[:_MOST_PROBLEMS])) if problems else board
 
 
+def too_full(board: Board) -> str | None:
+    """Say so when a board holds more than one may."""
+    if len(board.boxes) > MOST_BOXES:
+        return _most(MOST_BOXES, "boxes")
+    return _most(MOST_ARROWS, "arrows") if len(board.arrows) > MOST_ARROWS else None
+
+
+def _most(count: int, name: str) -> str:
+    return f"A board has at most {count} {name}."
+
+
 def board_text(board: Board, parts: Mapping[str, str] | None = None) -> str:
     """Give the board as a model writes it, with a line for each box and arrow.
 
     `parts` are the ids to show, by the box's key, by `start>end` for an
-    arrow and by `group:name` for a group.
+    arrow, by `group:name` for a group and by nothing for the board itself.
     """
     ids = parts or {}
     boxes = [_box_value(box, ids) for box in board.boxes]
@@ -101,7 +112,8 @@ def board_text(board: Board, parts: Mapping[str, str] | None = None) -> str:
             ("groups", [{"name": g, "part": ids[f"group:{g}"]} for g in groups])
         )
     shown = [f'"{name}": {_lines(values)}' for name, values in lists]
-    return f'{{"way": "{board.way}",\n' + ",\n".join(shown) + "}"
+    whole = {"way": board.way} | ({"part": ids[""]} if "" in ids else {})
+    return json.dumps(whole)[:-1] + ",\n" + ",\n".join(shown) + "}"
 
 
 def _box_value(box: Box, ids: Mapping[str, str]) -> dict[str, str]:
@@ -162,7 +174,7 @@ class _Reader:
             return []
         items = cast(list[object], found)
         if len(items) > most:
-            self.problems.append(f"A board has at most {most} {name}.")
+            self.problems.append(_most(most, name))
             return []
         if not all(isinstance(item, dict) for item in items):
             self.problems.append(f'Each of "{name}" must be an object.')

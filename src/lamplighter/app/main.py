@@ -208,6 +208,7 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.adapters.telegram import PairingBot, TelegramChannel
 from lamplighter.adapters.test_runner import TestsWalls, WallTestRunner
 from lamplighter.adapters.web_search import KeenableSearch, ParallelSearch
+from lamplighter.adapters.whiteboards import WhiteboardForm
 from lamplighter.app.account_models import HostedClients
 from lamplighter.app.accounts import read_accounts
 from lamplighter.app.active_config import active_config
@@ -531,6 +532,7 @@ from lamplighter.ports import (
     AUDIT_FOLDER,
     ActStore,
     Anchor,
+    ArtifactForm,
     BlobStore,
     Check,
     ChildStart,
@@ -3585,8 +3587,10 @@ def artifact_stores_on(
 
 def artifact_parts(stores: ArtifactStores) -> ArtifactParts:
     """Give what a run makes artifacts with: the stores, and a form for each type."""
-    documents = MarkdownDocuments()
-    return ArtifactParts(stores.store, stores.library, {documents.type: documents})
+    forms: tuple[ArtifactForm, ...] = (MarkdownDocuments(), WhiteboardForm())
+    return ArtifactParts(
+        stores.store, stores.library, {form.type: form for form in forms}
+    )
 
 
 def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:

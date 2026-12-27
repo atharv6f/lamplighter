@@ -8,6 +8,7 @@ from lamplighter.adapters.whiteboards.board import (
     board_text,
     quoted,
     read_board,
+    too_full,
 )
 from lamplighter.adapters.whiteboards.board_changes import board_edits
 from lamplighter.adapters.whiteboards.board_parts import (
@@ -99,6 +100,8 @@ class WhiteboardForm:
         ids = {key: part.part_id for key, part in kept.boxes.items()}
         ids |= {f"{a}>{b}": part.part_id for (a, b), part in kept.arrows.items()}
         ids |= {f"group:{name}": part.part_id for name, part in kept.groups.items()}
+        if kept.root:
+            ids[""] = kept.root.part_id
         return board_text(kept.board, ids)
 
     async def rewrite(
@@ -118,6 +121,8 @@ class WhiteboardForm:
         more = read_board(text, known=tuple(kept.boxes))
         if isinstance(more, Unreadable):
             return more
+        if not more.boxes and not more.arrows:
+            return Unreadable(("Give the boxes or arrows to add.",))
         group = _group_at(kept, place.parent)
         boxes = tuple(replace(b, group=b.group or group) for b in more.boxes)
         drawn = {(arrow.start, arrow.end) for arrow in kept.board.arrows}
@@ -128,6 +133,8 @@ class WhiteboardForm:
             )
         now = kept.board
         whole = Board(now.way, (*now.boxes, *boxes), (*now.arrows, *more.arrows))
+        if full := too_full(whole):
+            return Unreadable((full,))
         return board_edits(kept, whole, at.version, new_id)
 
     def word(self, part: ArtifactPart) -> str:

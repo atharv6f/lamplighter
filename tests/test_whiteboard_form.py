@@ -217,6 +217,9 @@ def test_more_is_put_into_a_group_and_may_join_what_is_there() -> None:
     assert insert({"boxes": [{"id": "b1", "text": "Again"}]}) == Unreadable(
         ("There are two boxes with the id b1.",)
     )
+    assert insert({}) == Unreadable(("Give the boxes or arrows to add.",))
+    many = [{"id": f"n{number}", "text": "More"} for number in range(60)]
+    assert insert({"boxes": many}) == Unreadable(("A board has at most 60 boxes.",))
     assert insert({"arrows": [{"from": "b1", "to": "b2"}]}) == Unreadable(
         ("There is an arrow from b1 to b2.",)
     )
@@ -241,7 +244,7 @@ def test_more_is_put_into_a_group_and_may_join_what_is_there() -> None:
         ('{"way": ["up"], "boxes": [{"id": "b1", "text": "A"}]}', '"way"'),
         (json.dumps({"boxes": [{"id": "b1", "text": "A"}] * 2}), "two boxes"),
         (json.dumps({"boxes": [{"id": "b1", "text": "A" * 201}]}), "at most 200"),
-        (json.dumps({"boxes": [{}] * 81}), "at most 80 boxes"),
+        (json.dumps({"boxes": [{}] * 61}), "at most 60 boxes"),
     ],
 )
 def test_what_cannot_be_read_says_why(text: str, problem: str | None) -> None:

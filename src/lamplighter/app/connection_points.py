@@ -95,7 +95,11 @@ POINTS: tuple[Point, ...] = (
     Point(
         ArtifactComments, ("SqliteArtifactComments",), ("test_artifact_comments.py",)
     ),
-    Point(ArtifactForm, ("MarkdownDocuments",), ("test_artifact_form.py",)),
+    Point(
+        ArtifactForm,
+        ("MarkdownDocuments", "WhiteboardForm"),
+        ("test_artifact_form.py",),
+    ),
     Point(ArtifactLibrary, ("SqliteArtifactLibrary",), ("test_artifact_library.py",)),
     Point(
         ArtifactStore,
