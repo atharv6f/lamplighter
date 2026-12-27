@@ -6,14 +6,20 @@ import os
 import signal
 import sys
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NoReturn, cast
 
 from scripts.mac_checks.check_commit import check_commit
 from scripts.mac_checks.checks import CHECKS
-from scripts.mac_checks.code_copy import UnknownCommit, commit_on_a_branch, fetch
-from scripts.mac_checks.one_command import Clocks, Ended
+from scripts.mac_checks.code_copy import (
+    GitRefused,
+    UnknownCommit,
+    fetch,
+    require_on_a_branch,
+)
+from scripts.mac_checks.one_command import STOPS, Clocks, Ended
 from scripts.mac_checks.waiting_line import Request, WaitingLine
 
 # Everything the queue keeps: its clone, its copy, its requests and what
@@ -28,14 +34,22 @@ COPY = HOME / "copy"
 
 def add(line: WaitingLine, commit: str, checks: Sequence[str], asked_by: str) -> int:
     """Put a commit in the line, once GitHub has it on a branch."""
-    fetch(CLONE)
-    try:
-        whole = commit_on_a_branch(CLONE, commit)
-    except UnknownCommit:
-        print(f"No branch on GitHub holds {commit}. Push it first.", file=sys.stderr)
-        return 1
-    # Each check once, however often it was named.
-    request = line.add(whole, tuple(dict.fromkeys(checks)), asked_by)
+    # One at a time: git refuses two fetches at once, and each needs a number
+    # of its own.
+    with (HOME / "add.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            fetch(CLONE)
+            require_on_a_branch(CLONE, commit)
+        except UnknownCommit:
+            print(f"No branch on GitHub holds the commit {commit}.", file=sys.stderr)
+            print("Push it first, and give its whole id.", file=sys.stderr)
+            return 1
+        except GitRefused as refused:
+            print(refused, file=sys.stderr)
+            return 1
+        # Each check once, however often it was named.
+        request = line.add(commit, tuple(dict.fromkeys(checks)), asked_by)
     print(f"{described(request)}: waits")
     return 0
 
@@ -47,12 +61,8 @@ def run(line: WaitingLine) -> int:
     the new commit too, so this one has nothing to do.
     """
     while True:
-        # The lock belongs to the open file, so macOS lets go of it when the
-        # run that holds it ends, however it ends.
-        with (HOME / "run.lock").open("w") as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
+        with _the_one_run() as held:
+            if not held:
                 print("A run is going on, and takes what waits.")
                 return 0
             _check_all(line)
@@ -60,6 +70,22 @@ def run(line: WaitingLine) -> int:
         # no run of its own.
         if not line.waiting():
             return 0
+
+
+@contextmanager
+def _the_one_run() -> Generator[bool]:
+    """Hold the place of the one run, or say that another holds it.
+
+    The lock belongs to the open file, so macOS lets go of it when the run
+    that holds it ends, however it ends.
+    """
+    with (HOME / "run.lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+        else:
+            yield True
 
 
 def _check_all(line: WaitingLine) -> None:
@@ -75,8 +101,10 @@ def _check_all(line: WaitingLine) -> None:
 
 def show(line: WaitingLine) -> int:
     """Print what is being checked, what waits, and the newest results."""
+    with _the_one_run() as held:
+        state = "stopped, and waits for a run" if held else "running"
     for request in line.running():
-        print(f"{described(request)}: running")
+        print(f"{described(request)}: {state}")
     for request in line.waiting():
         print(f"{described(request)}: waits")
     for request, result in line.done()[-10:]:
@@ -126,8 +154,10 @@ def main(arguments: Sequence[str]) -> int:
         checks = cast("list[str]", asked.checks)
         return add(line, asked.commit, checks, asked.asked_by)
     if asked.command == "run":
-        signal.signal(signal.SIGTERM, _stopped)
-        signal.signal(signal.SIGHUP, _stopped)
+        for stop in STOPS:
+            # One that `nohup` set to be ignored stays so.
+            if signal.getsignal(stop) != signal.SIG_IGN:
+                signal.signal(stop, _stopped)
         return run(line)
     return show(line)
 

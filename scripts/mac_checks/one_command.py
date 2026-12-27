@@ -9,11 +9,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 # What a check is given of the queue's own environment. Anything else, such
-# as a model provider's key in the shell that started the queue, stays out,
-# so no check can spend money.
+# as a model provider's key in the shell that started the queue, stays out.
+# The Keychain can still be reached, so a check must not be one that calls a
+# model.
 KEPT = ("HOME", "LANG", "LOGNAME", "PATH", "SHELL", "TMPDIR", "USER")
 # A gap between the two clocks shorter than this is their own drift.
 SLEPT_AT_LEAST = 5.0
+
+# The signals that stop the queue.
+STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
 @dataclass(frozen=True)
@@ -29,7 +33,10 @@ class Clocks:
 
 @dataclass(frozen=True)
 class Ended:
-    """How a command ended: `passed`, `failed` or `stopped at its limit`."""
+    """How a check ended: `passed`, `failed`, `stopped at its limit`.
+
+    Or `could not run: ` and why, when its command never started.
+    """
 
     outcome: str
     seconds: int
@@ -82,6 +89,15 @@ def _stop_all(running: subprocess.Popen[bytes]) -> None:
     command's group leaves compilers writing. Each process is held still
     before the next look, so none starts another unseen.
     """
+    # A second signal to the queue waits: it would leave them held for good.
+    before = signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)
+    try:
+        _end_family(running)
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, before)
+
+
+def _end_family(running: subprocess.Popen[bytes]) -> None:
     family: set[int] = set()
     # A command that has ended has no children to find, and its number may
     # already be another's.

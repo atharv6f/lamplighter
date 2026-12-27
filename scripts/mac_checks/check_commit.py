@@ -7,7 +7,7 @@ from functools import partial
 from pathlib import Path
 
 from scripts.mac_checks.checks import CHECKS
-from scripts.mac_checks.code_copy import new_files, put_at
+from scripts.mac_checks.code_copy import GitRefused, make_copy, new_files
 from scripts.mac_checks.one_command import Clocks, Ended, environment, run_command
 from scripts.mac_checks.waiting_line import Request
 
@@ -45,12 +45,18 @@ def check_commit(
     env = environment(
         given, {"UV_PYTHON": PYTHON, "SNAPSHOT_ARTIFACTS": str(pictures / "differing")}
     )
-    put_at(clone, copy, request.commit)
+
+    def start_clean() -> None:
+        # Also here, for a run that was killed before it could do it.
+        forget_built_apps(copy)
+        make_copy(clone, copy, request.commit)
+
     ended: dict[str, Ended] = {}
-    for name in request.checks:
-        check = CHECKS[name]
-        ended[name] = run_until_awake(
-            partial(
+    try:
+        start_clean()
+        for name in request.checks:
+            check = CHECKS[name]
+            run = partial(
                 run_command,
                 (*STAY_AWAKE, *check.command),
                 copy / check.folder,
@@ -59,23 +65,32 @@ def check_commit(
                 output / f"{name}.txt",
                 clocks,
             )
-        )
-        _keep_new_pictures(copy, pictures / "new")
+            ended[name] = run_until_awake(run, start_clean)
+            _keep_new_pictures(copy, pictures / "new")
+    except (GitRefused, OSError) as error:
+        # This commit's end, and not the queue's: the next may be fine.
+        for name in request.checks:
+            ended.setdefault(name, Ended(f"could not run: {error}", 0, 0))
+    finally:
         forget_built_apps(copy)
     return ended
 
 
-def run_until_awake(run: Callable[[], Ended]) -> Ended:
+def run_until_awake(run: Callable[[], Ended], start_clean: Callable[[], None]) -> Ended:
     """Run a check again when it failed and the Mac slept in it.
 
     Many tests wait on a real clock, so a sleep fails them with nothing
-    wrong in the code. The last try's end stands, with its sleep.
+    wrong in the code. Each new try starts clean: a picture that a failed
+    try drew would pass as the saved one. The last try's end stands, with
+    its sleep.
     """
+    ended = run()
     for _ in range(TRIES - 1):
-        ended = run()
         if ended.outcome == "passed" or not ended.slept_seconds:
-            return ended
-    return run()
+            break
+        start_clean()
+        ended = run()
+    return ended
 
 
 def _keep_new_pictures(copy: Path, folder: Path) -> None:

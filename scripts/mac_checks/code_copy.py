@@ -1,15 +1,21 @@
-"""The queue's own copy of the code, put at each commit it checks.
+"""The queue's own copy of the code, made anew for each commit it checks.
 
-The copy is a worktree of a clone only the queue uses, so no check reads or
-changes the folder you work in.
+It is made from a clone only the queue uses, so no check reads or changes the
+folder you work in.
 """
 
+import re
+import shutil
 import subprocess
 from pathlib import Path
 
 
+class GitRefused(Exception):
+    """Git would not do what the queue asked, with what git said."""
+
+
 class UnknownCommit(Exception):
-    """The commit is on no branch of the repository on GitHub."""
+    """The name is no whole commit id that a branch on GitHub holds."""
 
 
 def fetch(clone: Path) -> None:
@@ -17,37 +23,34 @@ def fetch(clone: Path) -> None:
     _git(clone, "fetch", "--quiet", "--prune", "origin")
 
 
-def commit_on_a_branch(clone: Path, name: str) -> str:
-    """Give the whole id of a commit that a branch on GitHub holds.
+def require_on_a_branch(clone: Path, commit: str) -> None:
+    """Refuse a commit that no branch of the repository on GitHub holds.
 
     Only someone who may write to the repository can put a commit on one of
     its branches. A pull request from a stranger's fork is on none, so its
-    code is never run here.
+    code is never run here. A branch's name is refused too: in this clone it
+    may stand for an older commit than on GitHub.
     """
-    found = subprocess.run(
-        ["git", "rev-parse", "--verify", "--quiet", "--end-of-options"]
-        + [f"{name}^{{commit}}"],
-        cwd=clone,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    commit = found.stdout.strip()
-    if not commit or not _git(clone, "branch", "--remotes", "--contains", commit):
-        raise UnknownCommit(name)
-    return commit
+    if not re.fullmatch("[0-9a-f]{40}", commit):
+        raise UnknownCommit(commit)
+    try:
+        branches = _git(clone, "branch", "--remotes", "--contains", commit)
+    except GitRefused as refused:
+        raise UnknownCommit(commit) from refused
+    if not branches:
+        raise UnknownCommit(commit)
 
 
-def put_at(clone: Path, copy: Path, commit: str) -> None:
-    """Put the copy at the commit, with nothing an earlier commit left.
+def make_copy(clone: Path, copy: Path, commit: str) -> None:
+    """Make the copy again from nothing, at the commit.
 
-    What earlier builds compiled goes too, so a pass never rests on it.
+    Nothing an earlier commit left is in it, so no pass rests on that, and
+    neither is a lock of git's that a stopped run left behind.
     """
-    if not copy.exists():
-        _git(clone, "worktree", "prune")
-        _git(clone, "worktree", "add", "--quiet", "--detach", str(copy), commit)
-    _git(copy, "checkout", "--quiet", "--force", "--detach", commit)
-    _git(copy, "clean", "--quiet", "-ffdx")
+    if copy.exists():
+        shutil.rmtree(copy)
+    _git(clone, "clone", "--quiet", "--shared", "--no-checkout", ".", str(copy))
+    _git(copy, "checkout", "--quiet", "--detach", commit)
 
 
 def new_files(copy: Path, pattern: str) -> list[Path]:
@@ -60,6 +63,8 @@ def new_files(copy: Path, pattern: str) -> list[Path]:
 
 def _git(folder: Path, *arguments: str) -> str:
     done = subprocess.run(
-        ["git", *arguments], cwd=folder, capture_output=True, text=True, check=True
+        ["git", *arguments], cwd=folder, capture_output=True, text=True, check=False
     )
+    if done.returncode != 0:
+        raise GitRefused(f"git {arguments[0]}: {done.stderr.strip()}")
     return done.stdout

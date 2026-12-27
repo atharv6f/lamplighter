@@ -4,7 +4,6 @@ The repository's own Makefile says what `make mac-check` does, and a folder
 of made-up programs stands in for those only a Mac has.
 """
 
-import itertools
 import os
 import signal
 import subprocess
@@ -183,11 +182,12 @@ def test_a_run_that_is_stopped_stops_its_check_and_the_commit_waits_again(
     commit = queue.commit(f"mac-check:\n\t@{stays}\n")
     queue.ask("add", commit, "app", "--asked-by", "A thread")
     first = queue.start("run")
-    wait_for(marks.exists)
+    wait_for(lambda: marks.exists() and bool(marks.read_text()))
     assert "running" in queue.ask("show")
 
     first.send_signal(signal.SIGTERM)
     first.communicate(timeout=20)
+    assert "stopped, and waits for a run" in queue.ask("show")
 
     wait_for(lambda: not is_running(int(marks.read_text())))
     assert "app: passed" in queue.ask("run")
@@ -212,6 +212,61 @@ def test_pictures_that_are_new_or_differ_are_kept(queue: Queue) -> None:
     pictures = queue.folder / "output" / "1" / "pictures"
     kept = {str(file.relative_to(pictures)) for file in pictures.rglob("*.png")}
     assert kept == {"new/screens/New.png", "differing/Saved.png"}
+
+
+def test_a_check_that_cannot_start_ends_its_own_commit_and_not_the_queue(
+    queue: Queue,
+) -> None:
+    commit = queue.commit("mac-check:\n")
+    queue.ask("add", commit, "pictures", "--asked-by", "A thread")
+    queue.ask("add", commit, "app", "--asked-by", "Another thread")
+
+    said = queue.ask("run")
+
+    assert "pictures: could not run: " in said and "mac/Gallery" in said
+    assert "app: passed" in said
+
+
+def test_a_branchs_name_is_refused(queue: Queue) -> None:
+    queue.commit("mac-check:\n")
+    said = queue.ask("add", "origin/work", "app", "--asked-by", "A thread")
+    assert "No branch on GitHub holds" in said
+
+
+def test_what_git_says_is_shown_when_it_refuses(queue: Queue) -> None:
+    commit = queue.commit("mac-check:\n")
+    queue.github.rename(queue.home / "gone")
+    said = queue.ask("add", commit, "app", "--asked-by", "A thread")
+    assert "git fetch: fatal:" in said
+    assert "Traceback" not in said
+
+
+def test_commits_added_at_the_same_moment_each_get_a_place(queue: Queue) -> None:
+    commit = queue.commit("mac-check:\n")
+    adding = [
+        queue.start("add", commit, "app", "--asked-by", f"Thread {n}") for n in range(4)
+    ]
+    for one in adding:
+        one.communicate(timeout=60)
+    shown = queue.ask("show")
+    assert [line.split()[0] for line in shown.splitlines()] == ["1", "2", "3", "4"]
+
+
+def test_a_run_started_to_outlive_its_terminal_does(queue: Queue) -> None:
+    go_on = queue.home / "go-on"
+    commit = queue.commit(
+        f"mac-check:\n\t@while ! test -e {go_on}; do sleep 0.05; done\n"
+    )
+    queue.ask("add", commit, "app", "--asked-by", "A thread")
+    before = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    try:
+        running = queue.start("run")
+    finally:
+        signal.signal(signal.SIGHUP, before)
+    wait_for((queue.folder / "output" / "1" / "app.txt").exists)
+    running.send_signal(signal.SIGHUP)
+    go_on.touch()
+    assert "app: passed" in running.communicate(timeout=20)[0]
 
 
 def test_the_built_apps_are_taken_out_of_the_macs_list(
@@ -294,17 +349,38 @@ def test_time_the_mac_slept_is_told_apart_from_time_it_ran(tmp_path: Path) -> No
         ([Ended("failed", 5, 60)] * 3, 3),
     ],
 )
-def test_a_check_the_mac_slept_in_is_run_again_when_it_failed(
+def test_a_check_the_mac_slept_in_is_run_again_from_clean_when_it_failed(
     ends: list[Ended], runs: int
 ) -> None:
-    count = itertools.count(1)
     given = iter(ends)
-    last = 0
+    did: list[str] = []
 
     def run() -> Ended:
-        nonlocal last
-        last = next(count)
+        did.append("run")
         return next(given)
 
-    assert checking.run_until_awake(run) == ends[-1]
-    assert last == runs
+    ended = checking.run_until_awake(run, lambda: did.append("clean"))
+
+    assert ended == ends[-1]
+    assert did == ["run", *["clean", "run"] * (runs - 1)]
+
+
+def test_a_second_stop_waits_until_all_a_check_started_has_ended(
+    queue: Queue,
+) -> None:
+    # The second stop comes at the worst moment: with the check held still.
+    program(
+        queue.home / "programs",
+        "ps",
+        f'kill -TERM $PPID; PATH="{os.environ["PATH"]}" exec ps "$@"',
+    )
+    pid = queue.home / "pid"
+    commit = queue.commit(f"mac-check:\n\t@echo $$$$ > {pid}; exec sleep 60\n")
+    queue.ask("add", commit, "app", "--asked-by", "A thread")
+    running = queue.start("run")
+    wait_for(lambda: pid.exists() and bool(pid.read_text()))
+
+    running.send_signal(signal.SIGTERM)
+    running.communicate(timeout=20)
+
+    wait_for(lambda: not is_running(int(pid.read_text())))

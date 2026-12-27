@@ -5,11 +5,12 @@ Each request is one file, and the folder it is in says where it stands:
 disk, so a queue killed part way holds each request once.
 """
 
+import contextlib
 import json
-import os
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 from scripts.mac_checks.one_command import Ended
 
@@ -36,38 +37,29 @@ class WaitingLine:
             part.mkdir(parents=True, exist_ok=True)
 
     def add(self, commit: str, checks: Sequence[str], asked_by: str) -> Request:
-        """Put a commit at the end of the line, under the next free number."""
-        # Written whole under a name of its own first, so no run ever takes a
-        # half-written request.
-        draft = self._waiting / f"draft-{os.getpid()}"
+        """Put a commit at the end of the line, under a number of its own.
+
+        One at a time: two that add at the same moment may get one number.
+        """
         number = max(self._numbers(), default=0) + 1
-        while True:
-            request = Request(number, commit, tuple(checks), asked_by)
-            draft.write_text(json.dumps(asdict(request)))
-            try:
-                # A link is refused when the name is taken, so two that ask
-                # at the same moment never share a number.
-                (self._waiting / f"{number}.json").hardlink_to(draft)
-            except FileExistsError:
-                number += 1
-            else:
-                draft.unlink()
-                return request
+        request = Request(number, commit, tuple(checks), asked_by)
+        _write(self._waiting / f"{number}.json", asdict(request))
+        return request
 
     def take(self) -> Request | None:
         """Move the oldest waiting request to the running ones, and give it."""
         waiting = _in_order(self._waiting)
         if not waiting:
             return None
-        return _read(waiting[0].rename(self._running / waiting[0].name))
+        taken = waiting[0].rename(self._running / waiting[0].name)
+        return _request(json.loads(taken.read_text()))
 
     def finish(self, request: Request, result: Mapping[str, Ended]) -> None:
         """Move a running request to the done ones, with what was found."""
-        file = self._running / f"{request.number}.json"
         ended = {name: asdict(end) for name, end in result.items()}
-        kept = asdict(request) | {"result": ended}
-        file.write_text(json.dumps(kept, indent=2))
-        file.rename(self._done / file.name)
+        name = f"{request.number}.json"
+        _write(self._done / name, asdict(request) | {"result": ended})
+        (self._running / name).unlink()
 
     def put_back(self) -> None:
         """Let a request that a run was stopped in the middle of wait again.
@@ -80,15 +72,15 @@ class WaitingLine:
 
     def waiting(self) -> list[Request]:
         """Give the requests nobody has started on."""
-        return [_read(file) for file in _in_order(self._waiting)]
+        return [_request(kept) for kept in _read_all(self._waiting)]
 
     def running(self) -> list[Request]:
-        """Give the requests being checked now."""
-        return [_read(file) for file in _in_order(self._running)]
+        """Give the requests a run has taken and not finished."""
+        return [_request(kept) for kept in _read_all(self._running)]
 
     def done(self) -> list[tuple[Request, dict[str, Ended]]]:
         """Give the finished requests, each with how its checks ended."""
-        return [(_read(file), _read_result(file)) for file in _in_order(self._done)]
+        return [(_request(kept), _result(kept)) for kept in _read_all(self._done)]
 
     def _numbers(self) -> list[int]:
         # In the order a request moves, so one that moves meanwhile is seen.
@@ -104,13 +96,27 @@ def _in_order(folder: Path) -> list[Path]:
     return sorted(folder.glob("*.json"), key=lambda file: int(file.stem))
 
 
-def _read(file: Path) -> Request:
-    kept = json.loads(file.read_text())
+def _read_all(folder: Path) -> list[dict[str, Any]]:
+    kept: list[dict[str, Any]] = []
+    for file in _in_order(folder):
+        # A run may move one on between the look and the read.
+        with contextlib.suppress(FileNotFoundError):
+            kept.append(json.loads(file.read_text()))
+    return kept
+
+
+def _write(file: Path, kept: dict[str, Any]) -> None:
+    # Whole under another name first, so nobody reads half of it.
+    draft = file.with_suffix(".draft")
+    draft.write_text(json.dumps(kept, indent=2))
+    draft.rename(file)
+
+
+def _request(kept: dict[str, Any]) -> Request:
     return Request(
         kept["number"], kept["commit"], tuple(kept["checks"]), kept["asked_by"]
     )
 
 
-def _read_result(file: Path) -> dict[str, Ended]:
-    result = json.loads(file.read_text())["result"]
-    return {name: Ended(**ended) for name, ended in result.items()}
+def _result(kept: dict[str, Any]) -> dict[str, Ended]:
+    return {name: Ended(**ended) for name, ended in kept["result"].items()}

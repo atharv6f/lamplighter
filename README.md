@@ -433,7 +433,7 @@ uv run python -m scripts.mac_checks run
 uv run python -m scripts.mac_checks show
 ```
 
-`add` puts a commit in the line with the checks it needs: `app`, `pictures`, `link` or `wall`. It takes only a commit that a branch of the repository holds, so a stranger's pull request never runs here. `run` checks what waits, one commit after another, in a copy of the code that belongs to the queue. Start it after each `add`: while one run goes on, a second one leaves the work to it. `show` prints the line and the newest results. What each check printed, and each picture that is new or differs from the saved one, is in `~/lamplighter-mac-checks/output/`, under the number `add` gave.
+`add` puts a commit, by its whole id, in the line with the checks it needs: `app`, `pictures`, `link` or `wall`. It takes only a commit that a branch of the repository holds, so a stranger's pull request never runs here. `run` checks what waits, one commit after another, in a copy of the code that belongs to the queue. Start it after each `add`: while one run goes on, a second one leaves the work to it. `show` prints the line and the newest results. What each check printed, and each picture that is new or differs from the saved one, is in `~/lamplighter-mac-checks/output/`, under the number `add` gave.
 
 No check calls a model, and none takes the screen. A run keeps the Mac from falling asleep on its own while a check is going. With the lid shut it sleeps, and a check that failed because of that is run again.
 
