@@ -1,18 +1,19 @@
 """What is read of a file you add, by what its bytes are."""
 
 import asyncio
+from dataclasses import replace
 
 import pytest
 
-from lamplighter.adapters import FakePdfReader, FakeWorkbookReader, fake_workbook
+from lamplighter.adapters import FakePdfReader, fake_word_file, fake_workbook
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.core import kept_file
 from lamplighter.core.kept_file import (
     EMPTY,
+    NO_WORDS,
     NOT_TAKEN,
     TOO_LARGE,
     TOO_MUCH_TEXT,
-    FileReaders,
     keep_file,
     keep_page,
     plain_name,
@@ -105,9 +106,7 @@ def test_a_pdf_with_other_bytes_before_it_is_still_a_pdf() -> None:
 
     blobs = InMemoryBlobStore(1_000)
     data = b"\0\1 junk " + made_pdf("Tea")
-    file = asyncio.run(
-        keep_file(FileReaders(Any(), FakeWorkbookReader()), blobs, "tea", data)
-    )
+    file = asyncio.run(keep_file(replace(FAKE_READERS, pdfs=Any()), blobs, "tea", data))
     assert isinstance(file, AttachedFile) and file.kind == "pdf"
 
 
@@ -193,8 +192,8 @@ def test_an_excel_file_is_kept_with_its_cells_as_text() -> None:
 @pytest.mark.parametrize(
     ("data", "name", "why"),
     [
-        # A Word file is a zip too.
-        (fake_workbook(("Teas", [["Tea"]])), "tea.docx", NOT_TAKEN),
+        # An archive is a zip too.
+        (fake_workbook(("Teas", [["Tea"]])), "tea.zip", NOT_TAKEN),
         (fake_workbook(("Teas", [])), "tea.xlsx", EMPTY),
         (b"PK\x03\x04 junk", "tea.xlsx", "This Excel file is damaged."),
     ],
@@ -207,9 +206,43 @@ def test_an_excel_file_that_gives_nothing_says_why(
     assert (found.kind, found.message) == ("invalid_input", why)
 
 
-def test_an_excel_file_with_too_much_text_is_not_kept(
+def test_a_word_file_is_kept_with_its_words_as_a_document_is_written() -> None:
+    blobs = InMemoryBlobStore(1_000_000)
+    data = fake_word_file("# Boat trip", "Take the red boat.")
+    file = kept(data, "/made/up/Trip.DOCX", blobs)
+    assert isinstance(file, AttachedFile), file
+    assert (file.name, file.kind, file.pages) == ("Trip.DOCX", "word", None)
+    assert asyncio.run(blobs.get(file.text)) == b"# Boat trip\n\nTake the red boat."
+    assert asyncio.run(blobs.get(file.original)) == data
+
+
+def test_the_model_is_told_what_of_a_word_file_it_does_not_see() -> None:
+    blobs = InMemoryBlobStore(1_000_000)
+    file = kept(fake_word_file("A boat.", left_out=("pictures",)), "a.docx", blobs)
+    assert isinstance(file, AttachedFile), file
+    text = asyncio.run(blobs.get(file.text))
+    assert text == b"A boat.\n\n[Not shown here: pictures]"
+
+
+@pytest.mark.parametrize(
+    ("data", "why"),
+    [
+        (fake_word_file(), EMPTY),
+        (fake_word_file(left_out=("pictures",)), NO_WORDS),
+        (b"PK\x03\x04 junk", "This Word file is damaged."),
+    ],
+)
+def test_a_word_file_that_gives_nothing_says_why(data: bytes, why: str) -> None:
+    found = kept(data, "tea.docx")
+    assert isinstance(found, Failure), found
+    assert (found.kind, found.message) == ("invalid_input", why)
+
+
+def test_an_office_file_with_too_much_text_is_not_kept(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(kept_file, "MOST_FILE_CHARS", 10)
     found = kept(fake_workbook(("Teas", [["Tea"]])), "tea.xlsx")
+    assert isinstance(found, Failure) and found.message == TOO_MUCH_TEXT
+    found = kept(fake_word_file("Eleven signs"), "tea.docx")
     assert isinstance(found, Failure) and found.message == TOO_MUCH_TEXT

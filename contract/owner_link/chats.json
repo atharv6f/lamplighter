@@ -76,6 +76,7 @@
    "values": {
     "pdf": "A PDF.",
     "text": "A text file of any kind, such as notes, a table or code.",
+    "word": "A Word file.",
     "workbook": "An Excel file."
    }
   },
