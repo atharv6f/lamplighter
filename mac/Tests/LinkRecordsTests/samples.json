@@ -9963,6 +9963,7 @@
    }
   ],
   "now": "2026-12-09T22:15:04Z",
+  "paused_since": "2026-12-09T22:15:04Z",
   "phone": {
    "from_others": 7,
    "set_up": true,
@@ -10073,6 +10074,7 @@
     }
    ],
    "now": "2026-12-09T22:15:04Z",
+   "paused_since": "2026-12-09T22:15:04Z",
    "phone": {
     "from_others": 7,
     "set_up": true,
@@ -10174,6 +10176,7 @@
     }
    ],
    "now": "2026-12-09T22:15:04Z",
+   "paused_since": "2026-12-09T22:15:04Z",
    "phone": {
     "from_others": 7,
     "set_up": true,
@@ -11328,6 +11331,7 @@
     }
    ],
    "now": "2026-12-09T22:15:04Z",
+   "paused_since": "2026-12-09T22:15:04Z",
    "phone": {
     "from_others": 7,
     "set_up": true,
@@ -11490,6 +11494,7 @@
      }
     ],
     "now": "2026-12-09T22:15:04Z",
+    "paused_since": "2026-12-09T22:15:04Z",
     "phone": {
      "from_others": 7,
      "set_up": true,
@@ -11536,6 +11541,14 @@
  "WhoApproved": {
   "by": "made-up text",
   "rule": "made-up text"
+ },
+ "WorkPauseParams": {},
+ "WorkPauseReturns": {
+  "at_pos": 7
+ },
+ "WorkResumeParams": {},
+ "WorkResumeReturns": {
+  "at_pos": 7
  },
  "Working": {
   "job": {

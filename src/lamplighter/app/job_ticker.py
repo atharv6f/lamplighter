@@ -114,6 +114,10 @@ async def _no_workspaces() -> tuple[WorkspaceInfo, ...]:
     return ()
 
 
+def _never_paused() -> bool:
+    return False
+
+
 @dataclass(frozen=True)
 class JobParts:
     """What the jobs are read from, written to and started through.
@@ -128,7 +132,8 @@ class JobParts:
     of an occurrence whose run starts, when one is wanted. `connectors`
     gives the connectors the service's chats hold now, none until its
     tools are built. `workspaces()` lists every copy, discarded ones too,
-    none while coding is off, for the copy a coding job asks for.
+    none while coding is off, for the copy a coding job asks for. `paused()`
+    says whether you have all work paused, read at each tick.
     """
 
     folder: Path
@@ -147,6 +152,7 @@ class JobParts:
     workspaces: Callable[[], Awaitable[tuple[WorkspaceInfo, ...] | Failure]] = (
         _no_workspaces
     )
+    paused: Callable[[], bool] = _never_paused
 
 
 class JobTicker:
@@ -159,6 +165,9 @@ class JobTicker:
     - Each failing version of the file is told once, in the log and as a
       notice, and leaves the jobs in force as they were. Once a version
       loads again, that is told once too.
+    - While all work is paused, no due time is claimed and no job is
+      started, as while the Mac sleeps. After it, each job is caught up as
+      after a sleep. The file is still read, and a run that ended is settled.
     - A `Failure` from a store is returned, and nothing after it in the
       tick is done.
     """
@@ -197,7 +206,7 @@ class JobTicker:
             failed = await self._took(outcome, from_file=True)
             if failed is not None:
                 return failed
-        failed = await self._record()
+        failed = None if parts.paused() else await self._record()
         if failed is None:
             failed = await self._start_and_settle()
         parts.wake()
@@ -315,7 +324,7 @@ class JobTicker:
             return unsettled
         self.awaited_accounts = frozenset()
         for row in unsettled:
-            failed = await self._start(row)
+            failed = None if self._parts.paused() else await self._start(row)
             if failed is None:
                 failed = await self._settle(row)
             if failed is not None:

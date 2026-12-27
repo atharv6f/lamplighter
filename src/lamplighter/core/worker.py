@@ -37,6 +37,15 @@ from lamplighter.core.progress_text import finished_line, open_run_id, working_l
 from lamplighter.core.recovery import unfinished_work
 from lamplighter.core.rehearsals import rehearsed_key
 from lamplighter.core.reply_places import ReplyPlaces
+from lamplighter.core.right_of_way import (
+    GaveWay,
+    GivesWay,
+    GoesFirst,
+    RightOfWay,
+    Until,
+    Way,
+    is_paused,
+)
 from lamplighter.core.routing import use_up_unstarted
 from lamplighter.core.run_configs import TurnParts, is_no_config
 from lamplighter.core.run_deps import Deps
@@ -45,7 +54,7 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
-from lamplighter.core.session_lanes import Lane, SessionLanes
+from lamplighter.core.session_lanes import CHAT_LANE, Lane, SessionLanes
 from lamplighter.core.session_model import model_now, with_chat_model
 from lamplighter.core.session_privacy import private_now
 from lamplighter.core.session_roots import SessionRoots
@@ -53,6 +62,7 @@ from lamplighter.core.sign_in_wait import AwaitingSignIn
 from lamplighter.core.turned import Paused, Turned
 from lamplighter.core.whose_run import is_your_run
 from lamplighter.core.worker_queue import (
+    GAVE_WAY,
     SHADOW,
     UNDO,
     Place,
@@ -102,7 +112,8 @@ class WorkerParts:
     sender's does. `zone` gives the one your times are shown in now. `coding` is
     what a coding session's runs are built with, or why no copy can be
     made. `lane` is the lane whose sessions this worker carries on, as
-    `lanes`, which every worker shares, tells each session's.
+    `lanes`, which every worker shares, tells each session's. `way`, which
+    they share too, lets the chat lane's runs go first on this Mac's models.
     """
 
     deps: Deps
@@ -124,6 +135,7 @@ class WorkerParts:
     coding: CodingParts | NoCoding
     lane: Lane
     lanes: SessionLanes
+    way: RightOfWay
 
 
 class Worker:
@@ -144,6 +156,12 @@ class Worker:
       shown again, once, marked as a repeat.
     - A run that waits for you to sign in again is looked at every
       `SIGN_IN_LOOK`, and at once after `look_at_sign_ins`.
+    - A run that gave way to a chat stays ready. It is passed over while the
+      chat's turn goes on, but for a stop, and then goes on before the rest.
+      Meanwhile the worker carries other sessions on.
+    - While you have all work paused, a worker of any lane but the chats'
+      carries on only a session with a stop or an undo a kill cut off. The
+      runs it stopped half way go on first once you resume.
     - A parked session whose run's config is taken out of use is ready at
       the next pick, so its run ends then and not when its question closes.
     - A session whose undo a kill cut off is carried on before any other,
@@ -204,6 +222,11 @@ class Worker:
         self._parked_awaiting: dict[str, AwaitingModel] = {}
         # The accounts each parked session's run waits for you to sign in to.
         self._parked_sign_ins: dict[str, tuple[tuple[str, str], ...]] = {}
+        # The sessions whose run stopped half way, with what each waits for.
+        self._gave_way: dict[str, Until] = {}
+        self._way: Way = (
+            GoesFirst(parts.way) if parts.lane == CHAT_LANE else GivesWay(parts.way)
+        )
         self._roots = SessionRoots(parts.deps.log)
         # The occurrence each shadow session seen rehearses, by session.
         self._rehearsing: dict[str, str] = {}
@@ -411,7 +434,10 @@ class Worker:
                     [row.inbound for row in rows.get(session_id, ())],
                     ready_at,
                 ),
-                lanes.is_carried,
+                lambda session_id: (
+                    lanes.is_carried(session_id)
+                    or self._must_wait(session_id, rows.get(session_id, ()))
+                ),
             )
             if found is None:
                 return None
@@ -432,6 +458,18 @@ class Worker:
             if entries is not None:
                 return entries
             self._parts.ready.drop(found)
+
+    def _must_wait(self, session_id: str, rows: Sequence[InboxEntry]) -> bool:
+        # A stop ends the run with no step more, so it waits for nothing. Nor
+        # does an undo a kill cut off, which you said yes to.
+        if session_id in self._undoing:
+            return False
+        if any(ends_the_open_run(row.inbound) for row in rows):
+            return False
+        if is_paused(self._way):
+            return True
+        until = self._gave_way.get(session_id)
+        return until == "the_chat_is_done" and self._parts.way.is_taken()
 
     async def _rows_if_mine(self, root: str) -> list[InboxEntry] | None | Failure:
         # The pending rows of a root and its children now, oldest first, or
@@ -511,6 +549,8 @@ class Worker:
     def _place(self, session_id: str, rows: Sequence[Inbound], ready_at: str) -> Place:
         if session_id in self._undoing:
             return Place(UNDO, ready_at)
+        if session_id in self._gave_way:
+            return Place(GAVE_WAY, ready_at)
         if session_id in self._rehearsing:
             return Place(SHADOW, ready_at)
         return place_of(rows, self._due.get(session_id), ready_at)
@@ -764,8 +804,10 @@ class Worker:
         )
         task = None if showing is None else asyncio.ensure_future(showing.show())
         try:
-            turned = await run_turn(session_id, spec, deps)
+            turned = await run_turn(session_id, spec, replace(deps, way=self._way))
         finally:
+            if isinstance(self._way, GoesFirst):
+                parts.way.give_back()
             parts.ready.end()
             self._working_channel = None
             if task is not None:
@@ -818,6 +860,7 @@ class Worker:
             return turned
         parts.sender.wake.wake()
         self._child_asking.pop(session_id, None)
+        self._gave_way.pop(session_id, None)
         self._parked_held.discard(session_id)
         self._parked_awaiting.pop(session_id, None)
         self._parked_sign_ins.pop(session_id, None)
@@ -840,6 +883,9 @@ class Worker:
             self._park_unasked(session_id, turned, self._next_look(turned.until))
             return None
         self._parked_configs.pop(session_id, None)
+        if isinstance(turned, GaveWay):
+            self._gave_way[session_id] = turned.until
+            return None
         # A message still waiting makes it ready again at the next pick.
         parts.ready.drop(session_id)
         return None
@@ -928,10 +974,10 @@ class Worker:
 
 def _waiting_on(turned: TurnEnd | Paused | None) -> str | None:
     # The session whose question is open, whose call is held, or whose run
-    # waits for a model or a sign-in.
+    # waits for a model, a sign-in or a chat.
     if isinstance(turned, Waiting):
         return turned.question.session_id
-    if isinstance(turned, (Holding, AwaitingModel, AwaitingSignIn)):
+    if isinstance(turned, (Holding, AwaitingModel, AwaitingSignIn, GaveWay)):
         return turned.session_id
     return None
 

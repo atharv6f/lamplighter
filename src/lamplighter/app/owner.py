@@ -32,6 +32,7 @@ _KEYS = frozenset(
         "trace_port",
         "keep_here",
         "keep_here_since",
+        "paused_since",
         "phone",
     }
 )
@@ -54,7 +55,9 @@ class Owner:
     `trace_port` is the trace viewer's port on this Mac, or None for the
     one the settings file names. `keep_here` says all work is kept on this
     Mac, and `keep_here_since` is when you switched it on, as a saved time,
-    or None while it is off or when it is not known. `phone_paired_at` is
+    or None while it is off or when it is not known. `paused_since` is when
+    you paused all work but the chats, as a saved time, or None while it is
+    not paused. `phone_paired_at` is
     when the phone was paired, in the saved time form, or None when no
     phone is or the pairing was saved before the time was.
     """
@@ -67,6 +70,7 @@ class Owner:
     trace_port: int | None = None
     keep_here: bool = False
     keep_here_since: str | None = None
+    paused_since: str | None = None
     phone_paired_at: str | None = None
 
 
@@ -149,16 +153,9 @@ def _first_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
 
 
 def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
-    # A key the service does not know is refused rather than ignored, so a
-    # misspelt setting is not silently left at its default.
-    unknown = sorted(data.keys() - _KEYS)
-    if unknown:
-        return _invalid(f"{path} has a key the service does not know: {unknown[0]}.")
-    phone = data.get("phone", {})
-    if not isinstance(phone, dict) or phone.keys() - _PHONE_KEYS:
-        return _invalid(
-            f"{path} must have only telegram_user_id and paired_at under [phone]."
-        )
+    phone = _phone_of_known_keys(path, data)
+    if isinstance(phone, Failure):
+        return phone
     notices_to_phone = data.get("notices_to_phone", True)
     if not isinstance(notices_to_phone, bool):
         return _invalid(f"{path} must have notices_to_phone true or false.")
@@ -174,6 +171,9 @@ def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
     kept = _kept_here(path, data.get("keep_here", False), data.get("keep_here_since"))
     if isinstance(kept, Failure):
         return kept
+    paused = _paused(path, data.get("paused_since"))
+    if isinstance(paused, Failure):
+        return paused
     paired = _paired_phone(path, phone)
     zone = _zone(path, data.get("zone"))
     if isinstance(paired, Failure):
@@ -189,8 +189,26 @@ def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
         trace_port=trace_port,
         keep_here=kept[0],
         keep_here_since=kept[1],
+        paused_since=paused,
         phone_paired_at=paired[1],
     )
+
+
+def _phone_of_known_keys(
+    path: Path, data: dict[str, JsonValue]
+) -> dict[str, JsonValue] | Failure:
+    # The phone's part of a file with no other key than the service knows.
+    # A key the service does not know is refused rather than ignored, so a
+    # misspelt setting is not silently left at its default.
+    unknown = sorted(data.keys() - _KEYS)
+    if unknown:
+        return _invalid(f"{path} has a key the service does not know: {unknown[0]}.")
+    phone = data.get("phone", {})
+    if not isinstance(phone, dict) or phone.keys() - _PHONE_KEYS:
+        return _invalid(
+            f"{path} must have only telegram_user_id and paired_at under [phone]."
+        )
+    return phone
 
 
 def _paired_phone(
@@ -223,6 +241,14 @@ def _kept_here(
     if not isinstance(since, str) or not is_time_text(since):
         return _invalid(f"{path} must have keep_here_since as a saved time.")
     return on, since
+
+
+def _paused(path: Path, since: JsonValue | None) -> str | None | Failure:
+    if since is None:
+        return None
+    if not isinstance(since, str) or not is_time_text(since):
+        return _invalid(f"{path} must have paused_since, a time such as {_TIME_FORM}.")
+    return since
 
 
 def _trace_port(path: Path, found: JsonValue | None) -> int | None | Failure:
@@ -278,6 +304,8 @@ def owner_text(owner: Owner) -> str:
     if owner.keep_here and owner.keep_here_since is not None:
         # A saved time has no quote or backslash in it.
         lines.append(f'keep_here_since = "{owner.keep_here_since}"')
+    if owner.paused_since is not None:
+        lines.append(f'paused_since = "{owner.paused_since}"')
     if owner.telegram_user_id is not None:
         lines += ["", "[phone]", f"telegram_user_id = {owner.telegram_user_id}"]
         if owner.phone_paired_at is not None:

@@ -3091,12 +3091,15 @@ public struct Status: Codable, Sendable, Equatable {
     /// Whether "Keep all work on this Mac" is on. New to build.
     public let keepHere: Bool
 
+    /// Since when the owner has all work but the chats paused. Null while it is not.
+    public let pausedSince: Time?
+
     /// Where the service writes its log, with `~` for your home folder. Null from a service older
     /// than this field.
     public let log: String?
 
     /// Makes the record from its fields.
-    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], jobsProblem: MarkedText? = nil, unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool, log: String? = nil) {
+    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], jobsProblem: MarkedText? = nil, unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool, pausedSince: Time? = nil, log: String? = nil) {
         self.state = state
         self.now = now
         self.upSince = upSince
@@ -3112,6 +3115,7 @@ public struct Status: Codable, Sendable, Equatable {
         self.unusedCopies = unusedCopies
         self.resultsWaiting = resultsWaiting
         self.keepHere = keepHere
+        self.pausedSince = pausedSince
         self.log = log
     }
 
@@ -3131,6 +3135,7 @@ public struct Status: Codable, Sendable, Equatable {
         case unusedCopies = "unused_copies"
         case resultsWaiting = "results_waiting"
         case keepHere = "keep_here"
+        case pausedSince = "paused_since"
         case log
     }
 }

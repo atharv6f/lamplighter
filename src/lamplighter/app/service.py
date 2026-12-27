@@ -142,6 +142,7 @@ from lamplighter.core import (
     ProofsNow,
     ReadySessions,
     ReplyPlaces,
+    RightOfWay,
     RolloutRule,
     RouteDeps,
     RunConfigs,
@@ -477,6 +478,7 @@ class RunningService:
     connectors_changed: Callable[[], Awaitable[None]]
     sign_in_seen: Callable[[], None]
     wake_lanes: Callable[[], None]
+    pause_changed: Callable[[], None]
     undo: Callable[[], UndoDeps | None]
     holders: Callable[[], Mapping[str, str] | None]
     model_health: Callable[[], Mapping[str, HealthCheck]]
@@ -764,6 +766,7 @@ class _Service:
         self._channels = ReplyPlaces(stores.log, self._job_sessions)
         # One for the process: every config's tools change the same folder.
         self._folder_turns = FolderTurns()
+        self._way = RightOfWay(self._woken, self._paused)
         # The queue of each lane: the lanes run at once.
         self._readies = tuple(ReadySessions(self._lanes_moved) for _ in LANES)
         # The text each session's model is writing now, for the app.
@@ -879,6 +882,7 @@ class _Service:
             connectors=self._chat_connectors,
             rehearse=self._rollout.rehearse,
             workspaces=self._all_workspaces,
+            paused=self._paused,
         )
 
     async def run(self, safe: bool, off_since: datetime | None) -> int:
@@ -989,6 +993,7 @@ class _Service:
             connectors_changed=self._connectors_changed,
             sign_in_seen=self._sign_in_seen,
             wake_lanes=self._woken,
+            pause_changed=self._way.look_at_pause,
             undo=lambda: self._undo,
             holders=self._holders,
             model_health=lambda: self._local,
@@ -1397,6 +1402,7 @@ class _Service:
                     coding=_shared(coding),
                     lane=lane,
                     lanes=lanes,
+                    way=self._way,
                 )
             )
 
@@ -1776,6 +1782,9 @@ class _Service:
         # settings, not a hand edit of the file.
         return self._settings.get().default_mode
 
+    def _paused(self) -> bool:
+        return self._settings.get().paused_since is not None
+
     def _keep_here(self) -> bool:
         # Read at each pass of a run, and at each pick while a run holds a
         # call, so switching it through the link is taken up at once.
@@ -1953,6 +1962,7 @@ class _Service:
             health=self._health,
             jobs=self._jobs.reading,
             unused_copies=self._unused_copies,
+            paused_since=self._settings.get().paused_since,
         )
 
     async def _until_stopped(
