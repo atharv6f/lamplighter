@@ -14,7 +14,11 @@ import heapq
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from lamplighter.core.event_types import NOTICE_SAVED, SESSION_DELETED
+from lamplighter.core.event_types import (
+    NOTICE_SAVED,
+    SESSION_BROUGHT_BACK,
+    SESSION_DELETED,
+)
 from lamplighter.core.link import SIDE_LOG_TYPES, Outside, SessionFold, fold, new_fold
 from lamplighter.ports import Event, EventLog, Failure, is_id, side_log_id
 from lamplighter.ports import owner_records as records
@@ -29,7 +33,7 @@ class FoldedBatch:
     """A batch's folds after it, its messages in order, and what it could not place.
 
     `folds` holds only the sessions the batch touched. `deleted` names each
-    session the batch saw deleted, whose fold a caller that keeps folds
+    session deleted at the batch's end, whose fold a caller that keeps folds
     drops.
     """
 
@@ -70,17 +74,47 @@ async def fold_batch(
         elif event.type == SESSION_DELETED:
             batch.deleted.append(str(event.payload["session"]))
         batch.folds[session_id] = after.fold
-        changes = after.changes
-        if _changes_proofs(event):
-            asked = await _strong_questions(event, batch, kept, log, outside)
-            if isinstance(asked, Failure):
-                return asked
-            changes = (*changes, *asked)
+        also = await _of_other_sessions(event, batch, kept, log, outside)
+        if isinstance(also, Failure):
+            return also
+        changes = (*after.changes, *also)
         if changes:
             batch.messages.append(
                 records.WatchChangesParams(pos=event.pos, at=event.at, changes=changes)
             )
     return batch
+
+
+async def _of_other_sessions(
+    event: Event,
+    batch: FoldedBatch,
+    kept: Mapping[str, SessionFold],
+    log: EventLog,
+    outside: OutsideLookup,
+) -> Sequence[records.ItemChange | records.SessionChange] | Failure:
+    # What an event of the service's own session changes of the others.
+    if _changes_proofs(event):
+        return await _strong_questions(event, batch, kept, log, outside)
+    if event.type == SESSION_BROUGHT_BACK:
+        return await _brought_back(event, batch, log, outside)
+    return ()
+
+
+async def _brought_back(
+    event: Event, batch: FoldedBatch, log: EventLog, outside: OutsideLookup
+) -> list[records.SessionChange] | Failure:
+    # The session's own events stand at the places they had, which a watch
+    # has passed, so the session is folded whole here and sent again. One
+    # deleted again since has no events left, and gives nothing.
+    session_id = str(event.payload["session"])
+    state = await built_fold(log, outside, session_id, event.pos + 1)
+    if isinstance(state, Failure):
+        return state
+    if state.session is None:
+        return []
+    batch.folds[session_id] = state
+    batch.deleted[:] = [each for each in batch.deleted if each != session_id]
+    return [records.SessionChange(session=state.session)]
 
 
 async def _strong_questions(

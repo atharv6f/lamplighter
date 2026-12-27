@@ -142,12 +142,12 @@ from lamplighter.ports.credential_broker import (
     FreshnessReport,
     where_to_sign_in,
 )
+from lamplighter.ports.deleted_store import DELETED_KEPT, DeletedStore, DeletedThing
 from lamplighter.ports.derived_ids import (
     approval_code,
     automatic_answer_id,
     closed_answer_out_id,
     closed_out_id,
-    deleted_notice_id,
     effect_key,
     event_id_for,
     inbound_event_id,
@@ -605,6 +605,7 @@ from lamplighter.ports.tests_verdict import (
     verdict_on_tests,
 )
 from lamplighter.ports.thing_change import (
+    ByLamplighter,
     ByRun,
     ByYou,
     ChangedBy,
@@ -729,6 +730,10 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "ByLamplighter",
+    "DELETED_KEPT",
+    "DeletedStore",
+    "DeletedThing",
     "check_artifact_change",
     "check_comment",
     "check_comment_line",
@@ -1063,7 +1068,6 @@ __all__ = [
     "job_notice_out_id",
     "phone_copy_out_id",
     "notice_out_id",
-    "deleted_notice_id",
     "service_session_id",
     "side_log_id",
     "job_session_id",

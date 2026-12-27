@@ -16,6 +16,7 @@ from lamplighter.app.link.wire_checks import wire_check_trying, wire_checks
 from lamplighter.app.link.wire_coding import wire_coding
 from lamplighter.app.link.wire_compare import wire_compare
 from lamplighter.app.link.wire_connectors import wire_connectors
+from lamplighter.app.link.wire_deleted import wire_deleted
 from lamplighter.app.link.wire_developer import wire_developer
 from lamplighter.app.link.wire_disk_folders import wire_disk_folders
 from lamplighter.app.link.wire_files import wire_files
@@ -102,6 +103,7 @@ WIRES: tuple[Wire, ...] = (
     wire_protections,
     wire_reruns,
     wire_self_tests,
+    wire_deleted,
     wire_things,
     wire_artifacts,
 )
