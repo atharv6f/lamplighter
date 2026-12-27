@@ -185,7 +185,7 @@ private func text(_ words: String) -> Json {
         ])
     let body = JobsCardBody(question: question, client: rig.link.client)
     let card = rig.card(question, parts: [.job: body])
-    #expect(card.named.map(\.argument.name) == ["max_dollars"])
+    #expect(card.named(in: card.changes[0]).map(\.argument.name) == ["max_dollars"])
     // The account is not listed because the job's lines name it.
     let lines = body.lines(zone: DrawingZone(ownerZone: nil, orThisMacs: "UTC"))
     #expect(lines.contains { $0.name.text == "May use" })

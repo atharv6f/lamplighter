@@ -49,10 +49,8 @@ struct ChatRowView: View {
             ChatDivider { Phrase(words, TextRole.chatLine.on(ground)) }
         case .asked(let asked):
             AskedRowView(asked: asked)
-        case .question(let question):
-            // The open question's ask card is the questions area's part.
-            PartsHost(kind: .chatItem, plugged: parts, context: context)
-                .environment(\.chatItem, .question(question))
+        case .handed(let handed):
+            HandedRowView(handed: handed)
         case .handedOn(let item):
             PartsHost(kind: .chatItem, plugged: parts, context: context)
                 .environment(\.chatItem, item)
@@ -296,7 +294,28 @@ private struct RunLineView: View {
     let session: SessionId
     let forms: ReplyForms
     let context: ScreenContext
+    /// The undo of each of its changes, where each may have a line.
+    @State private var undo: RunUndo?
     @Environment(\.ground) private var ground
+
+    init(line: RunLine, session: SessionId, forms: ReplyForms, context: ScreenContext) {
+        self.line = line
+        self.session = session
+        self.forms = forms
+        self.context = context
+        _undo = State(
+            initialValue: context.acts.map {
+                RunUndo(session: session, run: line.run, loader: context.source.loader, acts: $0)
+            })
+    }
+
+    /// The undo, while each change has a line of its own.
+    private var listed: RunUndo? {
+        guard line.listsUndo, let undo, !undo.lines.isEmpty,
+            context.opens(.undoPlan(session, line.run))
+        else { return nil }
+        return undo
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inControl) {
@@ -304,6 +323,22 @@ private struct RunLineView: View {
             // room and the line stands clear of the reply.
             quietLine.frame(minHeight: 28)
             if let note = line.note { ResultReasonView(reason: note) }
+            if let listed {
+                RunUndoLines(undo: listed, zone: context.zone) {
+                    context.navigation.open(.undoPlan(session, line.run))
+                }
+            }
+        }
+        .task(id: line.listsUndo) {
+            guard line.listsUndo, let undo, context.opens(.undoPlan(session, line.run)) else {
+                return
+            }
+            await context.source.loader.holdUntilCancelled(Calls.undoPlan, undo.plan)
+        }
+        // An undo changed what is left to put back.
+        .onChange(of: line.undone) {
+            guard let undo else { return }
+            Task { await context.source.loader.tryAgain(Calls.undoPlan, undo.plan) }
         }
     }
 
@@ -337,11 +372,38 @@ private struct RunLineView: View {
                     context.navigation.openChatPanel(.runDetails(session, line.run))
                 }
             }
-            if line.canUndo, context.opens(.undoPlan(session, line.run)) {
+            if line.canUndo, listed == nil, context.opens(.undoPlan(session, line.run)) {
                 ChatLink(ChatWords.undo, icon: .undo, role: .chatRunLink) {
                     context.navigation.open(.undoPlan(session, line.run))
                 }
             }
+        }
+    }
+}
+
+/// Each change of a run, with its own Undo: "Changed notes.md. Undo".
+private struct RunUndoLines: View {
+    let undo: RunUndo
+    let zone: DrawingZone
+    /// Opens the run's plan, for a change with no plain way back any more.
+    let openPlan: () -> Void
+    @Environment(\.ground) private var ground
+
+    var body: some View {
+        ForEach(undo.lines) { line in
+            HStack(alignment: .firstTextBaseline, spacing: Space.related) {
+                Phrase(line.did, TextRole.chatLine.on(ground))
+                MarkedTextView(
+                    inRow: line.target, role: TextRole.chatLine.on(ground),
+                    outsideLabel: ShellWords.fromOutside)
+                ChatLink(ChatWords.undo, icon: .undo, role: .chatRunLink) {
+                    Task { if await !undo.undo(line.id) { openPlan() } }
+                }
+                .disabled(!undo.takesPress)
+            }
+        }
+        if let pressed = undo.pressed, let apply = pressed.apply {
+            ChatUndoAfter(undo: pressed, apply: apply, zone: zone)
         }
     }
 }

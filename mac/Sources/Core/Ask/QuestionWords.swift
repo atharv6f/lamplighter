@@ -39,12 +39,14 @@ public func askWords(for question: Question, now: Date, in zone: DrawingZone) ->
 /// What a question asks to do, as far as its words go. A field a part is
 /// plugged in for wins over the class of the act.
 private enum AskKind {
-    case push, job, skill, skillChange, post, read, other
+    case push, job, skill, skillChange, post, read, several, other
     /// A change to a job there is, with the words of its yes.
     case jobChange(yes: AppWords)
 
     init(of question: Question) {
-        if question.changedFiles != nil || question.change != nil {
+        if question.also?.isEmpty == false {
+            self = .several
+        } else if question.changedFiles != nil || question.change != nil {
             self = .push
         } else if let draft = question.proposesJob {
             self = draft.before == nil ? .job : .jobChange(yes: jobsChangeYes(draft))
@@ -69,6 +71,7 @@ private enum AskKind {
         case .skill: ("Keep it", "Don't")
         case .skillChange: ("Change", "Don't")
         case .post: ("Post", "Don't post")
+        case .several: ("Do them all", "Do none")
         // "once" says a press is for this act alone. The strong yes says how
         // it is given instead.
         case .read, .other: (strong ? "Allow" : "Allow once", "Don't allow")
@@ -80,11 +83,13 @@ private enum AskKind {
 /// other side sees; any other act that leaves it says so in a few words. A
 /// push, a post, a job and a skill say what they are in their own words.
 private func whatItIs(_ question: Question, kind: AskKind) -> AppWords {
-    switch (kind, question.outward) {
+    let leaves = question.outward || (question.also ?? []).contains(where: \.outward)
+    return switch (kind, leaves) {
     case (.read, true):
         "A read that sends something off this Mac: the other side sees what is asked for."
     case (.read, false): "A read that stays on this Mac."
     case (.other, true): "It sends something off this Mac."
+    case (.several, true): "At least one of them sends something off this Mac."
     default: ""
     }
 }
@@ -98,6 +103,11 @@ private func pressWords(_ question: Question, kind: AskKind) -> AppWords {
     }
     if question.actionClass == .read {
         return "Nothing on your Mac changes, so one press is enough."
+    }
+    if case .several = kind {
+        return question.canUndo && (question.also ?? []).allSatisfy(\.canUndo)
+            ? "An undo can put them all back, so one press is enough."
+            : "Not all of them can be undone. One press is enough for them."
     }
     if question.canUndo {
         return "An undo can put it back, so one press is enough."
@@ -114,6 +124,7 @@ private func strongWords(_ question: Question, kind: AskKind) -> AppWords {
             switch kind {
             case .push: "A push cannot be undone,"
             case .post: "A post cannot be unsent,"
+            case .several: "Not all of these can be undone,"
             default: "This cannot be undone,"
             }
         return what + " " + needs

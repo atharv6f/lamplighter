@@ -43,12 +43,49 @@ extension CardPart {
     public var argumentsItShows: Set<String> { [] }
 }
 
+/// One change a question asks for. Most ask for one; a question for several
+/// changes of one reply has one of these for each, in the order they would run.
+public struct AskedChange: Sendable, Equatable {
+    /// The step that asks.
+    public let step: ItemId
+    /// The tool.
+    public let tool: String
+    /// What would be done, and to what: "Change this file?" and its name.
+    public let heading: QuestionHeading
+    /// The fixed name for what the call would do.
+    let label: String?
+    /// Every argument, each replaced by its whole once read.
+    public internal(set) var arguments: [Argument]
+
+    /// For an edit of a file or a skill, the lines it takes out and puts in, all of them.
+    /// Empty for any other call, and while a text of it is cut: the texts then
+    /// stand among the arguments, each with the way to the rest of it.
+    public var edit: [DiffLine] {
+        guard !arguments.contains(where: \.value.cut) else { return [] }
+        return editedLines(label: label, arguments: arguments)
+    }
+
+    /// The arguments drawn by name: all but those in `shown`, which a part of
+    /// the card draws, those the lines of `edit` stand for, and an edit's
+    /// "replace all" when it is off, as it is unless the call says so.
+    func named(besides shown: Set<String>) -> [(index: Int, argument: Argument)] {
+        let isEdit = !edit.isEmpty
+        let inEdit = isEdit ? EditArguments.of(label: label)?.all : nil
+        let drawn = shown.union(inEdit ?? [])
+        return arguments.enumerated().filter { _, argument in
+            let isOff = argument.name == "replace_all" && argument.value.text == "false"
+            return !drawn.contains(argument.name) && !(isEdit && isOff)
+        }
+        .map { (index: $0.offset, argument: $0.element) }
+    }
+}
+
 /// The state of one question's card.
 @MainActor @Observable public final class QuestionCard {
     /// The question as the card draws it.
     public private(set) var question: Question
-    /// Its arguments, each replaced by its whole once read.
-    public private(set) var arguments: [Argument]
+    /// The changes it asks for, in the order they would run. There is always one.
+    public private(set) var changes: [AskedChange]
     /// Whether a cut argument could not be read whole, so the question cannot
     /// be answered yes in the app. No and "I did not expect this" still work.
     public private(set) var cannotReadWhole = false
@@ -100,7 +137,7 @@ extension CardPart {
         parts: [CardField: any CardPart]
     ) {
         self.question = question
-        arguments = question.arguments
+        changes = question.changes
         armed = Armed(clock: clock)
         self.answer = answer
         self.client = client
@@ -121,26 +158,10 @@ extension CardPart {
             && question.ending == nil
     }
 
-    /// For an edit of a file or a skill, the lines it takes out and puts in, all of them.
-    /// Empty for any other call, and while a text of it is cut: the texts then
-    /// stand among the arguments, each with the way to the rest of it.
-    public var edit: [DiffLine] {
-        guard !arguments.contains(where: \.value.cut) else { return [] }
-        return editedLines(label: question.label, arguments: arguments)
-    }
-
-    /// The arguments drawn by name: all but those a part shows, those the
-    /// lines of `edit` stand for, and an edit's "replace all" when it is off, as it is
-    /// unless the call says so.
-    public var named: [(index: Int, argument: Argument)] {
-        let isEdit = !edit.isEmpty
-        let inEdit = isEdit ? EditArguments.of(label: question.label)?.all : nil
-        let drawn = shownByParts.union(inEdit ?? [])
-        return arguments.enumerated().filter { _, argument in
-            let isOff = argument.name == "replace_all" && argument.value.text == "false"
-            return !drawn.contains(argument.name) && !(isEdit && isOff)
-        }
-        .map { (index: $0.offset, argument: $0.element) }
+    /// The arguments of one change that are drawn by name. A part draws only
+    /// for a question about one change, which is then the first.
+    public func named(in change: AskedChange) -> [(index: Int, argument: Argument)] {
+        change.named(besides: shownByParts)
     }
 
     private var shownByParts: Set<String> {
@@ -159,7 +180,7 @@ extension CardPart {
             answerNotTaken = true
         }
         if newer.shown != question.shown {
-            arguments = newer.arguments
+            changes = newer.changes
             cannotReadWhole = false
             for part in parts.values { part.recordChanged(to: newer) }
             armed.recordChanged()
@@ -168,16 +189,20 @@ extension CardPart {
         question = newer
     }
 
-    /// Reads the whole of a cut argument and puts it in its place.
-    public func showWhole(argument index: Int) async {
-        guard arguments.indices.contains(index), arguments[index].value.cut else { return }
+    /// Reads the whole of a cut argument of a change and puts it in its place.
+    public func showWhole(argument index: Int, ofChange place: Int = 0) async {
+        guard changes.indices.contains(place),
+            changes[place].arguments.indices.contains(index)
+        else { return }
+        let cut = changes[place].arguments[index]
+        guard cut.value.cut else { return }
         let shown = question.shown
-        guard let whole = await readWhole(arguments[index].value, client: client) else {
+        guard let whole = await readWhole(cut.value, client: client) else {
             cannotReadWhole = true
             return
         }
         guard question.shown == shown else { return }
-        arguments[index] = Argument(name: arguments[index].name, value: whole)
+        changes[place].arguments[index] = Argument(name: cut.name, value: whole)
         // The card grew, so it is armed again from zero.
         armed.moved()
     }
@@ -274,7 +299,9 @@ extension CardPart {
             return .cannotReadWhole
         }
         // A part answers below for the texts it shows.
-        if named.contains(where: \.argument.value.cut) { return .notWhole }
+        if changes.contains(where: { named(in: $0).contains(where: \.argument.value.cut) }) {
+            return .notWhole
+        }
         if !fieldsNotShown.isEmpty { return .fieldNotShown }
         if parts.values.contains(where: { !$0.isWhole }) { return .notWhole }
         switch question.level {
