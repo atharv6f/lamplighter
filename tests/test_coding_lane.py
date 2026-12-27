@@ -6,7 +6,7 @@ from pathlib import Path
 
 from lamplighter.adapters.in_memory import InMemoryWorkspace
 from lamplighter.app.service import run_service
-from lamplighter.app.worker_lanes import WorkerLanes, working_sessions
+from lamplighter.app.worker_lanes import working_sessions
 from lamplighter.core import NO_CODE_SETTINGS
 from lamplighter.core.coding_start import CopyDeps, CopyParts
 from lamplighter.core.harness_texts import STOPPED_NOTICE
@@ -159,7 +159,7 @@ def test_each_lane_makes_ready_only_its_own_runs_left_open(tmp_path: Path) -> No
     seed(made.loop, History("sess-b").start().events)
     coding_run_left_open(made)
 
-    assert asyncio.run(WorkerLanes(*made.workers).mark_unfinished()) is None
+    assert asyncio.run(made.worker_lanes().mark_unfinished()) is None
     chat_ready, code_ready = made.readies
     # The child's open run makes its root ready, in its root's lane.
     assert chat_ready.is_ready("sess-b") and not chat_ready.is_ready("sess-a")
@@ -190,13 +190,13 @@ def test_a_child_s_row_is_its_root_s_lane_s_work(tmp_path: Path) -> None:
 
 def test_a_wake_wakes_both_lanes(tmp_path: Path) -> None:
     made = service(tmp_path, BOTH)
-    WorkerLanes(*made.workers).wake()
+    made.worker_lanes().wake()
     assert all(worker.wake.raised for worker in made.workers)
 
 
 def test_between_turns_waits_for_the_coding_lane_s_turn_too(tmp_path: Path) -> None:
     made = service(tmp_path, BOTH)
-    lanes = WorkerLanes(*made.workers)
+    lanes = made.worker_lanes()
     code_ready = made.readies[1]
     clock = made.loop.clock
 
@@ -223,7 +223,7 @@ def test_the_sessions_working_for_a_channel_come_chat_lane_first(
     clock = JumpingClock()
     slow = ModelByRequest(in_order(*[DONE] * 10), clock, SLOW_S)
     made = service(tmp_path, BOTH, in_memory(slow, clock))
-    lanes = WorkerLanes(*made.workers)
+    lanes = made.worker_lanes()
 
     async def both_working() -> tuple[tuple[str, ...], tuple[str, ...]]:
         while not all(ready.working for ready in made.readies):
@@ -437,7 +437,7 @@ def test_a_session_the_other_lane_carries_is_passed_over_until_put_down(
 
 def test_a_chat_goes_on_while_an_undo_waits_for_a_coding_turn(tmp_path: Path) -> None:
     made = service(tmp_path, BOTH)
-    lanes = WorkerLanes(*made.workers)
+    lanes = made.worker_lanes()
     code_ready = made.readies[1]
 
     async def nothing() -> None:
@@ -502,7 +502,7 @@ def test_an_unsettled_change_of_an_ended_coding_run_is_the_coding_lane_s(
     async def scenario() -> None:
         begun = await made.loop.ledger.begin(action, None, None)
         assert not isinstance(begun, Failure), begun
-        assert await WorkerLanes(*made.workers).mark_unfinished() is None
+        assert await made.worker_lanes().mark_unfinished() is None
 
     asyncio.run(scenario())
     chat_ready, code_ready = made.readies
@@ -513,7 +513,7 @@ def test_the_coding_lane_s_session_is_working_for_its_channel_alone(
     tmp_path: Path,
 ) -> None:
     made = service(tmp_path, BOTH)
-    lanes = WorkerLanes(*made.workers)
+    lanes = made.worker_lanes()
 
     async def coding_working() -> tuple[str, ...]:
         while made.readies[1].working is None:
@@ -533,7 +533,7 @@ def test_between_turns_waits_for_the_chat_lane_s_turn_too(tmp_path: Path) -> Non
     clock = JumpingClock()
     slow = ModelByRequest(in_order(*[DONE] * 10), clock, SLOW_S)
     made = service(tmp_path, BOTH, in_memory(slow, clock))
-    lanes = WorkerLanes(*made.workers)
+    lanes = made.worker_lanes()
     chat_ready = made.readies[0]
 
     async def at_work() -> float:

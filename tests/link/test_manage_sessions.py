@@ -757,7 +757,7 @@ def test_a_session_with_an_open_run_is_not_deleted_and_says_why(
 def test_a_turn_going_on_too_long_deletes_nothing(bench: Bench, tmp_path: Path) -> None:
     bench.started(CHAT)
     chat, code = Lane(), Lane()
-    lanes = WorkerLanes(chat=cast(Worker, chat), code=cast(Worker, code))
+    lanes = WorkerLanes({"chat": cast(Worker, chat), "code": cast(Worker, code)})
     bench.with_lanes(QuietLanes(lambda: lanes, lambda: (CHAT,), bench.clock))
     seen = bench.shown(CHAT).newest_pos or 0
     params = SessionDeleteParams(

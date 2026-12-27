@@ -5,6 +5,8 @@ import dataclasses
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from lamplighter.adapters import FakeExecutor, ScriptedReply
 from lamplighter.adapters.in_memory import (
     InMemoryRepoHost,
@@ -65,6 +67,7 @@ from tests.service_kit import (
     HeldModel,
     Served,
     answers,
+    deps_given,
     ended,
     sent_starting,
     served,
@@ -328,8 +331,9 @@ def coding_on(made: Served, copies: Path, git_said: str | None = None) -> Coding
 
 
 def test_the_service_runs_a_coding_session_on_its_copy_s_tools(
-    short_tmp: Path, tmp_path: Path
+    short_tmp: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    given = deps_given(monkeypatch)
     coded = coding_served(short_tmp, tmp_path / "copies", code_request())
     made = coded.served
 
@@ -352,6 +356,8 @@ def test_the_service_runs_a_coding_session_on_its_copy_s_tools(
     # Each run's wall is the copy's, as its executor records it.
     walls = [event.payload["wall"] for event in runs_started(made.folder)]
     assert walls == [tooling.executor.wall()] * 2
+    # The copy is the session's alone, so its changes wait for no other run's.
+    assert [deps.folder_turns for deps in given] == [None, None]
 
 
 def test_code_on_telegram_starts_a_session_in_a_copy_of_the_repository(

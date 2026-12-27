@@ -34,6 +34,7 @@ from lamplighter.ports import (
     Action,
     BlobHandle,
     ChangeSet,
+    Clock,
     Compensator,
     Effect,
     EffectResult,
@@ -170,6 +171,7 @@ def undoing(
     tmp_path: Path,
     undoer: Callable[[Undoer], Undoer] | None = None,
     model: ModelClient | None = None,
+    clock: Clock | None = None,
 ) -> Undoing:
     """Give a fresh work folder and a session that has run once.
 
@@ -177,10 +179,11 @@ def undoing(
 
     `undoer` wraps the built-in undoer, for a test that makes it fail.
     `model` plays the replies of a run the test starts. The default has none.
+    `clock` is the loop's, for a test that moves time.
     """
     work = tmp_path / "work"
     work.mkdir()
-    loop = in_memory(model or ModelByRequest(in_order()))
+    loop = in_memory(model or ModelByRequest(in_order()), clock)
     builtin = BuiltinUndoer(work_folder(work.resolve()), loop.blobs)
     made = Undoing(loop, work.resolve(), undoer(builtin) if undoer else builtin)
     made.history.start().answered()

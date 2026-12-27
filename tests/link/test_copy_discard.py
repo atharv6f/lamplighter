@@ -234,7 +234,7 @@ def test_a_discard_is_refused_in_safe_mode(bench: DiscardBench) -> None:
 def test_a_turn_going_on_too_long_discards_nothing(bench: DiscardBench) -> None:
     bench.copies.make(FIRST)
     chat, code = Lane(), Lane()
-    lanes = WorkerLanes(chat=cast(Worker, chat), code=cast(Worker, code))
+    lanes = WorkerLanes({"chat": cast(Worker, chat), "code": cast(Worker, code)})
     bench.with_lanes(
         QuietLanes(workers=lambda: lanes, working=lambda: (), clock=FakeClock())
     )

@@ -1,4 +1,4 @@
-"""Tests of the wait for quiet lanes: work runs with both lanes held, or is refused."""
+"""Tests of the wait for quiet lanes: work runs with every lane held, or is refused."""
 
 import asyncio
 import dataclasses
@@ -64,22 +64,28 @@ class WaitingClock(FakeClock):
 
 
 class Lanes:
-    """The two lanes, the quiet-lanes part on them, and what the work saw."""
+    """The three lanes, the quiet-lanes part on them, and what the work saw."""
 
     def __init__(self, bench: ChatBench, clock: FakeClock, working: tuple[str, ...]):
         self.bench = bench
         self.chat = Lane()
         self.code = Lane()
+        self.background = Lane()
         workers = WorkerLanes(
-            chat=cast(Worker, self.chat), code=cast(Worker, self.code)
+            {
+                "chat": cast(Worker, self.chat),
+                "code": cast(Worker, self.code),
+                "background": cast(Worker, self.background),
+            }
         )
         self.quiet = QuietLanes(
             workers=lambda: workers, working=lambda: working, clock=clock
         )
-        self.held_in_work: list[tuple[bool, bool]] = []
+        self.held_in_work: list[tuple[bool, ...]] = []
 
     async def work(self) -> str:
-        self.held_in_work.append((self.chat.turn.locked(), self.code.turn.locked()))
+        lanes = (self.chat, self.code, self.background)
+        self.held_in_work.append(tuple(lane.turn.locked() for lane in lanes))
         await asyncio.sleep(0)
         return "done"
 
@@ -123,15 +129,16 @@ def test_with_no_lanes_the_work_runs_at_once(tmp_path: Path) -> None:
     assert clock.slept == []
 
 
-def test_the_work_runs_with_both_lanes_held_then_lets_them_go(tmp_path: Path) -> None:
+def test_the_work_runs_with_every_lane_held_then_lets_them_go(tmp_path: Path) -> None:
     lanes = _lanes(tmp_path)
 
-    async def scene() -> tuple[str | Refusal | Failure, bool, bool]:
+    async def scene() -> tuple[object, ...]:
         done = await lanes.held()
-        return done, lanes.chat.turn.locked(), lanes.code.turn.locked()
+        each = (lanes.chat, lanes.code, lanes.background)
+        return done, *(lane.turn.locked() for lane in each)
 
-    assert run(scene()) == ("done", False, False)
-    assert lanes.held_in_work == [(True, True)]
+    assert run(scene()) == ("done", False, False, False)
+    assert lanes.held_in_work == [(True, True, True)]
 
 
 def test_a_turn_that_goes_on_too_long_refuses_and_names_the_chats(
@@ -158,8 +165,21 @@ def test_a_turn_that_goes_on_too_long_refuses_and_names_the_chats(
     assert (refused.reason, refused.effect) == ("work_going_on", "none")
     chats = f'"Made-up plan", {NO_NAME}'
     assert refused.message.text == GOING_ON.format(chats=chats)
-    assert lanes.held_in_work == [(True, True)]
+    assert lanes.held_in_work == [(True, True, True)]
     assert (chat_held, then_done) == (False, True)
+
+
+def test_work_waits_for_a_job_s_turn_with_the_chats_going_on(tmp_path: Path) -> None:
+    lanes = _lanes(tmp_path)
+
+    async def scene() -> bool:
+        async with lanes.background.turn:
+            refused = await lanes.held()
+            assert isinstance(refused, Refusal), refused
+            return lanes.chat.turn.locked()
+
+    assert run(scene()) is False
+    assert lanes.held_in_work == []
 
 
 @pytest.mark.parametrize("name", [None, "Made-up plan"])
@@ -222,7 +242,7 @@ def test_a_turn_that_ends_within_the_wait_lets_the_work_run(tmp_path: Path) -> N
 
     assert run(scene()) == "done"
     assert clock.slept == [QUIET_WAIT_S]
-    assert lanes.held_in_work == [(True, True)]
+    assert lanes.held_in_work == [(True, True, True)]
 
 
 def test_a_caller_that_goes_while_waiting_never_runs_the_work(tmp_path: Path) -> None:
@@ -271,7 +291,9 @@ def test_a_bug_in_the_lanes_is_raised_not_waited_out(tmp_path: Path) -> None:
     # The wait would never run out on this clock: the bug ends it.
     lanes = _lanes(tmp_path, WaitingClock())
     lanes.code = BrokenLane()
-    workers = WorkerLanes(chat=cast(Worker, lanes.chat), code=cast(Worker, lanes.code))
+    workers = WorkerLanes(
+        {"chat": cast(Worker, lanes.chat), "code": cast(Worker, lanes.code)}
+    )
     lanes.quiet = dataclasses.replace(lanes.quiet, workers=lambda: workers)
 
     async def scene() -> str:
