@@ -6,7 +6,7 @@ const WIDTH = 1920, HEIGHT = 1080;
 const presents = () => document.documentElement.hasAttribute("data-presents");
 let frame, stage, row, deck, slides = [], smalls = [], shown = 0;
 // What else is to happen once a slide is shown.
-let turned = () => {};
+const turned = [];
 
 const fit = () => {
   const room = stage.getBoundingClientRect();
@@ -24,7 +24,7 @@ const go = (to) => {
   smalls.forEach((small, place) => small.setAttribute("aria-current", String(place === shown)));
   smalls[shown]?.scrollIntoView({ block: "nearest", inline: "nearest" });
   say(JSON.stringify({ slide: shown + 1, of: slides.length }));
-  turned();
+  for (const run of turned) run();
 };
 
 // A small slide is a copy in a shadow of its own, so the deck's style draws it
@@ -34,7 +34,11 @@ const smallOf = (slide, place, styles) => {
   button.setAttribute("aria-label", `${place + 1}. ${slide.querySelector("h1, h2, h3")?.textContent.trim() ?? ""}`);
   const holder = document.createElement("div");
   const copy = slide.cloneNode(true);
-  for (const each of [copy, ...copy.querySelectorAll("[data-part]")]) each.removeAttribute("data-part");
+  for (const each of [copy, ...copy.querySelectorAll("*")]) {
+    each.removeAttribute("data-part");
+    // What a comment marks is marked on the large slide.
+    each.removeAttribute("data-lamplighter");
+  }
   const inside = holder.attachShadow({ mode: "open" });
   inside.adoptedStyleSheets = styles;
   inside.append(copy);
@@ -110,7 +114,13 @@ return {
   // and the row of small slides.
   parts: () => ({ slide: slides[shown].slide, frame, stage, row }),
   // Runs this each time a slide is shown.
-  follow: (run) => { turned = run; },
+  follow: (run) => { turned.push(run); },
+  // Goes to the slide that is this part, or holds it.
+  reveal: (part) => {
+    const place = slides.findIndex(({ slide }) =>
+      [slide, ...slide.querySelectorAll("[data-part]")].some((each) => each.dataset.part === part));
+    if (place >= 0 && place !== shown) go(place);
+  },
   // Leaves only the slide on the page.
   present: () => {
     document.documentElement.setAttribute("data-presents", "");

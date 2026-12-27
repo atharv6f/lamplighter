@@ -38,7 +38,8 @@ private func deck(version: Int, holds words: String? = "Bread") -> ShownArtifact
     /// What the slides are by now.
     var now = deck(version: 6)
     private(set) var reads = 0
-    private(set) lazy var slides: SlidesOnPage = SlidesOnPage(now, acts: rig.runner) { [unowned self] in
+    private(set) lazy var slides: SlidesOnPage = SlidesOnPage(now, acts: rig.runner) {
+        [unowned self] in
         reads += 1
         slides.shows(now)
         return now

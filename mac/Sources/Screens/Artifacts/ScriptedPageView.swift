@@ -20,15 +20,15 @@ struct ScriptedPageView: View {
 
     private let appears: (WalledPage) -> Void
 
-    /// `beside` is another script of the app's own for the same page, and
+    /// `beside` are other scripts of the app's own for the same page, and
     /// `appears` is told of the page, so that its functions can be called.
     init(
-        shown: ShownArtifact, onPage: some ArtifactOnPage, beside other: PageScript,
+        shown: ShownArtifact, onPage: some ArtifactOnPage, beside others: [PageScript],
         appears: @escaping (WalledPage) -> Void
     ) {
         self.shown = shown
         self.appears = appears
-        _page = State(initialValue: ScriptedPage(onPage, beside: other))
+        _page = State(initialValue: ScriptedPage(onPage, beside: others))
         _html = State(initialValue: PageFonts.added(to: onPage.page(of: shown), look: shown.look))
     }
 
@@ -56,7 +56,7 @@ struct ScriptedPageView: View {
     let artifact: any ArtifactOnPage
     private let script: String
 
-    init<OnPage: ArtifactOnPage>(_ artifact: OnPage, beside other: PageScript? = nil) {
+    init<OnPage: ArtifactOnPage>(_ artifact: OnPage, beside others: [PageScript] = []) {
         self.artifact = artifact
         script = OnPage.scriptName
         // The script lives as long as the page, and the page's keeper is not
@@ -65,7 +65,7 @@ struct ScriptedPageView: View {
         let own = PageScript(name: OnPage.scriptName, source: OnPage.script) { text in
             keeper.page?.hear(text)
         }
-        walled = WalledPage(scripts: [own] + (other.map { [$0] } ?? []))
+        walled = WalledPage(scripts: [own] + others)
         keeper.page = self
     }
 

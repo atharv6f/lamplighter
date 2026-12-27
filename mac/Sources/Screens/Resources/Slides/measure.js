@@ -337,6 +337,8 @@ const measureSlide = (slide) => {
 };
 
 return {
+  // How many slides there are.
+  count: () => String(document.querySelector("[data-slides]").shadowRoot.querySelectorAll("section").length),
   slides: async () => {
     // The app gives the page its size a moment after it opens it, and stops
     // waiting itself when that never happens.
