@@ -191,6 +191,8 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "ArtifactCommentKeepReturns": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactCommentKeepReturns.self, from: $0)) },
     "ArtifactCommentUndoParams": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactCommentUndoParams.self, from: $0)) },
     "ArtifactCommentUndoReturns": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactCommentUndoReturns.self, from: $0)) },
+    "ArtifactCommentDeleteParams": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactCommentDeleteParams.self, from: $0)) },
+    "ArtifactCommentDeleteReturns": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactCommentDeleteReturns.self, from: $0)) },
     "DeliveryShownParams": { try JSONEncoder().encode(try JSONDecoder().decode(DeliveryShownParams.self, from: $0)) },
     "DeliveryShownReturns": { try JSONEncoder().encode(try JSONDecoder().decode(DeliveryShownReturns.self, from: $0)) },
     "AttentionListParams": { try JSONEncoder().encode(try JSONDecoder().decode(AttentionListParams.self, from: $0)) },

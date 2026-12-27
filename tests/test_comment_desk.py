@@ -416,3 +416,33 @@ def test_an_app_changed_while_a_helper_worked_starts_it_over(tmp_path: Path) -> 
         assert (await kit.texts())[0] == "Bring bread!"
 
     asyncio.run(scenario())
+
+
+def test_a_comment_let_go_stops_and_starts_again_once_it_is_taken_up(
+    tmp_path: Path,
+) -> None:
+    kit = made(tmp_path)
+
+    async def scenario() -> tuple[int, int]:
+        comment_id = await kit.add(1, "Louder", ONE)
+        other = await kit.add(2, "Louder", TWO)
+        desk = kit.made()
+        running = asyncio.ensure_future(desk.run())
+        while comment_id not in desk.at_work():
+            await asyncio.sleep(0)
+        await desk.let_go(comment_id)
+        held = len(await kit.helper(comment_id))
+        while (await kit.comment(other)).lines[-1].state == "waiting":
+            await asyncio.sleep(0)
+        # The desk goes on with the rest, and leaves this one alone.
+        assert len(await kit.helper(comment_id)) == held
+        assert comment_id not in desk.at_work()
+        desk.take_up(comment_id)
+        while (await kit.comment(comment_id)).lines[-1].state == "waiting":
+            await asyncio.sleep(0)
+        running.cancel()
+        await asyncio.wait([running])
+        return held, len(await kit.helper(comment_id))
+
+    held, after = asyncio.run(asyncio.wait_for(scenario(), 20))
+    assert after > held

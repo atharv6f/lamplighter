@@ -10,6 +10,7 @@ import Words
 /// The cards over the right edge of an artifact's page.
 struct CommentCardsView: View {
     let beside: CommentedArtifact
+    let context: ScreenContext
     @State private var cardHeight: CGFloat = 0
 
     private static let width: CGFloat = 240
@@ -18,7 +19,7 @@ struct CommentCardsView: View {
         let cards = beside.cards
         GeometryReader { room in
             if let card = beside.besideItsPart {
-                CommentCardView(card: card, comments: beside.comments)
+                CommentCardView(card: card, comments: beside.comments, context: context)
                     .onGeometryChange(for: CGFloat.self, of: \.size.height) { cardHeight = $0 }
                     .frame(width: Self.width)
                     .offset(y: top(in: room.size.height))
@@ -30,7 +31,7 @@ struct CommentCardsView: View {
                             AllDoneBar(done: cards.done, comments: beside.comments)
                         }
                         ForEach(cards.cards) { card in
-                            CommentCardView(card: card, comments: beside.comments)
+                            CommentCardView(card: card, comments: beside.comments, context: context)
                         }
                     }
                     // Room for the cards' shadows, which the scroll view cuts.
@@ -73,6 +74,7 @@ private struct AllDoneBar: View {
 private struct CommentCardView: View {
     let card: CommentCard
     let comments: ChatComments
+    let context: ScreenContext
     @State private var replying = false
     @FocusState private var focused: Bool
 
@@ -102,6 +104,14 @@ private struct CommentCardView: View {
         }
         .disabled(comments.busy.contains(card.id) || !comments.canWrite)
         .commentCard(isShown: comments.shown?.comment == card.id)
+        // Beside "You", where no words are.
+        .deletable(
+            context.canDelete(by: Calls.artifactCommentDelete), at: .topTrailing,
+            inset: Space.related
+        ) {
+            guard let said = card.lines.first else { return }
+            context.askToDelete(comment: card.id, saying: said.text)
+        }
         .accessibilityElement(children: .contain)
     }
 

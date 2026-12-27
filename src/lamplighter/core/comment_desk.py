@@ -107,6 +107,8 @@ class CommentDesk:
     - While a chat's turn uses the model on this Mac, no helper calls it, and
       while you have all other work paused, none runs.
     - `at_work` gives the comments being worked on now.
+    - Once `let_go` returns, no helper works on that comment, and none starts
+      until `take_up`. A comment is let go while it is deleted.
     - A store's failure ends `run`, once the helpers at work are stopped.
     """
 
@@ -115,11 +117,28 @@ class CommentDesk:
         self._parts = parts
         self._artifacts = parts.artifacts
         self._tasks: dict[str, asyncio.Task[Failure | None]] = {}
+        self._let_go: set[str] = set()
         self.wake = Wake()
 
     def at_work(self) -> frozenset[str]:
         """Give the ids of the comments being worked on now."""
         return frozenset(self._tasks)
+
+    async def let_go(self, comment_id: str) -> None:
+        """Stop the comment's helper, and start none for it until `take_up`."""
+        self._let_go.add(comment_id)
+        task = self._tasks.get(comment_id)
+        if task is not None:
+            task.cancel()
+            await asyncio.wait([task])
+            # A helper stopped before its first step wakes nobody itself, and
+            # others may wait for its part.
+            self.wake.wake()
+
+    def take_up(self, comment_id: str) -> None:
+        """Work on the comment again, if it waits for an answer."""
+        self._let_go.discard(comment_id)
+        self.wake.wake()
 
     async def run(self) -> Failure:
         """Work on the comments until a store fails."""
@@ -146,6 +165,9 @@ class CommentDesk:
         for comment_id, task in tuple(self._tasks.items()):
             if task.done():
                 del self._tasks[comment_id]
+                if task.cancelled():
+                    # Its comment was let go.
+                    continue
                 failed = task.result()
                 if failed is not None:
                     return failed
@@ -168,7 +190,7 @@ class CommentDesk:
                 reaches.append(reach)
         here = {reach.comment_id for reach in reaches if reach.here}
         for comment_id in next_to_start(reaches, self.at_work()):
-            if comment_id in here and way.is_taken():
+            if comment_id in self._let_go or (comment_id in here and way.is_taken()):
                 continue
             self._tasks[comment_id] = asyncio.ensure_future(self._work_on(comment_id))
         return None

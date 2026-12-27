@@ -128,6 +128,18 @@ public enum Calls {
             safeMode: "works",
             reasons: ["changed_since_shown"]))
 
+    /// Delete a comment, answered or not. Its helper stops, and what it changed stays in the
+    /// artifact. It is kept for 30 days, and `deleted.bring_back` puts it back.
+    public static let artifactCommentDelete =
+        Call<ArtifactCommentDeleteParams, ArtifactCommentDeleteReturns>(
+        row: CallRow(
+            name: "artifact.comment_delete",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
     /// Say that a message to the owner has been shown on this Mac. A client sends it for every
     /// message it draws that carries an `out_id`. The first receipt marks the outbox row sent when
     /// the row's place is the Mac. A later one, or one for a row whose place is the phone, changes
@@ -2250,6 +2262,7 @@ public enum Calls {
         artifactCommentReply.row,
         artifactCommentKeep.row,
         artifactCommentUndo.row,
+        artifactCommentDelete.row,
         deliveryShown.row,
         attentionList.row,
         attentionPutOff.row,

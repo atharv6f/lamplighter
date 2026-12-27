@@ -8,6 +8,8 @@ from typing import Any, cast
 
 import pytest
 
+from lamplighter.adapters.sqlite import SqliteDeletedStore
+from lamplighter.app.comment_delete import NO_HELPERS
 from lamplighter.app.link.comments import (
     CommentsLink,
     artifact_comments,
@@ -199,7 +201,10 @@ def bench(tmp_path: Path) -> Iterator[Bench]:
     )
     things = things_with({"artifact": ArtifactReader(world.library), "chat": chats})
     link = linked(
-        tmp_path, FakeClock(), things, CommentsLink(parts, lambda: told.append(None))
+        tmp_path,
+        FakeClock(),
+        things,
+        CommentsLink(parts, lambda: told.append(None), NO_HELPERS),
     )
     yield Bench(link, world, chats, told)
     world.connection.close()
@@ -446,7 +451,11 @@ def test_the_artifacts_mark_moves_with_every_change(bench: Bench) -> None:
 def test_a_link_to_a_comment_reads_it_as_private_as_its_artifact(bench: Bench) -> None:
     bench.chats.private = True
     bench.said()
-    reader = CommentReader(bench.world.comments, bench.world.library)
+    reader = CommentReader(
+        bench.world.comments,
+        bench.world.library,
+        SqliteDeletedStore(bench.world.connection),
+    )
     name = ThingName("comment", FIRST)
     assert run(reader(name)) == Thing(name, "Shorter", True, False, "1")
     assert run(reader(ThingName("comment", SECOND))) is None

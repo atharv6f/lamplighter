@@ -30,9 +30,11 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
     export_folder_name,
 )
+from lamplighter.app.comment_delete import CommentHelpers
 from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, SignalHub
+from lamplighter.app.link.comments import CommentsLink
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.manage_sessions import (
     ANSWER_FIRST,
@@ -46,8 +48,9 @@ from lamplighter.app.link.wire_deleted import kept_things
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.app.main import bare_artifact_stores
+from lamplighter.app.readers import ArtifactReader
 from lamplighter.app.worker_lanes import WorkerLanes
-from lamplighter.core import JobSessions, ReplyPlaces, Worker
+from lamplighter.core import ArtifactParts, JobSessions, ReplyPlaces, Worker
 from lamplighter.core.event_types import (
     PRIVACY_CHANGED,
     READ_VERSION,
@@ -93,6 +96,7 @@ from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
 from tests.link.test_quiet_lanes import Lane
 from tests.sqlite.helpers import finished_at_once, opened
+from tests.things_kit import things_with
 
 LIMIT = 200_000
 CHAT = "sess-chat"
@@ -122,6 +126,8 @@ class Bench:
     asked: list[int]
     connection: sqlite3.Connection
     runner_parts: RunnerParts
+    # What was told to the helpers of comments: "let go" or "take up".
+    helpers: list[tuple[str, str]]
 
     def with_parts(self, parts: ManageSessionsParts) -> None:
         """Run the acts from now on with these parts for whole sessions."""
@@ -291,6 +297,18 @@ def chats_bench(tmp_path: Path) -> Bench:
     exports = wire_manage_sessions(cast(WireSources, sources))
     memory = InMemoryMemoryStore()
     artifacts = bare_artifact_stores(connection, clock, LIMIT)
+    acts = SqliteActStore(connection, clock, LIMIT)
+    told: list[tuple[str, str]] = []
+
+    async def let_go(comment_id: str) -> None:
+        told.append(("let go", comment_id))
+
+    helpers = CommentHelpers(let_go, lambda each: told.append(("take up", each)))
+    comments = CommentsLink(
+        ArtifactParts(artifacts.store, artifacts.library, artifacts.comments, {}),
+        lambda: None,
+        helpers,
+    )
     context = LinkContext(
         log=log,
         status=_no_status,
@@ -309,13 +327,17 @@ def chats_bench(tmp_path: Path) -> Bench:
                 folders,
                 exports,
                 QuietLanes(lambda: None, tuple, clock),
-                kept_things(connection, memory, artifacts, sweeping, tmp_path),
+                kept_things(
+                    connection, memory, artifacts, acts, helpers, sweeping, tmp_path
+                ),
+                comments,
+                things_with({"artifact": ArtifactReader(artifacts.library)}),
                 MemoryParts(memory, lambda _text: None, FactUses(log)),
             ]
         ),
     )
     parts = RunnerParts(
-        acts=SqliteActStore(connection, clock, LIMIT),
+        acts=acts,
         challenges=Challenges(clock, CountingIds("ch")),
         clock=clock,
         safe=False,
@@ -337,6 +359,7 @@ def chats_bench(tmp_path: Path) -> Bench:
         [0],
         connection,
         parts,
+        told,
     )
 
 

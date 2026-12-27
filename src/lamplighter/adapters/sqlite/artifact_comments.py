@@ -9,6 +9,7 @@ from lamplighter.adapters.sqlite.artifact_marks import (
 )
 from lamplighter.adapters.sqlite.artifact_rows import PartRows
 from lamplighter.adapters.sqlite.change_store import insert_changes
+from lamplighter.adapters.sqlite.deleted_things import is_deleted
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.transaction import Body, read, write
 from lamplighter.ports import (
@@ -151,11 +152,17 @@ class SqliteArtifactComments:
 
 
 def _mark_of_all(c: sqlite3.Connection) -> str:
-    # Lines are only ever added, but for those of an artifact that was emptied.
+    # Lines are only ever added, but for those of a comment that was deleted,
+    # brought back or emptied. The newest delete tells two of those apart that
+    # leave as many lines.
     count, newest = c.execute(
         "SELECT count(*), coalesce(max(at), '') FROM artifact_comment_lines"
     ).fetchone()
-    return f"{count} {newest}"
+    (deleted,) = c.execute(
+        "SELECT coalesce(max(deleted_at), '') FROM deleted_things"
+        " WHERE kind = 'comment' AND emptied_at IS NULL"
+    ).fetchone()
+    return f"{count} {newest} {deleted}"
 
 
 def add_comment_line(
@@ -221,6 +228,8 @@ def _add(c: sqlite3.Connection, comment: NewComment, at: str) -> None | Failure:
         if saved == values and said == (comment.text, comment.by):
             return _mark(c, artifact_id, comment.by, comment.asker, comment.outside, at)
         return _conflict("same_comment", "Another comment is saved under this id.")
+    if is_deleted(c, ThingName("comment", comment.comment_id)):
+        return _conflict("same_comment", "The comment with this id was deleted.")
     if not 1 <= comment.at_version <= kept.version:
         return _invalid(f"The artifact has no version {comment.at_version}.")
     if comment.part_id is not None:

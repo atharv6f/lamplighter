@@ -46,7 +46,20 @@ struct CommentRowView: View {
                 Phrase(CommentWords.working, TextRole.note.on(ground))
             }
         }
+        // Under the bubble, where an answer's last line leaves room.
+        .deletable(saved != nil && canDelete, at: .bottomTrailing) {
+            guard let saved else { return }
+            context.askToDelete(comment: row.comment, saying: saved)
+        }
     }
+
+    /// What the owner wrote, once the service holds it.
+    private var saved: MarkedText? {
+        guard row.onItsWay == nil, case .saved(let text) = row.words else { return nil }
+        return text
+    }
+
+    private var canDelete: Bool { context.canDelete(by: Calls.artifactCommentDelete) }
 
     @ViewBuilder private var words: some View {
         let role = TextRole.chatMessage.on(ground)

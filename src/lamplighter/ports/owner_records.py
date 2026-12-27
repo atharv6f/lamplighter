@@ -345,10 +345,13 @@ TOOL_CHANGE_VALUES: tuple[ToolChange, ...] = (
 )
 
 # What kind of thing was deleted. It names the thing together with its id.
-type DeletedKind = Literal["artifact", "chat", "fact", "folder", "job", "skill"]
+type DeletedKind = Literal[
+    "artifact", "chat", "comment", "fact", "folder", "job", "skill"
+]
 DELETED_KIND_VALUES: tuple[DeletedKind, ...] = (
     "artifact",
     "chat",
+    "comment",
     "fact",
     "folder",
     "job",
@@ -1745,7 +1748,8 @@ class DeletedThing:
     id: str
 
     # What it was called: a chat's name or its first words, a fact's words, an
-    # artifact's title, or a name. Empty for a chat that had neither.
+    # artifact's title, what a comment says first, or a name. Empty for a chat that had
+    # neither.
     title: str
 
     # When it was deleted.
@@ -5394,6 +5398,32 @@ class ArtifactCommentUndoReturns:
     # Set when nothing was taken back, since something in the same place changed later.
     # The artifact's version then.
     changed_up_to: int | None = None
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentDeleteParams:
+    """Delete a comment, answered or not. Its helper stops, and what it changed stays
+    in the artifact. It is kept for 30 days, and `deleted.bring_back` puts it back."""
+
+    # Which.
+    comment: CommentId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactCommentDeleteReturns:
+    """Delete a comment, answered or not. Its helper stops, and what it changed stays
+    in the artifact. It is kept for 30 days, and `deleted.bring_back` puts it back."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -10914,6 +10944,16 @@ CALLS = {
         safe_mode="works",
         reasons=("changed_since_shown",),
     ),
+    "artifact.comment_delete": CallRow(
+        name="artifact.comment_delete",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactCommentDeleteParams,
+        returns=ArtifactCommentDeleteReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
+    ),
     "delivery.shown": CallRow(
         name="delivery.shown",
         kind="act",
@@ -12897,6 +12937,7 @@ CAPABILITIES = {
             "artifact.comment_reply",
             "artifact.comment_keep",
             "artifact.comment_undo",
+            "artifact.comment_delete",
         ),
         ("sessions",),
     ),

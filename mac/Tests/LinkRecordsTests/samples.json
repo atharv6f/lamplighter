@@ -285,6 +285,12 @@
   "type": "whiteboard",
   "version": 7
  },
+ "ArtifactCommentDeleteParams": {
+  "comment": "made-up CommentId"
+ },
+ "ArtifactCommentDeleteReturns": {
+  "at_pos": 7
+ },
  "ArtifactCommentKeepParams": {
   "after": 7,
   "comment": "made-up CommentId"

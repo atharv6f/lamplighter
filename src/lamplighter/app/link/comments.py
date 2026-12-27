@@ -1,11 +1,16 @@
-"""The comments on artifacts: read them, write one, reply, keep and undo."""
+"""The comments on artifacts: read, write, reply, keep, undo and delete them."""
 
 import dataclasses
 import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
-from lamplighter.app.link.act_runner import ActRow, Plan, Written
+from lamplighter.app.comment_delete import (
+    CommentHelpers,
+    comment_deleted,
+    deleted_comment,
+)
+from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Written
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.core import ArtifactParts, Deleted, Things
 from lamplighter.core.comment_label import comment_label
@@ -23,12 +28,16 @@ from lamplighter.ports import (
     MarkedWords,
     NewComment,
     NewCommentLine,
+    comment_session_id,
     thing_name,
     to_plain,
+    utc_text,
 )
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import FRAME_BYTES, Refusal, refusal
 from lamplighter.ports.owner_records import (
+    ArtifactCommentDeleteParams,
+    ArtifactCommentDeleteReturns,
     ArtifactCommentKeepParams,
     ArtifactCommentKeepReturns,
     ArtifactCommentParams,
@@ -71,11 +80,12 @@ class CommentsLink:
     """What the reads and the acts use.
 
     `changed` tells the clients and the comments' desk that a comment or an
-    artifact moved.
+    artifact moved. `helpers` are those that answer the comments.
     """
 
     artifacts: ArtifactParts
     changed: Callable[[], None]
+    helpers: CommentHelpers
 
 
 async def artifact_comments(
@@ -312,6 +322,31 @@ async def _undo(
     )
 
 
+async def comment_delete(
+    context: LinkContext, params: ArtifactCommentDeleteParams, client: str
+) -> Plan | Refusal | Failure:
+    """Plan a comment's delete, answered or not. What it changed stays."""
+    comment = await _comment(context, params.comment)
+    if not isinstance(comment, ArtifactComment):
+        return comment
+    head = await _artifact(context, comment.artifact_id)
+    if not isinstance(head, ArtifactHead):
+        return head
+
+    async def write() -> Saved | Failure:
+        await context.own.get(CommentsLink).helpers.let_go(params.comment)
+        # Read once the helper has stopped, so nothing is saved after it.
+        events = await context.log.read(comment_session_id(params.comment), 0)
+        if isinstance(events, Failure):
+            return events
+        at = utc_text(context.clock.now())
+        thing = deleted_comment(comment, head.private, at)
+        change = comment_deleted(thing, len(events), ByYou(client))
+        return Saved(change, ArtifactCommentDeleteReturns(at_pos=0))
+
+    return Plan(Written(write), state="")
+
+
 @dataclass(frozen=True)
 class _Line:
     # A line of yours to put under `comment`, after line `after`.
@@ -346,13 +381,9 @@ async def _answered(
     # The comment, when line `after` is an answer or a press and not one of
     # yours that waits. A newer line is for the store to refuse: it knows a
     # repeat of the same press from another one.
-    if thing_name("comment", comment_id) is None:
-        return refusal("no_such", _NO_COMMENT)
-    found = await context.own.get(CommentsLink).artifacts.comments.get(comment_id)
-    if isinstance(found, Failure):
+    found = await _comment(context, comment_id)
+    if not isinstance(found, ArtifactComment):
         return found
-    if found is None:
-        return refusal("no_such", _NO_COMMENT)
     head = await _artifact(context, found.artifact_id)
     if not isinstance(head, ArtifactHead):
         return head
@@ -362,6 +393,15 @@ async def _answered(
     if line.state == "waiting":
         return refusal("changed_since_shown", _STILL_WAITS)
     return found
+
+
+async def _comment(
+    context: LinkContext, comment_id: str
+) -> ArtifactComment | Refusal | Failure:
+    if thing_name("comment", comment_id) is None:
+        return refusal("no_such", _NO_COMMENT)
+    found = await context.own.get(CommentsLink).artifacts.comments.get(comment_id)
+    return refusal("no_such", _NO_COMMENT) if found is None else found
 
 
 async def _artifact(
@@ -519,6 +559,7 @@ ACTS: Mapping[str, ActRow] = {
     "artifact.comment_reply": ActRow(handler=comment_reply),
     "artifact.comment_keep": ActRow(handler=comment_keep),
     "artifact.comment_undo": ActRow(handler=comment_undo),
+    "artifact.comment_delete": ActRow(handler=comment_delete),
 }
 
 MARKS: Mapping[CollectionName, MarkOf] = {

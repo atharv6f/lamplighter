@@ -88,7 +88,10 @@ class ArtifactComments(Protocol):
     Callers can rely on this:
     - `add` of the same comment again writes nothing. Another one under a
       used id is `conflict` with `detail["check"]` `same_comment`, also when
-      the comment that has it is one the asker may not know of.
+      the comment that has it is one the asker may not know of, or was
+      deleted.
+    - No read gives a deleted comment until it is brought back. The act store
+      deletes one, as `DeletedStore` says.
     - A comment names a part that was there at `at_version`. The part may
       have gone since.
     - `add_line` is `conflict` with `detail["check"]` `comment_moved` when
@@ -107,7 +110,8 @@ class ArtifactComments(Protocol):
       one you replied to comes after those you wrote before the reply.
     - `waiting` and `in_chat` leave out the comments of a deleted artifact,
       which are there again once it is brought back.
-    - `mark` is a short text that differs once any comment got a line.
+    - `mark` is a short text that differs once any comment got a line, was
+      deleted or was brought back.
     - An expected failure is returned, never raised.
     """
 

@@ -9,7 +9,7 @@ here fails it.
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from lamplighter.ports import ThingKind, side_log_id
+from lamplighter.ports import ThingKind, comment_session_id, side_log_id
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,23 +20,30 @@ class Table:
     its hash. `plain` names every other text column, and none of them names
     a blob. `rows_of` holds, for each kind with rows here that go with it
     when it is deleted, the condition that finds them, with `:id` for the
-    thing's id and `:side_log` for a chat's side log's. `ids_of` gives both.
-    A table without one keeps its rows whatever is deleted.
+    thing's id, `:side_log` for a chat's side log's and `:helper` for the
+    session of a comment's helper. `ids_of` gives all three.
+    A table without one keeps its rows whatever is deleted. `in_order` is the
+    column that says in which order rows were added, for putting them back.
     """
 
     name: str
     json: tuple[str, ...]
     plain: tuple[str, ...]
     rows_of: Mapping[ThingKind, str] = field(default_factory=dict[ThingKind, str])
+    in_order: str = "rowid"
 
 
 def ids_of(thing_id: str) -> dict[str, str]:
     """Give what the conditions of a table's rows name, for one thing.
 
     A chat's side log is a stream of its own, kept under an id worked out
-    from the chat's.
+    from the chat's, and so is the session of the helper of a comment.
     """
-    return {"id": thing_id, "side_log": side_log_id(thing_id)}
+    return {
+        "id": thing_id,
+        "side_log": side_log_id(thing_id),
+        "helper": comment_session_id(thing_id),
+    }
 
 
 # An inbox row not yet routed that is for a chat: its conversation is the
@@ -59,7 +66,10 @@ TABLES = (
         "events",
         json=("payload",),
         plain=("session_id", "type", "event_id", "run_id", "at", "cause"),
-        rows_of={"chat": "session_id IN (:id, :side_log)"},
+        rows_of={
+            "chat": "session_id IN (:id, :side_log)",
+            "comment": "session_id = :helper",
+        },
     ),
     Table(
         "effects",
@@ -238,11 +248,14 @@ TABLES = (
         "artifact_comments",
         json=("marked",),
         plain=("comment_id", "artifact_id", "part_id", "session_id"),
+        rows_of={"comment": "comment_id = :id"},
     ),
     Table(
         "artifact_comment_lines",
         json=("made_by",),
         plain=("comment_id", "at", "state", "text"),
+        rows_of={"comment": "comment_id = :id"},
+        in_order="number",
     ),
     Table(
         "deleted_things",

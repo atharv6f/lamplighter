@@ -380,6 +380,39 @@ public struct ArtifactCommentUndoReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Delete a comment, answered or not. Its helper stops, and what it changed stays in the artifact.
+/// It is kept for 30 days, and `deleted.bring_back` puts it back.
+public struct ArtifactCommentDeleteParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let comment: CommentId
+
+    /// Makes the record from its fields.
+    public init(comment: CommentId) {
+        self.comment = comment
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case comment
+    }
+}
+
+/// Delete a comment, answered or not. Its helper stops, and what it changed stays in the artifact.
+/// It is kept for 30 days, and `deleted.bring_back` puts it back.
+public struct ArtifactCommentDeleteReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Say that a message to the owner has been shown on this Mac. A client sends it for every message
 /// it draws that carries an `out_id`. The first receipt marks the outbox row sent when the row's
 /// place is the Mac. A later one, or one for a row whose place is the phone, changes nothing.

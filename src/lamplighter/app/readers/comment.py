@@ -2,8 +2,15 @@
 
 from dataclasses import dataclass
 
+from lamplighter.app.readers.gone import gone
 from lamplighter.core import Deleted, Thing
-from lamplighter.ports import ArtifactComments, ArtifactLibrary, Failure, ThingName
+from lamplighter.ports import (
+    ArtifactComments,
+    ArtifactLibrary,
+    DeletedStore,
+    Failure,
+    ThingName,
+)
 
 
 @dataclass(frozen=True)
@@ -12,12 +19,15 @@ class CommentReader:
 
     comments: ArtifactComments
     library: ArtifactLibrary
+    deleted: DeletedStore
 
     async def __call__(self, name: ThingName) -> Thing | Deleted | None | Failure:
         """Give the comment, titled by what you wrote first."""
         comment = await self.comments.get(name.id)
-        if comment is None or isinstance(comment, Failure):
+        if isinstance(comment, Failure):
             return comment
+        if comment is None:
+            return await gone(self.deleted, name)
         head = await self.library.head(comment.artifact_id)
         if head is None or isinstance(head, Failure):
             return head

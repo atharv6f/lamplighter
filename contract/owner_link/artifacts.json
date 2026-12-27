@@ -518,6 +518,20 @@
    "reasons": [
     "changed_since_shown"
    ]
+  },
+  "artifact.comment_delete": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Delete a comment, answered or not. Its helper stops, and what it changed stays in the artifact. It is kept for 30 days, and `deleted.bring_back` puts it back.",
+   "params": [
+    [
+     "comment",
+     "CommentId",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
   }
  },
  "collection": {

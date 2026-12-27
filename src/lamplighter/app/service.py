@@ -30,6 +30,7 @@ from lamplighter.app.chat import (
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild
 from lamplighter.app.children import session_children
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
+from lamplighter.app.comment_delete import CommentHelpers
 from lamplighter.app.config import Config, Place
 from lamplighter.app.config_record import DraftReader
 from lamplighter.app.copies_at_start import (
@@ -459,7 +460,8 @@ class RunningService:
     builds your connectors again after a change to one, for the runs that
     start from then on. `sign_in_seen` has the runs that wait for a sign-in
     look for it at once. `wake_lanes` wakes the sender and the workers, as
-    a message saved for them does. `end_safe_mode` stops the service in
+    a message saved for them does. `comment_helpers` stops the helper of a
+    comment you delete. `end_safe_mode` stops the service in
     safe mode with `EXIT_LEFT_SAFE_MODE`, once the count of starts is
     empty, so launchd starts it again. `undo` gives what the service's
     undo works with, made with the workers, so None in safe mode, before
@@ -496,6 +498,7 @@ class RunningService:
     connectors_changed: Callable[[], Awaitable[None]]
     sign_in_seen: Callable[[], None]
     wake_lanes: Callable[[], None]
+    comment_helpers: CommentHelpers
     pause_changed: Callable[[], None]
     undo: Callable[[], UndoDeps | None]
     holders: Callable[[], Mapping[str, str] | None]
@@ -845,12 +848,15 @@ class _Service:
                 acts=opened.acts, operations=opened.operations, clock=parts.clock
             )
         )
+        self._comment_helpers = CommentHelpers(self._let_go, self._take_up)
         self._emptier = DailyEmptier(
             EmptierParts(
                 things=kept_things(
                     opened.connection,
                     stores.memory,
                     opened.artifact_stores,
+                    opened.acts,
+                    self._comment_helpers,
                     parts.file_sweep,
                     Path(self._config.store.dir),
                 ),
@@ -1044,6 +1050,7 @@ class _Service:
             connectors_changed=self._connectors_changed,
             sign_in_seen=self._sign_in_seen,
             wake_lanes=self._woken,
+            comment_helpers=self._comment_helpers,
             pause_changed=self._pause_changed,
             undo=lambda: self._undo,
             holders=self._holders,
@@ -2027,6 +2034,15 @@ class _Service:
         self._wake_worker()
         if self._comments is not None:
             self._comments.wake.wake()
+
+    async def _let_go(self, comment_id: str) -> None:
+        # In safe mode there is no desk, and so no helper.
+        if self._comments is not None:
+            await self._comments.let_go(comment_id)
+
+    def _take_up(self, comment_id: str) -> None:
+        if self._comments is not None:
+            self._comments.take_up(comment_id)
 
     async def _status(self, safe: bool) -> str:
         # Only the phone asks for the status as text, and it is off this Mac.

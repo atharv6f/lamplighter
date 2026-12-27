@@ -16,6 +16,7 @@ struct ArtifactPanel: View {
     @State private var open: OpenArtifact
     @State private var beside: CommentedArtifact
     @State private var page: WalledPage
+    private let context: ScreenContext
     private let loader: ReadLoader
 
     init(
@@ -23,6 +24,7 @@ struct ArtifactPanel: View {
         close: @escaping () -> Void
     ) {
         self.close = close
+        self.context = context
         loader = context.source.loader
         let open = OpenArtifact(artifact, loader: context.source.loader)
         let beside = CommentedArtifact(
@@ -102,7 +104,7 @@ struct ArtifactPanel: View {
         case .shown(let shown):
             if let html = ArtifactPages.text(of: shown) {
                 WalledPageView(html: html, page: page)
-                    .overlay { CommentCardsView(beside: beside) }
+                    .overlay { CommentCardsView(beside: beside, context: context) }
             } else {
                 Phrase(ArtifactWords.cannotShowYet, .chatDetailText)
             }

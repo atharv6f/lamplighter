@@ -5,6 +5,7 @@ from lamplighter.adapters.sqlite import (
     SqliteArtifactLibrary,
     SqliteArtifactStore,
 )
+from lamplighter.app.comment_delete import NO_HELPERS
 from lamplighter.app.link.comments import CommentsLink
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.core import ArtifactParts
@@ -24,7 +25,7 @@ def wire_comments(sources: WireSources) -> CommentsLink:
             opened.signals.collections_changed(("artifacts", "comments"))
             wake_lanes()
 
-        return CommentsLink(opened.artifacts, changed)
+        return CommentsLink(opened.artifacts, changed, service.comment_helpers)
     connection, clock = sources.stores.connection, sources.clock
     largest = sources.config.store.max_record_bytes
     artifacts = ArtifactParts(
@@ -33,4 +34,4 @@ def wire_comments(sources: WireSources) -> CommentsLink:
         SqliteArtifactComments(connection, clock, largest),
         {},
     )
-    return CommentsLink(artifacts, lambda: None)
+    return CommentsLink(artifacts, lambda: None, NO_HELPERS)

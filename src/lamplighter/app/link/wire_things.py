@@ -44,6 +44,7 @@ def wire_things(sources: WireSources) -> Things:
             "comment": CommentReader(
                 wire_comments(sources).artifacts.comments,
                 SqliteArtifactLibrary(stores.connection),
+                deleted,
             ),
         }
     )
