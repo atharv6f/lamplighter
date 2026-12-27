@@ -152,6 +152,31 @@ def test_a_value_of_another_kind_makes_it_no_layout(
     assert found.kind == "invalid_input"
 
 
+@pytest.mark.parametrize("kind", ["off_slide", "cut_off", "overlap", "small"])
+def test_every_fault_the_app_can_find_is_read(kind: str) -> None:
+    found = copy.deepcopy(MEASURED)
+    found["slides"][0]["faults"][0]["kind"] = kind
+    laid_out = read(found)
+    assert isinstance(laid_out, LaidOutSlides)
+    assert laid_out.slides[0].faults[0].kind == kind
+
+
+def test_an_edge_a_cell_s_color_and_the_side_of_words_are_read() -> None:
+    found = copy.deepcopy(MEASURED)
+    shape, text, _, table, _ = found["slides"][0]["items"]
+    shape["edge"], text["align"], table["cells"][0]["fill"] = (
+        "0000ff",
+        "right",
+        "eeeeee",
+    )
+    laid_out = read(found)
+    assert isinstance(laid_out, LaidOutSlides)
+    edged, aligned, _, filled, _ = laid_out.slides[0].items
+    assert isinstance(edged, ShapeSpot) and edged.edge == "0000ff"
+    assert isinstance(aligned, TextSpot) and aligned.align == "right"
+    assert isinstance(filled, TableSpot) and filled.cells[0].fill == "eeeeee"
+
+
 @pytest.mark.parametrize("text", ["", "[]", "{", '{"slides": 1}', "[" * 100_000])
 def test_what_is_no_layout_at_all_is_a_failure(text: str) -> None:
     assert isinstance(read(text), Failure)
