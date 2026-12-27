@@ -74,6 +74,7 @@ def test_a_server_held_back_needs_you_since_its_newest_file(bench: Bench) -> Non
     )
     assert entry.since == utc_text(START - timedelta(days=2))
     assert entry.line.text.startswith("Notes is held back")
+    assert entry.account == "Notes"
 
 
 def test_a_server_that_changed_a_tool_needs_you_since_it_was_read(

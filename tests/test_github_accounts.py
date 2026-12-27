@@ -69,6 +69,13 @@ def test_each_repository_of_a_copy_has_the_first_account_that_reaches_it() -> No
     # One that can't list says nothing of what it reaches.
     half = accounts({"github": DOWN, "github2": (WICK,)})
     assert asyncio.run(half.accounts_for("halyard/wick")) == {"halyard/wick": "github2"}
+    # It may be the one that reaches this, so no other is tried.
+    unknown = asyncio.run(half.accounts_for("halyard/wick+sam-example/lantern"))
+    assert isinstance(unknown, Failure) and unknown.kind == "unavailable"
+    assert unknown.message == (
+        "Which GitHub account reaches sam-example/lantern isn't known."
+        " GitHub did not answer."
+    )
 
 
 def test_with_one_account_github_is_not_asked() -> None:

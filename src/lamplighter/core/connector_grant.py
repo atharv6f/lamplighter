@@ -27,6 +27,8 @@ from lamplighter.core.policy import Verdict
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import is_whole
 from lamplighter.ports import (
+    ActionClass,
+    ConnectorRow,
     ConnectorServer,
     Event,
     ToolEntry,
@@ -49,7 +51,8 @@ class GrantedSet:
     `reach` is the read that names what the account reaches, such as its
     repositories or calendars, and None for an account with no such read.
     `answers` is what you said a run may do with each tool you answered for:
-    use it without asking, or after asking.
+    use it without asking, or after asking. `always_ask` are those of its tools
+    that ask each time, whatever a rule or an answer allows.
     """
 
     name: str
@@ -58,6 +61,7 @@ class GrantedSet:
     account: Account | None = None
     reach: str | None = None
     answers: tuple[tuple[str, Verdict], ...] = ()
+    always_ask: tuple[str, ...] = ()
 
     @property
     def server(self) -> str:
@@ -68,6 +72,15 @@ class GrantedSet:
     def whose(self) -> Account:
         """The account the set is of."""
         return self.account or account_alone(self.server)
+
+
+def always_asks(action_class: ActionClass, seen_by_others: bool, undone: bool) -> bool:
+    """Say whether a tool makes a change that others see or that nothing puts back."""
+    return action_class != "read" and (seen_by_others or not undone)
+
+
+def _always_asks(row: ConnectorRow) -> bool:
+    return always_asks(row.action_class, row.seen_by_others, row.undo is not None)
 
 
 def granted_sets(
@@ -87,9 +100,8 @@ def granted_sets(
         reach = reaches.get(server.service)
         said = answers.get(server.name, {})
         for each in server.sets:
-            tools = sorted(
-                row.model_name for row in server.rows if row.set_name == each.full_name
-            )
+            rows = [row for row in server.rows if row.set_name == each.full_name]
+            tools = sorted(row.model_name for row in rows)
             granted.append(
                 GrantedSet(
                     each.full_name,
@@ -98,6 +110,7 @@ def granted_sets(
                     accounts.get(server.name),
                     None if reach is None else full_name(server.name, reach),
                     tuple((tool, said[tool]) for tool in tools if tool in said),
+                    tuple(sorted(row.model_name for row in rows if _always_asks(row))),
                 )
             )
     return tuple(sorted(granted, key=lambda one: one.name))
@@ -137,6 +150,19 @@ def account_tools(
             tool for each in given if each.server == account.id for tool in each.tools
         )
     return found
+
+
+def named_account(sets: Sequence[GrantedSet], server: str) -> str:
+    """Give what you call an account in a line about it, beside others of its app.
+
+    The one account of an app, or one the sets do not have, goes by its id.
+    """
+    accounts = accounts_in(sets)
+    found = next((each for each in accounts if each.id == server), None)
+    if found is None:
+        return server
+    of_app = [each for each in accounts if each.service == found.service]
+    return server if len(of_app) == 1 else found.called
 
 
 def accounts_in(sets: Sequence[GrantedSet]) -> tuple[Account, ...]:

@@ -12,6 +12,7 @@ What a handler expects to fail, and what each becomes:
   words, and nothing is changed.
 """
 
+import unicodedata
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import replace
 
@@ -30,13 +31,13 @@ from lamplighter.app.connector_file import (
     add_mapping,
     ids_with_a_file,
     server_names,
-    set_mapping_aside,
 )
 from lamplighter.app.connector_offers import Offer, offer_named, offered_bytes
 from lamplighter.app.connector_save import drop_approval
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Unchanged, Written
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.wire_connectors import ConnectorParts
+from lamplighter.app.settle_accounts import clear_account
 from lamplighter.core import escaped
 from lamplighter.core.link import Difference, marked
 from lamplighter.core.link.names import name_given
@@ -165,7 +166,7 @@ async def connector_change(
 
 async def connector_remove(
     context: LinkContext, params: ConnectorRemoveParams, client: str
-) -> Plan | Refusal | Failure:
+) -> Plan | Unchanged | Refusal | Failure:
     """Plan signing an account out, dropping its approval and setting its file aside.
 
     It is signed out first, so one the Keychain refuses is still whole. Then it
@@ -174,7 +175,12 @@ async def connector_remove(
     parts = context.own.get(ConnectorParts)
     files = parts.files_of(params.server)
     if isinstance(files, Refusal):
-        return files
+        rows = rows_read(parts)
+        gone = isinstance(rows, tuple) and any(
+            row.id == params.server and row.removed for row in rows
+        )
+        # A repeat after a kill, whose rest was done as the service started.
+        return Unchanged(ConnectorRemoveReturns(at_pos=0)) if gone else files
     account = files.account
 
     async def write() -> object:
@@ -220,7 +226,7 @@ def with_name(
     a chat tells them apart by it.
     """
     name = name_given(typed)
-    if name is None or len(name) > _MOST_NAME_CHARS:
+    if name is None or len(name) > _MOST_NAME_CHARS or _has_unseen(name):
         return refusal(
             "bad_request",
             f"An account's name has 1 to {_MOST_NAME_CHARS} characters, on one line.",
@@ -229,11 +235,20 @@ def with_name(
     own = shown.get(server)
     for other in shown.values():
         same_app = own is not None and other.service == own.service
-        if other.id != server and same_app and other.name.casefold() == name.casefold():
+        if other.id != server and same_app and _as_read(other.name) == _as_read(name):
             return refusal(
                 "name_taken", f"Another {other.title} account is called {name}."
             )
     return tuple(replace(row, name=name) if row.id == server else row for row in rows)
+
+
+def _has_unseen(name: str) -> bool:
+    # Such as a zero-width space, or a mark that turns the text around.
+    return any(unicodedata.category(each) == "Cf" for each in name)
+
+
+def _as_read(name: str) -> str:
+    return unicodedata.normalize("NFKC", name).casefold()
 
 
 def _never_used(parts: ConnectorParts, rows: Rows, service: str) -> str | None:
@@ -263,6 +278,7 @@ def _added(
         write_rows(parts.store_dir, with_a_main((*rows, new)))
         # What is kept under this id is of a file you deleted by hand.
         drop_approval(parts.store_dir, server)
+        who_path(parts.store_dir, server).unlink(missing_ok=True)
         add_mapping(parts.own_dir, server, offered_bytes(offer))
         parts.forget(server)
         return ConnectorAddReturns(server=server, at_pos=0)
@@ -288,9 +304,7 @@ async def _gone(parts: ConnectorParts, server: str) -> Refusal | None:
         for row in rows
     )
     write_rows(parts.store_dir, with_a_main(left))
-    drop_approval(parts.store_dir, server)
-    who_path(parts.store_dir, server).unlink(missing_ok=True)
-    set_mapping_aside(parts.own_dir, server)
+    clear_account(parts.own_dir, parts.store_dir, server)
     return None
 
 

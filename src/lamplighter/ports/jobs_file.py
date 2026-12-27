@@ -62,6 +62,8 @@ _FORMS = ("times", "every_minutes", "once")
 _MOST_STEPS = 10_000
 _MOST_SECONDS = 604_800
 _MOST_DOLLARS = 10_000
+# Room for every tool of several accounts of each app.
+_MOST_CONNECTOR_TOOLS = 512
 MOST_WAKE_URLS = 5
 MOST_URL_CHARS = 2_000
 # A connector tool's model name: a server's name, two underscores, and a
@@ -568,13 +570,13 @@ def _check_dollars(value: object, repos: CodeRepos) -> str | None:
 def _check_connector_tools(value: object, repos: CodeRepos) -> str | None:
     del repos
     wrong = (
-        "connector_tools must be a list of 0 to 64 different connector tool"
-        " names, each <server>__<tool>"
+        f"connector_tools must be a list of 0 to {_MOST_CONNECTOR_TOOLS} different"
+        " connector tool names, each <server>__<tool>"
     )
     if not isinstance(value, list):
         return wrong
     names = cast(list[object], value)
-    if len(names) > 64 or len(set(map(repr, names))) != len(names):
+    if len(names) > _MOST_CONNECTOR_TOOLS or len(set(map(repr, names))) != len(names):
         return wrong
     ok = all(
         isinstance(name, str) and _CONNECTOR_TOOL.fullmatch(name) for name in names

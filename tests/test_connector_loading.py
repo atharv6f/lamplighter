@@ -32,6 +32,7 @@ from lamplighter.core.connector_grant import (
     is_connector_name,
     loaded_before_reply,
     loaded_sets,
+    named_account,
     narrowed_sets,
     offered_entries,
     open_name,
@@ -701,13 +702,14 @@ def test_every_set_of_the_servers_is_granted_with_all_its_rows(
         (notes, split), {"notes": MINE}, {"notes": "list_notes"}, {}
     ) == (
         GrantedSet("aa", "Read.", ("aa__find", "aa__list")),
-        GrantedSet("aa.write", "Write.", ("aa__add",)),
+        GrantedSet("aa.write", "Write.", ("aa__add",), always_ask=("aa__add",)),
         GrantedSet(
             "notes",
             "Read your notes, and add ones that nobody else sees.",
             ("notes__add_note", "notes__list_notes"),
             MINE,
             "notes__list_notes",
+            always_ask=("notes__add_note",),
         ),
     )
     assert granted_sets((), {}, {}, {}) == ()
@@ -861,3 +863,15 @@ def test_a_run_with_sets_loaded_from_the_start_begins_as_having_read_outside_tex
         assert not holds_outside_text(start)
 
     asyncio.run(scenario())
+
+
+def test_an_account_is_named_by_you_only_beside_others_of_its_app() -> None:
+    first = GrantedSet(
+        "mail", "Mail.", ("mail__read",), Account("mail", "mail", "Mail", "Home")
+    )
+    second = GrantedSet(
+        "mail2", "Mail.", ("mail2__read",), Account("mail2", "mail", "Mail", "Work")
+    )
+    assert named_account((first, second), "mail2") == "Mail: Work"
+    assert named_account((first,), "mail") == "mail"
+    assert named_account((first,), "notes") == "notes"

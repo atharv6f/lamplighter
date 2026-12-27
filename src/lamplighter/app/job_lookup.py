@@ -163,7 +163,7 @@ class JobLookup:
         self, jobs: JobsFile, job: ScheduledJob, newest: Sequence[OccurrenceRow]
     ) -> list[str] | Failure:
         zone = ZoneInfo(jobs.zone)
-        accounts = accounts_words(job, self._parts.accounts())
+        accounts = accounts_words(job, self._parts.account_tools(job.private))
         uses = "" if accounts is None else f" Uses {accounts}."
         when = f"{schedule_words(job)}. {self._next_words(jobs, job)}"
         lines = [f"- {job.id}: {when}{uses}"]
@@ -186,7 +186,7 @@ class JobLookup:
         return lines if newest else [*lines, f"{_INDENT}It has not run yet."]
 
     def _setup(self, jobs: JobsFile, job: ScheduledJob) -> ToolResult:
-        accounts = accounts_words(job, self._parts.accounts())
+        accounts = accounts_words(job, self._parts.account_tools(job.private))
         lines = [
             self._now_line(jobs),
             f"Job {job.id} runs {schedule_words(job)}. {self._next_words(jobs, job)}",

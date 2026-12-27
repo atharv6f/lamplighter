@@ -1,6 +1,7 @@
 """The rows of what you chose for each account: read whole or not at all."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -16,10 +17,13 @@ from lamplighter.app.account_rows import (
     with_a_main,
     write_rows,
 )
-from lamplighter.app.account_who import write_who
+from lamplighter.app.account_who import who_path, write_who
+from lamplighter.app.connector_approval import copy_path
+from lamplighter.app.connector_file import server_names
 from lamplighter.app.connector_offers import FILES
+from lamplighter.app.settle_accounts import settle_accounts
 from lamplighter.ports import SignedInAs
-from tests.test_connector_file import limits
+from tests.test_connector_file import HTTP_FILE, limits
 
 HOME = AccountRow("gmail", "gmail", "Home", main=True)
 WORK = AccountRow("gmail2", "gmail")
@@ -149,3 +153,54 @@ def test_an_account_is_given_with_whose_it_is(tmp_path: Path) -> None:
     account = accounts_by_id(rows, store)["gmail"]
     assert (account.called, account.address) == ("Gmail: Work", "jo@halyard.example")
     assert account.company and account.main
+
+
+def test_rows_that_are_gone_hold_every_account_back_too(tmp_path: Path) -> None:
+    own, store = folders(tmp_path, "gmail")
+    write_rows(store, (HOME,))
+    rows_path(store).unlink()
+    assert isinstance(account_rows(own, store, limits(tmp_path)), str)
+
+
+def test_an_account_not_known_to_be_yours_alone_counts_as_a_company_s(
+    tmp_path: Path,
+) -> None:
+    own, store = folders(tmp_path, "gmail", "gmail2")
+    (Path(own) / "connectors" / "notes.toml").write_text(HTTP_FILE)
+    write_who(store, "gmail2", SignedInAs("1", "jo@larkspur.example", company=False))
+    rows = account_rows(own, store, limits(tmp_path))
+    assert not isinstance(rows, str)
+    company = {each.id: each.company for each in accounts_by_id(rows, store).values()}
+    # A server of your own never says whose it is.
+    assert company == {"gmail": True, "gmail2": False, "notes": False}
+
+
+def test_a_start_gives_each_file_its_row_so_its_id_is_never_given_again(
+    tmp_path: Path,
+) -> None:
+    own, store = folders(tmp_path, "gmail")
+    settle_accounts(own, store, limits(tmp_path))
+    (Path(own) / "connectors" / "gmail.toml").unlink()
+    rows = account_rows(own, store, limits(tmp_path))
+    assert rows == (AccountRow("gmail", "gmail", removed=True),)
+
+
+def test_a_start_ends_a_disconnect_that_a_kill_cut_short(tmp_path: Path) -> None:
+    own, store = folders(tmp_path, "gmail", "gmail2")
+    write_rows(store, (HOME, replace(WORK, removed=True)))
+    for server in ("gmail", "gmail2"):
+        write_who(store, server, SignedInAs("1", "jo@larkspur.example", company=False))
+        copy_path(store, server).write_bytes(b"a copy")
+    settle_accounts(own, store, limits(tmp_path))
+    assert server_names(own) == ["gmail"]
+    assert not who_path(store, "gmail2").exists()
+    assert not copy_path(store, "gmail2").exists()
+    assert who_path(store, "gmail").exists() and copy_path(store, "gmail").exists()
+
+
+def test_a_start_leaves_rows_that_do_not_read_as_they_are(tmp_path: Path) -> None:
+    own, store = folders(tmp_path, "gmail")
+    write_rows(store, (HOME,))
+    rows_path(store).write_text("cut")
+    settle_accounts(own, store, limits(tmp_path))
+    assert rows_path(store).read_text() == "cut"

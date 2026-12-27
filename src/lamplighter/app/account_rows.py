@@ -6,7 +6,7 @@ the service writes it, one act at a time, and whole: a kill leaves the old
 file or the new one. The rows are in the order the accounts were added.
 
 A file you put into the connectors folder yourself has no row yet. It counts
-as an account with nothing chosen, and gets its row at the first change. One
+as an account with nothing chosen, and gets its row as the service starts. One
 whose file you deleted yourself counts as removed.
 """
 
@@ -56,7 +56,8 @@ def account_rows(
     try:
         kept = _rows_of(json.loads(rows_path(store_dir).read_bytes().decode("utf-8")))
     except FileNotFoundError:
-        kept = ()
+        # Lost rows are as bad as rows that do not read.
+        kept = None if _kept_mark(store_dir).exists() else ()
     except (OSError, ValueError, RecursionError):
         kept = None
     if kept is None:
@@ -80,6 +81,13 @@ def write_rows(store_dir: str, rows: Sequence[AccountRow]) -> None:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     kept = {"v": 1, "accounts": [asdict(row) for row in rows]}
     replace_flushed(path, saved_json(cast(Any, kept)).encode("utf-8"))
+    if not _kept_mark(store_dir).exists():
+        replace_flushed(_kept_mark(store_dir), b"")
+
+
+def _kept_mark(store_dir: str) -> Path:
+    # An empty file that says there were rows, for when theirs is gone.
+    return rows_path(store_dir).with_suffix(".kept")
 
 
 def row_named(rows: Sequence[AccountRow], server: str) -> AccountRow | None:
@@ -160,7 +168,8 @@ def accounts_by_id(rows: Sequence[AccountRow], store_dir: str) -> Mapping[str, A
             address=None if who is None else who.shown,
             use=row.use,
             main=row.main,
-            company=who is not None and who.company,
+            # Until it is known whose it is, each change asks, as in a company's.
+            company=row.service in TITLES if who is None else who.company,
         )
     return accounts
 

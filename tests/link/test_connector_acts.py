@@ -9,7 +9,7 @@ import pytest
 
 from lamplighter.adapters.sqlite import SqliteChangeStore
 from lamplighter.app.account_rows import account_rows, rows_path
-from lamplighter.app.account_who import write_who
+from lamplighter.app.account_who import who_path, write_who
 from lamplighter.app.connector_approval import copy_path, read_connector, read_copy
 from lamplighter.app.connector_changed import changed_path
 from lamplighter.app.connector_file import mapping_path, server_names
@@ -20,6 +20,7 @@ from lamplighter.app.connector_switches import (
     switches_path,
     write_answers,
 )
+from lamplighter.core import Rule
 from lamplighter.ports import ByYou, Failure, SignedInAs, ThingName
 from lamplighter.ports.owner_records import (
     AccountAnswer,
@@ -494,7 +495,10 @@ def test_a_removed_server_is_signed_out_unapproved_and_set_aside(bench: Bench) -
     assert kept.read_text() == HTTP_FILE
     # The runs that start from now on are given none of its tools.
     assert bench.rebuilt == ["built again"]
-    refused(acts.remove(), "no_such")
+    # Sent again after a kill, it is done already.
+    assert _done(acts.remove())
+    assert bench.rebuilt == ["built again"]
+    refused(acts.remove("mail"), "no_such")
 
 
 def test_a_server_whose_sign_out_is_refused_is_not_removed(bench: Bench) -> None:
@@ -673,3 +677,69 @@ def test_what_you_change_of_an_account_is_kept_beside_it(bench: Bench) -> None:
         ("changed", None, None),
         ("deleted", None, None),
     ]
+
+
+def test_an_answer_your_settings_hold_back_still_takes_a_strong_yes(
+    bench: Bench,
+) -> None:
+    acts = Acts(bench)
+    acts.approved()
+    bench.settings.append(Rule("listing", "ask", tool="notes__list_notes"))
+    assert _done(acts.set_answer("notes__list_notes", "ask"))
+    # The page goes on showing Ask, but it is let once that rule is gone.
+    _, lines = asked(acts.set_answer("notes__list_notes", "allow"), "strong")
+    assert lines[1:] == [
+        ("Asking you first: list notes.", "harness"),
+        (
+            "Without asking you, once no rule in Settings is stricter: list notes.",
+            "harness",
+        ),
+    ]
+    assert read_answers(_store(bench), "notes") == {"notes__list_notes": "ask"}
+
+
+def test_an_approval_says_what_your_settings_hold_back(bench: Bench) -> None:
+    acts = Acts(bench)
+    bench.settings.append(Rule("listing", "deny", tool="notes__list_notes"))
+    tools_hash = bench.got().connector.tools_hash
+    answers: Answered = {"notes__list_notes": "ask", "notes__add_note": "never"}
+    _, lines = asked(acts.approve(tools_hash, answers=answers), "strong")
+    assert lines[2:] == [
+        ("Never used: list notes, add note.", "harness"),
+        (
+            "Asking you first, once no rule in Settings forbids it: list notes.",
+            "harness",
+        ),
+    ]
+
+
+def test_a_change_that_always_asks_is_shown_so_whatever_your_settings_allow(
+    bench: Bench,
+) -> None:
+    bench.settings.append(Rule("all", "allow", action_class="compensable"))
+    shown = {tool.name: tool for tool in bench.got().tools}
+    add = shown["notes__add_note"]
+    assert (add.answer, add.may_allow) == ("ask", False)
+    # So the page's answers can be sent as they are shown.
+    answers: Answered = {name: tool.answer for name, tool in shown.items()}
+    assert _done(Acts(bench).approved(answers=answers))
+
+
+@pytest.mark.parametrize("name", ["Wo\u200brk", "\u202eWork", "Work\u2066"])
+def test_a_name_holds_nothing_you_cannot_see(bench: Bench, name: str) -> None:
+    refused(_two_notions(bench).change("notion2", name=name), "bad_request")
+
+
+def test_two_names_that_read_the_same_are_one(bench: Bench) -> None:
+    acts = _two_notions(bench)
+    refused(acts.change("notion2", name="\uff37ork"), "name_taken")
+
+
+def test_a_new_account_takes_nobody_from_one_whose_file_you_deleted(
+    bench: Bench,
+) -> None:
+    acts = Acts(bench)
+    who = who_path(_store(bench), "notion")
+    write_who(_store(bench), "notion", SignedInAs("w1/u1", "Garden", company=True))
+    assert _server(acts.add("notion")) == "notion"
+    assert not who.exists()

@@ -95,6 +95,8 @@ class Bench:
     rebuilt: list[str]
     # One entry for each time the runs that wait were told to look.
     looks: list[str]
+    # Your rules, as the settings file has them.
+    settings: list[Rule]
 
     def listed(self) -> list[Connector]:
         found = run(connector_list(self.link.context, ConnectorListParams()))
@@ -133,6 +135,7 @@ def restarted(bench: Bench) -> Bench:
 def _bench(review: Review, broker: EndsBroker, acts: Path) -> Bench:
     rebuilt: list[str] = []
     looks: list[str] = []
+    settings = [Rule("reads", "allow", action_class="read")]
 
     @asynccontextmanager
     async def brokers() -> AsyncGenerator[FolderBroker]:
@@ -143,8 +146,7 @@ def _bench(review: Review, broker: EndsBroker, acts: Path) -> Bench:
         rebuilt.append("built again")
 
     async def rules() -> tuple[Rule, ...]:
-        # As the settings file you start with has it.
-        return (Rule("reads", "allow", action_class="read"),)
+        return tuple(settings)
 
     sources = ConnectorSources(brokers, review.link_for, review.limits)
     parts = ConnectorParts(
@@ -160,7 +162,7 @@ def _bench(review: Review, broker: EndsBroker, acts: Path) -> Bench:
         rules,
     )
     link = linked(acts, FakeClock(), parts)
-    return Bench(review, broker, link, parts, rebuilt, looks)
+    return Bench(review, broker, link, parts, rebuilt, looks, settings)
 
 
 @pytest.fixture

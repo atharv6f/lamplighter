@@ -132,6 +132,7 @@ def _hashed_set(granted: GrantedSet) -> object:
         "tools": granted.tools,
         "reach": granted.reach,
         "answers": granted.answers,
+        "always_ask": granted.always_ask,
         "service": granted.whose.service,
         "use": granted.whose.use,
     }

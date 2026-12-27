@@ -26,7 +26,7 @@ from lamplighter.app.connector_approval import ApprovedCopy, approved
 from lamplighter.app.connector_file import FileLimits, MappedRow, MappingFile
 from lamplighter.app.connector_save import rows_before
 from lamplighter.app.link.account_files import ServerFiles
-from lamplighter.core import CLASS_WORDS, Account, Rule, shown_answer
+from lamplighter.core import CLASS_WORDS, Account, Rule, always_asks, shown_answer
 from lamplighter.core.link import marked, marked_up_to_limit
 from lamplighter.ports import (
     Failure,
@@ -183,14 +183,18 @@ def may_allow(row: MappedRow, account: Account) -> bool:
     """
     if row.action_class == "read":
         return True
-    return not row.seen_by_others and row.undo is not None and not account.company
+    always = always_asks(row.action_class, row.seen_by_others, row.undo is not None)
+    return not always and not account.company
 
 
 def _answer(files: ServerFiles, row: MappedRow, rules: Sequence[Rule]) -> AccountAnswer:
     said = None if isinstance(files.answers, str) else files.answers.get(row.model_name)
     if said == "never":
         return "never"
-    return shown_answer(rules, files.account, (row.model_name, row.action_class), said)
+    tool = row.model_name, row.action_class
+    found = shown_answer(rules, files.account, tool, said)
+    # A run asks for it even where a rule of yours allows it.
+    return "ask" if found == "allow" and not may_allow(row, files.account) else found
 
 
 def _tool(

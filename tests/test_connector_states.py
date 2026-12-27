@@ -89,11 +89,11 @@ def typed_until_new_year(tmp_path: Path) -> Commands:
     """A reviewed server whose typed token lasts to the end of 2026-12-31 in UTC."""
     review = Review(tmp_path)
     review.write(STATIC_FILE)
-    assert review.run() == 0
     commands = Commands(tmp_path, STATIC_FILE)
     commands.owner = TokenOwner(JO, date(2026, 12, 31))
     commands.notes.token = TYPED
     assert asyncio.run(sign_in_command("notes", False, commands.parts())) == 0
+    assert review.run() == 0
     return commands
 
 

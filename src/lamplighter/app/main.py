@@ -2747,11 +2747,15 @@ def coding_build(
 
     async def fetched(name: str) -> Mapping[str, str] | Failure:
         accounts = await github.accounts_for(name)
+        if isinstance(accounts, Failure):
+            return accounts
         got = await remote_with(code, github, accounts).fetch_for_copy(name)
         return got if isinstance(got, Failure) else accounts
 
     async def found_token(repo: str) -> Secret | Failure:
         accounts = await github.accounts_for(repo)
+        if isinstance(accounts, Failure):
+            return accounts
         return await github.token_for(accounts.get(repo))
 
     workspace = code_workspace(config, code, clock, fetched)

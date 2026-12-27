@@ -59,16 +59,19 @@ public struct AccountHead: Sendable, Equatable {
 public struct AskedAccountHead: Sendable, Equatable {
     /// The account's round mark.
     public let stamp: AccountStamp
-    /// "Gmail: Work, jo@larkspur.example".
+    /// "Gmail: Work".
     public let line: RecordText
+    /// Whose it is, as its service says. It has a line of its own, since a
+    /// workspace's name is somebody else's words.
+    public let person: RecordText?
     /// Why it is this account, where there was one to choose.
     public let why: ShownValue?
 
     /// The account as the question names it.
     public init(_ asked: AskedAccount) {
         stamp = AccountStamp(asked.name)
-        let whole = accountInWhole(asked.name, of: asked.app)
-        line = RecordText(asked.address.map { "\(whole), \($0)" } ?? whole)
+        line = RecordText(accountInWhole(asked.name, of: asked.app))
+        person = asked.address.map { RecordText($0) }
         why = asked.why.map(AccountChoices.why.shown)
     }
 }

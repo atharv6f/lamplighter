@@ -37,7 +37,7 @@ from lamplighter.app.connector_file import (
     server_names,
 )
 from lamplighter.app.connector_review import LinkFor, listed_tools
-from lamplighter.app.right_account import not_this_account
+from lamplighter.app.right_account import not_there, not_this_account
 from lamplighter.core import escaped
 from lamplighter.ports import (
     Clock,
@@ -293,9 +293,11 @@ async def _saved_as_theirs(
 async def _wrong_account(
     server: str, item: Item, key_of: str | None, parts: ConnectorParts
 ) -> str | None:
+    folder = (parts.own_dir, parts.store_dir, parts.limits)
     if item.who is None:
         # A server you added yourself says nobody's name.
-        return None
+        there = not_there(server, folder)
+        return there if isinstance(there, str) else None
     if key_of is not None:
         theirs = await parts.broker.saved_sign_in(key_of)
         if isinstance(theirs, Failure) or theirs.who is None:
@@ -305,7 +307,6 @@ async def _wrong_account(
                 f"That's {escaped(item.who.shown)}, and the key is of"
                 f" {escaped(theirs.who.shown)}. Nothing was saved."
             )
-    folder = (parts.own_dir, parts.store_dir, parts.limits)
     return await not_this_account(server, item.who, folder, parts.broker)
 
 

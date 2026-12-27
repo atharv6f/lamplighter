@@ -95,3 +95,9 @@ def test_your_words_for_a_tool_are_each_account_s() -> None:
         ("gmail2__find", "Look for mail."),
         ("note", "Note it."),
     )
+
+
+def test_what_nothing_puts_back_asks_whatever_a_rule_allows() -> None:
+    allows = [Rule("drafts", "allow", tool="gmail__draft")]
+    sent = replace(granted(HOME, draft="allow"), always_ask=("gmail__draft",))
+    assert decided("gmail__draft", allows, sent) == "ask"

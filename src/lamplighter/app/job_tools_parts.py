@@ -37,8 +37,8 @@ class JobToolsParts:
 
     `folder` is the store's, which holds the jobs file, and `limits` are the
     ones the file is read with. `account_tools(private)` gives the names of
-    the tools of each account connected now, by what a private chat, or any
-    other, calls the account. `skill_problem`
+    the tools of each account that a private job may use, or any other, by what
+    the account is called there. `skill_problem`
     says why no job can work by a skill, or None when one can. `asker` is
     the kind of run the chat has, which says whether it may know of a private
     job.
@@ -52,10 +52,6 @@ class JobToolsParts:
     account_tools: Callable[[bool], Mapping[str, Sequence[str]]]
     skill_problem: Callable[[str], Awaitable[str | Failure | None]]
     asker: Asker
-
-    def accounts(self) -> Mapping[str, Sequence[str]]:
-        """Give the tools of each account this chat may give a job, by its name."""
-        return self.account_tools(self.asker != "run")
 
     def may_see(self, job: ScheduledJob) -> bool:
         """Say whether this chat may know of the job."""

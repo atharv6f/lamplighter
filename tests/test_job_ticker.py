@@ -20,6 +20,7 @@ from lamplighter.adapters.in_memory import (
 from lamplighter.app.chat import Config, Connectors, Tooling, run_spec
 from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.config_record import config_record
+from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.job_ticker import (
     JOBS_FILE,
     LAST_GOOD_FILE,
@@ -36,6 +37,7 @@ from lamplighter.core import (
     MAX_REPAIRS,
     NO_LIMITS,
     UPCASTERS,
+    Account,
     GrantedSet,
     RunLimits,
     RunSpec,
@@ -66,6 +68,7 @@ from lamplighter.ports import (
     out_id_for,
     rehearsal_session_id,
 )
+from lamplighter.ports.owner_records import AccountUse
 from tests.fake_clock import START, FakeClock
 from tests.fake_telling import FakeTelling
 from tests.kill_kit import Killed
@@ -613,6 +616,40 @@ def test_a_job_is_refused_when_one_of_its_servers_offers_none_of_its_tools(
     (row,) = jobs.rows()
     assert (row.state, row.reason) == ("refused", "connector_missing")
     assert "it names mail__read, which" in notices(jobs)[0]
+
+
+def of_account(server: str, name: str, use: AccountUse = "fits") -> GrantedSet:
+    account = Account(server, "notes", "Notes", name, use=use)
+    return GrantedSet(server, "Made-up notes.", (f"{server}__find",), account)
+
+
+def test_a_job_whose_account_you_kept_for_private_chats_says_so(
+    tmp_path: Path,
+) -> None:
+    sets = (of_account("notes", "Home", "private"), of_account("notes2", "Work"))
+    jobs = Jobs(tmp_path, connectors=Connectors(sets=sets))
+    jobs.write(HEAD + NAMED)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "connector_missing")
+    assert notices(jobs) == [
+        "Job notes, due 7:40 AM: not run, because you use Notes: Home only in private"
+        " chats now. Give the job another account, or use that one in more chats."
+    ]
+
+
+def test_a_job_that_waits_for_one_of_several_accounts_names_it(tmp_path: Path) -> None:
+    held = HeldBackNotices()
+    held.say("notes", "Made-up words.")
+    sets = (of_account("notes", "Home"), of_account("notes2", "Work"))
+    jobs = Jobs(tmp_path, connectors=Connectors(sets=sets, held_back=held))
+    jobs.write(HEAD + NAMED)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    assert "because Notes: Home is held back until" in notices(jobs)[-1]
 
 
 def test_a_job_whose_server_needs_a_sign_in_waits_and_starts_after_it(

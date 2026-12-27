@@ -949,6 +949,10 @@ class AttentionEntry:
     # The connector server, when it is about one.
     connector: str | None = None
 
+    # What the owner calls that account where its app isn't shown beside it, as `Gmail:
+    # Work`.
+    account: str | None = None
+
     # Each chat and job that waits for it and goes on by itself once the owner has done
     # it, the longest wait first. Null when nothing does.
     holds_up: tuple[HeldUp, ...] | None = None

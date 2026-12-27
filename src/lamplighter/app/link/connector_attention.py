@@ -77,6 +77,7 @@ def _held_back(
         since=utc_text(_last_change(parts, server, now)),
         line=marked(line, "harness"),
         connector=server,
+        account=_called(connector),
     )
 
 
@@ -117,6 +118,7 @@ def _holding_up(connector: Connector, held_up: tuple[HeldUp, ...]) -> AttentionE
         since=held_up[0].since,
         line=marked(line, "harness"),
         connector=server,
+        account=_called(connector),
         holds_up=held_up,
     )
 
@@ -138,6 +140,7 @@ def _ending(connector: Connector, end: datetime, now: datetime) -> AttentionEntr
         line=marked(line, "harness"),
         due=utc_text(end),
         connector=server,
+        account=_called(connector),
     )
 
 

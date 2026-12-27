@@ -17,8 +17,14 @@ from lamplighter.core.account_step import (
     in_their_accounts,
 )
 from lamplighter.core.connector_grant import GrantedSet
-from lamplighter.core.event_types import ACCOUNT_PICKED, MODEL_RESPONSE, TOOL_RESULT
+from lamplighter.core.event_types import (
+    ACCOUNT_PICKED,
+    APPROVAL_ASKED,
+    MODEL_RESPONSE,
+    TOOL_RESULT,
+)
 from lamplighter.core.limits import MOST_CALLS_OF_A_REPLY
+from lamplighter.core.policy import Rule
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import tool_calls
 from lamplighter.core.run_spec import RunSpec
@@ -412,3 +418,18 @@ def test_a_look_in_many_accounts_counts_as_the_one_call_its_model_made() -> None
 def test_a_workspace_s_name_is_told_only_when_it_is_one_word(address: str) -> None:
     team = Account("slack", "slack", "Slack", "Team", address)
     assert accounts_listed([team, WORK]) == "Team, Work (sam@halyard.example)"
+
+
+def test_a_question_says_which_account_the_change_goes_to_and_why() -> None:
+    spec = replace(
+        BOTH, kind="trial", rules=(Rule("drafts", "ask", tool="gmail__draft"),)
+    )
+    chat = Chat().said("Write to Lee.", OPEN, asks("draft", {"to": LEE}), spec=spec)
+    asked = [each for each in chat.events() if each.type == APPROVAL_ASKED]
+    # The first is about opening the app, which goes to no account.
+    opening, question = asked
+    assert "In Gmail" not in str(opening.payload["summary"])
+    lines = str(question.payload["summary"]).splitlines()
+    assert lines[1] == (
+        "In Gmail: Personal (jo@larkspur.example), since it is your main one."
+    )

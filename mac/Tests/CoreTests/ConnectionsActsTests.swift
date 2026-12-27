@@ -457,3 +457,14 @@ func whatIsTypedIsClearedAlsoWhenThePressStartsNothing() async {
     await acts.signIn.step.stopWaiting()
     _ = await (first, second)
 }
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aSignInTheServiceCouldNotBeToldOfSaysThatItHasNotBeenToldYet() async {
+    let rig = ActRig(capabilities: capabilities)
+    let (steps, _) = madeUpSteps(
+        .exits(code: 0, output: signedInOutput, errorBytes: 0), clock: rig.clock)
+    // The link is down, so the check of the new sign-in can't be sent.
+    let acts = connectorActs(rig, steps: steps)
+    await acts.connect(typed: nil, listed: ["Notion"])
+    #expect(acts.signIn.standing == .notTold)
+}

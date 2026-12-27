@@ -129,7 +129,8 @@ private func titles(_ lines: [ToolLine]) -> [PlainName] { lines.map(\.title) }
     let asked = AskedAccountHead(
         AskedAccount(
             id: "gmail2", app: "Gmail", name: "Work", address: "jo@halyard.example", why: .people))
-    #expect(asked.line == RecordText("Gmail: Work, jo@halyard.example"))
+    #expect(asked.line == RecordText("Gmail: Work"))
+    #expect(asked.person == RecordText("jo@halyard.example"))
     #expect(asked.why == .words("You write to them from it"))
     #expect(asked.stamp == AccountStamp("Work"))
     #expect(AskedAccountHead(AskedAccount(id: "a", app: "A", name: "A")).line == RecordText("A"))

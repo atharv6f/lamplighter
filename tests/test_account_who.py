@@ -16,6 +16,7 @@ from lamplighter.adapters.broker.item import (
 from lamplighter.adapters.github_account import TokenOwner
 from lamplighter.app.account_rows import account_rows, rows_path, write_rows
 from lamplighter.app.account_who import read_who, who_path, write_who
+from lamplighter.app.connector_approval import copy_path
 from lamplighter.app.connector_commands import (
     ConnectorParts,
     folder_servers,
@@ -212,3 +213,53 @@ def test_an_account_you_disconnected_does_not_hold_its_person(tmp_path: Path) ->
     assert accounts.said[-1] == (
         "notes was disconnected meanwhile, so nothing was saved."
     )
+
+
+def test_a_sign_in_made_for_another_address_still_belongs_to_somebody(
+    tmp_path: Path,
+) -> None:
+    accounts = Accounts(tmp_path)
+    assert accounts.signs_in("notes", JO) == 0
+    who_path(str(accounts.store), "notes").unlink()
+    moved = SAME_APP.replace("https://mcp.example.invalid", "https://new.invalid")
+    accounts.write(moved)
+    before = dict(accounts.secrets.saved)
+    assert accounts.signs_in("notes", WORK) == 1
+    assert accounts.said[-1].startswith("It isn't known whose account this was")
+    assert accounts.secrets.saved == before
+
+
+def test_an_account_you_approved_and_know_nobody_of_takes_nobody(
+    tmp_path: Path,
+) -> None:
+    accounts = Accounts(tmp_path)
+    copy = copy_path(str(accounts.store), "notes")
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    copy.write_bytes(b"an approved copy")
+    assert accounts.signs_in("notes", JO) == 1
+    assert accounts.secrets.saved == {}
+
+
+def test_a_person_is_not_connected_beside_an_account_that_cannot_be_read(
+    tmp_path: Path,
+) -> None:
+    accounts = Accounts(tmp_path)
+    assert accounts.signs_in("notes", JO) == 0
+    who_path(str(accounts.store), "notes").unlink()
+    accounts.secrets.unreadable = {item_name("notes")}
+    accounts.secrets.failing_kind = "unavailable"
+    assert accounts.signs_in("notes2", JO) == 1
+    assert "could not be read" in accounts.said[-1]
+
+
+def test_a_server_of_your_own_gets_no_sign_in_once_it_is_gone(tmp_path: Path) -> None:
+    accounts = Accounts(tmp_path)
+    parts = accounts.both()
+
+    async def gone(transport: object, token: Secret) -> None:
+        del transport, token
+        mapping_path(str(accounts.own), "notes").unlink()
+
+    parts = replace(parts, token_owner=gone)
+    assert asyncio.run(sign_in_command("notes", False, parts)) == 1
+    assert accounts.secrets.saved == {}

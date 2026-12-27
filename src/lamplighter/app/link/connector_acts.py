@@ -54,6 +54,11 @@ from lamplighter.ports.owner_records import (
 _CHANGED = "The connector's tools changed since you were shown them. Read it again."
 # From what gives a run nothing to what gives it most.
 _MORE: tuple[AccountAnswer, ...] = ("never", "ask", "allow")
+# What is said of an answer that a rule in the settings holds back for now.
+_ONCE_LET: Mapping[AccountAnswer, str] = {
+    "allow": "Without asking you, once no rule in Settings is stricter",
+    "ask": "Asking you first, once no rule in Settings forbids it",
+}
 
 
 async def connector_approve(
@@ -113,9 +118,9 @@ async def connector_approve(
     return Plan(
         way=Written(write),
         state=params.tools_hash,
-        statement=_first_lines(files, tools)
+        statement=_first_lines(files, tools, answers)
         if files.copy is None
-        else _approve_lines(files, was, tools),
+        else _approve_lines(files, was, tools, answered),
         why="adds_power",
     )
 
@@ -144,6 +149,12 @@ async def connector_set_answers(
     if isinstance(shown, Failure):
         return shown
     was, now = shown
+    # An answer that a rule in the settings holds back gives no more today, but it
+    # does once that rule goes. So what is saved counts as well as what is shown.
+    saved: list[tuple[AccountAnswer, AccountAnswer]] = [
+        (said.get(tool.name, tool.answer), answers.get(tool.name, tool.answer))
+        for tool in was
+    ]
 
     async def write() -> object:
         write_answers(parts.store_dir, files.server, answers)
@@ -152,12 +163,12 @@ async def connector_set_answers(
 
     more = [
         tool
-        for before, tool in zip(was, now, strict=True)
-        if _MORE.index(tool.answer) > _MORE.index(before.answer)
+        for before, tool, (old, new) in zip(was, now, saved, strict=True)
+        if _is_more(before.answer, tool.answer) or _is_more(old, new)
     ]
     lines = [
         f"Let your chats and jobs do more in {files.account.called}?",
-        *_given_lines(files.server, more),
+        *_given_lines(files.server, more, answers),
     ]
     return Plan(
         way=Written(write),
@@ -166,7 +177,8 @@ async def connector_set_answers(
             Difference("answer", before.answer, after.answer)
             for before, after in zip(was, now, strict=True)
             if before.answer != after.answer
-        ),
+        )
+        + tuple(Difference("answer", old, new) for old, new in saved if old != new),
         statement=tuple(marked(line, "harness") for line in lines),
     )
 
@@ -269,20 +281,23 @@ def _signed_out(
 
 
 def _first_lines(
-    files: ServerFiles, tools: Sequence[ConnectorTool]
+    files: ServerFiles, tools: Sequence[ConnectorTool], answers: Answers
 ) -> tuple[MarkedText, ...]:
     # Every tool is new, so they are named by what a run does with them, and
     # not in a line or two each, which nobody reads to the end.
     lines = [
         f"Let your chats use {_whose(files.account)}?",
         "A job can only use the tools its brief names.",
-        *_given_lines(files.server, tools),
+        *_given_lines(files.server, tools, answers),
     ]
     return tuple(marked(line, "harness") for line in lines)
 
 
 def _approve_lines(
-    files: ServerFiles, was: Sequence[ConnectorTool], tools: Sequence[ConnectorTool]
+    files: ServerFiles,
+    was: Sequence[ConnectorTool],
+    tools: Sequence[ConnectorTool],
+    answered: tuple[Answers, Answers],
 ) -> tuple[MarkedText, ...]:
     # `was` is each tool as it would be had you given no answer now.
     news = [tool for tool in tools if tool.change != "same"]
@@ -290,7 +305,13 @@ def _approve_lines(
         tool
         for before, tool in zip(was, tools, strict=True)
         if tool.change == "same"
-        and _MORE.index(tool.answer) > _MORE.index(before.answer)
+        and (
+            _is_more(before.answer, tool.answer)
+            or _is_more(
+                answered[0].get(tool.name, before.answer),
+                answered[1].get(tool.name, before.answer),
+            )
+        )
     ]
     lines = [f"Let your chats use {_whose(files.account)} with these changes?"]
     for label, named in (
@@ -300,12 +321,22 @@ def _approve_lines(
     ):
         if named:
             lines.append(f"{label}: {_named(files.server, named)}.")
-    lines += _given_lines(files.server, (*news, *more))
+    lines += _given_lines(files.server, (*news, *more), answered[1])
     return tuple(marked(line, "harness") for line in lines)
 
 
-def _given_lines(server: str, tools: Sequence[ConnectorTool]) -> list[str]:
-    """Say what a run may do with the tools: by itself, after asking, or not at all."""
+def _is_more(before: AccountAnswer, after: AccountAnswer) -> bool:
+    return _MORE.index(after) > _MORE.index(before)
+
+
+def _given_lines(
+    server: str, tools: Sequence[ConnectorTool], answers: Answers
+) -> list[str]:
+    """Say what a run may do with the tools: by itself, after asking, or not at all.
+
+    `answers` are those to be saved. One that gives more than your settings let a
+    run do is said too, since it counts once they let it.
+    """
     by_itself = [tool for tool in tools if tool.answer == "allow"]
     asking = [tool for tool in tools if tool.answer == "ask"]
     never = [tool for tool in tools if tool.answer == "never"]
@@ -319,6 +350,15 @@ def _given_lines(server: str, tools: Sequence[ConnectorTool]) -> list[str]:
         )
     if never:
         lines.append(f"Never used: {_named(server, never)}.")
+    held = [
+        tool
+        for tool in tools
+        if _is_more(tool.answer, answers.get(tool.name, tool.answer))
+    ]
+    for answer, label in _ONCE_LET.items():
+        named = [tool for tool in held if answers.get(tool.name) == answer]
+        if named:
+            lines.append(f"{label}: {_named(server, named)}.")
     return lines
 
 

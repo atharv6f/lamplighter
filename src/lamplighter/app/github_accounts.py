@@ -8,7 +8,7 @@ one you added first.
 
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from lamplighter.ports import Failure, HostedRepo, RepoHost, Secret, repos_in
 
@@ -44,12 +44,14 @@ class GitHubAccounts:
             found.setdefault(repo.name, repo)
         return tuple(sorted(found.values(), key=lambda repo: repo.pushed, reverse=True))
 
-    async def accounts_for(self, name: str) -> Mapping[str, str]:
+    async def accounts_for(self, name: str) -> Mapping[str, str] | Failure:
         """Give the account to reach each repository of a copy's name with.
 
         With one account, it is that one, and GitHub is not asked. A repository
         in no account's list may be public, or past the list's end, so the first
-        account tries it. With no account connected there is none to give.
+        account tries it. But one whose list could not be read may be the account
+        it is in, so then that is said: another's sign-in could be the wrong
+        person's. With no account connected there is none to give.
         """
         ids = self.ids()
         if not ids:
@@ -63,10 +65,14 @@ class GitHubAccounts:
             for account, found in listed.items()
             if not isinstance(found, Failure)
         }
-        return {
-            repo: next((one for one, names in reached.items() if repo in names), ids[0])
-            for repo in repos
-        }
+        unread = [each for each in listed.values() if isinstance(each, Failure)]
+        accounts: dict[str, str] = {}
+        for repo in repos:
+            holding = [one for one, names in reached.items() if repo in names]
+            if not holding and unread:
+                return _account_unknown(repo, unread[0])
+            accounts[repo] = holding[0] if holding else ids[0]
+        return accounts
 
     async def token_for(self, account: str | None) -> Secret | Failure:
         """Give the sign-in of the account a repository is reached with.
@@ -89,6 +95,11 @@ class GitHubAccounts:
     ) -> Mapping[str, tuple[HostedRepo, ...] | Failure]:
         found = await asyncio.gather(*(self.host(each).repos() for each in ids))
         return dict(zip(ids, found, strict=True))
+
+
+def _account_unknown(repo: str, why: Failure) -> Failure:
+    message = f"Which GitHub account reaches {repo} isn't known. {why.message}"
+    return replace(why, message=message)
 
 
 def _none_connected() -> Failure:

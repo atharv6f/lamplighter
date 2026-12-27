@@ -28,12 +28,12 @@ REPOS = None
 HEAD = 'v = 1\nzone = "Pacific/Auckland"\n'
 ONCE_RULE = "once must be a local time YYYY-MM-DD HH:MM, in the years 2000 to 2999"
 TOOLS_RULE = (
-    "connector_tools must be a list of 0 to 64 different connector tool names,"
+    "connector_tools must be a list of 0 to 512 different connector tool names,"
     " each <server>__<tool>"
 )
 # A name of 65 characters, one past the most a mapping file allows.
 LONG_NAME = "notes__" + "a" * 58
-SIXTY_FIVE = ", ".join(f'"notes__tool{place}"' for place in range(65))
+ONE_TOO_MANY = ", ".join(f'"notes__tool{place}"' for place in range(513))
 JOB = '[[jobs]]\nid = "morning-notes"\ntimes = ["07:30"]\nbrief = "Read my notes."\n'
 
 
@@ -613,7 +613,7 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
                 'id = "a"',
                 'times = ["07:30"]',
                 'brief = "x"',
-                f"connector_tools = [{SIXTY_FIVE}]",
+                f"connector_tools = [{ONE_TOO_MANY}]",
             ),
             'job "a"',
             TOOLS_RULE,

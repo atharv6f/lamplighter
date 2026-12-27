@@ -58,12 +58,15 @@ READ_ONLY_REASON = "this session's mode is read only, so it changes nothing"
 _ASK_REASON = "this session's mode asks before each change"
 # The tool that sets up a new job, the only call that keeps its chat.
 _NEW_JOB = "propose_job"
-# What you said of a tool on its account's page, and that every change asks in
-# an account an organization runs.
+# What you said of a tool on its account's page, that a change in an account asks
+# as others see it or nothing puts it back, and that every change asks in an
+# account an organization runs.
 ACCOUNT_ANSWER = "account_answer"
+ALWAYS_ASKS = "always_asks"
 COMPANY_ACCOUNT = "company_account"
 RESERVED_IDS = (
     ACCOUNT_ANSWER,
+    ALWAYS_ASKS,
     COMPANY_ACCOUNT,
     PROTECTED_PATH,
     FROZEN_PATH,

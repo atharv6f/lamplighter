@@ -6,8 +6,10 @@ from pathlib import Path
 
 from lamplighter.adapters import FakeSecrets, ScriptedReply, ScriptedTool, ScriptedTools
 from lamplighter.adapters.in_memory import InMemoryBlobStore
+from lamplighter.app.account_rows import rows_path
 from lamplighter.app.chat import Connectors, Tooling
 from lamplighter.app.config import Config
+from lamplighter.app.connector_file import mapping_path
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.job_ticker import JOBS_FILE
 from lamplighter.app.joined_tools import JoinedTools
@@ -43,6 +45,7 @@ from tests.service_kit import (
 )
 from tests.test_chat_connectors import closed, with_folders
 from tests.test_connector_approval import copy_text
+from tests.test_connector_file import HTTP_FILE
 from tests.test_service_jobs import JOBS, ledger_rows
 
 NOTES = GrantedSet("notes", "Made-up notes.", ("notes__find",))
@@ -237,3 +240,16 @@ def test_a_close_past_its_bound_kills_the_local_programs_and_still_exits_0(
     assert asyncio.run(scene(made)) == 0
     assert killed == ["killed"]
     assert made.clock.seconds - start < 60 + CLOSE_BOUND_S
+
+
+def test_a_start_puts_your_accounts_right(short_tmp: Path) -> None:
+    made = served(short_tmp, loads_then_finds)
+    own = short_tmp / "own"
+    mapping_path(str(own), "notes").parent.mkdir(parents=True)
+    mapping_path(str(own), "notes").write_text(HTTP_FILE)
+    context = dataclasses.replace(made.config.context, own_dir=str(own))
+    made.config = dataclasses.replace(made.config, context=context)
+    with_notes(made, HeldBackNotices(), [], "Find a made-up note.")
+    assert asyncio.run(answered_then_stopped(made)) == 0
+    # The file put there by hand has its row, so its id is never given again.
+    assert '"notes"' in rows_path(made.config.store.dir).read_text()

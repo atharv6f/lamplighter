@@ -1,10 +1,12 @@
 """The check that a new sign-in is of the account it is meant for."""
 
+from collections.abc import Sequence
 from typing import Protocol
 
 from lamplighter.adapters.broker import SavedSignIn
-from lamplighter.app.account_rows import account_rows, row_named
+from lamplighter.app.account_rows import AccountRow, account_rows, row_named
 from lamplighter.app.account_who import read_who
+from lamplighter.app.connector_approval import copy_path
 from lamplighter.app.connector_file import (
     FileLimits,
     MappingFile,
@@ -13,7 +15,7 @@ from lamplighter.app.connector_file import (
     server_names,
 )
 from lamplighter.core import escaped
-from lamplighter.ports import Failure, SignedInAs
+from lamplighter.ports import Failure, SignedInAs, is_missing
 
 
 class SavedSignIns(Protocol):
@@ -24,17 +26,15 @@ class SavedSignIns(Protocol):
         ...
 
 
-async def not_this_account(
-    server: str,
-    who: SignedInAs,
-    folder: tuple[str, str, FileLimits],
-    broker: SavedSignIns,
-) -> str | None:
-    """Say why this person's sign-in may not be saved for the server, or None.
+type Folder = tuple[str, str, FileLimits]
+
+
+def not_there(
+    server: str, folder: Folder
+) -> tuple[Sequence[AccountRow], MappingFile] | str:
+    """Give every row and the account's own file, or say why no sign-in is saved.
 
     `folder` is your own folder, the store's, and what a file is read under.
-    The caller holds the lock of all accounts, so nobody signs in to or
-    disconnects another one in between.
     """
     own_dir, store_dir, limits = folder
     rows = account_rows(own_dir, store_dir, limits)
@@ -43,10 +43,30 @@ async def not_this_account(
     mapping = _read(own_dir, server, limits)
     if mapping is None or row_named(rows, server) is None:
         return f"{server} was disconnected meanwhile, so nothing was saved."
+    return rows, mapping
+
+
+async def not_this_account(
+    server: str,
+    who: SignedInAs,
+    folder: Folder,
+    broker: SavedSignIns,
+) -> str | None:
+    """Say why this person's sign-in may not be saved for the server, or None.
+
+    The caller holds the lock of all accounts, so nobody signs in to or
+    disconnects another one in between.
+    """
+    own_dir, store_dir, limits = folder
+    there = not_there(server, folder)
+    if isinstance(there, str):
+        return there
+    rows, mapping = there
     saved = await broker.saved_sign_in(server)
     before = _said_by(saved) or read_who(store_dir, server)
     shown = escaped(who.shown)
-    if before is None and isinstance(saved, SavedSignIn):
+    used = copy_path(store_dir, server).exists() or not _is_none(saved)
+    if before is None and used:
         # To take anyone here would let the wrong account stay for good.
         return (
             "It isn't known whose account this was, so nothing was saved."
@@ -63,11 +83,21 @@ async def not_this_account(
         theirs = _read(own_dir, other, limits)
         if theirs is None or theirs.service != mapping.service:
             continue
-        is_theirs = _said_by(await broker.saved_sign_in(other))
-        found = is_theirs or read_who(store_dir, other)
+        held = await broker.saved_sign_in(other)
+        found = _said_by(held) or read_who(store_dir, other)
+        if found is None and isinstance(held, Failure) and not _is_none(held):
+            return (
+                f"The sign-in of {other} could not be read, so it isn't known whether"
+                " it's the same person's. Nothing was saved."
+            )
         if found is not None and found.key == who.key:
             return f"{shown} is connected already. Nothing was saved."
     return None
+
+
+def _is_none(saved: SavedSignIn | Failure) -> bool:
+    # One that can't be read, or was made for another address, is still one.
+    return isinstance(saved, Failure) and is_missing(saved)
 
 
 def _said_by(saved: SavedSignIn | Failure) -> SignedInAs | None:

@@ -63,6 +63,8 @@ class JobsBench:
     def __init__(self, store: Path, text: str | None = JOBS) -> None:
         self.store = store
         self.accounts: dict[str, tuple[str, ...]] = dict(ACCOUNTS)
+        # Those only a private job may use.
+        self.private_accounts: dict[str, tuple[str, ...]] = {}
         self.skills = {"weekly-report", "trips"}
         self.clock = FakeClock()
         self.ledger = InMemoryJobLedger()
@@ -77,7 +79,9 @@ class JobsBench:
             ledger=self.ledger,
             log=self.log,
             clock=self.clock,
-            account_tools=lambda private: self.accounts,
+            account_tools=lambda private: (
+                self.accounts | self.private_accounts if private else self.accounts
+            ),
             skill_problem=self.skill_problem,
             asker=asker,
         )

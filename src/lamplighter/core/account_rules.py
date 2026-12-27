@@ -20,6 +20,7 @@ from lamplighter.core.accounts import (
 from lamplighter.core.connector_grant import GrantedSet, accounts_in
 from lamplighter.core.policy import (
     ACCOUNT_ANSWER,
+    ALWAYS_ASKS,
     COMPANY_ACCOUNT,
     Rule,
     Verdict,
@@ -47,6 +48,11 @@ def rules_with_accounts(
             Rule(ACCOUNT_ANSWER, said, tool=tool)
             for each in sets
             for tool, said in each.answers
+        ),
+        *(
+            Rule(ALWAYS_ASKS, "ask", tool=tool)
+            for each in sets
+            for tool in each.always_ask
         ),
         *(
             Rule(COMPANY_ACCOUNT, "ask", tool=tool)

@@ -57,7 +57,9 @@ from lamplighter.core.config_id import config_id
 from lamplighter.core.connector_grant import (
     GrantedSet,
     account_tools,
+    always_asks,
     granted_sets,
+    named_account,
     narrowed_sets,
     sets_for,
 )
@@ -799,6 +801,7 @@ __all__ = [
     "RunSettings",
     "RunSpec",
     "GrantedSet",
+    "named_account",
     "WakePages",
     "CLAIMS_REF",
     "RunningSessions",
@@ -922,6 +925,7 @@ __all__ = [
     "fit_settings",
     "read_counts",
     "read_losses",
+    "always_asks",
     "granted_sets",
     "is_connector_name",
     "full_name",

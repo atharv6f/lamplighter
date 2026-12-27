@@ -228,6 +228,9 @@ private struct AskedAccountLine: View {
             AccountStampView(head.stamp, size: .chip)
             VStack(alignment: .leading, spacing: 0) {
                 RecordTextView(head.line, role: .itemTitle)
+                if let person = head.person {
+                    RecordTextView(person, role: .itemDetail).lineLimit(1)
+                }
                 if let why = head.why { ShownValueView(why, role: .itemDetail) }
             }
         }

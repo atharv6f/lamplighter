@@ -49,12 +49,15 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     /// The connector server, when it is about one.
     public let connector: String?
 
+    /// What the owner calls that account where its app isn't shown beside it, as `Gmail: Work`.
+    public let account: String?
+
     /// Each chat and job that waits for it and goes on by itself once the owner has done it, the
     /// longest wait first. Null when nothing does.
     public let holdsUp: [HeldUp]?
 
     /// Makes the record from its fields.
-    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, said: MarkedText? = nil, due: Time? = nil, putOffUntil: Time? = nil, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil, holdsUp: [HeldUp]? = nil) {
+    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, said: MarkedText? = nil, due: Time? = nil, putOffUntil: Time? = nil, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil, account: String? = nil, holdsUp: [HeldUp]? = nil) {
         self.id = id
         self.kind = kind
         self.since = since
@@ -69,6 +72,7 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
         self.memory = memory
         self.candidate = candidate
         self.connector = connector
+        self.account = account
         self.holdsUp = holdsUp
     }
 
@@ -87,6 +91,7 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
         case memory
         case candidate
         case connector
+        case account
         case holdsUp = "holds_up"
     }
 }
