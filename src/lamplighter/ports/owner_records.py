@@ -455,6 +455,13 @@ DELETED_KIND_VALUES: tuple[DeletedKind, ...] = (
     "skill",
 )
 
+# What the file tools may do in a folder of the Mac the owner opened.
+type FolderAccess = Literal["read", "change"]
+FOLDER_ACCESS_VALUES: tuple[FolderAccess, ...] = (
+    "read",
+    "change",
+)
+
 # What was typed into a document.
 type DocumentTypedKind = Literal["write", "tick", "add", "remove"]
 DOCUMENT_TYPED_KIND_VALUES: tuple[DocumentTypedKind, ...] = (
@@ -538,11 +545,12 @@ TELLING_VALUES: tuple[Telling, ...] = (
 )
 
 # What starts a job.
-type JobStartKind = Literal["times", "every", "once"]
+type JobStartKind = Literal["times", "every", "once", "email"]
 JOB_START_KIND_VALUES: tuple[JobStartKind, ...] = (
     "times",
     "every",
     "once",
+    "email",
 )
 
 # Where the service reads the owner's public keys from. The anchor is what makes a key
@@ -589,6 +597,7 @@ type CollectionName = Literal[
     "improvement",
     "experiments",
     "connectors",
+    "disk_folders",
     "sites",
     "copies",
     "models",
@@ -613,6 +622,7 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
     "improvement",
     "experiments",
     "connectors",
+    "disk_folders",
     "sites",
     "copies",
     "models",
@@ -2353,6 +2363,32 @@ class ConnectionPoint:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolder:
+    """A folder of the Mac, beside the work folder, that the owner opened to the file
+    tools."""
+
+    # Its whole path.
+    path: str
+
+    # What the file tools may do there.
+    access: FolderAccess
+
+    # When it was opened, or its access last changed.
+    opened_at: Time
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderAsked:
+    """The folder of the Mac a question would open."""
+
+    # Its whole path.
+    path: str
+
+    # What was asked for.
+    access: FolderAccess
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DocumentRun:
     """A piece of a document's text with its marks. A line end in the text is a new
     line in the same part."""
@@ -2839,6 +2875,22 @@ class OnceStart:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class EmailStart:
+    """A job starts when new email comes into one account. The service looks every
+    five minutes."""
+
+    # `email`.
+    kind: Literal["email"] = "email"
+
+    # The account's id, as gmail2, which is its connector's name.
+    account: str
+
+    # The addresses and domains whose email counts, none for anyone's. Whoever sends an
+    # email writes its sender, so this is no proof of who sent it.
+    senders: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class JobUntil:
     """When a job is over. It has a day, words, or both."""
 
@@ -2987,7 +3039,8 @@ class Job:
     # form.
     from_chat: SessionId | None = None
 
-    # When it is next due.
+    # When it is next due. New email comes at no known time, so a job that only email
+    # starts has none, and so has one that is paused or over.
     next_due: Time | None = None
 
 
@@ -4429,6 +4482,16 @@ class Question:
     # field.
     only_on_mac: bool | None = None
 
+    # The `command` of the rule that "Always allow" would add, such as `sips`, `*`.
+    # Offered only for one plain command of a program on a short list that the service
+    # holds, where no rule but the missing one makes it ask. Null otherwise, and in a
+    # chat that has read text from outside.
+    always: tuple[str, ...] | None = None
+
+    # The folder of the Mac its yes opens to the file tools, in later chats and jobs
+    # too. Null for every other question.
+    opens: DiskFolderAsked | None = None
+
     # The proofs the service takes for a yes, when it is strong.
     accepts: tuple[ProofKind, ...]
 
@@ -4470,6 +4533,10 @@ class Question:
     # Whether it sends something off this Mac.
     outward: bool
 
+    # Whether other people would see it, such as an email that is sent and not one that
+    # is only drafted. Null from a service older than this field.
+    seen_by_others: bool | None = None
+
     # The id of the rule that asked.
     rule: str
 
@@ -4483,6 +4550,15 @@ class Question:
     # The exact text a `signature` proof signs, when `accepts` lists `signature`. The
     # service writes it from the question's id, its `shown` hash and its expiry.
     sign: str | None = None
+
+    # The exact text a `signature` proof signs for a yes with `always`, when `accepts`
+    # lists `signature` and `always` is not null. It is another text than `sign`, so a
+    # yes can never be made into an "always".
+    sign_always: str | None = None
+
+    # The exact text a `signature` proof signs for a yes with `read_only`, when
+    # `accepts` lists `signature` and `opens` asks for `change`.
+    sign_read_only: str | None = None
 
     # The four digits a client that asks for a typed code shows and takes back, when
     # `accepts` lists `code`. It is worked out from the question's id, as today, so it
@@ -4566,6 +4642,9 @@ class AlsoAsked:
 
     # Whether it sends something off this Mac.
     outward: bool
+
+    # Whether other people would see it, as in `Question`.
+    seen_by_others: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5761,7 +5840,7 @@ type Item = (
 
 # One thing that starts a job. A client that does not know a value of `kind` says that
 # the job starts in a way it cannot show.
-type JobStart = AtTimesStart | EveryStart | OnceStart
+type JobStart = AtTimesStart | EveryStart | OnceStart | EmailStart
 
 # One thing a saved event changed. A client replaces what it holds under the same id. A
 # client that does not know a value of `kind` skips that change.
@@ -5800,7 +5879,13 @@ UNIONS = {
         },
     ),
     "JobStart": Tagged(
-        "kind", {"times": AtTimesStart, "every": EveryStart, "once": OnceStart}
+        "kind",
+        {
+            "times": AtTimesStart,
+            "every": EveryStart,
+            "once": OnceStart,
+            "email": EmailStart,
+        },
     ),
     "Change": Tagged(
         "kind",
@@ -8051,6 +8136,57 @@ class SelftestPartReturns:
 
     # The run.
     operation: Operation
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderListParams:
+    """The folders opened, by path."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderListReturns:
+    """The folders opened, by path."""
+
+    # The folders.
+    folders: tuple[DiskFolder, ...]
+
+    # The mark of the `disk_folders` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderCloseParams:
+    """Close a folder, with each open folder it lies in and each open one inside it,
+    so nothing in it can be reached. It is closed for the next step of a run that is
+    going, too. Nothing in the folder changes, and what was changed there can be
+    undone again once it is open to change."""
+
+    # Its whole path, as the list gives it.
+    path: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DiskFolderCloseReturns:
+    """Close a folder, with each open folder it lies in and each open one inside it,
+    so nothing in it can be reached. It is closed for the next step of a run that is
+    going, too. Nothing in the folder changes, and what was changed there can be
+    undone again once it is open to change."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -10910,7 +11046,11 @@ class QuestionAnswerParams:
     ran out or an earlier message set it aside, that ending stands and the answer is
     not used. In safe mode nothing can act on an answer, so it is refused: a question
     left open by a kill is closed with its run when the service next starts normally,
-    and no answer means no."""
+    and no answer means no. With `always`, the rule is in force before the answer is
+    saved. A kill in between leaves the rule and the open question, and the same
+    answer sent again ends it. The rule stays when the question closes another way
+    right after, as when a message set it aside. After the question's time no rule is
+    added."""
 
     # Which.
     question: QuestionId
@@ -10923,6 +11063,15 @@ class QuestionAnswerParams:
 
     # For a yes to a `strong` question.
     proof: Proof | None = None
+
+    # With a yes to a question whose `always` is not null: also add that rule, in force
+    # from the next run. A `signature` is then over `sign_always`, and a typed code is
+    # not taken.
+    always: bool | None = None
+
+    # With a yes to a question whose `opens` asks for `change`: open the folder only to
+    # read. A `signature` is then over `sign_read_only`.
+    read_only: bool | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -10944,7 +11093,11 @@ class QuestionAnswerReturns:
     ran out or an earlier message set it aside, that ending stands and the answer is
     not used. In safe mode nothing can act on an answer, so it is refused: a question
     left open by a kill is closed with its run when the service next starts normally,
-    and no answer means no."""
+    and no answer means no. With `always`, the rule is in force before the answer is
+    saved. A kill in between leaves the rule and the open question, and the same
+    answer sent again ends it. The rule stays when the question closes another way
+    right after, as when a message set it aside. After the question's time no rule is
+    added."""
 
     # The question as it now is: closed, or still open with `answer_waiting` set. A
     # repeat sent after a worker turned the answer down gives it open with
@@ -12872,6 +13025,26 @@ CALLS = {
         safe_mode="refused",
         reasons=("no_trial_copy",),
     ),
+    "disk_folder.list": CallRow(
+        name="disk_folder.list",
+        kind="read",
+        capability="disk_folders",
+        params=DiskFolderListParams,
+        returns=DiskFolderListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "disk_folder.close": CallRow(
+        name="disk_folder.close",
+        kind="act",
+        capability="disk_folders",
+        params=DiskFolderCloseParams,
+        returns=DiskFolderCloseReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
+    ),
     "document.type": CallRow(
         name="document.type",
         kind="act",
@@ -13932,6 +14105,7 @@ CALLS = {
             "proof_needed",
             "proof_refused",
             "changed_since_shown",
+            "bad_setting",
         ),
     ),
     "question.history": CallRow(
@@ -14511,6 +14685,14 @@ CAPABILITIES = {
             "developer",
             "operations",
         ),
+    ),
+    "disk_folders": CapabilityRow(
+        "disk_folders",
+        (
+            "disk_folder.list",
+            "disk_folder.close",
+        ),
+        ("sessions",),
     ),
     "folders": CapabilityRow(
         "folders",

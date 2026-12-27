@@ -65,12 +65,14 @@ from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
+    InMemoryMailbox,
     InMemoryRepoHost,
     InMemoryRepoRemote,
     InMemoryRolloutLedger,
     InMemoryTestRunner,
     InMemoryTraceSink,
     InMemoryWorkspace,
+    MadeUpMail,
 )
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
 from lamplighter.adapters.redacting import Redaction
@@ -85,7 +87,7 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.app import service
 from lamplighter.app.bench_settings import read_rollout_rule
-from lamplighter.app.chat import Tooling
+from lamplighter.app.chat import Connectors, Tooling
 from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config
@@ -141,6 +143,7 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import (
     NO_CODE_SETTINGS,
+    GrantedSet,
     Held,
     NoCoding,
     ReviewStartParts,
@@ -167,6 +170,7 @@ from lamplighter.ports import (
     JobResult,
     JobSkip,
     JsonObject,
+    MailMark,
     ModelClient,
     ModelEvent,
     ModelProfile,
@@ -177,6 +181,7 @@ from lamplighter.ports import (
     Plan,
     RolloutLedger,
     RowsQuery,
+    SavedMailMark,
     Secret,
     TestReport,
     ToolResult,
@@ -189,7 +194,7 @@ from lamplighter.ports import (
     utc_text,
 )
 from lamplighter.ports.owner_link import NewConnection
-from scripts.made_up_jobs import jobs_in, write_jobs
+from scripts.made_up_jobs import write_jobs
 from tests.account_kit import no_checks
 from tests.crash_table.world import ASKED_TEXT, nothing_left
 from tests.fake_bot_api import OWNER_ID, MadeUpToken
@@ -206,6 +211,7 @@ from tests.invariants import (
 from tests.kill_kit import Killed, as_the_model_gave
 from tests.lying_tools import Lie, LyingTools
 from tests.made_up_keys import KEY
+from tests.mail_start_kit import READ_MAIL
 from tests.model_by_request import ModelByRequest, model_set
 from tests.model_samples import PROFILE
 from tests.no_reader import no_reader
@@ -469,9 +475,9 @@ class ServiceWorld:
 
     def expected(self) -> Expected:
         """Give the jobs there are through the run, from the scenario's text."""
-        if not self.scenario.jobs:
+        if not self.scenario.your_jobs:
             return Expected()
-        return Expected(jobs=jobs_in(self.scenario.jobs))
+        return Expected(jobs=self.scenario.your_jobs)
 
     def saved(self) -> Saved:
         """Give what the store holds."""
@@ -668,8 +674,8 @@ def _fill_store(world: ServiceWorld) -> None:
     scenario = world.scenario
     world.store.mkdir(mode=0o700, parents=True)
     assert write_owner(world.store, Owner(OWNER_ID, ZONE)) is None
-    if scenario.jobs:
-        write_jobs(world.store, scenario.jobs)
+    if scenario.your_jobs:
+        write_jobs(world.store, scenario.your_jobs)
     if scenario.safe_mode:
         _crashed_thrice(world.store, world.clock.now())
     if scenario.check_file is not None:
@@ -1364,7 +1370,8 @@ def _parts(
         executor = FakeExecutor(Path(config.tools.work_dir), lambda _: ENDED_WELL)
         counted = CountedExecutor(executor, counter)
         if world.folder is None:
-            return Tooling(tools, counted, check=check)
+            connectors = _connectors(world.scenario.mail, clock)
+            return Tooling(tools, counted, check=check, connectors=connectors)
         # Its clock jumps past threads and commands alike, so nothing holds it.
         on_folder = CountedTools(
             world.folder.tools(blobs, _nobody_arrives, nullcontext), counter
@@ -1416,6 +1423,17 @@ def _parts(
         wiring=_wiring(world, clock, counter),
         signing=_signing(world, counter),
     )
+
+
+def _connectors(mail: tuple[MadeUpMail, ...], clock: Clock) -> Connectors:
+    # Your account of email, when mail comes into it in the scenario. Its runs
+    # are offered no tool of it: what matters here is what starts them.
+    if not mail:
+        return Connectors()
+    mailbox = InMemoryMailbox(clock)
+    mailbox.mail["gmail"] = list(mail)
+    sets = (GrantedSet("gmail", "Made-up mail.", (READ_MAIL,)),)
+    return Connectors(sets, mailbox=mailbox, mail_accounts=frozenset({"gmail"}))
 
 
 def _signing(world: ServiceWorld, counter: Counter) -> KeySources | None:
@@ -1765,12 +1783,13 @@ class TicksSeen:
         rows: Sequence[OccurrenceRow],
         horizons: Mapping[str, str],
         removed: Sequence[str],
+        marks: Sequence[SavedMailMark] = (),
     ) -> None | Failure:
         wall = utc_text(self._clock.now())
         # Only a tick's rows are judged by what was open, so a tick with none
         # reads nothing: most ticks of a long run write no row.
         open_at_write = self._open_now() if rows else frozenset[str]()
-        recorded = await self._inner.record_tick(rows, horizons, removed)
+        recorded = await self._inner.record_tick(rows, horizons, removed, marks)
         if recorded is None:
             self._ticks.append(
                 SeenTick(
@@ -1778,6 +1797,9 @@ class TicksSeen:
                 )
             )
         return recorded
+
+    async def mail_marks(self) -> Mapping[tuple[str, str], MailMark] | Failure:
+        return await self._inner.mail_marks()
 
     async def unsettled(self) -> tuple[OccurrenceRow, ...] | Failure:
         unsettled = await self._inner.unsettled()

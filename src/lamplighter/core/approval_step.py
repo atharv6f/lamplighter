@@ -28,6 +28,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
+from lamplighter.core.kept_yes import command_to_allow
 from lamplighter.core.kind_of_yes import AskedCall, yes_needed
 from lamplighter.core.late_yes import looked_at_first
 from lamplighter.core.memory_call import run_memory_call
@@ -59,6 +60,7 @@ from lamplighter.core.question import (
     MOST_SUMMARY_CHARS,
     child_question_text,
     closed_text,
+    escaped,
     question_text,
     server_asks_decision,
     server_lines,
@@ -554,6 +556,7 @@ def _decided(
         protected=spec.protected,
         standing=entry.standing,
         frozen=spec.frozen,
+        started_by_mail=spec.started_by_mail,
         sub_run_kind=spec.sub_run_kind,
         shadow=spec.kind == "shadow",
         reads_off_mac=spec.reads_off_mac,
@@ -756,6 +759,7 @@ def _told(action: Action, shown: Decision) -> JsonObject:
         "reason": shown.reason,
         "action_class": action.action_class,
         "outward": action.outward,
+        "seen_by_others": action.seen_by_others,
         # What the call would touch, as the rules read it, so a client can
         # title the question without the summary's argument lines.
         "target": action.target,
@@ -791,6 +795,8 @@ async def ask(
     summary = summary_of(
         action.tool, action.action_class, action.outward, action.args, shown, call.pick
     )
+    if plan is not None and plan.said is not None:
+        summary = f"{summary}\n  {escaped(plan.said)}"
     saved = _saved_for(entry, view, spec)
     if saved is not None:
         room = MOST_SUMMARY_CHARS - len(summary) - 1
@@ -821,6 +827,13 @@ async def ask(
         **_told(action, shown),
         **_details_kept(decision),
     }
+    kept = command_to_allow(action, shown, spec.rules)
+    # A rule gives more power, so it is offered only where the yes takes your
+    # touch, and never where a page or someone else's skill may have chosen the
+    # command.
+    others_words = view.tainted or view.others_skill
+    if kept is not None and needed.reason is not None and not others_words:
+        asked = {**asked, "always": list(kept)}
     if server_asked is not None:
         asked = {**asked, "question_hash": server_asked.hash}
     if plan is not None and plan.whole is not None:

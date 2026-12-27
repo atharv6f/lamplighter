@@ -1,5 +1,6 @@
 """Decides whether one action runs, waits for your yes, or is refused, and its rules."""
 
+import re
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -179,7 +180,7 @@ class PolicyContext:
     session's permission mode in force. `private_details` are the details the call would
     send to the web that you did not type and no page gave, and `held_back` those an
     earlier call of the run was refused for. `repeat` says whether a repair makes the
-    change a second time.
+    change a second time. `started_by_mail` says that new email started the run.
     """
 
     tainted: bool
@@ -196,6 +197,7 @@ class PolicyContext:
     held_back: tuple[str, ...] = ()
     repeat: Repeat = "no"
     others_skill: bool = False
+    started_by_mail: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -239,7 +241,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     started to read. Each of a page reader's changes the table allows asks
     as `reader_change` instead, since a press or a typing on a site may act
     as you there. Under the mode `auto`, a read of the web, one of
-    `WEB_READS`, is spared `tainted_outward` too.
+    `WEB_READS`, is spared `tainted_outward` too, but not in a run that new
+    email started: whoever wrote to you chose that it runs, and what it reads.
     """
     if action.action_class != "read" and _protected_target(action, context):
         return Decision("deny", PROTECTED_PATH, f"{action.target} is a protected path")
@@ -257,7 +260,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     if held is not None:
         return held
     reader = context.sub_run_kind == READ_PAGES
-    web_read = context.mode == "auto" and action.tool in WEB_READS
+    freely = context.mode == "auto" and not context.started_by_mail
+    web_read = freely and action.tool in WEB_READS
     web_reader = context.sub_run_kind in _WEB_READERS
     spared = action.action_class == "read" and (web_reader or web_read)
     leaving = _leaving_ask(action, context, spared)
@@ -400,12 +404,12 @@ def _standing_ask(context: PolicyContext) -> Decision:
             "ask",
             TAINTED_STANDING,
             "this session has read text from outside, and this call sets up or changes"
-            " a job or a skill",
+            " a job, a skill or a folder of this Mac",
         )
     return Decision(
         "ask",
         STANDING_CHANGE,
-        "a job or a skill outlasts this session, so it always asks",
+        "a job, skill or open folder outlasts this session, so it always asks",
     )
 
 
@@ -494,10 +498,20 @@ def _match(
     if rule.command is None:
         return rule.decision
     if words is not None:
+        if rule.decision == "allow" and tool == "shell" and _names_git(words):
+            return None
         return rule.decision if command_matches(rule.command, words) else None
     # A line that cannot be read may be the one the rule names. An allow is
     # never given on a guess, and a deny on a guess is put to you instead.
     return None if rule.decision == "allow" else "ask"
+
+
+def _names_git(words: Sequence[str]) -> bool:
+    # A hook or a setting put in git's own folder runs outside the wall, the
+    # next time you use git there yourself. So a rule for a program never
+    # lets it write there unasked. A flag can hold its path after `=`.
+    paths = (part for word in words[1:] for part in re.split("[/=:]", word))
+    return any(part.casefold() == _GIT_FOLDER for part in paths)
 
 
 def _parts(path: str, work_dir: str) -> tuple[str, ...]:

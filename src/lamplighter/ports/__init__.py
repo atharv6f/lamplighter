@@ -185,6 +185,11 @@ from lamplighter.ports.derived_ids import (
     turned_away_out_id,
     workspace_notice_out_id,
 )
+from lamplighter.ports.disk_folder_store import (
+    DiskFolder,
+    DiskFolderStore,
+    FolderAccess,
+)
 from lamplighter.ports.document_writer import DocumentWriter
 from lamplighter.ports.effect_check import (
     check_begin,
@@ -331,17 +336,22 @@ from lamplighter.ports.job_ledger import (
 )
 from lamplighter.ports.job_result import Change, JobResult, ToolReads, group_of
 from lamplighter.ports.job_starts import (
+    CLOCK_FIELDS,
+    MOST_STARTS,
     START_FIELDS,
     WEEKDAYS,
     AtTimes,
     Every,
     Once,
+    OnEmail,
     Start,
     Weekday,
     is_date,
-    start_asked,
+    mail_accounts_named,
+    name_of_account,
     start_fields,
     start_from_fields,
+    starts_asked,
 )
 from lamplighter.ports.job_store import (
     JobPut,
@@ -370,6 +380,20 @@ from lamplighter.ports.ledger_check import (
     read_row,
     refused_row,
     row_text,
+)
+from lamplighter.ports.mailbox import (
+    MOST_NEW_MAIL,
+    MOST_SENDERS,
+    ArrivedMail,
+    Mailbox,
+    MailMark,
+    NewMail,
+    SavedMailMark,
+    is_arrived,
+    is_from,
+    is_mail_account,
+    is_message_id,
+    is_sender,
 )
 from lamplighter.ports.memory_store import (
     KEPT_STATUSES,
@@ -894,6 +918,9 @@ __all__ = [
     "is_part_id",
     "MODEL_LABEL_ATTRIBUTE",
     "SESSION_ATTRIBUTE",
+    "DiskFolder",
+    "DiskFolderStore",
+    "FolderAccess",
     "FolderRow",
     "FolderStore",
     "PutOffRow",
@@ -959,6 +986,18 @@ __all__ = [
     "PullHeads",
     "HostedRepo",
     "RepoHost",
+    "MOST_NEW_MAIL",
+    "MOST_SENDERS",
+    "ArrivedMail",
+    "MailMark",
+    "Mailbox",
+    "NewMail",
+    "SavedMailMark",
+    "is_arrived",
+    "is_from",
+    "is_mail_account",
+    "is_message_id",
+    "is_sender",
     "RepoRemote",
     "PartSave",
     "MOST_TOGETHER",
@@ -1157,7 +1196,12 @@ __all__ = [
     "Once",
     "Start",
     "is_date",
-    "start_asked",
+    "starts_asked",
+    "mail_accounts_named",
+    "name_of_account",
+    "CLOCK_FIELDS",
+    "MOST_STARTS",
+    "OnEmail",
     "start_fields",
     "start_from_fields",
     "JobPut",

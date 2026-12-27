@@ -2202,6 +2202,51 @@ public struct ConnectionPoint: Codable, Sendable, Equatable {
     }
 }
 
+/// A folder of the Mac, beside the work folder, that the owner opened to the file tools.
+public struct DiskFolder: Codable, Sendable, Equatable {
+    /// Its whole path.
+    public let path: String
+
+    /// What the file tools may do there.
+    public let access: FolderAccess
+
+    /// When it was opened, or its access last changed.
+    public let openedAt: Time
+
+    /// Makes the record from its fields.
+    public init(path: String, access: FolderAccess, openedAt: Time) {
+        self.path = path
+        self.access = access
+        self.openedAt = openedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case path
+        case access
+        case openedAt = "opened_at"
+    }
+}
+
+/// The folder of the Mac a question would open.
+public struct DiskFolderAsked: Codable, Sendable, Equatable {
+    /// Its whole path.
+    public let path: String
+
+    /// What was asked for.
+    public let access: FolderAccess
+
+    /// Makes the record from its fields.
+    public init(path: String, access: FolderAccess) {
+        self.path = path
+        self.access = access
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case path
+        case access
+    }
+}
+
 /// A piece of a document's text with its marks. A line end in the text is a new line in the same
 /// part.
 public struct DocumentRun: Codable, Sendable, Equatable {
@@ -3068,6 +3113,43 @@ public struct OnceStart: Codable, Sendable, Equatable {
     }
 }
 
+/// A job starts when new email comes into one account. The service looks every five minutes.
+public struct EmailStart: Codable, Sendable, Equatable {
+    /// The account's id, as gmail2, which is its connector's name.
+    public let account: String
+
+    /// The addresses and domains whose email counts, none for anyone's. Whoever sends an email
+    /// writes its sender, so this is no proof of who sent it.
+    public let senders: [String]
+
+    /// Makes the record from its fields.
+    public init(account: String, senders: [String]) {
+        self.account = account
+        self.senders = senders
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case account
+        case senders
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.account = try container.decode(String.self, forKey: .account)
+        self.senders = try container.decode([String].self, forKey: .senders)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("email", forKey: .kind)
+        try container.encode(account, forKey: .account)
+        try container.encode(senders, forKey: .senders)
+    }
+}
+
 /// When a job is over. It has a day, words, or both.
 public struct JobUntil: Codable, Sendable, Equatable {
     /// The last local day, as 2027-01-04.
@@ -3247,7 +3329,8 @@ public struct Job: Codable, Sendable, Equatable {
     /// The chat that set it up. It may be deleted since. Absent for a job set up on the form.
     public let fromChat: SessionId?
 
-    /// When it is next due.
+    /// When it is next due. New email comes at no known time, so a job that only email starts has
+    /// none, and so has one that is paused or over.
     public let nextDue: Time?
 
     /// Makes the record from its fields.
@@ -5829,6 +5912,15 @@ public struct Question: Codable, Sendable, Equatable {
     /// power. A no is taken from anywhere. Null from a service older than this field.
     public let onlyOnMac: Bool?
 
+    /// The `command` of the rule that "Always allow" would add, such as `sips`, `*`. Offered only
+    /// for one plain command of a program on a short list that the service holds, where no rule but
+    /// the missing one makes it ask. Null otherwise, and in a chat that has read text from outside.
+    public let always: [String]?
+
+    /// The folder of the Mac its yes opens to the file tools, in later chats and jobs too. Null for
+    /// every other question.
+    public let opens: DiskFolderAsked?
+
     /// The proofs the service takes for a yes, when it is strong.
     public let accepts: [ProofKind]
 
@@ -5870,6 +5962,10 @@ public struct Question: Codable, Sendable, Equatable {
     /// Whether it sends something off this Mac.
     public let outward: Bool
 
+    /// Whether other people would see it, such as an email that is sent and not one that is only
+    /// drafted. Null from a service older than this field.
+    public let seenByOthers: Bool?
+
     /// The id of the rule that asked.
     public let rule: String
 
@@ -5883,6 +5979,15 @@ public struct Question: Codable, Sendable, Equatable {
     /// The exact text a `signature` proof signs, when `accepts` lists `signature`. The service
     /// writes it from the question's id, its `shown` hash and its expiry.
     public let sign: String?
+
+    /// The exact text a `signature` proof signs for a yes with `always`, when `accepts` lists
+    /// `signature` and `always` is not null. It is another text than `sign`, so a yes can never be
+    /// made into an "always".
+    public let signAlways: String?
+
+    /// The exact text a `signature` proof signs for a yes with `read_only`, when `accepts` lists
+    /// `signature` and `opens` asks for `change`.
+    public let signReadOnly: String?
 
     /// The four digits a client that asks for a typed code shows and takes back, when `accepts`
     /// lists `code`. It is worked out from the question's id, as today, so it is no secret: it
@@ -5933,7 +6038,7 @@ public struct Question: Codable, Sendable, Equatable {
     public let endedOn: Place?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, always: [String]? = nil, opens: DiskFolderAsked? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, signAlways: String? = nil, signReadOnly: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -5943,6 +6048,8 @@ public struct Question: Codable, Sendable, Equatable {
         self.level = level
         self.whyStrong = whyStrong
         self.onlyOnMac = onlyOnMac
+        self.always = always
+        self.opens = opens
         self.accepts = accepts
         self.summary = summary
         self.tool = tool
@@ -5954,10 +6061,13 @@ public struct Question: Codable, Sendable, Equatable {
         self.also = also
         self.canUndo = canUndo
         self.outward = outward
+        self.seenByOthers = seenByOthers
         self.rule = rule
         self.ruleReason = ruleReason
         self.shown = shown
         self.sign = sign
+        self.signAlways = signAlways
+        self.signReadOnly = signReadOnly
         self.code = code
         self.askedOn = askedOn
         self.answerWaiting = answerWaiting
@@ -5985,6 +6095,8 @@ public struct Question: Codable, Sendable, Equatable {
         case level
         case whyStrong = "why_strong"
         case onlyOnMac = "only_on_mac"
+        case always
+        case opens
         case accepts
         case summary
         case tool
@@ -5996,10 +6108,13 @@ public struct Question: Codable, Sendable, Equatable {
         case also
         case canUndo = "can_undo"
         case outward
+        case seenByOthers = "seen_by_others"
         case rule
         case ruleReason = "rule_reason"
         case shown
         case sign
+        case signAlways = "sign_always"
+        case signReadOnly = "sign_read_only"
         case code
         case askedOn = "asked_on"
         case answerWaiting = "answer_waiting"
@@ -6028,6 +6143,8 @@ public struct Question: Codable, Sendable, Equatable {
         self.level = try container.decode(ConfirmLevel.self, forKey: .level)
         self.whyStrong = try container.decodeIfPresent(StrongReason.self, forKey: .whyStrong)
         self.onlyOnMac = try container.decodeIfPresent(Bool.self, forKey: .onlyOnMac)
+        self.always = try container.decodeIfPresent([String].self, forKey: .always)
+        self.opens = try container.decodeIfPresent(DiskFolderAsked.self, forKey: .opens)
         self.accepts = try container.decode([ProofKind].self, forKey: .accepts)
         self.summary = try container.decode(MarkedText.self, forKey: .summary)
         self.tool = try container.decode(String.self, forKey: .tool)
@@ -6039,10 +6156,13 @@ public struct Question: Codable, Sendable, Equatable {
         self.also = try container.decodeIfPresent([AlsoAsked].self, forKey: .also)
         self.canUndo = try container.decode(Bool.self, forKey: .canUndo)
         self.outward = try container.decode(Bool.self, forKey: .outward)
+        self.seenByOthers = try container.decodeIfPresent(Bool.self, forKey: .seenByOthers)
         self.rule = try container.decode(String.self, forKey: .rule)
         self.ruleReason = try container.decode(MarkedText.self, forKey: .ruleReason)
         self.shown = try container.decode(Hash.self, forKey: .shown)
         self.sign = try container.decodeIfPresent(String.self, forKey: .sign)
+        self.signAlways = try container.decodeIfPresent(String.self, forKey: .signAlways)
+        self.signReadOnly = try container.decodeIfPresent(String.self, forKey: .signReadOnly)
         self.code = try container.decodeIfPresent(String.self, forKey: .code)
         self.askedOn = try container.decode(Place.self, forKey: .askedOn)
         self.answerWaiting = try container.decodeIfPresent(WaitingAnswer.self, forKey: .answerWaiting)
@@ -6072,6 +6192,8 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encode(level, forKey: .level)
         try container.encodeIfPresent(whyStrong, forKey: .whyStrong)
         try container.encodeIfPresent(onlyOnMac, forKey: .onlyOnMac)
+        try container.encodeIfPresent(always, forKey: .always)
+        try container.encodeIfPresent(opens, forKey: .opens)
         try container.encode(accepts, forKey: .accepts)
         try container.encode(summary, forKey: .summary)
         try container.encode(tool, forKey: .tool)
@@ -6083,10 +6205,13 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encodeIfPresent(also, forKey: .also)
         try container.encode(canUndo, forKey: .canUndo)
         try container.encode(outward, forKey: .outward)
+        try container.encodeIfPresent(seenByOthers, forKey: .seenByOthers)
         try container.encode(rule, forKey: .rule)
         try container.encode(ruleReason, forKey: .ruleReason)
         try container.encode(shown, forKey: .shown)
         try container.encodeIfPresent(sign, forKey: .sign)
+        try container.encodeIfPresent(signAlways, forKey: .signAlways)
+        try container.encodeIfPresent(signReadOnly, forKey: .signReadOnly)
         try container.encodeIfPresent(code, forKey: .code)
         try container.encode(askedOn, forKey: .askedOn)
         try container.encodeIfPresent(answerWaiting, forKey: .answerWaiting)
@@ -6133,8 +6258,11 @@ public struct AlsoAsked: Codable, Sendable, Equatable {
     /// Whether it sends something off this Mac.
     public let outward: Bool
 
+    /// Whether other people would see it, as in `Question`.
+    public let seenByOthers: Bool?
+
     /// Makes the record from its fields.
-    public init(step: ItemId, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool) {
+    public init(step: ItemId, tool: String, label: String? = nil, target: MarkedText? = nil, account: AskedAccount? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, seenByOthers: Bool? = nil) {
         self.step = step
         self.tool = tool
         self.label = label
@@ -6144,6 +6272,7 @@ public struct AlsoAsked: Codable, Sendable, Equatable {
         self.arguments = arguments
         self.canUndo = canUndo
         self.outward = outward
+        self.seenByOthers = seenByOthers
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -6156,6 +6285,7 @@ public struct AlsoAsked: Codable, Sendable, Equatable {
         case arguments
         case canUndo = "can_undo"
         case outward
+        case seenByOthers = "seen_by_others"
     }
 }
 

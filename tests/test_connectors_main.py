@@ -17,16 +17,25 @@ from lamplighter.adapters.redacting import Redaction
 from lamplighter.app import main as main_module
 from lamplighter.app.config import load_config
 from lamplighter.app.connector_file import MappingFile, mapping_path, read_mapping
+from lamplighter.app.connector_offers import FILES
 from lamplighter.app.json_line import step_line
 from lamplighter.app.main import (
     connector_parts,
     connector_wall,
+    is_gmail,
     main,
     piped_parts,
     review_parts,
     typed_client,
 )
-from lamplighter.ports import NoSignIn, Secret, StaticSignIn
+from lamplighter.ports import (
+    ConnectorServer,
+    HttpServer,
+    NoSignIn,
+    OAuthSignIn,
+    Secret,
+    StaticSignIn,
+)
 from tests.broker_world import oauth_item
 from tests.config_kit import settings_file
 from tests.test_connector_file import HTTP_FILE, limits
@@ -280,3 +289,23 @@ def test_the_app_s_parts_say_to_the_log_and_read_what_is_piped(
     said = capsys.readouterr()
     assert said.out == ""
     assert said.err == "A line for the log.\nAnother.\nClient id: \nClient secret: \n"
+
+
+def test_only_google_s_own_gmail_is_asked_for_new_email(tmp_path: Path) -> None:
+    shipped = (FILES / "gmail.toml").read_bytes()
+    mapping = read_mapping("gmail", shipped, limits(tmp_path))
+    assert isinstance(mapping, MappingFile)
+    signs_in = mapping.sign_in
+    assert isinstance(signs_in, OAuthSignIn)
+    gmail = ConnectorServer(
+        "x", "gmail", mapping.transport, signs_in, 60, (), (), {}, None
+    )
+    assert is_gmail(gmail)
+    elsewhere = HttpServer("http", "https://gmailmcp.example.com/mcp/v1self")
+    other = dataclasses.replace(signs_in, issuer="https://accounts.example.com")
+    for changed in (
+        dataclasses.replace(gmail, name="gmail", transport=elsewhere),
+        dataclasses.replace(gmail, name="gmail", sign_in=other),
+        dataclasses.replace(gmail, name="gmail", sign_in=NoSignIn("none")),
+    ):
+        assert not is_gmail(changed)

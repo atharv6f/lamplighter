@@ -16,6 +16,7 @@ from lamplighter.core.day_tally import (
     DayCount,
     DayTally,
     next_midnight,
+    no_room_for_a_run,
 )
 from lamplighter.core.event_types import (
     COMPACTION,
@@ -188,6 +189,18 @@ def test_spend_outside_a_run_of_another_day_is_not_today_s() -> None:
     tally = DayTally(UTC_ZONE)
     tally.add([spent_outside(DAY, {"micro_dollars": 5, "runs": 1, "by": "x"})])
     assert tally.used(DAY_AFTER) == DayCount(DAY_AFTER, 0, 0, 0, "UTC")
+
+
+def test_a_run_has_no_room_where_a_cap_would_end_it_at_once() -> None:
+    def full(spent: int, runs: int, free: bool = False) -> bool:
+        used = DayCount(DAY, spent, runs, 0, "UTC")
+        return no_room_for_a_run(used, CAPS, free)
+
+    assert not full(CAP - 1, RUNS - 1)
+    assert full(CAP, 0) and full(0, RUNS)
+    # A model on this Mac costs nothing, and its run still counts as one.
+    assert not full(CAP, 0, free=True) and full(0, RUNS, free=True)
+    assert not no_room_for_a_run(DayCount(DAY, CAP, 9, 0, "UTC"), DayCaps(), False)
 
 
 def test_with_no_caps_nothing_is_ever_reached() -> None:
