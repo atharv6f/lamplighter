@@ -13,6 +13,7 @@ import dataclasses
 from collections.abc import Awaitable, Callable, Sequence
 
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryTraceCursor
+from lamplighter.core.event_types import SESSION_STARTED
 from lamplighter.core.trace_projector import EVENTS_PER_PASS, PassDone, TraceProjector
 from lamplighter.ports import CursorMark, Event, Failure
 from tests.projector_kit import BUSY, ListedLog, TroubledSink
@@ -22,6 +23,10 @@ from tests.trace_place_kit import ListedFolders
 # More passes than any log of the tests needs. A drain that reaches it is
 # a projector that never finishes.
 _MOST_PASSES = 5_000
+# How often one projector reads a chat, however long it grows: as it begins,
+# for its helpers, its title and its runs, and once more for the title, after
+# the first message.
+_READS_OF_ONE_CHAT = 4
 
 
 def _idle_at(pos: int) -> PassDone:
@@ -125,7 +130,7 @@ async def _pass_after_each_event(events: Sequence[Event], keep: bool) -> list[st
         wrong += await _drain(kept if keep else made.projector())
     label = "a pass after each event" + (" with memory" if keep else "")
     wrong += await made.wrong(label) + made.twice(label)
-    if keep and made.log.reads:
+    if keep and made.log.reads > _READS_OF_ONE_CHAT:
         wrong.append(f"{label}: read a session {made.log.reads} times")
     return wrong
 
@@ -318,10 +323,12 @@ async def _started_anywhere_with_the_sink_down(events: Sequence[Event]) -> list[
             await made.cursor.move(CursorMark(pos=0, resets=0), at)
         made.sink.down = True
         kept = made.projector()
+        # A chat that began in the batch is sent whole, so each try reads it once.
+        whole = any(e.type == SESSION_STARTED for e in events if e.pos > at)
         for number in (1, 2, 3):
             reads = made.log.reads
             await kept.run_pass()
-            if number > 1 and made.log.reads != reads:
+            if number > 1 and made.log.reads - reads > whole:
                 wrong.append(f"started at {at}: pass {number} read a session")
     return wrong
 

@@ -137,7 +137,9 @@ def test_a_kill_log_reads_back_from_phoenix_as_it_was_sent(tmp_path: Path) -> No
         session = sent.attributes["gen_ai.conversation.id"]
         assert attributes["gen_ai.conversation.id"] == session
         # Phoenix files a span under a session by the name it holds of its chat.
-        assert attributes["session.id"] == shown_name("Note one and tick.", session)
+        assert attributes["session.id"] == shown_name(
+            "Note one and tick.", str(session)
+        )
         assert (row["status_code"] == "ERROR") == (sent.error is not None)
         assert (row["status_code"] == "OK") == sent.went_well
 

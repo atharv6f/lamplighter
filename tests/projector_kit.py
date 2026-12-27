@@ -27,7 +27,8 @@ class ListedLog:
     """Serves a list of saved events as a log that is only read.
 
     `shown` is how many of the events a reader sees, so a test can let the
-    log grow one event at a time. It counts every read of a session.
+    log grow one event at a time. It counts every read of a session
+    that held an event. A made-up chat with no name has an empty side log.
     """
 
     def __init__(self, events: Sequence[Event], calls: list[str] | None = None) -> None:
@@ -51,12 +52,13 @@ class ListedLog:
         failed, self._fail_read = self._fail_read, None
         if failed is not None:
             return failed
-        self.reads += 1
-        return tuple(
+        found = tuple(
             event
             for event in self.events[: self.shown]
             if event.session_id == session_id and event.seq > after_seq
         )
+        self.reads += bool(found)
+        return found
 
     async def tail(self, after_pos: int, limit: int) -> tuple[Event, ...] | Failure:
         self.calls.append(f"log.tail {after_pos} {limit}")

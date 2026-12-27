@@ -305,8 +305,8 @@ offered = true
 [traces]
 # Phoenix's address: http://127.0.0.1: and its port. No other form is taken.
 phoenix_url = "http://127.0.0.1:6006"
-# The Phoenix project the spans are filed under.
-project = "lamplighter"
+# Each folder of chats is a project in Phoenix. A name here, as in
+# project = "all-of-it", files every chat in that one project.
 
 # Coding, as in lamplighter.toml. No bench run uses it.
 [code]
