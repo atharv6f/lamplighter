@@ -63,7 +63,7 @@ MODE_ASK = "mode_ask"
 # yes to before the mode changed.
 READ_ONLY_REASON = "this session's mode is read only, so it changes nothing"
 _ASK_REASON = "this session's mode asks before each change"
-# A change others will see that names a day that looks wrong, refused once.
+# A change off this Mac that names a day that looks wrong, refused once.
 WRONG_DAY = "wrong_day"
 # The tools that write what a job is told.
 _JOB_WORDS = frozenset({"propose_job", "change_job"})
