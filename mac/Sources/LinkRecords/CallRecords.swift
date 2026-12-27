@@ -3725,14 +3725,11 @@ public struct JobListParams: Codable, Sendable, Equatable {
 
 /// The jobs in force, and any draft not yet saved.
 public struct JobListReturns: Codable, Sendable, Equatable {
-    /// In the jobs file's order.
+    /// The job set up first comes first.
     public let jobs: [Job]
 
     /// Drafts the owner has not confirmed yet.
     public let drafts: [JobDraft]
-
-    /// What is wrong with the jobs file, when it did not load.
-    public let problem: MarkedText?
 
     /// The mark of the `jobs` collection.
     public let rev: Rev
@@ -3741,10 +3738,9 @@ public struct JobListReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(jobs: [Job], drafts: [JobDraft], problem: MarkedText? = nil, rev: Rev, atPos: Pos) {
+    public init(jobs: [Job], drafts: [JobDraft], rev: Rev, atPos: Pos) {
         self.jobs = jobs
         self.drafts = drafts
-        self.problem = problem
         self.rev = rev
         self.atPos = atPos
     }
@@ -3752,7 +3748,6 @@ public struct JobListReturns: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case jobs
         case drafts
-        case problem
         case rev
         case atPos = "at_pos"
     }
@@ -4064,13 +4059,18 @@ public struct JobPauseParams: Codable, Sendable, Equatable {
     /// Which.
     public let job: JobId
 
+    /// The local day it goes on again by itself, as 2027-01-04. Left out, it stays paused.
+    public let until: String?
+
     /// Makes the record from its fields.
-    public init(job: JobId) {
+    public init(job: JobId, until: String? = nil) {
         self.job = job
+        self.until = until
     }
 
     private enum CodingKeys: String, CodingKey {
         case job
+        case until
     }
 }
 
@@ -4090,7 +4090,40 @@ public struct JobPauseReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Turn a paused job back on. It always takes the stronger confirmation.
+/// End a job. It starts no more, and its runs and all it made stay. It takes power away, so it is a
+/// press.
+public struct JobEndParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let job: JobId
+
+    /// Makes the record from its fields.
+    public init(job: JobId) {
+        self.job = job
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+    }
+}
+
+/// End a job. It starts no more, and its runs and all it made stay. It takes power away, so it is a
+/// press.
+public struct JobEndReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Turn a job that is paused or has ended back on. It always takes the stronger confirmation.
 public struct JobResumeParams: Codable, Sendable, Equatable {
     /// Which.
     public let job: JobId
@@ -4110,7 +4143,7 @@ public struct JobResumeParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Turn a paused job back on. It always takes the stronger confirmation.
+/// Turn a job that is paused or has ended back on. It always takes the stronger confirmation.
 public struct JobResumeReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
@@ -4199,8 +4232,7 @@ public struct JobDraftReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Put a draft in force, exactly as it was shown. The service writes the jobs file. A job cannot be
-/// saved without a check.
+/// Put a draft in force, exactly as it was shown. A job cannot be saved without a check.
 public struct JobSaveParams: Codable, Sendable, Equatable {
     /// The draft.
     public let draft: String
@@ -4220,8 +4252,7 @@ public struct JobSaveParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Put a draft in force, exactly as it was shown. The service writes the jobs file. A job cannot be
-/// saved without a check.
+/// Put a draft in force, exactly as it was shown. A job cannot be saved without a check.
 public struct JobSaveReturns: Codable, Sendable, Equatable {
     /// The job now in force.
     public let job: Job

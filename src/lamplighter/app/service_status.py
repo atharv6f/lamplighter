@@ -8,11 +8,11 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
+from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.app.worker_lanes import working_sessions
 from lamplighter.core import (
     Asking,
     DailyCaps,
-    JobsReading,
     OpenQuestions,
     ReadySessions,
     ReplyPlaces,
@@ -32,6 +32,7 @@ from lamplighter.ports import (
     EventLog,
     Failure,
     Inbox,
+    JobStore,
     Outbox,
 )
 from lamplighter.ports.owner_records import Status
@@ -46,7 +47,7 @@ class StatusParts:
     `outbox` and `places` say which replies wait on the Mac for a client
     to show them. `telegram` is the Telegram channel, `heartbeat` the ping and `health`
     the watch of the programs beside the service, each None when there is
-    none. `jobs` is the jobs file as it is read now. `readies` are the
+    none. `jobs` keeps your jobs. `readies` are the
     lanes' queues, the chat lane's first. `unused_copies` counts the ready
     copies no open run held at the start, or None until they are
     counted. `paused_since` is when you paused all work but the chats, if
@@ -67,7 +68,7 @@ class StatusParts:
     telegram: TelegramChannel | None
     heartbeat: HeartbeatWatch | None
     health: HealthWatch | None
-    jobs: JobsReading
+    jobs: JobStore
     unused_copies: int | None
     paused_since: str | None
 
@@ -120,6 +121,9 @@ async def facts_of(
     kept = await parts.inbox.pending() if safe_mode else ()
     if isinstance(kept, Failure):
         return kept
+    jobs = await set_up_jobs(parts.jobs)
+    if isinstance(jobs, Failure):
+        return jobs
     caps = parts.caps.caps
     return StatusFacts(
         now=parts.clock.now(),
@@ -144,8 +148,7 @@ async def facts_of(
         heartbeat_set_up=parts.heartbeat is not None,
         last_ping=None if parts.heartbeat is None else parts.heartbeat.last_ping,
         health=() if parts.health is None else parts.health.states(),
-        next_jobs=next_jobs(parts.jobs.in_force, parts.clock.now()),
-        jobs_problem=parts.jobs.problem,
+        next_jobs=next_jobs(jobs, parts.clock.now()),
         leaves_mac=leaves_mac,
         unused_copies=parts.unused_copies,
         paused_since=parts.paused_since,

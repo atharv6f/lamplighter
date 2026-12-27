@@ -1,21 +1,19 @@
-"""What turning a paused job back on would do, from the ledger, files and rollout.
+"""What turning a job that is paused or over back on would do.
 
 The missed time that would run at once is the one the next tick would
 claim for the job if it were on now, worked out by the tick's own plan,
 so the answer and the tick never differ.
 """
 
-import dataclasses
-
 from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.core import run_is_open, tick
+from lamplighter.core.job_change import turned_on
 from lamplighter.core.link import LastRun, changed_since
 from lamplighter.ports import (
     RUN_STARTED,
     Failure,
-    JobsFile,
     RowsQuery,
     ScheduledJob,
     rollout_state,
@@ -25,21 +23,21 @@ from lamplighter.ports.owner_records import ResumeFacts
 
 
 async def if_resumed(
-    context: LinkContext, parts: JobsParts, in_force: JobsFile, job: ScheduledJob
+    context: LinkContext, parts: JobsParts, job: ScheduledJob
 ) -> ResumeFacts | Failure:
-    """Give what turning `job`, a job of `in_force`, back on now would do."""
+    """Give what turning `job` back on now would do."""
     last = await _last_run(context, parts, job.id)
     if isinstance(last, Failure):
         return last
     rows = await parts.rollout.rows()
     if isinstance(rows, Failure):
         return rows
-    hashes = check_hashes(parts.folder, in_force, file_bytes)
-    at_once = await _runs_at_once(context, parts, in_force, job, hashes)
+    hashes = check_hashes(parts.folder, (job,), file_bytes)
+    at_once = await _runs_at_once(context, parts, job, hashes)
     if isinstance(at_once, Failure):
         return at_once
     return ResumeFacts(
-        paused_since=job.paused_at,
+        paused_since=job.ended_at or job.paused_at,
         runs_at_once=at_once,
         changed=changed_since(job, last, hashes, rollout_state(rows).active),
         never_ran=last is None,
@@ -85,7 +83,6 @@ async def _last_run(
 async def _runs_at_once(
     context: LinkContext,
     parts: JobsParts,
-    in_force: JobsFile,
     job: ScheduledJob,
     hashes: dict[str, str | None],
 ) -> str | None | Failure:
@@ -102,12 +99,12 @@ async def _runs_at_once(
     open_jobs = await _open(context, parts, job.id)
     if isinstance(open_jobs, Failure):
         return open_jobs
-    on = dataclasses.replace(job, enabled=True, paused_at=None)
+    now = context.clock.now()
     plan = tick(
-        dataclasses.replace(in_force, jobs=(on,)),
+        (turned_on(job, now),),
         horizons,
         newest,
-        context.clock.now(),
+        now,
         open_jobs,
         hashes,
         {(skip.job_id, skip.due_at) for skip in skips},

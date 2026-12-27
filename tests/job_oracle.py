@@ -10,27 +10,27 @@ the job.
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from lamplighter.ports import WEEKDAYS, ScheduledJob
+from lamplighter.ports import WEEKDAYS, AtTimes, Every, Once, ScheduledJob, Start
 
 _MINUTE = timedelta(minutes=1)
 
 
 def due_times(
-    job: ScheduledJob, zone: str, after: datetime, upto: datetime
+    job: ScheduledJob, after: datetime, upto: datetime
 ) -> tuple[datetime, ...]:
     """Give every instant `t` of the job with `after < t <= upto`, in UTC, in order.
 
-    A minute of `every_minutes = n` is kept when its distance from midnight
-    UTC of its own UTC date is a whole multiple of n. A minute of `times`
-    or `once` is kept when it is the first instant of a listed local time
+    A minute of an every-n-minutes start is kept when its distance from midnight
+    UTC of its own UTC date is a whole multiple of n. A minute of a
+    start at times or once is kept when it is the first instant of a listed local time
     on a listed day, or, when the clocks jumped over that time, the first
     minute after the jump.
     """
-    local = ZoneInfo(zone)
+    local = ZoneInfo(job.zone)
     minute = _first_whole_minute_after(after.astimezone(UTC))
     found: list[datetime] = []
     while minute <= upto:
-        if _is_due(job, local, minute):
+        if any(_is_due(start, local, minute) for start in job.starts):
             found.append(minute)
         minute += _MINUTE
     return tuple(found)
@@ -41,21 +41,20 @@ def _first_whole_minute_after(instant: datetime) -> datetime:
     return whole + _MINUTE
 
 
-def _is_due(job: ScheduledJob, zone: ZoneInfo, minute: datetime) -> bool:
-    if job.every_minutes is not None:
-        since_midnight = minute.hour * 60 + minute.minute
-        return since_midnight % job.every_minutes == 0
-    if job.once is not None:
-        on = datetime.strptime(job.once, "%Y-%m-%d %H:%M")
-        return _lands_on(minute, zone, on.date(), on.time())
-    for text in job.times or ():
-        at = time.fromisoformat(text)
-        for day in _local_dates(minute, zone):
-            if WEEKDAYS[day.weekday()] in (job.days or WEEKDAYS) and _lands_on(
-                minute, zone, day, at
-            ):
-                return True
-    return False
+def _is_due(start: Start, zone: ZoneInfo, minute: datetime) -> bool:
+    match start:
+        case Every(minutes):
+            return (minute.hour * 60 + minute.minute) % minutes == 0
+        case Once(at):
+            on = datetime.strptime(at, "%Y-%m-%d %H:%M")
+            return _lands_on(minute, zone, on.date(), on.time())
+        case AtTimes(times, days):
+            return any(
+                WEEKDAYS[day.weekday()] in days
+                and _lands_on(minute, zone, day, time.fromisoformat(text))
+                for text in times
+                for day in _local_dates(minute, zone)
+            )
 
 
 def _local_dates(minute: datetime, zone: ZoneInfo) -> tuple[date, ...]:

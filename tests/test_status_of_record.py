@@ -43,7 +43,6 @@ BUSY = dataclasses.replace(
         ),
     ),
     next_jobs=(NextJob(JobName("tidy", False), START + timedelta(hours=3)),),
-    jobs_problem="jobs.toml line 3: made-up problem.",
     unused_copies=None,
     last_ping=START - timedelta(minutes=4),
     health=(

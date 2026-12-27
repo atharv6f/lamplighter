@@ -169,11 +169,6 @@
      "The next few occurrences of jobs."
     ],
     [
-     "jobs_problem",
-     "MarkedText?",
-     "What is wrong with the jobs file, when it did not load. The jobs of the last good read stay in force."
-    ],
-    [
      "unused_copies",
      "int?",
      "Working copies no open run works in. Null when they have not been counted since the start."

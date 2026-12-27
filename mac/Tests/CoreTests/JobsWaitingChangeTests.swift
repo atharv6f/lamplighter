@@ -24,7 +24,7 @@ private func change(_ id: String = "drf_change", replacing hash: String = "hash-
 private func jobs(_ drafts: [JobDraft]) -> ReadState<JobListReturns> {
     .loaded(
         JobListReturns(
-            jobs: [mail], drafts: drafts, problem: nil, rev: Rev(rawValue: "made-up"), atPos: 1))
+            jobs: [mail], drafts: drafts, rev: Rev(rawValue: "made-up"), atPos: 1))
 }
 
 private func done(_ draft: JobDraft) throws -> LinkOperation {

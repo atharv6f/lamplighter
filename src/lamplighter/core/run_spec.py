@@ -26,14 +26,15 @@ type RunKind = Literal["chat", "trial", "shadow", "comment"]
 
 @dataclass(frozen=True, slots=True)
 class WakePages:
-    """The pages whose change wakes a job, in the order of its file.
+    """The pages whose change wakes a job, in the order you gave.
 
-    `job_hash` is the hash of the job as its occurrence was claimed. Only
-    a good run of the same job, unedited, gives pages to compare with.
+    `brief` and `skill` are what the job does with them. A job that is asked
+    for something else since its last good run wakes with no page changed.
     """
 
     urls: tuple[str, ...]
-    job_hash: str
+    brief: str
+    skill: str | None
 
 
 # The claim check, named as a check that is a file would be: it has no

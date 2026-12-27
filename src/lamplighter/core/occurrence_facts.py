@@ -14,7 +14,6 @@ from lamplighter.ports import (
     CHECKED_ROW_VERSION,
     CLAIMS,
     MISSING_CHECK,
-    JobsFile,
     OccurrenceMode,
     OccurrenceRow,
     ScheduledJob,
@@ -41,7 +40,6 @@ class OccurrenceFacts:
     """
 
     job: ScheduledJob
-    jobs_hash: str
     job_json: str
     job_hash: str
     now: str
@@ -82,7 +80,6 @@ class OccurrenceFacts:
             mode=claimed,
             session_id=None if claimed is None else job_session_id(key),
             deliver_to=self.job.channel,
-            jobs_hash=self.jobs_hash,
             job_hash=self.job_hash,
             job_json=self.job_json,
             claimed_at=self.now,
@@ -96,7 +93,6 @@ class OccurrenceFacts:
 
 def facts_of(
     job: ScheduledJob,
-    jobs: JobsFile,
     check_hashes: Mapping[str, str | None],
     now: datetime,
 ) -> OccurrenceFacts:
@@ -105,16 +101,14 @@ def facts_of(
     `check_hashes` holds the hash of each check and wake test file the job
     names, or None for a file that is not there.
     """
-    text = job_json(job, jobs.zone)
+    text = job_json(job)
     check = None if job.check == CLAIMS else _hash_of(job.check, check_hashes)
     wake = None if job.wake_test is None else _hash_of(job.wake_test, check_hashes)
-    return OccurrenceFacts(
-        job, jobs.hash, text, job_hash(text), utc_text(now), check, wake
-    )
+    return OccurrenceFacts(job, text, job_hash(text), utc_text(now), check, wake)
 
 
 def _hash_of(name: str, check_hashes: Mapping[str, str | None]) -> str:
-    # The caller reads every name a job in force gives, so a name that is
+    # The caller reads every name a job gives, so a name that is
     # not in the map is a bug.
     found = check_hashes[name]
     return MISSING_CHECK if found is None else found
