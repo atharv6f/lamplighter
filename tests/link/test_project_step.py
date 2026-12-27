@@ -136,6 +136,56 @@ def test_a_fact_not_in_use_is_never_said_to_be_remembered(
     assert (done.label, done.state) == (label, "done")
 
 
+@pytest.mark.parametrize(
+    ("tool", "arguments", "saved", "labels"),
+    [
+        (
+            "make_artifact",
+            {"type": "document"},
+            None,
+            ("asked_how_to_make", "asked_how_to_make"),
+        ),
+        (
+            "make_artifact",
+            {"type": "sheet", "title": "Trip", "text": "{}"},
+            {"what": "made", "type": "sheet"},
+            ("made_sheet", "made_sheet"),
+        ),
+        # The model named no type that there is.
+        (
+            "make_artifact",
+            {"type": "song", "text": "La"},
+            None,
+            ("asked_how_to_make", "asked_how_to_make"),
+        ),
+        (
+            "change_artifact",
+            {"id": "a-1"},
+            {"what": "changed", "type": "document"},
+            ("changed_artifact", "changed_document"),
+        ),
+        ("change_artifact", {"id": "a-1"}, None, ("changed_artifact",) * 2),
+        ("read_artifact", {"id": "a-1"}, None, ("read_artifact",) * 2),
+        ("find_artifacts", {}, None, ("searched_artifacts",) * 2),
+    ],
+)
+def test_a_call_about_an_artifact_is_named_by_its_type(
+    tool: str,
+    arguments: JsonObject,
+    saved: JsonObject | None,
+    labels: tuple[str, str],
+) -> None:
+    log = Log()
+    call = ToolCallPart(id="call-1", name=tool, arguments=arguments)
+    state, _ = _replied(log, call)
+    running = fold(state, _intent(log, call))
+    more = {} if saved is None else {"artifact": saved}
+    done = _step(fold(running.fold, _result(log, call, **more)))
+    assert (_step(running).label, done.label) == labels
+    asked = _step(running).asked_for
+    assert (asked and asked.text) == arguments.get("title")
+
+
 def test_a_look_at_a_page_has_a_fixed_name() -> None:
     log = Log()
     asked: JsonObject = {"file": 1, "page": 2}
@@ -222,41 +272,16 @@ def test_what_a_chat_does_with_jobs_and_skills_has_a_name(
     assert _step(fold(state, _intent(log, call))).label == label
 
 
-@pytest.mark.parametrize(
-    ("tool", "saved", "label"),
-    [
-        ("make_artifact", "a-00000000000a", "made_artifact"),
-        # The first call of the kind asks only how one is written.
-        ("make_artifact", None, "read_how_to_make"),
-        ("change_artifact", "a-00000000000a", "changed_artifact"),
-        ("read_artifact", None, "read_artifact"),
-        ("find_artifacts", None, "looked_for_artifacts"),
-    ],
-)
-def test_a_step_says_which_artifact_it_saved_and_never_one_it_did_not(
-    tool: str, saved: str | None, label: str
-) -> None:
-    log = Log()
-    call = ToolCallPart(id="call-4", name=tool, arguments={"title": "Trip"})
-    state, _ = _replied(log, call)
-    state = fold(state, _intent(log, call)).fold
-    more: JsonObject = (
-        {} if saved is None else {"artifact": {"id": saved, "version": 1}}
-    )
-    step = _step(fold(state, _result(log, call, **more)))
-    assert (step.artifact, step.label) == (saved, label)
-    if label == "read_how_to_make":
-        # Nothing with that title is there yet.
-        assert step.asked_for is None
-
-
-def test_a_failed_call_to_make_an_artifact_keeps_its_name() -> None:
+@pytest.mark.parametrize("what", ["made", "changed"])
+def test_a_step_says_which_artifact_it_saved(what: str) -> None:
     log = Log()
     call = ToolCallPart(id="call-4", name="make_artifact", arguments={"title": "Trip"})
     state, _ = _replied(log, call)
     state = fold(state, _intent(log, call)).fold
-    step = _step(fold(state, _result(log, call, is_error=True)))
-    assert (step.artifact, step.label, step.state) == (None, "made_artifact", "failed")
+    assert _step(fold(state, _result(log, call))).artifact is None
+    saved: JsonObject = {"id": "a-00000000000a", "version": 1, "what": what}
+    step = _step(fold(state, _result(log, call, artifact=saved)))
+    assert step.artifact == "a-00000000000a"
 
 
 def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:

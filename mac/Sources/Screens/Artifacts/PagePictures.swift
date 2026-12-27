@@ -3,6 +3,7 @@
 // with many cards doesn't keep many web views.
 
 import AppKit
+import LinkRecords
 import WebKit
 
 /// Takes pictures of pages, behind the same walls as a page that is open.
@@ -11,8 +12,9 @@ import WebKit
 
     /// A picture's size on a card.
     static let size = CGSize(width: 364, height: 148)
-    /// How wide the page is laid out: as beside a chat, and then made small.
-    private static let pageWidth: CGFloat = 960
+    /// How wide a page is laid out, before it is made small: as beside a chat,
+    /// or a whole slide.
+    static func pageWidth(of type: ArtifactType) -> CGFloat { type == .slides ? 1920 : 960 }
 
     /// The pictures taken last, by the page's text, so a card that comes
     /// back on the screen doesn't have its page drawn again.
@@ -34,7 +36,7 @@ import WebKit
     /// The start of the page as it looks once loaded, or nil when no picture
     /// could be taken. One page is drawn at a time, and none for a card that
     /// is gone when its turn comes.
-    func picture(of html: String) async -> NSImage? {
+    func picture(of html: String, pageWidth: CGFloat = 960) async -> NSImage? {
         if let known = taken.object(forKey: html as NSString) { return known }
         let before = last
         let turn = Task {
@@ -42,7 +44,7 @@ import WebKit
             guard !Task.isCancelled, !tooSlow.contains(html.hashValue),
                 !has(html)
             else { return }
-            if let picture = await take(html) {
+            if let picture = await take(html, pageWidth) {
                 taken.setObject(picture, forKey: html as NSString)
             }
         }
@@ -58,7 +60,7 @@ import WebKit
     /// Whether the page's picture is there already.
     func has(_ html: String) -> Bool { taken.object(forKey: html as NSString) != nil }
 
-    private func take(_ html: String) async -> NSImage? {
+    private func take(_ html: String, _ pageWidth: CGFloat) async -> NSImage? {
         let shot = PageShot()
         let limit = timeLimit
         let timer = Task {
@@ -68,9 +70,10 @@ import WebKit
             shot.end(with: nil)
         }
         defer { timer.cancel() }
-        let height = Self.pageWidth * Self.size.height / Self.size.width
+        let height = pageWidth * Self.size.height / Self.size.width
         return await shot.take(
-            html, page: CGSize(width: Self.pageWidth, height: height), width: Self.size.width)
+            html, page: CGSize(width: pageWidth, height: height), width: Self.size.width,
+            within: limit)
     }
 }
 
@@ -80,14 +83,13 @@ import WebKit
     private var page: WalledPage? = WalledPage(pageRuns: false)
     private var waiting: CheckedContinuation<NSImage?, Never>?
 
-    func take(_ html: String, page size: CGSize, width: CGFloat) async -> NSImage? {
+    func take(_ html: String, page size: CGSize, width: CGFloat, within limit: Duration) async
+        -> NSImage?
+    {
         await page?.open(html)
         page?.view?.frame = CGRect(origin: .zero, size: size)
-        while page?.state == .opening {
-            // The card is gone: `sleep` throws, and nobody waits any more.
-            do { try await Task.sleep(for: .milliseconds(20)) } catch { return nil }
-        }
-        guard let view = page?.view else { return nil }
+        // False too when the card is gone, or the time is up.
+        guard await page?.opened(within: limit) == true, let view = page?.view else { return nil }
         let settings = WKSnapshotConfiguration()
         settings.snapshotWidth = NSNumber(value: Double(width))
         return await withCheckedContinuation { continuation in
@@ -100,6 +102,7 @@ import WebKit
 
     /// Ends with the picture. A later end finds nobody waiting.
     func end(with picture: NSImage?) {
+        page?.close()
         page = nil
         waiting?.resume(returning: picture)
         waiting = nil

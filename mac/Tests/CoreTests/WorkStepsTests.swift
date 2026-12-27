@@ -46,26 +46,22 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
 
 @Test func whatAChatDoesWithArtifactsReadsAsASentence() {
     let work = row([
-        step("a", "read_how_to_make", tool: "make_artifact"),
-        step("b", "made_artifact", tool: "make_artifact", asked: "Rent or buy"),
+        step("a", "asked_how_to_make", tool: "make_artifact"),
+        step("b", "made_page", tool: "make_artifact", asked: "Rent or buy"),
         step("c", "read_artifact", tool: "read_artifact"),
-        step("d", "changed_artifact", tool: "change_artifact", target: "artifacts"),
-        step("e", "looked_for_artifacts", tool: "find_artifacts", asked: "rent"),
-        step("f", "made_artifact", tool: "make_artifact", .running, asked: "Trip"),
+        step("d", "changed_document", tool: "change_artifact", target: "artifacts"),
+        step("e", "searched_artifacts", tool: "find_artifacts", asked: "rent"),
+        step("f", "made_sheet", tool: "make_artifact", .running, asked: "Trip"),
     ])
     #expect(
         lines(work) == [
-            "Read how to make it", "Made Rent or buy", "Read something made earlier",
-            "Changed something made earlier", "Searched what was made earlier for rent",
-            "Making Trip",
+            "Got ready to make it", "Made Rent or buy", "Read what was made earlier",
+            "Changed a document", "Looked for rent", "Making Trip",
         ])
     for tool in ["make_artifact", "read_artifact", "change_artifact", "find_artifacts"] {
         #expect(ToolNames.ownWords(tool) != nil)
     }
-    for label in [
-        "made_artifact", "read_how_to_make", "changed_artifact", "read_artifact",
-        "looked_for_artifacts",
-    ] { #expect(WorkingTheme(label: label) != nil) }
+    for label in artifactPhrases.keys { #expect(WorkingTheme(label: label) != nil) }
 }
 
 @Test func aStepInAnAccountNeverShowsItsToolsOwnNameOrIds() {

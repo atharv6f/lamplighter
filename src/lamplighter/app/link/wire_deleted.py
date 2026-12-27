@@ -4,8 +4,14 @@ import sqlite3
 from functools import partial
 from pathlib import Path
 
-from lamplighter.adapters.sqlite import SqliteDeletedStore, clear_log, remove_packets
+from lamplighter.adapters.sqlite import (
+    SqliteActStore,
+    SqliteDeletedStore,
+    clear_log,
+    remove_packets,
+)
 from lamplighter.app.artifact_stores import ArtifactStores
+from lamplighter.app.comment_delete import NO_HELPERS, CommentDelete
 from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link.own_parts import WireSources
@@ -18,10 +24,19 @@ def wire_deleted(sources: WireSources) -> KeptThings:
 
     The reader only lists them, since it refuses every act.
     """
+    connection, service = sources.stores.connection, sources.service
+    largest = sources.config.store.max_record_bytes
     return kept_things(
-        sources.stores.connection,
+        connection,
         wire_memory(sources).store,
         sources.stores.artifacts,
+        CommentDelete(
+            NO_HELPERS if service is None else service.comment_helpers,
+            sources.stores.log,
+            SqliteActStore(connection, sources.clock, largest)
+            if service is None
+            else service.opened.acts,
+        ),
         sources.built.find(FileSweep),
         sources.folder,
     )
@@ -31,6 +46,7 @@ def kept_things(
     connection: sqlite3.Connection,
     memory: MemoryStore,
     artifacts: ArtifactStores,
+    comments: CommentDelete,
     sweep: FileSweep | None,
     folder: Path,
 ) -> KeptThings:
@@ -39,6 +55,7 @@ def kept_things(
         store=SqliteDeletedStore(connection),
         memory=memory,
         artifacts=artifacts,
+        comments=comments,
         files_unused=(lambda _hashes: None) if sweep is None else sweep.unused,
         remove_packets=partial(remove_packets, folder / AUDIT_FOLDER),
         clear_log=partial(clear_log, connection),

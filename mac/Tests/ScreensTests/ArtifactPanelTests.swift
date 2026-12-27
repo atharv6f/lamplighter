@@ -39,7 +39,8 @@ private func answer() -> Json {
             "text_font": .string("Georgia"), "heading_size": .int(22), "text_size": .int(12),
             "spacing": .string("normal"), "corners": .int(6),
         ]),
-        "parts": .string(parts), "next_offset": .null, "at_pos": .int(1),
+        "parts": .string(parts), "next_offset": .null, "rev": .string("1"),
+        "at_pos": .int(1),
     ])
 }
 
@@ -79,6 +80,11 @@ private func withTheArtifactMade(_ records: Json?) throws -> Json {
     frame.source.loader.holdAnswers([
         HeldAnswer(method: "artifact.get", params: [:], answer: .result(answer()))
     ])
+    return window(of: frame)
+}
+
+/// A window off every screen that shows the frame.
+@MainActor private func window(of frame: ShellFrame) -> NSWindow {
     let window = NSWindow(
         contentRect: NSRect(x: -9000, y: -9000, width: 1440, height: 900),
         styleMask: [.borderless], backing: .buffered, defer: false)
@@ -199,6 +205,19 @@ private func isGreen(_ color: NSColor?) -> Bool {
         #expect(isGreen(drawn.colorAt(x: drawn.pixelsWide - 4, y: drawn.pixelsHigh - 4)))
     }
 
+    @Test(.timeLimit(.minutes(1))) func aPictureOfSlidesShowsTheWholeWidthOfOne() async throws {
+        let picture = try #require(
+            await PagePictures().picture(
+                of: "<body style='margin:0'><div style='width:1900px;height:900px'></div>"
+                    + "<div style='position:absolute;left:1800px;top:0;width:120px;height:900px;"
+                    + "background:#00aa55'></div>",
+                pageWidth: PagePictures.pageWidth(of: .slides)))
+        let data = try #require(picture.tiffRepresentation)
+        let drawn = try #require(NSBitmapImageRep(data: data))
+        #expect(isGreen(drawn.colorAt(x: drawn.pixelsWide - 4, y: 4)))
+        #expect(!isGreen(drawn.colorAt(x: drawn.pixelsWide / 2, y: 4)))
+    }
+
     @Test(.timeLimit(.minutes(1))) func aPageRunsNoCodeForItsPicture() async throws {
         let picture = try #require(
             await PagePictures().picture(
@@ -219,6 +238,21 @@ private func isGreen(_ color: NSColor?) -> Bool {
         #expect(!pictures.has("<p>Rent or buy"))
         #expect(await pictures.picture(of: "<p>Rent or buy") != nil)
         #expect(pictures.has("<p>Rent or buy"))
+    }
+
+    @Test(.timeLimit(.minutes(2)))
+    func whatACommentChangedIsMarkedInThePage() async throws {
+        let commented = chatFixture.deletingLastPathComponent()
+            .appendingPathComponent("Chat.commented.json")
+        let window = window(of: try Fixture(contentsOf: commented).pictureFrame())
+        defer { window.close() }
+        #expect(
+            try await comesTrue(in: window) {
+                await ask(
+                    page(in: window.contentView),
+                    "return document.querySelector('[data-lamplighter]')?.textContent ?? ''"
+                )?.hasPrefix("What to ask") == true
+            })
     }
 
     @Test(.timeLimit(.minutes(1))) func theSameTextIsNotLoadedAnew() async throws {

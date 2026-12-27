@@ -104,9 +104,11 @@ Whether a model sees images is `images` in its `[[models]]` entry. Left out, it 
 
 ### Files in a message
 
-A message can hold up to 10 files, of up to 50 MB each: PDFs, and text files of any kind, such as notes, tables, LaTeX and code. The Mac app sends one in pieces with `file.add`, and names it when it sends the message. What a file is goes by its bytes and never by its name. An archive, a program or an Office document is refused with a line that says so.
+A message can hold up to 10 files, of up to 50 MB each: PDFs, Excel files (`.xlsx`), and text files of any kind, such as notes, tables, LaTeX and code. The Mac app sends one in pieces with `file.add`, and names it when it sends the message. What a file is goes by its bytes. Only for an Excel file its name counts too, since other files are zips like it. An archive, a program or another Office document is refused with a line that says so.
 
 Each file is read once, before the message is saved. PDFium opens a PDF in a small program behind the sandbox's wall, and gives the text of each page and what is filled in on a form. A page that shows something but holds next to no text, such as a scan, is drawn as an image, for the first 10 such pages. The message's images and these pages together are at most 10.
+
+openpyxl opens an Excel file in the same way, in a small program of its own behind the wall. The model is shown each tab's cells, its formulas and the answers they had when the file was last saved. With `make_artifact` it can turn an Excel or CSV file into a sheet. Code copies the rows, so the model never types them again. Formulas come along where column names can say them, and what can't come along is told. The file itself is never changed.
 
 The files of one message show the model 30,000 characters together: small ones whole, and the rest each cut to an even part of what they leave. The whole text is kept, and a note beside a cut file says how to read on, or look for words, with `read_output` and where some of the pages start. With a model that sees images, `look_at_page` shows any page, for a chart or a table. After a long chat is summed up, the note stays and the text goes, so the model can read the file again.
 
@@ -137,9 +139,17 @@ A run started under some texts is never carried on under others. The texts that 
 
 ## What a chat makes for you to keep
 
-In the service, a chat or a job can make a document and change it later, with `make_artifact`, `read_artifact`, `change_artifact` and `find_artifacts`. None of them asks you: each version is kept, and nothing leaves this Mac. The model writes a document as Markdown. The code keeps it in parts, a paragraph, a list item or a table each by itself, so a change touches only the parts it is about. The Mac app's chat shows a card for each, with its title and what it is.
+In the service, a chat or a job can make a document or slides and change them later, with `make_artifact`, `read_artifact`, `change_artifact` and `find_artifacts`. None of them asks you: each version is kept, and nothing leaves this Mac. The model writes a document as Markdown. The code keeps it in parts, a paragraph, a list item or a table each by itself, so a change touches only the parts it is about. The Mac app's chat shows a card for each, with its title and what it is.
 
-Each type of artifact has its own form, which turns text into parts and back. The port is in `src/lamplighter/ports/artifact_form.py`, and the form of a document in `src/lamplighter/adapters/markdown_documents/`.
+A model that writes a document before it was told how gets the rules back, and nothing is made. After a long document is saved, it is asked once to read it again, with the numbers that code found in nothing the model was given.
+
+You can type into a document in the app, and what you type is saved as an edit of its parts. The Word file is made by code from the same parts, in `src/lamplighter/adapters/word_documents/`, with its charts as Word's own. The PDF is the page, printed by the Mac to a file. No model writes either one.
+
+Write "@" at the end of a message to link an artifact. The model gets its id and title, and reads it with `read_artifact`.
+
+Each type of artifact has its own form, which turns text into parts and back. The port is in `src/lamplighter/ports/artifact_form.py`, and the form of a document in `src/lamplighter/adapters/markdown_documents/`, and that of slides in `src/lamplighter/adapters/slides/`.
+
+Slides are small pages of 1920 by 1080 pixels, which the model lays out freely with the few tags and the plain CSS the form takes. After each save the Mac app draws them off the screen and tells the service where everything stands. The service tells the model what runs off a slide, lies on something else or can't be read. With the app closed the model is told that nobody looked. What the app measured is also what the PowerPoint file is made from, in `src/lamplighter/adapters/powerpoint/`: its text, tables and charts can be changed in PowerPoint.
 
 ## The service
 

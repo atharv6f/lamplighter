@@ -18,6 +18,7 @@ from lamplighter.core.accounts import (
     tool_of,
 )
 from lamplighter.core.connector_grant import opens_account
+from lamplighter.core.link.artifact_steps import artifact_label, saved_artifact_label
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_choice import asked_or_handed
 from lamplighter.core.link.question_end import end_question
@@ -25,7 +26,7 @@ from lamplighter.core.link.session_fold import Folded, NewestReply, SessionFold
 from lamplighter.core.progress_text import steps_in
 from lamplighter.ports import Event
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports.json_value import JsonObject, JsonValue
 
 # Why a call its own tool refused, before any question, did not run. No
 # rule decided it, and the tool's own words are in its result.
@@ -50,10 +51,6 @@ LABELS = {
     "ask_you": "asked_you",
     "hand_over": "handed_over",
     "read_chat": "read_chat",
-    "make_artifact": "made_artifact",
-    "read_artifact": "read_artifact",
-    "change_artifact": "changed_artifact",
-    "find_artifacts": "looked_for_artifacts",
     "shell": "ran_command",
     "read_only_shell": "ran_command",
     "read_output": "read_output",
@@ -110,9 +107,9 @@ _ASKED_FOR = {
     # A chat's id, which the app turns into its title.
     "read_chat": "chat",
     "browser_press": "element",
+    "load_skill": "name",
     "make_artifact": "title",
     "find_artifacts": "words",
-    "load_skill": "name",
     "remember": "text",
     "recall": "query",
     "look_at_jobs": "job",
@@ -129,9 +126,6 @@ _ASKED_FOR = {
 # What a call to `remember` did, when it didn't put its fact in use: the fact
 # waits for your yes on the Memory page, or none was saved.
 _NOT_IN_USE = {"quarantined": "held_fact", "rejected": "saved_no_fact"}
-# A call that made no artifact, though it did not fail: the model's first call
-# of the kind asks only how one is written.
-_READ_HOW_TO_MAKE = "read_how_to_make"
 # Enough for a step's one line. The step in full holds every argument whole.
 _ASKED_FOR_CHARS = 200
 # The target of a call that names nothing in particular, as a command does:
@@ -249,17 +243,12 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
     step = known or _refused_step(fold, place, call_name, event)
     if step is None:
         return None
-    artifact = _artifact(payload.get("artifact"))
-    state = _state_of(harness, is_error)
-    label = _label_once_done(step, payload.get("memory"))
-    if label == LABELS["make_artifact"] and state == "done" and artifact is None:
-        # The title it gave is of something that isn't there yet.
-        step, label = replace(step, asked_for=None), _READ_HOW_TO_MAKE
     step = replace(
         step,
-        state=state,
-        label=label,
-        artifact=artifact,
+        artifact=_artifact(payload.get("artifact")),
+        state=_state_of(harness, is_error),
+        label=saved_artifact_label(payload.get("artifact"))
+        or _label_once_done(step, payload.get("memory")),
         ended_at=event.at,
         read_outside=payload.get("outside") is True or payload.get("tainted") is True,
     )
@@ -350,7 +339,7 @@ def _new_step(
         at=at,
         step=steps_in(fold.run_events),
         tool=tool,
-        label=step_label(tool),
+        label=artifact_label(tool, _arguments(fold, step_id)) or step_label(tool),
         asked_for=_asked_for(fold, step_id, tool),
         action_class=action_class,
         outward=False,
@@ -453,14 +442,19 @@ def step_target(target: JsonValue) -> records.MarkedText | None:
     return marked(target, "model")
 
 
+def _arguments(fold: SessionFold, step_id: str) -> JsonObject:
+    if fold.reply is None:
+        return {}
+    return fold.reply.calls[int(step_id.rsplit("/", 1)[1])].arguments or {}
+
+
 def _asked_for(fold: SessionFold, step_id: str, tool: str) -> records.MarkedText | None:
     # The start of the one argument that says what the call asked for. The
     # model wrote it, so it is marked as the model's words.
     argument = _ASKED_FOR.get(_by_its_app(tool))
-    if argument is None or fold.reply is None:
+    if argument is None:
         return None
-    call = fold.reply.calls[int(step_id.rsplit("/", 1)[1])]
-    text = (call.arguments or {}).get(argument)
+    text = _arguments(fold, step_id).get(argument)
     if not isinstance(text, str) or not text:
         return None
     return replace(

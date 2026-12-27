@@ -52,7 +52,9 @@ struct StepPhrase: Sendable {
 }
 
 /// The words of every label this app knows.
-let stepPhrases = ownToolPhrases.merging(accountPhrases) { own, _ in own }
+let stepPhrases = [accountPhrases, artifactPhrases].reduce(ownToolPhrases) { all, more in
+    all.merging(more) { own, _ in own }
+}
 
 /// What Lamplighter's own tools do.
 private let ownToolPhrases: [String: StepPhrase] = [
@@ -117,29 +119,6 @@ private let ownToolPhrases: [String: StepPhrase] = [
         doneOne: "Read a past chat", pastVerb: "Read", manyVerb: "Read",
         manyCalls: ("part of past chats", "parts of past chats"), atWork: "Reading a past chat",
         atWorkOnAsked: "Reading", act: ("read", "reads"), kind: .read),
-    "made_artifact": StepPhrase(
-        doneOne: "Made something new", pastVerb: "Made", beforeAsked: "Made",
-        manyVerb: "Made", manyCalls: ("new thing", "new things"),
-        atWork: "Making something new", atWorkOnAsked: "Making", kind: .edit),
-    // The end of a call that asked how one is written. While it works, it is
-    // still called as one that makes something.
-    "read_how_to_make": StepPhrase(
-        doneOne: "Read how to make it", pastVerb: "Read", manyVerb: "Read",
-        manyCalls: ("guide", "guides"), atWork: "Making something new", kind: .read),
-    "changed_artifact": StepPhrase(
-        doneOne: "Changed something made earlier", pastVerb: "Changed", manyVerb: "Made",
-        manyCalls: ("change to something made earlier", "changes to something made earlier"),
-        atWork: "Changing something made earlier", kind: .edit),
-    "read_artifact": StepPhrase(
-        doneOne: "Read something made earlier", pastVerb: "Read", manyVerb: "Read",
-        manyCalls: ("thing made earlier", "things made earlier"),
-        atWork: "Reading something made earlier", act: ("read", "reads"), kind: .read),
-    "looked_for_artifacts": StepPhrase(
-        doneOne: "Looked for things made earlier", pastVerb: "Looked for",
-        beforeAsked: "Searched what was made earlier for", manyVerb: "Ran",
-        manyCalls: ("search of what was made", "searches of what was made"),
-        atWork: "Looking for things made earlier",
-        atWorkOnAsked: "Searching what was made earlier for", kind: .search),
     "looked_into": StepPhrase(
         doneOne: "Looked into a question", pastVerb: "Looked into",
         beforeAsked: "Looked into:", manyVerb: "Looked into",

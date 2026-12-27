@@ -336,6 +336,17 @@ public enum CallAnswer<Returns: Sendable>: Sendable {
     case notDecoded
     /// No connection is open.
     case notLinked
+
+    /// The same answer with something else made of what it returns.
+    func map<Other: Sendable>(_ change: (Returns) -> Other) -> CallAnswer<Other> {
+        switch self {
+        case .answered(let returns): .answered(change(returns))
+        case .refused(let error): .refused(error)
+        case .noAnswer: .noAnswer
+        case .notDecoded: .notDecoded
+        case .notLinked: .notLinked
+        }
+    }
 }
 
 /// Why a connection ended.

@@ -48,7 +48,9 @@ struct ArtifactCard: View {
 
     private func card(_ shown: ShownArtifact) -> some View {
         let route = Route.artifact(session, shown.artifact.id)
-        let page = row.mayShow(shown.artifact) ? ArtifactPages.text(of: shown) : nil
+        let page =
+            row.mayShow(shown.artifact)
+            ? ArtifactPages.text(of: shown).map { PageFonts.added(to: $0, look: shown.look) } : nil
         return Button {
             context.navigation.openChatPanel(route)
         } label: {
@@ -65,7 +67,8 @@ struct ArtifactCard: View {
         .disabled(!context.opens(route))
         .task(id: page) {
             guard let page else { return picture = nil }
-            let taken = await PagePictures.shared.picture(of: page)
+            let taken = await PagePictures.shared.picture(
+                of: page, pageWidth: PagePictures.pageWidth(of: shown.artifact.type))
             if !Task.isCancelled { picture = taken }
         }
     }

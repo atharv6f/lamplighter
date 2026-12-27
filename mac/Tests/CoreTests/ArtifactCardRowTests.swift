@@ -8,7 +8,7 @@ import Testing
 private let made = "a-00000000000a"
 
 private func madeStep(_ id: String, artifact: String?, run: String = "r1") -> String {
-    stepJSON(id, step: 1, label: "made_artifact", run: run, artifact: artifact)
+    stepJSON(id, step: 1, label: "made_page", run: run, artifact: artifact)
 }
 
 @MainActor @Test func anArtifactHasOneCardUnderTheAnswerOfTheRunThatMadeIt() throws {
@@ -17,10 +17,10 @@ private func madeStep(_ id: String, artifact: String?, run: String = "r1") -> St
         items: [
             messageJSON("m1", "Compare renting and buying"),
             madeStep("t1", artifact: nil), madeStep("t2", artifact: made),
-            stepJSON("t3", step: 2, label: "changed_artifact", artifact: made),
+            stepJSON("t3", step: 2, label: "changed_page", artifact: made),
             replyJSON("y1"),
             messageJSON("m2", "Make it shorter", run: "r2"),
-            stepJSON("t4", step: 1, label: "changed_artifact", run: "r2", artifact: made),
+            stepJSON("t4", step: 1, label: "changed_page", run: "r2", artifact: made),
             madeStep("t5", artifact: "a-00000000000b", run: "r2"),
             replyJSON("y2", run: "r2"),
         ],
