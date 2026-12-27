@@ -79,15 +79,28 @@ private func slides(in page: String?) -> String? {
     #expect(SlidesPage.text([slide("p-1", "<section></section>"), noText], look: look) == nil)
 }
 
-@Test func onlyASlideThatIsThereIsHeard() {
-    #expect(SlidesTurned(#"{"slide":2,"of":6}"#) == .shows(slide: 2, of: 6))
-    #expect(SlidesTurned(#"{"ends":true}"#) == .ends)
+@Test func aBoxWhosePlaceIsTakenComesAtTheEnd() {
+    let page = SlidesPage.text(
+        [
+            slide("p-1", "<section><x-place name=\"b1\"></x-place><b>Sum</b></section>"),
+            box("p-2", in: "p-1", at: "b1", "<p>First</p>"),
+            box("p-3", in: "p-1", at: "b1", "<p>From another slide</p>"),
+        ], look: look)
+    #expect(
+        slides(in: page)
+            == "<section data-part=\"p-1\"><p data-part=\"p-2\">First</p><b>Sum</b>"
+            + "<p data-part=\"p-3\">From another slide</p></section>")
+}
+
+@Test func onlyASlideThatIsThereIsHeard() throws {
+    let turned = try #require(SlidesTurned(#"{"slide":2,"of":6}"#))
+    #expect(turned.slide == 2)
+    #expect(turned.count == 6)
+    #expect(SlidesWords.place(turned).text == "Slide 2 of 6")
     for said in [
         "", "2", "[]", "{}", #"{"slide":2}"#, #"{"slide":0,"of":6}"#, #"{"slide":7,"of":6}"#,
-        #"{"slide":1,"of":0}"#, #"{"slide":1,"of":-1}"#, #"{"ends":false}"#,
-        #"{"slide":"2","of":6}"#,
+        #"{"slide":1,"of":0}"#, #"{"slide":1,"of":-1}"#, #"{"slide":"2","of":6}"#,
     ] {
         #expect(SlidesTurned(said) == nil, "\(said)")
     }
-    #expect(SlidesWords.place(2, of: 6).text == "Slide 2 of 6")
 }

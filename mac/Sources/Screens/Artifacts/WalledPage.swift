@@ -79,6 +79,15 @@ import WebKit
         return try await scripts.call(function, of: script, with: text)
     }
 
+    /// Waits until the page has loaded, and says whether it did in time.
+    func opened(within limit: Duration = .seconds(5)) async -> Bool {
+        let pause = Duration.milliseconds(20)
+        for _ in 0..<Int(limit / pause) where state == .opening {
+            guard (try? await Task.sleep(for: pause)) != nil else { return false }
+        }
+        return state == .open
+    }
+
     /// Lets the page go, with whatever still runs in it.
     func close() {
         html = ""

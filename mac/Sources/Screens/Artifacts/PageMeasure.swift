@@ -15,26 +15,22 @@ import WebKit
 /// Where everything on an artifact's page is, as JSON, or nil when it can't be
 /// laid out or takes too long. Only slides are measured so far.
 @MainActor func measured(
-    _ shown: ShownArtifact, within limit: Duration = .seconds(12)
+    _ shown: ShownArtifact, within limit: Duration = .seconds(5)
 ) async -> String? {
     guard shown.artifact.type == .slides, let html = ArtifactPages.text(of: shown) else {
         return nil
     }
-    let page = WalledPage(scripts: [SlidesScripts.charts, SlidesScripts.measure])
-    return await within(
-        limit,
-        {
-            await page.show(html)
-            // The size of one slide: what lies under a word is only known for
-            // a place that the page shows. WebKit slows a page nobody sees,
-            // unless told otherwise.
-            page.view?.configuration.preferences.inactiveSchedulingPolicy = .none
-            page.view?.frame = CGRect(x: 0, y: 0, width: 1920, height: 1080)
-            while page.state == .opening {
-                guard (try? await Task.sleep(for: .milliseconds(20))) != nil else { return nil }
-            }
-            _ = try? await page.call("draw", of: "charts")
-            return try? await page.call("slides", of: "measure")
-        },
-        late: { page.close() })
+    let page = WalledPage(
+        scripts: [SlidesScripts.charts, SlidesScripts.measure], timeLimit: limit)
+    // A page that is still at work when its time is over stops here.
+    defer { page.close() }
+    await page.show(html)
+    // WebKit slows a page nobody sees, unless told otherwise.
+    page.view?.configuration.preferences.inactiveSchedulingPolicy = .none
+    // The size of one slide: what lies under a word is only known for a place
+    // that the page shows.
+    page.view?.frame = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+    guard await page.opened(within: limit) else { return nil }
+    _ = try? await page.call("draw", of: "charts")
+    return try? await page.call("slides", of: "measure")
 }

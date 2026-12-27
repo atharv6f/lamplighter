@@ -86,7 +86,8 @@ def _add_slide(deck: Any, slide: LaidOutSlide, notes: str) -> None:
     if not headings:
         shapes._spTree.remove(title._element)
     if notes:
-        made.notes_slide.notes_text_frame.text = clean(notes)
+        lines = (clean(line) for line in notes.split("\n"))
+        made.notes_slide.notes_text_frame.text = "\n".join(lines)
 
 
 def _is_heading(item: object) -> bool:

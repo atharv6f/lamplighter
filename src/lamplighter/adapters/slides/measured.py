@@ -6,7 +6,6 @@ layout.
 """
 
 import json
-import math
 import re
 from collections.abc import Callable
 from typing import cast
@@ -41,11 +40,15 @@ _FAULTS: dict[str, SlideFaultKind] = {
     "overlap": "overlap",
     "unreadable": "unreadable",
     "small": "small",
+    "covered": "covered",
 }
 # Far more than a slide can show, and small enough to hold in memory.
 _MOST_ENTRIES = 5_000
 _MOST_TEXT = 20_000
 _FARTHEST = 100_000.0
+_LARGEST = 3_000.0
+# A file's table takes time with each place in it, filled or not.
+_MOST_PLACES = 3_000
 
 
 def layout_of(measured: str) -> LaidOutSlides | Failure:
@@ -78,10 +81,16 @@ class _Fields:
         value = self._held.get(name)
         if not isinstance(value, str) or len(value) > _MOST_TEXT:
             raise _NotALayout
+        # Half an emoji is text in JSON, and can't be saved.
+        value.encode("utf-8")
         return value
 
     def number(self, name: str) -> float:
         return _number(self._held.get(name))
+
+    def size(self, name: str) -> float:
+        # More than this fills no slide, and no file can hold it.
+        return min(max(self.number(name), 0), _LARGEST)
 
     def count(self, name: str) -> int:
         value = self.number(name)
@@ -138,7 +147,9 @@ class _Fields:
 def _number(value: object) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise _NotALayout
-    if not math.isfinite(value) or abs(value) > _FARTHEST:
+    # What is no number fails this too, and a whole number too long to turn
+    # into another kind does no harm.
+    if not abs(value) <= _FARTHEST:
         raise _NotALayout
     return float(value)
 
@@ -164,7 +175,7 @@ def _shape(item: _Fields) -> SlideItem:
         spot=item.spot(),
         fill=item.maybe_color("fill"),
         edge=item.maybe_color("edge"),
-        edge_width=item.number("edge_width"),
+        edge_width=item.size("edge_width"),
         corner=item.number("corner"),
     )
 
@@ -175,7 +186,7 @@ def _text(item: _Fields) -> SlideItem:
         spot=item.spot(),
         heading=item.flag("heading"),
         align=item.align(),
-        line=item.number("line"),
+        line=item.size("line"),
         runs=item.every("runs", _run),
     )
 
@@ -185,11 +196,11 @@ def _list(item: _Fields) -> SlideItem:
         part_id=item.part(),
         spot=item.spot(),
         numbered=item.flag("numbered"),
-        line=item.number("line"),
-        indent=item.number("indent"),
+        line=item.size("line"),
+        indent=item.size("indent"),
         items=item.every(
             "items",
-            lambda each: ListItemSpot(each.every("runs", _run), each.number("gap")),
+            lambda each: ListItemSpot(each.every("runs", _run), each.size("gap")),
         ),
     )
 
@@ -202,7 +213,9 @@ def _table(item: _Fields) -> SlideItem:
         rows=item.numbers("rows"),
         cells=item.every("cells", _cell),
     )
-    # A cell outside the grid would stop the file from being made.
+    # No place at all, or a cell outside them, would stop the file from being made.
+    if not 0 < len(table.rows) * len(table.columns) <= _MOST_PLACES:
+        raise _NotALayout
     for cell in table.cells:
         if (
             cell.row + cell.row_span > len(table.rows)
@@ -225,7 +238,7 @@ def _cell(cell: _Fields) -> CellSpot:
         align=cell.align(),
         fill=cell.maybe_color("fill"),
         rule=cell.maybe_color("rule"),
-        rule_width=cell.number("rule_width"),
+        rule_width=cell.size("rule_width"),
         padding=(padding[0], padding[1]),
         runs=cell.every("runs", _run),
     )
@@ -243,7 +256,7 @@ def _chart(item: _Fields) -> SlideItem:
         values=chart.values if chart else (),
         color=item.color("color"),
         label_color=item.color("label_color"),
-        label_size=item.number("label_size"),
+        label_size=item.size("label_size"),
         label_font=item.text("label_font"),
     )
 
@@ -251,7 +264,7 @@ def _chart(item: _Fields) -> SlideItem:
 def _run(run: _Fields) -> TextRun:
     return TextRun(
         text=run.text("text"),
-        size=run.number("size"),
+        size=run.size("size"),
         bold=run.flag("bold"),
         italic=run.flag("italic"),
         color=run.color("color"),

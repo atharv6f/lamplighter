@@ -5,6 +5,7 @@ written back escaped. So a slide holds no script, no address and nothing a
 file could not show, whatever the model or a website put in it.
 """
 
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from html import escape
@@ -50,6 +51,9 @@ _ENDS = {
 }
 # An element left open beyond one of these belongs to what is around it.
 _HOLDERS = frozenset({"ul", "ol", "table", "section"})
+_NO_WORDS = re.compile(r"\bp-[0-9a-f]{12}\b|```(html|css)?")
+_SPANS = frozenset({"colspan", "rowspan"})
+_MOST_SPAN = 50
 # Deeper than any slide needs, and well under what a part may nest.
 MOST_DEPTH = 24
 
@@ -125,19 +129,26 @@ def words_of(tag: Tag | str) -> str:
     return " ".join("".join(_pieces(tag)).split())
 
 
-def _pieces(tag: Tag | str) -> Iterator[str]:
+def lines_of(tag: Tag) -> list[str]:
+    """Give the words an element shows, each block and each line by itself."""
+    lines = "".join(_pieces(tag, "\n")).split("\n")
+    return [words for line in lines if (words := " ".join(line.split()))]
+
+
+def _pieces(tag: Tag | str, between: str = " ") -> Iterator[str]:
     if isinstance(tag, str):
-        yield tag
+        # A line that ends in the text itself is only a space on the page.
+        yield tag.replace("\n", " ")
         return
     inline = tag.name in {"b", "i", "span"}
     if not inline:
-        yield " "
+        yield between
     if tag.name == CHART:
         yield tag.get("data").replace(";", " ").replace(",", " ")
     for each in tag.inside:
-        yield from _pieces(each)
+        yield from _pieces(each, between)
     if not inline:
-        yield " "
+        yield between
 
 
 @dataclass(slots=True)
@@ -169,6 +180,11 @@ class _Reader(HTMLParser):
         while len(self._open) > 1:
             self._close()
         tags = tuple(each for each in self._open[0].inside if isinstance(each, Tag))
+        # `shown` puts a slide's id before it, and a model may fence its answer.
+        outside = (each for each in self._open[0].inside if isinstance(each, str))
+        if loose := _NO_WORDS.sub("", " ".join(outside)).strip():
+            line = f'"{loose[:40]}" stands outside every element. Put it inside one.'
+            self._wrong[line] = None
         return SlidesText("\n".join(self._css).strip(), tags, tuple(self._wrong))
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -187,6 +203,10 @@ class _Reader(HTMLParser):
             return
         self._end_what_is_over(name)
         opened = _Open(name, _kept(name, attrs))
+        for key, value in opened.attributes:
+            if key in _SPANS and not _is_span(value):
+                line = f"Write {key} as a number from 1 to {_MOST_SPAN}."
+                self._wrong[line] = None
         if tag in ("br", "hr"):
             self._open[-1].inside.append(opened.closed())
         else:
@@ -249,3 +269,7 @@ def _kept(
 ) -> tuple[tuple[str, str], ...]:
     known = _ATTRIBUTES | _OWN_ATTRIBUTES.get(name, frozenset[str]())
     return tuple((key, value) for key, value in attrs if key in known and value)
+
+
+def _is_span(value: str) -> bool:
+    return value.isascii() and value.isdigit() and 1 <= int(value) <= _MOST_SPAN

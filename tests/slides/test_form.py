@@ -8,6 +8,7 @@ from lamplighter.ports import (
     FIRST,
     LAST,
     AddPart,
+    ArtifactAt,
     Failure,
     LaidOutSlide,
     LaidOutSlides,
@@ -371,6 +372,7 @@ def test_a_chart_s_numbers_are_words_a_search_finds_and_letters_are_no_blocks() 
         (SlideFault("off_slide", "p-1", "Oven"), "runs off the slide"),
         (SlideFault("cut_off", "p-1", "Oven"), "runs out of its block"),
         (SlideFault("overlap", "p-1", "Oven", behind="Bread"), 'lies on "Bread"'),
+        (SlideFault("covered", "p-1", "Oven"), "lies under something"),
         (SlideFault("small", "p-1", "Oven", needs=24), "is too small"),
     ],
 )
@@ -387,3 +389,194 @@ def asked(laid_out: LaidOutSlides) -> tuple[str, ...]:
     found = run(SlidesForm(MadeUpLayout(laid_out)).faults(saved()))
     assert isinstance(found, tuple)
     return found
+
+
+def changed(at: ArtifactAt, text: str, part: str | None = None) -> ArtifactAt:
+    """Give the deck after one of its parts, or all of it, was written anew."""
+    return rewritten(at, part, text)[1]
+
+
+THREE = "".join(
+    f"<section><h1>{name}</h1><p>{name} is good for a long walk</p></section>"
+    for name in ("Rye", "Oat", "Fig")
+)
+
+
+def test_a_box_from_another_slide_stands_beside_the_one_with_its_place() -> None:
+    at = saved()
+    heading, there = part_id(3), part_id(6)
+    at = with_edits(at, (MovePart(heading, 1, there, part_id(8)),))
+    boxes = [part.part_id for part in at.parts if part.parent == there]
+    assert HEADING in text_of(at, there)
+    assert rewritten(at, there, text_of(at, there))[0] == ()
+    # A change on that slide keeps every box, and gives each its own place.
+    at = changed(at, text_of(at, there).replace("Oven", "Mixer"), there)
+    after = [part for part in at.parts if part.parent == there]
+    assert sorted(part.part_id for part in after) == sorted(boxes)
+    assert len({str(part.settings["place"]) for part in after}) == len(after)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<b>Bold</b> and the rest",
+        "Sales <b>up</b>",
+        "<p>One</p> and <p>two</p>",
+    ],
+)
+def test_words_outside_every_element_are_never_dropped(text: str) -> None:
+    at = saved()
+    for ask in (
+        FORM.rewrite(at, (part_id(4),), text, ids_from(50)),
+        FORM.insert(at, Place(part_id(2), LAST), text, ids_from(50)),
+        FORM.insert(at, Place(None, LAST), DECK_OF_ONE + text, ids_from(50)),
+    ):
+        found = run(ask)
+        assert isinstance(found, Unreadable)
+        assert "outside every element" in " ".join(found.problems)
+
+
+DECK_OF_ONE = "<section><p>One</p></section>"
+
+
+def test_a_deck_copied_as_it_was_shown_or_in_a_fence_is_read() -> None:
+    at = saved()
+    shown = run(FORM.shown(at, None))
+    assert isinstance(shown, str)
+    assert rewritten(at, None, shown)[0] == ()
+    assert text_of(saved(f"```html\n{DECK}\n```")) == text_of(at)
+
+
+def test_the_space_and_the_break_between_words_stay() -> None:
+    at = saved(
+        "<section><div><b>9 of 10</b> <span>days</span></div>"
+        "<div><b>A</b><br><span>B</span></div>"
+        "<div><div class='dot'></div><b>9</b> <i>left</i></div></section>"
+    )
+    text = text_of(at)
+    assert "<b>9 of 10</b> <span>days</span>" in text
+    assert "<b>A</b><br><span>B</span>" in text
+    assert "<b>9</b> <i>left</i>" in text
+
+
+def test_a_slide_put_first_or_left_out_leaves_the_others_their_ids() -> None:
+    at = saved(THREE)
+    slides = [part.part_id for part in at.parts if part.kind == "slide"]
+    boxes = {part.part_id for part in at.parts if part.kind == "text"}
+    rye, oat, fig = text_of(at).split("<section>")[1:]
+    style, front = text_of(at).split("<section>")[0], "<section>"
+    turned = changed(at, style + front + fig + front + rye + front + oat)
+    assert [part.part_id for part in turned.parts if part.kind == "slide"] == [
+        slides[2],
+        slides[0],
+        slides[1],
+    ]
+    assert {part.part_id for part in turned.parts if part.kind == "text"} == boxes
+    # The first slide goes, and one word of the second changes.
+    fewer = changed(at, style + front + oat.replace("long", "short") + front + fig)
+    assert [part.part_id for part in fewer.parts if part.kind == "slide"] == slides[1:]
+
+
+def test_the_ids_in_a_deck_say_which_slide_is_which() -> None:
+    at = saved(THREE)
+    slides = [part.part_id for part in at.parts if part.kind == "slide"]
+    shown = run(FORM.shown(at, None))
+    assert isinstance(shown, str)
+    first = shown.index("<section>")
+    second = shown.index("<section>", first + 1)
+    text = shown[:first] + shown[second:].replace("Oat is good for a long walk", "No")
+    text = text.replace(">Oat<", ">Barley<")
+    after = changed(at, text)
+    assert [part.part_id for part in after.parts if part.kind == "slide"] == slides[1:]
+
+
+def test_new_slides_come_first_also_when_another_was_moved_there() -> None:
+    at = saved(THREE)
+    fig = [part.part_id for part in at.parts if part.kind == "slide"][2]
+    at = with_edits(at, (MovePart(fig, 1, None, FIRST),))
+    new = run(FORM.insert(at, Place(None, FIRST), DECK_OF_ONE, ids_from(50)))
+    assert isinstance(new, tuple)
+    named_now = [part.name for part in with_edits(at, new).parts if part.name]
+    assert [each for each in named_now if each != "Style"] == [
+        "One",
+        "Fig",
+        "Rye",
+        "Oat",
+    ]
+    assert rewritten(at, None, text_of(at))[0] == ()
+
+
+def test_notes_keep_their_lines_and_a_place_whose_box_went_changes_nothing() -> None:
+    at = saved(
+        "<section><p>One</p><p>Two</p><aside>Ask who.</aside>"
+        "<aside><p>Then</p><p>wait\nhere.</p></aside></section>"
+    )
+    slide = part_id(2)
+    assert at.parts[1].body["notes"] == "Ask who.\nThen\nwait here."
+    assert rewritten(at, slide, text_of(at, slide))[0] == ()
+    at = with_edits(at, (TakeOutPart(part_id(3), 1),))
+    assert rewritten(at, slide, text_of(at, slide))[0] == ()
+
+
+def test_a_box_of_words_whose_id_is_on_a_table_becomes_a_new_part() -> None:
+    at = saved()
+    table = f'<table id="{part_id(4)}"><tr><th>A</th></tr><tr><td>1</td></tr></table>'
+    text = text_of(at, part_id(2)).replace("</div>", f"{table}</div>", 1)
+    text = text.replace("<p>On 9 of 10 <b>Saturdays</b></p>", "")
+    at = changed(at, text, part_id(2))
+    (made,) = [p for p in at.parts if p.kind == "table" and p.parent == part_id(2)]
+    assert made.part_id != part_id(4)
+
+
+def test_an_id_in_new_text_takes_no_part_over() -> None:
+    at = saved()
+    twin = f'<p id="{part_id(4)}">New</p>'
+    new = run(FORM.insert(at, Place(part_id(2), FIRST), twin, ids_from(50)))
+    assert isinstance(new, tuple)
+    after = {part.part_id: part for part in with_edits(at, new).parts}
+    assert after[part_id(4)] == at.parts[3]
+
+
+@pytest.mark.parametrize(
+    ("inside", "says"),
+    [
+        ("<p>a</p>" * 101, "far too much"),
+        ("<p>" + "<b>a</b>" * 1_500 + "</p>", "far too much"),
+        ("<table><tr><td rowspan=0>1</td></tr></table>", "rowspan as a number"),
+        ("<table><tr><td colspan=1000>1</td></tr></table>", "colspan as a number"),
+    ],
+)
+def test_a_slide_that_would_take_minutes_is_refused(inside: str, says: str) -> None:
+    assert says in refused(f"<section>{inside}</section>")
+
+
+def test_many_boxes_that_say_the_same_are_told_apart_in_a_moment() -> None:
+    at = saved("<section>" + "<p>a</p>" * 100 + "</section>")
+    text = "<section>" + "<p>b</p><p>a</p>" * 50 + "</section>"
+    edits, after = rewritten(at, part_id(2), text)
+    assert len(after.parts) == 102 and len(edits) < 200
+
+
+def test_an_address_can_not_hide_between_quotes_and_comment_signs() -> None:
+    style = "--a:'/*';background-image:url(https://evil.example/x);--b:'*/'"
+    said = refused(f'<section><p style="{style}">Hi</p></section>')
+    assert "comments" in said and "url()" in said
+
+
+@pytest.mark.parametrize(
+    "data", ["Aug,1,200.50;Sep,2", "Aug,1_000;Sep,2", "Aug,nan;Sep,2", "Aug,٣;Sep,2"]
+)
+def test_a_number_that_reads_in_two_ways_is_told(data: str) -> None:
+    at = with_body(saved(), part_id(9), f'<x-chart type="bar" data="{data}"></x-chart>')
+    (fault,) = _told(run(FORM.faults(at)))
+    assert "number" in fault
+
+
+def test_what_is_turned_or_stretched_is_told_and_a_move_is_not() -> None:
+    for style in ("transform: rotate(-90deg)", "scale: 2", "transform:scaleX(2)"):
+        at = with_body(saved(), part_id(4), f'<p style="{style}">Hi</p>')
+        (fault,) = _told(run(FORM.faults(at)))
+        assert fault.startswith(part_id(4)) and "turn or stretch" in fault
+    still = "transform: translate(-50%, 0); font-stretch: normal"
+    at = with_body(saved(), part_id(4), f'<p style="{still}">Hi</p>')
+    assert run(FORM.faults(at)) == ()

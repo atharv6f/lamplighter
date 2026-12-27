@@ -3,12 +3,15 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
 
+from dataclasses import replace
 from io import BytesIO
 from typing import Any
 from zipfile import ZipFile
 
 import pytest
 from pptx import Presentation
+from pptx.enum.chart import XL_LABEL_POSITION
+from pptx.enum.shapes import MSO_SHAPE
 
 from lamplighter.adapters.powerpoint import PowerPointFile
 from lamplighter.ports import (
@@ -80,7 +83,9 @@ def test_the_file_has_each_slide_with_its_color_title_and_notes(
             for n, color in ((1, "fff4e5"), (2, "000000"))
         )
     )
-    deck = Presentation(BytesIO(writer.write("Bakery", slides, ("Say hello.", ""))))
+    deck: Any = Presentation(
+        BytesIO(writer.write("Bakery", slides, ("Say hello.\nThen wait.", "")))
+    )
     assert deck.core_properties.title == "Bakery"
     assert (deck.slide_width, deck.slide_height) == (1920 * UNITS, 1080 * UNITS)
     first, second = deck.slides
@@ -89,7 +94,7 @@ def test_the_file_has_each_slide_with_its_color_title_and_notes(
         "Slide 1",
         "Slide 2",
     ]
-    assert first.notes_slide.notes_text_frame.text == "Say hello."
+    assert first.notes_slide.notes_text_frame.text == "Say hello.\nThen wait."
     assert not second.has_notes_slide
 
 
@@ -201,3 +206,69 @@ def test_what_a_file_can_not_hold_is_left_out(writer: SlidesFile) -> None:
 def test_a_long_title_is_cut(writer: SlidesFile) -> None:
     file = writer.write("Bread " * 100, LaidOutSlides(()), ())
     assert len(Presentation(BytesIO(file)).core_properties.title) == 255
+
+
+def test_a_chart_looks_as_it_does_on_the_slide(writer: SlidesFile) -> None:
+    line, bars = (
+        shapes(writer, replace(chart(("Aug", "Sep"), (12, 19.5)), kind=kind))[0].chart
+        for kind in ("line", "bar")
+    )
+    for made in (line, bars):
+        assert not made.has_legend and not made.has_title
+        assert not made.value_axis.visible
+        assert not made.value_axis.has_major_gridlines
+        labels = made.plots[0].data_labels
+        assert (labels.show_value, labels.number_format) == (True, "#,##0.###")
+        assert not labels.number_format_is_linked
+    assert line.plots[0].data_labels.position == XL_LABEL_POSITION.ABOVE
+    assert bars.plots[0].data_labels.position == XL_LABEL_POSITION.OUTSIDE_END
+    series = bars.plots[0].series[0]
+    assert str(series.format.fill.fore_color.rgb) == "FFD400"
+    assert not line.plots[0].series[0].smooth and not series.invert_if_negative
+
+
+def test_whole_numbers_on_a_chart_have_no_point(writer: SlidesFile) -> None:
+    (made,) = shapes(writer, chart(("Aug", "Sep"), (1200, 19)))
+    assert made.chart.plots[0].data_labels.number_format == "#,##0"
+
+
+def test_a_line_that_would_just_fit_does_not_wrap(writer: SlidesFile) -> None:
+    long = replace(SPOT, height=400)
+    one, many = (
+        shapes(writer, heading(words("Sold by noon"), spot=spot))[0]
+        for spot in (SPOT, long)
+    )
+    assert one.text_frame.word_wrap and many.text_frame.word_wrap
+    assert one.width > 750 * UNITS
+    assert 600 * UNITS < many.width < 630 * UNITS
+    assert one.text_frame.margin_left == one.text_frame.margin_top == 0
+
+
+def test_a_list_keeps_its_indent_and_its_gaps(writer: SlidesFile) -> None:
+    items = tuple(ListItemSpot((words(each),), 8) for each in ("Rye", "Oat"))
+    (made,) = shapes(writer, ListSpot(part_id(3), SPOT, False, 40, 30, items))
+    first, last = (each._p.pPr for each in made.text_frame.paragraphs)
+    assert (first.get("marL"), first.get("indent")) == (
+        str(30 * UNITS),
+        str(-30 * UNITS),
+    )
+    assert "spcAft" in first.xml and "spcAft" not in last.xml
+
+
+def test_only_the_first_heading_is_the_title(writer: SlidesFile) -> None:
+    plain = TextSpot(part_id(4), SPOT, False, "left", 66, (words("Small"),))
+    made = shapes(writer, plain, heading(words("One")), heading(words("Two")))
+    assert [each.is_placeholder for each in made] == [False, True, False]
+
+
+def test_a_block_has_round_corners_only_where_the_slide_has(
+    writer: SlidesFile,
+) -> None:
+    square, round_one = shapes(
+        writer,
+        ShapeSpot(SPOT, "ffd400", None, 0, 0),
+        ShapeSpot(SPOT, "ffd400", None, 0, 20),
+    )
+    assert square.auto_shape_type == MSO_SHAPE.RECTANGLE
+    assert round_one.auto_shape_type == MSO_SHAPE.ROUNDED_RECTANGLE
+    assert round_one.adjustments[0] == pytest.approx(0.25, abs=0.001)

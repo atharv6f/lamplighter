@@ -13,8 +13,10 @@ type ChartKind = Literal["bar", "line"]
 type Align = Literal["left", "center", "right"]
 # Text that ends outside the slide, or that a box cuts off. Two boxes with
 # words on each other. Text too near in color to what lies behind it. Text
-# too small to read from a chair.
-type SlideFaultKind = Literal["off_slide", "cut_off", "overlap", "unreadable", "small"]
+# too small to read from a chair. Text under something that hides it.
+type SlideFaultKind = Literal[
+    "off_slide", "cut_off", "overlap", "unreadable", "small", "covered"
+]
 
 
 @dataclass(frozen=True, slots=True)

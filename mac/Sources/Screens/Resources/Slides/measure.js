@@ -7,16 +7,25 @@ const WIDTH = 1920, HEIGHT = 1080;
 const SMALLEST = 24;
 const round = (number) => Math.round(number * 100) / 100;
 
-// Colors. A see-through color is mixed with what lies under it, since a
-// file gets plain colors.
+// Colors, each as red, green and blue up to 255 and how solid it is. A page may
+// name one in many ways, so the browser turns all but the plainest into one.
+const probe = document.createElement("i");
+const known = new Map();
 const color = (text) => {
-  const numbers = (text.match(/-?[\d.]+(e-?\d+)?/g) ?? [0, 0, 0, 0]).map(Number);
-  // A mixed color is given as shares of one, "color(srgb 0.5 0.2 0.1 / 1)".
-  if (text.startsWith("color(")) for (let i = 0; i < 3; i++) numbers[i] *= 255;
-  return numbers.length > 3 ? numbers.slice(0, 4) : [...numbers.slice(0, 3), 1];
+  if (!known.has(text)) {
+    probe.style.color = `color-mix(in srgb, ${text} 100%, transparent)`;
+    const plainest = /^rgba?\(/.test(text) ? text : getComputedStyle(probe).color;
+    const numbers = plainest.replace(/^color\(srgb/, "").match(/-?[\d.]+(e-?\d+)?/g)?.map(Number) ?? [0, 0, 0, 0];
+    if (plainest.startsWith("color(")) for (let i = 0; i < 3; i++) numbers[i] *= 255;
+    known.set(text, [...numbers.slice(0, 3), numbers[3] ?? 1]);
+  }
+  return known.get(text);
 };
-const over = ([r, g, b, a], under, fade = 1) =>
-  [r, g, b].map((value, i) => value * a * fade + under[i] * (1 - a * fade));
+const faded = ([r, g, b, a], by) => [r, g, b, a * by];
+const over = (top, under) => {
+  const a = top[3] + under[3] * (1 - top[3]);
+  return [...[0, 1, 2].map((i) => (a ? (top[i] * top[3] + under[i] * under[3] * (1 - top[3])) / a : 0)), a];
+};
 const hex = (rgb) =>
   rgb.map((v) => Math.min(255, Math.max(0, Math.round(v))).toString(16).padStart(2, "0")).join("");
 const light = (rgb) => {
@@ -30,27 +39,67 @@ const contrast = (one, other) => {
 const parents = function* (element) {
   for (let each = element; each; each = each.parentElement) yield each;
 };
-const fadeOf = (element) =>
-  [...parents(element)].reduce((all, each) => all * Number(getComputedStyle(each).opacity), 1);
+// How see-through an element is, with everything that holds it up to `end`.
+const fade = (element, end) => {
+  let all = 1;
+  for (const each of parents(element)) {
+    if (each === end) break;
+    all *= Number(getComputedStyle(each).opacity);
+  }
+  return all;
+};
 // The colors a background paints: its plain color, or each stop of a gradient.
 const paints = (element) => {
   const style = getComputedStyle(element);
-  const stops = style.backgroundImage.match(/(rgba?|color)\([^()]*\)/g);
+  const stops = style.backgroundImage.match(/(rgba?|hsla?|color|oklch|oklab|lab|lch)\([^()]*\)/g);
   return stops ? stops.map(color) : [color(style.backgroundColor)];
 };
 const mean = (colors) => [0, 1, 2, 3].map((i) => colors.reduce((sum, each) => sum + each[i], 0) / colors.length);
-const groundUnder = (element) =>
-  [...parents(element)].reverse().reduce((under, each) => over(mean(paints(each)), under, fadeOf(each)), [255, 255, 255]);
-const plain = (text, element) => {
-  const read = color(text);
-  return read[3] === 0 ? null : hex(over(read, groundUnder(element), fadeOf(element)));
+const WHITE = [255, 255, 255, 1], NOTHING = [0, 0, 0, 0];
+// What is seen where a color lies on a stack of elements, the front one first:
+// every color it can be there, since a gradient has more than one. What an
+// element holds is mixed first and fades with it.
+const seen = (top, element, stack, paintsOf = paints) => {
+  let looks = [top], at = element;
+  for (const under of stack) {
+    let holder = at;
+    while (!holder.contains(under)) holder = holder.parentElement;
+    const own = paintsOf(under).map((each) => faded(each, fade(under, holder)));
+    const by = fade(at, holder);
+    looks = looks.flatMap((look) => own.map((each) => over(faded(look, by), each))).slice(0, 16);
+    at = holder;
+  }
+  return looks.map((look) => over(faded(look, fade(at)), WHITE));
+};
+const oneColor = (top, element) => hex(seen(top, element, [...parents(element)], (each) => [mean(paints(each))])[0].slice(0, 3));
+const plain = (text, element) => (color(text)[3] === 0 ? null : oneColor(color(text), element));
+
+// Where an element stands from back to front: the layers that hold it, from
+// the outside in, and then its place in the text.
+const layersOf = (element, place) => {
+  const layers = [[0, 0, place]];
+  for (const each of parents(element)) {
+    const style = getComputedStyle(each), index = Number(style.zIndex) || 0;
+    const inGrid = each.parentElement && /flex|grid/.test(getComputedStyle(each.parentElement).display);
+    if (style.position !== "static" || Number(style.opacity) < 1 || style.transform !== "none" || (inGrid && style.zIndex !== "auto"))
+      layers.unshift([index, 1, order.get(each)]);
+  }
+  return layers;
+};
+const order = new Map();
+const isBehind = (one, other) => {
+  for (let i = 0; i < Math.min(one.length, other.length); i++)
+    for (let j = 0; j < 3; j++) if (one[i][j] !== other[i][j]) return one[i][j] - other[i][j];
+  return one.length - other.length;
 };
 
 const measureSlide = (slide) => {
   const origin = slide.getBoundingClientRect();
-  const items = [], faults = [], inked = [];
+  const drawn = [], faults = [], inked = [];
+  [slide, ...slide.querySelectorAll("*")].forEach((each, place) => order.set(each, place));
+  const put = (element, item) => drawn.push({ item, layers: layersOf(element, order.get(element)) });
   const spotOf = (rect) => ({ x: round(rect.left - origin.left), y: round(rect.top - origin.top), width: round(rect.width), height: round(rect.height) });
-  const wordsOf = (element) => element.textContent.trim().replace(/\s+/g, " ").slice(0, 40);
+  const wordsOf = (element) => element.textContent.trim().replace(/\s+/g, " ").match(/^.{0,40}/u)[0];
   const partOf = (element) => element.closest("[data-part]").dataset.part;
   const fault = (kind, element, more = {}) =>
     faults.push({ kind, part_id: partOf(element), words: wordsOf(element), ...more });
@@ -75,22 +124,26 @@ const measureSlide = (slide) => {
   };
   const runsOf = (nodes) => {
     const runs = [];
+    let ended = false;
     const add = (node) => {
       if (node.nodeType === Node.TEXT_NODE) {
         const parent = node.parentElement, style = getComputedStyle(parent);
         const text = asShown(node.textContent.replace(/\s+/g, " "), style);
-        if (!text) return;
+        if (!text || (ended && !text.trim())) return;
+        // Two blocks in one item stand on lines of their own.
+        if (ended && runs.length && runs.at(-1).text !== "\n") runs.push({ ...runs.at(-1), text: "\n" });
+        ended = false;
         runs.push({
           text, size: round(parseFloat(style.fontSize)), bold: Number(style.fontWeight) >= 600,
-          italic: style.fontStyle !== "normal", color: plain(style.color, parent) ?? hex(groundUnder(parent)),
+          italic: style.fontStyle !== "normal", color: plain(style.color, parent) ?? oneColor(NOTHING, parent),
           font: style.fontFamily.split(",")[0].replace(/["']/g, "").trim(), spacing: round(parseFloat(style.letterSpacing) || 0),
         });
       } else if (node.tagName === "BR") {
         runs.push({ ...(runs.at(-1) ?? { size: 0, bold: false, italic: false, color: "000000", font: "", spacing: 0 }), text: "\n" });
       } else {
-        // Two blocks in one item stand on lines of their own.
-        if (!isInline(node) && runs.length && runs.at(-1).text !== "\n") runs.push({ ...runs.at(-1), text: "\n" });
+        ended ||= !isInline(node);
         node.childNodes.forEach(add);
+        ended ||= !isInline(node);
       }
     };
     nodes.forEach(add);
@@ -122,9 +175,7 @@ const measureSlide = (slide) => {
   const addShapes = (element) => {
     const style = getComputedStyle(element), rect = element.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const paint = mean(paints(element));
-    const under = element.parentElement ? groundUnder(element.parentElement) : [255, 255, 255];
-    const fill = paint[3] ? hex(over(paint, under, fadeOf(element))) : null;
+    const fill = mean(paints(element))[3] ? oneColor(NOTHING, element) : null;
     const sides = ["Top", "Right", "Bottom", "Left"].map((name) => ({
       name, width: style[`border${name}Style`] === "none" ? 0 : parseFloat(style[`border${name}Width`]), color: style[`border${name}Color`],
     }));
@@ -132,14 +183,14 @@ const measureSlide = (slide) => {
     const edge = even ? plain(sides[0].color, element) : null;
     const corner = style.borderTopLeftRadius;
     const radius = corner.endsWith("%") ? (parseFloat(corner) / 100) * Math.min(rect.width, rect.height) : parseFloat(corner) || 0;
-    if (fill || edge) items.push({ is: "shape", spot: spotOf(rect), fill, edge, edge_width: even ? sides[0].width : 0, corner: round(radius) });
+    if (fill || edge) put(element, { is: "shape", spot: spotOf(rect), fill, edge, edge_width: even ? sides[0].width : 0, corner: round(radius) });
     if (even) return;
     for (const side of sides.filter((each) => each.width > 0 && plain(each.color, element))) {
       const across = side.name === "Top" || side.name === "Bottom";
       const line = new DOMRect(
         side.name === "Right" ? rect.right - side.width : rect.left, side.name === "Bottom" ? rect.bottom - side.width : rect.top,
         across ? rect.width : side.width, across ? side.width : rect.height);
-      items.push({ is: "shape", spot: spotOf(line), fill: plain(side.color, element), edge: null, edge_width: 0, corner: 0 });
+      put(element, { is: "shape", spot: spotOf(line), fill: plain(side.color, element), edge: null, edge_width: 0, corner: 0 });
     }
   };
 
@@ -149,8 +200,8 @@ const measureSlide = (slide) => {
     const style = getComputedStyle(element), content = contentOf(element);
     // Words that stand in a flex box by themselves are where their letters are.
     const across = ownBox ? { left: content.left, width: content.width } : { left: ink.left, width: ink.width };
-    items.push({
-      is: "text", part_id: partOf(element), heading: /^H[12]$/.test(element.tagName), align: ownBox ? alignOf(style) : "left",
+    put(element, {
+      is: "text", part_id: partOf(element), heading: /^H[123]$/.test(element.tagName), align: ownBox ? alignOf(style) : "left",
       spot: spotOf(new DOMRect(across.left, ink.top, across.width, ink.height)), line: lineOf(element), runs,
     });
   };
@@ -158,7 +209,7 @@ const measureSlide = (slide) => {
     const entries = [...list.children], inks = entries.map((entry) => inkOf([entry]));
     const box = list.getBoundingClientRect(), first = inks.find(Boolean);
     if (!first) return;
-    items.push({
+    put(list, {
       is: "list", part_id: partOf(list), numbered: list.tagName === "OL", line: lineOf(entries[0]), indent: round(Math.max(0, first.left - box.left)),
       spot: spotOf(new DOMRect(box.left, first.top, box.width, inkOf([list]).height)),
       items: entries.map((entry, i) => ({ runs: runsOf([...entry.childNodes]), gap: inks[i] && inks[i + 1] ? round(Math.max(0, inks[i + 1].top - inks[i].bottom)) : 0 })),
@@ -166,19 +217,20 @@ const measureSlide = (slide) => {
   };
   const addTable = (table) => {
     const rows = [...table.rows], taken = new Set(), cells = [], widths = [];
+    if (!rows.some((row) => row.cells.length)) return;
     rows.forEach((row, r) => {
       let c = 0;
       for (const cell of row.cells) {
         while (taken.has(`${r},${c}`)) c++;
         for (let i = 0; i < cell.rowSpan; i++) for (let j = 0; j < cell.colSpan; j++) taken.add(`${r + i},${c + j}`);
         const style = getComputedStyle(cell), rule = parseFloat(style.borderBottomWidth);
-        const own = [cell, row, row.parentElement].map((each) => mean(paints(each))).find((paint) => paint[3]);
+        const painted = [cell, row, row.parentElement].some((each) => mean(paints(each))[3]);
         if (cell.colSpan === 1) widths[c] = Math.max(widths[c] ?? 0, cell.getBoundingClientRect().width);
         // The line under a row may be written on the row and not on its cells.
         const below = rule ? style : getComputedStyle(row), wide = parseFloat(below.borderBottomWidth);
         cells.push({
           row: r, column: c, row_span: Math.min(cell.rowSpan, rows.length - r), column_span: cell.colSpan, align: alignOf(style),
-          fill: own ? hex(over(own, groundUnder(table), fadeOf(cell))) : null,
+          fill: painted ? oneColor(NOTHING, cell) : null,
           rule: wide && below.borderBottomStyle !== "none" ? plain(below.borderBottomColor, cell) : null, rule_width: round(wide || 0),
           padding: [round(parseFloat(style.paddingLeft)), round(parseFloat(style.paddingRight))], runs: runsOf([...cell.childNodes]),
         });
@@ -187,12 +239,12 @@ const measureSlide = (slide) => {
     });
     const count = Math.max(0, ...cells.map((cell) => cell.column + cell.column_span));
     const columns = Array.from({ length: count }, (_, c) => round(widths[c] ?? table.getBoundingClientRect().width / count));
-    items.push({ is: "table", part_id: partOf(table), spot: spotOf(table.getBoundingClientRect()), columns, rows: rows.map((row) => round(row.getBoundingClientRect().height)), cells });
+    put(table, { is: "table", part_id: partOf(table), spot: spotOf(table.getBoundingClientRect()), columns, rows: rows.map((row) => round(row.getBoundingClientRect().height)), cells });
   };
   const addChart = (chart) => {
     const style = getComputedStyle(chart);
-    items.push({
-      is: "chart", part_id: partOf(chart), spot: spotOf(chart.getBoundingClientRect()), kind: chart.getAttribute("type"), data: chart.getAttribute("data") ?? "",
+    put(chart, {
+      is: "chart", part_id: partOf(chart), spot: spotOf(chart.getBoundingClientRect()), kind: chart.getAttribute("type") ?? "", data: chart.getAttribute("data") ?? "",
       color: plain(style.color, chart) ?? "000000", label_color: plain(getComputedStyle(chart.parentElement).color, chart) ?? "000000",
       label_size: round(Number(chart.dataset.labelSize) || parseFloat(style.fontSize)), label_font: style.fontFamily.split(",")[0].replace(/["']/g, "").trim(),
     });
@@ -228,6 +280,7 @@ const measureSlide = (slide) => {
     const parent = node.parentElement, ink = node.textContent.trim() && parent.closest("[data-part]") !== slide ? inkOf([node]) : null;
     if (!ink) continue;
     const style = getComputedStyle(parent), size = parseFloat(style.fontSize), inChart = parent.closest("x-chart");
+    if (style.visibility === "hidden") continue;
     if (leaves(ink, bounds)) fault("off_slide", parent);
     else {
       // The nearest block with a color or an edge is where the words belong.
@@ -247,17 +300,17 @@ const measureSlide = (slide) => {
     const [x, y] = [line.left + line.width / 2, line.top + line.height / 2];
     const stack = slide.getRootNode().elementsFromPoint(x, y).filter((each) => slide.contains(each));
     const own = stack.indexOf(parent);
-    const behind = (own < 0 ? [...parents(parent)].filter((each) => slide.contains(each)) : stack.slice(own)).reverse();
-    let grounds = [[255, 255, 255]];
-    for (const each of behind) {
-      const fade = fadeOf(each);
-      grounds = paints(each).flatMap((paint) => grounds.map((under) => over(paint, under, fade))).slice(0, 16);
+    const hides = (each) => !parent.contains(each) && !each.closest("svg") && Math.max(...paints(each).map((paint) => paint[3])) * fade(each) >= 0.5;
+    if (stack.slice(0, Math.max(own, 0)).some(hides)) {
+      fault("covered", parent);
+      continue;
     }
+    const behind = own < 0 ? [...parents(parent)] : stack.slice(own);
     const letters = inChart ? color(parent.getAttribute("fill") ?? style.fill) : color(style.color);
+    const grounds = seen(NOTHING, parent, behind), inks = seen(letters, parent, behind);
     const needs = size >= 48 || (size >= 37 && Number(style.fontWeight) >= 600) ? 3 : 4.5;
-    const worst = grounds.map((ground) => {
-      const ink = over(letters, ground, fadeOf(parent));
-      return { color: `#${hex(ink)}`, behind: `#${hex(ground)}`, contrast: contrast(ink, ground) };
+    const worst = grounds.map((ground, i) => {
+      return { color: `#${hex(inks[i].slice(0, 3))}`, behind: `#${hex(ground.slice(0, 3))}`, contrast: contrast(inks[i], ground) };
     }).sort((a, b) => a.contrast - b.contrast)[0];
     if (worst.contrast < needs - 0.05) fault("unreadable", parent, { ...worst, contrast: Math.round(worst.contrast * 10) / 10, needs });
   }
@@ -277,7 +330,7 @@ const measureSlide = (slide) => {
     }
   });
   const once = new Map(faults.map((each) => [`${each.kind} ${each.part_id} ${each.kind === "overlap" ? each.behind : each.words}`, each]));
-  return { part_id: slide.dataset.part, background: hex(over(mean(paints(slide)), [255, 255, 255])), items, faults: [...once.values()] };
+  return { part_id: slide.dataset.part, background: hex(over(mean(paints(slide)), WHITE).slice(0, 3)), items: drawn.sort((a, b) => isBehind(a.layers, b.layers)).map((each) => each.item), faults: [...once.values()] };
 };
 
 return {
@@ -286,11 +339,13 @@ return {
     // waiting itself when that never happens.
     while (innerWidth < WIDTH || innerHeight < HEIGHT) await new Promise((next) => setTimeout(next, 20));
     const deck = document.querySelector("[data-slides]").shadowRoot;
+    document.body.append(probe);
     const slides = [...deck.querySelectorAll("section")].map((slide) => {
       // What lies under a word is only known for a place on the screen.
       slide.scrollIntoView({ block: "start", behavior: "instant" });
       return measureSlide(slide);
     });
+    probe.remove();
     return JSON.stringify({ slides });
   },
 };

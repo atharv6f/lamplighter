@@ -100,3 +100,16 @@ private let saved = PageLayoutAnswerReturns(atPos: 1)
     #expect(unmeasured["layout"] == .string("two"))
     #expect(unmeasured["found"] ?? .null == .null)
 }
+
+/// A longer line would end the app's connection to the service.
+@MainActor @Test(.timeLimit(.minutes(1))) func anAnswerTooLongForOneLineIsNotSent() async {
+    // Each quote takes two bytes in the line.
+    let long = String(repeating: "\"", count: PageLayoutDesk.longest / 2)
+    let desk = await Desk { _ in long }
+    defer { desk.work.cancel() }
+    _ = await desk.answer("page_layout.wanted") { resultLine($0, wanted("one", rev: "r1")) }
+    _ = await desk.answer("artifact.get") { resultLine($0, deck) }
+    let answer = await desk.answer("page_layout.answer") { resultLine($0, saved) }
+    #expect(answer["layout"] == .string("one"))
+    #expect(answer["found"] ?? .null == .null)
+}

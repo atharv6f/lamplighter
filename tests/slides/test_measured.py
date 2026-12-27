@@ -127,6 +127,10 @@ def test_every_kind_of_thing_on_a_slide_is_read() -> None:
         (("items", 0, "spot", "x"), True),
         (("items", 0, "corner"), "12"),
         (("items", 1, "runs", 0, "text"), "x" * 20_001),
+        (("items", 0, "spot", "x"), 10**400),
+        (("items", 1, "runs", 0, "text"), "half an emoji \ud83d"),
+        (("items", 3, "columns"), []),
+        (("items", 3, "columns"), [1] * 3_001),
         (("items", 1, "align"), "justify"),
         (("items", 1, "heading"), 1),
         (("items", 2, "items"), {}),
@@ -152,6 +156,33 @@ def test_a_value_of_another_kind_makes_it_no_layout(
     assert found.kind == "invalid_input"
 
 
+@pytest.mark.parametrize(
+    "kind", ["off_slide", "cut_off", "overlap", "small", "covered"]
+)
+def test_every_fault_the_app_can_find_is_read(kind: str) -> None:
+    found = copy.deepcopy(MEASURED)
+    found["slides"][0]["faults"][0]["kind"] = kind
+    laid_out = read(found)
+    assert isinstance(laid_out, LaidOutSlides)
+    assert laid_out.slides[0].faults[0].kind == kind
+
+
+def test_an_edge_a_cell_s_color_and_the_side_of_words_are_read() -> None:
+    found = copy.deepcopy(MEASURED)
+    shape, text, _, table, _ = found["slides"][0]["items"]
+    shape["edge"], text["align"], table["cells"][0]["fill"] = (
+        "0000ff",
+        "right",
+        "eeeeee",
+    )
+    laid_out = read(found)
+    assert isinstance(laid_out, LaidOutSlides)
+    edged, aligned, _, filled, _ = laid_out.slides[0].items
+    assert isinstance(edged, ShapeSpot) and edged.edge == "0000ff"
+    assert isinstance(aligned, TextSpot) and aligned.align == "right"
+    assert isinstance(filled, TableSpot) and filled.cells[0].fill == "eeeeee"
+
+
 @pytest.mark.parametrize("text", ["", "[]", "{", '{"slides": 1}', "[" * 100_000])
 def test_what_is_no_layout_at_all_is_a_failure(text: str) -> None:
     assert isinstance(read(text), Failure)
@@ -164,3 +195,12 @@ def test_a_failure_of_the_road_is_passed_on() -> None:
         return closed
 
     assert run(AppSlidesLayout(no_answer).lay_out(ARTIFACT, 3)) == closed
+
+
+def test_a_size_no_file_can_hold_is_made_the_largest_one() -> None:
+    found = copy.deepcopy(MEASURED)
+    found["slides"][0]["items"][1]["line"] = 90_000
+    laid_out = read(found)
+    assert isinstance(laid_out, LaidOutSlides)
+    text = laid_out.slides[0].items[1]
+    assert isinstance(text, TextSpot) and text.line == 3_000
