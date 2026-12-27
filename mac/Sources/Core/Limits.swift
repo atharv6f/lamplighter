@@ -74,6 +74,8 @@ public enum Limits {
     public static let messageImages = 10
     /// The most files one message holds. The service refuses more.
     public static let messageFiles = 10
+    /// The most things one message links. The service refuses more.
+    public static let messageLinks = 10
     /// How many bytes of an image or a file go in one line. As base64 it is a third
     /// more, which stays inside the service's longest line.
     public static let attachmentPieceBytes = 600_000

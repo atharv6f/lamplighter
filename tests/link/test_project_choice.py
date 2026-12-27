@@ -197,6 +197,10 @@ def bench(tmp_path: Path) -> ChatBench:
     return bench
 
 
+# A chat that is not there, whose link would be refused with another reason.
+NO_CHAT = "lamplighter://chat/" + "0" * 64
+
+
 def press(
     bench: ChatBench, text: str, answers: str, request_id: str = "r1", **more: object
 ) -> object:
@@ -225,6 +229,7 @@ def test_a_press_is_saved_as_an_answer_and_a_second_is_refused(
         ("Sam Ortiz", "another", {}, "not_open"),
         ("Send it to eve@example.com", None, {}, "bad_request"),
         ("Sam Ortiz", None, {"skill": "notes"}, "bad_request"),
+        ("Sam Ortiz", None, {"links": (NO_CHAT,)}, "bad_request"),
     ],
 )
 def test_a_press_that_does_not_fit_is_refused(

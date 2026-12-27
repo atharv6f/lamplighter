@@ -64,6 +64,7 @@ def mac_message(
         skill=skill,
         images=attached.images,
         files=attached.files,
+        links=attached.links,
     )
 
 
