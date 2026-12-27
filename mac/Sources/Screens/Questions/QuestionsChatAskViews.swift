@@ -41,8 +41,9 @@ struct NeedCard: View {
     let plugged: [PartLine]
     let context: ScreenContext
 
-    /// A box taller than this scrolls, so part of the talk stays in view.
-    static let mostBoxHeight: CGFloat = 280
+    /// A box taller than this scrolls, so the card's title and its answers fit
+    /// over the message box also in the least window.
+    static let mostBoxHeight: CGFloat = 220
 
     var body: some View {
         let need = questionsNeed(of: session, store: context.source.store) {

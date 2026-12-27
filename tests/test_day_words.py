@@ -51,6 +51,9 @@ def test_a_date_with_another_weekday_is_named_with_its_own(
 def test_a_date_with_no_year_is_not_taken_for_one_two_years_off() -> None:
     # 15 January 2026 was a Thursday, and is the near one in June of that year.
     assert wrong_weekdays("Thursday 15 January", date(2026, 6, 1)) == ()
+    assert wrong_weekdays("Friday 15 January", date(2026, 6, 1)) == (
+        "Friday 15 January is a Thursday",
+    )
     # 1 June 2028 is a Thursday, and is not near.
     assert wrong_weekdays("Thursday 1 June", date(2026, 6, 2)) == (
         "Thursday 1 June is a Monday",

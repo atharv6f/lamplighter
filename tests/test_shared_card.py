@@ -11,15 +11,17 @@ from lamplighter.core import TurnEnd, Waiting
 from lamplighter.core.action import card_hash
 from lamplighter.core.kind_of_yes import strictest
 from lamplighter.core.link.past_questions import past_questions
-from lamplighter.core.policy import Rule
+from lamplighter.core.policy import Decision, Rule
 from lamplighter.core.question import MOST_SUMMARY_CHARS
-from lamplighter.core.shared_card import MOST_CHANGES
+from lamplighter.core.shared_card import MOST_CHANGES, may_share
 from lamplighter.ports import (
     Event,
     Failure,
     Inbound,
     JsonObject,
     ToolCallPart,
+    ToolEntry,
+    ToolSpec,
     utc_text,
 )
 from tests.mail_kit import SEND, Mail, listing, mail_loop
@@ -63,6 +65,27 @@ def asked_then(*texts: str, after_s: int = 1) -> Body:
         await scene.turn(ASKS_PUT)
 
     return body
+
+
+def test_what_goes_on_working_later_is_asked_about_alone() -> None:
+    asked = Decision("ask", "made-up", "made up")
+    plain = ToolEntry(
+        spec=ToolSpec(name="made_up", description="", arguments_schema={}),
+        action_class="reversible_write",
+        output_cap=1_000,
+        taints=False,
+        outward=False,
+        outside=False,
+        seen_by_others=False,
+    )
+    assert may_share(plain, asked)
+    for alone in (
+        replace(plain, standing=True),
+        replace(plain, checked_first=True),
+        replace(plain, action_class="read"),
+    ):
+        assert not may_share(alone, asked)
+    assert not may_share(plain, replace(asked, decision="allow"))
 
 
 def only_asked(scene: Scene) -> JsonObject:
