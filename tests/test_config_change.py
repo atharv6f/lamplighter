@@ -8,6 +8,7 @@ import pytest
 
 from lamplighter.app.config_change import Change, apply_change, current_text
 from lamplighter.app.config_record import refused_config
+from lamplighter.app.skill_header import others_header_lines, skill_file_text
 from lamplighter.ports import Failure, JsonObject
 from tests.config_kit import SKILL, changed, made_up_record, with_skill
 
@@ -143,6 +144,14 @@ def test_a_skill_with_references_is_left_to_you(parent: JsonObject) -> None:
     with_reference = changed(parent, "skills", "read-first", "files", to=files)
     message = refusal(with_reference, skill_change(SKILL + "More.\n"))
     assert "has reference files, so only you may change it" in message
+
+
+def test_a_skill_someone_else_wrote_is_left_to_you(parent: JsonObject) -> None:
+    marks = others_header_lines("made-up.example", None)
+    theirs = skill_file_text("read-first", "Made up.", "Words.\n", marks)
+    held = changed(parent, "skills", "read-first", "files", to={"SKILL.md": theirs})
+    message = refusal(held, Change("skill", "read-first", None, theirs + "More.\n"))
+    assert "someone else wrote the skill read-first" in message
 
 
 @pytest.mark.parametrize(

@@ -69,6 +69,7 @@ from lamplighter.app.link import (
     settings,
     signed_confirmation,
     sites,
+    skill_adding,
     skills,
     undo,
     usage,
@@ -123,6 +124,7 @@ READS: Mapping[str, ReadHandler] = {
     **signed_confirmation.READS,
     **sites.READS,
     **skills.READS,
+    **skill_adding.READS,
     **undo.READS,
     **usage.READS,
 }
@@ -172,6 +174,7 @@ ACTS: Mapping[str, ActRow] = {
     **signed_confirmation.ACTS,
     **sites.ACTS,
     **skills.ACTS,
+    **skill_adding.ACTS,
     **undo.ACTS,
     **usage.ACTS,
 }

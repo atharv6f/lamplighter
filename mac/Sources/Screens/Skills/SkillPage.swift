@@ -1,11 +1,13 @@
-// The page of one skill: its name, its one line, where it was used last, who
-// wrote it, which jobs work by it, its text as the version in use holds it
-// (formatted, when Lamplighter wrote it), and the box whose message starts a
-// chat with the skill named. "Edit" turns the page into the skill's form;
-// once saved, the page says so, marks what changed and offers the earlier
-// text back. Which of these the page shows is the view's own, so a picture
-// takes it from its fixture's `skills.editing`, `skills.saved_at` and
-// `skills.saved_rev`.
+// The page of one skill, as one sheet: its name, how many chats used it, its
+// text as the version in use holds it (formatted, when Lamplighter wrote it),
+// and the box whose message starts a chat with the skill named. One that
+// someone else wrote says where it came from and what it can reach before its
+// text. Over the sheet stand the earlier versions, the switch that turns it
+// off, and the menu with "Edit" and "Delete". "Edit" turns the page into the
+// skill's form; once saved, the page says so, marks what changed and offers
+// the earlier text back. Which of these the page shows is the view's own, so
+// a picture takes it from its fixture's `skills.editing`, `skills.version`,
+// `skills.saved_at` and `skills.saved_rev`.
 
 import Core
 import Design
@@ -19,9 +21,15 @@ struct SkillPage: View {
     let name: SkillName
     let context: ScreenContext
     @State private var editing: Bool
+    /// Whether the earlier versions are shown, and the one opened at first.
+    @State private var showsVersions: Bool
+    private let versionOpened: Rev?
     @State private var saved: SkillSaved?
     @State private var start: PageChatStart
     @State private var goBack: ActControl<SkillGoBackParams, SkillGoBackReturns>?
+    @State private var turn: ActControl<SkillSwitchParams, SkillSwitchReturns>?
+    /// Whether the skill's other texts are shown.
+    @State private var showsFiles = false
     /// The form of the edit, made from the skill as the page showed it when
     /// the edit began, and kept while it lasts.
     @State private var forms = SkillFormHolder()
@@ -39,19 +47,25 @@ struct SkillPage: View {
         self.name = name
         self.context = context
         _editing = State(initialValue: context.local["skills.editing"] == .bool(true))
+        if case .string(let rev) = context.local["skills.version"] {
+            versionOpened = Rev(rawValue: rev)
+        } else {
+            versionOpened = nil
+        }
+        _showsVersions = State(initialValue: versionOpened != nil)
         _saved = State(initialValue: skillsLocalSave(context.local))
         _start = State(
             initialValue: PageChatStart(
                 on: .skill(name), acts: context.acts, navigation: context.navigation))
         _goBack = State(initialValue: context.acts?.control(for: Calls.skillGoBack))
+        _turn = State(initialValue: context.acts?.control(for: Calls.skillSwitch))
     }
 
     var body: some View {
         let loader = context.source.loader
         let params = SkillGetParams(name: name)
         let state = skillPageState(
-            loader.state(Calls.skillGet, params), saved: saved,
-            sessions: context.source.store.sessions, now: context.now(), zone: context.zone)
+            loader.state(Calls.skillGet, params), saved: saved, zone: context.zone)
         Group {
             if editing, case .shown(let skill) = state.skill {
                 SkillEditPage(
@@ -65,6 +79,10 @@ struct SkillPage: View {
                         forms.form = nil
                         editing = false
                     })
+            } else if showsVersions, case .shown(let skill) = state.skill {
+                SkillVersionsPage(
+                    skill: skill, goBack: goBack, zone: context.zone, opened: versionOpened,
+                    close: { showsVersions = false })
             } else {
                 shownPage(state)
             }
@@ -73,37 +91,28 @@ struct SkillPage: View {
         .holdingJobs(in: loader)
         .readingAgain(
             after: [
-                goBack?.state, start.control?.state, forms.form?.save?.state,
+                goBack?.state, turn?.state, start.control?.state, forms.form?.save?.state,
             ]
         ) { tryAgain() }
         // Nothing is confirmed, or sent again, on a page the owner left.
         .onDisappear {
             start.control?.leave()
             goBack?.leave()
+            turn?.leave()
         }
     }
 
     private func shownPage(_ state: SkillPageState) -> some View {
+        // The name heads the sheet, so the page itself has no title and its
+        // controls stand beside the way back.
         PlacePage(
-            title: { RecordTextView(skillName(name), role: .pageTitle) },
+            title: { EmptyView() },
             back: {
-                SkillsBack(
-                    words: SkillsWords.skills, route: .skills, navigation: context.navigation)
-            },
-            action: {
-                if case .shown = state.skill, context.canDelete(by: Calls.skillRemove) {
-                    Button {
-                        context.askToDelete(skill: name)
-                    } label: {
-                        IconWords(icon: .delete, words: DeletingWords.delete)
-                    }
-                    .buttonStyle(.canvas(.line))
-                }
-            },
-            lead: {
-                if case .shown(let skill) = state.skill {
-                    MarkedTextView(
-                        skill.description, role: .lead, outsideLabel: ShellWords.fromOutside)
+                HStack(spacing: Space.blocks) {
+                    SkillsBack(
+                        words: SkillsWords.skills, route: .skills, navigation: context.navigation)
+                    Spacer(minLength: Space.blocks)
+                    if case .shown(let skill) = state.skill { controls(skill) }
                 }
             },
             foot: {
@@ -118,42 +127,83 @@ struct SkillPage: View {
             }
         ) {
             SkillsShown(read: state.skill, tryAgain: tryAgain) { skill in
+                if let turn { PageActAfter(control: turn, zone: context.zone, pressAgain: nil) }
                 if let saved = skill.saved {
                     SkillSavedNotice(
                         words: saved, name: name, to: skill.goBackTo, goBack: goBack,
                         zone: context.zone)
                 }
-                SkillAboutSheet(name: name, skill: skill, context: context)
-                instructions(skill)
+                sheet(skill)
             }
         }
     }
 
-    /// The sheet "How it's done": the skill's text, since when it reads so,
-    /// and "Edit".
-    private func instructions(_ skill: SkillShown) -> some View {
-        VStack(alignment: .leading, spacing: Space.inCard) {
-            HStack(alignment: .center, spacing: Space.blocks) {
-                Phrase(SkillsWords.howItsDone, .skillSheetTitle)
-                if let changed = skill.changed { Phrase(changed, .note) }
-                Spacer(minLength: Space.blocks)
-                // The reader's page draws its controls too, turned off.
-                Button(action: { editing = true }) {
-                    Text(verbatim: SkillsWords.edit.text)
-                }
-                .buttonStyle(.canvas(.line, height: .small))
-                .off(whyEditIsOff(skill))
+    /// The earlier versions, the switch, and the menu.
+    private func controls(_ skill: SkillShown) -> some View {
+        HStack(spacing: Space.blocks) {
+            Button(action: { showsVersions = true }) {
+                IconWords(icon: .clock, words: SkillsWords.earlierVersions)
             }
-            if skill.lines.allSatisfy({ $0.mark == .same }) {
-                WrittenText(
-                    skill.text, roles: .written(body: .skillText),
-                    outsideLabel: ShellWords.fromOutside
-                ) { lines(skill) }
-            } else {
-                lines(skill)
+            .buttonStyle(.canvas(.line, height: .small))
+            .off(skill.versions.isEmpty ? SkillsWords.noEarlierVersion : nil)
+            Phrase(SkillsWords.useThisSkill, .note).accessibilityHidden(true)
+            Toggle(isOn: Binding(get: { skill.on }, set: { flip(to: $0) })) {
+                Text(verbatim: SkillsWords.useThisSkill.text)
+            }
+            .toggleStyle(.canvasSwitch)
+            .off(turn == nil ? ActWords.notRunning : nil)
+            .disabled(turn?.state.isAtAnEnd == false)
+            SkillMenu(
+                whyEditIsOff: whyEditIsOff(skill), edit: { editing = true },
+                delete: context.canDelete(by: Calls.skillRemove)
+                    ? { context.askToDelete(skill: name) } : nil)
+        }
+    }
+
+    /// The switch shows the skill as the service has it: the act goes, and
+    /// the read that follows moves it.
+    private func flip(to on: Bool) {
+        Task { await turn?.press(SkillSwitchParams(name: name, on: on)) }
+    }
+
+    /// The skill on its one sheet.
+    private func sheet(_ skill: SkillShown) -> some View {
+        VStack(alignment: .leading, spacing: Space.cards) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                RecordTextView(skill.name, role: .skillName).accessibilityAddTraits(.isHeader)
+                if let outside = skill.outside { SkillOriginLine(outside: outside) }
+                if let used = skill.used { Phrase(used, .note) }
+                SkillJobsLine(name: name, isOn: skill.on, context: context)
+            }
+            if let outside = skill.outside {
+                SkillReachView(outside: outside)
+                Phrase(SkillsWords.whatItSays, .partTitle)
+            }
+            instructions(skill)
+            if !skill.files.isEmpty {
+                if showsFiles { SkillWholeTexts(text: nil, files: skill.files) }
+                TextLink(showsFiles ? SkillsWords.showLess : SkillsWords.readAllOfIt) {
+                    showsFiles.toggle()
+                }
             }
         }
-        .onWhiteSheet(padding: Space.cards)
+        .onWhiteSheet()
+    }
+
+    /// The skill's text: formatted when Lamplighter or the owner wrote it, in
+    /// the box for outside text when someone else did, and line by line after
+    /// a save.
+    @ViewBuilder private func instructions(_ skill: SkillShown) -> some View {
+        if skill.lines.contains(where: { $0.mark != .same }) {
+            lines(skill)
+        } else if skill.outside != nil {
+            MarkedTextView(
+                skill.text, role: .skillBody, outsideLabel: SkillsWords.someoneElseWrote)
+        } else {
+            WrittenText(
+                skill.text, roles: .written(body: .skillBody), outsideLabel: ShellWords.fromOutside
+            )
+        }
     }
 
     /// Why "Edit" takes no press, or nil when it does: an edit starts from
@@ -164,7 +214,7 @@ struct SkillPage: View {
     }
 
     /// The skill's text line by line in a code box, each line marked as it
-    /// changed: after a save, and for a text not formatted.
+    /// changed.
     private func lines(_ skill: SkillShown) -> some View {
         CodeBox {
             ForEach(Array(skill.lines.enumerated()), id: \.offset) { _, line in
@@ -180,48 +230,51 @@ struct SkillPage: View {
     }
 }
 
-/// The rows under a skill's name: where it was used last, who wrote it, the
-/// jobs that work by it, and that it had no trial, when it had none.
-private struct SkillAboutSheet: View {
+/// The menu at the right of a skill's page. It is the Mac's own menu, as a
+/// row's is.
+private struct SkillMenu: View {
+    let whyEditIsOff: AppWords?
+    let edit: () -> Void
+    /// None where the skill can't be deleted from here.
+    let delete: (() -> Void)?
+
+    var body: some View {
+        Menu {
+            Button(SkillsWords.edit.text, action: edit).disabled(whyEditIsOff != nil)
+            if let delete { DeleteEntry(ask: delete) }
+        } label: {
+            IconView(.more, size: .size16)
+                .foregroundStyle(Palette.ink3)
+                .padding(Space.related)
+                .contentShape(RoundedRectangle(cornerRadius: Radius.small))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.press(.mark(radius: Radius.small)))
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(Text(verbatim: (whyEditIsOff ?? SkillsWords.more).text))
+        .accessibilityLabel(Text(verbatim: SkillsWords.more.text))
+    }
+}
+
+/// The jobs that work by the skill, each opening its page. While the skill is
+/// off, that they won't run without it.
+private struct SkillJobsLine: View {
     let name: SkillName
-    let skill: SkillShown
+    let isOn: Bool
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.blocks) {
-            switch skill.lastUse {
-            case nil: EmptyView()
-            case .never:
-                NameValue(SkillsWords.lastUsed) { Phrase(SkillsWords.neverUsed, .pairValue) }
-            case .used(let day, in: let chat, opens: let route):
-                NameValue(SkillsWords.lastUsed) { used(day, in: chat, opens: route) }
-            }
-            NameValue(SkillsWords.writtenByRow) {
-                ShownValueView(skill.writtenBy, role: .pairValue)
-            }
-            let users = jobsUsing(
-                skill: name, in: context.source.loader.state(Calls.jobList, JobListParams()))
-            if !users.isEmpty {
-                NameValue(JobsWords.usedBy) { JobsUsersNames(users: users, context: context) }
-            }
-            if skill.notTried {
-                NameValue(SkillsWords.trialRow) { Phrase(SkillsWords.noTrial, .pairValue) }
-            }
-        }
-        .onWhiteSheet(padding: Space.cards)
-    }
-
-    /// "Tuesday in" and the chat's name, which opens the chat.
-    private func used(_ day: AppWords, in chat: SideChatName?, opens route: Route) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.inControl) {
-            Phrase(day, .pairValue)
-            if let chat {
-                Phrase(SkillsWords.inTheChat, .pairValue)
-                Button(action: { context.navigation.open(route) }) {
-                    ChatsInOrderChatName(name: chat, role: .rowLink)
+        let users = jobsUsing(
+            skill: name, in: context.source.loader.state(Calls.jobList, JobListParams()))
+        if !users.isEmpty {
+            if isOn {
+                FlowRow(spacing: Space.related) {
+                    Phrase(SkillsWords.usedByTheJobs, .note)
+                    JobsUsersNames(users: users, context: context)
                 }
-                .buttonStyle(.press(.link))
-                .disabled(!context.opens(route))
+            } else {
+                JobsStopWithoutLine(skill: name, context: context)
             }
         }
     }
@@ -286,11 +339,4 @@ private struct SkillSavedNotice: View {
     private func press(_ goBack: ActControl<SkillGoBackParams, SkillGoBackReturns>, to: Rev) {
         Task { await goBack.press(SkillGoBackParams(name: name, to: to)) }
     }
-}
-
-extension TextRole {
-    /// A skill's text Lamplighter wrote, formatted on its page.
-    fileprivate static let skillText = TextRole(.reading, Palette.ink)
-    /// The title of the sheet that holds it.
-    fileprivate static let skillSheetTitle = TextRole(.title, Palette.ink, heading: true)
 }

@@ -16,7 +16,7 @@ from typing import Any, Literal, cast
 
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.own_files import SKILL_FILE
-from lamplighter.app.skill_header import name_problem
+from lamplighter.app.skill_header import SkillFile, name_problem, read_skill_file
 from lamplighter.ports import Failure, JsonObject
 
 type ChangedSurface = Literal["skill", "tool_description"]
@@ -108,6 +108,11 @@ def _target_problem(
     # them: a change to more than one file, which only you may make.
     if set(files) - {SKILL_FILE}:
         return f"the skill {target} has reference files, so only you may change it"
+    # The new text has a header of its own, so the mark of a skill someone else
+    # wrote would go, and with it the asking of each chat that uses it.
+    held = read_skill_file(files.get(SKILL_FILE, ""))
+    if isinstance(held, SkillFile) and held.came_from is not None:
+        return f"someone else wrote the skill {target}, so only you may change it"
     return None
 
 
