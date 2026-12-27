@@ -316,7 +316,7 @@ private struct JobFormScheduleControl: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.related) {
             if case .asItIs(let line) = schedule {
-                JobsLineView(line, role: .body)
+                JobsLineView(line, role: .pairValue)
                 Phrase(JobFormWords.changeInAChat, .note)
             } else {
                 picks
