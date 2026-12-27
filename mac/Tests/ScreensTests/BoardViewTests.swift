@@ -132,7 +132,8 @@ private func shownBoard() throws -> ShownArtifact {
                 """
                 return [...document.querySelectorAll('main')].map(each => each.innerText.trim()).join()
                 """) == "Another day")
-        #expect(try await ask(view, "return String(document.querySelectorAll('style').length)") == "1")
+        #expect(
+            try await ask(view, "return String(document.querySelectorAll('style').length)") == "1")
     }
 
     @Test(.timeLimit(.minutes(1))) func aBoardThatIsOnlyReadStaysAsItIs() async throws {
@@ -190,7 +191,8 @@ private func shownBoard() throws -> ShownArtifact {
         #expect(document.numberOfPages == 1)
         let size = try #require(document.page(at: 1)).getBoxRect(.mediaBox).size
         #expect(abs(size.width - drawing.pageWidth) <= 1)
-        #expect(size.height > drawing.layout.boxes[1].rect.bottom - drawing.layout.boxes[0].rect.top)
+        #expect(
+            size.height > drawing.layout.boxes[1].rect.bottom - drawing.layout.boxes[0].rect.top)
 
         let png = try #require(BoardFiles.picture(of: pdf))
         let image = try #require(NSBitmapImageRep(data: png))
