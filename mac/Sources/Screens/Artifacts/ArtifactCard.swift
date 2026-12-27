@@ -10,15 +10,17 @@ import Words
 
 /// The card of an artifact in a chat.
 struct ArtifactCard: View {
+    let row: ArtifactRow
     let session: SessionId
     let context: ScreenContext
     @State private var open: OpenArtifact
     @State private var picture: NSImage?
 
-    init(artifact: ArtifactId, session: SessionId, context: ScreenContext) {
+    init(row: ArtifactRow, session: SessionId, context: ScreenContext) {
+        self.row = row
         self.session = session
         self.context = context
-        _open = State(initialValue: OpenArtifact(artifact, loader: context.source.loader))
+        _open = State(initialValue: OpenArtifact(row.id, loader: context.source.loader))
     }
 
     var body: some View {
@@ -46,7 +48,7 @@ struct ArtifactCard: View {
 
     private func card(_ shown: ShownArtifact) -> some View {
         let route = Route.artifact(session, shown.artifact.id)
-        let page = ArtifactPages.text(of: shown)
+        let page = row.mayShow(shown.artifact) ? ArtifactPages.text(of: shown) : nil
         return Button {
             context.navigation.openChatPanel(route)
         } label: {
@@ -71,18 +73,28 @@ struct ArtifactCard: View {
     /// The start of the page as it looks. Its room is there before the
     /// picture is, and stays when none could be taken.
     private var top: some View {
-        ZStack {
+        ZStack(alignment: .topLeading) {
             Palette.fill
-            if let picture { Image(nsImage: picture).resizable() }
+            // Beside an open artifact the card is a little narrower than the
+            // picture, whose right edge is then cut off.
+            if let picture { Image(nsImage: picture).fixedSize() }
         }
-        .frame(height: PagePictures.size.height)
+        .frame(
+            minWidth: 0, maxWidth: .infinity, minHeight: PagePictures.size.height,
+            maxHeight: PagePictures.size.height, alignment: .topLeading
+        )
+        .clipped()
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
         .accessibilityHidden(true)
     }
 
     private func caption(_ artifact: Artifact) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.blocks) {
-            RecordTextView(RecordText(artifact.title), role: .artifactTitle)
+            if row.mayShow(artifact) {
+                RecordTextView(RecordText(artifact.title), role: .artifactTitle)
+            } else {
+                Phrase(ArtifactWords.isPrivate, .artifactTitle)
+            }
             Spacer(minLength: 0)
             if let type = ArtifactWords.type(artifact.type) {
                 Phrase(type, .artifactType).fixedSize()

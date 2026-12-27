@@ -30,6 +30,7 @@ import WebKit
 
     @ObservationIgnored private let walls: PageWalls
     @ObservationIgnored private let scripts: PageScripts
+    @ObservationIgnored private let pageRuns: Bool
     /// The text asked for last.
     @ObservationIgnored private var html = ""
     /// Whether the page's own first load is still to come. It is the only
@@ -38,11 +39,14 @@ import WebKit
     /// The page's own first load, to tell its failure from a refused move's.
     @ObservationIgnored private var firstLoad: WKNavigation?
 
-    /// The scripts are the app's own, for every text this page shows.
+    /// The scripts are the app's own, for every text this page shows. The
+    /// page's own code runs unless `pageRuns` says no: a page the owner didn't
+    /// open is only drawn.
     init(
         walls: PageWalls = .shared, scripts: [PageScript] = [],
-        timeLimit: Duration = .seconds(10)
+        timeLimit: Duration = .seconds(10), pageRuns: Bool = true
     ) {
+        self.pageRuns = pageRuns
         self.walls = walls
         self.scripts = PageScripts(scripts, timeLimit: timeLimit)
     }
@@ -81,6 +85,7 @@ import WebKit
 
     private func load(_ html: String, with configuration: WKWebViewConfiguration) {
         scripts.add(to: configuration)
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = pageRuns
         let view = WalledWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
         view.uiDelegate = self

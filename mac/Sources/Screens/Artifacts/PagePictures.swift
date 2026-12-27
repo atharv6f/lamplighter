@@ -1,6 +1,6 @@
 // Pictures of artifacts' pages, for their cards. A card shows a picture and
-// not the page: a chat may have many cards, and each open page is a program
-// of its own that keeps running.
+// not the page: the owner didn't open it, so its code doesn't run, and a chat
+// with many cards doesn't keep many web views.
 
 import AppKit
 import WebKit
@@ -15,41 +15,56 @@ import WebKit
     private static let pageWidth: CGFloat = 960
 
     /// The pictures taken last, by the page's text, so a card that comes
-    /// back on the screen doesn't run its page again.
+    /// back on the screen doesn't have its page drawn again.
     private let taken = NSCache<NSString, NSImage>()
+    /// The pages that ran out of time, by the hash of their text. They are
+    /// not tried again, since each try would hold up the others as long.
+    private var tooSlow: Set<Int> = []
     private let timeLimit: Duration
-    private var last: Task<NSImage?, Never>?
+    /// The turn of the card that asked last.
+    private var last: Task<Void, Never>?
 
-    /// A page can be busy for good, so its picture waits no longer than the
-    /// limit.
+    /// A page can take for good to draw, so its picture waits no longer than
+    /// the limit.
     init(timeLimit: Duration = .seconds(5)) {
         self.timeLimit = timeLimit
         taken.countLimit = 50
     }
 
     /// The start of the page as it looks once loaded, or nil when no picture
-    /// could be taken. One page is open at a time: a chat with twenty cards
-    /// doesn't start twenty programs at once.
+    /// could be taken. One page is drawn at a time, and none for a card that
+    /// is gone when its turn comes.
     func picture(of html: String) async -> NSImage? {
         if let known = taken.object(forKey: html as NSString) { return known }
         let before = last
-        let mine = Task { () -> NSImage? in
-            _ = await before?.value
-            // The one before may have been of the same page.
-            if let known = taken.object(forKey: html as NSString) { return known }
-            let picture = await take(html)
-            if let picture { taken.setObject(picture, forKey: html as NSString) }
-            return picture
+        let turn = Task {
+            await before?.value
+            guard !Task.isCancelled, !tooSlow.contains(html.hashValue),
+                !has(html)
+            else { return }
+            if let picture = await take(html) {
+                taken.setObject(picture, forKey: html as NSString)
+            }
         }
-        last = mine
-        return await mine.value
+        last = turn
+        await withTaskCancellationHandler {
+            await turn.value
+        } onCancel: {
+            turn.cancel()
+        }
+        return taken.object(forKey: html as NSString)
     }
+
+    /// Whether the page's picture is there already.
+    func has(_ html: String) -> Bool { taken.object(forKey: html as NSString) != nil }
 
     private func take(_ html: String) async -> NSImage? {
         let shot = PageShot()
         let limit = timeLimit
         let timer = Task {
             try? await Task.sleep(for: limit)
+            guard !Task.isCancelled else { return }
+            tooSlow.insert(html.hashValue)
             shot.end(with: nil)
         }
         defer { timer.cancel() }
@@ -62,14 +77,15 @@ import WebKit
 /// One picture being taken. Its page is in no window, so it can't take the
 /// keyboard, and it is gone once the picture is there or the time is up.
 @MainActor private final class PageShot {
-    private var page: WalledPage? = WalledPage()
+    private var page: WalledPage? = WalledPage(pageRuns: false)
     private var waiting: CheckedContinuation<NSImage?, Never>?
 
     func take(_ html: String, page size: CGSize, width: CGFloat) async -> NSImage? {
         await page?.open(html)
         page?.view?.frame = CGRect(origin: .zero, size: size)
         while page?.state == .opening {
-            try? await Task.sleep(for: .milliseconds(20))
+            // The card is gone: `sleep` throws, and nobody waits any more.
+            do { try await Task.sleep(for: .milliseconds(20)) } catch { return nil }
         }
         guard let view = page?.view else { return nil }
         let settings = WKSnapshotConfiguration()

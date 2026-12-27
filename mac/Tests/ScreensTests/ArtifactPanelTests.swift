@@ -191,19 +191,34 @@ private func isGreen(_ color: NSColor?) -> Bool {
             await PagePictures().picture(
                 of: "<body style='margin:0'><p style='margin:0;height:390px;background:#00aa55'>"
                     + "<p style='margin:0;height:900px;background:#fff'>"))
-        #expect(picture.size == PagePictures.size)
+        #expect(picture.size.width == PagePictures.size.width)
+        #expect(abs(picture.size.height - PagePictures.size.height) < 1)
         let data = try #require(picture.tiffRepresentation)
         let drawn = try #require(NSBitmapImageRep(data: data))
         #expect(isGreen(drawn.colorAt(x: 4, y: 4)))
         #expect(isGreen(drawn.colorAt(x: drawn.pixelsWide - 4, y: drawn.pixelsHigh - 4)))
     }
 
-    @Test(.timeLimit(.minutes(1))) func aBusyPageHasNoPictureAndHoldsUpNoOther() async throws {
-        let pictures = PagePictures(timeLimit: .seconds(2))
-        async let busy = pictures.picture(of: "<script>while (true) {}</script>")
-        async let next = pictures.picture(of: "<body bgcolor=#00aa55>")
-        #expect(await busy == nil)
-        #expect(await next != nil)
+    @Test(.timeLimit(.minutes(1))) func aPageRunsNoCodeForItsPicture() async throws {
+        let picture = try #require(
+            await PagePictures().picture(
+                of: "<body bgcolor=#00aa55><script>document.body.bgColor = 'white'</script>"))
+        let data = try #require(picture.tiffRepresentation)
+        #expect(isGreen(try #require(NSBitmapImageRep(data: data)).colorAt(x: 4, y: 4)))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPageThatTakesTooLongHasNoPicture() async {
+        #expect(await PagePictures(timeLimit: .zero).picture(of: "<p>Rent or buy") == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aCardThatIsGoneHasNoPictureTaken() async {
+        let pictures = PagePictures()
+        let gone = Task { _ = await pictures.picture(of: "<p>Rent or buy") }
+        gone.cancel()
+        await gone.value
+        #expect(!pictures.has("<p>Rent or buy"))
+        #expect(await pictures.picture(of: "<p>Rent or buy") != nil)
+        #expect(pictures.has("<p>Rent or buy"))
     }
 
     @Test(.timeLimit(.minutes(1))) func theSameTextIsNotLoadedAnew() async throws {

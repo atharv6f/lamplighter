@@ -237,7 +237,7 @@ def test_a_step_says_which_artifact_it_saved_and_never_one_it_did_not(
     tool: str, saved: str | None, label: str
 ) -> None:
     log = Log()
-    call = ToolCallPart(id="call-4", name=tool, arguments={"type": "document"})
+    call = ToolCallPart(id="call-4", name=tool, arguments={"title": "Trip"})
     state, _ = _replied(log, call)
     state = fold(state, _intent(log, call)).fold
     more: JsonObject = (
@@ -245,6 +245,9 @@ def test_a_step_says_which_artifact_it_saved_and_never_one_it_did_not(
     )
     step = _step(fold(state, _result(log, call, **more)))
     assert (step.artifact, step.label) == (saved, label)
+    if label == "read_how_to_make":
+        # Nothing with that title is there yet.
+        assert step.asked_for is None
 
 
 def test_a_failed_call_to_make_an_artifact_keeps_its_name() -> None:

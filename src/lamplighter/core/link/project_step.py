@@ -253,7 +253,8 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
     state = _state_of(harness, is_error)
     label = _label_once_done(step, payload.get("memory"))
     if label == LABELS["make_artifact"] and state == "done" and artifact is None:
-        label = _READ_HOW_TO_MAKE
+        # The title it gave is of something that isn't there yet.
+        step, label = replace(step, asked_for=None), _READ_HOW_TO_MAKE
     step = replace(
         step,
         state=state,

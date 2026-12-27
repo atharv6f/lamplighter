@@ -32,6 +32,9 @@ public enum ArtifactWords {
         }
     }
 
+    /// In place of the title, on the card in a chat that isn't private.
+    public static let isPrivate: AppWords = "Something private"
+
     /// Loads the page again.
     public static let openAgain: AppWords = "Open again"
 }

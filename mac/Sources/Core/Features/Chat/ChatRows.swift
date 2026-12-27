@@ -16,7 +16,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     /// The quiet line under a run that ended.
     case runLine(RunLine)
     /// The card of an artifact a run made or changed, which opens it.
-    case artifact(ArtifactId)
+    case artifact(ArtifactRow)
     /// The steps a run made one after another.
     case work(WorkRow)
     /// The line that says a run is at work, with the reply as it is written.
@@ -41,7 +41,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .reply(let row): "reply:" + row.id.rawValue
         case .notice(let row): "notice:" + row.id
         case .runLine(let line): "run:" + line.run.rawValue
-        case .artifact(let id): "artifact:" + id.rawValue
+        case .artifact(let row): "artifact:" + row.id.rawValue
         case .work(let row): "work:" + row.id.rawValue
         case .working(let working): "working:" + working.run.rawValue
         case .divider(let id, _), .undone(let id, _): "line:" + id.rawValue
@@ -99,10 +99,26 @@ extension ChatRow {
             (.work, .working), (.reply, .work), (.reply, .reply), (.reply, .notice),
             (.reply, .runLine), (.reply, .working), (.notice, .runLine),
             (.work, .artifact), (.reply, .artifact), (.notice, .artifact),
-            (.artifact, .artifact), (.artifact, .runLine), (.artifact, .working):
+            (.artifact, .artifact), (.artifact, .notice), (.artifact, .runLine),
+            (.artifact, .working):
             .sameAnswer
         default: .apart
         }
+    }
+}
+
+/// The card of an artifact.
+public struct ArtifactRow: Sendable, Equatable {
+    /// The artifact.
+    public let id: ArtifactId
+    /// Whether the chat the card stands in is private.
+    public let chatIsPrivate: Bool
+
+    /// Whether the card may show what the artifact is about. A private chat
+    /// may have changed one that this chat made, and its words don't belong
+    /// on the screen here before you ask for them.
+    public func mayShow(_ artifact: Artifact) -> Bool {
+        chatIsPrivate || !artifact.private
     }
 }
 
@@ -290,7 +306,8 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
             // each later change would show the same.
             for artifact in (ofRuns.steps[id] ?? []).compactMap(\.artifact)
             where carded.insert(artifact).inserted {
-                rows.append(.artifact(artifact))
+                rows.append(
+                    .artifact(ArtifactRow(id: artifact, chatIsPrivate: input.session.private)))
             }
             afterRun(
                 run, rows: &rows, from: firstRowOfRun[id] ?? 0, items: ofRuns, input: input)

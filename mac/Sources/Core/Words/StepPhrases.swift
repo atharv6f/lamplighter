@@ -136,10 +136,10 @@ private let ownToolPhrases: [String: StepPhrase] = [
         atWork: "Reading something made earlier", act: ("read", "reads"), kind: .read),
     "looked_for_artifacts": StepPhrase(
         doneOne: "Looked for things made earlier", pastVerb: "Looked for",
-        beforeAsked: "Looked in what was made for", manyVerb: "Ran",
+        beforeAsked: "Searched what was made earlier for", manyVerb: "Ran",
         manyCalls: ("search of what was made", "searches of what was made"),
         atWork: "Looking for things made earlier",
-        atWorkOnAsked: "Looking in what was made for", kind: .search),
+        atWorkOnAsked: "Searching what was made earlier for", kind: .search),
     "looked_into": StepPhrase(
         doneOne: "Looked into a question", pastVerb: "Looked into",
         beforeAsked: "Looked into:", manyVerb: "Looked into",
