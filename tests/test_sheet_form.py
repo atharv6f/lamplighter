@@ -289,6 +289,8 @@ def test_a_rule_leaves_an_empty_cell_empty_and_a_wrong_answer_out() -> None:
     assert [each[2] for each in cells(now)] == [None, 1023.5, 65]
     wrong = problems(rewritten(at, amount, {"set": "=1/0"}))
     assert row(at, 0) in wrong and "divides by zero" in wrong
+    huge = problems(rewritten(at, amount, {"set": "=10^300"}))
+    assert "too large a number" in huge
     share = problems(rewritten(at, the(at, "Share"), {"set": "=1"}))
     assert "change its formula" in share
     assert "there is none" in problems(rewritten(at, amount, {"where": "=TRUE"}))
