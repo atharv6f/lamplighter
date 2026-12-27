@@ -87,7 +87,7 @@ private func comment(
     #expect(some.marked == MarkedWords(before: "a ", words: "bread", after: " b"))
     let long = String(repeating: "x", count: 5_000)
     let much = try #require(PressedPart(press(id, long, words: long), in: artifact))
-    #expect(much.marked?.words.count == PressedPart.mostMarked)
+    #expect(much.marked?.words == String(repeating: "x", count: 2_000))
     #expect(much.shownMarked == RecordText(much.marked?.words ?? ""))
     #expect(some.shownMarked == RecordText("bread"))
     #expect(much.label == RecordText(String(repeating: "x", count: 59) + "…"))

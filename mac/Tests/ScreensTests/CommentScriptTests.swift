@@ -55,7 +55,7 @@ private let html = """
             """, arguments: [:], contentWorld: .page)
         try press(view)
         let press = SaidPress(part: part, label: "Bring bread", words: "", before: "", after: "")
-        #expect(try await comesTrue { heard.said.contains(.pressed(press)) })
+        #expect(try await comesTrue { heard.said.contains(.pressed(press)) }, "\(heard.said)")
         #expect(heard.said.filter { $0 == .pressed(press) }.count == 1)
         #expect(heard.said.first == .began)
     }
@@ -87,6 +87,7 @@ private let html = """
         _ = try await view.callAsyncJavaScript(
             "document.open(); document.write('<p>Receipts</p>'); document.close()",
             arguments: [:], contentWorld: .page)
-        #expect(try await comesTrue { heard.said.filter { $0 == .began }.count == 2 })
+        #expect(
+            try await comesTrue { heard.said.filter { $0 == .began }.count == 2 }, "\(heard.said)")
     }
 }
