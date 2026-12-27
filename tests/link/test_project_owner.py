@@ -23,7 +23,6 @@ from lamplighter.ports import (
     Event,
     Inbound,
     Sender,
-    deleted_notice_id,
     service_session_id,
 )
 from lamplighter.ports import owner_records as records
@@ -260,47 +259,19 @@ def _service_fold() -> tuple[Log, SessionFold]:
     ).fold
 
 
-def _deleted(log: Log, **more: Any) -> Event:
-    payload: JsonObject = {
-        "session": SESSION,
-        "events": 12,
-        "exported_to": EXPORTED_TO,
-        "out_id": "o" * 64,
-        **more,
-    }
-    return log.own(SESSION_DELETED, payload)
+def _deleted(log: Log, session: str | None = SESSION) -> Event:
+    return log.own(SESSION_DELETED, {"session": session, "events": 12})
 
 
-def test_a_delete_says_the_session_went_and_is_its_own_notice() -> None:
+def test_a_delete_says_the_session_went() -> None:
     log, state = _service_fold()
-    deleted = _deleted(log)
-    folded = fold(state, deleted)
-    notice = records.Notice(
-        id=deleted_notice_id(SESSION, EXPORTED_TO),
-        at=deleted.at,
-        notice_kind="session_deleted",
-        text=records.MarkedText(
-            text=harness_texts.session_deleted(EXPORTED_TO),
-            source="harness",
-            unseen=(),
-            cut=False,
-        ),
-        needs_you=False,
-        out_id="o" * 64,
-        to_phone=False,
-    )
-    assert folded.changes == (
-        records.SessionDeleted(session=SESSION),
-        records.NoticeChange(notice=notice),
-    )
+    folded = fold(state, _deleted(log))
+    assert folded.changes == (records.SessionDeleted(session=SESSION),)
 
 
-@pytest.mark.parametrize(
-    "unfit", [{"session": None}, {"exported_to": 3}, {"out_id": None}]
-)
-def test_a_delete_that_does_not_fit_is_not_placed(unfit: dict[str, Any]) -> None:
+def test_a_delete_that_does_not_fit_is_not_placed() -> None:
     log, state = _service_fold()
-    assert fold(state, _deleted(log, **unfit)) == Folded(state, (), False)
+    assert fold(state, _deleted(log, session=None)) == Folded(state, (), False)
 
 
 def test_a_delete_in_any_other_session_is_not_placed() -> None:

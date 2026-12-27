@@ -25,6 +25,7 @@ extension SettingsGetReturns: MarkedAnswer {}
 extension SecretListReturns: MarkedAnswer {}
 extension PhoneGetReturns: MarkedAnswer {}
 extension FolderListReturns: MarkedAnswer {}
+extension DeletedListReturns: MarkedAnswer {}
 extension OperationListReturns: MarkedAnswer {}
 
 extension ReadEntry {

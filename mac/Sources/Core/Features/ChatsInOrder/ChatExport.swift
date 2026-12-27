@@ -7,10 +7,21 @@ import Foundation
 import LinkRecords
 import Observation
 
+/// The folder in the field "Export to" when an export opens.
+public let chatExportFirstFolder = "~/Lamplighter exports"
+
+/// The folder sent for the field's text: the text as typed, with a leading
+/// `~` made into the owner's home folder. With no home folder known, the
+/// text goes as typed and the service checks it.
+public func chatExportFolderSent(_ typed: String, home: String?) -> String {
+    guard let home, typed == "~" || typed.hasPrefix("~/") else { return typed }
+    return home + typed.dropFirst()
+}
+
 /// The panel that exports one chat.
 @MainActor @Observable public final class ChatExport {
     /// The folder in the field "Export to", as typed.
-    public var folder = chatDeleteFirstFolder
+    public var folder = chatExportFirstFolder
     /// The export. None on the reader, which takes no act.
     public let control: ActControl<SessionExportParams, SessionExportReturns>?
     @ObservationIgnored private let session: SessionId
@@ -39,6 +50,6 @@ import Observation
     public func export() async {
         guard canExport, let control else { return }
         await control.press(
-            SessionExportParams(session: session, to: chatDeleteFolderSent(folder, home: home)))
+            SessionExportParams(session: session, to: chatExportFolderSent(folder, home: home)))
     }
 }

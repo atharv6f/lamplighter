@@ -14,18 +14,18 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters import FileBlobStore
 from lamplighter.adapters.redacting import RedactingActStore, Redaction
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteChangeStore,
     SqliteConversations,
+    SqliteDeletedStore,
     SqliteEventLog,
     SqliteInbox,
     SqliteJobLedger,
+    SqliteJobStore,
     SqliteLinkStore,
     SqliteOutbox,
-    export_session,
 )
 from lamplighter.ports import (
     RUN_END,
@@ -35,6 +35,7 @@ from lamplighter.ports import (
     ByRun,
     ByYou,
     CurrentSession,
+    DeletedThing,
     DeliveryReceipt,
     Event,
     Failure,
@@ -61,6 +62,7 @@ from lamplighter.ports import (
     ServiceEvents,
     SessionDelete,
     SideLogEvents,
+    ThingChange,
     ThingName,
     event_id_for,
     job_hash,
@@ -70,6 +72,7 @@ from lamplighter.ports import (
     side_log_id,
 )
 from tests.contract.test_job_ledger import row as ledger_row
+from tests.deleted_kit import deleted_chat, session_delete
 from tests.fake_clock import FakeClock
 from tests.memory_kit import YOU
 from tests.saved_jobs_kit import jobs_on
@@ -466,21 +469,14 @@ def test_a_part_that_fails_late_leaves_nothing_of_the_change(world: World) -> No
 # --- deleting a session
 
 
-def _session_to_delete(world: World, tmp: Path) -> SessionDelete:
+def _session_to_delete(world: World) -> SessionDelete:
     run(world.log.append(SESSION, [NewEvent("note", 1, {"text": "hi"}, AT)], 0))
     saved(world, act("named"), side("Plans"))
-    blobs = FileBlobStore(tmp / "blobs", world.clock, LIMIT)
-    report = run(
-        export_session(world.connection, blobs, SESSION, tmp / "out", world.clock)
-    )
-    assert not isinstance(report, Failure), report
-    return SessionDelete(SESSION, report.files_sha256)
+    return session_delete(SESSION)
 
 
-def test_a_delete_removes_the_session_and_saves_the_record(
-    world: World, tmp_path: Path
-) -> None:
-    delete = _session_to_delete(world, tmp_path)
+def test_a_delete_removes_the_session_and_saves_the_record(world: World) -> None:
+    delete = _session_to_delete(world)
     service = ServiceEvents(started=started(), events=(told("deleted"),))
     change = ActChange(delete=delete, service=service, enqueue=(notice(2),))
     saved(world, act("delete", call="session.delete"), change)
@@ -495,22 +491,26 @@ def test_a_delete_removes_the_session_and_saves_the_record(
     assert run(world.acts.find("delete")) is not None
 
 
-def test_a_session_changed_after_its_export_is_not_deleted(
-    world: World, tmp_path: Path
-) -> None:
-    delete = _session_to_delete(world, tmp_path)
-    saved(world, act("later", HASH_B), side("Trips"))
-    refused = failure_of(run(world.acts.save(act("delete"), ActChange(delete=delete))))
-    assert refused.detail == {"check": "changed_since_export"}
-    assert side_names(world) == ["Plans", "Trips"]
+def test_a_deleted_session_takes_no_event_until_it_is_back(world: World) -> None:
+    saved(world, act("delete"), ActChange(delete=_session_to_delete(world)))
+    late = [NewEvent("note", 1, {"text": "late"}, AT)]
+    for refused in (
+        run(world.log.append(SESSION, late, 0)),
+        run(world.acts.save(act("late", HASH_B), side("Trips"))),
+    ):
+        assert failure_of(refused).detail == {"check": "deleted"}
+    back = ActChange(restore=(ThingName("chat", SESSION),))
+    saved(world, act("back"), back)
+    assert run(world.log.append(SESSION, late, 1)) == 2
+    assert side_names(world) == ["Plans"]
 
 
 def test_only_a_pending_message_the_delete_names_goes_with_its_session(
-    world: World, tmp_path: Path
+    world: World,
 ) -> None:
     waiting = dataclasses.replace(notice(3), session_id=SESSION)
     assert run(world.outbox.enqueue(waiting)) is None
-    delete = _session_to_delete(world, tmp_path)
+    delete = _session_to_delete(world)
     refused = failure_of(run(world.acts.save(act("one"), ActChange(delete=delete))))
     assert refused.detail == {"check": "unsent"}
     named_too = dataclasses.replace(delete, unshown=frozenset({waiting.out_id}))
@@ -519,20 +519,20 @@ def test_only_a_pending_message_the_delete_names_goes_with_its_session(
 
 
 def test_a_message_being_sent_holds_its_session_though_the_delete_names_it(
-    world: World, tmp_path: Path
+    world: World,
 ) -> None:
     waiting = dataclasses.replace(notice(3), session_id=SESSION)
     assert run(world.outbox.enqueue(waiting)) is None
     assert run(world.outbox.start_send(waiting.out_id)) is None
     delete = dataclasses.replace(
-        _session_to_delete(world, tmp_path), unshown=frozenset({waiting.out_id})
+        _session_to_delete(world), unshown=frozenset({waiting.out_id})
     )
     refused = failure_of(run(world.acts.save(act("one"), ActChange(delete=delete))))
     assert refused.detail == {"check": "unsent"}
 
 
-def test_a_session_with_a_run_open_is_not_deleted(world: World, tmp_path: Path) -> None:
-    delete = _session_to_delete(world, tmp_path)
+def test_a_session_with_a_run_open_is_not_deleted(world: World) -> None:
+    delete = _session_to_delete(world)
     run(world.log.append(SESSION, [NewEvent(RUN_STARTED, 1, {}, AT, run_id="r1")], 1))
     refused = failure_of(run(world.acts.save(act("delete"), ActChange(delete=delete))))
     assert refused.detail == {"check": "open_run"}
@@ -585,8 +585,14 @@ BROKEN_CHANGES = {
     "service events with none but the start": ActChange(
         service=ServiceEvents(started=started(), events=())
     ),
-    "an export hash that is no hash": ActChange(
-        delete=SessionDelete(SESSION, {"events.jsonl": "x"})
+    "a chat to delete with no saved time": ActChange(
+        delete=SessionDelete(deleted_chat(SESSION, at="today"))
+    ),
+    "a chat to delete whose title is not UTF-8": ActChange(
+        delete=SessionDelete(deleted_chat(SESSION, title="\ud800"))
+    ),
+    "a chat set aside with no check of it": ActChange(
+        set_aside=(deleted_chat(SESSION),)
     ),
     "a message that breaks the inbox's rules": ActChange(
         accept=(dataclasses.replace(inbound(), native_id=""),)
@@ -605,7 +611,6 @@ BROKEN_CHANGES = {
     "a folder whose time is not saved form": ActChange(
         folders=(FolderRow("fold-a", "Plans", "today"),)
     ),
-    "a folder to remove with a bad id": ActChange(remove_folders=("has space",)),
     "a thing brought back with no id": ActChange(bring_back=("",)),
     "a thing put off with no id": ActChange(put_off=(PutOffRow("", AT, AT),)),
     "a thing put off since no saved time": ActChange(
@@ -727,10 +732,13 @@ def found[T](awaited: Coroutine[Any, Any, T | Failure]) -> T:
     return got
 
 
-def test_a_removed_job_leaves_who_did_what_and_none_of_its_words_or_links(
+def test_a_removed_job_is_kept_with_its_links_and_what_changed_until_it_is_emptied(
     world: World,
 ) -> None:
-    first = dataclasses.replace(job(), skill="tidy", from_chat="sess-a")
+    first = dataclasses.replace(
+        job(), skill="tidy", from_chat="sess-a", channel="terminal", private=True
+    )
+    name = ThingName("job", first.id)
     chat = ByRun("sess-a", "run-1")
     saved(world, act("req-1"), ActChange(put_job=JobPut(first, None, chat)))
     links = SqliteLinkStore(world.connection)
@@ -740,15 +748,37 @@ def test_a_removed_job_leaves_who_did_what_and_none_of_its_words_or_links(
     saved(world, act("req-2", HASH_B), gone)
     assert found(links.linked_to(skill)) == ()
     assert found(links.linked_to(ThingName("chat", "sess-a"))) == ()
-    changes = found(SqliteChangeStore(world.connection).of(ThingName("job", first.id)))
+    kept = found(SqliteDeletedStore(world.connection).get(name))
+    assert kept == DeletedThing(name, first.name, True, AT)
+    changes = found(SqliteChangeStore(world.connection).of(name))
     assert [(each.what, each.by) for each in changes] == [
         ("made", chat),
         ("deleted", YOU),
     ]
-    assert all(each.before is None and each.after is None for each in changes)
+    assert changes[0].after is not None
     # It never ran, and its id is used all the same.
     again = ActChange(put_job=JobPut(first, None, YOU))
     assert refused_check(world, again) == "job_id_unused"
+    emptied = ThingChange(name, "emptied", AT, YOU, None, None)
+    saved(world, act("req-3"), ActChange(empty=(name,), changes=(emptied,)))
+    changes = found(SqliteChangeStore(world.connection).of(name))
+    assert all(each.before is None and each.after is None for each in changes)
+    assert refused_check(world, again) == "job_id_unused"
+
+
+def test_a_restored_job_is_the_same_job_with_its_links(world: World) -> None:
+    first = dataclasses.replace(job(), skill="tidy", from_chat="sess-a", paused_at=AT)
+    name = ThingName("job", first.id)
+    saved(world, act("req-1"), ActChange(put_job=JobPut(first, None, YOU)))
+    before = found(SqliteJobStore(world.connection).all())
+    gone = ActChange(remove_job=JobRemoval(first.id, YOU))
+    saved(world, act("req-2", HASH_B), gone)
+    assert found(SqliteJobStore(world.connection).all()) == ()
+    saved(world, act("req-3"), ActChange(restore=(name,)))
+    assert found(SqliteJobStore(world.connection).all()) == before
+    links = SqliteLinkStore(world.connection)
+    assert len(found(links.linked_to(ThingName("skill", "tidy")))) == 1
+    assert len(found(links.linked_to(ThingName("chat", "sess-a")))) == 1
 
 
 def test_a_job_is_not_changed_or_removed_by_nobody(world: World) -> None:

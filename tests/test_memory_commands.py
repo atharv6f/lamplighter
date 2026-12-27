@@ -503,6 +503,7 @@ def test_check_names_problems_counts_statuses_and_fails_on_a_skipped_file() -> N
     assert ran.out.splitlines() == [
         "Skipped files: 1, each named above.",
         f"The same fact is in use twice: {twin.id} and {FISH.id}.",
-        "Items: active 3, quarantined 1, forgotten 0, rejected 0, replaced 0",
+        "Items: active 3, quarantined 1, forgotten 0, rejected 0, replaced 0,"
+        " emptied 0",
     ]
     assert ran.code == 1
