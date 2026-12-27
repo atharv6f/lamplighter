@@ -9,7 +9,8 @@ from lamplighter.ports import ByYou, ChangedBy
 def scrubbed_by(redaction: Redaction, store: str, by: ChangedBy) -> ChangedBy:
     """Give `by` with each secret in the client's name replaced.
 
-    A run is named by ids the harness made, which hold no secret.
+    A run is named by ids the harness made, and Lamplighter by nothing at
+    all, so neither holds a secret.
     """
     if not isinstance(by, ByYou):
         return by

@@ -3,6 +3,7 @@
 from lamplighter.adapters.sqlite import (
     SqliteArtifactLibrary,
     SqliteChangeStore,
+    SqliteDeletedStore,
     SqliteFolderStore,
     SqliteJobStore,
 )
@@ -24,20 +25,19 @@ from lamplighter.core import Things
 def wire_things(sources: WireSources) -> Things:
     """Give the look-up, in the service and in the reader alike."""
     stores = sources.stores
+    deleted = SqliteDeletedStore(stores.connection)
     return Things(
         {
-            "chat": ChatReader(stores.log),
+            "chat": ChatReader(stores.log, deleted),
             "job": JobReader(
                 SqliteJobStore(stores.connection),
+                deleted,
                 stores.jobs,
                 SqliteChangeStore(stores.connection),
             ),
             "fact": FactReader(wire_memory(sources).store),
             "skill": SkillReader(sources.configs, sources.rollout),
-            "folder": FolderReader(
-                SqliteFolderStore(stores.connection),
-                SqliteChangeStore(stores.connection),
-            ),
+            "folder": FolderReader(SqliteFolderStore(stores.connection), deleted),
             "account": AccountReader(
                 sources.config.context.own_dir,
                 sources.config.store.dir,
