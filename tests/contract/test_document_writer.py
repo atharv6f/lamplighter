@@ -211,4 +211,5 @@ def test_the_same_version_gives_the_same_bytes(writer: DocumentWriter) -> None:
     assert first == bytes_of(writer, replace(at, head=later))
     # Two files made in one second would be the same even with the time in them.
     with zipfile.ZipFile(io.BytesIO(first)) as inside:
+        assert b"dcterms:" not in inside.read("docProps/core.xml")
         assert {each.date_time for each in inside.infolist()} == {NO_TIME}

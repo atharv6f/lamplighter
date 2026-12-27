@@ -43,7 +43,8 @@ def test_what_only_looks_like_a_time_is_no_harm() -> None:
         f"{hour}:{minute:02}" for hour in range(99) for minute in range(60)
     )
     given = ["1" * 5000 + ":1", "9:75", every]
-    assert not_given("At 26:10, or 4321 in all.", given) == ("4321",)
+    # From so many times almost any number of minutes could be worked out.
+    assert not_given("At 26:10, or 1439 in all.", given) == ("1439",)
 
 
 def test_a_whole_hour_is_the_same_with_its_minutes() -> None:
