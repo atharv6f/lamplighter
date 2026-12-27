@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 15
+LAYOUT_VERSION = 16
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -458,6 +458,19 @@ DELETED_LAYOUT = (
     "CREATE INDEX deleted_rows_thing ON deleted_rows (kind, thing_id)",
 )
 
+# What layout version 16 added to version 15: up to where each job's mail was
+# looked at, and the new email that started a run.
+MAIL_LAYOUT = (
+    """CREATE TABLE mail_marks (
+  job_id   TEXT NOT NULL,
+  account  TEXT NOT NULL,
+  at       TEXT NOT NULL,
+  place    TEXT,
+  PRIMARY KEY (job_id, account)
+) STRICT, WITHOUT ROWID""",
+    "ALTER TABLE occurrences ADD COLUMN mail TEXT",
+)
+
 # Each setting, the value it is set to, and what reading it back must give.
 # Only journal_mode is kept in the file. The others belong to the connection,
 # so they are set on every open, here and nowhere else.
@@ -709,6 +722,7 @@ _STEPS = (
     ARTIFACTS_LAYOUT,
     SAVED_JOBS_LAYOUT,
     DELETED_LAYOUT,
+    MAIL_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 

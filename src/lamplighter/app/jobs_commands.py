@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core import counted, next_after
 from lamplighter.core.job_state import job_state
+from lamplighter.core.mail_starts import starts_by_mail
 from lamplighter.ports import (
     Failure,
     JobLedger,
@@ -61,7 +62,7 @@ def _next(job: ScheduledJob, now: datetime) -> str:
         return state
     at = next_after(job, now)
     if at is None:
-        return "no time left"
+        return "waits for new email" if starts_by_mail(job) else "no time left"
     return f"next {at.astimezone(ZoneInfo(job.zone)):%Y-%m-%d %H:%M %a}"
 
 
