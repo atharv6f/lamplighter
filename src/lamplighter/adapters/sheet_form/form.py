@@ -38,6 +38,7 @@ from lamplighter.ports import (
     ArtifactPart,
     ArtifactType,
     Failure,
+    JsonObject,
     JsonValue,
     NewPartId,
     Place,
@@ -90,6 +91,10 @@ class SheetForm:
         return tuple(
             part.part_id for part in at.parts if row_id in (part.part_id, part.parent)
         )
+
+    def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
+        """Give the parts that go with this one: those a change of it may touch."""
+        return self.scope(at, part_id)
 
     def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
         """Give the parts of a scope as a model writes them."""
@@ -190,6 +195,10 @@ class SheetForm:
         if isinstance(found, Unreadable):
             return found
         return table_edits(tables, found, at.version)
+
+    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+        """Give None: nothing in it is laid out by hand."""
+        return None
 
     def word(self, part: ArtifactPart) -> str:
         """Give the plain word for what a part is."""

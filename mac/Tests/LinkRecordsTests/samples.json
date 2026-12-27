@@ -335,10 +335,11 @@
  "ArtifactChangeAsked": {
   "after": "made-up text",
   "before": "made-up text",
-  "kind": "move",
+  "kind": "arrange",
   "new": "made-up text",
   "old": "made-up text",
   "part": "made-up text",
+  "settings": "made-up text",
   "text": "made-up text"
  },
  "ArtifactChangeParams": {
@@ -347,10 +348,11 @@
    {
     "after": "made-up text",
     "before": "made-up text",
-    "kind": "move",
+    "kind": "arrange",
     "new": "made-up text",
     "old": "made-up text",
     "part": "made-up text",
+    "settings": "made-up text",
     "text": "made-up text"
    }
   ],
@@ -571,7 +573,7 @@
  },
  "ArtifactFileParams": {
   "artifact": "made-up ArtifactId",
-  "as": "powerpoint",
+  "as": "web_page",
   "offset": 7,
   "version": 7
  },
@@ -6870,6 +6872,16 @@
   "trace_viewer_up": true,
   "zone": "made-up text"
  },
+ "PageBrokeParams": {
+  "error": "made-up text",
+  "kind": "blocked",
+  "line": 7,
+  "page": "made-up ArtifactId",
+  "version": 7
+ },
+ "PageBrokeReturns": {
+  "at_pos": 7
+ },
  "PageLayoutAnswerParams": {
   "found": "made-up text",
   "layout": "made-up PageLayoutId"
@@ -6893,6 +6905,31 @@
     "version": 7
    }
   ]
+ },
+ "PageRowsParams": {
+  "offset": 7,
+  "page": "made-up ArtifactId",
+  "version": 7
+ },
+ "PageRowsReturns": {
+  "at_pos": 7,
+  "next_offset": 7,
+  "sheet": "made-up ArtifactId",
+  "tables": "made-up text",
+  "version": 7
+ },
+ "PageSaveParams": {
+  "cells": "made-up text",
+  "kind": "remove",
+  "page": "made-up ArtifactId",
+  "row": "made-up text",
+  "table": "made-up text",
+  "version": 7
+ },
+ "PageSaveReturns": {
+  "at_pos": 7,
+  "row": "made-up text",
+  "version": 7
  },
  "PartOfNumber": {
   "count": 7,

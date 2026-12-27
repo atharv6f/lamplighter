@@ -14,19 +14,25 @@ struct ArtifactPanel: View {
 
     let close: () -> Void
     @State private var open: OpenArtifact
-    @State private var slides = SlidesShown()
     @State private var beside: CommentedArtifact
-    @State private var page: WalledPage
+    @State private var document: WalledPage
+    @State private var slides = SlidesShown()
+    @State private var page: ShownPage
+    private let ask: (@MainActor (AppWords) async -> Void)?
     private let context: ScreenContext
     private let loader: ReadLoader
     private let acts: ActRunner?
 
+    /// `ask` says something in the chat beside the artifact.
     init(
         artifact: ArtifactId, comments: ChatComments, context: ScreenContext,
-        close: @escaping () -> Void
+        ask: @escaping @MainActor (AppWords) async -> Void, close: @escaping () -> Void
     ) {
         self.close = close
+        self.ask = context.acts == nil ? nil : ask
         self.context = context
+        _page = State(
+            initialValue: ShownPage(loader: context.source.loader, acts: context.acts))
         loader = context.source.loader
         acts = context.acts
         let open = OpenArtifact(artifact, loader: context.source.loader)
@@ -39,7 +45,7 @@ struct ArtifactPanel: View {
         let script = PageScript(name: CommentScript.name, source: CommentScript.source) {
             [weak beside] in beside?.heard($0)
         }
-        _page = State(initialValue: WalledPage(scripts: [script]))
+        _document = State(initialValue: WalledPage(scripts: [script]))
     }
 
     var body: some View {
@@ -71,15 +77,15 @@ struct ArtifactPanel: View {
         .onDisappear { beside.comments.closed(beside.read.artifact) }
     }
 
-    /// Whether the page is there to be marked.
+    /// Whether the document is there to be marked.
     private var isOpen: Bool {
-        if case .open = page.state { true } else { false }
+        if case .open = document.state { true } else { false }
     }
 
     /// A page that gives no answer in time, as one that is too busy, goes
     /// without its marks. What the owner wrote is in the cards either way.
     private func call(_ function: String, _ text: String) async {
-        _ = try? await page.call(function, of: CommentScript.name, with: text)
+        _ = try? await document.call(function, of: CommentScript.name, with: text)
     }
 
     /// The text of the page, when the artifact is slides.
@@ -90,6 +96,16 @@ struct ArtifactPanel: View {
         return ArtifactPages.text(of: shown)
     }
 
+    /// The files the app makes from a page as it is on the screen.
+    private func pageFiles(_ shown: ShownArtifact) -> [ArtifactFileKind] {
+        guard shown.artifact.type == .page else { return [] }
+        return [
+            ArtifactFileKind(MadePageWords.pdf, of: shown.artifact, ending: "pdf") { [page] in
+                await page.page?.pdf()
+            }
+        ]
+    }
+
     private var head: some View {
         HStack(spacing: Space.inCard) {
             if case .shown(let shown) = open.state {
@@ -98,7 +114,10 @@ struct ArtifactPanel: View {
             Spacer(minLength: 0)
             if let html = slidesText { SlidesHead(html: html, shown: slides) }
             if case .shown(let shown) = open.state {
-                SaveAsMenu(files: ArtifactFileKind.fromService(shown, loader: loader))
+                SaveAsMenu(
+                    files: pageFiles(shown)
+                        + ArtifactFileKind.fromService(shown, loader: loader)
+                        + BoardFiles.kinds(shown))
             }
             IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
         }
@@ -126,8 +145,14 @@ struct ArtifactPanel: View {
                     })
             } else if let html = slidesText {
                 SlidesView(html: html, shown: slides)
+            } else if shown.artifact.type == .page, ArtifactPages.text(of: shown) != nil {
+                PageView(artifact: shown, shown: page, ask: ask)
+            } else if shown.artifact.type == .whiteboard {
+                BoardView(
+                    shown: shown,
+                    board: BoardOnPage(shown, acts: acts) { [open] in await open.tryAgain() })
             } else if let html = ArtifactPages.text(of: shown) {
-                WalledPageView(html: html, page: page)
+                WalledPageView(html: html, page: document)
                     .overlay { CommentCardsView(beside: beside, context: context) }
             } else {
                 Phrase(ArtifactWords.cannotShowYet, .chatDetailText)

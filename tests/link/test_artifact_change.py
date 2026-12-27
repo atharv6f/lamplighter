@@ -20,7 +20,13 @@ from lamplighter.core import artifact_parts
 from lamplighter.core.artifact_changes import part_ids
 from lamplighter.core.artifact_tools import MOST_CHANGES
 from lamplighter.core.sheet import read_sheet
-from lamplighter.ports import ArtifactVersion, ByYou, Failure, WriteCells
+from lamplighter.ports import (
+    ArtifactForm,
+    ArtifactVersion,
+    ByYou,
+    Failure,
+    WriteCells,
+)
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     ArtifactChangeAsked,
@@ -51,7 +57,7 @@ def world(tmp_path: Path) -> Iterator[World]:
     opened.connection.close()
 
 
-def context(world: World, *forms: SheetForm) -> LinkContext:
+def context(world: World, *forms: ArtifactForm) -> LinkContext:
     changes = artifact_parts.ArtifactParts(
         world.store,
         world.library,
@@ -70,7 +76,7 @@ def pressed(
     version: int = 1,
     request: str = "request-1",
     artifact: str = ARTIFACT,
-    forms: tuple[SheetForm, ...] = (FORM,),
+    forms: tuple[ArtifactForm, ...] = (FORM,),
 ) -> object:
     """Give what one press answers, its change made as the act runner makes it."""
     params = ArtifactChangeParams(

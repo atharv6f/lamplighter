@@ -45,6 +45,7 @@ from lamplighter.ports import (
     ArtifactPart,
     ArtifactType,
     Failure,
+    JsonObject,
     MovePart,
     NewPartId,
     PartDraft,
@@ -99,6 +100,10 @@ class SlidesForm:
             for part in at.parts
             if part_id is None or part_id in (part.part_id, part.parent)
         )
+
+    def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
+        """Give the parts that go with this one: those a change of it may touch."""
+        return self.scope(at, part_id)
 
     def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
         """Give the parts of a scope as a model writes them."""
@@ -165,6 +170,10 @@ class SlidesForm:
                     return Unreadable(slide.wrong)
                 return _slide_edits(at, saved, slide, new_id)
         return Unreadable(("Only a slide holds boxes. Name a slide to add one to.",))
+
+    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+        """Give None: nothing in it is laid out by hand."""
+        return None
 
     def word(self, part: ArtifactPart) -> str:
         """Give the plain word for a part: slide, style, or what the box is."""

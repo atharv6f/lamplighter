@@ -30,6 +30,7 @@ import WebKit
 
     @ObservationIgnored private let walls: PageWalls
     @ObservationIgnored private let scripts: PageScripts
+    @ObservationIgnored private let door: PageDoor?
     /// The text asked for last.
     @ObservationIgnored private var html = ""
     /// Whether the page's own first load is still to come. It is the only
@@ -38,12 +39,14 @@ import WebKit
     /// The page's own first load, to tell its failure from a refused move's.
     @ObservationIgnored private var firstLoad: WKNavigation?
 
-    /// The scripts are the app's own, for every text this page shows.
+    /// The scripts are the app's own, for every text this page shows. A page
+    /// with no `door` can ask the app for nothing.
     init(
-        walls: PageWalls = .shared, scripts: [PageScript] = [],
+        walls: PageWalls = .shared, scripts: [PageScript] = [], door: PageDoor? = nil,
         timeLimit: Duration = .seconds(10)
     ) {
         self.walls = walls
+        self.door = door
         self.scripts = PageScripts(scripts, timeLimit: timeLimit)
     }
 
@@ -79,6 +82,11 @@ import WebKit
         return try await scripts.call(function, of: script, with: text)
     }
 
+    /// Tells the page's own script that its rows have changed.
+    func tellRowsChanged() {
+        view?.evaluateJavaScript(PageScripting.tellChanged, in: nil, in: .page)
+    }
+
     /// Waits until the page has loaded, and says whether it did in time.
     func opened(within limit: Duration = .seconds(5)) async -> Bool {
         let pause = Duration.milliseconds(20)
@@ -98,6 +106,7 @@ import WebKit
 
     private func load(_ html: String, with configuration: WKWebViewConfiguration) {
         scripts.add(to: configuration)
+        door?.add(to: configuration)
         let view = WalledWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -105,7 +114,7 @@ import WebKit
         view.allowsLinkPreview = false
         self.view = view
         firstLoadToCome = true
-        firstLoad = view.loadHTMLString(WalledText.page(html), baseURL: nil)
+        firstLoad = view.loadHTMLString(WalledText.page(html), baseURL: WalledText.url)
     }
 }
 
