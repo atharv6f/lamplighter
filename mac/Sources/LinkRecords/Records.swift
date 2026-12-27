@@ -3002,6 +3002,43 @@ public struct OnceStart: Codable, Sendable, Equatable {
     }
 }
 
+/// A job starts when new email comes into one account. The service looks every five minutes.
+public struct EmailStart: Codable, Sendable, Equatable {
+    /// The account's id, as gmail2, which is its connector's name.
+    public let account: String
+
+    /// The addresses and domains whose email counts, none for anyone's. Whoever sends an email
+    /// writes its sender, so this is no proof of who sent it.
+    public let senders: [String]
+
+    /// Makes the record from its fields.
+    public init(account: String, senders: [String]) {
+        self.account = account
+        self.senders = senders
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case account
+        case senders
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.account = try container.decode(String.self, forKey: .account)
+        self.senders = try container.decode([String].self, forKey: .senders)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("email", forKey: .kind)
+        try container.encode(account, forKey: .account)
+        try container.encode(senders, forKey: .senders)
+    }
+}
+
 /// When a job is over. It has a day, words, or both.
 public struct JobUntil: Codable, Sendable, Equatable {
     /// The last local day, as 2027-01-04.
@@ -3181,7 +3218,8 @@ public struct Job: Codable, Sendable, Equatable {
     /// The chat that set it up. It may be deleted since. Absent for a job set up on the form.
     public let fromChat: SessionId?
 
-    /// When it is next due.
+    /// When it is next due. New email comes at no known time, so a job that only email starts has
+    /// none, and so has one that is paused or over.
     public let nextDue: Time?
 
     /// Makes the record from its fields.

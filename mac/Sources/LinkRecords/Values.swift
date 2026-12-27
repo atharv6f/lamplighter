@@ -873,8 +873,11 @@ public struct JobStartKind: RawRepresentable, Codable, Sendable, Hashable {
     /// One time.
     public static let once = JobStartKind(rawValue: "once")
 
+    /// New email.
+    public static let email = JobStartKind(rawValue: "email")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [JobStartKind] = [JobStartKind.times, JobStartKind.every, JobStartKind.once]
+    public static let known: [JobStartKind] = [JobStartKind.times, JobStartKind.every, JobStartKind.once, JobStartKind.email]
 }
 
 /// Where the service reads the owner's public keys from. The anchor is what makes a key the

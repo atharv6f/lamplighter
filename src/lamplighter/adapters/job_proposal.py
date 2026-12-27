@@ -10,6 +10,7 @@ as itself there is refused, and nothing is written. After your yes each
 is linked into the checks folder under its name, which never writes over
 another script, and only then is the job saved.
 
+Times of the day, and new email in a connected account, may start it.
 A job names the connected accounts it uses by their names, as `gmail`, or
 `Gmail: Work` where the app has several.
 The job holds each one's tools as they are at your yes, so a tool the
@@ -34,6 +35,7 @@ from lamplighter.ports import (
     JobStore,
     JsonObject,
     JsonValue,
+    OnEmail,
     Plan,
     ScheduledJob,
     ToolEntry,
@@ -43,10 +45,12 @@ from lamplighter.ports import (
     is_check_name,
     job_from_fields,
     job_json,
+    mail_accounts_named,
     micro_dollars,
     name_from_id,
+    name_of_account,
     run_that_calls,
-    start_asked,
+    starts_asked,
     utc_text,
 )
 
@@ -64,6 +68,7 @@ DAYS_UNSAID = (
     "Say which days it runs on: give days with times, all seven for every day."
 )
 NO_SUCH_ACCOUNT = "No account named {name} is connected. The connected ones: {others}."
+MAIL_STARTS_IT = "New email from {senders} in {account} starts it."
 PRIVATE_STAYS = (
     "This chat is private, so its job can only reply on this Mac. Leave out channel."
 )
@@ -92,6 +97,45 @@ _AS_GIVEN = (
     "from_chat",
 )
 _WHOLE = {"type": "integer"}
+_DAYS: JsonObject = {
+    "type": "array",
+    "description": "mon, tue, wed, thu, fri, sat, sun.",
+}
+# How a model gives a further start at times of the day, and one by new email.
+# `change_job` takes both in the same form.
+MORE_TIMES: JsonObject = {
+    "type": "array",
+    "description": "Further times on other days, such as 18:00 on fri beside"
+    " 08:30 on every day.",
+    "items": {
+        "type": "object",
+        "properties": {"times": {"type": "array"}, "days": _DAYS},
+        "required": ["times", "days"],
+        "additionalProperties": False,
+    },
+}
+ON_EMAIL: JsonObject = {
+    "type": "array",
+    "description": "Starts the job when new email comes, looked for every 5"
+    " minutes. All that is new goes to one run. The account must be one of"
+    " accounts.",
+    "items": {
+        "type": "object",
+        "properties": {
+            "account": {
+                "type": "string",
+                "description": "A Gmail account, named as in accounts.",
+            },
+            "senders": {
+                "type": "array",
+                "description": "Only email from these: addresses, or domains such"
+                " as larkspur.example. Never guess one: ask. [] for anyone.",
+            },
+        },
+        "required": ["account", "senders"],
+        "additionalProperties": False,
+    },
+}
 _SCRIPT_NAME = "1 to 40 of a-z, 0-9 and -, starting with a letter, and not claims."
 _SCHEMA: JsonObject = {
     "type": "object",
@@ -109,7 +153,8 @@ _SCHEMA: JsonObject = {
         "times": {
             "type": "array",
             "description": "Local times HH:MM it runs at, such as 08:30, given"
-            " with days. Give one of times, every_minutes and once.",
+            " with days. Give one of times, every_minutes and once, or none when"
+            " only on_email starts it.",
         },
         "days": {
             "type": "array",
@@ -118,6 +163,8 @@ _SCHEMA: JsonObject = {
         },
         "every_minutes": {**_WHOLE, "description": "Divides 1440, at least 5."},
         "once": {"type": "string", "description": "YYYY-MM-DD HH:MM, local."},
+        "more_times": MORE_TIMES,
+        "on_email": ON_EMAIL,
         "brief": {"type": "string", "description": "What the run is to do."},
         # Required, so that a model says none rather than forgets: a job
         # without its account runs, and can't do what it is for.
@@ -158,7 +205,7 @@ _SCHEMA: JsonObject = {
         "wake_test": {
             "type": "object",
             "description": "A script run before each time: exit 0 runs the job,"
-            " 1 skips it as nothing new. Not with wake_on_change.",
+            " 1 skips it as nothing new. Not with wake_on_change or on_email.",
             "properties": {
                 "name": {"type": "string", "description": _SCRIPT_NAME},
                 "script": {"type": "string", "description": "A bash script."},
@@ -169,7 +216,7 @@ _SCHEMA: JsonObject = {
         "wake_on_change": {
             "type": "array",
             "description": "1 to 5 https:// pages: the job runs only when one"
-            " changed since its last good run.",
+            " changed since its last good run. Not with on_email.",
         },
     },
     "required": ["id", "brief", _ACCOUNTS],
@@ -177,7 +224,8 @@ _SCHEMA: JsonObject = {
 }
 _SPEC = ToolSpec(
     PROPOSE_JOB,
-    "Set up a job that runs on its own at the times given, with this brief."
+    "Set up a job that runs on its own at the times given, or when new email"
+    " comes, with this brief."
     " The person is asked for a yes first.",
     _SCHEMA,
 )
@@ -279,6 +327,7 @@ class JobProposals:
                 "check": _script_text(arguments, "check"),
                 "first_look": _script_text(arguments, "wake_test"),
             },
+            said=_mail_words(job, self._account_tools(job.private)),
         )
 
     def _unfit(self, arguments: JsonObject) -> str | None:
@@ -342,13 +391,18 @@ class JobProposals:
 
     def _fields_of(self, arguments: JsonObject, zone: str) -> JsonObject | str:
         # The job as it is saved, or why it has no start or no such limit.
-        start = start_asked({k: arguments[k] for k in START_FIELDS if k in arguments})
-        if isinstance(start, str):
-            return start
+        connected = self._account_tools(arguments.get("private") is True)
+        given = {key: arguments[key] for key in START_FIELDS if key in arguments}
+        named_starts = mail_accounts_named(given, connected)
+        if isinstance(named_starts, str):
+            return named_starts
+        starts = starts_asked(named_starts)
+        if isinstance(starts, str):
+            return starts
         fields = {key: arguments[key] for key in _AS_GIVEN if key in arguments}
         # A model that means none may give an empty text.
         named = arguments.get("name") or name_from_id(str(arguments.get("id")))
-        fields.update(name=named, zone=zone, starts=[start], told=[_line(arguments)])
+        fields.update(name=named, zone=zone, starts=starts, told=[_line(arguments)])
         if arguments.get(_SKILL):
             fields[_SKILL] = arguments[_SKILL]
         if "max_dollars" in arguments:
@@ -361,7 +415,6 @@ class JobProposals:
             {key: _name_of(arguments, key) for key in _SCRIPT_KEYS if key in arguments}
         )
         # An account is saved as its tools, which are what the job's runs go by.
-        connected = self._account_tools(arguments.get("private") is True)
         tools = {t for name in _accounts_of(arguments) for t in connected[name]}
         if tools:
             fields["connector_tools"] = list[JsonValue](sorted(tools))
@@ -561,3 +614,18 @@ def _unwritten(message: str) -> Failure:
 
 def _refused(text: str) -> ToolResult:
     return ToolResult(text, is_error=True, effect="none")
+
+
+def _mail_words(
+    job: ScheduledJob, connected: Mapping[str, Sequence[str]]
+) -> str | None:
+    # The arguments don't say that an empty list of senders lets anyone in.
+    said = [
+        MAIL_STARTS_IT.format(
+            senders=", ".join(start.senders) or "anyone",
+            account=name_of_account(start.account, connected),
+        )
+        for start in job.starts
+        if isinstance(start, OnEmail)
+    ]
+    return " ".join(said) or None

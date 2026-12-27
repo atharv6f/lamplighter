@@ -106,6 +106,31 @@ private func ran(_ day: Int, _ state: String, run: String? = nil, reason: String
     #expect(days(week([once])?.rows.first) == "----o--")
 }
 
+@Test func aJobWithSeveralStartsIsAheadOnTheDaysOfEach() {
+    func start(_ kind: String, _ fields: [String: Json]) -> Json {
+        .object(["kind": .string(kind)].merging(fields) { _, new in new })
+    }
+    func shown(_ starts: [Json]) -> String {
+        let job = JobsMadeUp.job(
+            "inbox-digest",
+            [
+                "times": .null, "starts": .array(starts),
+                "next_due": .string("2026-12-10T09:00:00Z"),
+            ])
+        return days(week([job])?.rows.first)
+    }
+    let thursday = start(
+        "times", ["times": .array([.string("09:00")]), "days": .array([.string("thu")])])
+    let sunday = start(
+        "times", ["times": .array([.string("18:00")]), "days": .array([.string("sun")])])
+    let email = start("email", ["account": .string("gmail"), "senders": .array([])])
+    #expect(shown([thursday, sunday]) == "---o--o")
+    #expect(shown([thursday, start("once", ["at": .string("2026-12-12 09:00")])]) == "---o-o-")
+    // Nobody knows on which day new email comes.
+    #expect(shown([thursday, email]) == "---o---")
+    #expect(shown([thursday, start("every", ["minutes": .int(30)])]) == "---oooo")
+}
+
 @Test func aPausedJobIsNotAheadAndHasARowOnlyForWhatItRan() {
     let paused = JobsMadeUp.job("inbox-digest", ["enabled": .bool(false)])
     #expect(days(week([paused], [ran(8, "ok")])?.rows.first) == "-x-----")

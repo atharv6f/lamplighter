@@ -7,9 +7,11 @@ from lamplighter.ports import (
     END_STATES,
     Failure,
     JobSkip,
+    MailMark,
     OccurrenceRow,
     OccurrenceState,
     RowsQuery,
+    SavedMailMark,
     check_move,
     check_tick_rows,
 )
@@ -27,6 +29,7 @@ class InMemoryJobLedger:
     def __init__(self) -> None:
         self._rows: dict[str, OccurrenceRow] = {}
         self._horizons: dict[str, str] = {}
+        self._marks: dict[tuple[str, str], MailMark] = {}
         # Kept as rows are written, so a long simulation stays quick.
         self._newest: dict[str, str] = {}
         self._open: set[str] = set()
@@ -45,9 +48,10 @@ class InMemoryJobLedger:
         rows: Sequence[OccurrenceRow],
         horizons: Mapping[str, str],
         removed: Sequence[str],
+        marks: Sequence[SavedMailMark] = (),
     ) -> None | Failure:
-        """Write one tick's rows, set its horizons and remove the ones named."""
-        failed = self._failed() or check_tick_rows(rows, horizons, _SOURCE)
+        """Write one tick's rows, horizons and marks, and remove the horizons named."""
+        failed = self._failed() or check_tick_rows(rows, horizons, marks, _SOURCE)
         if failed is not None:
             return failed
         if any(row.key in self._rows for row in rows):
@@ -66,7 +70,17 @@ class InMemoryJobLedger:
         self._horizons.update(horizons)
         for job_id in removed:
             self._horizons.pop(job_id, None)
+        for saved in marks:
+            place = (saved.job_id, saved.account)
+            if saved.mark is None:
+                self._marks.pop(place, None)
+            else:
+                self._marks[place] = saved.mark
         return None
+
+    async def mail_marks(self) -> Mapping[tuple[str, str], MailMark] | Failure:
+        """Give each job's mark in each account, by job id and account."""
+        return self._failed() or dict(self._marks)
 
     async def unsettled(self) -> tuple[OccurrenceRow, ...] | Failure:
         """Give every row that is `running` or `waiting`, oldest first."""
