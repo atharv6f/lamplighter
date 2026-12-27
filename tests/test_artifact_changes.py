@@ -70,6 +70,7 @@ def test_edits_worked_out_give_what_the_store_gives(tmp_path: Path) -> None:
     edits = (
         MovePart(one, 1, None, two),
         MovePart(three, 1, two, "first"),
+        MovePart(one, 1, None, "first"),
         text(4, "Four", parent=two),
         AddPart(part_id(5), "text", None, "first", {"md": "Five"}, "Five"),
     )

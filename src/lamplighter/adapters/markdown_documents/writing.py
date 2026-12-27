@@ -14,12 +14,13 @@ from lamplighter.adapters.markdown_documents.reading import (
     read_parts,
 )
 from lamplighter.adapters.markdown_documents.runs import Run, markdown, saved_runs
-from lamplighter.ports import ArtifactPart, JsonObject, JsonValue
+from lamplighter.ports import ArtifactPart, JsonObject, JsonValue, Unreadable
 
 _LINES = {"left": ":--", "right": "--:", "center": ":-:"}
-# A list's number of three digits would set its text in further than the
-# items under it, so it is kept to two. Only a list's first number counts.
-_MOST_NUMBER = 99
+# How far an item is set in under a bullet or a number of up to two digits.
+_INSET = 4
+# Markdown reads no longer number as one of a list.
+_MOST_NUMBER = 999_999_999
 
 
 def write_parts(parts: Sequence[ArtifactPart]) -> list[str]:
@@ -30,6 +31,8 @@ def write_parts(parts: Sequence[ArtifactPart]) -> list[str]:
     """
     base = min((_depth(part) for part in parts if part.kind == ITEM), default=0)
     counts: dict[int, int] = {}
+    # How far the items under an item of each depth are set in.
+    insets: dict[int, int] = {}
     texts: list[str] = []
     for part in parts:
         if part.kind != ITEM:
@@ -42,7 +45,10 @@ def write_parts(parts: Sequence[ArtifactPart]) -> list[str]:
         start = part.settings.get("start")
         number = start if isinstance(start, int) else counts.get(depth, 0) + 1
         counts[depth] = number if part.settings["mark"] == "number" else 0
-        texts.append(_item(part, min(number, _MOST_NUMBER), depth - base))
+        mark = _mark(part, min(number, _MOST_NUMBER))
+        inset = sum(insets.get(each, _INSET) for each in range(base, depth))
+        insets[depth] = max(_INSET, len(mark) + 1)
+        texts.append(_item(part, mark, inset))
     return texts
 
 
@@ -75,21 +81,25 @@ def _plainest(part: ArtifactPart) -> str:
 
 def _reads_back(text: str, kind: str, body: JsonObject) -> bool:
     read = read_parts(text)
-    return len(read) == 1 and read[0].kind == kind and read[0].body == body
+    if isinstance(read, Unreadable) or len(read) != 1:
+        return False
+    return read[0].kind == kind and read[0].body == body
 
 
-def _item(part: ArtifactPart, number: int, under: int) -> str:
-    mark = f"{number}." if part.settings["mark"] == "number" else "-"
+def _mark(part: ArtifactPart, number: int) -> str:
+    return f"{number}." if part.settings["mark"] == "number" else "-"
+
+
+def _item(part: ArtifactPart, mark: str, inset: int) -> str:
     box = ""
     if part.settings["mark"] == "box":
         box = "[x] " if part.body.get("done") is True else "[ ] "
-    inset = "    " * under
-    lines = inset + " " * (len(mark) + 1)
+    lines = " " * (inset + len(mark) + 1)
     for escaped in (False, True):
         text = markdown(saved_runs(part.body["runs"]), escaped)
         line = f"{mark} {box}{text}".rstrip()
         if escaped or _reads_back(line, ITEM, part.body):
-            return (inset + line).replace("\n", "\n" + lines)
+            return (" " * inset + line).replace("\n", "\n" + lines)
     raise ValueError("the escaped text is given above")
 
 
@@ -97,8 +107,7 @@ def _block(part: ArtifactPart, escaped: bool) -> str:
     match part.kind:
         case "heading":
             line = "#" * int(cast(int, part.settings["level"]))
-            text = _text(part, escaped).replace("\\\n", " ")
-            return f"{line} {text}"
+            return f"{line} {_text(part, escaped)}"
         case "note":
             return _quoted("[!NOTE]\n" + _text(part, escaped))
         case "quote":

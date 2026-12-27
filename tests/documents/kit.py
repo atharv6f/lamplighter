@@ -3,14 +3,21 @@
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.adapters.markdown_documents.reading import read_parts
 from lamplighter.adapters.markdown_documents.runs import plain, saved_runs
-from lamplighter.ports import ArtifactAt, JsonValue
+from lamplighter.ports import ArtifactAt, JsonValue, PartDraft
 
 FORM = MarkdownDocuments()
 
 
+def drafts(text: str) -> tuple[PartDraft, ...]:
+    """Give the parts the text makes."""
+    parts = read_parts(text)
+    assert isinstance(parts, tuple), parts
+    return parts
+
+
 def kinds(text: str) -> list[str]:
     """Give the kind of each part the text makes."""
-    return [part.kind for part in read_parts(text)]
+    return [part.kind for part in drafts(text)]
 
 
 def words_of(cells: JsonValue) -> list[str]:

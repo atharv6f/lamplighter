@@ -27,6 +27,7 @@ from lamplighter.app.own_files import (
 )
 from lamplighter.app.run_offers import Offers
 from lamplighter.core import (
+    ARTIFACT_KINDS,
     FRONTS_PER_LIMIT,
     ContextSettings,
     MemorySettings,
@@ -43,6 +44,7 @@ from lamplighter.core import (
     run_tools,
     skills_index,
     tokens_at,
+    with_artifacts,
 )
 from lamplighter.ports import ModelProfile, ToolEntry, ToolSpec
 
@@ -258,14 +260,16 @@ def _listed(
     offers: Offers,
     skills: Sequence[ReadSkill],
 ) -> tuple[ToolEntry, ...]:
-    # The tools a run of these settings lists, as `run_turn` lists them.
-    return run_tools(
+    # The tools a run of these settings lists, as `run_turn` lists them. The
+    # artifacts' are among them for the service's runs, which list the most.
+    listed = run_tools(
         builtin_entries(tools, loadable(skills), offers.sees_images),
         memory,
         offers.kinds,
         tools.output_cap_chars,
         offers.site_names,
     )
+    return with_artifacts(listed, ARTIFACT_KINDS)
 
 
 def _memory_note(memory: MemorySettings) -> str:
