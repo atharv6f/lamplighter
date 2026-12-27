@@ -12,6 +12,7 @@ from lamplighter.core.harness_texts import (
 )
 from lamplighter.core.session_files import files_of, shown_files
 from lamplighter.core.session_images import FirstNumbers, shown_images
+from lamplighter.core.session_links import links_of, shown_links
 from lamplighter.core.worker_queue import CHAT_CHANNELS
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -36,8 +37,10 @@ def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonOb
     message came from. A brief, which nobody typed, names none: it is
     shown as sent from its session's own place. A message names the skill
     you picked for it, or a brief the one its job works by, when there is
-    one, and what it is about, when you typed it with something open. One
-    you changed names the message it replaces. `zone` is where you are, as
+    one, and what it is about, when you typed it with something open. It holds
+    what you linked in it, and which linked chats have gone on since. One you
+    changed names the message it replaces, and an answer you pressed names what
+    it answers. `zone` is where you are, as
     far as it is known: the time you sent the message is saved in it, as
     the model will be told it. With None, the model is told no time.
     """
@@ -66,10 +69,16 @@ def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonOb
         payload = {**payload, "images": images}
     if inbound.files:
         payload = {**payload, "files": [to_plain(file) for file in inbound.files]}
+    if inbound.links:
+        payload = {**payload, "links": [to_plain(link) for link in inbound.links]}
+    if inbound.newer:
+        payload = {**payload, "newer": [to_plain(each) for each in inbound.newer]}
     if inbound.about is not None:
         payload = {**payload, "about": to_plain(inbound.about)}
     if inbound.replaces is not None:
         payload["replaces"] = inbound.replaces
+    if inbound.answers is not None:
+        payload["answers"] = inbound.answers
     if zone is not None:
         # Saved as words, and never worked out again, so the message reads
         # the same in every later request, wherever you are by then. A word
@@ -133,30 +142,32 @@ def _about_line(about: AboutThing) -> str:
 def shown_message(
     payload: JsonObject, text: str, first: FirstNumbers
 ) -> tuple[TextPart | ImagePart, ...]:
-    """Give the parts of a message: images and their note, files, then `text`.
+    """Give a message's parts: images and their note, files, links, then `text`.
 
     `text` is the message's `shown_text`, cut or whole. Text always follows
     the images, since the models read an image best before the words that
     ask about it, and a local server can only keep what it has read up to a
-    place in text. Your words follow a file for the first of these reasons.
-    A message of images or files alone has no empty text.
+    place in text. Your words follow a file or a linked chat for the first of
+    these reasons. A message with no words of yours has no empty text.
     """
     images = shown_images(payload, first)
     note = (TextPart(IMAGE_WORDS_NOTE),) if images else ()
     files = shown_files(payload, first.file)
-    if (images or files) and not text.strip():
-        return (*images, *note, *files)
-    return (*images, *note, *files, TextPart(text))
+    links = shown_links(payload)
+    before = (*images, *note, *files, *links)
+    return before if before and not text.strip() else (*before, TextPart(text))
 
 
 def has_outside_words(payload: JsonObject) -> bool:
     """Say whether the model is shown words with a message that are not yours.
 
-    They are the message's own, or those of a fact it is about.
+    They are the message's own, those of a fact it is about, or those of a
+    thing it links.
     """
     about = payload.get("about")
-    from_outside = isinstance(about, dict) and about.get("outside") is True
-    return is_outside(payload) or from_outside
+    about_outside = isinstance(about, dict) and about.get("outside") is True
+    linked = any(link.outside for link in links_of(payload))
+    return is_outside(payload) or about_outside or linked
 
 
 def outside_words(payload: JsonObject) -> str:
@@ -168,12 +179,18 @@ def outside_words(payload: JsonObject) -> str:
     if isinstance(about, dict) and about.get("outside") is True:
         found.append(str(about.get("words") or ""))
     found.extend(sent.shown for sent in files_of(payload))
+    found.extend(link.shown for link in links_of(payload) if link.outside)
     return "\n".join(found)
 
 
 def is_outside(payload: JsonObject) -> bool:
     """Say whether a message's text is not your own words."""
     return payload.get("outside") is True
+
+
+def is_typed(payload: JsonObject) -> bool:
+    """Say whether you wrote a message's text, and did not only press it."""
+    return not is_outside(payload) and payload.get("answers") is None
 
 
 def is_forwarded(payload: JsonObject) -> bool:

@@ -32,6 +32,7 @@ from lamplighter.app.children import session_children
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
 from lamplighter.app.config import Config, Place
 from lamplighter.app.config_record import DraftReader
+from lamplighter.app.connector_limits import connector_limits
 from lamplighter.app.copies_at_start import (
     end_left_processes,
     finish_discards,
@@ -102,12 +103,14 @@ from lamplighter.app.phone_desk import PhoneDesk, PhoneParts
 from lamplighter.app.phone_line import PhoneLine
 from lamplighter.app.pings_noted import pings_began
 from lamplighter.app.policy_settings import check_rules
+from lamplighter.app.read_chat import ReadChat
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
 from lamplighter.app.service_log import log_shown
 from lamplighter.app.service_revision import write_service_revision
 from lamplighter.app.service_status import StatusParts, link_status, status_of
+from lamplighter.app.settle_accounts import settle_accounts
 from lamplighter.app.sign_in_notices import SignInNotices
 from lamplighter.app.sign_in_state import sign_in_state, signed_in_at
 from lamplighter.app.signing_keys import KeySources, SigningKeys
@@ -165,7 +168,9 @@ from lamplighter.core import (
     WorkerParts,
     account_tools,
     artifact_run_spec,
+    asking_run_spec,
     held_to,
+    named_account,
     none_coming,
     project_while_open,
     run_chat_intake,
@@ -294,7 +299,7 @@ class StoreTools:
     Only an ordinary one may propose or change a skill, since a skill's text
     goes to every model that loads it, and a candidate's to the bench's hosted
     model and to the proposer. Only a private one's
-    chat search reads private chats, and only its tools on the jobs see the
+    tools on chats read private chats, and only its tools on the jobs see the
     private jobs, since an ordinary session's model may not be on this Mac.
     """
 
@@ -314,7 +319,7 @@ type JobTools = Callable[
         JobStore,
         Callable[[], str | None],
         Callable[[], bool],
-        Callable[[], Mapping[str, Sequence[str]]],
+        Callable[[bool], Mapping[str, Sequence[str]]],
         Callable[[str], Awaitable[str | Failure | None]],
     ],
     ToolProvider,
@@ -555,6 +560,9 @@ async def run_service(config: Config, parts: ServiceParts) -> int:
         written = write_service_revision(folder, parts.code_revision)
         if written is not None:
             return _store_failed(written)
+        settle_accounts(
+            config.context.own_dir, config.store.dir, connector_limits(config)
+        )
         opened = parts.open_stores(folder)
         if isinstance(opened, Failure):
             return _store_failed(opened)
@@ -680,9 +688,12 @@ def store_tools(
         on_jobs.skill_problem,
     )
     ordinary = tools_on_jobs(replace(on_jobs, asker="run"))
+    log, gone = opened.stores.log, opened.stores.deleted
+    chats = (opened.chat_search, ReadChat(log, gone, "run"))
+    private_chats = (opened.private_chat_search, ReadChat(log, gone, "private_run"))
     return StoreTools(
-        (jobs, *ordinary, opened.chat_search, parts.skill_tools, *skill_changes),
-        (jobs, *tools_on_jobs(on_jobs), opened.private_chat_search),
+        (jobs, *ordinary, *chats, parts.skill_tools, *skill_changes),
+        (jobs, *tools_on_jobs(on_jobs), *private_chats),
     )
 
 
@@ -868,7 +879,10 @@ class _Service:
             )
         )
         self._sign_in_notices = SignInNotices(
-            self._teller, self._signed_in_at, self._sign_in_seen
+            self._teller,
+            self._signed_in_at,
+            self._sign_in_seen,
+            lambda server: named_account(self._connectors.sets, server),
         )
         # The trace viewer's health, at the address in force: watched here,
         # and given with your settings.
@@ -1620,8 +1634,12 @@ class _Service:
             _log.warning("A connector is left out: %s", line)
         revision = parts.code_revision
         specs = {
-            False: self._with_artifacts(run_spec(config, tooling, revision, False)),
-            True: self._with_artifacts(run_spec(config, private, revision, True)),
+            False: self._with_artifacts(
+                asking_run_spec(run_spec(config, tooling, revision, False))
+            ),
+            True: self._with_artifacts(
+                asking_run_spec(run_spec(config, private, revision, True))
+            ),
         }
 
         def spec_of_chat(private: bool) -> RunSpec:
@@ -1691,6 +1709,7 @@ class _Service:
             proofs=self._proofs,
             zone=self._told_zone,
             name_finder=parts.name_finder,
+            changes_made=stores.changes_made,
             folder_turns=self._folder_turns,
             artifacts=self._opened.artifacts,
         )
@@ -1921,7 +1940,9 @@ class _Service:
                 ledger=self._opened.jobs,
                 log=self._opened.stores.log,
                 clock=self._parts.clock,
-                account_tools=lambda: account_tools(self._connectors.sets),
+                account_tools=lambda private: account_tools(
+                    self._connectors.sets, private
+                ),
                 skill_problem=self._skill_problem,
                 asker="private_run",
             ),

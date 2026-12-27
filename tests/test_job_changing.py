@@ -532,6 +532,18 @@ def test_a_change_refused_by_its_plan_asks_nothing(tmp_path: Path) -> None:
     assert NOTHING_NEW in str(result.payload["text"])
 
 
+def test_a_job_is_given_an_account_by_its_own_privacy_and_not_the_chat_s(
+    tmp_path: Path,
+) -> None:
+    bench = JobsBench(tmp_path)
+    bench.private_accounts["diary"] = ("diary__find",)
+    tool = JobChanges(bench.parts("private_run"))
+    refusal = planned(tool, "morning-mail", accounts=["diary"])
+    assert isinstance(refusal, str) and refusal.startswith("No account named diary")
+    changed(tool, "old-letters", accounts=["diary"])
+    assert bench.job("old-letters").connector_tools == ("diary__find",)
+
+
 def test_a_new_name_leaves_the_id_and_the_words(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
     before = bench.job("tide-watch")

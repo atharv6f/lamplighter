@@ -16,7 +16,7 @@
     "target": "jobs.record_tick"
    },
    {
-    "at": 11432,
+    "at": 11389,
     "kind": "kill",
     "side": "before",
     "size": 6462.689469314862,

@@ -12,6 +12,7 @@ from lamplighter.app.link.wire_app_models import wire_app_models
 from lamplighter.app.link.wire_artifacts import wire_artifact_changes, wire_artifacts
 from lamplighter.app.link.wire_audit import wire_audit, wire_label_giving
 from lamplighter.app.link.wire_bench import wire_bench
+from lamplighter.app.link.wire_chat_links import wire_chat_links
 from lamplighter.app.link.wire_checks import wire_check_trying, wire_checks
 from lamplighter.app.link.wire_coding import wire_coding
 from lamplighter.app.link.wire_compare import wire_compare
@@ -106,6 +107,7 @@ WIRES: tuple[Wire, ...] = (
     wire_self_tests,
     wire_deleted,
     wire_things,
+    wire_chat_links,
     wire_artifacts,
     wire_artifact_changes,
     wire_sheets,

@@ -1,0 +1,183 @@
+{
+ "enum": {
+  "LinkedKind": {
+   "doc": "What a message can link.",
+   "values": {
+    "chat": "A chat, or the session of a job's run.",
+    "fact": "A saved fact.",
+    "job": "A job."
+   }
+  },
+  "LinkedState": {
+   "doc": "Whether a linked thing can still be shown.",
+   "values": {
+    "there": "It is there.",
+    "deleted": "The owner deleted it, or a newer fact replaced it.",
+    "hidden": "It is private and the session is not, so it is not named here."
+   }
+  }
+ },
+ "record": {
+  "MessageLink": {
+   "doc": "A thing a message links, as it was when the message was sent.",
+   "fields": [
+    [
+     "thing_kind",
+     "LinkedKind",
+     "What it is."
+    ],
+    [
+     "id",
+     "string",
+     "Its id."
+    ],
+    [
+     "title",
+     "string",
+     "A chat's name then, or the start of its first message, or the start of the fact, or the job's name."
+    ]
+   ]
+  },
+  "LinkChoice": {
+   "doc": "A thing the owner can link.",
+   "fields": [
+    [
+     "thing_kind",
+     "LinkedKind",
+     "What it is."
+    ],
+    [
+     "id",
+     "string",
+     "Its id."
+    ],
+    [
+     "link",
+     "string",
+     "Its link, which the message names it by."
+    ],
+    [
+     "title",
+     "string",
+     "Its name, or the start of what it says."
+    ],
+    [
+     "at",
+     "Time",
+     "When it last changed, or when a job was set up."
+    ],
+    [
+     "private",
+     "bool",
+     "Whether it is private, or was once: linked in a new session, it makes that private."
+    ]
+   ]
+  },
+  "LinkInUse": {
+   "doc": "A thing linked to a session, as it is now.",
+   "fields": [
+    [
+     "thing_kind",
+     "LinkedKind",
+     "What it is."
+    ],
+    [
+     "id",
+     "string",
+     "Its id."
+    ],
+    [
+     "state",
+     "LinkedState",
+     "Whether it can be shown."
+    ],
+    [
+     "title",
+     "string?",
+     "Its name now. Left out unless its state is `there`."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was linked last."
+    ],
+    [
+     "newer_turns",
+     "int",
+     "For a chat the session uses: how many turns it has that the session's model has not been told of. 0 otherwise."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "links": {
+   "doc": "Link a chat, a saved fact or a job in a message, and see what a session uses and where it is used.",
+   "after": [
+    "sessions",
+    "manage_sessions",
+    "memory"
+   ]
+  }
+ },
+ "reason": {
+  "private_thing": {
+   "kind": "invalid_input",
+   "doc": "The message links something private in a session that is not. Nothing was sent."
+  }
+ },
+ "method": {
+  "link.find": {
+   "kind": "read",
+   "needs": "links",
+   "doc": "Find what the owner can link, as they type its name. With no words, what changed last.",
+   "params": [
+    [
+     "words",
+     "string",
+     "What they typed. Each word must start a word of the name. A link finds the one thing it names."
+    ],
+    [
+     "session",
+     "SessionId?",
+     "The session the message goes to. Private things are left out when it is not private, and so is the session itself. Left out for a new one."
+    ],
+    [
+     "limit",
+     "int?",
+     "How many. Left out: 8."
+    ]
+   ],
+   "result": [
+    [
+     "choices",
+     "[LinkChoice]",
+     "The newest first."
+    ]
+   ]
+  },
+  "link.list": {
+   "kind": "read",
+   "needs": "links",
+   "doc": "What a session uses, and the sessions it is used in. A private session is left out of what one that is not private is used in, and is not counted.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "uses",
+     "[LinkInUse]",
+     "What its messages link, each thing once, the newest first. Messages of an earlier version are left out."
+    ],
+    [
+     "used_in",
+     "[LinkInUse]",
+     "The sessions whose messages link it, each once, the newest first."
+    ]
+   ]
+  }
+ }
+}

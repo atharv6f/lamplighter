@@ -323,7 +323,8 @@
           "cut": false,
           "unseen": []
         },
-        "connector": "made-up-connector"
+        "connector": "made-up-connector",
+        "account": "Made up connector"
       },
       {
         "id": "att_made_up_release_notes",

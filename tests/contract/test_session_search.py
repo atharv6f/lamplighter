@@ -5,7 +5,7 @@ and the act store, as the service saves them.
 """
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -28,14 +28,17 @@ from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import (
     RUN_STARTED,
     USER_MESSAGE,
+    AboutThing,
     ActChange,
     Failure,
     FoundName,
     FoundText,
     NewEvent,
+    SentLink,
     SessionSearch,
     SideLogEvents,
     inbound_event_id,
+    to_plain,
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from tests.deleted_kit import session_delete
@@ -162,6 +165,23 @@ def test_each_hit_says_who_wrote_it(world: World) -> None:
     }
 
 
+def test_an_answer_you_pressed_is_the_models_and_may_hold_outside_text(
+    world: World,
+) -> None:
+    def pressed(session: str, text: str) -> None:
+        own_id = inbound_event_id("mac", f"{session}-{text}")
+        payload: JsonObject = {"text": text, "outside": False, "answers": "s/1/0/asked"}
+        world.save(session, USER_MESSAGE, payload, event_id=own_id)
+
+    pressed("sess-a", "note before")
+    world.save("sess-a", TOOL_RESULT, {"text": "A page.", "tainted": True})
+    pressed("sess-a", "note after")
+    found = {
+        hit.text: (hit.source, hit.may_hold_outside) for hit in world.texts("note")
+    }
+    assert found == {"note before": ("model", False), "note after": ("model", True)}
+
+
 def test_a_hit_carries_its_session_time_and_whole_text(world: World) -> None:
     said = world.said("sess-a", "Water the plants")
     assert world.texts("plants") == (
@@ -178,6 +198,17 @@ def test_a_hit_carries_its_session_time_and_whole_text(world: World) -> None:
     )
 
 
+def linking(outside: bool) -> JsonObject:
+    fact = SentLink("fact", "m-0123456789ab", "Tea", "Tea is green.", False)
+    links = [fact, replace(fact, outside=outside)]
+    return {"text": "tide", "links": [to_plain(link) for link in links]}
+
+
+def about(outside: bool) -> JsonObject:
+    fact = AboutThing("fact", "m-0123456789ab", "Tea is green.", outside)
+    return {"text": "tide", "about": to_plain(fact)}
+
+
 # Each kind of event that marks its session as having read outside text, and
 # the same event when it does not.
 MARKING: tuple[tuple[str, JsonObject, JsonObject], ...] = (
@@ -187,6 +218,8 @@ MARKING: tuple[tuple[str, JsonObject, JsonObject], ...] = (
     (USER_MESSAGE, {"text": "tide", "repair": 1}, {"text": "tide", "repair": None}),
     (USER_MESSAGE, {"text": "tide", "images": [{}]}, {"text": "tide", "images": []}),
     (USER_MESSAGE, {"text": "tide", "files": [{}]}, {"text": "tide", "files": []}),
+    (USER_MESSAGE, linking(outside=True), linking(outside=False)),
+    (USER_MESSAGE, about(outside=True), about(outside=False)),
     (RUN_STARTED, {"preloaded_sets": ["made-up"]}, {"preloaded_sets": []}),
     (RUN_STARTED, {"preloaded_sets": ["made-up"]}, {"preloaded_sets": None}),
     (RUN_STARTED, {"workspace": {"tainted": True}}, {"workspace": {"tainted": False}}),

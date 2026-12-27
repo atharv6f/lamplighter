@@ -93,29 +93,50 @@ struct AskCardView: View {
         }
     }
 
-    /// The tool by its plain name, then each argument's name and its value
-    /// whole or to its cut, an edit's lines, then the body of each field the
-    /// question carries. Names from the code are for Developer pages only.
+    /// Each change the question asks for, whole or to its cut, in a box of its
+    /// own, under its own heading when there are several. The bodies of the
+    /// fields the question carries follow in the first: only a question about
+    /// one change has any.
     private var exactBox: some View {
+        TallBox {
+            card.boxShows(to: $0, of: $1)
+        } content: {
+            VStack(alignment: .leading, spacing: Space.related) {
+                ForEach(Array(card.changes.enumerated()), id: \.element.step) { place, change in
+                    changeBox(change, at: place)
+                }
+            }
+        }
+    }
+
+    /// The tool by its plain name and the account it would use, then each
+    /// argument's name and its value whole or to its cut, then an edit's lines. Names from the code are for
+    /// Developer pages only.
+    private func changeBox(_ change: AskedChange, at place: Int) -> some View {
         ExactBox {
-            switch ToolNames.name(question.tool) {
+            if card.changes.count > 1 {
+                QuestionHeadingView(heading: change.heading, role: .askedTitle)
+            }
+            switch ToolNames.name(change.tool) {
             case .words(let words): Phrase(words, .exactName)
             case .named(let name): RecordTextView(name, role: .exactName)
             }
-            ForEach(card.named, id: \.index) { index, argument in
+            if let account = change.account { AskedAccountLine(head: AskedAccountHead(account)) }
+            ForEach(card.named(in: change), id: \.index) { index, argument in
                 RecordTextView(ToolNames.argument(argument.name), role: .exactName)
                 MarkedTextView(argument.value, role: .exact, outsideLabel: ShellWords.fromOutside)
                 if argument.value.cut {
                     FlowRow(spacing: Space.inCard) {
                         Phrase(QuestionWords.restNotShown, .note)
                         TextLink(QuestionWords.showAll) {
-                            Task { await card.showWhole(argument: index) }
+                            Task { await card.showWhole(argument: index, ofChange: place) }
                         }
                     }
                 }
             }
-            if !card.edit.isEmpty { DiffLinesView(lines: card.edit) }
-            ForEach(CardField.allCases.filter { bodies[$0] != nil }, id: \.self) { field in
+            if !change.edit.isEmpty { DiffLinesView(lines: change.edit) }
+            ForEach(CardField.allCases.filter { place == 0 && bodies[$0] != nil }, id: \.self) {
+                field in
                 bodies[field]
             }
         }
@@ -216,4 +237,22 @@ struct AskCardView: View {
 /// or was refused as not open, and not on the reader.
 private func drawsAnswers(_ control: AnswerControl) -> Bool {
     control != .notOpen && control != .leftOut
+}
+
+/// The account a question's action would be made in, and why that one.
+private struct AskedAccountLine: View {
+    let head: AskedAccountHead
+
+    var body: some View {
+        HStack(spacing: Space.related) {
+            AccountStampView(head.stamp, size: .chip)
+            VStack(alignment: .leading, spacing: 0) {
+                RecordTextView(head.line, role: .itemTitle)
+                if let person = head.person {
+                    RecordTextView(person, role: .itemDetail).lineLimit(1)
+                }
+                if let why = head.why { ShownValueView(why, role: .itemDetail) }
+            }
+        }
+    }
 }

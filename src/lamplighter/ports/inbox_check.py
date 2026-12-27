@@ -16,6 +16,7 @@ from lamplighter.ports.inbound import (
     SavedProof,
 )
 from lamplighter.ports.json_text import saved_size
+from lamplighter.ports.sent_link import MOST_MESSAGE_LINKS
 from lamplighter.ports.value_rules import (
     is_channel,
     is_id,
@@ -124,7 +125,19 @@ def _answer_problem(inbound: Inbound) -> str | None:
         inbound.kind != "message" or not is_native_text(inbound.replaces)
     ):
         return "Only a message replaces another, whose id is 1 to 256 long."
-    return _images_problem(inbound)
+    if inbound.answers is not None and (
+        inbound.kind != "message" or not is_native_text(inbound.answers)
+    ):
+        return "Only a message answers a choice, whose id is 1 to 256 long."
+    return _links_problem(inbound) or _images_problem(inbound)
+
+
+def _links_problem(inbound: Inbound) -> str | None:
+    if (inbound.links or inbound.newer) and inbound.kind != "message":
+        return "Only a message links things."
+    if len(inbound.links) > MOST_MESSAGE_LINKS:
+        return f"A message links at most {MOST_MESSAGE_LINKS} things."
+    return None
 
 
 def _handles(file: AttachedFile) -> tuple[BlobHandle, ...]:

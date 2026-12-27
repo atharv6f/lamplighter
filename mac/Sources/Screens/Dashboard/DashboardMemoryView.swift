@@ -1,5 +1,5 @@
 // The dashboard's view of the memory: the facts that wait for the owner's OK,
-// each with "Keep" and "Discard", those to look at again, each with "Still
+// each with "No" and "Keep", those to look at again, each with "Still
 // true", then those that runs looked up last.
 
 import Core

@@ -27,7 +27,7 @@ from tests.question_kit import (
     scene_of,
     typed,
 )
-from tests.run_history import SESSION, SPEC, History, call
+from tests.run_history import SESSION, SPEC, History, call, inbound
 from tests.test_job_runs import row_of
 
 SCRIPT_HASH = "a" * 64
@@ -158,6 +158,10 @@ def test_a_run_that_repairs_nothing_makes_the_same_change_twice() -> None:
 
     async def body(scene: Scene) -> None:
         await scene.say(job_inbound(ROW, None))
+        # Others see what it posts, so each is asked about, and none is refused.
+        for place in ("y1", "y2"):
+            assert isinstance(await _run(scene), Waiting)
+            await scene.say(inbound(place, "yes"))
         assert not isinstance(await _run(scene), Failure | Waiting)
 
     assert _ran(acted(scene, body), "post") == 2

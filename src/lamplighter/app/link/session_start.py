@@ -48,7 +48,8 @@ async def session_start(
     the chat could not start on. At the cap, or private with the model on
     this Mac down, the chat is saved and the answer says so. A chat filed
     in a folder that is not there is `no_such`, and so is one about a job or
-    a fact that is gone. A chat about a private one is private.
+    a fact that is gone, or that links one. A chat about something private, or
+    that links it, is private.
     """
     if params.folder is not None:
         # Looked up under the act lock, which keeps the folder there until
@@ -60,7 +61,7 @@ async def session_start(
     if unusable is not None:
         return unusable
     session_id = session_id_for(MAC_CHANNEL, params.request_id)
-    added = await attached(context, params.images, params.files)
+    added = await attached(context, params.images, params.files, params.links)
     if isinstance(added, Refusal | Failure):
         return added
     about = await opened(context, params.about)
@@ -69,7 +70,7 @@ async def session_start(
     row = mac_message(
         params.request_id,
         session_id,
-        params.private or about.private,
+        params.private or about.private or added.private,
         params.text,
         params.skill,
         utc_text(context.clock.now()),

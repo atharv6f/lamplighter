@@ -209,7 +209,7 @@ def test_a_review_s_run_has_the_review_spec(tmp_path: Path) -> None:
     # The model reads the review text, not the coding text.
     (model,) = shown.models
     system = model.requests[0].system
-    assert review_text(review.ask, GITHUB) in system
+    assert review_text(review.ask, GITHUB, "github") in system
     assert not any(text.startswith("You are working in a copy") for text in system)
 
 

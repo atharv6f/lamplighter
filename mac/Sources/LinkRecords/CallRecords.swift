@@ -486,6 +486,11 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     /// `file.blob.id`.
     public let files: [String]?
 
+    /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a
+    /// saved fact or a job. The model is told what each says now. One that is not there any more is
+    /// `no_such`. A private one makes the chat private.
+    public let links: [String]?
+
     /// The name in the settings of the model that answers it, as `session.set_model` sets one. Left
     /// out: the main model.
     public let model: String?
@@ -496,7 +501,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     public let about: OpenThing?
 
     /// Makes the record from its fields.
-    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, model: String? = nil, about: OpenThing? = nil) {
+    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, about: OpenThing? = nil) {
         self.text = text
         self.`private` = `private`
         self.mode = mode
@@ -504,6 +509,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         self.skill = skill
         self.images = images
         self.files = files
+        self.links = links
         self.model = model
         self.about = about
     }
@@ -516,6 +522,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         case skill
         case images
         case files
+        case links
         case model
         case about
     }
@@ -574,6 +581,11 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// `file.blob.id`.
     public let files: [String]?
 
+    /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a
+    /// saved fact or a job. The model is told what each says now. One that is not there any more is
+    /// `no_such`. A private one in a session that is not private is `private_thing`.
+    public let links: [String]?
+
     /// The message this one is sent in place of, when the owner changed it: one that started a run
     /// and is not in an earlier version. A run that is open is stopped, and all from that message
     /// on becomes an earlier version. It stays about the same thing. `images` and `files` may name
@@ -581,14 +593,21 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// session's model is not answering.
     public let replaces: ItemId?
 
+    /// The choice this message answers by a press. `text` is then one of its answers, or "Skip this
+    /// one.", and nothing is attached. Refused with nothing saved when the choice is closed, or
+    /// when a press for it already waits.
+    public let answers: ItemId?
+
     /// Makes the record from its fields.
-    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, replaces: ItemId? = nil) {
+    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil, answers: ItemId? = nil) {
         self.session = session
         self.text = text
         self.skill = skill
         self.images = images
         self.files = files
+        self.links = links
         self.replaces = replaces
+        self.answers = answers
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -597,7 +616,9 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         case skill
         case images
         case files
+        case links
         case replaces
+        case answers
     }
 }
 
@@ -1275,12 +1296,17 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
     /// `file.blob.id`.
     public let files: [String]?
 
+    /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a
+    /// saved fact or a job. The model is told what each says now. One that is not there any more is
+    /// `no_such`. A private one in a session that is not private is `private_thing`.
+    public let links: [String]?
+
     /// The name in the settings of the model that answers it, as `session.set_model` sets one. Left
     /// out: the main model.
     public let model: String?
 
     /// Makes the record from its fields.
-    public init(repos: [String], base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, model: String? = nil) {
+    public init(repos: [String], base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil) {
         self.repos = repos
         self.base = base
         self.`private` = `private`
@@ -1289,6 +1315,7 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         self.skill = skill
         self.images = images
         self.files = files
+        self.links = links
         self.model = model
     }
 
@@ -1301,6 +1328,7 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         case skill
         case images
         case files
+        case links
         case model
     }
 }
@@ -1695,35 +1723,42 @@ public struct ConnectorGetReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Add the connector of an account Lamplighter offers. It is used by no run until the owner signs
-/// in and approves its tools. One that is there already is left as it is.
+/// Add an account of an app Lamplighter offers. It is used by no run until the owner signs in and
+/// approves its tools. One added before that was never signed in to or approved is given again, so
+/// a repeat adds no second one.
 public struct ConnectorAddParams: Codable, Sendable, Equatable {
-    /// Which, from `connector.list`'s `offered`.
-    public let server: String
+    /// Which app, from `connector.list`'s `offered`.
+    public let service: String
 
     /// Makes the record from its fields.
-    public init(server: String) {
-        self.server = server
+    public init(service: String) {
+        self.service = service
     }
 
     private enum CodingKeys: String, CodingKey {
-        case server
+        case service
     }
 }
 
-/// Add the connector of an account Lamplighter offers. It is used by no run until the owner signs
-/// in and approves its tools. One that is there already is left as it is.
+/// Add an account of an app Lamplighter offers. It is used by no run until the owner signs in and
+/// approves its tools. One added before that was never signed in to or approved is given again, so
+/// a repeat adds no second one.
 public struct ConnectorAddReturns: Codable, Sendable, Equatable {
+    /// The new account's id.
+    public let server: String
+
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(atPos: Pos) {
+    public init(server: String, atPos: Pos) {
+        self.server = server
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
+        case server
         case atPos = "at_pos"
     }
 }
@@ -1737,21 +1772,26 @@ public struct ConnectorApproveParams: Codable, Sendable, Equatable {
     /// The tools as the owner saw them.
     public let toolsHash: Hash
 
-    /// The tools the owner leaves off, and every other is on. When it is left out, each tool stays
-    /// as it is, and one that is new since an earlier approval is off.
-    public let off: [String]?
+    /// The owner's answers. A tool that is left out stays as it is, and one that is new since an
+    /// earlier approval is never used.
+    public let answers: [ToolAnswer]?
+
+    /// What the owner calls the account. Left out, it keeps the name `connector.get` showed.
+    public let name: String?
 
     /// Makes the record from its fields.
-    public init(server: String, toolsHash: Hash, off: [String]? = nil) {
+    public init(server: String, toolsHash: Hash, answers: [ToolAnswer]? = nil, name: String? = nil) {
         self.server = server
         self.toolsHash = toolsHash
-        self.off = off
+        self.answers = answers
+        self.name = name
     }
 
     private enum CodingKeys: String, CodingKey {
         case server
         case toolsHash = "tools_hash"
-        case off
+        case answers
+        case name
     }
 }
 
@@ -1772,35 +1812,80 @@ public struct ConnectorApproveReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Switch one tool of a connector on or off. After a change the tools are looked over once more
-/// before the connector is used.
-public struct ConnectorSetToolParams: Codable, Sendable, Equatable {
-    /// Which connector.
+/// Say what a run may do with tools of an account: use them without asking, use them after asking,
+/// or never use them.
+public struct ConnectorSetAnswersParams: Codable, Sendable, Equatable {
+    /// Which account.
     public let server: String
 
-    /// Which tool.
-    public let tool: String
-
-    /// On or off.
-    public let on: Bool
+    /// The answers. A tool that is left out stays as it is.
+    public let answers: [ToolAnswer]
 
     /// Makes the record from its fields.
-    public init(server: String, tool: String, on: Bool) {
+    public init(server: String, answers: [ToolAnswer]) {
         self.server = server
-        self.tool = tool
-        self.on = on
+        self.answers = answers
     }
 
     private enum CodingKeys: String, CodingKey {
         case server
-        case tool
-        case on
+        case answers
     }
 }
 
-/// Switch one tool of a connector on or off. After a change the tools are looked over once more
-/// before the connector is used.
-public struct ConnectorSetToolReturns: Codable, Sendable, Equatable {
+/// Say what a run may do with tools of an account: use them without asking, use them after asking,
+/// or never use them.
+public struct ConnectorSetAnswersReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Change what an account is called, when it is used, or make it the app's main one. The main
+/// account is one that is used when it fits: when it stops being so, the oldest that is takes its
+/// place.
+public struct ConnectorChangeParams: Codable, Sendable, Equatable {
+    /// Which account.
+    public let server: String
+
+    /// What to call it. No two accounts of one app have the same name.
+    public let name: String?
+
+    /// When it is used.
+    public let use: AccountUse?
+
+    /// True makes it the app's main account.
+    public let main: Bool?
+
+    /// Makes the record from its fields.
+    public init(server: String, name: String? = nil, use: AccountUse? = nil, main: Bool? = nil) {
+        self.server = server
+        self.name = name
+        self.use = use
+        self.main = main
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case server
+        case name
+        case use
+        case main
+    }
+}
+
+/// Change what an account is called, when it is used, or make it the app's main one. The main
+/// account is one that is used when it fits: when it stops being so, the oldest that is takes its
+/// place.
+public struct ConnectorChangeReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos
@@ -4886,6 +4971,96 @@ public struct OperationCancelReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Find what the owner can link, as they type its name. With no words, what changed last.
+public struct LinkFindParams: Codable, Sendable, Equatable {
+    /// What they typed. Each word must start a word of the name. A link finds the one thing it
+    /// names.
+    public let words: String
+
+    /// The session the message goes to. Private things are left out when it is not private, and so
+    /// is the session itself. Left out for a new one.
+    public let session: SessionId?
+
+    /// How many. Left out: 8.
+    public let limit: Int?
+
+    /// Makes the record from its fields.
+    public init(words: String, session: SessionId? = nil, limit: Int? = nil) {
+        self.words = words
+        self.session = session
+        self.limit = limit
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case words
+        case session
+        case limit
+    }
+}
+
+/// Find what the owner can link, as they type its name. With no words, what changed last.
+public struct LinkFindReturns: Codable, Sendable, Equatable {
+    /// The newest first.
+    public let choices: [LinkChoice]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(choices: [LinkChoice], atPos: Pos) {
+        self.choices = choices
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case choices
+        case atPos = "at_pos"
+    }
+}
+
+/// What a session uses, and the sessions it is used in. A private session is left out of what one
+/// that is not private is used in, and is not counted.
+public struct LinkListParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let session: SessionId
+
+    /// Makes the record from its fields.
+    public init(session: SessionId) {
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+    }
+}
+
+/// What a session uses, and the sessions it is used in. A private session is left out of what one
+/// that is not private is used in, and is not counted.
+public struct LinkListReturns: Codable, Sendable, Equatable {
+    /// What its messages link, each thing once, the newest first. Messages of an earlier version
+    /// are left out.
+    public let uses: [LinkInUse]
+
+    /// The sessions whose messages link it, each once, the newest first.
+    public let usedIn: [LinkInUse]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(uses: [LinkInUse], usedIn: [LinkInUse], atPos: Pos) {
+        self.uses = uses
+        self.usedIn = usedIn
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case uses
+        case usedIn = "used_in"
+        case atPos = "at_pos"
+    }
+}
+
 /// The facts, held ones first.
 public struct MemoryListParams: Codable, Sendable, Equatable {
     /// Only these. Left out: active and held.
@@ -4957,7 +5132,7 @@ public struct MemoryListReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// One fact, where it came from, and the replies it shaped.
+/// One fact, where it came from, and the runs that had it.
 public struct MemoryGetParams: Codable, Sendable, Equatable {
     /// Which.
     public let memory: MemoryId
@@ -4972,10 +5147,17 @@ public struct MemoryGetParams: Codable, Sendable, Equatable {
     }
 }
 
-/// One fact, where it came from, and the replies it shaped.
+/// One fact, where it came from, and the runs that had it.
 public struct MemoryGetReturns: Codable, Sendable, Equatable {
     /// The fact.
     public let fact: Fact
+
+    /// The owner's message that holds the words the fact came from, in the chat it came from. Null
+    /// when no message holds them, and for a fact the owner typed as one.
+    public let saidIn: ItemId?
+
+    /// Whether the chat it came from is there no more.
+    public let chatDeleted: Bool
 
     /// For a fact that came after outside text, the outside text it came from.
     public let source: MarkedText?
@@ -4987,8 +5169,10 @@ public struct MemoryGetReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(fact: Fact, source: MarkedText? = nil, usedIn: [FactUse], atPos: Pos) {
+    public init(fact: Fact, saidIn: ItemId? = nil, chatDeleted: Bool, source: MarkedText? = nil, usedIn: [FactUse], atPos: Pos) {
         self.fact = fact
+        self.saidIn = saidIn
+        self.chatDeleted = chatDeleted
         self.source = source
         self.usedIn = usedIn
         self.atPos = atPos
@@ -4996,6 +5180,8 @@ public struct MemoryGetReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case fact
+        case saidIn = "said_in"
+        case chatDeleted = "chat_deleted"
         case source
         case usedIn = "used_in"
         case atPos = "at_pos"
@@ -5171,6 +5357,44 @@ public struct MemoryForgetReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case forgotten
+        case atPos = "at_pos"
+    }
+}
+
+/// Undo a forget: the fact is again as it was before, in use or held. One forgotten so long ago
+/// that nothing says how it was comes back held.
+public struct MemoryBringBackParams: Codable, Sendable, Equatable {
+    /// The fact.
+    public let memory: MemoryId
+
+    /// Makes the record from its fields.
+    public init(memory: MemoryId) {
+        self.memory = memory
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case memory
+    }
+}
+
+/// Undo a forget: the fact is again as it was before, in use or held. One forgotten so long ago
+/// that nothing says how it was comes back held.
+public struct MemoryBringBackReturns: Codable, Sendable, Equatable {
+    /// The fact as it now is, or the one in use that says the same.
+    public let fact: Fact
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(fact: Fact, atPos: Pos) {
+        self.fact = fact
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case fact
         case atPos = "at_pos"
     }
 }

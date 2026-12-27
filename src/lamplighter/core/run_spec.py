@@ -142,6 +142,10 @@ class RunSpec:
     change, each written in its form, and none for a run without those tools.
     A child has none: what it finds goes to the run that asked.
 
+    `asks_you` is True for a run you talk with, which has the tools that ask
+    you a question and hand you what only you can finish. A job's run, a
+    helper's and a trial's have no one to answer, so theirs is False.
+
     `sub_runs` are the kinds of sub-run this run may start, each through
     its tool, and a sub-run's report is cut to `sub_run_output_cap`
     characters. `sub_run_kind` is the kind of a child's run, and None for a
@@ -229,6 +233,7 @@ class RunSpec:
     for_job: bool = False
     leaves_job_briefs: bool = False
     artifact_types: tuple[ArtifactType, ...] = ()
+    asks_you: bool = False
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
     screen: ScreenSettings | None = None

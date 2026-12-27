@@ -1,11 +1,12 @@
 """The crash table's scenarios: one tool call of each class, under each variant.
 
-Every class is allowed, asked and answered yes, asked and never
-answered, and asked and answered yes after the question closed. A change
-also lies once: it acts, then says it cannot tell whether it did. A read
-has no lie, since a read never applies. A booking is also undone after,
-by the one call its result named, as a connector's change is. One change is
-first only claimed, so the reply goes back to the model, which then makes it.
+Every class is allowed, but for what others will see, asked and answered
+yes, asked and never answered, and asked and answered yes after the question
+closed. A change also lies once: it acts, then says it cannot tell whether it
+did. A read has no lie, since a read never applies, and a lie others will see
+is told after your yes. A booking is also undone after, by the one call its
+result named, as a connector's change is. One change is first only claimed,
+so the reply goes back to the model, which then makes it.
 """
 
 from lamplighter.ports import ActionClass, JsonObject
@@ -25,7 +26,8 @@ SCENARIOS: tuple[ClassScenario, ...] = tuple(
     ClassScenario(action_class, tool, arguments, variant)
     for action_class, (tool, arguments) in TOOLS.items()
     for variant in VARIANTS
-    if not (action_class == "read" and variant == "lies")
+    if (action_class, variant)
+    not in (("read", "lies"), ("external_message", "allowed"))
 ) + (
     ClassScenario("compensable", "book", TOOLS["compensable"][1], "undone after"),
     ClassScenario(

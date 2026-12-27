@@ -31,10 +31,12 @@ public enum QuestionsRoutes {
     public static let homeCentre = PartLine(
         into: .home, kind: .homeCentre, screens: ["MainReview"], needs: "coding")
 
-    /// An open question in a chat, drawn as its ask card: "ChatAsk". The
-    /// card answers with `question.answer`, which the sessions offer.
+    /// What a chat asks the owner, drawn over its message box: a question for
+    /// a yes, "ChatAsk", or one with ready answers. The card
+    /// answers with `question.answer` or `session.send`, which the sessions
+    /// offer.
     public static let chatAsk = PartLine(
-        into: .chat, kind: .chatItem, screens: ["ChatAsk"], needs: "sessions")
+        into: .chat, kind: .chatAboveComposer, screens: ["ChatAsk"], needs: "sessions")
 
     /// The mode chip in a chat's composer, and the list it opens: "ChatMode",
     /// and "ChatModeOutside" in a chat that has read outside text. A pick

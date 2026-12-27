@@ -35,7 +35,7 @@ from pathlib import Path
 from lamplighter.adapters import KeychainSecrets, SystemClock
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.app.config import Config, load_config
-from lamplighter.app.main import build_models, reached, rebuild_of, sqlite_stores
+from lamplighter.app.main import build_models, chat_rebuild, reached, sqlite_stores
 from lamplighter.app.secrets import KEY_NAME, key_refusal
 from lamplighter.core import MODEL_REQUEST, NamedModel
 from lamplighter.core.context_build import Built, build_request
@@ -215,7 +215,7 @@ async def check(config: Config, sessions: int, most: int) -> int:
     """Run the check on the store and the key of this Mac, and print what it found."""
     clock = SystemClock()
     entry = config.default_model()
-    rebuild = rebuild_of(config)
+    rebuild = chat_rebuild(config)
     front = Front(rebuild.tools, rebuild.system_texts)
     key = KeychainSecrets().get(KEY_NAME)
     if isinstance(key, Failure):

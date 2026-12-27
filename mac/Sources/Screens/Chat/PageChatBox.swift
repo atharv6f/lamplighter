@@ -84,21 +84,28 @@ struct PageChatStartAfter: View {
 /// to start, since the list itself needs none.
 struct ListPageChatBox: View {
     let prompt: AppWords
+    /// The thing open in its place in the list, which the chat is then about.
+    let about: PageThing?
     let context: ScreenContext
     @State private var start: PageChatStart
 
-    init(_ prompt: AppWords, beginning: AppWords = "", context: ScreenContext) {
+    init(
+        _ prompt: AppWords, beginning: AppWords = "", about: PageThing? = nil,
+        context: ScreenContext
+    ) {
         self.prompt = prompt
+        self.about = about
         self.context = context
         _start = State(
             initialValue: PageChatStart(
-                on: nil, beginning: beginning.text, acts: context.acts,
+                on: about, beginning: beginning.text, acts: context.acts,
                 navigation: context.navigation))
     }
 
     var body: some View {
         if context.source.store.facts?.offers("sessions") == true {
             PageChatStartBox(prompt, start: start, context: context)
+                .onChange(of: about) { start.thing = about }
         }
     }
 }
