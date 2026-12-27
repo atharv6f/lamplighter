@@ -99,6 +99,7 @@ from tests.owner_link.no_artifacts import (
     no_things,
     sheet_parts,
 )
+from tests.owner_link.no_deleted import kept_things
 from tests.owner_link.no_exports import manage_sessions_parts
 from tests.owner_link.no_folders import folder_parts
 from tests.owner_link.no_phone import reply_place_parts
@@ -313,6 +314,7 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     _chat_parts,
     lambda loop: SessionShelf(),
     folder_parts,
+    kept_things,
     # No work folder on the tests' link, so no path of a change is known.
     lambda loop: RunRecordParts(
         effects=loop.ledger, blobs=loop.blobs, undoer=None, summarized_by=frozenset()

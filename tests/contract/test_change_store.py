@@ -17,6 +17,7 @@ from lamplighter.adapters.sqlite import SqliteActStore, SqliteChangeStore
 from lamplighter.ports import (
     ActChange,
     ActStore,
+    ByLamplighter,
     ByRun,
     ByYou,
     ChangeStore,
@@ -40,6 +41,8 @@ RENAMED = ThingChange(
     {"name": "Beans"},
 )
 GONE = ThingChange(GARDEN, "deleted", AT, ByYou("terminal"), {"name": "Beans"}, None)
+BACK = ThingChange(GARDEN, "brought_back", AT, ByYou("mac"), None, {"name": "Beans"})
+EMPTIED = ThingChange(GARDEN, "emptied", AT, ByLamplighter(), None, None)
 
 
 @dataclass
@@ -71,20 +74,28 @@ def test_each_change_of_a_thing_is_given_oldest_first(world: World) -> None:
     assert run(world.changes.of(TRIPS)) == (other,)
 
 
-def test_a_deleted_thing_s_changes_hold_no_name_it_had(world: World) -> None:
+def test_a_deleted_thing_s_changes_keep_its_names_while_it_can_come_back(
+    world: World,
+) -> None:
+    for change in (MADE, GONE, BACK):
+        assert isinstance(run(world.acts.save(None, ActChange(changes=(change,)))), int)
+    assert run(world.changes.of(GARDEN)) == (MADE, GONE, BACK)
+
+
+def test_an_emptied_thing_s_changes_hold_no_name_it_had(world: World) -> None:
     other = dataclasses.replace(MADE, thing=TRIPS)
-    for changes in ((MADE, other), (RENAMED,), (GONE,)):
+    for changes in ((MADE, other), (RENAMED,), (GONE,), (EMPTIED,)):
         assert isinstance(run(world.acts.save(None, ActChange(changes=changes))), int)
     assert run(world.changes.of(GARDEN)) == tuple(
         dataclasses.replace(each, before=None, after=None)
-        for each in (MADE, RENAMED, GONE)
+        for each in (MADE, RENAMED, GONE, EMPTIED)
     )
     assert run(world.changes.of(TRIPS)) == (other,)
 
 
 def test_a_save_that_fails_leaves_no_change(world: World) -> None:
-    failing = ActChange(changes=(GONE,), remove_folders=("fold-1",))
-    assert failure_of(run(world.acts.save(None, failing))).kind == "invalid_input"
+    failing = ActChange(changes=(GONE,), restore=(GARDEN,))
+    assert failure_of(run(world.acts.save(None, failing))).kind == "conflict"
     assert run(world.changes.of(GARDEN)) == ()
 
 

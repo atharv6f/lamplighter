@@ -96,7 +96,7 @@
   "folder.remove": {
    "kind": "act",
    "needs": "folders",
-   "doc": "Remove a folder. Its sessions are kept and no longer filed.",
+   "doc": "Delete a folder. Its sessions are kept and no longer filed. It is kept for 30 days, and `deleted.bring_back` puts it back with the sessions it held.",
    "params": [
     [
      "folder",

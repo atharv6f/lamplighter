@@ -114,7 +114,7 @@ import WebKit
         view.allowsLinkPreview = false
         self.view = view
         firstLoadToCome = true
-        firstLoad = view.loadHTMLString(WalledText.page(html), baseURL: nil)
+        firstLoad = view.loadHTMLString(WalledText.page(html), baseURL: WalledText.url)
     }
 }
 

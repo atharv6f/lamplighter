@@ -13,7 +13,12 @@ from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.app.link.feed import BATCH, KEEP_UP_S, Feed, FeedParts
 from lamplighter.app.link.tell import Told, notice_change
 from lamplighter.core.chat_session import Wake
-from lamplighter.core.event_types import NOTICE_SAVED, SESSION_DELETED, SESSION_STARTED
+from lamplighter.core.event_types import (
+    NOTICE_SAVED,
+    SESSION_BROUGHT_BACK,
+    SESSION_DELETED,
+    SESSION_STARTED,
+)
 from lamplighter.core.link import Outside, ServiceNow, SessionFold
 from lamplighter.ports import (
     Event,
@@ -495,12 +500,7 @@ def test_a_deleted_session_s_fold_is_dropped_and_built_again_if_asked_for() -> N
         await world.save(log.started())
         await feed.step()
         assert not isinstance(await feed.fold_of(SESSION), Failure)
-        deleted = {
-            "session": SESSION,
-            "events": 1,
-            "exported_to": "/made/up/export",
-            "out_id": "o" * 64,
-        }
+        deleted = {"session": SESSION, "events": 1}
         await world.save(
             service.started(channel="service"), service.own(SESSION_DELETED, deleted)
         )
@@ -512,7 +512,37 @@ def test_a_deleted_session_s_fold_is_dropped_and_built_again_if_asked_for() -> N
     # events were read in one batch, and once more for the deleted
     # session's fold.
     assert world.looked_up == [1, 2, 1]
-    assert kinds(world.heard[-1]) == ["session_deleted", "notice"]
+    assert kinds(world.heard[-1]) == ["session_deleted"]
+
+
+@pytest.mark.parametrize("batches", [1, 2])
+def test_a_session_brought_back_is_sent_again_and_its_fold_is_kept(
+    batches: int,
+) -> None:
+    world, log = World(), Log()
+    service = Log(session=service_session_id(), pos=10)
+    begun = service.started(channel="service")
+    gone = service.own(SESSION_DELETED, {"session": SESSION, "events": 1})
+    back = service.own(SESSION_BROUGHT_BACK, {"session": SESSION})
+
+    async def steps() -> None:
+        feed = world.feed()
+        await world.save(log.started())
+        await feed.step()
+        for events in (
+            ((begun, gone, back),) if batches == 1 else ((begun, gone), (back,))
+        ):
+            await world.save(*events)
+            await feed.step()
+        looked_up = len(world.looked_up)
+        assert not isinstance(await feed.fold_of(SESSION), Failure)
+        assert len(world.looked_up) == looked_up
+
+    run(steps())
+    assert kinds(world.heard[-2]) == ["session_deleted"]
+    (sent,) = world.heard[-1].changes
+    assert isinstance(sent, records.SessionChange)
+    assert sent.session.id == SESSION
 
 
 def _asking(log: Log, session: str, approval_id: str, **more: Any) -> list[Event]:

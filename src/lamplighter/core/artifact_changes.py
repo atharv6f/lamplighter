@@ -96,6 +96,9 @@ async def edits_for(
             return Refused("\n".join(done.problems))
         at = with_edits(at, done)
         edits += done
+    if not at.parts:
+        # An artifact with no part has no place left to write or add anything.
+        return Refused(_LEAVES_NOTHING)
     return Edited(at, tuple(edits))
 
 
@@ -166,6 +169,10 @@ def _not_there(asked: _Asked, named: str) -> str:
 
 
 _READ_AGAIN = "Read the artifact again."
+_LEAVES_NOTHING = (
+    "That would leave nothing in it. To put something else in its place, use write"
+    " with no part."
+)
 
 
 async def _replace(asked: _Asked) -> _Done:

@@ -223,6 +223,7 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
         let kept = ShownPage(loader: rig.loader, acts: rig.acts)
         await kept.show(shown("<p>One</p>"))
         let first = try #require(kept.page)
+        await first.walled.open(first.html)
         #expect(await first.walled.opened())
         await kept.show(shown("<p>Two</p><script>nope()</script>", version: 2))
         #expect(kept.page === first && kept.failing?.version == 2 && !kept.broke)
@@ -246,9 +247,9 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
         await kept.page?.walled.open(html)
         #expect(try await comesTrue { kept.broke })
         var asked: [String] = []
-        async let mended: Void = kept.mend(page) { asked.append($0.text) }
+        let mended = Task { await kept.mend(page) { asked.append($0.text) } }
         try await rig.answer("page.broke", PageBrokeReturns(atPos: 1))
-        await mended
+        await mended.value
         #expect(asked == ["The page beside this chat stopped working. Read it again and fix it."])
         #expect(!kept.broke)
     }
