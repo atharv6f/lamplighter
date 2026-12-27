@@ -415,7 +415,12 @@ def test_a_web_page_loses_direct_connections_before_the_page_runs(
 ) -> None:
     file = unescape(web_page(world))
     page = file.index("What I lifted")
-    for closed in ("(webkit|moz)?RTC", "iframe, frame, object", "clonable: false"):
+    for closed in (
+        "(webkit|moz)?RTC",
+        "iframe, frame, object",
+        "clonable: false",
+        "/HTML|unsafe/i",
+    ):
         assert file.index(closed) < page
     # Without this the browser never asks before a move to a script's address.
     assert file.index("require-trusted-types-for 'script'") < page

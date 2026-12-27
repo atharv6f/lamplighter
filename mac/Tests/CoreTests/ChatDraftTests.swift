@@ -68,21 +68,37 @@ import Testing
 
 @MainActor @Test func aPagesWordsStandAfterWhatTheOwnerWrote() {
     let chat = TwoChats().open("s1", typed: " \n")
-    chat.write(fromAPage: "Plan my week.")
+    chat.write("Plan my week.", fromAPage: log)
     #expect(chat.draft == "Plan my week.")
-    chat.write(fromAPage: "And the next.")
+    chat.write("And the next.", fromAPage: log)
     #expect(chat.draft == "Plan my week.\n\nAnd the next.")
+    // The page goes along, since its words may come from outside.
+    #expect(chat.links.all.map(\.id) == ["lamplighter://artifact/a-00000000000a"])
 }
 
-@MainActor @Test func aPagesWordsAreNoCommentOnThePartPressedBefore() {
+@MainActor @Test func aPagesWordsStayOutWhenItsLinkHasNoRoom() {
     let chat = TwoChats().open("s1")
-    let page = Artifact(
-        id: ArtifactId(rawValue: "a-00000000000a"), type: .page, title: "Log", private: false,
-        outside: false, version: 1)
+    for number in 0..<Limits.messageLinks {
+        let thing = MessageLink(thingKind: .chat, id: "s\(number + 2)", title: "A chat")
+        chat.links.add(DraftLink(sent: thing))
+    }
+    chat.write("Plan my week.", fromAPage: log)
+    #expect(chat.draft.isEmpty && chat.links.tooMany)
+}
+
+private let log = Artifact(
+    id: ArtifactId(rawValue: "a-00000000000a"), type: .page, title: "Log", private: false,
+    outside: true, version: 1)
+
+@MainActor @Test func aPagesWordsAreNoCommentOnThePartPressedBefore() throws {
+    let chat = TwoChats().open("s1")
+    let part = #"{"id":"p-000000000001","kind":"page","name":"","settings":{},"body":{}}"#
     chat.comments.press(
-        SaidPress(part: "p-000000000001", label: "Log", words: "", before: "", after: ""),
-        in: ShownArtifact(artifact: page, version: 1, look: boardLook, parts: []))
+        SaidPress(part: nil, label: "Log", words: "", before: "", after: ""),
+        in: ShownArtifact(
+            artifact: log, version: 1, look: boardLook,
+            parts: [try JSONDecoder().decode(ArtifactPart.self, from: Data(part.utf8))]))
     #expect(chat.comments.pressed != nil)
-    chat.write(fromAPage: "Plan my week.")
+    chat.write("Plan my week.", fromAPage: log)
     #expect(chat.comments.pressed == nil)
 }

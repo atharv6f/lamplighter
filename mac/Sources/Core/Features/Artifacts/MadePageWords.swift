@@ -38,4 +38,8 @@ public enum MadePageWords {
     public static let pdf: AppWords = "PDF"
     /// A file for a browser.
     static let webPage: AppWords = "Web page"
+    /// Over the save panel for that file. No browser lets a file close every
+    /// way out, as the app does.
+    static let leavesTheWalls: AppWords =
+        "In a browser, this page could send what is in it to someone else. Here it can't, and a PDF can't."
 }

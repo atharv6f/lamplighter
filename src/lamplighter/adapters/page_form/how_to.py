@@ -43,7 +43,8 @@ draw()
 - Show the text of a row with textContent, never with innerHTML.
 - For what a page can't do itself, such as writing a text, looking something up or
   sending an email, give it a button that calls lamplighter.ask("Plan my next week from
-  this log."). That puts the words in the user's message box, for them to send to you.
+  this log."). That puts the words and a link to the page in the user's message box,
+  for them to send to you.
   It works without a sheet too, and only right after a press.
 - Put no made-up rows in the page or the sheet. Say on the page when there are none
   yet.

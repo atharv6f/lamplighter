@@ -29,11 +29,11 @@ struct ArtifactPanel: View {
     private let acts: ActRunner?
 
     /// `ask` says something in the chat beside the artifact, and `write` puts
-    /// a page's words in its message box.
+    /// the words of the page shown in its message box.
     init(
         artifact: ArtifactId, comments: ChatComments, context: ScreenContext,
         ask: @escaping @MainActor (AppWords) async -> Void,
-        write: @escaping @MainActor (String) -> Void, close: @escaping () -> Void
+        write: @escaping @MainActor (String, Artifact) -> Void, close: @escaping () -> Void
     ) {
         self.close = close
         self.ask = context.acts == nil ? nil : ask
@@ -44,6 +44,9 @@ struct ArtifactPanel: View {
         let beside = CommentedArtifact(
             of: open, beside: comments, loader: context.source.loader)
         _open = State(initialValue: open)
+        let writes: @MainActor (String) -> Void = { [weak open] words in
+            if case .shown(let shown)? = open?.state { write(words, shown.artifact) }
+        }
         _beside = State(initialValue: beside)
         // The page holds its script, and the script what hears it, so that
         // one is held only weakly.
@@ -54,7 +57,7 @@ struct ArtifactPanel: View {
         _page = State(
             initialValue: ShownPage(
                 loader: context.source.loader, acts: context.acts, beside: script,
-                writes: context.acts == nil ? nil : write))
+                writes: context.acts == nil ? nil : writes))
         _document = State(initialValue: WalledPage(scripts: [script]))
     }
 

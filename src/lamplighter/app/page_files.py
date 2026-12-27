@@ -2,10 +2,15 @@
 
 The app shows a page behind walls that a browser doesn't have. So the file
 brings its own: the page runs in a frame that may run its script and nothing
-else, and a policy in front of it blocks every address. No policy blocks a
+else, and a policy in front of it blocks what it loads. No policy blocks a
 direct connection, as a video call makes, so a script takes out what makes
 one. It takes out every frame inside the page too, since each would bring its
-own. The file goes nowhere by itself, only where you put it.
+own.
+
+One way out stays open, and no file can close it: a browser looks up an address
+and connects to it before it asks the policy, so a page can put a few words in
+the name of an address and move there. The app says so where the file is saved.
+The file goes nowhere by itself, only where you put it.
 """
 
 import json
@@ -105,10 +110,15 @@ _KEEP_IN = """\
     })
   }
   const lost = { value: undefined, configurable: false }
-  for (const owner of [Element, ShadowRoot, Document]) {
+  // What reads a text into a page can make a part that nothing watches. The
+  // two kept can't, and older pages use them.
+  const kept = ['insertAdjacentHTML', 'getHTML']
+  for (const owner of [Element, ShadowRoot, Document, CharacterData, DocumentType]) {
     for (const from of [owner, owner.prototype]) {
       for (const name of Object.getOwnPropertyNames(from)) {
-        if (/unsafe/i.test(name)) Object.defineProperty(from, name, lost)
+        const reads = /HTML|unsafe/i.test(name) && !kept.includes(name)
+          && typeof Object.getOwnPropertyDescriptor(from, name).value === 'function'
+        if (reads) Object.defineProperty(from, name, lost)
       }
     }
   }
