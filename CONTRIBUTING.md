@@ -96,7 +96,7 @@ The author of a change checks it, merges it and mends it. Nobody waits for GitHu
 | Every write of the crash tables, and drawn stretches | `uv run pytest -q -n 4 -m sim tests/crash_table tests/service_table tests/sim --ignore tests/sim/test_determinism.py` | `src/lamplighter/` changed |
 | The Mac app's portable code | `make mac-core-check`, which gets Swift by itself on Linux | `mac/`, `contract/` or `tests/owner_link/` changed |
 | The Mac app's build and tests, and its link with the service | `make mac-check` and `make mac-link-check`, on a Mac | `mac/`, `contract/` or a file under `LINK` in `scripts/jobs_needed.py` changed |
-| Screen tests, and the gallery's pictures | `make mac-ui-test`, and `swift test` in `mac/Gallery`, on a Mac | A screen changed |
+| Screen tests, and the gallery's pictures | `make mac-ui-test`, for one part of the app with `SCREEN_TESTS` naming its classes, and `swift test` in `mac/Gallery`, on a Mac | A screen changed |
 | The sandbox | `uv run pytest -q -m "sandbox and not crash"`, on a Mac | The sandbox changed |
 | Tasks in containers, and the bench's check of its tasks | The pull request's run on GitHub, run again | A bench task, the bench or the container code changed |
 
