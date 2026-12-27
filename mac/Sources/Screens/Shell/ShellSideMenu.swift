@@ -37,7 +37,9 @@ struct ShellSideMenu: View {
             fixedRow(ShellWords.newChat, icon: .newChat, row: .newChat, to: .home)
             fixedRow(ShellWords.search, icon: .search, row: .search, to: .search)
         } needs: {
-            if !state.needsYou.isEmpty { needs }
+            // While chats are picked they are all in one list below, which has
+            // the room.
+            if !state.needsYou.isEmpty, !isPicking { needs }
         } places: {
             ForEach(state.places, id: \.self) { place in
                 fixedRow(

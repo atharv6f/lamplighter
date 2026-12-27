@@ -66,11 +66,12 @@ final class SearchUITests: XCTestCase {
     @MainActor func testTheArrowsAndReturnOpenARow() throws {
         let app = openSearch()
         XCTAssertTrue(field(of: app).waitForExistence(timeout: drawn))
-        // Under "Go to", the first page with "phone" in its name is the
-        // phone's own, and the next is the one that holds its token.
+        // Under "Go to" stand the pages with these letters in their name, the
+        // models first and then the developer's.
+        typeUnprompted("de", in: app)
         app.typeKey(.downArrow, modifierFlags: [])
         app.typeKey(.return, modifierFlags: [])
-        XCTAssertTrue(app.showing("Secrets").waitForExistence(timeout: drawn))
+        XCTAssertTrue(app.showing("Developer").waitForExistence(timeout: drawn))
         XCTAssertFalse(app.buttons["Close"].firstMatch.exists)
     }
 }
