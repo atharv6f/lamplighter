@@ -23,17 +23,38 @@ func modelText(_ text: String, unseen: [Unseen] = [], cut: Bool = false) -> Mark
     MarkedText(text: text, source: .model, unseen: unseen, cut: cut)
 }
 
+/// Text someone else wrote.
+func outsideText(_ text: String) -> MarkedText {
+    MarkedText(text: text, source: .outside, unseen: [], cut: false)
+}
+
+/// A skill someone else wrote, as the service read it.
+func madeUpFoundSkill(
+    text: String = "List the decisions first.", files: [SkillFile] = [],
+    writtenBy: String? = "Lena Park"
+) -> FoundSkill {
+    FoundSkill(
+        found: Rev(rawValue: "rev-found"), name: SkillName(rawValue: "meeting-notes"),
+        description: outsideText("How to write up a meeting."),
+        cameFrom: outsideText("github.com/open-skills"), writtenBy: writtenBy.map(outsideText),
+        text: outsideText(text), files: files, websites: [outsideText("example.com")],
+        leftOut: [outsideText("tidy.py")])
+}
+
 /// A skill, in use unless said otherwise.
 func madeUpSkill(
     _ name: String, author: SkillAuthor = .lamplighter, state: SkillState = .inUse,
     candidate: String? = nil, readOutside: Bool = false, notMeasured: Bool = false,
-    problem: String? = nil, loaded: Int? = nil, asked: Int? = nil, lastUsed: SkillUse? = nil
+    problem: String? = nil, loaded: Int? = nil, asked: Int? = nil, lastUsed: SkillUse? = nil,
+    on: Bool = true, chats: Int? = nil, cameFrom: String? = nil, writtenBy: String? = nil
 ) -> Skill {
     Skill(
         name: SkillName(rawValue: name), description: modelText("How to do one made-up thing."),
         author: author, state: state, notMeasured: notMeasured, readOutside: readOutside,
-        candidate: candidate.map { ConfigId(rawValue: $0) },
-        inUseSince: Time(skillsAt("2026-11-23T09:00:00Z")), loaded: loaded, asked: asked,
+        candidate: candidate.map { ConfigId(rawValue: $0) }, on: on,
+        cameFrom: cameFrom.map(outsideText), writtenBy: writtenBy.map(outsideText),
+        inUseSince: Time(skillsAt("2026-11-23T09:00:00Z")), loaded: loaded, chats: chats,
+        asked: asked,
         lastUsed: lastUsed, problem: problem.map { modelText($0) },
         skillRev: Rev(rawValue: "rev-\(name)"))
 }

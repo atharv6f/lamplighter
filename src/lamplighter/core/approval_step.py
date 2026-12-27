@@ -441,6 +441,7 @@ def _decided(
         return Decision("deny", POLICY_ERROR, harness_texts.SAFETY_CHECK_FAILED)
     context = PolicyContext(
         tainted=view.tainted,
+        others_skill=view.others_skill,
         private=_is_private(view, spec),
         work_dir=spec.work_dir,
         protected=spec.protected,
