@@ -13,6 +13,7 @@ from lamplighter.adapters.sqlite.event_log import SqliteEventLog
 from lamplighter.adapters.sqlite.folder_store import SqliteFolderStore
 from lamplighter.adapters.sqlite.inbox import SqliteInbox
 from lamplighter.adapters.sqlite.job_ledger import SqliteJobLedger
+from lamplighter.adapters.sqlite.link_store import SqliteLinkStore
 from lamplighter.adapters.sqlite.missed_run_search import SqliteMissedRunSearch
 from lamplighter.adapters.sqlite.operation_store import SqliteOperationStore
 from lamplighter.adapters.sqlite.outbox import SqliteOutbox
@@ -54,6 +55,7 @@ __all__ = [
     "SqliteEventLog",
     "SqliteInbox",
     "SqliteJobLedger",
+    "SqliteLinkStore",
     "SqliteOutbox",
     "SqlitePutOffStore",
     "TableSize",

@@ -25,7 +25,9 @@ from lamplighter.ports import (
     FolderRow,
     FolderStore,
     IdSource,
+    LinkStore,
     SideLogEvents,
+    ThingName,
     utc_text,
 )
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -46,9 +48,10 @@ from lamplighter.ports.owner_records import (
 
 @dataclass(frozen=True)
 class FolderParts:
-    """What the folders' handlers read: the folders, and the source of new ids."""
+    """What the folders' handlers read: the folders, what is in them, and new ids."""
 
     store: FolderStore
+    links: LinkStore
     ids: IdSource
 
 
@@ -114,14 +117,14 @@ async def folder_remove(
     if not isinstance(found, FolderRow):
         return found
     parts = context.own.get(FolderParts)
-    filed = await parts.store.filed()
-    if isinstance(filed, Failure):
-        return filed
+    links = await parts.links.linked_to(ThingName("folder", params.folder))
+    if isinstance(links, Failure):
+        return links
     at = utc_text(context.clock.now())
     unfiled = tuple(
-        SideLogEvents(session_id, (filed_event(session_id, None, at),))
-        for session_id, folder in sorted(filed.items())
-        if folder == params.folder
+        SideLogEvents(link.source.id, (filed_event(link.source.id, None, at),))
+        for link in links
+        if link.how == "in"
     )
     change = ActChange(side_logs=unfiled, remove_folders=(params.folder,))
     return Plan(Saved(change, FolderRemoveReturns(at_pos=0)), state="")

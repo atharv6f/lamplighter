@@ -513,6 +513,7 @@ from lamplighter.ports.tests_verdict import (
     verdict_before_tests,
     verdict_on_tests,
 )
+from lamplighter.ports.thing_link import HowLinked, LinksSet, LinkStore, ThingLink
 from lamplighter.ports.thing_name import (
     THING_KINDS,
     ThingKind,
@@ -840,6 +841,10 @@ __all__ = [
     "ThingName",
     "read_thing_link",
     "thing_link",
+    "HowLinked",
+    "LinksSet",
+    "LinkStore",
+    "ThingLink",
     "thing_name",
     "Asker",
     "may_know",

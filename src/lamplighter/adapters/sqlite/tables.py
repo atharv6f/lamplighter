@@ -118,6 +118,22 @@ TABLES = (
         ),
         of_chat=_BY_SESSION,
     ),
+    # The links on the chat. A link to it stays, and leads to a deleted chat.
+    Table(
+        "links",
+        json=(),
+        plain=(
+            "from_kind",
+            "from_id",
+            "from_part",
+            "how",
+            "to_kind",
+            "to_id",
+            "to_part",
+            "saved_at",
+        ),
+        of_chat="from_kind = 'chat' AND from_id = :chat",
+    ),
     # A job's row outlives its run's chat: without it the ticker would find
     # the due time never run, and run it again.
     Table(

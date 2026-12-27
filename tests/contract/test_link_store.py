@@ -1,0 +1,145 @@
+"""The promises of LinkStore, against every store of links.
+
+A link is written with the event that makes it, so each test saves events
+through the act store, as the service does.
+"""
+
+import sqlite3
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+from lamplighter.adapters import FileBlobStore
+from lamplighter.adapters.sqlite import SqliteActStore, SqliteEventLog, SqliteLinkStore
+from lamplighter.adapters.sqlite.link_store import set_links
+from lamplighter.adapters.sqlite.retention import export_session
+from lamplighter.core.event_types import READ_VERSION, SESSION_NAMED
+from lamplighter.ports import (
+    ActChange,
+    ActStore,
+    Failure,
+    LinksSet,
+    LinkStore,
+    NewEvent,
+    SavedAct,
+    SessionDelete,
+    SideLogEvents,
+    ThingLink,
+    ThingName,
+)
+from lamplighter.ports.json_value import JsonValue
+from tests.fake_clock import FakeClock
+from tests.sqlite.helpers import AT, failure_of, opened, run
+
+GARDEN = ThingName("folder", "fold-1")
+TRIPS = ThingName("folder", "fold-2")
+
+
+@dataclass
+class World:
+    """The act store that saves events, and the store that reads links."""
+
+    acts: ActStore
+    links: LinkStore
+    connection: sqlite3.Connection
+
+    def file(self, chat: str, **payload: JsonValue) -> None:
+        """Save a `session_named` of the chat."""
+        saved = run(
+            self.acts.save(None, ActChange(side_logs=(named(chat, **payload),)))
+        )
+        assert not isinstance(saved, Failure), saved
+
+    def into(self, thing: ThingName) -> list[str]:
+        """Give the id of each thing linked to this one, in order."""
+        found = run(self.links.linked_to(thing))
+        assert not isinstance(found, Failure), found
+        return [link.source.id for link in found]
+
+
+def named(chat: str, **payload: JsonValue) -> SideLogEvents:
+    version = READ_VERSION[SESSION_NAMED]
+    event = NewEvent(SESSION_NAMED, version, {"session": chat, **payload}, AT)
+    return SideLogEvents(chat, (event,))
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> Iterator[World]:
+    connection = opened(tmp_path / "state.db")
+    yield World(
+        SqliteActStore(connection, FakeClock(), 2_000),
+        SqliteLinkStore(connection),
+        connection,
+    )
+    connection.close()
+
+
+def test_a_chat_filed_in_a_folder_is_linked_to_it(world: World) -> None:
+    world.file("sess-a", folder="fold-1")
+    link = ThingLink(ThingName("chat", "sess-a"), "in", GARDEN, AT)
+    assert run(world.links.linked_to(GARDEN)) == (link,)
+    assert world.into(TRIPS) == []
+
+
+def test_new_links_take_the_place_of_the_ones_there_were(world: World) -> None:
+    world.file("sess-b", folder="fold-1")
+    world.file("sess-a", folder="fold-1")
+    # Named with no folder, a chat stays where it is.
+    world.file("sess-b", name="Beans")
+    assert world.into(GARDEN) == ["sess-b", "sess-a"]
+    world.file("sess-b", folder="fold-2")
+    world.file("sess-a", folder=None)
+    assert (world.into(GARDEN), world.into(TRIPS)) == ([], ["sess-b"])
+
+
+def test_links_on_one_part_leave_those_on_another(world: World) -> None:
+    first, second = (ThingName("chat", "sess-a", part=part) for part in ("1", "2"))
+    # A link leads to a chat as it was, and so to the chat.
+    then = ThingName("chat", "sess-b", at=7)
+    for links in (
+        LinksSet(first, "in", (then,), AT),
+        LinksSet(second, "in", (then,), AT),
+        LinksSet(first, "in", (GARDEN,), AT),
+    ):
+        set_links(world.connection, links)
+    found = run(world.links.linked_to(ThingName("chat", "sess-b")))
+    assert found == (ThingLink(second, "in", then, AT),)
+    assert world.into(GARDEN) == ["sess-a"]
+
+
+def test_a_save_that_fails_leaves_no_link(world: World) -> None:
+    act = SavedAct("req-1", "session.file", "a" * 64, {}, AT)
+    assert isinstance(run(world.acts.save(act, ActChange())), int)
+    other = SavedAct("req-1", "session.file", "b" * 64, {}, AT)
+    change = ActChange(side_logs=(named("sess-a", folder="fold-1"),))
+    assert failure_of(run(world.acts.save(other, change))).kind == "conflict"
+    missing = ActChange(
+        side_logs=(named("sess-a", folder="fold-1"),), remove_folders=("fold-9",)
+    )
+    assert failure_of(run(world.acts.save(None, missing))).kind == "invalid_input"
+    assert world.into(GARDEN) == []
+
+
+def test_a_deleted_chat_has_no_links_and_those_to_it_stay(
+    world: World, tmp_path: Path
+) -> None:
+    clock = FakeClock()
+    log = SqliteEventLog(world.connection, {}, 2_000)
+    run(log.append("sess-a", [NewEvent("note", 1, {"text": "made up"}, AT)], 0))
+    world.file("sess-a", folder="fold-1")
+    world.file("sess-b", folder="fold-2")
+    gone = ThingName("chat", "sess-a")
+    set_links(
+        world.connection,
+        LinksSet(ThingName("chat", "sess-b", part="1"), "in", (gone,), AT),
+    )
+    blobs = FileBlobStore(tmp_path / "blobs", clock, 2_000)
+    report = run(
+        export_session(world.connection, blobs, "sess-a", tmp_path / "out", clock)
+    )
+    assert not isinstance(report, Failure), report
+    delete = ActChange(delete=SessionDelete("sess-a", report.files_sha256))
+    assert not isinstance(run(world.acts.save(None, delete)), Failure)
+    assert (world.into(GARDEN), world.into(gone)) == ([], ["sess-b"])

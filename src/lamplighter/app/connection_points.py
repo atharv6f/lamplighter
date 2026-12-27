@@ -29,6 +29,7 @@ from lamplighter.ports import (
     JobLedger,
     KeyCheck,
     KeyFile,
+    LinkStore,
     MemoryStore,
     MissedRunSearch,
     ModelClient,
@@ -111,6 +112,7 @@ POINTS: tuple[Point, ...] = (
         ("test_key_check.py",),
     ),
     Point(KeyFile, ("JsonKeyFile",), ("test_key_file.py",)),
+    Point(LinkStore, ("SqliteLinkStore",), ("test_link_store.py",)),
     Point(MemoryStore, ("FileMemoryStore",), ("test_memory_store.py",)),
     Point(MissedRunSearch, ("SqliteMissedRunSearch",), ("test_missed_run_search.py",)),
     Point(

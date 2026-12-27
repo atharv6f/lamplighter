@@ -20,6 +20,7 @@ from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteEventLog,
     SqliteFolderStore,
+    SqliteLinkStore,
     SqliteOutbox,
 )
 from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, SignalHub
@@ -140,7 +141,9 @@ def bench(tmp_path: Path) -> Bench:
     clock = FakeClock()
     log = SqliteEventLog(connection, {}, LIMIT)
     hub = SignalHub()
-    folders = FolderParts(store=SqliteFolderStore(connection), ids=CountingIds("f"))
+    folders = FolderParts(
+        SqliteFolderStore(connection), SqliteLinkStore(connection), CountingIds("f")
+    )
     context = LinkContext(
         log=log,
         status=_no_status,
