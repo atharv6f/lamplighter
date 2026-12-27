@@ -106,45 +106,103 @@ private struct Numbers: RandomNumberGenerator {
         }
     }
 
-    @Test func aDraggedBoxStaysWhereItWasPutWhateverComesAndGoes() {
-        let spot = Board.Spot(x: 300, y: 40, arrangement: .init(way: .down, sideBySide: false))
-        let layout = laid(board(order, spots: ["Pack": spot]))
-        #expect(layout.rect("Pack").middle == BoardPoint(x: 300, y: 40))
+    @Test func aDraggedBoxKeepsItsPlaceBesideWhereItWouldStand() {
+        let plain = laid(board(order))
+        let moved = spot(300, 40)
+        let layout = laid(board(order, spots: ["Pack": moved]))
+        let step = BoardPoint(x: 300, y: 40)
+        #expect(layout.rect("Pack") == plain.rect("Pack").moved(by: step))
         #expect(layout.clashes == [])
         // The others stand where they stood.
-        #expect(layout.rect("Maker") == laid(board(order)).rect("Maker"))
-        let more = laid(board(order + ["Post > Done", "In > Bill"], spots: ["Pack": spot]))
-        #expect(more.rect("Pack").middle == BoardPoint(x: 300, y: 40))
-        // The first box is what the others are measured from, also when it is
-        // the one that was dragged.
-        let first = laid(board(order, spots: ["In": spot]))
-        #expect(first.rect("In").middle == BoardPoint(x: 300, y: 40))
-        #expect(first.rect("Post") == laid(board(order)).rect("Post"))
+        #expect(layout.rect("Maker") == plain.rect("Maker"))
+        // The first box may go, and the rest keep their form.
+        let fewer = laid(board(Array(order.dropFirst()), spots: ["Pack": moved]))
+        let fewerPlain = laid(board(Array(order.dropFirst())))
+        #expect(fewer.rect("Pack") == fewerPlain.rect("Pack").moved(by: step))
+        let first = laid(board(order, spots: ["In": moved]))
+        #expect(first.rect("In") == plain.rect("In").moved(by: step))
+        #expect(first.rect("Post") == plain.rect("Post"))
+    }
+
+    @Test func aBoardThatWasTurnedIsLaidOutAnew() {
+        let turned = board(order, way: .right, spots: ["Pack": spot(300, 40)])
+        #expect(laid(turned).rect("Pack") == laid(board(order, way: .right)).rect("Pack"))
+        #expect(laid(turned).arrangement.way == .right)
+        // A board too wide for the page was turned by the app, not by a chat.
+        let place = Board.Spot(
+            x: 300, y: 40, arrangement: .init(way: .down, sideBySide: false), boardWay: .right)
+        #expect(laid(board(order, way: .right, spots: ["Pack": place])).arrangement.way == .down)
     }
 
     @Test func aBoxUnderADraggedOneGoesAside() {
         let plain = laid(board(order))
-        let under = plain.rect("Maker").middle
-        let spot = Board.Spot(x: under.x, y: under.y, arrangement: plain.arrangement)
-        let layout = laid(board(order, spots: ["Post": spot]))
-        #expect(layout.rect("Post").middle == under)
+        let step = plain.rect("Maker").middle - plain.rect("Post").middle
+        let layout = laid(board(order, spots: ["Post": spot(step.x, step.y)]))
+        #expect(layout.rect("Post").middle == plain.rect("Maker").middle)
         #expect(!layout.rect("Maker").overlaps(layout.rect("Post")))
     }
 
+    /// Boxes dropped anywhere. Two you dropped on each other stay so, and
+    /// nothing else may lie on a box.
+    @Test(arguments: 1...12) func whereverBoxesAreDroppedTheOthersFindRoom(_ seed: Int) {
+        var numbers = Numbers(state: UInt64(seed))
+        let steps = (0..<20).map { "box \($0 / 2) > box \($0 + 1)" }
+        var spots: [String: Board.Spot] = [:]
+        for _ in 0..<6 {
+            spots["box \(Int.random(in: 0...20, using: &numbers))"] = spot(
+                Double(Int.random(in: -300...300, using: &numbers)),
+                Double(Int.random(in: -300...300, using: &numbers)))
+        }
+        let layout = laid(board(steps, spots: spots))
+        for (at, one) in layout.boxes.enumerated() {
+            for other in layout.boxes[(at + 1)...] where one.rect.overlaps(other.rect) {
+                #expect(one.box.spot != nil && other.box.spot != nil)
+            }
+        }
+    }
+
+    @Test func aLongNameOfAGroupHasRoomBesideTheNext() {
+        let layout = laid(
+            board(
+                ["a > b", "c > d"],
+                groups: [
+                    "a": "Everything we do before the van comes",
+                    "b": "Everything we do before the van comes",
+                    "c": "And after", "d": "And after",
+                ]))
+        #expect(layout.arrangement.sideBySide)
+        #expect(layout.clashes == [])
+    }
+
+    @Test func theFullestBoardIsStillDrawnInTime() {
+        let long = String(repeating: "every word ", count: 18)
+        let steps = (0..<59).map { "\($0) > \($0 + 1): then" }
+        let far = (0..<41).map { "\($0 % 9) > \(59 - $0 / 9): \(long)" }
+        let keys = (0..<60).map(String.init)
+        let full = board(
+            steps + far, words: Dictionary(uniqueKeysWithValues: keys.map { ($0, long) }),
+            groups: Dictionary(uniqueKeysWithValues: keys.map { ($0, "All") }))
+        let start = ContinuousClock.now
+        #expect(laid(full).boxes.count == 60)
+        #expect(ContinuousClock.now - start < .seconds(120))
+    }
+
     @Test func aBoxShutInStillHasItsArrow() {
-        let arrangement = Board.Arrangement(way: .down, sideBySide: false)
         // Two boxes in one place: no line between them is outside both.
-        let spot = Board.Spot(x: 0, y: 200, arrangement: arrangement)
-        let layout = laid(board(["a > b"], spots: ["a": spot, "b": spot]))
+        let plain = laid(board(["a > b: so"]))
+        let step = plain.rect("b").middle - plain.rect("a").middle
+        let layout = laid(board(["a > b: so"], spots: ["a": spot(step.x, step.y)]))
         #expect(layout.arrows.count == 1)
         #expect(layout.faults > 0)
+        // Its words have no line to stand on.
+        #expect(layout.arrows[0].words == nil)
     }
 
     @Test func aBoardWithNothingOnItIsNoFault() {
         let layout = laid(board([]))
         #expect(layout.boxes.isEmpty)
         #expect(layout.faults == 0)
-        #expect(laid(board([], alone: ["a"])).rect("a").middle == BoardPoint(x: 0, y: 0))
+        #expect(laid(board([], alone: ["a"])).boxes.count == 1)
     }
 
     @Test func wordsBreakIntoLinesThatFit() {
@@ -152,6 +210,7 @@ private struct Numbers: RandomNumberGenerator {
         #expect(text.lines("Pack the kitchen", most: 70) == ["Pack the", "kitchen"])
         #expect(text.lines("  one  \n two ", most: 200) == ["one two"])
         #expect(text.lines("", most: 70) == [])
+        #expect(text.width("\u{FDFD}") > 100)
         let long = text.lines(String(repeating: "x", count: 100), most: 70)
         #expect(long.joined().count == 100)
         #expect(long.allSatisfy { text.width($0) <= 70 })

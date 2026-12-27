@@ -95,7 +95,6 @@ private func shownBoard() throws -> ShownArtifact {
         defer { window.close() }
         let view = try #require(page.view)
         let shown = try shownBoard()
-        let stood = BoardDrawing(Board(shown), style: BoardStyle(shown.look)).layout.boxes[1]
         try await drag(view, right: 80, down: 20, endingWith: .leftMouseUp)
         #expect(try await comesTrue { !heard.texts.isEmpty })
         let said = try #require(heard.texts.first.flatMap { BoardSaid($0) })
@@ -104,8 +103,8 @@ private func shownBoard() throws -> ShownArtifact {
             return
         }
         #expect(part == "p-000000000003")
-        #expect(abs(x - stood.rect.middle.x - 80) <= 2)
-        #expect(abs(y - stood.rect.middle.y - 20) <= 2)
+        #expect(abs(x - 80) <= 2)
+        #expect(abs(y - 20) <= 2)
         // The arrow went with it, and its words wait for the new drawing.
         #expect(
             try await ask(view, "return String(document.querySelectorAll('.arrow text').length)")

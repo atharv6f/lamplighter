@@ -47,8 +47,9 @@ with the shape question is a yes or no question, and each arrow out of it says i
 answer. A question that isn't answered by yes or no, such as "How do we get more \
 people?", is a plain box. A note is a remark beside the steps. It needs no arrow, \
 and an arrow from a note to a box says what it is about.
-`group` is the name over boxes that belong together, such as a stage or a team. \
-Leave it out where the person named no such parts.
+`group` is a name over several boxes, for a board the person describes in parts, \
+such as stages, teams or rooms. Leave it out of every other board. That a step names \
+a person or a place makes no group.
 An arrow's text is short, and left out where it says nothing new.
 Never two boxes for one thing, and never a box or an arrow the person didn't speak \
 of. Code places everything, so say nothing about positions.
@@ -92,6 +93,18 @@ class WhiteboardForm:
         """Give every part, or none for a part that is not there."""
         ids = tuple(part.part_id for part in at.parts)
         return ids if part_id is None or part_id in ids else ()
+
+    def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
+        """Give a part with what is under it. The board itself can't go.
+
+        The arrows of a box that is taken out are on no board from then on, and
+        the next change takes them out too.
+        """
+        return tuple(
+            part.part_id
+            for part in at.parts
+            if part_id in (part.part_id, part.parent) and part.kind != BOARD
+        )
 
     def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
         """Give the whole board as a model writes it."""
@@ -141,7 +154,7 @@ class WhiteboardForm:
         return board_edits(kept, whole, at.version, new_id)
 
     def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
-        """Give a box's settings with the place you dragged it to."""
+        """Give a box's settings with where you dragged it."""
         place = dragged_place(asked.get("at"))
         if part.kind != BOX or place is None or set(asked) != {"at"}:
             return None
@@ -191,6 +204,10 @@ class WhiteboardForm:
                     f"{quoted(box.text)}, has no arrow."
                 )
         return tuple(faults)
+
+    async def results(self, at: ArtifactAt) -> tuple[str, ...]:
+        """Give nothing: a whiteboard works out nothing."""
+        return ()
 
 
 def _group_at(kept: KeptBoard, parent: str | None) -> str:

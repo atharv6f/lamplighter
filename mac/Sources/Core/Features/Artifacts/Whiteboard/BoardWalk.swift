@@ -19,13 +19,18 @@ struct BoardWalk {
     /// What a turn costs, as a length. Few turns read better than a short way.
     private static let turnCost = 60.0
     private static let sharedCost = 3.0
+    private static let full = 30
 
     /// `walls` are what no arrow may cross.
     init(boxes: [BoardRect], walls: [BoardRect]) {
         var columns: Set<Double> = []
         var lines: Set<Double> = []
+        // A second line beside each box keeps arrows apart. On a full board
+        // there are lines enough, and more would only take time.
+        let ways =
+            boxes.count > Self.full ? [Self.clearance] : [Self.clearance, Self.clearance * 2]
         for box in boxes {
-            for away in [Self.clearance, Self.clearance * 2] {
+            for away in ways {
                 columns.formUnion([box.left - away, box.right + away])
                 lines.formUnion([box.top - away, box.bottom + away])
             }
@@ -73,67 +78,66 @@ struct BoardWalk {
         -> [BoardPoint]?
     {
         guard let from = crossing(start.middle), let to = crossing(end.middle) else { return nil }
-        let goal = end.middle
         // The middle of another box is open for that box's own arrows only.
-        let closed = Set(others.compactMap { crossing($0.middle) }.map { at($0.column, $0.line) })
-        // A state is a crossing and whether the arrow came to it sideways.
-        let count = columns.count * lines.count
-        var cost = Array(repeating: Double.infinity, count: count * 2)
-        var before = Array(repeating: -1, count: count * 2)
-        var open = BoardQueue()
-        func left(_ crossing: Int) -> Double {
-            abs(columns[crossing % columns.count] - goal.x)
-                + abs(lines[crossing / columns.count] - goal.y)
-        }
-        let first = at(from.column, from.line)
-        for state in [first * 2, first * 2 + 1] {
-            cost[state] = 0
-            open.add(state, left(first))
-        }
-        let last = at(to.column, to.line)
-        while let (state, reached) = open.next() {
+        let closed = others.compactMap { crossing($0.middle) }
+        var search = BoardSearch(crossings: columns.count * lines.count, closed: closed)
+        search.begin(at: from, left: left(from, end.middle))
+        while let (state, sum) = search.next() {
             let crossing = state / 2
-            if crossing == last { return walked(back: state, before) }
-            if reached > cost[state] + left(crossing) + 1e-6 { continue }
-            for step in steps(from: crossing) where !closed.contains(step.to) {
-                let turn = step.isSideways == (state % 2 == 1) ? 0 : Self.turnCost
-                let next = step.to * 2 + (step.isSideways ? 1 : 0)
-                let sum = cost[state] + step.length + turn
-                if sum < cost[next] {
-                    cost[next] = sum
-                    before[next] = state
-                    open.add(next, sum + left(step.to))
-                }
+            if crossing == to { return walked(back: state, search.before) }
+            for step in Step.allCases {
+                guard let (next, length) = take(step, from: crossing) else { continue }
+                let isSideways = step == .left || step == .right
+                let turn = isSideways == (state % 2 == 1) ? 0 : Self.turnCost
+                search.reach(
+                    next * 2 + (isSideways ? 1 : 0), from: state, for: sum + length + turn,
+                    left: left(next, end.middle))
             }
         }
         return nil
     }
 
-    private func crossing(_ point: BoardPoint) -> (column: Int, line: Int)? {
-        guard let column = columns.firstIndex(of: point.x), let line = lines.firstIndex(of: point.y)
-        else { return nil }
-        return (column, line)
+    private enum Step: CaseIterable { case left, right, up, down }
+
+    /// The shortest that is left from a crossing to a point.
+    private func left(_ crossing: Int, _ goal: BoardPoint) -> Double {
+        abs(columns[crossing % columns.count] - goal.x)
+            + abs(lines[crossing / columns.count] - goal.y)
     }
 
-    private func steps(from crossing: Int) -> [(to: Int, length: Double, isSideways: Bool)] {
+    /// The next crossing one step on and what the step costs, or nil when
+    /// it is blocked or there is none.
+    private func take(_ step: Step, from crossing: Int) -> (to: Int, cost: Double)? {
         let column = crossing % columns.count
         let line = crossing / columns.count
-        var steps: [(to: Int, length: Double, isSideways: Bool)] = []
-        for piece in [column - 1, column] where piece >= 0 && piece + 1 < columns.count {
-            let place = at(piece, line)
-            guard !isBlockedRight[place] else { continue }
-            let length = columns[piece + 1] - columns[piece]
-            let to = piece == column ? crossing + 1 : crossing - 1
-            steps.append((to, length * (1 + usedRight[place] * Self.sharedCost), true))
+        let wide = columns.count
+        switch step {
+        case .left: return column == 0 ? nil : across(crossing - 1).map { (crossing - 1, $0) }
+        case .right: return column + 1 == wide ? nil : across(crossing).map { (crossing + 1, $0) }
+        case .up: return line == 0 ? nil : down(crossing - wide).map { (crossing - wide, $0) }
+        case .down:
+            return line + 1 == lines.count ? nil : down(crossing).map { (crossing + wide, $0) }
         }
-        for piece in [line - 1, line] where piece >= 0 && piece + 1 < lines.count {
-            let place = at(column, piece)
-            guard !isBlockedDown[place] else { continue }
-            let length = lines[piece + 1] - lines[piece]
-            let to = piece == line ? crossing + columns.count : crossing - columns.count
-            steps.append((to, length * (1 + usedDown[place] * Self.sharedCost), false))
-        }
-        return steps
+    }
+
+    /// What the piece from a crossing to the one on its right costs.
+    private func across(_ piece: Int) -> Double? {
+        if isBlockedRight[piece] { return nil }
+        let column = piece % columns.count
+        return (columns[column + 1] - columns[column]) * (1 + usedRight[piece] * Self.sharedCost)
+    }
+
+    /// What the piece from a crossing to the one below it costs.
+    private func down(_ piece: Int) -> Double? {
+        if isBlockedDown[piece] { return nil }
+        let line = piece / columns.count
+        return (lines[line + 1] - lines[line]) * (1 + usedDown[piece] * Self.sharedCost)
+    }
+
+    private func crossing(_ point: BoardPoint) -> Int? {
+        guard let column = columns.firstIndex(of: point.x), let line = lines.firstIndex(of: point.y)
+        else { return nil }
+        return at(column, line)
     }
 
     /// The points where the way turns, with both ends. It marks the pieces
@@ -162,6 +166,54 @@ struct BoardWalk {
     }
 }
 
+/// How far the search for one way has come.
+///
+/// A state is a crossing and whether the arrow came to it sideways: twice
+/// the crossing, and one more for sideways.
+private struct BoardSearch {
+    /// The state each one is best reached from, or -1.
+    private(set) var before: [Int]
+    private var cost: [Double]
+    private var isDone: [Bool]
+    private var open = BoardQueue()
+
+    /// `closed` are the crossings no way may pass.
+    init(crossings: Int, closed: [Int]) {
+        before = Array(repeating: -1, count: crossings * 2)
+        cost = Array(repeating: .infinity, count: crossings * 2)
+        isDone = Array(repeating: false, count: crossings * 2)
+        // Nothing is cheaper than this, so they are never reached.
+        for state in closed.flatMap({ [$0 * 2, $0 * 2 + 1] }) { cost[state] = -1 }
+    }
+
+    mutating func begin(at crossing: Int, left: Double) {
+        for state in [crossing * 2, crossing * 2 + 1] {
+            cost[state] = 0
+            open.add(state, left)
+        }
+    }
+
+    /// Keeps this way to a state when it is the cheapest so far. `left` is
+    /// the least it still costs from there to the end.
+    mutating func reach(_ state: Int, from last: Int, for sum: Double, left: Double) {
+        guard sum < cost[state] else { return }
+        cost[state] = sum
+        before[state] = last
+        open.add(state, sum + left)
+    }
+
+    /// The most promising state and what it costs to come there.
+    mutating func next() -> (state: Int, cost: Double)? {
+        while let state = open.next()?.0 {
+            // One found again on a cheaper way is in the queue twice.
+            guard !isDone[state] else { continue }
+            isDone[state] = true
+            return (state, cost[state])
+        }
+        return nil
+    }
+}
+
 /// What is still to be looked at, the cheapest first.
 struct BoardQueue {
     private var heap: [(state: Int, cost: Double)] = []
@@ -183,7 +235,7 @@ struct BoardQueue {
         var at = 0
         while true {
             var least = at
-            for child in [2 * at + 1, 2 * at + 2]
+            for child in (2 * at + 1)...(2 * at + 2)
             where child < heap.count && heap[child].cost < heap[least].cost {
                 least = child
             }

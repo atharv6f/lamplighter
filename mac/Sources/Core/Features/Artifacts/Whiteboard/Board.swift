@@ -16,18 +16,16 @@ struct Board: Equatable, Sendable {
         case box, question, note
     }
 
-    /// Where the middle of a dragged box stands, from where the board's first
-    /// box stands by itself, and the arrangement it was dragged in.
+    /// How far a dragged box is from where it would stand by itself, and the
+    /// arrangement it was dragged in. So it keeps its place among its
+    /// neighbours when boxes before it come or go.
     struct Spot: Equatable, Sendable {
         let x: Double
         let y: Double
         let arrangement: Arrangement
-
-        init(x: Double, y: Double, arrangement: Arrangement) {
-            self.x = x
-            self.y = y
-            self.arrangement = arrangement
-        }
+        /// The way the board itself named then. A board that was turned since
+        /// is laid out anew, and the place means nothing there.
+        let boardWay: Way
     }
 
     /// One way to lay a board out: where its arrows go, and whether its
@@ -63,6 +61,11 @@ struct Board: Equatable, Sendable {
             self.group = group
             self.spot = spot
         }
+
+        /// The same box with another place.
+        func at(_ spot: Spot?) -> Box {
+            Box(part: part, key: key, text: text, shape: shape, group: group, spot: spot)
+        }
     }
 
     struct Group: Equatable, Sendable {
@@ -97,12 +100,15 @@ struct Board: Equatable, Sendable {
     let arrows: [Arrow]
 
     /// A box under a key that is taken, and an arrow with a box missing at
-    /// one end, are left out: they can't be drawn.
+    /// one end, are left out: they can't be drawn. So is a place from before
+    /// the board was turned.
     init(title: String, way: Way, boxes: [Box], groups: [Group] = [], arrows: [Arrow] = []) {
         self.title = title
         self.way = way
         var keys: Set<String> = []
-        self.boxes = boxes.filter { keys.insert($0.key).inserted }
+        self.boxes = boxes.filter { keys.insert($0.key).inserted }.map { box in
+            box.spot.map { $0.boardWay == way } ?? true ? box : box.at(nil)
+        }
         self.groups = groups
         self.arrows = arrows.filter {
             $0.from != $0.to && keys.contains($0.from) && keys.contains($0.to)

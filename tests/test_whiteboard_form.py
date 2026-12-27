@@ -6,6 +6,7 @@ from itertools import count
 import pytest
 
 from lamplighter.adapters.whiteboards import WhiteboardForm
+from lamplighter.core.artifact_changes import Edited, Refused, edits_for, since
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.ports import (
     AddPart,
@@ -13,6 +14,7 @@ from lamplighter.ports import (
     ArtifactEdit,
     ArtifactHead,
     ArtifactPart,
+    JsonObject,
     MovePart,
     Place,
     ShapePart,
@@ -150,7 +152,10 @@ def test_a_group_keeps_its_id_under_a_new_name() -> None:
     at = board()
     edits = changed(at, but(b3={"group": "Back room"}, b5={"group": "Back room"}))
     group = next(p for p in at.parts if p.kind == "group")
-    assert edits == (ShapePart(group.part_id, 1, "Back room", {}),)
+    assert edits == (
+        ShapePart(group.part_id, 1, "Back room", {}),
+        WritePart(group.part_id, 1, {}, "Back room"),
+    )
 
 
 def test_a_group_that_is_empty_goes() -> None:
@@ -171,16 +176,96 @@ def test_a_box_moves_into_a_new_group() -> None:
     assert changed(with_edits(at, edits), value) == ()
 
 
-def test_where_you_dragged_a_box_stays_until_the_board_is_turned() -> None:
+def test_a_box_keeps_where_you_dragged_it_when_a_chat_changes_it() -> None:
     at = board()
     box = part(at, "b3")
     place = {**box.settings, "at": {"x": 40, "y": 90, "way": "right"}}
     at = with_edits(at, [ShapePart(box.part_id, 1, "", place)])
     edited = with_edits(at, changed(at, but(b3={"text": "Pack", "shape": "note"})))
     assert part(edited, "b3").settings == {**place, "shape": "note"}
-    turned = with_edits(at, changed(at, {**ORDER, "way": "down"}))
-    assert "at" not in part(turned, "b3").settings
-    assert part(turned, "b3").settings["key"] == "b3"
+    # The app leaves the place out while the board goes another way.
+    (turned,) = changed(at, {**ORDER, "way": "down"})
+    assert isinstance(turned, ShapePart) and turned.settings == {"way": "down"}
+
+
+def asked(at: ArtifactAt, *changes: JsonObject) -> ArtifactAt | str:
+    """Give the board after a chat's changes, or why they are refused."""
+    ids = count(1000)
+    done = run(edits_for(FORM, at, since(at, at), changes, lambda: part_id(next(ids))))
+    if isinstance(done, Edited):
+        return done.at
+    assert isinstance(done, Refused)
+    return done.why
+
+
+def test_a_part_taken_out_leaves_the_others() -> None:
+    at = board()
+    before = json.loads(FORM.written(at, ()))
+
+    def left(part_id: str) -> dict[str, list[dict[str, str]]]:
+        after = asked(at, {"do": "remove", "part": part_id})
+        assert isinstance(after, ArtifactAt)
+        return json.loads(FORM.written(after, ()))
+
+    now = left(part(at, "b4").part_id)
+    assert now["boxes"] == [b for b in before["boxes"] if b["id"] != "b4"]
+    assert now["arrows"] == [a for a in before["arrows"] if a["to"] != "b4"]
+    arrow = next(p for p in at.parts if p.kind == "arrow")
+    now = left(arrow.part_id)
+    assert (now["boxes"], now["arrows"]) == (before["boxes"], before["arrows"][1:])
+    group = next(p for p in at.parts if p.kind == "group")
+    assert {b["id"] for b in left(group.part_id)["boxes"]} == {"b1", "b2", "b4", "b6"}
+    root = at.parts[0].part_id
+    stays = "That part always stays where it is."
+    assert asked(at, {"do": "remove", "part": root}) == stays
+    assert asked(at, {"do": "move", "part": root, "after": "last"}) == stays
+
+
+def test_a_board_written_without_one_box_takes_only_that_out() -> None:
+    at = board()
+    box = part(at, "b2").part_id
+    text = FORM.written(with_edits(at, [TakeOutPart(box, 1)]), ())
+    after = asked(at, {"do": "write", "part": box, "text": text})
+    assert isinstance(after, ArtifactAt)
+    assert {p.part_id for p in at.parts} > {p.part_id for p in after.parts}
+    assert FORM.written(after, ()) == text
+
+
+def test_a_box_is_moved_into_a_group_and_nothing_with_it() -> None:
+    at = board()
+    move: JsonObject = {"do": "move", "part": part(at, "b4").part_id}
+    after = asked(at, {**move, "after": part(at, "b3").part_id})
+    assert isinstance(after, ArtifactAt)
+    groups = {
+        b["id"]: b.get("group") for b in json.loads(FORM.written(after, ()))["boxes"]
+    }
+    assert groups["b4"] == "Workshop"
+    assert [k for k, name in groups.items() if name] == ["b3", "b4", "b5"]
+    assert len(after.parts) == len(at.parts)
+    # Beside the board's own part is a place too.
+    more = {
+        "do": "add",
+        "after": at.parts[0].part_id,
+        "text": json.dumps({"boxes": [{"id": "b9", "text": "New"}]}),
+    }
+    assert isinstance(asked(at, more), ArtifactAt)
+
+
+def test_a_second_box_under_one_key_goes_with_the_next_change() -> None:
+    at = board()
+    twin = AddPart(
+        part_id(77),
+        "box",
+        None,
+        "last",
+        {"text": "Twin"},
+        "Twin",
+        settings={"key": "b1"},
+    )
+    at = with_edits(at, [twin])
+    assert "Twin" not in FORM.written(at, ())
+    edits = changed(at, but(b1={"text": "An order"}))
+    assert TakeOutPart(part_id(77), 1) in edits
 
 
 def test_an_arrow_whose_box_you_took_out_goes_with_the_next_change() -> None:

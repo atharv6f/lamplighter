@@ -92,6 +92,10 @@ class SheetForm:
             part.part_id for part in at.parts if row_id in (part.part_id, part.parent)
         )
 
+    def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
+        """Give the parts that go with this one: those a change of it may touch."""
+        return self.scope(at, part_id)
+
     def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
         """Give the parts of a scope as a model writes them."""
         tables = read_sheet(at.parts)

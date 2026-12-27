@@ -6,9 +6,10 @@ import LinkRecords
 
 /// What the app's own script in a whiteboard's page says.
 enum BoardSaid: Equatable, Sendable {
-    /// You pressed Escape, so the box goes back to its place.
+    /// The box goes back to its place: you pressed Escape, or let it go where
+    /// no box can stand.
     case calledOff
-    /// You let go of a box, with its middle here.
+    /// You let go of a box this far from where it stood.
     case moved(part: String, x: Double, y: Double)
 
     /// Reads the script's JSON. Nil for anything else: what comes from a
@@ -17,13 +18,12 @@ enum BoardSaid: Equatable, Sendable {
         guard let said = try? JSONDecoder().decode(Said.self, from: Data(text.utf8)) else {
             return nil
         }
-        guard let part = said.moved else {
+        guard let part = said.moved, let x = said.x, let y = said.y,
+            abs(x) <= Board.Spot.furthest, abs(y) <= Board.Spot.furthest
+        else {
             self = .calledOff
             return
         }
-        guard let x = said.x, let y = said.y, abs(x) <= Board.Spot.furthest,
-            abs(y) <= Board.Spot.furthest
-        else { return nil }
         // A part of a point can't be seen.
         self = .moved(part: part, x: x.rounded(), y: y.rounded())
     }
@@ -41,10 +41,7 @@ extension Board {
         Board(
             title: title, way: way,
             boxes: boxes.map { box in
-                guard let spot = spots[box.part] else { return box }
-                return Box(
-                    part: box.part, key: box.key, text: box.text, shape: box.shape,
-                    group: box.group, spot: spot)
+                spots[box.part].map(box.at) ?? box
             }, groups: groups, arrows: arrows)
     }
 }

@@ -40,23 +40,25 @@ extension Board.Arrow {
 }
 
 extension Board.Spot {
-    /// The furthest a box may stand from the first one. Past it a board would
-    /// be drawn too small to read.
+    /// The furthest a box may be dragged. Past it a board would be drawn too
+    /// small to read.
     static let furthest = 20_000.0
 
     init?(_ json: Json) {
         guard case .object(let fields) = json, let x = fields["x"]?.number,
             let y = fields["y"]?.number, abs(x) <= Self.furthest, abs(y) <= Self.furthest,
             let way = fields["way"]?.text.flatMap(Board.Way.init),
-            case .bool(let sideBySide) = fields["side_by_side"]
+            case .bool(let sideBySide) = fields["side_by_side"],
+            let boardWay = fields["board_way"]?.text.flatMap(Board.Way.init)
         else { return nil }
-        self.init(x: x, y: y, arrangement: .init(way: way, sideBySide: sideBySide))
+        self.init(
+            x: x, y: y, arrangement: .init(way: way, sideBySide: sideBySide), boardWay: boardWay)
     }
 
     var json: Json {
         .object([
             "x": .double(x), "y": .double(y), "way": .string(arrangement.way.rawValue),
-            "side_by_side": .bool(arrangement.sideBySide),
+            "side_by_side": .bool(arrangement.sideBySide), "board_way": .string(boardWay.rawValue),
         ])
     }
 }

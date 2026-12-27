@@ -24,6 +24,8 @@ struct BoardText {
         case 0x1100..<0x1200, 0x2E80..<0xA4D0, 0xAC00..<0xD7A4, 0xF900..<0xFB00,
             0xFE30..<0xFE70, 0xFF00..<0xFFE7, 0x1F000...:
             return 1.1
+        // One sign that is a whole sentence.
+        case 0xFDFD: return 10
         default: return 0.7
         }
     }

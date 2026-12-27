@@ -12,13 +12,22 @@ enum BoardScript {
         // The box that is held: its elements, where its middle was, and where
         // the mouse took it.
         let held = null
+        // A drawing that came meanwhile. In place at once, it would take the
+        // box out of the hand.
+        let waiting = null
 
         const board = () => document.getElementById('board')
+        // How far a box was dragged since it was drawn.
+        const shiftOf = box => {
+            const matrix = box.transform.baseVal.consolidate()?.matrix
+            return {x: matrix?.e ?? 0, y: matrix?.f ?? 0}
+        }
         const rectOf = box => {
             const rect = box.querySelector('rect')
             const [x, y, width, height] =
                 ['x', 'y', 'width', 'height'].map(name => Number(rect.getAttribute(name)))
-            return {x: x + width / 2, y: y + height / 2, width, height}
+            const shift = shiftOf(box)
+            return {x: x + shift.x + width / 2, y: y + shift.y + height / 2, width, height}
         }
         const boxOf = key => [...board().querySelectorAll('.box')].find(
             box => box.dataset.key === key)
@@ -44,20 +53,21 @@ enum BoardScript {
                     const other = boxOf(isFrom ? arrow.dataset.to : arrow.dataset.from)
                     return {arrow, isFrom, other: rectOf(other)}
                 })
-            held = {box, arrows, rect: rectOf(box), from: at(event), moved: false}
+            held = {
+                box, arrows, rect: rectOf(box), shift: shiftOf(box), from: at(event), by: null,
+            }
         }
 
         const move = event => {
             const now = at(event)
             const [x, y] = [now.x - held.from.x, now.y - held.from.y]
             // A press that shakes a little is not a drag.
-            if (!held.moved && Math.hypot(x, y) < 4) return
+            if (!held.by && Math.hypot(x, y) < 4) return
             // Drawn last, so it passes over the others.
-            if (!held.moved) held.box.parentNode.append(held.box)
-            held.moved = true
+            if (!held.by) held.box.parentNode.append(held.box)
+            held.by = {x, y}
             const rect = {...held.rect, x: held.rect.x + x, y: held.rect.y + y}
-            held.now = rect
-            held.box.setAttribute('transform', `translate(${x} ${y})`)
+            held.box.setAttribute('transform', `translate(${held.shift.x + x} ${held.shift.y + y})`)
             for (const {arrow, isFrom, other} of held.arrows) {
                 const [start, end] = isFrom ? [rect, other] : [other, rect]
                 arrow.querySelector('path').setAttribute(
@@ -67,9 +77,18 @@ enum BoardScript {
         }
 
         const letGo = () => {
-            const {box, moved, now} = held
-            held = null
-            if (moved) say(JSON.stringify({moved: box.dataset.part, x: now.x, y: now.y}))
+            const {box, by} = held
+            const text = waiting
+            held = waiting = null
+            // The app answers a drag with a drawing of its own.
+            if (by) say(JSON.stringify({moved: box.dataset.part, ...by}))
+            else if (text) put(text)
+        }
+
+        const put = text => {
+            const drawn = new DOMParser().parseFromString(text, 'text/html')
+            document.querySelector('style').replaceWith(drawn.querySelector('style'))
+            document.querySelector('main').replaceWith(drawn.querySelector('main'))
         }
 
         addEventListener('mousedown', event => {
@@ -90,7 +109,7 @@ enum BoardScript {
         }, true)
         addEventListener('keydown', event => {
             if (!event.isTrusted || event.key !== 'Escape' || !held) return
-            held = null
+            held = waiting = null
             say('{}')
         }, true)
 
@@ -99,10 +118,7 @@ enum BoardScript {
             // scrolled to. The text is the app's own, with every word of the
             // board escaped, as the page's first text was.
             draw: text => {
-                held = null
-                const drawn = new DOMParser().parseFromString(text, 'text/html')
-                document.querySelector('style').replaceWith(drawn.querySelector('style'))
-                document.querySelector('main').replaceWith(drawn.querySelector('main'))
+                if (held) waiting = text; else put(text)
             },
         }
         """

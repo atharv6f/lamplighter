@@ -115,6 +115,9 @@ struct BoardRows {
             before[to].append(from)
             after[from].append(to)
         }
+        // Only arrows between the same two rows can cross.
+        var leaving = Array(repeating: [(Int, Int)](), count: start.count)
+        for link in links { leaving[row[link.0]].append(link) }
         var rows = start
         var place = Array(repeating: 0, count: row.count)
         func number(_ each: [Int]) {
@@ -122,11 +125,13 @@ struct BoardRows {
         }
         func crossings() -> Int {
             var count = 0
-            for (at, one) in links.enumerated() {
-                for other in links[(at + 1)...] where row[one.0] == row[other.0] {
-                    let first = place[one.0] - place[other.0]
-                    let second = place[one.1] - place[other.1]
-                    if first * second < 0 { count += 1 }
+            for each in leaving {
+                for (at, one) in each.enumerated() {
+                    for other in each[(at + 1)...] {
+                        let first = place[one.0] - place[other.0]
+                        let second = place[one.1] - place[other.1]
+                        if first * second < 0 { count += 1 }
+                    }
                 }
             }
             return count

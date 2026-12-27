@@ -126,6 +126,16 @@ def test_every_part_has_a_word_and_a_short_label(case: FormCase) -> None:
         assert label and len(label) <= 256 and "\n" not in label
 
 
+def test_what_goes_with_a_part_holds_it_or_nothing(case: FormCase) -> None:
+    at = made(case.form, case.text)
+    for part in at.parts:
+        carried = case.form.carried(at, part.part_id)
+        assert carried == () or part.part_id in carried
+        under = {each.part_id for each in at.parts if each.parent == part.part_id}
+        assert carried == () or under <= set(carried)
+    assert case.form.carried(at, "p-ffffffffffff") == ()
+
+
 def test_settings_that_mean_nothing_to_a_type_are_not_taken(case: FormCase) -> None:
     for part in made(case.form, case.text).parts:
         assert case.form.arranged(part, {"nonsense": 1}) is None

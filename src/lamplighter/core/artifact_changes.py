@@ -129,10 +129,9 @@ class _Asked:
         """Give what the part is under."""
         return next(p.parent for p in self.at.parts if p.part_id == part_id)
 
-    def roots(self, part_id: str | None) -> tuple[str, ...]:
-        """Give the parts of a scope that are under no other part of it."""
-        scope = self.form.scope(self.at, part_id)
-        return tuple(each for each in scope if self.parent_of(each) not in scope)
+    def roots(self, parts: Sequence[str]) -> tuple[str, ...]:
+        """Give those of the parts that are under no other of them."""
+        return tuple(each for each in parts if self.parent_of(each) not in parts)
 
 
 type _Done = tuple[ArtifactEdit, ...] | Refused | Unreadable | Failure
@@ -203,12 +202,12 @@ async def _write(asked: _Asked) -> _Done:
         return Refused("write needs text.")
     if part is not None and asked.is_row(part):
         return await _write_row(asked, part, text)
-    clash = _clash(asked, part)
+    clash = _clash(asked, part, asked.form.scope)
     if clash is not None:
         return clash
     scope = asked.form.scope(asked.at, part)
     done = await asked.form.rewrite(asked.at, scope, text, asked.new_id)
-    if isinstance(done, tuple) and _takes_all_out(done, asked.roots(part)):
+    if isinstance(done, tuple) and _takes_all_out(done, asked.roots(scope)):
         return Refused("The text says nothing. To take a part out, use remove.")
     return done
 
@@ -246,10 +245,16 @@ def _remove(asked: _Asked) -> _Done:
     part = asked.said("part")
     if part is None:
         return Refused("remove needs part.")
-    clash = _clash(asked, part)
+    clash = _clash(asked, part, asked.form.carried)
     if clash is not None:
         return clash
-    return tuple(TakeOutPart(each, asked.at.version) for each in asked.roots(part))
+    roots = asked.roots(asked.form.carried(asked.at, part))
+    if not roots:
+        return Refused(_STAYS)
+    return tuple(TakeOutPart(each, asked.at.version) for each in roots)
+
+
+_STAYS = "That part always stays where it is."
 
 
 def _arrange(asked: _Asked) -> _Done:
@@ -278,13 +283,15 @@ def _move(asked: _Asked) -> _Done:
     part = asked.said("part")
     if part is None:
         return Refused("move needs part.")
-    clash = _clash(asked, part)
+    clash = _clash(asked, part, asked.form.carried)
     if clash is not None:
         return clash
     beside = asked.said("after") or asked.said("before")
-    if beside in asked.form.scope(asked.at, part):
+    if beside in asked.form.carried(asked.at, part):
         return Refused("A part can't be moved to a place inside itself.")
-    moved = asked.roots(part)
+    moved = asked.roots(asked.form.carried(asked.at, part))
+    if not moved:
+        return Refused(_STAYS)
     place = _place(asked, moved)
     if isinstance(place, Refused):
         return place
@@ -308,8 +315,10 @@ def _place(asked: _Asked, moved: Sequence[str]) -> Place | Refused:
         return Place(None, after)
     if after is not None:
         # What is moved may stand in what it is moved after. The part named is
-        # itself never moved, so one is always left.
-        left = [each for each in asked.roots(after) if each not in moved]
+        # itself never moved, so one is always left. A part that always stays
+        # carries none.
+        roots = asked.roots(asked.form.carried(asked.at, after)) or (after,)
+        left = [each for each in roots if each not in moved]
         return Place(asked.parent_of(after), left[-1], after)
     if before is None:
         raise ValueError("one of the two is given")
@@ -323,12 +332,17 @@ def _place(asked: _Asked, moved: Sequence[str]) -> Place | Refused:
     return Place(parent, FIRST if at == 0 else beside[at - 1], before)
 
 
-def _clash(asked: _Asked, part: str | None) -> Refused | None:
-    """Refuse a change that would undo what somebody else did since the read."""
-    apart, scope = asked.apart, asked.form.scope
-    touched = frozenset(scope(asked.at, part))
+def _clash[Part: (str, str | None)](
+    asked: _Asked, part: Part, touches: Callable[[ArtifactAt, Part], Sequence[str]]
+) -> Refused | None:
+    """Refuse a change that would undo what somebody else did since the read.
+
+    `touches` gives the parts that a change of this kind on a part touches.
+    """
+    apart = asked.apart
+    touched = frozenset(touches(asked.at, part))
     if part is None or _held(apart.before, part):
-        touched |= frozenset(scope(apart.before, part))
+        touched |= frozenset(touches(apart.before, part))
     clashing = touched & (apart.changed | apart.gone)
     if not clashing:
         return None

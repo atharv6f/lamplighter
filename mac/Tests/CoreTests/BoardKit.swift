@@ -10,6 +10,14 @@ let boardLook = ArtifactLook(
     accentColor: "#3f6672", headingFont: "Newsreader", textFont: "Helvetica Neue",
     headingSize: 26, textSize: 14, spacing: .normal, corners: 10)
 
+/// A box dragged this far on a board that goes one way and is laid out so.
+func spot(_ x: Double, _ y: Double, way: Board.Way = .down, sideBySide: Bool = false)
+    -> Board.Spot
+{
+    Board.Spot(
+        x: x, y: y, arrangement: .init(way: way, sideBySide: sideBySide), boardWay: way)
+}
+
 /// A board from lines such as `a > b: yes`. A box's words are its key unless
 /// `words` has others.
 func board(
@@ -62,8 +70,24 @@ extension BoardLayout {
                     clashes.append("\(name) through \(box.box.key)")
                 }
             }
-            for box in boxes where arrow.words?.overlaps(box.rect) ?? false {
+            guard let words = arrow.words else { continue }
+            for box in boxes where words.overlaps(box.rect) {
                 clashes.append("words of \(name) on \(box.box.key)")
+            }
+            for group in groups where words.overlaps(group.name) {
+                clashes.append("words of \(name) on \(group.group.name)")
+            }
+            for other in arrows where other.arrow != arrow.arrow {
+                let pieces = zip(other.points, other.points.dropFirst())
+                if pieces.contains(where: { words.isCrossed(from: $0, to: $1) }) {
+                    clashes.append(
+                        "\(other.arrow.from) > \(other.arrow.to) through words of \(name)")
+                }
+            }
+        }
+        for (at, one) in groups.enumerated() {
+            for other in groups[(at + 1)...] where one.name.overlaps(other.name) {
+                clashes.append("\(one.group.name) on \(other.group.name)")
             }
         }
         let words = arrows.compactMap(\.words)

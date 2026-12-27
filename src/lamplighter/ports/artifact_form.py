@@ -70,6 +70,9 @@ class ArtifactForm(Protocol):
       heading's is its section, and a paragraph's is the paragraph alone.
       With no part it is everything, and for a part that is not there it is
       empty.
+    - `carried` is what goes with a part when it is taken out or put elsewhere,
+      in reading order: a heading's is its section. It holds the part itself,
+      or nothing when the part can't go.
     - `written` holds no ids. `shown` does: it is what a model reads before
       it changes something, and each part it may name has its id beside it.
       A long artifact is shown as a list of what is in it, whose lines can be
@@ -112,6 +115,10 @@ class ArtifactForm(Protocol):
 
     def scope(self, at: ArtifactAt, part_id: str | None) -> tuple[str, ...]:
         """Give the ids of the parts a change on this part may touch."""
+        ...
+
+    def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
+        """Give the ids of the parts that go or move with this one."""
         ...
 
     def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:

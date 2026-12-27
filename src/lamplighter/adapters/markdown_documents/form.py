@@ -112,6 +112,10 @@ class MarkdownDocuments:
         first = ids.index(part_id)
         return ids[first : _end(at.parts, first)]
 
+    def carried(self, at: ArtifactAt, part_id: str) -> tuple[str, ...]:
+        """Give the parts that go with this one: those a change of it may touch."""
+        return self.scope(at, part_id)
+
     def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
         """Give the parts of a scope as Markdown."""
         parts = _of(at, scope)

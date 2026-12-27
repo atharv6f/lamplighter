@@ -12,7 +12,7 @@ private let parts = #"""
     [{"id":"p-000000000001","kind":"board","parent":null,"name":"","settings":{"way":"right"},"body":{}},
     {"id":"p-000000000002","kind":"group","parent":null,"name":"Shop","settings":{},"body":{}},
     {"id":"p-000000000003","kind":"box","parent":"p-000000000002","name":"",
-    "settings":{"key":"b1","shape":"question","at":{"x":10,"y":-4.5,"way":"right","side_by_side":true}},
+    "settings":{"key":"b1","shape":"question","at":{"x":10,"y":-4.5,"way":"right","side_by_side":true,"board_way":"right"}},
     "body":{"text":"In stock?"}},
     {"id":"p-000000000004","kind":"box","parent":null,"name":"","settings":{"key":"b2"},
     "body":{"text":"Pack it"}},
@@ -38,7 +38,7 @@ func shownBoard(_ parts: String = parts, version: Int = 1) throws -> ShownArtifa
 
 @Suite struct BoardDrawingTests {
     @Test func aBoardIsReadFromItsPartsAndWhatDoesNotFitIsLeftOut() throws {
-        let spot = Board.Spot(x: 10, y: -4.5, arrangement: .init(way: .right, sideBySide: true))
+        let place = spot(10, -4.5, way: .right, sideBySide: true)
         #expect(
             Board(try shownBoard())
                 == Board(
@@ -46,23 +46,26 @@ func shownBoard(_ parts: String = parts, version: Int = 1) throws -> ShownArtifa
                     boxes: [
                         .init(
                             part: "p-000000000003", key: "b1", text: "In stock?",
-                            shape: .question, group: "p-000000000002", spot: spot),
+                            shape: .question, group: "p-000000000002", spot: place),
                         .init(part: "p-000000000004", key: "b2", text: "Pack it"),
                     ], groups: [.init(part: "p-000000000002", name: "Shop")],
                     arrows: [.init(part: "p-000000000005", from: "b1", to: "b2", text: "yes")]))
     }
 
     @Test(arguments: [
-        #"{"x":1,"y":2,"way":"up","side_by_side":true}"#, #"{"x":1,"y":2,"way":"down"}"#,
-        #"{"x":1e9,"y":2,"way":"down","side_by_side":true}"#,
-        #"{"x":"1","y":2,"way":"down","side_by_side":true}"#, "7",
+        #"{"x":1,"y":2,"way":"up","side_by_side":true,"board_way":"down"}"#,
+        #"{"x":1,"y":2,"way":"down","board_way":"down"}"#,
+        #"{"x":1,"y":2,"way":"down","side_by_side":true}"#,
+        #"{"x":1e9,"y":2,"way":"down","side_by_side":true,"board_way":"down"}"#,
+        #"{"x":"1","y":2,"way":"down","side_by_side":true,"board_way":"down"}"#, "7",
     ])
     func aPlaceThatIsNoneIsLeftOut(_ json: String) throws {
         #expect(Board.Spot(try JSONDecoder().decode(Json.self, from: Data(json.utf8))) == nil)
     }
 
     @Test func aPlaceIsSavedAsItIsRead() throws {
-        let spot = Board.Spot(x: 12, y: -7, arrangement: .init(way: .down, sideBySide: false))
+        let spot = Board.Spot(
+            x: 12, y: -7, arrangement: .init(way: .down, sideBySide: false), boardWay: .right)
         let saved = try JSONDecoder().decode([String: Json].self, from: Data(spot.settings!.utf8))
         #expect(saved.count == 1)
         #expect(saved["at"].flatMap(Board.Spot.init) == spot)
@@ -115,8 +118,9 @@ func shownBoard(_ parts: String = parts, version: Int = 1) throws -> ShownArtifa
 
     @Test(arguments: [
         (#"{"moved":"p-1","x":1.4,"y":-2.6}"#, BoardSaid.moved(part: "p-1", x: 1, y: -3)),
-        ("{}", .calledOff), (#"{"moved":"p-1","x":1}"#, nil),
-        (#"{"moved":"p-1","x":1e30,"y":0}"#, nil), (#"{"moved":7,"x":1,"y":0}"#, nil), ("x", nil),
+        ("{}", .calledOff), (#"{"moved":"p-1","x":1}"#, .calledOff),
+        (#"{"moved":"p-1","x":1e30,"y":0}"#, .calledOff), (#"{"moved":7,"x":1,"y":0}"#, nil),
+        ("x", nil),
     ])
     func whatThePageSaysIsReadWithCare(_ text: String, _ said: BoardSaid?) {
         #expect(BoardSaid(text) == said)

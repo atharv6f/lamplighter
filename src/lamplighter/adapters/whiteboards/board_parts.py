@@ -4,9 +4,10 @@ The kinds of part, beside each other at the top but for a box in a group:
 - `board`: one, with the way the arrows mostly go in its settings.
 - `group`: its name is the words over it, and its boxes are under it.
 - `box`: its words are its body. Its settings hold its key, which the arrows
-  call it by, its shape, and `at` once you have dragged it: where its middle
-  stands from the middle of the first box, and how the board was laid out
-  then. The app alone uses `at`, since it draws the board.
+  call it by, its shape, and `at` once you have dragged it: how far you
+  dragged it from where code puts it, and how the board was laid out then. The
+  app alone uses `at`, since it draws the board, and only while the board
+  goes the way it went then.
 - `arrow`: its words are its body, and the keys of its two boxes its settings.
 
 A part made by other code may not fit this. It is left out, never an error.
@@ -29,8 +30,9 @@ class KeptBoard:
     """A saved board, and the part each piece of it is kept in.
 
     `boxes` is by key, `arrows` by the keys at both ends, `groups` by name.
-    `loose` are arrows whose box is gone, as when you took it out by hand.
-    They are on no board, and the next change of it takes them out.
+    `loose` are arrows whose box is gone, and what came second under a key or
+    between two boxes, as when two chats added the same at once. They are on
+    no board, and the next change of it takes them out.
     """
 
     board: Board
@@ -48,13 +50,17 @@ def kept_board(parts: Sequence[ArtifactPart]) -> KeptBoard:
     groups: dict[str, ArtifactPart] = {}
     boxes: dict[str, tuple[Box, ArtifactPart]] = {}
     arrows: dict[tuple[str, str], tuple[Arrow, ArtifactPart]] = {}
+    loose: list[ArtifactPart] = []
     for part in parts:
         if part.kind == GROUP:
             groups.setdefault(part.name, part)
         elif box := _box(part, names.get(part.parent or "", "")):
-            boxes.setdefault(box.key, (box, part))
+            if boxes.setdefault(box.key, (box, part))[1] is not part:
+                loose.append(part)
         elif arrow := _arrow(part):
-            arrows.setdefault((arrow.start, arrow.end), (arrow, part))
+            ends = (arrow.start, arrow.end)
+            if arrows.setdefault(ends, (arrow, part))[1] is not part:
+                loose.append(part)
     whole = {ends: a for ends, a in arrows.items() if boxes.keys() >= set(ends)}
     way = "right" if root and root.settings.get("way") == "right" else "down"
     return KeptBoard(
@@ -67,7 +73,7 @@ def kept_board(parts: Sequence[ArtifactPart]) -> KeptBoard:
         {key: part for key, (_, part) in boxes.items()},
         {ends: part for ends, (_, part) in whole.items()},
         groups,
-        tuple(part for ends, (_, part) in arrows.items() if ends not in whole),
+        (*loose, *(p for ends, (_, p) in arrows.items() if ends not in whole)),
     )
 
 
@@ -96,12 +102,15 @@ def dragged_place(value: JsonValue) -> JsonObject | None:
     if not isinstance(value, dict) or set(value) != _PLACE:
         return None
     x, y = value["x"], value["y"]
-    if not _is_near(x) or not _is_near(y) or value["way"] not in ("down", "right"):
+    if not _is_near(x) or not _is_near(y):
+        return None
+    if value["way"] not in _WAYS or value["board_way"] not in _WAYS:
         return None
     return value if isinstance(value["side_by_side"], bool) else None
 
 
-_PLACE = {"x", "y", "way", "side_by_side"}
+_PLACE = {"x", "y", "way", "side_by_side", "board_way"}
+_WAYS = ("down", "right")
 # Past this a board would be drawn too small to read. The app draws no box
 # that is further away.
 _FURTHEST = 20_000

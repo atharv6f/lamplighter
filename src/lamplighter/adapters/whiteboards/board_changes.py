@@ -52,7 +52,6 @@ class _Changes:
         self._wanted = wanted
         self._version = version
         self._new_id = new_id
-        self._turned = kept.board.way != wanted.way
         # The part of each group once the edits so far are made.
         self._groups: dict[str, str] = {}
 
@@ -68,7 +67,7 @@ class _Changes:
         root, way = self._kept.root, self._wanted.way
         if root is None:
             yield from added([root_draft(way)], None, FIRST, self._new_id)
-        elif self._turned:
+        elif self._kept.board.way != way:
             yield self._shaped(root, root.name, {**root.settings, "way": way})
 
     def _group_edits(self) -> Iterator[ArtifactEdit]:
@@ -80,6 +79,8 @@ class _Changes:
             if part is None and (old := self._renamed_from(name, gone)) is not None:
                 part = gone.pop(old)
                 yield self._shaped(part, name, part.settings)
+                # What a search finds it by.
+                yield self._written(part, group_draft(name))
             if part is None:
                 (new,) = added([group_draft(name)], None, after, self._new_id)
                 yield new
@@ -112,10 +113,7 @@ class _Changes:
                 yield MovePart(part.part_id, self._version, parent, place)
             if old.text != box.text:
                 yield self._written(part, box_draft(box))
-            # The place you dragged it to is of a board that goes the other way.
             settings = {**part.settings, "shape": box.shape}
-            if self._turned:
-                settings.pop("at", None)
             if settings != {"shape": "box", **part.settings}:
                 yield self._shaped(part, part.name, settings)
             after[box.group] = part.part_id

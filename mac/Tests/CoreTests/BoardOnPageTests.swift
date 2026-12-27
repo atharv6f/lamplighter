@@ -63,8 +63,7 @@ private func placeAsked(_ params: [String: Json]) throws -> Board.Spot? {
         let sent = await dragging.save(as: 7)
         await first
         #expect(sent["version"] == .int(6))
-        let arrangement = Board.Arrangement(way: .right, sideBySide: true)
-        #expect(try placeAsked(sent) == Board.Spot(x: 400, y: 90, arrangement: arrangement))
+        #expect(try placeAsked(sent) == spot(400, 90, way: .right, sideBySide: true))
         let there = dragging.place
         #expect(there != before)
         #expect(dragging.reads == 1)
@@ -72,18 +71,42 @@ private func placeAsked(_ params: [String: Json]) throws -> Board.Spot? {
         await dragging.board.shows(try shownBoard(version: 6))
         #expect(dragging.place == there)
 
-        // The next is made on the one before, though it isn't shown yet.
-        async let second: Void = dragging.drag(to: 420)
-        #expect(await dragging.save(as: 9)["version"] == .int(7))
+        // The next is made on the one before, though it isn't shown yet, and
+        // is measured from where the box stands now.
+        async let second: Void = dragging.drag(to: 20)
+        let next = await dragging.save(as: 9)
         await second
-        // Version 8 was somebody else's, so 9 isn't taken for a version seen.
-        async let third: Void = dragging.drag(to: 440)
-        #expect(await dragging.save(as: 10)["version"] == .int(7))
+        #expect(next["version"] == .int(7))
+        #expect(try placeAsked(next) == spot(420, 180, way: .right, sideBySide: true))
+        // Version 8 was somebody else's. This box is as it was saved in 9.
+        async let third: Void = dragging.drag(to: 20)
+        #expect(await dragging.save(as: 10)["version"] == .int(9))
         await third
         #expect(dragging.board.notSaved == nil)
         // From here on, what is read is what is shown.
         await dragging.board.shows(try shownBoard(version: 10))
         #expect(dragging.place == before)
+        async let last: Void = dragging.drag(to: 5)
+        #expect(await dragging.save(as: 11)["version"] == .int(10))
+        await last
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aBoxDraggedAgainBeforeItsTurnIsSavedOnce() async throws {
+        let dragging = try await Dragging()
+        async let first: Void = dragging.drag(to: 10)
+        let call = await sentCall(dragging.farEnd)
+        async let more: [Void] = withTaskGroup { group in
+            for _ in 0..<20 { group.addTask { await dragging.drag(to: 10) } }
+            return await group.reduce(into: []) { $0.append($1) }
+        }
+        while dragging.board.drawings < 3 { await Task.yield() }
+        await dragging.farEnd.write(
+            resultLine(callNumber(call), ArtifactChangeReturns(version: 7, atPos: 1)))
+        let sent = await dragging.save(as: 8)
+        #expect(try placeAsked(sent) == spot(210, 21 * 90, way: .right, sideBySide: true))
+        await first
+        _ = await more
+        #expect(dragging.reads == 1)
     }
 
     @Test(.timeLimit(.minutes(1))) func aBoxThatIsNotSavedGoesBackAndSaysWhy() async throws {
@@ -110,11 +133,17 @@ private func placeAsked(_ params: [String: Json]) throws -> Board.Spot? {
         for part in ["p-000000000005", "p-ffffffffffff"] {
             await dragging.board.hear(#"{"moved":"\#(part)","x":1,"y":2}"#)
         }
+        // Each of them has the page draw the same again, as Escape does and a
+        // box let go too far away or where it stood.
+        #expect(dragging.board.drawings == drawings + 2)
+        for said in [
+            "{}", #"{"moved":"\#(pack)","x":0,"y":0}"#, #"{"moved":"\#(pack)","x":9e6,"y":0}"#,
+        ] {
+            await dragging.board.hear(said)
+        }
+        #expect(dragging.board.drawings == drawings + 5)
         await dragging.board.hear("nonsense")
-        #expect(dragging.board.drawings == drawings)
-        // Escape has the page draw the same again.
-        await dragging.board.hear("{}")
-        #expect(dragging.board.drawings == drawings + 1)
+        #expect(dragging.board.drawings == drawings + 5)
     }
 
     @Test func aBoardThatIsOnlyReadDrawsBoxesThatStay() async throws {

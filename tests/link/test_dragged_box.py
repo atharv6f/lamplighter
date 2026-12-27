@@ -20,7 +20,13 @@ FORM = WhiteboardForm()
 BOARD = """{"boxes": [{"id": "b1", "text": "Pack"}, {"id": "b2", "text": "Move"}],
  "arrows": [{"from": "b1", "to": "b2"}]}"""
 ROOT, PACK, ARROW = part_id(1), part_id(2), part_id(4)
-PLACE = {"x": 140, "y": -20.5, "way": "down", "side_by_side": False}
+PLACE = {
+    "x": 140,
+    "y": -20.5,
+    "way": "down",
+    "side_by_side": False,
+    "board_way": "down",
+}
 
 
 @pytest.fixture
@@ -68,6 +74,7 @@ def test_new_words_from_a_chat_meanwhile_are_no_clash(world: World) -> None:
         dragged({"at": {**PLACE, "x": True}}),
         dragged({"at": {**PLACE, "x": "1"}}),
         dragged({"at": {**PLACE, "way": "up"}}),
+        dragged({"at": {**PLACE, "board_way": None}}),
         dragged({"at": {**PLACE, "side_by_side": 1}}),
         dragged({"at": {**PLACE, "more": 1}}),
         dragged(["at"]),
