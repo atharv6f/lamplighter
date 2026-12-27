@@ -12,6 +12,7 @@ import pytest
 
 from lamplighter.adapters.in_memory.memory_store import InMemoryMemoryStore
 from lamplighter.adapters.sqlite import SqliteChangeStore, SqliteDeletedStore
+from lamplighter.app.artifact_stores import ArtifactStores
 from lamplighter.app.kept_things import DailyEmptier, EmptierParts, KeptThings
 from lamplighter.app.link import MARKS
 from lamplighter.app.link.deleted import deleted_list
@@ -24,6 +25,7 @@ from lamplighter.core.event_types import (
 from lamplighter.ports import (
     AUDIT_FOLDER,
     ActChange,
+    ArtifactAt,
     ByLamplighter,
     ByYou,
     Failure,
@@ -47,6 +49,8 @@ from lamplighter.ports.owner_records import (
     DeletedListReturns,
     FolderRemoveParams,
 )
+from tests.artifact_kit import ARTIFACT, YOU, new, text
+from tests.artifact_kit import done as done_making
 from tests.contract.test_memory_store import FISH, SISTER
 from tests.link.test_manage_sessions import CHAT, CLIENT, Bench, chats_bench, run
 from tests.saved_jobs_kit import jobs_on
@@ -128,6 +132,18 @@ def forget(bench: Bench, store: InMemoryMemoryStore, item: MemoryItem) -> None:
     assert not isinstance(changed, Failure), changed
 
 
+def artifact(bench: Bench) -> ArtifactStores:
+    """Make an artifact, and give the stores that hold it."""
+    stores = bench.context.own.get(KeptThings).artifacts
+    done_making(run(stores.store.make(new(text(1, "Bread")))))
+    return stores
+
+
+def delete_artifact(bench: Bench, stores: ArtifactStores) -> None:
+    """Delete the made artifact."""
+    assert run(stores.store.delete(ARTIFACT, ByYou(CLIENT), "you")) is None
+
+
 # The list.
 
 
@@ -141,9 +157,12 @@ def test_each_deleted_thing_is_listed_the_newest_first(bench: Bench) -> None:
     later(bench, minutes=1)
     forget(bench, store, FISH)
     later(bench, minutes=1)
+    delete_artifact(bench, artifact(bench))
+    later(bench, minutes=1)
     remove_folder(bench, garden)
     assert titles(bench) == [
         ("folder", "Garden"),
+        ("artifact", "Picnic plan"),
         ("fact", FISH.text),
         ("chat", "Paint colors"),
     ]
@@ -266,6 +285,23 @@ def test_a_fact_comes_back_as_it_was_held(bench: Bench, status: str) -> None:
     assert titles(bench) == []
 
 
+def test_an_artifact_comes_back_with_its_parts(bench: Bench) -> None:
+    stores = artifact(bench)
+    before = run(stores.library.get(ARTIFACT))
+    delete_artifact(bench, stores)
+    # A second press, from another window, finds it back.
+    for _ in range(2):
+        done(bring_back(bench, "artifact", ARTIFACT), bench)
+        assert run(stores.library.get(ARTIFACT)) == before
+    assert titles(bench) == []
+    changes = changes_of(bench, ThingName("artifact", ARTIFACT))
+    assert [(each.what, each.by) for each in changes] == [
+        ("made", YOU),
+        ("deleted", ByYou(CLIENT)),
+        ("brought_back", ByYou(CLIENT)),
+    ]
+
+
 def test_a_thing_not_in_the_list_is_not_brought_back(bench: Bench) -> None:
     store = facts(bench, FISH)
     bench.started(CHAT)
@@ -275,6 +311,7 @@ def test_a_thing_not_in_the_list_is_not_brought_back(bench: Bench) -> None:
         ("folder", "f-gone"),
         ("fact", FISH.id),
         ("fact", "m-000000000000"),
+        ("artifact", ARTIFACT),
     ):
         gone(bring_back(bench, kind, thing_id))  # type: ignore[arg-type]
     assert store.by_id[FISH.id] == FISH
@@ -305,14 +342,18 @@ def test_emptying_leaves_nothing_to_bring_back(bench: Bench, tmp_path: Path) -> 
     packets.mkdir(parents=True)
     remove_folder(bench, garden)
     forget(bench, store, FISH)
+    artifacts = artifact(bench)
+    delete_artifact(bench, artifacts)
     answer = empty(bench)
     done(answer, bench)
-    assert isinstance(answer, dict) and answer["emptied"] == 3
+    assert isinstance(answer, dict) and answer["emptied"] == 4
     assert titles(bench) == []
     gone(bring_back(bench, "chat", CHAT))
     gone(bring_back(bench, "folder", garden))
     gone(bring_back(bench, "fact", FISH.id))
+    gone(bring_back(bench, "artifact", ARTIFACT))
     assert store.by_id[FISH.id].text == ""
+    assert run(artifacts.library.get(ARTIFACT)) is None
     # The answer to the act that made a folder names it, until it is dropped
     # with every other old answer.
     left = [row for row in bench.connection.iterdump() if "act_requests" not in row]
@@ -333,6 +374,20 @@ def test_a_list_that_changed_since_you_saw_it_is_not_emptied(bench: Bench) -> No
     refused = empty(bench, expect=seen)
     assert isinstance(refused, Refusal) and refused.reason == "changed_since_shown"
     assert len(listed(bench).things) == 2
+
+
+def test_an_artifact_brought_back_as_the_list_was_read_is_not_emptied(
+    bench: Bench,
+) -> None:
+    stores = artifact(bench)
+    delete_artifact(bench, stores)
+    kept = bench.context.own.get(KeptThings)
+    things = run(kept.listed())
+    assert not isinstance(things, Failure), things
+    done(bring_back(bench, "artifact", ARTIFACT), bench)
+    emptying = run(kept.emptying(things, ByYou(CLIENT), "2026-01-01T00:00:00.000Z"))
+    assert emptying == ActChange()
+    assert isinstance(run(stores.library.get(ARTIFACT)), ArtifactAt)
 
 
 # After 30 days.
@@ -391,12 +446,13 @@ def test_a_thing_is_emptied_on_the_day_its_30_days_are_over(bench: Bench) -> Non
     bench.delete(CHAT)
     remove_folder(bench, garden)
     forget(bench, store, FISH)
+    delete_artifact(bench, artifact(bench))
     later(bench, days=1)
     bench.delete(OTHER)
     tick = emptier(bench)
     later(bench, days=28)
     assert run(tick(0.0)) is None
-    assert len(listed(bench).things) == 4
+    assert len(listed(bench).things) == 5
     later(bench, days=1)
     assert run(tick(0.0)) is None
     assert [each.id for each in listed(bench).things] == [OTHER]
@@ -407,6 +463,8 @@ def test_a_thing_is_emptied_on_the_day_its_30_days_are_over(bench: Bench) -> Non
     ]
     changes = run(SqliteChangeStore(bench.connection).of(ThingName("folder", garden)))
     assert isinstance(changes, tuple)
+    assert (changes[-1].what, changes[-1].by) == ("emptied", ByLamplighter())
+    changes = changes_of(bench, ThingName("artifact", ARTIFACT))
     assert (changes[-1].what, changes[-1].by) == ("emptied", ByLamplighter())
     assert store.by_id[FISH.id].status == "emptied"
 

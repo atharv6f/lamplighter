@@ -119,6 +119,7 @@ from lamplighter.app.link.wire_undo import wire_undo
 from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.main import (
     act_store_on,
+    artifact_stores_on,
     operation_store_on,
     rollout_ledger,
     stores_on,
@@ -148,6 +149,7 @@ from lamplighter.core.policy import PolicySettings
 from lamplighter.ports import (
     END_STATES,
     JOBS_CHANNEL,
+    SESSION_ATTRIBUTE,
     WAKE_CHECKED,
     BlobStore,
     Check,
@@ -570,7 +572,9 @@ def is_done(world: ServiceWorld) -> bool:
     put = world.putter is None or world.putter.done
     placed = world.placer is None or world.placer.done
     deleter = world.deleter
-    deleted = deleter is None or deleter.done
+    # An emptied chat goes from the trace store in a pass of its own, which a
+    # kill can cut off. The next start does it again.
+    deleted = deleter is None or (deleter.done and not still_traced(world))
     resumer = world.resumer
     resumed = resumer is None or (resumer.done and (not resumer.late or resumer.raced))
     phoned = world.phone is None or world.phone.done
@@ -606,6 +610,21 @@ def is_done(world: ServiceWorld) -> bool:
         and told
         and nothing_left(saved)
     )
+
+
+def still_traced(world: ServiceWorld) -> list[str]:
+    """Give the spans the trace store holds of the chat you emptied.
+
+    A chat you only deleted keeps its trace, as it can come back.
+    """
+    deleter = world.deleter
+    if deleter is None or deleter.emptied is None:
+        return []
+    return [
+        span.name
+        for span in world.sink.held
+        if span.attributes[SESSION_ATTRIBUTE] == deleter.chat
+    ]
 
 
 def new_world(scenario: ServiceScenario) -> ServiceWorld:
@@ -1290,6 +1309,7 @@ def _parts(
             saved_jobs,
             acts,
             operations,
+            artifact_stores_on(connection, config, clock, world.redaction),
             flag,
             signals,
             connection,

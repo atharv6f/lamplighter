@@ -29,7 +29,6 @@ from lamplighter.core.event_types import MODE_CHANGED, NOTICE_SAVED, SESSION_MOV
 from lamplighter.core.policy import MODE_READ_ONLY
 from lamplighter.core.undo_plan import UNDO_TOOL
 from lamplighter.ports import (
-    SESSION_ATTRIBUTE,
     Effect,
     Event,
     Failure,
@@ -84,7 +83,6 @@ from tests.service_table.scenarios import (
     WOKEN_BY_A_PAGE,
     ServiceScenario,
 )
-from tests.service_table.scripted_delete import ChatDeleter
 from tests.service_table.scripted_place import NAME, PLACES, PlaceChanger
 from tests.service_table.scripted_promote import promote_wrong
 from tests.service_table.scripted_rerun import (
@@ -103,6 +101,7 @@ from tests.service_table.world import (
     played,
     remove,
     sessions_by_text,
+    still_traced,
     undo_line,
 )
 
@@ -142,7 +141,7 @@ def _apps_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
     if world.placer is not None:
         apps += world.placer.wrong + placed_wrong(world.placer, saved)
     if world.deleter is not None:
-        apps += world.deleter.wrong + _still_traced(world, world.deleter)
+        apps += world.deleter.wrong + _traced_wrong(world)
     if world.resumer is not None:
         apps += world.resumer.wrong + taken_back_ran(world.resumer.taken, saved)
     if world.phone is not None:
@@ -153,16 +152,9 @@ def _apps_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
     return apps + _asked_job_wrong(world)
 
 
-def _still_traced(world: ServiceWorld, deleter: ChatDeleter) -> list[str]:
-    # A chat you deleted keeps its trace, as it can come back. Once you empty
-    # it, it must be gone from the trace store too.
-    if deleter.emptied is None:
-        return []
-    held = [
-        span.name
-        for span in world.sink.held
-        if span.attributes[SESSION_ATTRIBUTE] == deleter.chat
-    ]
+def _traced_wrong(world: ServiceWorld) -> list[str]:
+    # Once you empty a chat, it must be gone from the trace store too.
+    held = still_traced(world)
     return [f"the emptied chat is still traced: {held}"] if held else []
 
 

@@ -1177,8 +1177,8 @@ public struct DeletedThing: Codable, Sendable, Equatable {
     /// Its id, which is a skill's name.
     public let id: String
 
-    /// What it was called: a chat's name or its first words, a fact's words, or a name. Empty for a
-    /// chat that had neither.
+    /// What it was called: a chat's name or its first words, a fact's words, an artifact's title,
+    /// or a name. Empty for a chat that had neither.
     public let title: String
 
     /// When it was deleted.

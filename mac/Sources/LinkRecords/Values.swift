@@ -388,6 +388,9 @@ public struct DeletedKind: RawRepresentable, Codable, Sendable, Hashable {
         self.rawValue = rawValue
     }
 
+    /// An artifact.
+    public static let artifact = DeletedKind(rawValue: "artifact")
+
     /// A chat.
     public static let chat = DeletedKind(rawValue: "chat")
 
@@ -404,7 +407,7 @@ public struct DeletedKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let skill = DeletedKind(rawValue: "skill")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [DeletedKind] = [DeletedKind.chat, DeletedKind.fact, DeletedKind.folder, DeletedKind.job, DeletedKind.skill]
+    public static let known: [DeletedKind] = [DeletedKind.artifact, DeletedKind.chat, DeletedKind.fact, DeletedKind.folder, DeletedKind.job, DeletedKind.skill]
 }
 
 /// What kind of thing a candidate changes.

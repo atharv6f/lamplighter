@@ -2242,6 +2242,7 @@ def service_parts(
             SqliteJobStore(connection),
             act_store_on(connection, config, clock, redaction),
             operation_store_on(connection, config, redaction),
+            artifact_stores_on(connection, config, clock, redaction),
             feed_flag,
             signals,
             connection,
@@ -4450,6 +4451,11 @@ async def _read_until_closed(
         outbox=SqliteOutbox(connection, clock, limit),
         jobs=SqliteJobLedger(connection),
         operations=SqliteOperationStore(connection, limit),
+        artifacts=ArtifactStores(
+            store=SqliteArtifactStore(connection, clock, limit),
+            library=SqliteArtifactLibrary(connection),
+            comments=SqliteArtifactComments(connection, clock, limit),
+        ),
         connection=connection,
     )
     folder = Path(config.store.dir)

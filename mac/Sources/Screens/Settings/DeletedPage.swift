@@ -99,6 +99,7 @@ private struct DeletedRowView: View {
 
     private var icon: Icon {
         switch row.thing.thingKind {
+        case .artifact: .page
         case .chat: .talk
         case .fact: .memory
         case .folder: .folder

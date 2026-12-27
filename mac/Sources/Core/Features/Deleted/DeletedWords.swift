@@ -24,8 +24,8 @@ public enum DeletedWords {
 
     /// The name of each kind, at the start of a row's line.
     public static let kind = WordTable<DeletedKind>([
-        .chat: "Chat", .fact: "Fact", .folder: "Folder", .job: "Job",
-        .skill: "Skill",
+        .artifact: "Artifact", .chat: "Chat", .fact: "Fact", .folder: "Folder",
+        .job: "Job", .skill: "Skill",
     ])
 
     /// A row's line: "Chat, deleted today". A kind this app does not know is

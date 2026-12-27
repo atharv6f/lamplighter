@@ -109,6 +109,12 @@
               "deleted_at": "2026-12-08T09:00:00Z"
             },
             {
+              "thing_kind": "artifact",
+              "id": "a-0000000000aa",
+              "title": "Picnic plan",
+              "deleted_at": "2026-12-01T09:00:00Z"
+            },
+            {
               "thing_kind": "fact",
               "id": "mem_made_up_1",
               "title": "I take the train to work on Tuesdays",

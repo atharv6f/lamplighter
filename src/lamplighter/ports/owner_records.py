@@ -300,8 +300,9 @@ TOOL_CHANGE_VALUES: tuple[ToolChange, ...] = (
 )
 
 # What kind of thing was deleted. It names the thing together with its id.
-type DeletedKind = Literal["chat", "fact", "folder", "job", "skill"]
+type DeletedKind = Literal["artifact", "chat", "fact", "folder", "job", "skill"]
 DELETED_KIND_VALUES: tuple[DeletedKind, ...] = (
+    "artifact",
     "chat",
     "fact",
     "folder",
@@ -1528,8 +1529,8 @@ class DeletedThing:
     # Its id, which is a skill's name.
     id: str
 
-    # What it was called: a chat's name or its first words, a fact's words, or a name.
-    # Empty for a chat that had neither.
+    # What it was called: a chat's name or its first words, a fact's words, an
+    # artifact's title, or a name. Empty for a chat that had neither.
     title: str
 
     # When it was deleted.

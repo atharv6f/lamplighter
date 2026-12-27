@@ -1,8 +1,8 @@
 """The capability `deleted`: what you deleted, bringing it back, and emptying it.
 
 A deleted chat, folder or job is kept in the store, with its rows put aside. A
-skill is kept in the config that held it last, and a fact in the memory
-store. Each kind says here how one of it comes back.
+skill is kept in the config that held it last, a fact in the memory store and
+an artifact in the artifact store. Each kind says here how one of it comes back.
 
 Expected failures, and what each becomes:
 - a thing that isn't in the list, as it was brought back or emptied since:
@@ -74,6 +74,8 @@ async def deleted_bring_back(
         return refusal("no_such", _NOT_THERE)
     if name.kind == "fact":
         return await _bring_back_fact(context, name, ByYou(client))
+    if name.kind == "artifact":
+        return _bring_back_artifact(context, name, ByYou(client))
     thing = await context.own.get(KeptThings).store.get(name)
     if isinstance(thing, Failure):
         return thing
@@ -195,6 +197,22 @@ async def _bring_back_fact(
             stale = changed.kind == "conflict"
             return refusal("no_such", _NOT_THERE) if stale else changed
         return result
+
+    return Plan(Written(write), state="")
+
+
+def _bring_back_artifact(context: LinkContext, name: ThingName, by: ByYou) -> Plan:
+    store = context.own.get(KeptThings).artifacts.store
+
+    async def write() -> records.DeletedBringBackReturns | Refusal | Failure:
+        # One that is back already stays as it is, as a repeat after a kill
+        # finds it.
+        failed = await store.bring_back(name.id, by, "you")
+        if failed is None:
+            return records.DeletedBringBackReturns(at_pos=0)
+        # The store says `invalid_input` for one emptied since or never made.
+        gone = failed.kind == "invalid_input"
+        return refusal("no_such", _NOT_THERE) if gone else failed
 
     return Plan(Written(write), state="")
 

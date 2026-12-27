@@ -1,9 +1,19 @@
 """The deleted things of the tests' link: there are none, and nothing deletes any."""
 
 from collections.abc import Set
+from typing import cast
 
+from lamplighter.app.artifact_stores import ArtifactStores
 from lamplighter.app.kept_things import KeptThings
-from lamplighter.ports import DeletedThing, Failure, ThingName
+from lamplighter.ports import (
+    ArtifactComments,
+    ArtifactHead,
+    ArtifactLibrary,
+    ArtifactStore,
+    DeletedThing,
+    Failure,
+    ThingName,
+)
 from tests.loop_kit import Loop
 
 
@@ -23,6 +33,14 @@ class NothingDeleted:
         return frozenset()
 
 
+class NoArtifacts:
+    """The one read of ArtifactLibrary that this link makes."""
+
+    async def deleted(self) -> tuple[ArtifactHead, ...] | Failure:
+        """Give no artifact."""
+        return ()
+
+
 def _no_files(hashes: Set[str]) -> None:
     raise AssertionError(f"the tests' link emptied files: {hashes}")
 
@@ -33,6 +51,11 @@ def _no_packets(session_id: str) -> bool:
 
 def kept_things(loop: Loop) -> KeptThings:
     """Give the parts of a link with nothing deleted, over the loop's memory."""
+    artifacts = ArtifactStores(
+        store=cast(ArtifactStore, None),
+        library=cast(ArtifactLibrary, NoArtifacts()),
+        comments=cast(ArtifactComments, None),
+    )
     return KeptThings(
-        NothingDeleted(), loop.memory, _no_files, _no_packets, lambda: True
+        NothingDeleted(), loop.memory, artifacts, _no_files, _no_packets, lambda: True
     )

@@ -6,11 +6,13 @@ from collections.abc import Callable, Sequence, Set
 from dataclasses import dataclass
 from datetime import date, datetime
 
+from lamplighter.app.artifact_stores import ArtifactStores
 from lamplighter.core import emptied, sessions_emptied
 from lamplighter.ports import (
     DELETED_KEPT,
     ActChange,
     ActStore,
+    ArtifactHead,
     ByLamplighter,
     ChangedBy,
     Clock,
@@ -28,6 +30,8 @@ from lamplighter.ports import (
 # The kinds whose changes are in the store's own list. A chat's are its
 # events, and a skill's are the configs that held it.
 _WITH_CHANGES: frozenset[ThingKind] = frozenset({"folder", "job"})
+# The kinds kept in a store of their own, which is emptied by itself.
+_BY_THEMSELVES: frozenset[ThingKind] = frozenset({"fact", "artifact"})
 
 
 _log = logging.getLogger(__name__)
@@ -35,9 +39,10 @@ _log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class KeptThings:
-    """Everything deleted that can come back, from the two places that keep it.
+    """Everything deleted that can come back, from the places that keep it.
 
-    `memory` keeps the facts you forgot, and `store` every other kind.
+    `memory` keeps the facts you forgot, `artifacts` the artifacts you
+    deleted, and `store` every other kind.
     `files_unused` is told which files a thing used once it is emptied, so
     they can go too where nothing else uses them. `remove_packets` removes a
     chat's audit packets, a copy of its words outside the store, and says
@@ -47,6 +52,7 @@ class KeptThings:
 
     store: DeletedStore
     memory: MemoryStore
+    artifacts: ArtifactStores
     files_unused: Callable[[Set[str]], None]
     remove_packets: Callable[[str], bool]
     clear_log: Callable[[], bool]
@@ -59,10 +65,14 @@ class KeptThings:
         items = await self.memory.items()
         if isinstance(items, Failure):
             return items
+        heads = await self.artifacts.library.deleted()
+        if isinstance(heads, Failure):
+            return heads
         facts = [
-            _as_deleted(item) for item in items.items if item.status == "forgotten"
+            _deleted_fact(item) for item in items.items if item.status == "forgotten"
         ]
-        return tuple(sorted((*kept, *facts), key=lambda each: each.at, reverse=True))
+        things = (*kept, *facts, *map(_deleted_artifact, heads))
+        return tuple(sorted(things, key=lambda each: each.at, reverse=True))
 
     async def due(self, now: datetime) -> tuple[DeletedThing, ...] | Failure:
         """Give what was deleted 30 days ago or more.
@@ -89,19 +99,21 @@ class KeptThings:
     async def emptying(
         self, things: Sequence[DeletedThing], by: ChangedBy, at: str
     ) -> ActChange | Failure:
-        """Empty the facts among `things`, and give the change that empties the rest.
+        """Empty the facts and artifacts among `things`, and give the rest's change.
 
-        The facts are in files of their own, so they go first and one at a
-        time. A kill part way leaves the rest in the list, to be emptied by
+        Each of those two is emptied in its own store, so they go first and
+        one at a time. A kill part way leaves the rest in the list, to be emptied by
         the next call.
         """
         for thing in things:
-            if thing.name.kind != "fact":
+            if thing.name.kind not in _BY_THEMSELVES:
                 continue
-            failed = await self._empty_fact(thing.name.id, by, at)
+            failed = await self._empty_by_itself(thing.name, by, at)
             if failed is not None:
                 return failed
-        names = tuple(each.name for each in things if each.name.kind != "fact")
+        names = tuple(
+            each.name for each in things if each.name.kind not in _BY_THEMSELVES
+        )
         for name in names:
             blobs = await self.store.blobs_of(name)
             if isinstance(blobs, Failure):
@@ -121,6 +133,19 @@ class KeptThings:
             ),
         )
 
+    async def _empty_by_itself(
+        self, name: ThingName, by: ChangedBy, at: str
+    ) -> Failure | None:
+        if name.kind == "fact":
+            return await self._empty_fact(name.id, by, at)
+        head = await self.artifacts.library.head(name.id)
+        if isinstance(head, Failure):
+            return head
+        # One brought back since the list was read isn't deleted any more.
+        if head is None or head.deleted_at is None:
+            return None
+        return await self.artifacts.store.empty(name.id, by)
+
     async def _empty_fact(self, item_id: str, by: ChangedBy, at: str) -> Failure | None:
         item = await self.memory.get(item_id)
         if isinstance(item, Failure):
@@ -134,9 +159,16 @@ class KeptThings:
         return None
 
 
-def _as_deleted(item: MemoryItem) -> DeletedThing:
+def _deleted_fact(item: MemoryItem) -> DeletedThing:
     name = ThingName("fact", item.id)
     return DeletedThing(name, item.text, item.private, item.changed_at)
+
+
+def _deleted_artifact(head: ArtifactHead) -> DeletedThing:
+    if head.deleted_at is None:
+        raise ValueError(f"the artifact {head.artifact_id} is not deleted")
+    name = ThingName("artifact", head.artifact_id)
+    return DeletedThing(name, head.title, head.private, head.deleted_at)
 
 
 @dataclass(frozen=True)

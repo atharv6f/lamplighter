@@ -22,6 +22,9 @@ from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.in_memory.memory_store import InMemoryMemoryStore
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
+    SqliteArtifactComments,
+    SqliteArtifactLibrary,
+    SqliteArtifactStore,
     SqliteDeletedStore,
     SqliteEventLog,
     SqliteFolderStore,
@@ -30,6 +33,7 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
     export_folder_name,
 )
+from lamplighter.app.artifact_stores import ArtifactStores
 from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, SignalHub
@@ -289,6 +293,11 @@ def chats_bench(tmp_path: Path) -> Bench:
     )
     exports = wire_manage_sessions(cast(WireSources, sources))
     memory = InMemoryMemoryStore()
+    artifacts = ArtifactStores(
+        SqliteArtifactStore(connection, clock, LIMIT),
+        SqliteArtifactLibrary(connection),
+        SqliteArtifactComments(connection, clock, LIMIT),
+    )
     context = LinkContext(
         log=log,
         status=_no_status,
@@ -307,7 +316,7 @@ def chats_bench(tmp_path: Path) -> Bench:
                 folders,
                 exports,
                 QuietLanes(lambda: None, tuple, clock),
-                kept_things(connection, memory, sweeping, tmp_path),
+                kept_things(connection, memory, artifacts, sweeping, tmp_path),
                 MemoryParts(memory, lambda _text: None, FactUses(log)),
             ]
         ),

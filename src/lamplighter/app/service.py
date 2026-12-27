@@ -17,6 +17,7 @@ from lamplighter.adapters.heartbeat_ping import HeartbeatPing
 from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.telegram import TelegramChannel, has_token_form
+from lamplighter.app.artifact_stores import ArtifactStores
 from lamplighter.app.built_configs import BuiltConfigs, no_servers_read
 from lamplighter.app.chat import (
     Connectors,
@@ -252,7 +253,8 @@ class ServiceStores:
 
     `jobs` is the run ledger, and `saved_jobs` how each job is set up.
     `acts` saves the owner link's acts, each with the change it makes.
-    `operations` holds the rows of long work the link's acts start.
+    `operations` holds the rows of long work the link's acts start, and
+    `artifacts` what changes and reads the artifacts.
     `feed_flag` is the owner link's feed's flag. `stores.log` raises it
     after each batch it saves, so the feed reads the batch then.
     `signals` is the owner link's signal hub. `stores.inbox` tells it
@@ -270,6 +272,7 @@ class ServiceStores:
     saved_jobs: JobStore
     acts: ActStore
     operations: OperationStore
+    artifacts: ArtifactStores
     feed_flag: Wake
     signals: SignalHub
     connection: sqlite3.Connection
@@ -828,6 +831,7 @@ class _Service:
                 things=kept_things(
                     opened.connection,
                     stores.memory,
+                    opened.artifacts,
                     parts.file_sweep,
                     Path(self._config.store.dir),
                 ),
@@ -979,6 +983,7 @@ class _Service:
                 outbox=stores.outbox,
                 jobs=self._opened.jobs,
                 operations=operations,
+                artifacts=self._opened.artifacts,
                 connection=self._opened.connection,
             ),
             service=self._running_service(safe),

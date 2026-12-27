@@ -136,7 +136,7 @@ WRITES: tuple[Write, ...] = (
     Write("ActStore", "note", "acts"),
     Write("ActStore", "drop_before", "acts"),
     # An artifact's edits, and a comment on one, each in one transaction.
-    # No run makes one yet, so the service does not reach these.
+    # No run makes one yet, so the service has none to bring back or empty.
     Write("ArtifactStore", "make", "artifacts", on_service_path=False),
     Write("ArtifactStore", "save", "artifacts", on_service_path=False),
     Write("ArtifactStore", "delete", "artifacts", on_service_path=False),

@@ -23,6 +23,7 @@ private func thing(
 
 private let paint = thing(.chat, "ses_made_up_1", "Paint colors")
 private let garden = thing(.folder, "fld_made_up_1", "Garden", daysAgo: 1)
+private let picnic = thing(.artifact, "a-0000000000aa", "Picnic plan", daysAgo: 2)
 private let tone = thing(.skill, "email-tone", "email-tone", daysAgo: 10)
 
 private func answer(_ things: [DeletedThing], rev: String = "rev-1") -> DeletedListReturns {
@@ -51,14 +52,16 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 }
 
 @MainActor @Test func eachRowSaysWhatItIsAndWhenItWent() {
-    let state = page(.loaded(answer([paint, garden, tone])))
+    let state = page(.loaded(answer([paint, garden, picnic, tone])))
     #expect(
         rows(state).map(\.line.text) == [
-            "Chat, deleted today", "Folder, deleted yesterday", "Skill, deleted November 29",
+            "Chat, deleted today", "Folder, deleted yesterday", "Artifact, deleted December 7",
+            "Skill, deleted November 29",
         ])
     #expect(
         rows(state).map(\.name) == [
-            RecordText("Paint colors"), RecordText("Garden"), RecordText("Email tone"),
+            RecordText("Paint colors"), RecordText("Garden"), RecordText("Picnic plan"),
+            RecordText("Email tone"),
         ])
     #expect(rows(state).allSatisfy { !$0.isBack && $0.bringBack == .yes })
     #expect(state.empty == .yes)
