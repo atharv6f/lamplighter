@@ -1,15 +1,15 @@
 """Whether a job's reply stays on the Mac instead of being pushed to you. Pure.
 
 A job set to tell only news or a problem keeps a run's reply off the
-phone when the run said it found nothing new, passed its check and carries
-no reason for a second look. A run that never said how the job went is
-told, since it may hold either. The reply is still saved, and the app
-shows it.
+phone when the run said it found nothing new, left you nothing to do, passed
+its check and carries no reason for a second look. A run that never said
+how the job went is told, since it may hold either. The reply is still
+saved, and the app shows it.
 """
 
 from collections.abc import Sequence
 
-from lamplighter.core.job_ending import JobEnding
+from lamplighter.core.job_ending import JobEnding, is_yours_to_do
 from lamplighter.core.run_view import RunView
 from lamplighter.core.second_look import JobFacts
 from lamplighter.ports import JsonObject, job_from_json
@@ -29,6 +29,8 @@ def stays_on_the_mac(
     claimed.
     """
     if job is None or looks or said is None or said.ending != "nothing_new":
+        return False
+    if is_yours_to_do(said):
         return False
     if view.verdict is None or view.verdict.outcome != "pass":
         return False

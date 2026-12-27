@@ -172,7 +172,7 @@ private func jobsRanRun(
 
 /// A run that failed, waits, was refused or said it couldn't finish needs the
 /// owner. One that ended without a pass from its check is done: that it was
-/// not checked is on the job's page and in Activity. A time that was missed, or
+/// not checked is said on the job's page. A time that was missed, or
 /// that the owner called off, did not run, so it is not done; one where the job
 /// looked and found nothing new is.
 func jobsDot(_ occurrence: Occurrence, run: Run?) -> JobsDot {

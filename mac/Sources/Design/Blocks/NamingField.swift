@@ -62,7 +62,7 @@ public struct NamingField: View {
             .foregroundStyle(Palette.ink)
             .padding(.vertical, Space.inControl)
             .padding(.horizontal, Space.related)
-            .background(RoundedRectangle(cornerRadius: Radius.small).fill(Palette.bg))
+            .background(RoundedRectangle(cornerRadius: Radius.small).fill(Palette.sheet))
             .overlay(
                 RoundedRectangle(cornerRadius: Radius.small).strokeBorder(
                     Palette.ink, lineWidth: 1.5)

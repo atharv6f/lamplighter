@@ -571,7 +571,8 @@ def wrong_day_said(reason: str) -> str:
 
 JOB_END_UNSAID = (
     "You haven't said how the job went. Call end_job now, with done, nothing_new or"
-    " could_not_finish and a headline of at most eight words."
+    " could_not_finish, a headline of at most eight words, and in user_must and"
+    " otherwise what only the user can do now, or empty."
 )
 
 

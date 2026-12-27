@@ -16,14 +16,20 @@ import SwiftUI
 public enum Palette {
     // The 22 colours the generator names.
 
-    /// The page and most cards.
-    public static let bg = rgb(0xFFFFFF)
+    /// The page.
+    public static let bg = rgb(0xFBFAF8)
+    /// What stands on the page: a card, a field, a menu.
+    public static let sheet = rgb(0xFFFFFF)
     /// The side menu.
     public static let side = rgb(sideValue)
     /// A soft area inside a page: a code box, a quiet band.
     public static let fill = rgb(0xF4F2EE)
-    /// A row under the pointer, and the row that is open.
-    public static let hover = rgb(0xEFECE7)
+    /// A row under the pointer.
+    public static let hover = rgb(0xEFEDE9)
+    /// The row of a side menu whose page is open.
+    public static let picked = rgb(0xEAE8E3)
+    /// A message the owner wrote.
+    public static let bubble = rgb(0xEFEDE8)
     /// A card's border and a rule between rows.
     public static let line = rgb(Deepen.line)
     /// A rule inside a soft card.
@@ -31,30 +37,31 @@ public enum Palette {
     /// A mark or a control that is at rest.
     public static let soft = rgb(Deepen.soft)
     /// The main text.
-    public static let ink = rgb(0x211F1C)
+    public static let ink = rgb(0x2B2D2E)
     /// Text one step quieter.
     public static let ink2 = rgb(Deepen.ink2)
-    /// Text two steps quieter. A little darker than the canvas's 0x76716A,
-    /// which fell under 4.5 to 1 on a code box, a picked row and an amber
-    /// card; the difference is hard to see, but every pair now passes.
+    /// Text two steps quieter. A little darker than the canvas's 0x6B6E70,
+    /// which fell under 4.5 to 1 on a row that is open or under the pointer;
+    /// the difference is hard to see, but every pair now passes.
     public static let ink3 = rgb(Deepen.ink3)
-    /// What needs the owner.
-    public static let amber = rgb(0xF5B544)
+    /// What needs the owner, and nothing else.
+    public static let amber = rgb(0xC08A35)
     /// The ground of a band or a card that needs the owner.
-    public static let amberBg = rgb(0xFCF2DC)
-    /// Text on that ground.
-    public static let amberInk = rgb(0x6B4400)
-    /// Running well, and passed.
-    public static let teal = rgb(0x1D6B66)
+    public static let amberBg = rgb(0xF6F0E4)
+    /// Text on that ground, and the words "Needs you".
+    public static let amberInk = rgb(0x7A5A20)
+    /// The app's own colour: the lamp, the one thing to do on a page, a link,
+    /// running well and passed.
+    public static let teal = rgb(0x3F6672)
     /// A failure.
-    public static let fail = rgb(0xAD4827)
+    public static let fail = rgb(0xA24A2C)
     /// The ground of a band or a card about a failure.
-    public static let failBg = rgb(0xFBEAE4)
+    public static let failBg = rgb(0xF8EFEA)
     /// Text on that ground.
-    public static let failInk = rgb(0x7A2A10)
+    public static let failInk = rgb(0x77452F)
     /// The ground of a line a change adds, as `failBg` is of one it
     /// removes.
-    public static let addedBg = rgb(0xE8F3EC)
+    public static let addedBg = rgb(0xE9F1EC)
     /// The dark ground of a shown secret or of a private chat.
     public static let night = rgb(0x1B1917)
     /// A raised part on the dark ground.
@@ -68,25 +75,25 @@ public enum Palette {
 
     // The colours the generator writes inside single screens and pieces.
 
-    /// Text and the knob on an ink control.
+    /// Text and the knob on a control in the app's own colour.
     public static let white = rgb(0xFFFFFF)
     /// The border of a band about a failure, and of a control that throws
     /// something away.
     public static let failLine = rgb(Deepen.failLine)
     /// The halo round the dot of a step that is working.
-    public static let workHalo = rgb(0x211F1C, opacity: 0.12)
+    public static let workHalo = rgb(0x3F6672, opacity: 0.14)
     /// The halo round the dot of what is happening now in a chat or a job.
-    public static let nowHalo = rgb(0x211F1C, opacity: 0.10)
+    public static let nowHalo = rgb(0x3F6672, opacity: 0.14)
     /// The halo round the lamp while Lamplighter runs well.
-    public static let lampHalo = rgb(0x1D6B66, opacity: 0.16)
+    public static let lampHalo = rgb(0x3F6672, opacity: 0.13)
     /// The halo round the lamp while the service itself needs the owner.
-    public static let lampNeedsHalo = rgb(0xF5B544, opacity: 0.22)
+    public static let lampNeedsHalo = rgb(0xC08A35, opacity: 0.20)
 
     /// Over the window while a sheet waits for an answer.
-    public static let scrim = rgb(0x211F1C, opacity: 0.18)
+    public static let scrim = rgb(0x2B2D2E, opacity: 0.18)
 
     /// Every second row of a table in a reply.
-    public static let rowTint = rgb(0xFBFAF8)
+    public static let rowTint = rgb(0xF7F5F2)
     /// Every second row of a table in a private chat.
     public static let nrowTint = rgb(0x221F1C)
 
@@ -151,7 +158,7 @@ public enum Palette {
     /// A code block's ground in a private chat, for a web page.
     public static let pageNight2 = css(night2Value)
 
-    private static let sideValue: UInt32 = 0xF9F8F6
+    private static let sideValue: UInt32 = 0xF5F4F1
     private static let night2Value: UInt32 = 0x272420
 
     /// A colour written as a web page writes it: `#` and six hex digits.
@@ -214,11 +221,11 @@ struct Deepened: Sendable {
 /// The colours that Increase Contrast deepens, by the names they have in
 /// `Palette`.
 enum Deepen {
-    static let line = Deepened(canvas: 0xECE9E3, deeper: 0x948E85)
-    static let line2 = Deepened(canvas: 0xE5E1DA, deeper: 0x8E887F)
-    static let soft = Deepened(canvas: 0xD6D2CB, deeper: 0x7F7970)
-    static let ink2 = Deepened(canvas: 0x55514B, deeper: 0x35322E)
-    static let ink3 = Deepened(canvas: 0x6E6962, deeper: 0x4A4641)
+    static let line = Deepened(canvas: 0xEFEDE8, deeper: 0x948E85)
+    static let line2 = Deepened(canvas: 0xE6E3DD, deeper: 0x8E887F)
+    static let soft = Deepened(canvas: 0xD9D7D2, deeper: 0x7F7970)
+    static let ink2 = Deepened(canvas: 0x46494B, deeper: 0x2E3032)
+    static let ink3 = Deepened(canvas: 0x63686B, deeper: 0x46494B)
     static let nline = Deepened(canvas: 0x3B3731, deeper: 0x77716A)
     static let ntext2 = Deepened(canvas: 0xB8B2A8, deeper: 0xE2DDD5)
     static let failLine = Deepened(canvas: 0xE9C3B6, deeper: 0xC07A63)
@@ -278,16 +285,16 @@ public struct Shadow: Sendable, Equatable {
     /// Under a card that stands on the page: an ask card, the composer, a
     /// card of the settings.
     public static let card = Shadow(
-        color: Palette.rgb(0x211F1C, opacity: 0.06), blur: 14, x: 0, y: 2)
+        color: Palette.rgb(0x2B2D2E, opacity: 0.06), blur: 14, x: 0, y: 2)
     /// Under the card that is picked in a list of cards.
     public static let picked = Shadow(
-        color: Palette.rgb(0x211F1C, opacity: 0.08), blur: 10, x: 0, y: 2)
+        color: Palette.rgb(0x2B2D2E, opacity: 0.08), blur: 10, x: 0, y: 2)
     /// Under a menu, which stands over the page.
     public static let menu = Shadow(
-        color: Palette.rgb(0x211F1C, opacity: 0.14), blur: 36, x: 0, y: 10)
+        color: Palette.rgb(0x2B2D2E, opacity: 0.14), blur: 36, x: 0, y: 10)
     /// At the left of a side panel that slides over the page.
     public static let drawer = Shadow(
-        color: Palette.rgb(0x211F1C, opacity: 0.08), blur: 40, x: -18, y: 0)
+        color: Palette.rgb(0x2B2D2E, opacity: 0.08), blur: 40, x: -18, y: 0)
 }
 
 extension View {
