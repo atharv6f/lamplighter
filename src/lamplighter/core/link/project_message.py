@@ -21,6 +21,7 @@ from lamplighter.core.session_files import files_of
 from lamplighter.core.session_images import own_images
 from lamplighter.core.user_message import about_of
 from lamplighter.ports import (
+    COMMENT_CHANNEL,
     AboutThing,
     AttachedFile,
     Event,
@@ -208,9 +209,12 @@ def is_waiting(entry: InboxEntry) -> bool:
     """Say whether an inbox row is a message that waits for a run.
 
     A row taken back waits for nothing, and a command or a typed answer
-    is not a message: an answer leaves its session asking.
+    is not a message: an answer leaves its session asking. A comment waits
+    itself, and is shown so, and not the message its helper gets.
     """
-    return entry.inbound.kind == "message" and not entry.taken_back
+    inbound = entry.inbound
+    a_comments = inbound.channel == COMMENT_CHANNEL
+    return inbound.kind == "message" and not entry.taken_back and not a_comments
 
 
 def waiting_message(

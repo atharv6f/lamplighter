@@ -128,6 +128,10 @@ class RedactingArtifactComments:
         """Give what `inner` gives."""
         return await self._inner.waiting()
 
+    async def mark(self) -> str | Failure:
+        """Give what `inner` gives."""
+        return await self._inner.mark()
+
     async def in_chat(self, session_id: str) -> tuple[ArtifactComment, ...] | Failure:
         """Give what `inner` gives."""
         return await self._inner.in_chat(session_id)

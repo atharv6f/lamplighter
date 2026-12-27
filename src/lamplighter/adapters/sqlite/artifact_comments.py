@@ -124,6 +124,10 @@ class SqliteArtifactComments:
         where = f"{_NEWEST_LINE}.state = 'waiting' AND {_KEPT}"
         return self._read(where, (), _NEWEST_LINE)
 
+    async def mark(self) -> str | Failure:
+        """Give the mark of all comments together, as they are now."""
+        return read(self._connection, _SOURCE, _mark_of_all)
+
     async def in_chat(self, session_id: str) -> tuple[ArtifactComment, ...] | Failure:
         """Give every comment shown in this chat, oldest first."""
         where = f"m.session_id = ? AND {_KEPT}"
@@ -144,6 +148,14 @@ class SqliteArtifactComments:
             return read(self._connection, _SOURCE, body)
         except ValueError:
             return damaged("A comment's row does not fit its record.", _SOURCE)
+
+
+def _mark_of_all(c: sqlite3.Connection) -> str:
+    # Lines are only ever added, but for those of an artifact that was emptied.
+    count, newest = c.execute(
+        "SELECT count(*), coalesce(max(at), '') FROM artifact_comment_lines"
+    ).fetchone()
+    return f"{count} {newest}"
 
 
 def add_comment_line(

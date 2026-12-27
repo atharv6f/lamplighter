@@ -125,6 +125,8 @@ from lamplighter.core import (
     ArtifactParts,
     ChatIntake,
     CodingParts,
+    CommentDesk,
+    CommentParts,
     ConfigRunParts,
     CopyDeps,
     CopyParts,
@@ -1428,7 +1430,10 @@ class _Service:
                 run_parts=lambda events, private: configs(events, None, private),
                 artifacts=self._opened.artifacts,
                 way=self._way,
-                changed=self._artifacts_changed,
+                changed=partial(
+                    self._opened.signals.collections_changed,
+                    ("artifacts", "comments"),
+                ),
             )
         )
         # Undo puts back the work folder, which is the place's and not a
@@ -1668,6 +1673,9 @@ class _Service:
         workers: WorkerLanes,
         link_failed: asyncio.Task[Failure | None],
     ) -> dict[str, asyncio.Task[Failure | None]]:
+        comments = self._comments
+        if comments is None:
+            raise ValueError("the comments' desk is made with the workers")
         parts = self._parts
         sink = SinkAtAddress(self._trace_url, parts.sink)
         stores = self._opened.stores
@@ -1683,6 +1691,7 @@ class _Service:
             "background worker": asyncio.ensure_future(
                 _failure_of(partial(workers.run_after_undos, BACKGROUND_LANE))
             ),
+            "comments": asyncio.ensure_future(_failure_of(comments.run)),
             "projector": asyncio.ensure_future(_projecting(projector, parts.clock)),
             "owner link": link_failed,
             "notices": asyncio.ensure_future(self._saying()),

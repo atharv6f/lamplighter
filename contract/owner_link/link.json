@@ -44,7 +44,9 @@
     "secrets": "Which secrets are set. Never their values.",
     "phone": "The phone's pairing.",
     "folders": "Folders of chats.",
-    "operations": "Long pieces of work the service does for a client."
+    "operations": "Long pieces of work the service does for a client.",
+    "artifacts": "The documents, slides, sheets, pages and whiteboards.",
+    "comments": "The comments on them."
    }
   },
   "OperationState": {

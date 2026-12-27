@@ -6,12 +6,14 @@ from lamplighter.adapters.sqlite import (
     SqliteFolderStore,
 )
 from lamplighter.app.link.own_parts import WireSources
+from lamplighter.app.link.wire_comments import wire_comments
 from lamplighter.app.link.wire_jobs import wire_jobs
 from lamplighter.app.link.wire_memory import wire_memory
 from lamplighter.app.readers import (
     AccountReader,
     ArtifactReader,
     ChatReader,
+    CommentReader,
     FactReader,
     FolderReader,
     JobReader,
@@ -35,5 +37,9 @@ def wire_things(sources: WireSources) -> Things:
             ),
             "account": AccountReader(sources.config.context.own_dir),
             "artifact": ArtifactReader(SqliteArtifactLibrary(stores.connection)),
+            "comment": CommentReader(
+                wire_comments(sources).artifacts.comments,
+                SqliteArtifactLibrary(stores.connection),
+            ),
         }
     )

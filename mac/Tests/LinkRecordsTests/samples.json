@@ -285,6 +285,169 @@
   "type": "whiteboard",
   "version": 7
  },
+ "ArtifactCommentKeepParams": {
+  "after": 7,
+  "comment": "made-up CommentId"
+ },
+ "ArtifactCommentKeepReturns": {
+  "at_pos": 7,
+  "comment": {
+   "artifact": "made-up ArtifactId",
+   "changed": true,
+   "id": "made-up CommentId",
+   "label": "made-up text",
+   "lines": [
+    {
+     "at": "2026-12-09T22:15:04Z",
+     "by": "lamplighter",
+     "landed_in": 7,
+     "number": 7,
+     "state": "undone",
+     "text": "made-up text"
+    }
+   ],
+   "marked": {
+    "after": "made-up text",
+    "before": "made-up text",
+    "words": "made-up text"
+   },
+   "part": "made-up PartId",
+   "session": "made-up SessionId"
+  }
+ },
+ "ArtifactCommentParams": {
+  "artifact": "made-up ArtifactId",
+  "comment": "made-up CommentId",
+  "marked": {
+   "after": "made-up text",
+   "before": "made-up text",
+   "words": "made-up text"
+  },
+  "part": "made-up PartId",
+  "session": "made-up SessionId",
+  "text": "made-up text",
+  "version": 7
+ },
+ "ArtifactCommentReplyParams": {
+  "after": 7,
+  "comment": "made-up CommentId",
+  "text": "made-up text"
+ },
+ "ArtifactCommentReplyReturns": {
+  "at_pos": 7,
+  "comment": {
+   "artifact": "made-up ArtifactId",
+   "changed": true,
+   "id": "made-up CommentId",
+   "label": "made-up text",
+   "lines": [
+    {
+     "at": "2026-12-09T22:15:04Z",
+     "by": "lamplighter",
+     "landed_in": 7,
+     "number": 7,
+     "state": "undone",
+     "text": "made-up text"
+    }
+   ],
+   "marked": {
+    "after": "made-up text",
+    "before": "made-up text",
+    "words": "made-up text"
+   },
+   "part": "made-up PartId",
+   "session": "made-up SessionId"
+  }
+ },
+ "ArtifactCommentReturns": {
+  "at_pos": 7,
+  "comment": {
+   "artifact": "made-up ArtifactId",
+   "changed": true,
+   "id": "made-up CommentId",
+   "label": "made-up text",
+   "lines": [
+    {
+     "at": "2026-12-09T22:15:04Z",
+     "by": "lamplighter",
+     "landed_in": 7,
+     "number": 7,
+     "state": "undone",
+     "text": "made-up text"
+    }
+   ],
+   "marked": {
+    "after": "made-up text",
+    "before": "made-up text",
+    "words": "made-up text"
+   },
+   "part": "made-up PartId",
+   "session": "made-up SessionId"
+  }
+ },
+ "ArtifactCommentUndoParams": {
+  "after": 7,
+  "comment": "made-up CommentId",
+  "up_to": 7
+ },
+ "ArtifactCommentUndoReturns": {
+  "at_pos": 7,
+  "changed_up_to": 7,
+  "comment": {
+   "artifact": "made-up ArtifactId",
+   "changed": true,
+   "id": "made-up CommentId",
+   "label": "made-up text",
+   "lines": [
+    {
+     "at": "2026-12-09T22:15:04Z",
+     "by": "lamplighter",
+     "landed_in": 7,
+     "number": 7,
+     "state": "undone",
+     "text": "made-up text"
+    }
+   ],
+   "marked": {
+    "after": "made-up text",
+    "before": "made-up text",
+    "words": "made-up text"
+   },
+   "part": "made-up PartId",
+   "session": "made-up SessionId"
+  }
+ },
+ "ArtifactCommentsParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactCommentsReturns": {
+  "at_pos": 7,
+  "comments": [
+   {
+    "artifact": "made-up ArtifactId",
+    "changed": true,
+    "id": "made-up CommentId",
+    "label": "made-up text",
+    "lines": [
+     {
+      "at": "2026-12-09T22:15:04Z",
+      "by": "lamplighter",
+      "number": 7,
+      "state": "undone",
+      "text": "made-up text"
+     }
+    ],
+    "marked": {
+     "after": "made-up text",
+     "before": "made-up text",
+     "words": "made-up text"
+    },
+    "part": "made-up PartId",
+    "session": "made-up SessionId"
+   }
+  ],
+  "rev": "made-up Rev"
+ },
  "ArtifactGetParams": {
   "artifact": "made-up ArtifactId",
   "offset": 7,
@@ -1506,8 +1669,39 @@
  },
  "CollectionSignal": {
   "kind": "collection",
-  "name": "operations",
+  "name": "comments",
   "rev": "made-up Rev"
+ },
+ "Comment": {
+  "artifact": "made-up ArtifactId",
+  "changed": true,
+  "id": "made-up CommentId",
+  "label": "made-up text",
+  "lines": [
+   {
+    "at": "2026-12-09T22:15:04Z",
+    "by": "lamplighter",
+    "landed_in": 7,
+    "number": 7,
+    "state": "undone",
+    "text": "made-up text"
+   }
+  ],
+  "marked": {
+   "after": "made-up text",
+   "before": "made-up text",
+   "words": "made-up text"
+  },
+  "part": "made-up PartId",
+  "session": "made-up SessionId"
+ },
+ "CommentLine": {
+  "at": "2026-12-09T22:15:04Z",
+  "by": "lamplighter",
+  "landed_in": 7,
+  "number": 7,
+  "state": "undone",
+  "text": "made-up text"
  },
  "ComparisonRow": {
   "in_use": 2.5,
@@ -4159,6 +4353,11 @@
    "bytes": 7,
    "id": "made-up text"
   }
+ },
+ "MarkedWords": {
+  "after": "made-up text",
+  "before": "made-up text",
+  "words": "made-up text"
  },
  "MarkerItem": {
   "at": "2026-12-09T22:15:04Z",
@@ -8705,6 +8904,37 @@
    "state": "kept",
    "workspace": "made-up WorkspaceId"
   }
+ },
+ "SessionCommentsParams": {
+  "session": "made-up SessionId"
+ },
+ "SessionCommentsReturns": {
+  "at_pos": 7,
+  "comments": [
+   {
+    "artifact": "made-up ArtifactId",
+    "changed": true,
+    "id": "made-up CommentId",
+    "label": "made-up text",
+    "lines": [
+     {
+      "at": "2026-12-09T22:15:04Z",
+      "by": "lamplighter",
+      "number": 7,
+      "state": "undone",
+      "text": "made-up text"
+     }
+    ],
+    "marked": {
+     "after": "made-up text",
+     "before": "made-up text",
+     "words": "made-up text"
+    },
+    "part": "made-up PartId",
+    "session": "made-up SessionId"
+   }
+  ],
+  "rev": "made-up Rev"
  },
  "SessionDeleteParams": {
   "expect": 7,

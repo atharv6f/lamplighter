@@ -43,6 +43,7 @@ from lamplighter.core.coding_start import (
     CopyParts,
     NoCoding,
 )
+from lamplighter.core.comment_desk import CommentDesk, CommentParts
 from lamplighter.core.config_id import config_id
 from lamplighter.core.connector_grant import (
     GrantedSet,
@@ -467,6 +468,8 @@ from lamplighter.core.workspace_list import HOLDERS_UNKNOWN, workspaces_text
 
 __all__ = [
     "ArtifactParts",
+    "CommentDesk",
+    "CommentParts",
     "artifact_run_spec",
     "NO_LIMITS",
     "RunLimits",

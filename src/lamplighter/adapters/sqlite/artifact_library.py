@@ -87,6 +87,15 @@ WHERE artifact_words MATCH ? AND artifact_words.rowid = ?
 """
 
 
+def _mark_of_all(c: sqlite3.Connection) -> str:
+    # Two saves in one moment have two versions, and a delete makes none.
+    counted = c.execute(
+        "SELECT count(*), coalesce(sum(version), 0), coalesce(max(changed_at), ''),"
+        " count(deleted_at), count(emptied_at) FROM artifacts"
+    ).fetchone()
+    return " ".join(map(str, counted))
+
+
 class SqliteArtifactLibrary:
     """Reads the artifacts' tables. Satisfies ArtifactLibrary."""
 
@@ -124,6 +133,10 @@ class SqliteArtifactLibrary:
             return None if row is None else _part_of(row)
 
         return self._read(body)
+
+    async def mark(self) -> str | Failure:
+        """Give the mark of all artifacts together, as they are now."""
+        return self._read(_mark_of_all)
 
     async def versions(self, artifact_id: str) -> tuple[ArtifactVersion, ...] | Failure:
         """Give every version, newest first."""

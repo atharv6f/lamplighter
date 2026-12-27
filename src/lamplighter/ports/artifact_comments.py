@@ -107,6 +107,7 @@ class ArtifactComments(Protocol):
       one you replied to comes after those you wrote before the reply.
     - `waiting` and `in_chat` leave out the comments of a deleted artifact,
       which are there again once it is brought back.
+    - `mark` is a short text that differs once any comment got a line.
     - An expected failure is returned, never raised.
     """
 
@@ -130,6 +131,10 @@ class ArtifactComments(Protocol):
 
     async def waiting(self) -> tuple[ArtifactComment, ...] | Failure:
         """Give every comment whose newest line is `waiting`, on any artifact."""
+        ...
+
+    async def mark(self) -> str | Failure:
+        """Give the mark of all comments together, as they are now."""
         ...
 
     async def in_chat(self, session_id: str) -> tuple[ArtifactComment, ...] | Failure:

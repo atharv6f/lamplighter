@@ -56,6 +56,55 @@ public struct Spacing: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [Spacing] = [Spacing.tight, Spacing.normal, Spacing.airy]
 }
 
+/// Where a comment stands after one of its lines.
+public struct CommentState: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// You wrote it, and it has no answer yet.
+    public static let waiting = CommentState(rawValue: "waiting")
+
+    /// Lamplighter needs something from you before it can go on.
+    public static let asks = CommentState(rawValue: "asks")
+
+    /// It is answered, and what it changed is in the artifact.
+    public static let done = CommentState(rawValue: "done")
+
+    /// You kept it.
+    public static let kept = CommentState(rawValue: "kept")
+
+    /// You took back what it changed.
+    public static let undone = CommentState(rawValue: "undone")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [CommentState] = [CommentState.waiting, CommentState.asks, CommentState.done, CommentState.kept, CommentState.undone]
+}
+
+/// Who wrote a line of a comment.
+public struct CommentWriter: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The owner.
+    public static let you = CommentWriter(rawValue: "you")
+
+    /// Lamplighter.
+    public static let lamplighter = CommentWriter(rawValue: "lamplighter")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [CommentWriter] = [CommentWriter.you, CommentWriter.lamplighter]
+}
+
 /// Why something needs the owner.
 public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -770,8 +819,14 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     /// Long pieces of work the service does for a client.
     public static let operations = CollectionName(rawValue: "operations")
 
+    /// The documents, slides, sheets, pages and whiteboards.
+    public static let artifacts = CollectionName(rawValue: "artifacts")
+
+    /// The comments on them.
+    public static let comments = CollectionName(rawValue: "comments")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations]
+    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations, CollectionName.artifacts, CollectionName.comments]
 }
 
 /// Where a piece of work stands.
