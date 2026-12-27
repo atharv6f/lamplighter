@@ -265,14 +265,35 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
                 == [PageBreak(kind: "wide")])
     }
 
-    @Test(.timeLimit(.minutes(1))) func aPageThatNeverEndsIsFoundToBeStuck() async throws {
+    // GitHub's Mac opens a page in ten seconds and more while other tests run
+    // beside this one, so this test and those that open several pages have
+    // longer than the others.
+    @Test(.timeLimit(.minutes(3))) func aPageThatNeverEndsIsFoundToBeStuck() async throws {
         let rig = try await Rig()
         #expect(
             try await rig.tried("<p>One</p><script>for (;;) {}</script>")
                 == [PageBreak(kind: "stuck")])
     }
 
-    @Test(.timeLimit(.minutes(1))) func aNewVersionThatFailsLeavesTheOneBeforeOnTheScreen()
+    @Test(.timeLimit(.minutes(3))) func aPageThatNeverEndsIsAtWorkNoLongerOnceItIsClosed()
+        async throws
+    {
+        let loaded = try await Rig().load("<p>One</p><script>for (;;) {}</script>")
+        #expect(
+            await !loaded.opensOutOfSight(
+                size: CGSize(width: 600, height: 400), within: .seconds(2)))
+        let program = try #require(
+            loaded.walled.view?.value(forKey: "_webProcessIdentifier") as? pid_t)
+        #expect(program > 0 && kill(program, 0) == 0)
+        loaded.walled.close()
+        let closed = ContinuousClock.now
+        while kill(program, 0) == 0, ContinuousClock.now - closed < .seconds(40) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(ContinuousClock.now - closed < .seconds(5))
+    }
+
+    @Test(.timeLimit(.minutes(3))) func aNewVersionThatFailsLeavesTheOneBeforeOnTheScreen()
         async throws
     {
         let rig = try await Rig()
@@ -295,7 +316,7 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
         #expect(kept.page?.version == 4 && kept.failing == nil)
     }
 
-    @Test(.timeLimit(.minutes(1))) func everyVersionOfAPageCanBeMarked() async throws {
+    @Test(.timeLimit(.minutes(3))) func everyVersionOfAPageCanBeMarked() async throws {
         let rig = try await Rig()
         let script = PageScript(name: CommentScript.name, source: CommentScript.source)
         let kept = ShownPage(loader: rig.loader, acts: rig.acts, beside: script)
