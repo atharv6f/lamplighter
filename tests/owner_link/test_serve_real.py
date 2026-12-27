@@ -2,7 +2,6 @@
 
 import asyncio
 import base64
-import json
 import signal
 import subprocess
 import sys
@@ -13,8 +12,8 @@ from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import LinkHelloReturns
+from scripts.owner_contract import read_contract
 from tests.owner_link.greeted import HELLO
-from tests.owner_link.request_book import CONTRACT
 from tests.owner_link.serve_real import READY
 
 # Far longer than a start or a reply takes, so only a hang reaches it.
@@ -123,7 +122,7 @@ def test_a_folder_reached_through_a_link_is_served_at_its_real_path(
 
 def reads_with_nothing_to_give() -> list[str]:
     # The reads the app may send with no params at all.
-    methods = json.loads(CONTRACT.read_text(encoding="utf-8"))["method"]
+    methods = read_contract()["method"]
     return [
         name
         for name, method in methods.items()

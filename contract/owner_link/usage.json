@@ -1,0 +1,165 @@
+{
+ "record": {
+  "DayUse": {
+   "doc": "One day's use against the day's limits, when any are set. The day is the UTC day, or the owner's when `day_follows_zone` is on and a zone is set.",
+   "fields": [
+    [
+     "day",
+     "Day",
+     "The day counted."
+    ],
+    [
+     "resets_at",
+     "Time",
+     "When the count starts again: the next midnight of the zone the day is counted in."
+    ],
+    [
+     "spent",
+     "Money",
+     "Spent so far."
+    ],
+    [
+     "cap",
+     "Money?",
+     "The most to spend in a day. Left out when there is no limit."
+    ],
+    [
+     "unpriced_calls",
+     "int",
+     "Model calls so far that have no price. They are in no sum, and are never counted as zero."
+    ],
+    [
+     "runs",
+     "int",
+     "Runs started so far."
+    ],
+    [
+     "cap_runs",
+     "int?",
+     "The most runs in a day. Left out when there is no limit."
+    ]
+   ]
+  },
+  "DayCost": {
+   "doc": "One day's cost and runs.",
+   "fields": [
+    [
+     "day",
+     "Day",
+     "The day, as the service counts it."
+    ],
+    [
+     "cost",
+     "Money",
+     "The sum of the priced calls."
+    ],
+    [
+     "unpriced_calls",
+     "int",
+     "Calls with no price. They are in no sum, and never counted as zero."
+    ],
+    [
+     "runs",
+     "int",
+     "Runs started."
+    ],
+    [
+     "by_model",
+     "{Money}",
+     "The cost of each model's priced calls, by model name."
+    ]
+   ]
+  },
+  "UsageLimits": {
+   "doc": "The limits the owner has set. One left out is no limit, which is how Lamplighter comes.",
+   "fields": [
+    [
+     "day_cost",
+     "Money?",
+     "The most to spend in a day."
+    ],
+    [
+     "day_runs",
+     "int?",
+     "The most runs to start in a day."
+    ],
+    [
+     "run_cost",
+     "Money?",
+     "The most one run may spend."
+    ],
+    [
+     "run_seconds",
+     "int?",
+     "The longest one run may work."
+    ],
+    [
+     "run_steps",
+     "int?",
+     "The most model calls one run may make."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "usage": {
+   "doc": "Cost and runs by day, and the owner's limits.",
+   "after": [
+    "settings"
+   ]
+  }
+ },
+ "method": {
+  "usage.get": {
+   "kind": "read",
+   "needs": "usage",
+   "doc": "Cost and runs by day, and the owner's limits.",
+   "params": [
+    [
+     "days",
+     "int?",
+     "How many days back. Left out: 7."
+    ]
+   ],
+   "result": [
+    [
+     "today",
+     "DayUse",
+     "Today against the day's limits."
+    ],
+    [
+     "days",
+     "[DayCost]",
+     "Newest first."
+    ],
+    [
+     "limits",
+     "UsageLimits",
+     "The limits in force now."
+    ],
+    [
+     "move_ups",
+     "{int}",
+     "Runs that moved up to a paid model in the period, by the code's reason for the move."
+    ]
+   ]
+  },
+  "usage.set_limits": {
+   "kind": "act",
+   "needs": "usage",
+   "doc": "Set the owner's limits, all of them at once: one left out is taken away. They hold from the next run on, with no restart.",
+   "params": [
+    [
+     "limits",
+     "UsageLimits",
+     "The limits as they shall be."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "bad_setting"
+   ]
+  }
+ }
+}

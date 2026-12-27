@@ -1,0 +1,1547 @@
+{
+ "scalar": {
+  "JobId": {
+   "doc": "A job's id, which it keeps for good.",
+   "base": "string"
+  },
+  "OccurrenceKey": {
+   "doc": "The key of one occurrence of a job in the run ledger.",
+   "base": "string"
+  }
+ },
+ "enum": {
+  "JobEndingKind": {
+   "doc": "How a job's own run said the job went. It is the model's word: `could_not_finish` can be taken at that, and `done` never makes a run verified.",
+   "values": {
+    "done": "It did all that was asked, also when what it found is bad news.",
+    "nothing_new": "It looked, and there was nothing to report.",
+    "could_not_finish": "Some part of it couldn't be done. The headline names what was missing."
+   }
+  },
+  "OccurrenceState": {
+   "doc": "How one occurrence of a job stands.",
+   "values": {
+    "running": "Its run is open.",
+    "waiting": "It waits for the owner: for an answer to a question, or for a new sign-in, which `reason` says.",
+    "ok": "It ran and its result reached the owner.",
+    "failed": "It ran and failed, or its check failed.",
+    "delivery_failed": "It ran and its result could not be delivered.",
+    "refused": "It was not started. `reason` says why.",
+    "skipped": "It was not started because of another occurrence or because nothing was new. `reason` says which.",
+    "expired": "It waited on a question nobody answered."
+   }
+  },
+  "Weekday": {
+   "doc": "A day of the week.",
+   "values": {
+    "mon": "Monday.",
+    "tue": "Tuesday.",
+    "wed": "Wednesday.",
+    "thu": "Thursday.",
+    "fri": "Friday.",
+    "sat": "Saturday.",
+    "sun": "Sunday."
+   }
+  },
+  "Telling": {
+   "doc": "When a job tells the owner about a run. New to build.",
+   "values": {
+    "always": "After every run.",
+    "news_or_problem": "Only when there is news or a problem. Silence then means it ran, passed and said it found nothing new."
+   }
+  },
+  "JobStartKind": {
+   "doc": "What starts a job.",
+   "values": {
+    "times": "Times of the day.",
+    "every": "Every so many minutes.",
+    "once": "One time."
+   }
+  }
+ },
+ "record": {
+  "JobName": {
+   "doc": "The job a session runs. A private job's id is shown only on this Mac, which the link never leaves.",
+   "fields": [
+    [
+     "job",
+     "JobId",
+     "The job."
+    ],
+    [
+     "private",
+     "bool",
+     "Whether it is private."
+    ],
+    [
+     "rehearsal",
+     "bool",
+     "Whether this is a rehearsal, which does nothing in the world."
+    ]
+   ]
+  },
+  "JobEnding": {
+   "doc": "What a job's own run said of how the job went.",
+   "fields": [
+    [
+     "ending",
+     "JobEndingKind",
+     "How it went."
+    ],
+    [
+     "headline",
+     "MarkedText",
+     "What it did, or what was missing, in one line of at most 120 characters. The model wrote it, so its source is `model`."
+    ]
+   ]
+  },
+  "DueTime": {
+   "doc": "One time a job is due.",
+   "fields": [
+    [
+     "job",
+     "JobName",
+     "The job."
+    ],
+    [
+     "at",
+     "Time",
+     "When."
+    ],
+    [
+     "skipped",
+     "bool",
+     "True when the owner chose to skip this one."
+    ]
+   ]
+  },
+  "JobLimits": {
+   "doc": "A job's own limits on one run. One left out is the owner's own limit for any run, when they have set it.",
+   "fields": [
+    [
+     "steps",
+     "int?",
+     "Model calls a run may make."
+    ],
+    [
+     "seconds",
+     "int?",
+     "How long a run may take."
+    ],
+    [
+     "cost",
+     "Money?",
+     "What a run may spend."
+    ]
+   ]
+  },
+  "RunUse": {
+   "doc": "What a run used.",
+   "fields": [
+    [
+     "steps",
+     "int",
+     "Model calls."
+    ],
+    [
+     "seconds",
+     "int",
+     "Time."
+    ],
+    [
+     "cost",
+     "Money",
+     "Money."
+    ]
+   ]
+  },
+  "FirstLook": {
+   "doc": "A cheap look a job takes before it starts a run. When nothing is new, the occurrence is skipped with the reason `nothing_new`.",
+   "fields": [
+    [
+     "script",
+     "MarkedText?",
+     "The script it runs, whole."
+    ],
+    [
+     "addresses",
+     "[string]",
+     "The addresses it checks for a change."
+    ]
+   ]
+  },
+  "ToldLine": {
+   "doc": "One thing a job was told.",
+   "fields": [
+    [
+     "text",
+     "MarkedText",
+     "The words."
+    ],
+    [
+     "chat",
+     "SessionId?",
+     "The chat they came from. Null for words typed in the form."
+    ],
+    [
+     "message",
+     "int?",
+     "The place of the message in that chat's log."
+    ]
+   ]
+  },
+  "AtTimesStart": {
+   "doc": "A job starts at times of the day.",
+   "fields": [
+    [
+     "kind",
+     "JobStartKind",
+     "`times`."
+    ],
+    [
+     "times",
+     "[string]",
+     "Local times, as 07:30."
+    ],
+    [
+     "days",
+     "[Weekday]",
+     "The days, all seven for every day."
+    ]
+   ]
+  },
+  "EveryStart": {
+   "doc": "A job starts every so many minutes.",
+   "fields": [
+    [
+     "kind",
+     "JobStartKind",
+     "`every`."
+    ],
+    [
+     "minutes",
+     "int",
+     "How many."
+    ]
+   ]
+  },
+  "OnceStart": {
+   "doc": "A job starts once.",
+   "fields": [
+    [
+     "kind",
+     "JobStartKind",
+     "`once`."
+    ],
+    [
+     "at",
+     "string",
+     "The local time, as 2027-01-04 09:00."
+    ]
+   ]
+  },
+  "JobUntil": {
+   "doc": "When a job is over. It has a day, words, or both.",
+   "fields": [
+    [
+     "date",
+     "string?",
+     "The last local day, as 2027-01-04."
+    ],
+    [
+     "words",
+     "string?",
+     "Words that say when, which a run of the job reads."
+    ]
+   ]
+  },
+  "JobNextStep": {
+   "doc": "One thing that comes next in a job.",
+   "fields": [
+    [
+     "text",
+     "MarkedText",
+     "What."
+    ],
+    [
+     "date",
+     "string?",
+     "Its local day, when it has one."
+    ]
+   ]
+  },
+  "JobStanding": {
+   "doc": "Where a job stands, as one of its runs wrote it.",
+   "fields": [
+    [
+     "headline",
+     "MarkedText",
+     "It in a few words."
+    ],
+    [
+     "line",
+     "MarkedText?",
+     "A line under it."
+    ],
+    [
+     "next",
+     "[JobNextStep]",
+     "What comes next, soonest first."
+    ],
+    [
+     "due_at",
+     "Time",
+     "When the run that wrote it was due."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The session of that run."
+    ],
+    [
+     "private",
+     "bool",
+     "Whether that run was private."
+    ]
+   ]
+  },
+  "Job": {
+   "doc": "One job in force, with every default filled in. It follows the code's `ScheduledJob`.",
+   "fields": [
+    [
+     "id",
+     "JobId",
+     "Its id. A job's id is never used again."
+    ],
+    [
+     "job_hash",
+     "Hash",
+     "The hash of this exact job. A change passes it back."
+    ],
+    [
+     "name",
+     "string?",
+     "What the owner calls it."
+    ],
+    [
+     "brief",
+     "MarkedText",
+     "Its instructions, as the owner confirmed them."
+    ],
+    [
+     "told",
+     "[ToldLine]?",
+     "What it was told, a line for each time. `brief` is all of them, one under the other."
+    ],
+    [
+     "starts",
+     "[JobStart]?",
+     "What starts it. Any of them does."
+    ],
+    [
+     "times",
+     "[string]?",
+     "Times of day, as 07:30, for a job whose one start is at times of the day."
+    ],
+    [
+     "days",
+     "[Weekday]?",
+     "The days of `times`. Null means every day."
+    ],
+    [
+     "every_minutes",
+     "int?",
+     "For a job whose one start is every so many minutes: how many."
+    ],
+    [
+     "once",
+     "string?",
+     "For a job whose one start is once: the local time."
+    ],
+    [
+     "zone",
+     "string",
+     "The zone its times and dates are in."
+    ],
+    [
+     "reply_place",
+     "Place",
+     "Where its result goes. A private job may use only `mac`."
+    ],
+    [
+     "private",
+     "bool",
+     "Whether it is private."
+    ],
+    [
+     "read_outside",
+     "bool",
+     "Whether each run starts as having read outside text, because the job was set up after its chat had."
+    ],
+    [
+     "catch_up_hours",
+     "int",
+     "How late an occurrence may still run."
+    ],
+    [
+     "wait_hours",
+     "int",
+     "How long a run waits on a question."
+    ],
+    [
+     "limits",
+     "JobLimits",
+     "Its own limits."
+    ],
+    [
+     "enabled",
+     "bool",
+     "False while it is paused, and once it has ended."
+    ],
+    [
+     "paused_until",
+     "string?",
+     "The local day it goes on again, as 2027-01-04, for a pause with a date."
+    ],
+    [
+     "until",
+     "JobUntil?",
+     "When it is over, when the owner said so."
+    ],
+    [
+     "ended_at",
+     "Time?",
+     "When the owner ended it. A job also ends once the day of `until` is over."
+    ],
+    [
+     "model",
+     "string?",
+     "The model of the settings it runs on. Null for the main one."
+    ],
+    [
+     "standing",
+     "JobStanding?",
+     "Where it stands, as its newest run wrote it."
+    ],
+    [
+     "check",
+     "string",
+     "The id of its check."
+    ],
+    [
+     "first_look",
+     "FirstLook?",
+     "Its first look, when it has one."
+    ],
+    [
+     "connector_tools",
+     "[string]",
+     "The connector tools it may use."
+    ],
+    [
+     "repo",
+     "string?",
+     "The repository it works on, for a coding job."
+    ],
+    [
+     "base",
+     "string?",
+     "The branch it starts from."
+    ],
+    [
+     "mode",
+     "PermissionMode",
+     "Its permission mode. New to build."
+    ],
+    [
+     "telling",
+     "Telling",
+     "When it tells the owner. New to build."
+    ],
+    [
+     "skill",
+     "SkillName?",
+     "The skill its runs work by. Without it in use, the job does not run."
+    ],
+    [
+     "from_chat",
+     "SessionId?",
+     "The chat that set it up. It may be deleted since. Absent for a job set up on the form."
+    ],
+    [
+     "next_due",
+     "Time?",
+     "When it is next due."
+    ]
+   ]
+  },
+  "Occurrence": {
+   "doc": "One time a job was due, and how it went. It follows the code's `OccurrenceRow`.",
+   "fields": [
+    [
+     "key",
+     "OccurrenceKey",
+     "Its key."
+    ],
+    [
+     "job",
+     "JobName",
+     "The job."
+    ],
+    [
+     "due_at",
+     "Time",
+     "When it was due."
+    ],
+    [
+     "state",
+     "OccurrenceState",
+     "How it stands."
+    ],
+    [
+     "reason",
+     "string?",
+     "Why it was skipped or refused, or waits for a new sign-in. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `skill_missing`, `repo_missing`, `model_missing`, `no_config`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, `called_off` for one the owner paused, ended or removed while it waited, and `you` for one the owner skipped. One that waits for a sign-in has `sign_in_needed:` and the account's name."
+    ],
+    [
+     "late",
+     "bool",
+     "True when it ran as a catch-up after its time."
+    ],
+    [
+     "session",
+     "SessionId?",
+     "Its session, when it ran."
+    ],
+    [
+     "run",
+     "RunId?",
+     "The last run its job started, when it ran. A run your reply started in its session is not one."
+    ],
+    [
+     "tries",
+     "int",
+     "How many runs it took: 1, or more after repairs."
+    ],
+    [
+     "claimed_at",
+     "Time",
+     "When the service took it up."
+    ],
+    [
+     "ended_at",
+     "Time?",
+     "When it ended."
+    ]
+   ]
+  },
+  "ResumeFacts": {
+   "doc": "What turning a paused job back on would do, so that the owner's yes is a yes to all of it. The challenge of `job.resume` says the same in words. New to build.",
+   "fields": [
+    [
+     "paused_since",
+     "Time?",
+     "When it was paused or ended. Null for a job that ended on its last day."
+    ],
+    [
+     "runs_at_once",
+     "Time?",
+     "The missed time that would run straight away, because it is still inside the job's catch-up time. Null when nothing would."
+    ],
+    [
+     "changed",
+     "[MarkedText]",
+     "What changed around the job since it last ran, each in the harness's words: its check, a connector's tools, the version in use, the rules. Empty when nothing did. The last run is the measure, not the pause, because each run saves the hashes it ran under."
+    ],
+    [
+     "never_ran",
+     "bool",
+     "True when the job has no run yet, so there is nothing to compare with."
+    ]
+   ]
+  },
+  "JobForm": {
+   "doc": "What the owner fills in for a new job or a change to one. The fields are the brief's.",
+   "fields": [
+    [
+     "id",
+     "JobId?",
+     "The job to change. Left out for a new job."
+    ],
+    [
+     "name",
+     "string?",
+     "What the owner calls it. A new job needs one, and its id is made from it. Left out, a change keeps the job's."
+    ],
+    [
+     "brief",
+     "string",
+     "What to do."
+    ],
+    [
+     "times",
+     "[string]?",
+     "Times of day."
+    ],
+    [
+     "days",
+     "[Weekday]?",
+     "Days of the week."
+    ],
+    [
+     "every_minutes",
+     "int?",
+     "Or: every this many minutes."
+    ],
+    [
+     "once",
+     "string?",
+     "Or: once, at this local time."
+    ],
+    [
+     "reply_place",
+     "Place",
+     "Where the result goes."
+    ],
+    [
+     "private",
+     "bool",
+     "Whether it is private."
+    ],
+    [
+     "catch_up_hours",
+     "int?",
+     "How late an occurrence may still run."
+    ],
+    [
+     "wait_hours",
+     "int?",
+     "How long a run waits on a question."
+    ],
+    [
+     "limits",
+     "JobLimits?",
+     "Its own limits."
+    ],
+    [
+     "mode",
+     "PermissionMode",
+     "Its permission mode."
+    ],
+    [
+     "telling",
+     "Telling?",
+     "When it tells the owner."
+    ],
+    [
+     "skill",
+     "string?",
+     "The skill its runs work by. An empty text for none. Left out, a change keeps the job's."
+    ],
+    [
+     "until",
+     "JobUntil?",
+     "When it is over. One with no day and no words for never. Left out, a change keeps the job's."
+    ],
+    [
+     "model",
+     "string?",
+     "The model of the settings it runs on. An empty text for the main one. Left out, a change keeps the job's."
+    ],
+    [
+     "connector_tools",
+     "[string]?",
+     "The connector tools it may use."
+    ],
+    [
+     "repo",
+     "string?",
+     "The repository, for a coding job."
+    ],
+    [
+     "base",
+     "string?",
+     "The branch it starts from."
+    ],
+    [
+     "first_look_addresses",
+     "[string]?",
+     "Addresses to check for a change before a run."
+    ],
+    [
+     "draft_check",
+     "bool?",
+     "True drafts a check for its runs. False leaves the job with none of its own. Left out, a change that leaves the job's words alone keeps its check, and any other job has none."
+    ]
+   ]
+  },
+  "PlantedCase": {
+   "doc": "One planted answer a check was tried on.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "What was planted."
+    ],
+    [
+     "wrong",
+     "bool",
+     "True for a planted wrong answer, false for a right one."
+    ],
+    [
+     "caught",
+     "bool",
+     "For a wrong answer: whether the check failed it. For a right one: whether the check passed it."
+    ]
+   ]
+  },
+  "JobDraft": {
+   "doc": "A job that is drafted and not in force. The service keeps it, so the owner can leave and come back.",
+   "fields": [
+    [
+     "draft",
+     "string",
+     "The draft's id."
+    ],
+    [
+     "draft_hash",
+     "Hash",
+     "The hash of this exact draft. The save passes it back."
+    ],
+    [
+     "job",
+     "Job",
+     "The job as it would be."
+    ],
+    [
+     "replaces",
+     "Hash?",
+     "For a change, the hash of the job in force that it replaces."
+    ],
+    [
+     "changed",
+     "[string]",
+     "For a change, the names of the fields that differ."
+    ],
+    [
+     "before",
+     "Job?",
+     "For a change a chat asked for, the job as it is now. Null for a draft made on the form."
+    ],
+    [
+     "check_text",
+     "MarkedText?",
+     "The drafted check, whole. Null until it is drafted, and for a change that keeps the job's check."
+    ],
+    [
+     "first_look_script",
+     "MarkedText?",
+     "The drafted first-look script, whole."
+    ],
+    [
+     "planted",
+     "[PlantedCase]",
+     "The planted cases the check was tried on."
+    ],
+    [
+     "strength",
+     "CheckStrength?",
+     "What the check counts as after the try."
+    ],
+    [
+     "from_chat",
+     "SessionId?",
+     "The chat it was proposed in, when it came from one."
+    ],
+    [
+     "level",
+     "ConfirmLevel",
+     "What saving it will take: a press when it only takes power away, else the stronger confirmation."
+    ],
+    [
+     "made_at",
+     "Time",
+     "When it was drafted."
+    ]
+   ]
+  },
+  "Check": {
+   "doc": "A check: a script that looks at a run and says pass, fail or unknown.",
+   "fields": [
+    [
+     "id",
+     "string",
+     "Its id."
+    ],
+    [
+     "check_hash",
+     "Hash",
+     "The hash of its text."
+    ],
+    [
+     "text",
+     "MarkedText",
+     "The check, whole."
+    ],
+    [
+     "strength",
+     "CheckStrength",
+     "What a pass is worth. `verifies` only when it caught every planted wrong answer and passed every right one."
+    ],
+    [
+     "measured",
+     "CheckMeasured",
+     "Whether it has been tried."
+    ],
+    [
+     "planted",
+     "[PlantedCase]",
+     "The planted cases of its last try."
+    ],
+    [
+     "jobs",
+     "[JobId]",
+     "The jobs that use it."
+    ]
+   ]
+  },
+  "AuditRun": {
+   "doc": "One run of the week's sample, as the audit shows it.",
+   "fields": [
+    [
+     "run",
+     "Run",
+     "The run, with its verdict and evidence."
+    ],
+    [
+     "first_message",
+     "MarkedText?",
+     "What started it."
+    ],
+    [
+     "reply",
+     "MarkedText",
+     "The reply as delivered."
+    ],
+    [
+     "label",
+     "string?",
+     "The owner's label, once given: `right` or `wrong`."
+    ]
+   ]
+  },
+  "AuditRate": {
+   "doc": "How often one check's passes were right, from the owner's labels of the week's sample. A label given outside the sample is never counted here: the sample is what makes the rate fair.",
+   "fields": [
+    [
+     "check",
+     "string",
+     "The check."
+    ],
+    [
+     "labelled",
+     "int",
+     "Passes labelled."
+    ],
+    [
+     "wrong",
+     "int",
+     "Of those, how many the owner called wrong."
+    ],
+    [
+     "low_ppm",
+     "int",
+     "The low end of the range the true rate of wrong passes lies in, in parts per million."
+    ],
+    [
+     "high_ppm",
+     "int",
+     "The high end."
+    ]
+   ]
+  },
+  "SecondLookRate": {
+   "doc": "How often passes that carried one second-look reason were wrong, from the owner's labels of the week's sample. It is how a reason earns its place: one whose passes are wrong no more often than unmarked ones is noise and is taken out. New to build.",
+   "fields": [
+    [
+     "reason",
+     "SecondLookReason?",
+     "The reason. Null for the row of passes that carried no mark."
+    ],
+    [
+     "labelled",
+     "int",
+     "Sampled passes labelled."
+    ],
+    [
+     "wrong",
+     "int",
+     "Of those, how many the owner called wrong."
+    ],
+    [
+     "low_ppm",
+     "int",
+     "The low end of the range the true rate lies in, in parts per million."
+    ],
+    [
+     "high_ppm",
+     "int",
+     "The high end."
+    ]
+   ]
+  },
+  "Rehearsal": {
+   "doc": "What a rehearsal of a job showed. Nothing in it happened in the world.",
+   "fields": [
+    [
+     "session",
+     "SessionId",
+     "The rehearsal's own session, to read step by step."
+    ],
+    [
+     "run",
+     "Run",
+     "The rehearsal run."
+    ],
+    [
+     "reply",
+     "MarkedText?",
+     "What the model replied, which a real run would send you. Null when the run ended with no reply of its own: the run's `detail` then says why."
+    ],
+    [
+     "refused",
+     "int",
+     "Changes, and calls that would have asked first, each refused."
+    ],
+    [
+     "saw_nothing",
+     "bool",
+     "True when it needed the web or an account while all work is kept on this Mac."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "jobs": {
+   "doc": "Jobs and the run ledger as records, the board, and the acts on one due time: run now, skip, pause.",
+   "after": [
+    "sessions"
+   ]
+  },
+  "job_edit": {
+   "doc": "Set up, change and remove a job from the app, with its check drafted and tried on planted cases before the owner confirms.",
+   "after": [
+    "jobs",
+    "operations"
+   ]
+  },
+  "checks": {
+   "doc": "Read a check, and try it on planted wrong and right answers.",
+   "after": [
+    "jobs",
+    "operations"
+   ]
+  },
+  "audit": {
+   "doc": "The weekly sample of runs that passed, and the owner's label for each.",
+   "after": [
+    "sessions"
+   ]
+  },
+  "rehearsal": {
+   "doc": "Rehearse a job when the owner asks: a run in which every change and every outward action is refused.",
+   "after": [
+    "jobs",
+    "operations"
+   ]
+  }
+ },
+ "reason": {
+  "job_running": {
+   "kind": "conflict",
+   "doc": "The job has a run open."
+  },
+  "bad_job": {
+   "kind": "invalid_input",
+   "doc": "The form does not make a job that can be saved. `message` names the field."
+  },
+  "check_not_ready": {
+   "kind": "conflict",
+   "doc": "The draft has no check yet, or its check has not been tried."
+  },
+  "already_labelled": {
+   "kind": "conflict",
+   "doc": "The run has its label. A label is never changed."
+  }
+ },
+ "method": {
+  "activity.board": {
+   "kind": "read",
+   "needs": "jobs",
+   "doc": "The five columns of Activity, read at one moment so that they agree. A card is never moved by a client: the record moves it.",
+   "params": [
+    [
+     "day",
+     "Day",
+     "The owner's day to show."
+    ]
+   ],
+   "result": [
+    [
+     "up_next",
+     "[DueTime]",
+     "Each job's next time, soonest first, however far off, with any time the owner skipped before it. It is the time the job's own `next_due` gives. It is about now, whatever the day asked: a client shows it only on today."
+    ],
+    [
+     "running",
+     "[Working]",
+     "What is running now."
+    ],
+    [
+     "needs_you",
+     "[AttentionEntry]",
+     "What needs the owner, questions first."
+    ],
+    [
+     "done",
+     "[Run]",
+     "Runs of the day whose check passed. A run that failed, was stopped or could not be checked is never in here."
+    ],
+    [
+     "did_not_run",
+     "[Occurrence]",
+     "Each time a job was due and did not run, with the reason."
+    ]
+   ]
+  },
+  "job.list": {
+   "kind": "read",
+   "needs": "jobs",
+   "doc": "The jobs in force, and any draft not yet saved.",
+   "result": [
+    [
+     "jobs",
+     "[Job]",
+     "The job set up first comes first."
+    ],
+    [
+     "drafts",
+     "[JobDraft]",
+     "Drafts the owner has not confirmed yet."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `jobs` collection."
+    ]
+   ]
+  },
+  "job.get": {
+   "kind": "read",
+   "needs": "jobs",
+   "doc": "One job.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "job",
+     "Job",
+     "The job."
+    ],
+    [
+     "upcoming",
+     "[DueTime]",
+     "Its next few due times."
+    ],
+    [
+     "if_resumed",
+     "ResumeFacts?",
+     "For a paused job: what turning it back on would do. Null for a job that is on."
+    ]
+   ]
+  },
+  "job.runs": {
+   "kind": "read",
+   "needs": "jobs",
+   "doc": "Occurrences from the run ledger, newest first: one row for every time a job was due, whether or not it ran.",
+   "params": [
+    [
+     "job",
+     "JobId?",
+     "Only this job's."
+    ],
+    [
+     "states",
+     "[OccurrenceState]?",
+     "Only these states."
+    ],
+    [
+     "from",
+     "Time?",
+     "Due at or after this."
+    ],
+    [
+     "to",
+     "Time?",
+     "Due before this."
+    ],
+    [
+     "cursor",
+     "Cursor?",
+     "Where the page starts."
+    ],
+    [
+     "limit",
+     "int?",
+     "How many."
+    ]
+   ],
+   "result": [
+    [
+     "occurrences",
+     "[Occurrence]",
+     "The page."
+    ],
+    [
+     "runs",
+     "[Run]",
+     "The last run of each occurrence that ran."
+    ],
+    [
+     "next",
+     "Cursor?",
+     "Where the next page starts, when there is one."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `job_runs` collection."
+    ]
+   ]
+  },
+  "job.day": {
+   "kind": "read",
+   "needs": "jobs",
+   "doc": "One day, hour by hour: what was due and how it went, what is running, and what is still to come.",
+   "params": [
+    [
+     "day",
+     "Day",
+     "The owner's day."
+    ]
+   ],
+   "result": [
+    [
+     "occurrences",
+     "[Occurrence]",
+     "Every occurrence due on the day."
+    ],
+    [
+     "upcoming",
+     "[DueTime]",
+     "What is still due on the day."
+    ]
+   ]
+  },
+  "job.use": {
+   "kind": "read",
+   "needs": "jobs",
+   "doc": "What a job's runs used, added up, so that limits can be fitted to them.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "runs",
+     "int?",
+     "How many of its newest runs to add up."
+    ]
+   ],
+   "result": [
+    [
+     "counted",
+     "int",
+     "How many runs were added up."
+    ],
+    [
+     "most",
+     "RunUse",
+     "The most any one run used."
+    ],
+    [
+     "typical",
+     "RunUse",
+     "What the middle run used."
+    ],
+    [
+     "unpriced",
+     "int",
+     "Runs whose cost has no price and is in no sum."
+    ],
+    [
+     "first_looks",
+     "int",
+     "First looks taken."
+    ],
+    [
+     "nothing_new",
+     "int",
+     "Occurrences skipped because nothing was new."
+    ]
+   ]
+  },
+  "job.run_now": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Run a job now, once, beside its schedule. It is a new row in the run ledger and counts towards the day's limits.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "occurrence",
+     "Occurrence",
+     "The new occurrence."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "refused",
+   "reasons": [
+    "cap_reached",
+    "local_model_down",
+    "job_running"
+   ]
+  },
+  "job.skip": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Skip one due time of a job. The ledger records it as skipped by the owner.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "at",
+     "Time",
+     "The due time to skip, as shown."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "job_running"
+   ]
+  },
+  "job.pause": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Pause a job. It takes power away, so it is a press.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "until",
+     "string?",
+     "The local day it goes on again by itself, as 2027-01-04. Left out, it stays paused."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "bad_job",
+    "changed_since_shown"
+   ]
+  },
+  "job.end": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "End a job. It starts no more, and its runs and all it made stay. It takes power away, so it is a press.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
+  },
+  "job.resume": {
+   "kind": "act",
+   "needs": "jobs",
+   "doc": "Turn a job that is paused or has ended back on. It always takes the stronger confirmation.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ],
+    [
+     "job_hash",
+     "Hash",
+     "The job as the owner saw it."
+    ]
+   ],
+   "confirm": "strong",
+   "safe_mode": "works",
+   "why": "After it, Lamplighter can again do something with nobody watching that it could not do just before. That is adding standing power, also when the owner is giving back a power they took away themselves. The challenge says what the job does, what changed around it since it last ran, and whether an occurrence will run at once. The owner agreed on 10 Dec 2026.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown"
+   ]
+  },
+  "job.remove": {
+   "kind": "act",
+   "needs": "job_edit",
+   "doc": "Remove a job. Its past runs stay in the record, and its id is never used again.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "job_running"
+   ]
+  },
+  "job.draft": {
+   "kind": "act",
+   "needs": "job_edit",
+   "doc": "Draft a new job or a change to one from a form. The service drafts the check and tries it on planted cases, which takes a while, so this starts an operation. A change that leaves the job's words alone keeps the job's check, unless the form asks for a new one, and its draft is ready at once. Nothing is in force until the draft is saved.",
+   "params": [
+    [
+     "form",
+     "JobForm",
+     "The form."
+    ]
+   ],
+   "result": [
+    [
+     "operation",
+     "Operation",
+     "The drafting."
+    ]
+   ],
+   "gives": "JobDraft",
+   "confirm": "none",
+   "safe_mode": "refused",
+   "reasons": [
+    "bad_job",
+    "private_stays",
+    "cap_reached",
+    "local_model_down"
+   ]
+  },
+  "job.save": {
+   "kind": "act",
+   "needs": "job_edit",
+   "doc": "Put a draft in force, exactly as it was shown. A job cannot be saved without a check.",
+   "params": [
+    [
+     "draft",
+     "string",
+     "The draft."
+    ],
+    [
+     "draft_hash",
+     "Hash",
+     "The draft as the owner saw it."
+    ]
+   ],
+   "result": [
+    [
+     "job",
+     "Job",
+     "The job now in force."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "A job runs later with nobody watching. Setting one up or changing it adds standing power and takes the stronger confirmation, as it does in a chat (`standing_change`). A change that only takes power away, such as a tighter mode, is a press, and so is a change of its own limits. The service works out which from the draft.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "check_not_ready"
+   ]
+  },
+  "job.discard_draft": {
+   "kind": "act",
+   "needs": "job_edit",
+   "doc": "Throw a draft away.",
+   "params": [
+    [
+     "draft",
+     "string",
+     "The draft."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "check.get": {
+   "kind": "read",
+   "needs": "checks",
+   "doc": "One check, with what its last try caught.",
+   "params": [
+    [
+     "check",
+     "string",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "check",
+     "Check",
+     "The check."
+    ]
+   ]
+  },
+  "check.try": {
+   "kind": "act",
+   "needs": "checks",
+   "doc": "Try a check on its planted cases again. It changes what the check counts as, never the check.",
+   "params": [
+    [
+     "check",
+     "string",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "operation",
+     "Operation",
+     "The try."
+    ]
+   ],
+   "gives": "Check",
+   "confirm": "none",
+   "safe_mode": "refused"
+  },
+  "audit.sample": {
+   "kind": "read",
+   "needs": "audit",
+   "doc": "The week's fixed sample of 10 runs that passed, and the rates from every label so far.",
+   "result": [
+    [
+     "week_of",
+     "Day",
+     "The week the sample is for."
+    ],
+    [
+     "runs",
+     "[AuditRun]",
+     "The sample."
+    ],
+    [
+     "rates",
+     "[AuditRate]",
+     "One row a check."
+    ],
+    [
+     "second_look",
+     "[SecondLookRate]",
+     "For each reason a pass was marked worth a second look, how often such passes were wrong, and the same for passes with no mark. New to build."
+    ]
+   ]
+  },
+  "audit.label": {
+   "kind": "act",
+   "needs": "audit",
+   "doc": "Label a run right or wrong. A label is given once and never changed. Labelling a run that could not be checked also takes it out of what needs the owner.",
+   "params": [
+    [
+     "run",
+     "RunId",
+     "Which."
+    ],
+    [
+     "label",
+     "string",
+     "`right` or `wrong`."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "already_labelled"
+   ]
+  },
+  "job.rehearse": {
+   "kind": "act",
+   "needs": "rehearsal",
+   "doc": "Rehearse a job once. It reads the web and the job's accounts as the job would, and every change is refused. It uses a model and counts towards the day's limits.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "operation",
+     "Operation",
+     "The rehearsal."
+    ]
+   ],
+   "gives": "Rehearsal",
+   "confirm": "press",
+   "safe_mode": "refused",
+   "reasons": [
+    "cap_reached",
+    "local_model_down"
+   ]
+  }
+ },
+ "event": {
+  "wake_checked": {
+   "doc": "A job took its first look.",
+   "only_in": "job.runs"
+  }
+ },
+ "collection": {
+  "jobs": {
+   "doc": "The jobs in force and the drafts.",
+   "read": "job.list"
+  },
+  "job_runs": {
+   "doc": "The run ledger.",
+   "read": "job.runs"
+  }
+ },
+ "union": {
+  "JobStart": {
+   "doc": "One thing that starts a job. A client that does not know a value of `kind` says that the job starts in a way it cannot show.",
+   "tag": "kind",
+   "cases": {
+    "times": "AtTimesStart",
+    "every": "EveryStart",
+    "once": "OnceStart"
+   }
+  }
+ }
+}

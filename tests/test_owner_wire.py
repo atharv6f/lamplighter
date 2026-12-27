@@ -222,7 +222,9 @@ def test_every_case_of_every_union_comes_back_as_its_own_record(
     holder: type, field: str, case: type
 ) -> None:
     made = sample_record(case)
-    in_list = get_origin(get_type_hints(holder)[field]) is tuple
+    hint = get_type_hints(holder)[field]
+    # A list may be optional, and is then one part of the field's type.
+    in_list = tuple in map(get_origin, (hint, *get_args(hint)))
     held = sample_record(holder, **{field: (made,) if in_list else made})
     wire = json.loads(json.dumps(to_wire(held)))
 

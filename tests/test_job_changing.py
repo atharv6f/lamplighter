@@ -502,5 +502,4 @@ def test_the_question_draws_a_pause_as_one(tmp_path: Path) -> None:
     asked = "2026-11-26T07:36:00.000Z"
     drawn = proposed_job(dict(plan.whole), ("a1", "h1", "press"), "chat-1", asked)
     assert drawn is not None and drawn.before is not None
-    assert (drawn.before.state, drawn.job.state) == ("on", "paused")
-    assert drawn.job.paused_at == asked
+    assert (drawn.before.enabled, drawn.job.enabled) == (True, False)

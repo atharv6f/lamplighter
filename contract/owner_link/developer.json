@@ -1,0 +1,804 @@
+{
+ "record": {
+  "SavedEvent": {
+   "doc": "One event of the log, exactly as saved, in its newest form. For the Developer page only: every other screen reads the projected records, so that a change to a payload never breaks them.",
+   "fields": [
+    [
+     "pos",
+     "Pos",
+     "Its place in the log."
+    ],
+    [
+     "session",
+     "SessionId",
+     "Its session."
+    ],
+    [
+     "seq",
+     "int",
+     "Its number within the session."
+    ],
+    [
+     "event_type",
+     "string",
+     "Its type, as the code names it."
+    ],
+    [
+     "v",
+     "int",
+     "The version of its payload."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was saved."
+    ],
+    [
+     "payload",
+     "Json",
+     "Its payload. Secrets were replaced before it was saved."
+    ]
+   ]
+  },
+  "SentPart": {
+   "doc": "One part of what a model was sent.",
+   "fields": [
+    [
+     "role",
+     "string",
+     "`system`, `user`, `assistant` or `tool`."
+    ],
+    [
+     "text",
+     "MarkedText",
+     "The text, with its source. Outside text stays marked."
+    ],
+    [
+     "cached",
+     "bool",
+     "Whether the provider read it from its cache."
+    ]
+   ]
+  },
+  "DecisionRow": {
+   "doc": "One decision of the rules, or one change of a mode, as saved.",
+   "fields": [
+    [
+     "at",
+     "Time",
+     "When."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The session."
+    ],
+    [
+     "run",
+     "RunId?",
+     "The run."
+    ],
+    [
+     "step",
+     "ItemId?",
+     "The step, to open."
+    ],
+    [
+     "tool",
+     "string?",
+     "The tool, as the code names it."
+    ],
+    [
+     "action_class",
+     "ActionClass?",
+     "The kind of action."
+    ],
+    [
+     "decision",
+     "Decision?",
+     "What was decided."
+    ],
+    [
+     "rule",
+     "string?",
+     "The rule that decided, as the code names it."
+    ],
+    [
+     "strong",
+     "StrongReason?",
+     "Why its yes needed the stronger confirmation, when it did."
+    ],
+    [
+     "ending",
+     "QuestionEnding?",
+     "How its question ended, when it asked."
+    ],
+    [
+     "flagged",
+     "bool",
+     "Whether the detector flagged what the call read."
+    ],
+    [
+     "mode_to",
+     "PermissionMode?",
+     "For a change of mode, the new mode."
+    ]
+   ]
+  },
+  "ModelDay": {
+   "doc": "One model's share of a day.",
+   "fields": [
+    [
+     "model",
+     "string",
+     "The model."
+    ],
+    [
+     "calls",
+     "int",
+     "Calls."
+    ],
+    [
+     "seconds",
+     "number",
+     "Time spent waiting for it."
+    ],
+    [
+     "tokens_in",
+     "int",
+     "Tokens sent."
+    ],
+    [
+     "tokens_cached",
+     "int",
+     "Of those, read from the provider's cache."
+    ],
+    [
+     "tokens_out",
+     "int",
+     "Tokens received."
+    ],
+    [
+     "cost",
+     "Money?",
+     "Cost. Null with no price."
+    ]
+   ]
+  },
+  "StoreSize": {
+   "doc": "The size of one part of the store.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "The part."
+    ],
+    [
+     "bytes",
+     "int",
+     "Its size."
+    ],
+    [
+     "rows",
+     "int?",
+     "Its rows, when it has rows."
+    ]
+   ]
+  },
+  "Agent": {
+   "doc": "One program launchd runs for Lamplighter.",
+   "fields": [
+    [
+     "label",
+     "string",
+     "Its launchd label."
+    ],
+    [
+     "what",
+     "string",
+     "`service`, `model`, `detector` or `trace_viewer`."
+    ],
+    [
+     "running",
+     "bool",
+     "Whether it runs now."
+    ]
+   ]
+  },
+  "RunDifference": {
+   "doc": "Where two runs differ.",
+   "fields": [
+    [
+     "config_differs",
+     "bool",
+     "Whether they ran with different configs."
+    ],
+    [
+     "code_differs",
+     "bool",
+     "Whether they ran with different code."
+    ],
+    [
+     "parts",
+     "[ConfigPart]",
+     "The parts of the config that differ."
+    ],
+    [
+     "first_step",
+     "int?",
+     "The first model call at which they differ. Null when they do not."
+    ],
+    [
+     "line",
+     "MarkedText?",
+     "What differs there, in the harness's words."
+    ]
+   ]
+  },
+  "AskedAgain": {
+   "doc": "What the model answered when one saved call was sent again. No tool ran.",
+   "fields": [
+    [
+     "reply",
+     "MarkedText",
+     "What it wrote this time."
+    ],
+    [
+     "calls",
+     "[string]",
+     "The tools it asked for this time. None of them ran."
+    ],
+    [
+     "same",
+     "bool",
+     "Whether it asked for the same calls as the saved reply."
+    ],
+    [
+     "cost",
+     "Money?",
+     "What asking cost. Null with no price."
+    ],
+    [
+     "first_reply",
+     "MarkedText?",
+     "What it wrote the first time. Null when no reply was saved for the call, as for a call stopped part way."
+    ],
+    [
+     "first_calls",
+     "[string]?",
+     "The tools it asked for the first time. Null when no reply was saved."
+    ]
+   ]
+  },
+  "TestRun": {
+   "doc": "What a run of the product's own tests showed.",
+   "fields": [
+    [
+     "ran",
+     "int",
+     "Tests run."
+    ],
+    [
+     "passed",
+     "int",
+     "Tests passed."
+    ],
+    [
+     "first_failure",
+     "MarkedText?",
+     "The first test that failed, and the promise it checks."
+    ],
+    [
+     "seconds",
+     "number",
+     "How long it took."
+    ]
+   ]
+  },
+  "ConnectionPoint": {
+   "doc": "One connection point and the part that fills it.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "The point, as the code names its port."
+    ],
+    [
+     "line",
+     "MarkedText",
+     "What its callers can rely on, in short."
+    ],
+    [
+     "part",
+     "string",
+     "The part that fills it now."
+    ],
+    [
+     "tests",
+     "int",
+     "How many tests the point has."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "developer": {
+   "doc": "The saved record as it is: events, blobs, what a model was sent, every decision with its rule, the day's report, the machinery, and the way to a run's trace.",
+   "after": [
+    "run_record"
+   ]
+  },
+  "reruns": {
+   "doc": "Ask the model again at one saved step, re-run from a step as a rehearsal, and find where two runs differ.",
+   "after": [
+    "developer",
+    "operations",
+    "rehearsal"
+   ]
+  },
+  "self_tests": {
+   "doc": "Run the product's own tests from the app, on the trial copy: the kill tests and a connection point's tests against a part.",
+   "after": [
+    "developer",
+    "operations"
+   ]
+  }
+ },
+ "reason": {
+  "no_trial_copy": {
+   "kind": "unavailable",
+   "doc": "The trial copy is not set up."
+  }
+ },
+ "method": {
+  "record.events": {
+   "kind": "read",
+   "needs": "developer",
+   "doc": "Events of the log as saved, in order.",
+   "params": [
+    [
+     "session",
+     "SessionId?",
+     "Only this session's."
+    ],
+    [
+     "run",
+     "RunId?",
+     "Only this run's."
+    ],
+    [
+     "after",
+     "Pos?",
+     "Only events after this place."
+    ],
+    [
+     "limit",
+     "int?",
+     "How many."
+    ]
+   ],
+   "result": [
+    [
+     "events",
+     "[SavedEvent]",
+     "In `pos` order."
+    ],
+    [
+     "more",
+     "bool",
+     "Whether there are more after the last one given."
+    ]
+   ]
+  },
+  "record.sent": {
+   "kind": "read",
+   "needs": "developer",
+   "doc": "The exact text a model was sent at one step, built from the event log as saved, with what trimming removed. A private chat's text is shown too: it never left this Mac, and neither does this page.",
+   "params": [
+    [
+     "run",
+     "RunId",
+     "The run."
+    ],
+    [
+     "step",
+     "int",
+     "Which model call of the run, from 1."
+    ]
+   ],
+   "result": [
+    [
+     "model",
+     "string",
+     "The model it was sent to."
+    ],
+    [
+     "parts",
+     "[SentPart]",
+     "What was sent, in order."
+    ],
+    [
+     "tools",
+     "[string]",
+     "The tools offered."
+    ],
+    [
+     "removed",
+     "[MarkedText]",
+     "What was cut from the conversation before this call, one line a cut."
+    ],
+    [
+     "config",
+     "ConfigId",
+     "The config in use."
+    ]
+   ]
+  },
+  "record.decisions": {
+   "kind": "read",
+   "needs": "developer",
+   "doc": "The safety record: every allow, ask and deny with its rule, every question with how it ended, what the detector flagged, and every change of a mode.",
+   "params": [
+    [
+     "from",
+     "Time?",
+     "From this moment."
+    ],
+    [
+     "to",
+     "Time?",
+     "Up to this moment."
+    ],
+    [
+     "rule",
+     "string?",
+     "Only this rule's."
+    ],
+    [
+     "cursor",
+     "Cursor?",
+     "Where the page starts."
+    ],
+    [
+     "limit",
+     "int?",
+     "How many."
+    ]
+   ],
+   "result": [
+    [
+     "rows",
+     "[DecisionRow]",
+     "The page, newest first."
+    ],
+    [
+     "by_rule",
+     "{int}",
+     "How many decisions each rule made in the period."
+    ],
+    [
+     "by_ending",
+     "{int}",
+     "How many questions ended each way."
+    ],
+    [
+     "next",
+     "Cursor?",
+     "Where the next page starts, when there is one."
+    ]
+   ]
+  },
+  "record.trace": {
+   "kind": "read",
+   "needs": "developer",
+   "doc": "The address of one run's trace, or of one call in it, in the trace viewer on this Mac. The app opens it; it draws no trace itself.",
+   "params": [
+    [
+     "run",
+     "RunId",
+     "Which."
+    ],
+    [
+     "step",
+     "int?",
+     "Which model call of the run, from 1, to open that call. Not with `item`."
+    ],
+    [
+     "item",
+     "ItemId?",
+     "The tool call's `StepItem`, to open that call. Not with `step`."
+    ]
+   ],
+   "result": [
+    [
+     "address",
+     "string?",
+     "The address, always on 127.0.0.1. Null when there is none."
+    ],
+    [
+     "why_not",
+     "MarkedText?",
+     "Why there is none: traces are off, the viewer is down, or what was asked for is not sent yet or was deleted in the viewer."
+    ]
+   ]
+  },
+  "record.day": {
+   "kind": "read",
+   "needs": "developer",
+   "doc": "The day's report: one UTC day counted from the log.",
+   "params": [
+    [
+     "day",
+     "Day",
+     "The UTC day."
+    ]
+   ],
+   "result": [
+    [
+     "models",
+     "[ModelDay]",
+     "One row a model."
+    ],
+    [
+     "runs",
+     "[Run]",
+     "The day's runs."
+    ],
+    [
+     "checks",
+     "{int}",
+     "Verdicts by outcome."
+    ],
+    [
+     "no_reply_calls",
+     "int",
+     "Model calls with no saved reply. The provider may have billed them. They are in no sum."
+    ],
+    [
+     "lines",
+     "[MarkedText]",
+     "The report as the harness words it, line by line."
+    ]
+   ]
+  },
+  "machinery.get": {
+   "kind": "read",
+   "needs": "developer",
+   "doc": "How the machinery ran: the cache's share, speed per model, runs ended for repeating themselves, cuts of older text, the store's sizes and the programs launchd runs.",
+   "params": [
+    [
+     "days",
+     "int?",
+     "How many days back. Left out: 7."
+    ]
+   ],
+   "result": [
+    [
+     "cache_ppm",
+     "int?",
+     "The share of sent tokens read from the provider's cache, in parts per million."
+    ],
+    [
+     "models",
+     "[ModelDay]",
+     "Totals a model over the period."
+    ],
+    [
+     "repeats",
+     "int",
+     "Runs ended for repeating themselves."
+    ],
+    [
+     "cuts",
+     "int",
+     "Times older text was cut or summarised."
+    ],
+    [
+     "first_word_seconds",
+     "number?",
+     "The model on this Mac: the wait for its first word now."
+    ],
+    [
+     "first_word_seconds_at_first",
+     "number?",
+     "The same when it was first measured. New to build."
+    ],
+    [
+     "sizes",
+     "[StoreSize]",
+     "The store's sizes."
+    ],
+    [
+     "agents",
+     "[Agent]",
+     "The programs launchd runs."
+    ]
+   ]
+  },
+  "record.compare": {
+   "kind": "read",
+   "needs": "reruns",
+   "doc": "Find the first step where two runs differ, and what differs between their configs.",
+   "params": [
+    [
+     "first",
+     "RunId",
+     "One run."
+    ],
+    [
+     "second",
+     "RunId",
+     "The other."
+    ]
+   ],
+   "result": [
+    [
+     "difference",
+     "RunDifference",
+     "Where they differ."
+    ]
+   ]
+  },
+  "record.first_failure": {
+   "kind": "read",
+   "needs": "reruns",
+   "doc": "Find the first stored config at which a job's check began to fail, from its saved runs.",
+   "params": [
+    [
+     "job",
+     "JobId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "config",
+     "ConfigId?",
+     "The first config under which its check failed. Null when it never failed."
+    ],
+    [
+     "before",
+     "ConfigId?",
+     "The last config under which it passed."
+    ],
+    [
+     "failed_run",
+     "RunId?",
+     "The first run that failed."
+    ],
+    [
+     "passed_run",
+     "RunId?",
+     "The last run that passed."
+    ]
+   ]
+  },
+  "rerun.ask_again": {
+   "kind": "act",
+   "needs": "reruns",
+   "doc": "Send one saved request to the model again and show what it answers. One call, and no tool is run.",
+   "params": [
+    [
+     "run",
+     "RunId",
+     "The run."
+    ],
+    [
+     "step",
+     "int",
+     "Which model call of the run, from 1."
+    ]
+   ],
+   "result": [
+    [
+     "operation",
+     "Operation",
+     "The call."
+    ]
+   ],
+   "gives": "AskedAgain",
+   "confirm": "service",
+   "safe_mode": "refused",
+   "why": "It is a press. When a paid model is involved the service answers with a press challenge first, whose lines say what the call will cost, so the cost is seen before it is spent.",
+   "reasons": [
+    "confirmation_needed",
+    "cap_reached",
+    "local_model_down",
+    "private_stays"
+   ]
+  },
+  "rerun.from_step": {
+   "kind": "act",
+   "needs": "reruns",
+   "doc": "Run again from one step, as a rehearsal: it reads the web and accounts, and every change is refused. It never runs on the trial copy, which would move data between stores.",
+   "params": [
+    [
+     "run",
+     "RunId",
+     "The run."
+    ],
+    [
+     "step",
+     "int",
+     "The model call to start again from."
+    ]
+   ],
+   "result": [
+    [
+     "operation",
+     "Operation",
+     "The rehearsal."
+    ]
+   ],
+   "gives": "Rehearsal",
+   "confirm": "service",
+   "safe_mode": "refused",
+   "why": "It is a press. When a paid model is involved the service answers with a press challenge first, whose lines say what the rehearsal may cost.",
+   "reasons": [
+    "confirmation_needed",
+    "cap_reached",
+    "local_model_down"
+   ]
+  },
+  "selftest.kill": {
+   "kind": "act",
+   "needs": "self_tests",
+   "doc": "Start a short run of the kill tests on the trial copy: the service is killed at each write and must carry on with nothing lost and nothing done twice.",
+   "result": [
+    [
+     "operation",
+     "Operation",
+     "The run."
+    ]
+   ],
+   "gives": "TestRun",
+   "confirm": "press",
+   "safe_mode": "refused",
+   "reasons": [
+    "no_trial_copy"
+   ]
+  },
+  "selftest.points": {
+   "kind": "read",
+   "needs": "self_tests",
+   "doc": "The connection points: each thing the core calls, with the part that fills it now.",
+   "result": [
+    [
+     "points",
+     "[ConnectionPoint]",
+     "The points."
+    ]
+   ]
+  },
+  "selftest.part": {
+   "kind": "act",
+   "needs": "self_tests",
+   "doc": "Run a connection point's tests against the owner's own part, and say which promise it breaks. It runs on the trial copy.",
+   "params": [
+    [
+     "point",
+     "string",
+     "The connection point."
+    ],
+    [
+     "part",
+     "string",
+     "The owner's part: the path of its Python module, chosen in a file panel."
+    ]
+   ],
+   "result": [
+    [
+     "operation",
+     "Operation",
+     "The run."
+    ]
+   ],
+   "gives": "TestRun",
+   "confirm": "press",
+   "safe_mode": "refused",
+   "reasons": [
+    "no_trial_copy"
+   ]
+  }
+ }
+}

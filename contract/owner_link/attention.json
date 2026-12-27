@@ -1,0 +1,291 @@
+{
+ "enum": {
+  "AttentionKind": {
+   "doc": "Why something needs the owner.",
+   "values": {
+    "question": "A question is open.",
+    "failed_run": "A run failed, or its check failed.",
+    "unfinished_run": "A job's run ended and said it couldn't finish. It stays until the owner marks it as seen or the job runs again.",
+    "unchecked_run": "A run ended and could not be checked. It stays until the owner marks it as seen, runs it again or labels it. New to build.",
+    "candidate_ready": "A change Lamplighter suggests has finished its trial and waits for the owner.",
+    "held_fact": "A fact is held until the owner says it may be used.",
+    "connector_held_back": "A connector's tools changed and are held back.",
+    "sign_in_ending": "A sign-in ends within a week, has ended, or was refused while a chat or a job needed it.",
+    "kept_message": "A message was kept in safe mode and waits."
+   }
+  },
+  "NoticeKind": {
+   "doc": "What a notice is about.",
+   "values": {
+    "safe_mode": "The service went into safe mode, or left it.",
+    "program_down": "A watched program stopped answering, or answers again.",
+    "connector": "A connector was held back, or a sign-in is ending.",
+    "improvement": "A step of the improvement loop: a trial began, ended, or a wait started.",
+    "was_off": "The service was off for more than a day.",
+    "phone": "The phone's channel stopped, or another program is taking its messages.",
+    "session_deleted": "A session was deleted.",
+    "key_enrolled": "A key for the stronger confirmation was enrolled. New to build.",
+    "key_removed": "A key for the stronger confirmation was dropped, because it left the anchor. New to build."
+   }
+  }
+ },
+ "record": {
+  "AttentionEntry": {
+   "doc": "One thing that needs the owner, with the ids to open it.",
+   "fields": [
+    [
+     "id",
+     "string",
+     "Stays the same while the thing still needs the owner."
+    ],
+    [
+     "kind",
+     "AttentionKind",
+     "Why."
+    ],
+    [
+     "since",
+     "Time",
+     "Since when."
+    ],
+    [
+     "line",
+     "MarkedText",
+     "One line that names it, in the harness's words."
+    ],
+    [
+     "said",
+     "MarkedText?",
+     "What a run that couldn't finish said was missing, or why a run failed: the harness's sentence, or else what its check found. For a held fact, the fact."
+    ],
+    [
+     "due",
+     "Time?",
+     "When it is too late: an open question closes, or a sign-in ends. Null when nothing ends."
+    ],
+    [
+     "put_off_until",
+     "Time?",
+     "Until when the owner put it off. Null once that time has come."
+    ],
+    [
+     "session",
+     "SessionId?",
+     "The session, when it is about one."
+    ],
+    [
+     "run",
+     "RunId?",
+     "The run, when it is about one."
+    ],
+    [
+     "job",
+     "JobId?",
+     "The job, when it is about one."
+    ],
+    [
+     "question",
+     "QuestionId?",
+     "The question, when it is one."
+    ],
+    [
+     "memory",
+     "MemoryId?",
+     "The fact, when it is one."
+    ],
+    [
+     "candidate",
+     "ConfigId?",
+     "The candidate, when it is one."
+    ],
+    [
+     "connector",
+     "string?",
+     "The connector server, when it is about one."
+    ],
+    [
+     "holds_up",
+     "[HeldUp]?",
+     "Each chat and job that waits for it and goes on by itself once the owner has done it, the longest wait first. Null when nothing does."
+    ]
+   ]
+  },
+  "HeldUp": {
+   "doc": "A chat or a job that waits for something the owner has to do once for all of them.",
+   "fields": [
+    [
+     "session",
+     "SessionId?",
+     "The session whose run waits. Null for a job that has not started."
+    ],
+    [
+     "job",
+     "JobName?",
+     "The job, when it is a job's."
+    ],
+    [
+     "since",
+     "Time",
+     "Since when it waits: for a job that has not started, when it was due."
+    ]
+   ]
+  },
+  "Notice": {
+   "doc": "A short message the service wrote itself, belonging to no chat. It is saved before it is shown.",
+   "fields": [
+    [
+     "id",
+     "ItemId",
+     "Its id."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was saved."
+    ],
+    [
+     "notice_kind",
+     "NoticeKind",
+     "What it is about."
+    ],
+    [
+     "text",
+     "MarkedText",
+     "The notice."
+    ],
+    [
+     "needs_you",
+     "bool",
+     "Whether it needs the owner. Only these are copied to a paired phone. A notice never carries a session's words."
+    ],
+    [
+     "out_id",
+     "OutId?",
+     "Its outbox row, for the receipt."
+    ],
+    [
+     "to_phone",
+     "bool",
+     "Whether a copy went to the phone."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "notices": {
+   "doc": "Service notices, saved before they are shown, and read as a list.",
+   "after": [
+    "watch"
+   ]
+  }
+ },
+ "method": {
+  "delivery.shown": {
+   "kind": "act",
+   "needs": "watch",
+   "doc": "Say that a message to the owner has been shown on this Mac. A client sends it for every message it draws that carries an `out_id`. The first receipt marks the outbox row sent when the row's place is the Mac. A later one, or one for a row whose place is the phone, changes nothing.",
+   "params": [
+    [
+     "out_id",
+     "OutId",
+     "The message shown."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "attention.list": {
+   "kind": "read",
+   "needs": "watch",
+   "doc": "Everything that needs the owner now, worked out in one place so that the home line, the menu bar, the side menu and Activity always agree.",
+   "result": [
+    [
+     "entries",
+     "[AttentionEntry]",
+     "Oldest first."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `attention` collection."
+    ]
+   ]
+  },
+  "attention.put_off": {
+   "kind": "act",
+   "needs": "watch",
+   "doc": "Put one thing that needs the owner off until a time. It stays in the list with that time on it. It is back sooner if the same thing happens again. An open question still closes at its own time.",
+   "params": [
+    [
+     "entry",
+     "string",
+     "The entry's id."
+    ],
+    [
+     "until",
+     "Time",
+     "When it is back. A time to come."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "attention.bring_back": {
+   "kind": "act",
+   "needs": "watch",
+   "doc": "Bring back now one thing that was put off. Nothing changes when it was not.",
+   "params": [
+    [
+     "entry",
+     "string",
+     "The entry's id."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "notice.list": {
+   "kind": "read",
+   "needs": "notices",
+   "doc": "The service's notices, newest first. New ones also arrive on the stream.",
+   "params": [
+    [
+     "cursor",
+     "Cursor?",
+     "Where the page starts."
+    ],
+    [
+     "limit",
+     "int?",
+     "How many."
+    ]
+   ],
+   "result": [
+    [
+     "notices",
+     "[Notice]",
+     "The page."
+    ],
+    [
+     "next",
+     "Cursor?",
+     "Where the next page starts, when there is one."
+    ]
+   ]
+  }
+ },
+ "event": {
+  "notice_saved": {
+   "doc": "The service wrote a notice, in its own session.",
+   "gives": [
+    "notice"
+   ]
+  }
+ },
+ "collection": {
+  "attention": {
+   "doc": "What needs the owner.",
+   "read": "attention.list"
+  }
+ }
+}

@@ -1,7 +1,7 @@
 """The owner link's records, calls, capabilities and reasons, from the contract.
 
-Written by `scripts/owner_records.py` from `contract/owner_link.json`. Do not
-edit it by hand: change the schema file and run the script again.
+Written by `scripts/owner_records.py` from `contract/owner_link/`. Do not
+edit it by hand: change the area's file there and run the script again.
 
 A record is frozen and has only plain values. A field the contract marks as
 optional defaults to `None`. A field whose name is a Python word, such as
@@ -68,18 +68,21 @@ class ReasonRow:
 # A session's id, as the event log has it.
 type SessionId = str
 
-# A run's id, as `run_started` saved it.
-type RunId = str
-
 # The id of one thing in a session's timeline. It never changes, so a client can replace
 # what it holds under that id.
 type ItemId = str
 
-# A question's id: the `approval_id` the harness saved when it asked.
-type QuestionId = str
+# The id of one message to you in the outbox.
+type OutId = str
 
-# The row of one action in the action ledger.
-type EffectId = int
+# The id of one working copy of a repository.
+type WorkspaceId = str
+
+# The id of a folder of chats.
+type FolderId = str
+
+# A stored config's id: the hash of its text.
+type ConfigId = str
 
 # A job's id, which it keeps for good.
 type JobId = str
@@ -87,26 +90,20 @@ type JobId = str
 # The key of one occurrence of a job in the run ledger.
 type OccurrenceKey = str
 
-# A fact's id. Example: m-0a1b2c3d4e5f.
-type MemoryId = str
-
-# A skill's name, which is also its folder's name.
-type SkillName = str
-
-# A stored config's id: the hash of its text.
-type ConfigId = str
-
-# The id of one working copy of a repository.
-type WorkspaceId = str
-
-# The id of one message to you in the outbox.
-type OutId = str
-
 # The id of one long piece of work the service does for the app, such as a memory test.
 type OperationId = str
 
-# The id of a folder of chats.
-type FolderId = str
+# A fact's id. Example: m-0a1b2c3d4e5f.
+type MemoryId = str
+
+# A question's id: the `approval_id` the harness saved when it asked.
+type QuestionId = str
+
+# A run's id, as `run_started` saved it.
+type RunId = str
+
+# The row of one action in the action ledger.
+type EffectId = int
 
 # An id the client makes for one act, new for each act and kept for its repeats. A UUID
 # is right.
@@ -138,101 +135,57 @@ type Day = str
 # Millionths of a dollar. Where a cost has no price, the field is null, never 0.
 type Money = int
 
+# A skill's name, which is also its folder's name.
+type SkillName = str
+
 # Lists of values. A reader of results keeps a value it does not know.
 
-# What kind of failure a refusal is. These are the code's own kinds.
-type FailureKind = Literal[
-    "transient",
-    "throttled",
-    "timeout",
-    "unavailable",
-    "invalid_input",
-    "too_large",
-    "denied",
-    "needs_user",
-    "out_of_credit",
-    "conflict",
-    "cancelled",
-    "fatal",
+# Why something needs the owner.
+type AttentionKind = Literal[
+    "question",
+    "failed_run",
+    "unfinished_run",
+    "unchecked_run",
+    "candidate_ready",
+    "held_fact",
+    "connector_held_back",
+    "sign_in_ending",
+    "kept_message",
 ]
-FAILURE_KIND_VALUES: tuple[FailureKind, ...] = (
-    "transient",
-    "throttled",
-    "timeout",
-    "unavailable",
-    "invalid_input",
-    "too_large",
-    "denied",
-    "needs_user",
-    "out_of_credit",
-    "conflict",
-    "cancelled",
-    "fatal",
+ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
+    "question",
+    "failed_run",
+    "unfinished_run",
+    "unchecked_run",
+    "candidate_ready",
+    "held_fact",
+    "connector_held_back",
+    "sign_in_ending",
+    "kept_message",
 )
 
-# Whether a failed act changed anything.
-type FailureEffect = Literal["none", "unknown", "done"]
-FAILURE_EFFECT_VALUES: tuple[FailureEffect, ...] = (
-    "none",
-    "unknown",
-    "done",
-)
-
-# Where a session's replies and questions are pushed. The Mac means any client on this
-# Mac.
-type Place = Literal["mac", "phone"]
-PLACE_VALUES: tuple[Place, ...] = (
-    "mac",
+# What a notice is about.
+type NoticeKind = Literal[
+    "safe_mode",
+    "program_down",
+    "connector",
+    "improvement",
+    "was_off",
     "phone",
-)
-
-# Who wrote a piece of text. A client shows each one differently and never runs any of
-# it.
-type TextSource = Literal["you", "model", "harness", "outside"]
-TEXT_SOURCE_VALUES: tuple[TextSource, ...] = (
-    "you",
-    "model",
-    "harness",
-    "outside",
-)
-
-# What kind of change an action makes.
-type ActionClass = Literal[
-    "read", "reversible_write", "compensable", "irreversible", "external_message"
+    "session_deleted",
+    "key_enrolled",
+    "key_removed",
 ]
-ACTION_CLASS_VALUES: tuple[ActionClass, ...] = (
-    "read",
-    "reversible_write",
-    "compensable",
-    "irreversible",
-    "external_message",
-)
-
-# How much it takes to say yes to something.
-type ConfirmLevel = Literal["none", "press", "strong"]
-CONFIRM_LEVEL_VALUES: tuple[ConfirmLevel, ...] = (
-    "none",
-    "press",
-    "strong",
-)
-
-# Why something needs the stronger confirmation. The first three are the code's own.
-type StrongReason = Literal[
-    "cannot_undo", "outside_text", "standing_change", "adds_power"
-]
-STRONG_REASON_VALUES: tuple[StrongReason, ...] = (
-    "cannot_undo",
-    "outside_text",
-    "standing_change",
-    "adds_power",
-)
-
-# The forms a proof of presence can take.
-type ProofKind = Literal["presence", "signature", "code"]
-PROOF_KIND_VALUES: tuple[ProofKind, ...] = (
-    "presence",
-    "signature",
-    "code",
+NOTICE_KIND_VALUES: tuple[NoticeKind, ...] = (
+    "safe_mode",
+    "program_down",
+    "connector",
+    "improvement",
+    "was_off",
+    "phone",
+    "session_deleted",
+    "key_enrolled",
+    "key_removed",
 )
 
 # A chat's or a job's permission mode. A mode only tightens the owner's rules and never
@@ -249,6 +202,196 @@ type AboutKind = Literal["job", "fact"]
 ABOUT_KIND_VALUES: tuple[AboutKind, ...] = (
     "job",
     "fact",
+)
+
+# What a session is for.
+type SessionKind = Literal["chat", "coding", "review", "job", "helper", "service"]
+SESSION_KIND_VALUES: tuple[SessionKind, ...] = (
+    "chat",
+    "coding",
+    "review",
+    "job",
+    "helper",
+    "service",
+)
+
+# What a session is doing now.
+type SessionState = Literal["idle", "waiting", "working", "asking", "kept"]
+SESSION_STATE_VALUES: tuple[SessionState, ...] = (
+    "idle",
+    "waiting",
+    "working",
+    "asking",
+    "kept",
+)
+
+# What a message to the owner is.
+type ReplyKind = Literal["reply", "notice"]
+REPLY_KIND_VALUES: tuple[ReplyKind, ...] = (
+    "reply",
+    "notice",
+)
+
+# Something that happened in a session that is neither a message nor a step.
+type MarkerKind = Literal[
+    "moved",
+    "mode_changed",
+    "privacy_changed",
+    "context_shortened",
+    "context_too_large",
+    "carried_on",
+    "marked_private",
+    "read_outside",
+    "answer_not_taken",
+]
+MARKER_KIND_VALUES: tuple[MarkerKind, ...] = (
+    "moved",
+    "mode_changed",
+    "privacy_changed",
+    "context_shortened",
+    "context_too_large",
+    "carried_on",
+    "marked_private",
+    "read_outside",
+    "answer_not_taken",
+)
+
+# What a file of a message is.
+type AttachedFileKind = Literal["pdf", "text"]
+ATTACHED_FILE_KIND_VALUES: tuple[AttachedFileKind, ...] = (
+    "pdf",
+    "text",
+)
+
+# Where a working copy stands.
+type CopyState = Literal["ready", "discarded", "unfinished"]
+COPY_STATE_VALUES: tuple[CopyState, ...] = (
+    "ready",
+    "discarded",
+    "unfinished",
+)
+
+# Whether a connector can be used.
+type ConnectorState = Literal[
+    "ready", "held_back", "not_approved", "sign_in_needed", "down"
+]
+CONNECTOR_STATE_VALUES: tuple[ConnectorState, ...] = (
+    "ready",
+    "held_back",
+    "not_approved",
+    "sign_in_needed",
+    "down",
+)
+
+# What the owner must give Lamplighter to sign in to an account.
+type SignInNeeds = Literal["nothing", "client_id", "client_id_and_secret", "token"]
+SIGN_IN_NEEDS_VALUES: tuple[SignInNeeds, ...] = (
+    "nothing",
+    "client_id",
+    "client_id_and_secret",
+    "token",
+)
+
+# How a tool differs from the copy the owner approved.
+type ToolChange = Literal["same", "changed", "new", "gone"]
+TOOL_CHANGE_VALUES: tuple[ToolChange, ...] = (
+    "same",
+    "changed",
+    "new",
+    "gone",
+)
+
+# What kind of thing a candidate changes.
+type Surface = Literal["skill", "tool_description", "instructions", "settings"]
+SURFACE_VALUES: tuple[Surface, ...] = (
+    "skill",
+    "tool_description",
+    "instructions",
+    "settings",
+)
+
+# Where a candidate stands.
+type CandidateStage = Literal[
+    "suggested", "gate_passed", "shadow", "share", "promoted", "withdrawn", "reverted"
+]
+CANDIDATE_STAGE_VALUES: tuple[CandidateStage, ...] = (
+    "suggested",
+    "gate_passed",
+    "shadow",
+    "share",
+    "promoted",
+    "withdrawn",
+    "reverted",
+)
+
+# How a job's own run said the job went. It is the model's word: `could_not_finish` can
+# be taken at that, and `done` never makes a run verified.
+type JobEndingKind = Literal["done", "nothing_new", "could_not_finish"]
+JOB_ENDING_KIND_VALUES: tuple[JobEndingKind, ...] = (
+    "done",
+    "nothing_new",
+    "could_not_finish",
+)
+
+# How one occurrence of a job stands.
+type OccurrenceState = Literal[
+    "running",
+    "waiting",
+    "ok",
+    "failed",
+    "delivery_failed",
+    "refused",
+    "skipped",
+    "expired",
+]
+OCCURRENCE_STATE_VALUES: tuple[OccurrenceState, ...] = (
+    "running",
+    "waiting",
+    "ok",
+    "failed",
+    "delivery_failed",
+    "refused",
+    "skipped",
+    "expired",
+)
+
+# A day of the week.
+type Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+WEEKDAY_VALUES: tuple[Weekday, ...] = (
+    "mon",
+    "tue",
+    "wed",
+    "thu",
+    "fri",
+    "sat",
+    "sun",
+)
+
+# When a job tells the owner about a run. New to build.
+type Telling = Literal["always", "news_or_problem"]
+TELLING_VALUES: tuple[Telling, ...] = (
+    "always",
+    "news_or_problem",
+)
+
+# What starts a job.
+type JobStartKind = Literal["times", "every", "once"]
+JOB_START_KIND_VALUES: tuple[JobStartKind, ...] = (
+    "times",
+    "every",
+    "once",
+)
+
+# Where the service reads the owner's public keys from. The anchor is what makes a key
+# the owner's: it must be a place that a program running as the owner cannot write
+# without the owner. The service says which anchors it takes. Which ones it takes is
+# built into the service and is never a setting, because a setting is a file a program
+# could change.
+type KeyAnchor = Literal["admin_file", "signed_keychain", "store"]
+KEY_ANCHOR_VALUES: tuple[KeyAnchor, ...] = (
+    "admin_file",
+    "signed_keychain",
+    "store",
 )
 
 # The five states the app can always tell apart. The link reports three; the app works
@@ -315,54 +458,6 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
     "operations",
 )
 
-# Why something needs the owner.
-type AttentionKind = Literal[
-    "question",
-    "failed_run",
-    "unfinished_run",
-    "unchecked_run",
-    "candidate_ready",
-    "held_fact",
-    "connector_held_back",
-    "sign_in_ending",
-    "kept_message",
-]
-ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
-    "question",
-    "failed_run",
-    "unfinished_run",
-    "unchecked_run",
-    "candidate_ready",
-    "held_fact",
-    "connector_held_back",
-    "sign_in_ending",
-    "kept_message",
-)
-
-# What a notice is about.
-type NoticeKind = Literal[
-    "safe_mode",
-    "program_down",
-    "connector",
-    "improvement",
-    "was_off",
-    "phone",
-    "session_deleted",
-    "key_enrolled",
-    "key_removed",
-]
-NOTICE_KIND_VALUES: tuple[NoticeKind, ...] = (
-    "safe_mode",
-    "program_down",
-    "connector",
-    "improvement",
-    "was_off",
-    "phone",
-    "session_deleted",
-    "key_enrolled",
-    "key_removed",
-)
-
 # Where a piece of work stands.
 type OperationState = Literal["running", "done", "failed", "cancelled"]
 OPERATION_STATE_VALUES: tuple[OperationState, ...] = (
@@ -370,264 +465,6 @@ OPERATION_STATE_VALUES: tuple[OperationState, ...] = (
     "done",
     "failed",
     "cancelled",
-)
-
-# What a session is for.
-type SessionKind = Literal["chat", "coding", "review", "job", "helper", "service"]
-SESSION_KIND_VALUES: tuple[SessionKind, ...] = (
-    "chat",
-    "coding",
-    "review",
-    "job",
-    "helper",
-    "service",
-)
-
-# What a session is doing now.
-type SessionState = Literal["idle", "waiting", "working", "asking", "kept"]
-SESSION_STATE_VALUES: tuple[SessionState, ...] = (
-    "idle",
-    "waiting",
-    "working",
-    "asking",
-    "kept",
-)
-
-# What started a run. These are the values `_trigger` in `core/routing.py` saves on
-# `run_started`.
-type RunTrigger = Literal["message", "job", "repair", "sub_run", "shadow"]
-RUN_TRIGGER_VALUES: tuple[RunTrigger, ...] = (
-    "message",
-    "job",
-    "repair",
-    "sub_run",
-    "shadow",
-)
-
-# Where a run stands.
-type RunState = Literal["working", "asking", "ended"]
-RUN_STATE_VALUES: tuple[RunState, ...] = (
-    "working",
-    "asking",
-    "ended",
-)
-
-# How a run ended.
-type RunReason = Literal["done", "limit", "cancelled", "failed"]
-RUN_REASON_VALUES: tuple[RunReason, ...] = (
-    "done",
-    "limit",
-    "cancelled",
-    "failed",
-)
-
-# What kept a failed run from an answer, when another model or a setting may help.
-type RunTrouble = Literal[
-    "no_model", "no_key", "out_of_credit", "key_refused", "model_failed"
-]
-RUN_TROUBLE_VALUES: tuple[RunTrouble, ...] = (
-    "no_model",
-    "no_key",
-    "out_of_credit",
-    "key_refused",
-    "model_failed",
-)
-
-# How a job's own run said the job went. It is the model's word: `could_not_finish` can
-# be taken at that, and `done` never makes a run verified.
-type JobEndingKind = Literal["done", "nothing_new", "could_not_finish"]
-JOB_ENDING_KIND_VALUES: tuple[JobEndingKind, ...] = (
-    "done",
-    "nothing_new",
-    "could_not_finish",
-)
-
-# A check's answer.
-type CheckOutcome = Literal["pass", "fail", "unknown"]
-CHECK_OUTCOME_VALUES: tuple[CheckOutcome, ...] = (
-    "pass",
-    "fail",
-    "unknown",
-)
-
-# How much a pass is worth.
-type CheckStrength = Literal["verifies", "necessary_only"]
-CHECK_STRENGTH_VALUES: tuple[CheckStrength, ...] = (
-    "verifies",
-    "necessary_only",
-)
-
-# Whether the check itself has been tested on planted mistakes.
-type CheckMeasured = Literal["clean", "missed", "too_strict", "none"]
-CHECK_MEASURED_VALUES: tuple[CheckMeasured, ...] = (
-    "clean",
-    "missed",
-    "too_strict",
-    "none",
-)
-
-# Why a run that passed is worth a second look. Each value is a saved fact about that
-# one run, worked out by the harness, never by a model and never from the model's own
-# account. A value says nothing is wrong: it says this pass rests on less than most. The
-# list is this design's own starting set; `audit.sample` measures each one. New to
-# build.
-type SecondLookReason = Literal[
-    "after_repair",
-    "ran_late",
-    "moved_up",
-    "near_limit",
-    "step_refused",
-    "flagged_text",
-    "first_after_change",
-    "unlike_usual",
-]
-SECOND_LOOK_REASON_VALUES: tuple[SecondLookReason, ...] = (
-    "after_repair",
-    "ran_late",
-    "moved_up",
-    "near_limit",
-    "step_refused",
-    "flagged_text",
-    "first_after_change",
-    "unlike_usual",
-)
-
-# Where one action stands in the action ledger.
-type EffectState = Literal[
-    "intended", "done", "failed", "unknown", "resolved", "undone"
-]
-EFFECT_STATE_VALUES: tuple[EffectState, ...] = (
-    "intended",
-    "done",
-    "failed",
-    "unknown",
-    "resolved",
-    "undone",
-)
-
-# Where one tool call stands.
-type StepState = Literal[
-    "asking", "running", "done", "failed", "unknown", "refused", "skipped", "undone"
-]
-STEP_STATE_VALUES: tuple[StepState, ...] = (
-    "asking",
-    "running",
-    "done",
-    "failed",
-    "unknown",
-    "refused",
-    "skipped",
-    "undone",
-)
-
-# What the rules decided for a call.
-type Decision = Literal["allow", "ask", "deny", "skipped"]
-DECISION_VALUES: tuple[Decision, ...] = (
-    "allow",
-    "ask",
-    "deny",
-    "skipped",
-)
-
-# What a message to the owner is.
-type ReplyKind = Literal["reply", "notice"]
-REPLY_KIND_VALUES: tuple[ReplyKind, ...] = (
-    "reply",
-    "notice",
-)
-
-# How a question ended.
-type QuestionEnding = Literal[
-    "yes", "no", "unexpected", "expired", "set_aside", "run_ended"
-]
-QUESTION_ENDING_VALUES: tuple[QuestionEnding, ...] = (
-    "yes",
-    "no",
-    "unexpected",
-    "expired",
-    "set_aside",
-    "run_ended",
-)
-
-# An answer to a question.
-type Answer = Literal["yes", "no", "unexpected"]
-ANSWER_VALUES: tuple[Answer, ...] = (
-    "yes",
-    "no",
-    "unexpected",
-)
-
-# Something that happened in a session that is neither a message nor a step.
-type MarkerKind = Literal[
-    "moved",
-    "mode_changed",
-    "privacy_changed",
-    "context_shortened",
-    "context_too_large",
-    "carried_on",
-    "marked_private",
-    "read_outside",
-    "answer_not_taken",
-]
-MARKER_KIND_VALUES: tuple[MarkerKind, ...] = (
-    "moved",
-    "mode_changed",
-    "privacy_changed",
-    "context_shortened",
-    "context_too_large",
-    "carried_on",
-    "marked_private",
-    "read_outside",
-    "answer_not_taken",
-)
-
-# What an undo does with one action.
-type UndoHeading = Literal["will_undo", "changed_since", "cannot_undo"]
-UNDO_HEADING_VALUES: tuple[UndoHeading, ...] = (
-    "will_undo",
-    "changed_since",
-    "cannot_undo",
-)
-
-# How one occurrence of a job stands.
-type OccurrenceState = Literal[
-    "running",
-    "waiting",
-    "ok",
-    "failed",
-    "delivery_failed",
-    "refused",
-    "skipped",
-    "expired",
-]
-OCCURRENCE_STATE_VALUES: tuple[OccurrenceState, ...] = (
-    "running",
-    "waiting",
-    "ok",
-    "failed",
-    "delivery_failed",
-    "refused",
-    "skipped",
-    "expired",
-)
-
-# A day of the week.
-type Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
-WEEKDAY_VALUES: tuple[Weekday, ...] = (
-    "mon",
-    "tue",
-    "wed",
-    "thu",
-    "fri",
-    "sat",
-    "sun",
-)
-
-# When a job tells the owner about a run. New to build.
-type Telling = Literal["always", "news_or_problem"]
-TELLING_VALUES: tuple[Telling, ...] = (
-    "always",
-    "news_or_problem",
 )
 
 # What a fact is about.
@@ -649,84 +486,6 @@ MEMORY_STATUS_VALUES: tuple[MemoryStatus, ...] = (
     "forgotten",
     "rejected",
     "replaced",
-)
-
-# Who wrote a skill. It decides what putting it in use takes.
-type SkillAuthor = Literal["you", "lamplighter"]
-SKILL_AUTHOR_VALUES: tuple[SkillAuthor, ...] = (
-    "you",
-    "lamplighter",
-)
-
-# Where a skill stands.
-type SkillState = Literal["in_use", "suggested", "on_trial", "waiting", "left_out"]
-SKILL_STATE_VALUES: tuple[SkillState, ...] = (
-    "in_use",
-    "suggested",
-    "on_trial",
-    "waiting",
-    "left_out",
-)
-
-# What kind of thing a candidate changes.
-type Surface = Literal["skill", "tool_description", "instructions", "settings"]
-SURFACE_VALUES: tuple[Surface, ...] = (
-    "skill",
-    "tool_description",
-    "instructions",
-    "settings",
-)
-
-# Where a candidate stands.
-type CandidateStage = Literal[
-    "suggested", "gate_passed", "shadow", "share", "promoted", "withdrawn", "reverted"
-]
-CANDIDATE_STAGE_VALUES: tuple[CandidateStage, ...] = (
-    "suggested",
-    "gate_passed",
-    "shadow",
-    "share",
-    "promoted",
-    "withdrawn",
-    "reverted",
-)
-
-# Where a working copy stands.
-type CopyState = Literal["ready", "discarded", "unfinished"]
-COPY_STATE_VALUES: tuple[CopyState, ...] = (
-    "ready",
-    "discarded",
-    "unfinished",
-)
-
-# Whether a connector can be used.
-type ConnectorState = Literal[
-    "ready", "held_back", "not_approved", "sign_in_needed", "down"
-]
-CONNECTOR_STATE_VALUES: tuple[ConnectorState, ...] = (
-    "ready",
-    "held_back",
-    "not_approved",
-    "sign_in_needed",
-    "down",
-)
-
-# What the owner must give Lamplighter to sign in to an account.
-type SignInNeeds = Literal["nothing", "client_id", "client_id_and_secret", "token"]
-SIGN_IN_NEEDS_VALUES: tuple[SignInNeeds, ...] = (
-    "nothing",
-    "client_id",
-    "client_id_and_secret",
-    "token",
-)
-
-# How a tool differs from the copy the owner approved.
-type ToolChange = Literal["same", "changed", "new", "gone"]
-TOOL_CHANGE_VALUES: tuple[ToolChange, ...] = (
-    "same",
-    "changed",
-    "new",
-    "gone",
 )
 
 # Which model does the work that is not private. Private work always uses only the model
@@ -853,583 +612,273 @@ OUTWARD_KIND_VALUES: tuple[OutwardKind, ...] = (
     "other",
 )
 
-# Where the service reads the owner's public keys from. The anchor is what makes a key
-# the owner's: it must be a place that a program running as the owner cannot write
-# without the owner. The service says which anchors it takes. Which ones it takes is
-# built into the service and is never a setting, because a setting is a file a program
-# could change.
-type KeyAnchor = Literal["admin_file", "signed_keychain", "store"]
-KEY_ANCHOR_VALUES: tuple[KeyAnchor, ...] = (
-    "admin_file",
-    "signed_keychain",
-    "store",
+# What the rules decided for a call.
+type Decision = Literal["allow", "ask", "deny", "skipped"]
+DECISION_VALUES: tuple[Decision, ...] = (
+    "allow",
+    "ask",
+    "deny",
+    "skipped",
 )
 
-# What a file of a message is.
-type AttachedFileKind = Literal["pdf", "text"]
-ATTACHED_FILE_KIND_VALUES: tuple[AttachedFileKind, ...] = (
-    "pdf",
-    "text",
+# How a question ended.
+type QuestionEnding = Literal[
+    "yes", "no", "unexpected", "expired", "set_aside", "run_ended"
+]
+QUESTION_ENDING_VALUES: tuple[QuestionEnding, ...] = (
+    "yes",
+    "no",
+    "unexpected",
+    "expired",
+    "set_aside",
+    "run_ended",
 )
 
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Unseen:
-    """One run of characters a reader cannot see, such as a zero-width space or a
-    direction mark. Worked out by the core's own rule, so that every client spells
-    them out the same way. The rule names a default-ignorable code point, a character
-    of the categories Cc, Cf, Cs, Co or Cn, and any white space but the plain space.
-    A record's plain strings, such as a name, a path, a host or a title, are given
-    exactly as saved: the service never cleans them, because a cleaned path would not
-    be the path a yes acts on, and it gives them no marks. A client spells out every
-    character of that rule in them, as it does in a `MarkedText`."""
-
-    # Where it starts, counted in Unicode code points from 0.
-    start: int
-
-    # Where it ends, the first position after it.
-    end: int
-
-    # Its name, to show in its place. Example: ZERO WIDTH SPACE.
-    name: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class MarkedText:
-    """Any text that is shown to the owner, with who wrote it and what in it cannot
-    be seen. No text crosses the link without these marks."""
-
-    # The text itself, never formatted for a screen.
-    text: str
-
-    # Who wrote it.
-    source: TextSource
-
-    # The characters a reader cannot see. Empty when there are none.
-    unseen: tuple[Unseen, ...]
-
-    # True when this is only the start of a longer text.
-    cut: bool
-
-    # Where the whole text is, when `cut` is true.
-    whole: BlobRef | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class BlobRef:
-    """A saved body too large to send inside a record. `record.blob` reads it in
-    pieces."""
-
-    # The blob's id.
-    id: str
-
-    # Its size.
-    bytes: int
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ErrorData:
-    """The `data` of every JSON-RPC error. A client decides what to do from `reason`,
-    shows `message`, and reads `effect` before it tries again."""
-
-    # The kind of failure.
-    kind: FailureKind
-
-    # Whether anything changed.
-    effect: FailureEffect
-
-    # A fixed name for exactly what was refused, from the list of reasons. A client that
-    # does not know it falls back to `kind`.
-    reason: str
-
-    # One or two sentences for the owner, written by the harness.
-    message: MarkedText
-
-    # How long to wait before trying again, when the service knows.
-    retry_after_ms: int | None = None
-
-    # Present with the reason `confirmation_needed`: what to show and what proof to
-    # bring.
-    challenge: Challenge | None = None
-
-    # More facts for the Developer page. No client depends on its shape.
-    detail: JsonValue | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Challenge:
-    """The service's request that the owner confirm one act. It is made for one act
-    with one set of arguments and one state of what the act touches, and it is used
-    once."""
-
-    # Its id. It is also the nonce: a proof names it and is good for nothing else.
-    id: ChallengeId
-
-    # Press or strong. The service decides this, never the client.
-    level: ConfirmLevel
-
-    # Why it is strong, when it is.
-    why: StrongReason | None = None
-
-    # What will happen, line by line, in the harness's own words. The client shows every
-    # line before it takes the press.
-    statement: tuple[MarkedText, ...]
-
-    # The proofs the service will take for it.
-    accepts: tuple[ProofKind, ...]
-
-    # The exact text a `signature` proof signs, when `accepts` lists `signature`. The
-    # service writes it from the challenge's id, the act's name, a hash of its arguments
-    # and the expiry, so no client builds it.
-    sign: str | None = None
-
-    # After this the challenge is gone. No answer means no.
-    expires_at: Time
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Confirm:
-    """The owner's confirmation of one challenged act, sent with a repeat of the same
-    act."""
-
-    # The challenge this answers.
-    challenge: ChallengeId
-
-    # For a strong challenge, the proof. A press needs none: sending this record is the
-    # press.
-    proof: Proof | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PresenceProof:
-    """The app's word that macOS confirmed the owner just now. The service cannot
-    check it, so it stops accidents and a walk-up, not a program running as the
-    owner."""
-
-    # `presence`.
-    kind: Literal["presence"] = "presence"
-
-    # `touch_id` or `mac_password`. Never a watch: the app asks macOS for biometry or
-    # the password only.
-    by: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SignatureProof:
-    """A signature over the challenge by the key the owner enrolled. The service
-    checks it against the enrolled public key. New to build, and the form to move to."""
-
-    # `signature`.
-    kind: Literal["signature"] = "signature"
-
-    # The enrolled key's id.
-    key: str
-
-    # The signature over the challenge's signing text, in base64.
-    signature: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CodeProof:
-    """The typed four-digit code of one question."""
-
-    # `code`.
-    kind: Literal["code"] = "code"
-
-    # The four digits.
-    code: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ClientInfo:
-    """Who is at the client's end. It is for the log and the Developer page. It gives
-    no rights: every client on the Mac is the owner."""
-
-    # `app`, `terminal` or `test`.
-    name: str
-
-    # The client's own version.
-    version: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class LinkLimits:
-    """The sizes a client must keep to on this connection."""
-
-    # The longest line either side may send. The service never sends a longer one: it
-    # gives a shorter page or cuts a text. Today's first-frame wire has 65,536; this
-    # framing is new and can allow more.
-    frame_bytes: int
-
-    # The most records one list call gives.
-    page: int
-
-    # The longest text sent inside a record. A longer one is cut and carries a
-    # `BlobRef`.
-    text_chars: int
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class OwnerFacts:
-    """What the service knows of the owner."""
-
-    # The owner's time zone, as an IANA name. Null until it is set; times are then shown
-    # in UTC.
-    zone: str | None = None
-
-    # Whether a phone is paired.
-    phone_paired: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Status:
-    """Everything the status says, gathered at one moment. It follows the code's
-    `StatusFacts`."""
-
-    # Over the link: `reading`, `serving` or `safe_mode`, and `not_running` from the
-    # reader.
-    state: ServiceState
-
-    # When this was gathered.
-    now: Time
-
-    # When this service process started.
-    up_since: Time
-
-    # Present only in safe mode.
-    safe_mode: SafeModeFacts | None = None
-
-    # The sessions being worked on now.
-    working: tuple[Working, ...]
-
-    # The questions waiting for the owner.
-    asking: tuple[Asking, ...]
-
-    # The day's spend and runs, against the day's limits when any are set.
-    today: DayUse
-
-    # How the phone's channel stands.
-    phone: PhoneFacts
-
-    # The outside heartbeat.
-    heartbeat: HeartbeatFacts
-
-    # Each program the service watches.
-    programs: tuple[Program, ...]
-
-    # The next few occurrences of jobs.
-    next_jobs: tuple[NextJob, ...]
-
-    # Working copies no open run works in. Null when they have not been counted since
-    # the start.
-    unused_copies: int | None = None
-
-    # Messages to the owner that no client has shown yet.
-    results_waiting: int
-
-    # Whether "Keep all work on this Mac" is on. New to build.
-    keep_here: bool
-
-    # Where the service writes its log, with `~` for your home folder. Null from a
-    # service older than this field.
-    log: str | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SafeModeFacts:
-    """Safe mode: the service is up, takes messages and runs nothing."""
-
-    # When it went into safe mode.
-    since: Time
-
-    # Messages taken and kept for later.
-    kept_messages: int
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class JobName:
-    """The job a session runs. A private job's id is shown only on this Mac, which
-    the link never leaves."""
-
-    # The job.
-    job: JobId
-
-    # Whether it is private.
-    private: bool
-
-    # Whether this is a rehearsal, which does nothing in the world.
-    rehearsal: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Working:
-    """One session a worker carries on."""
-
-    # The session.
-    session: SessionId
-
-    # The step its run is on.
-    step: int
-
-    # When the run began.
-    since: Time
-
-    # The job, when a job started it.
-    job: JobName | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Asking:
-    """One question waiting for the owner."""
-
-    # The question.
-    question: QuestionId
-
-    # Its session.
-    session: SessionId
-
-    # The tool whose call asks.
-    tool: str
-
-    # When it closes. No answer means no.
-    closes_at: Time
-
-    # The job, when a job's run asks.
-    job: JobName | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class DayUse:
-    """One day's use against the day's limits, when any are set. The day is the UTC
-    day, or the owner's when `day_follows_zone` is on and a zone is set."""
-
-    # The day counted.
-    day: Day
-
-    # When the count starts again: the next midnight of the zone the day is counted in.
-    resets_at: Time
-
-    # Spent so far.
-    spent: Money
-
-    # The most to spend in a day. Left out when there is no limit.
-    cap: Money | None = None
-
-    # Model calls so far that have no price. They are in no sum, and are never counted
-    # as zero.
-    unpriced_calls: int
-
-    # Runs started so far.
-    runs: int
-
-    # The most runs in a day. Left out when there is no limit.
-    cap_runs: int | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PhoneFacts:
-    """How the phone's channel stands."""
-
-    # Whether Telegram is set up.
-    set_up: bool
-
-    # Why the channel stopped, when it did.
-    stopped: MarkedText | None = None
-
-    # Since when another program has been taking the bot's messages, when one is.
-    taken_since: Time | None = None
-
-    # Messages from accounts that are not the owner's, which were dropped.
-    from_others: int
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class HeartbeatFacts:
-    """The outside heartbeat: a ping to a service the owner chose, which tells them
-    when the Mac goes quiet."""
-
-    # Whether it is set up.
-    set_up: bool
-
-    # The last ping that got through.
-    last_ping: Time | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Program:
-    """A program the service watches."""
-
-    # Its name.
-    name: str
-
-    # Since when it has not answered. Null while it answers.
-    down_since: Time | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class NextJob:
-    """A job's next occurrence."""
-
-    # The job.
-    job: JobName
-
-    # When it is due.
-    at: Time
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SessionChange:
-    """A session began, or its summary changed: its name, folder, mode, reply place,
-    privacy or state."""
-
-    # `session`.
-    kind: Literal["session"] = "session"
-
-    # The session as it now is.
-    session: Session
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RunChange:
-    """A run began, moved on or ended."""
-
-    # `run`.
-    kind: Literal["run"] = "run"
-
-    # The run as it now is.
-    run: Run
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ItemChange:
-    """One thing in a session's timeline is new or has changed."""
-
-    # `item`.
-    kind: Literal["item"] = "item"
-
-    # The session it is in.
-    session: SessionId
-
-    # The item as it now is.
-    item: Item
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class NoticeChange:
-    """The service saved a notice."""
-
-    # `notice`.
-    kind: Literal["notice"] = "notice"
-
-    # The notice.
-    notice: Notice
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SessionDeleted:
-    """A session was deleted. A client drops everything it holds of it."""
-
-    # `session_deleted`.
-    kind: Literal["session_deleted"] = "session_deleted"
-
-    # The session that is gone.
-    session: SessionId
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class StatusSignal:
-    """The status changed."""
-
-    # `status`.
-    kind: Literal["status"] = "status"
-
-    # The status now.
-    status: Status
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CollectionSignal:
-    """Something in a collection changed. The client reads again what it shows of it."""
-
-    # `collection`.
-    kind: Literal["collection"] = "collection"
-
-    # The collection.
-    name: CollectionName
-
-    # Its new mark.
-    rev: Rev
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class QueueSignal:
-    """A session's place in the line for a worker changed."""
-
-    # `queue`.
-    kind: Literal["queue"] = "queue"
-
-    # The session waiting.
-    session: SessionId
-
-    # How many sessions are ahead of it. 0 means a worker has it.
-    ahead: int
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class WaitingSignal:
-    """The set of messages that are saved and have not started a run changed. It
-    carries the whole set, so a client replaces what it holds."""
-
-    # `waiting`.
-    kind: Literal["waiting"] = "waiting"
-
-    # Every waiting message now.
-    messages: tuple[WaitingMessage, ...]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class WritingSignal:
-    """The model is writing a reply in a session's run, as it writes it. Nothing of
-    it is saved: once the run's steps or its reply item are saved, they take its
-    place. A client that does not know it shows the reply when it is saved."""
-
-    # `writing`.
-    kind: Literal["writing"] = "writing"
-
-    # The session.
-    session: SessionId
-
-    # The run.
-    run: RunId
-
-    # The model call, counted as a step item's `step` is. A client shows the text only
-    # while the run has no step item of this call or a later one, and no reply item.
-    step: int
-
-    # All the model has written in this call so far, cut like any long text. Empty while
-    # it has written nothing, as while it thinks. Each signal carries the whole text, so
-    # a client replaces what it holds.
-    text: MarkedText
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class OperationSignal:
-    """A long piece of work moved on or ended."""
-
-    # `operation`.
-    kind: Literal["operation"] = "operation"
-
-    # The operation as it now is.
-    operation: Operation
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class DroppedSignal:
-    """The client read too slowly and some signals were dropped. Saved changes are
-    never dropped. The client calls `status.get` and compares every mark."""
-
-    # `dropped`.
-    kind: Literal["dropped"] = "dropped"
+# An answer to a question.
+type Answer = Literal["yes", "no", "unexpected"]
+ANSWER_VALUES: tuple[Answer, ...] = (
+    "yes",
+    "no",
+    "unexpected",
+)
+
+# What started a run. These are the values `_trigger` in `core/routing.py` saves on
+# `run_started`.
+type RunTrigger = Literal["message", "job", "repair", "sub_run", "shadow"]
+RUN_TRIGGER_VALUES: tuple[RunTrigger, ...] = (
+    "message",
+    "job",
+    "repair",
+    "sub_run",
+    "shadow",
+)
+
+# Where a run stands.
+type RunState = Literal["working", "asking", "ended"]
+RUN_STATE_VALUES: tuple[RunState, ...] = (
+    "working",
+    "asking",
+    "ended",
+)
+
+# How a run ended.
+type RunReason = Literal["done", "limit", "cancelled", "failed"]
+RUN_REASON_VALUES: tuple[RunReason, ...] = (
+    "done",
+    "limit",
+    "cancelled",
+    "failed",
+)
+
+# What kept a failed run from an answer, when another model or a setting may help.
+type RunTrouble = Literal[
+    "no_model", "no_key", "out_of_credit", "key_refused", "model_failed"
+]
+RUN_TROUBLE_VALUES: tuple[RunTrouble, ...] = (
+    "no_model",
+    "no_key",
+    "out_of_credit",
+    "key_refused",
+    "model_failed",
+)
+
+# A check's answer.
+type CheckOutcome = Literal["pass", "fail", "unknown"]
+CHECK_OUTCOME_VALUES: tuple[CheckOutcome, ...] = (
+    "pass",
+    "fail",
+    "unknown",
+)
+
+# How much a pass is worth.
+type CheckStrength = Literal["verifies", "necessary_only"]
+CHECK_STRENGTH_VALUES: tuple[CheckStrength, ...] = (
+    "verifies",
+    "necessary_only",
+)
+
+# Whether the check itself has been tested on planted mistakes.
+type CheckMeasured = Literal["clean", "missed", "too_strict", "none"]
+CHECK_MEASURED_VALUES: tuple[CheckMeasured, ...] = (
+    "clean",
+    "missed",
+    "too_strict",
+    "none",
+)
+
+# Why a run that passed is worth a second look. Each value is a saved fact about that
+# one run, worked out by the harness, never by a model and never from the model's own
+# account. A value says nothing is wrong: it says this pass rests on less than most. The
+# list is this design's own starting set; `audit.sample` measures each one. New to
+# build.
+type SecondLookReason = Literal[
+    "after_repair",
+    "ran_late",
+    "moved_up",
+    "near_limit",
+    "step_refused",
+    "flagged_text",
+    "first_after_change",
+    "unlike_usual",
+]
+SECOND_LOOK_REASON_VALUES: tuple[SecondLookReason, ...] = (
+    "after_repair",
+    "ran_late",
+    "moved_up",
+    "near_limit",
+    "step_refused",
+    "flagged_text",
+    "first_after_change",
+    "unlike_usual",
+)
+
+# Where one action stands in the action ledger.
+type EffectState = Literal[
+    "intended", "done", "failed", "unknown", "resolved", "undone"
+]
+EFFECT_STATE_VALUES: tuple[EffectState, ...] = (
+    "intended",
+    "done",
+    "failed",
+    "unknown",
+    "resolved",
+    "undone",
+)
+
+# Where one tool call stands.
+type StepState = Literal[
+    "asking", "running", "done", "failed", "unknown", "refused", "skipped", "undone"
+]
+STEP_STATE_VALUES: tuple[StepState, ...] = (
+    "asking",
+    "running",
+    "done",
+    "failed",
+    "unknown",
+    "refused",
+    "skipped",
+    "undone",
+)
+
+# What an undo does with one action.
+type UndoHeading = Literal["will_undo", "changed_since", "cannot_undo"]
+UNDO_HEADING_VALUES: tuple[UndoHeading, ...] = (
+    "will_undo",
+    "changed_since",
+    "cannot_undo",
+)
+
+# What kind of failure a refusal is. These are the code's own kinds.
+type FailureKind = Literal[
+    "transient",
+    "throttled",
+    "timeout",
+    "unavailable",
+    "invalid_input",
+    "too_large",
+    "denied",
+    "needs_user",
+    "out_of_credit",
+    "conflict",
+    "cancelled",
+    "fatal",
+]
+FAILURE_KIND_VALUES: tuple[FailureKind, ...] = (
+    "transient",
+    "throttled",
+    "timeout",
+    "unavailable",
+    "invalid_input",
+    "too_large",
+    "denied",
+    "needs_user",
+    "out_of_credit",
+    "conflict",
+    "cancelled",
+    "fatal",
+)
+
+# Whether a failed act changed anything.
+type FailureEffect = Literal["none", "unknown", "done"]
+FAILURE_EFFECT_VALUES: tuple[FailureEffect, ...] = (
+    "none",
+    "unknown",
+    "done",
+)
+
+# Where a session's replies and questions are pushed. The Mac means any client on this
+# Mac.
+type Place = Literal["mac", "phone"]
+PLACE_VALUES: tuple[Place, ...] = (
+    "mac",
+    "phone",
+)
+
+# Who wrote a piece of text. A client shows each one differently and never runs any of
+# it.
+type TextSource = Literal["you", "model", "harness", "outside"]
+TEXT_SOURCE_VALUES: tuple[TextSource, ...] = (
+    "you",
+    "model",
+    "harness",
+    "outside",
+)
+
+# What kind of change an action makes.
+type ActionClass = Literal[
+    "read", "reversible_write", "compensable", "irreversible", "external_message"
+]
+ACTION_CLASS_VALUES: tuple[ActionClass, ...] = (
+    "read",
+    "reversible_write",
+    "compensable",
+    "irreversible",
+    "external_message",
+)
+
+# How much it takes to say yes to something.
+type ConfirmLevel = Literal["none", "press", "strong"]
+CONFIRM_LEVEL_VALUES: tuple[ConfirmLevel, ...] = (
+    "none",
+    "press",
+    "strong",
+)
+
+# Why something needs the stronger confirmation. The first three are the code's own.
+type StrongReason = Literal[
+    "cannot_undo", "outside_text", "standing_change", "adds_power"
+]
+STRONG_REASON_VALUES: tuple[StrongReason, ...] = (
+    "cannot_undo",
+    "outside_text",
+    "standing_change",
+    "adds_power",
+)
+
+# The forms a proof of presence can take.
+type ProofKind = Literal["presence", "signature", "code"]
+PROOF_KIND_VALUES: tuple[ProofKind, ...] = (
+    "presence",
+    "signature",
+    "code",
+)
+
+# Who wrote a skill. It decides what putting it in use takes.
+type SkillAuthor = Literal["you", "lamplighter"]
+SKILL_AUTHOR_VALUES: tuple[SkillAuthor, ...] = (
+    "you",
+    "lamplighter",
+)
+
+# Where a skill stands.
+type SkillState = Literal["in_use", "suggested", "on_trial", "waiting", "left_out"]
+SKILL_STATE_VALUES: tuple[SkillState, ...] = (
+    "in_use",
+    "suggested",
+    "on_trial",
+    "waiting",
+    "left_out",
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1526,45 +975,6 @@ class Notice:
 
     # Whether a copy went to the phone.
     to_phone: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Operation:
-    """One long piece of work. The call that starts one answers at once with this
-    record; the work goes on in the service and survives the app closing. Its row is
-    saved, so its result can be read later. A kill of the service ends the work:
-    after the restart the row says `failed`, with the failure kind `cancelled`. An
-    ended row is kept for at least 24 hours."""
-
-    # Its id.
-    id: OperationId
-
-    # The call that started it. Example: `memory.test`.
-    started_by: str
-
-    # Where it stands.
-    state: OperationState
-
-    # When it began.
-    started_at: Time
-
-    # When it ended.
-    ended_at: Time | None = None
-
-    # How many parts are done, when it counts parts.
-    done: int | None = None
-
-    # How many parts there are.
-    of: int | None = None
-
-    # What it is doing now.
-    line: MarkedText | None = None
-
-    # Why it failed, when it did.
-    failure: ErrorData | None = None
-
-    # The result, once done. Its shape is the record the starting call names.
-    result: JsonValue | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1673,333 +1083,6 @@ class WaitingMessage:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Evidence:
-    """One thing a check looked at."""
-
-    # `output`, `value`, `event`, `blob` or `note`.
-    evidence_kind: str
-
-    # What it saw.
-    text: MarkedText
-
-    # The event or blob it points at.
-    ref: str | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Verdict:
-    """A check's answer about one run, with what it rests on. It follows the code's
-    `CheckVerdict`."""
-
-    # Pass, fail or unknown.
-    outcome: CheckOutcome
-
-    # How much a pass is worth.
-    strength: CheckStrength
-
-    # Whether the check has been tested.
-    measured: CheckMeasured
-
-    # The check's id. `claims` is the built-in check of the reply's claims against the
-    # record.
-    check: str
-
-    # The exact version of the check that ran.
-    check_hash: Hash
-
-    # Whether the check read outside text.
-    read_outside: bool
-
-    # What it rests on.
-    evidence: tuple[Evidence, ...]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class TestsResult:
-    """What a repository's own tests said of a coding session's copy."""
-
-    # `pass` when they passed, `fail` when they failed or could not be trusted,
-    # `unknown` when they did not finish.
-    outcome: CheckOutcome
-
-    # The harness's sentence on the changed lines no test ran, when the tests passed, or
-    # on why no test ran. Its source is `harness`.
-    said: MarkedText | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class LimitHit:
-    """The limit a run stopped at."""
-
-    # Which limit: steps, seconds, tokens or money of the run, or the day's in dollars
-    # or runs.
-    limit: str
-
-    # How much was used.
-    used: int
-
-    # How much was allowed.
-    allowed: int
-
-    # For a day's limit, when the count starts again.
-    resets_at: Time | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class JobEnding:
-    """What a job's own run said of how the job went."""
-
-    # How it went.
-    ending: JobEndingKind
-
-    # What it did, or what was missing, in one line of at most 120 characters. The model
-    # wrote it, so its source is `model`.
-    headline: MarkedText
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RunTotals:
-    """What a run used. It follows the code's `RunSummary`."""
-
-    # Model calls.
-    steps: int
-
-    # Tool calls.
-    tool_calls: int
-
-    # Tokens sent, cached or not.
-    tokens_in: int
-
-    # Of those, read from the model's cache of an earlier call. Null from a service that
-    # does not say.
-    tokens_cached: int | None = None
-
-    # Of the tokens sent, stored in the model's cache for a later call. Null from a
-    # service that does not say.
-    tokens_cache_written: int | None = None
-
-    # Tokens received.
-    tokens_out: int
-
-    # What it cost, with what its helpers cost once they report. Null when a model it
-    # called has no price, as the model on this Mac.
-    cost: Money | None = None
-
-    # The sum of the priced calls, and of what its helpers cost.
-    cost_at_least: Money
-
-    # What it would have cost with no cache, less what it cost. Below zero when it
-    # stored more than it reused. Null with no price, or when the run cost nothing.
-    cache_saved: Money | None = None
-
-    # The models it called, in order of first use.
-    models: tuple[str, ...]
-
-    # Whether it moved from the model on this Mac to a paid one.
-    moved_up: bool
-
-    # The model that took over, when the first model it could use was not up or could
-    # not finish.
-    took_over: str | None = None
-
-    # The skills it loaded.
-    skills: tuple[SkillName, ...]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SecondLook:
-    """One reason a pass is worth a second look, with the place to look."""
-
-    # The reason.
-    reason: SecondLookReason
-
-    # One line in the harness's words. Example: "Passed after 1 repair."
-    line: MarkedText
-
-    # The step to open, when the reason is about one.
-    step: ItemId | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Run:
-    """One run: what started it, how it stands, how it ended and what a check said."""
-
-    # Its id.
-    id: RunId
-
-    # Its session.
-    session: SessionId
-
-    # What started it.
-    trigger: RunTrigger
-
-    # Which try this is. Above 1 after a repair or a retry.
-    attempt: int
-
-    # Where it stands.
-    state: RunState
-
-    # When it began.
-    started_at: Time
-
-    # When it first had a model to call. Null until then: a run waits for a model that
-    # is being downloaded.
-    model_chosen_at: Time | None = None
-
-    # When it ended.
-    ended_at: Time | None = None
-
-    # How it ended.
-    reason: RunReason | None = None
-
-    # The harness's sentence for how it ended.
-    detail: MarkedText | None = None
-
-    # What kept it from an answer, when it failed for want of a model that could give
-    # one.
-    trouble: RunTrouble | None = None
-
-    # The limit it stopped at, when it did.
-    limit: LimitHit | None = None
-
-    # The check that will judge it, known from its start.
-    check: str | None = None
-
-    # The check's verdict. Null while it runs. A run with no check has outcome
-    # `unknown`.
-    verdict: Verdict | None = None
-
-    # What the tests the run itself ran said of the copy, as the run left it. Null when
-    # it ran none, or changed the copy after them.
-    tests: TestsResult | None = None
-
-    # How a job's own run said the job went, set at its end. Null for any other run, and
-    # for one that never said.
-    job_ending: JobEnding | None = None
-
-    # True when the reply says it changed something and the record of the run holds no
-    # change. False says only that no such claim was found, not that the reply is right.
-    differs: bool
-
-    # Whether it was private.
-    private: bool
-
-    # The permission mode it ran under.
-    mode: PermissionMode
-
-    # The config it ran with.
-    config: ConfigId
-
-    # The code it ran with.
-    code_revision: str
-
-    # What it used so far.
-    totals: RunTotals | None = None
-
-    # How many changes the action ledger holds for it.
-    changes: int
-
-    # Whether any of them can be put back.
-    can_undo: bool
-
-    # Why this pass is worth a second look. Empty for most passes, and always empty for
-    # a run that did not pass: a failed or unchecked run already needs the owner. Worked
-    # out once, when the run ends, and saved with its verdict. A later change to the
-    # list of reasons does not change an old run. New to build.
-    second_look: tuple[SecondLook, ...]
-
-    # The owner's "seen" mark, for a run that could not be checked or one worth a second
-    # look. New to build.
-    seen: bool
-
-    # The owner's label from the audit: `right` or `wrong`.
-    label: str | None = None
-
-    # The job, for a job's run.
-    job: JobName | None = None
-
-    # Its trace's id in the trace viewer, when traces are on.
-    trace: str | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Argument:
-    """One argument of a tool call."""
-
-    # The argument's name.
-    name: str
-
-    # Its value, as text. An argument the model wrote has the source `model`.
-    value: MarkedText
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ActionRow:
-    """One action of a run as the action ledger has it."""
-
-    # Its row.
-    effect: EffectId
-
-    # The step that made it.
-    step: ItemId
-
-    # The tool.
-    tool: str
-
-    # What kind of change it is.
-    action_class: ActionClass
-
-    # What it touched: a path, an address, a recipient.
-    target: MarkedText
-
-    # For a command, the command line.
-    command: MarkedText | None = None
-
-    # Where it stands.
-    state: EffectState
-
-    # Whether it sent something off this Mac.
-    outward: bool
-
-    # Whether someone else can see what it did.
-    seen_by_others: bool
-
-    # How many paths it changed in the work folder.
-    paths: int
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PathState:
-    """What one path was at one moment."""
-
-    # `dir`, `file`, `link` or `other`.
-    path_kind: str
-
-    # A file's hash.
-    hash: Hash | None = None
-
-    # A file's contents, when they were saved.
-    body: BlobRef | None = None
-
-    # Where a link points.
-    to: str | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PathChange:
-    """One path an action changed."""
-
-    # The path, inside the work folder.
-    path: str
-
-    # What it was. Null when it did not exist.
-    before: PathState | None = None
-
-    # What it became. Null when it was removed.
-    after: PathState | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class MessageItem:
     """A message from the owner."""
 
@@ -2098,81 +1181,6 @@ class MessageFile:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class StepItem:
-    """One tool call of a run. The client writes its plain words from `label`, never
-    from anything the model said."""
-
-    # `step`.
-    kind: Literal["step"] = "step"
-
-    # Its id.
-    id: ItemId
-
-    # Its run.
-    run: RunId
-
-    # When the call was saved.
-    at: Time
-
-    # When its result was saved.
-    ended_at: Time | None = None
-
-    # Which model call of the run it belongs to, from 1.
-    step: int
-
-    # The tool, as the code names it.
-    tool: str
-
-    # A fixed name for what this call did, built from the saved call. Example:
-    # `searched_files`, `edited_file`, `ran_command`. A client that does not know it
-    # shows `tool`.
-    label: str
-
-    # What it touched.
-    target: MarkedText | None = None
-
-    # What the call asked for, when `target` does not say it: a command, or the words
-    # searched for. Its first 200 characters, as the model wrote them. Null when nothing
-    # more can be said.
-    asked_for: MarkedText | None = None
-
-    # The size of its result: matches found, lines read, bytes written.
-    size: int | None = None
-
-    # What kind of change it is.
-    action_class: ActionClass
-
-    # Whether it sends something off this Mac.
-    outward: bool
-
-    # What the rules decided.
-    decision: Decision
-
-    # The id of the rule that decided.
-    rule: str
-
-    # Why, in the harness's words.
-    rule_reason: MarkedText
-
-    # Where it stands.
-    state: StepState
-
-    # Whether its result is outside text.
-    read_outside: bool
-
-    # Whether the detector flagged its result as a likely instruction to the agent.
-    flagged: bool
-
-    # The helper session it started, when it started one.
-    helper: SessionId | None = None
-
-    # What the model wrote before the calls of this step's model call. Only the first of
-    # those calls to become a step has it, so a client draws it once, above that step.
-    # Null when the model wrote nothing.
-    said: MarkedText | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class ReplyItem:
     """A message to the owner inside a session."""
 
@@ -2215,174 +1223,6 @@ class ReplyItem:
     # that draws those with their steps. Empty when nothing follows them. Null when
     # `text` begins with none of them.
     answer: MarkedText | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Question:
-    """A question to the owner about one action. The harness writes every word of it
-    from the saved call. It is answered by naming its id, and the first answer
-    counts."""
-
-    # `question`.
-    kind: Literal["question"] = "question"
-
-    # Its id.
-    id: QuestionId
-
-    # Its session.
-    session: SessionId
-
-    # Its run.
-    run: RunId
-
-    # The step that asks.
-    step: ItemId
-
-    # When it was asked.
-    at: Time
-
-    # When it closes. The service closes it; the client only shows the time.
-    expires_at: Time
-
-    # `press` or `strong`.
-    level: ConfirmLevel
-
-    # Why it needs the stronger confirmation, when it does.
-    why_strong: StrongReason | None = None
-
-    # The proofs the service takes for a yes, when it is strong.
-    accepts: tuple[ProofKind, ...]
-
-    # The question as the harness wrote it, for a chat that has only text: its first
-    # line, then each argument on a line of its own. A client that draws the arguments
-    # itself titles the question from `label` and `target`.
-    summary: MarkedText
-
-    # The tool.
-    tool: str
-
-    # A fixed name for what the call would do, the same names a step has. Example:
-    # `wrote_file`, `ran_command`. A client that does not know it, or gets null from a
-    # service older than this field, shows `tool`.
-    label: str | None = None
-
-    # What the call would touch, as the rules read it: a path, a command, an address.
-    # Its source is `model`. Null when the call names nothing in particular, and for a
-    # question asked before the service saved it.
-    target: MarkedText | None = None
-
-    # What kind of change it is.
-    action_class: ActionClass
-
-    # Every argument, each with its marks.
-    arguments: tuple[Argument, ...]
-
-    # Whether an undo would put it back.
-    can_undo: bool
-
-    # Whether it sends something off this Mac.
-    outward: bool
-
-    # The id of the rule that asked.
-    rule: str
-
-    # Why it asks, in the harness's words.
-    rule_reason: MarkedText
-
-    # The hash of the exact action. An answer passes it back, so a yes can only be a yes
-    # to what was shown.
-    shown: Hash
-
-    # The exact text a `signature` proof signs, when `accepts` lists `signature`. The
-    # service writes it from the question's id, its `shown` hash and its expiry.
-    sign: str | None = None
-
-    # The four digits a client that asks for a typed code shows and takes back, when
-    # `accepts` lists `code`. It is worked out from the question's id, as today, so it
-    # is no secret: it stops an accident and nothing more. The app never shows it.
-    code: str | None = None
-
-    # Where it was pushed. It is shown in the app wherever it was pushed.
-    asked_on: Place
-
-    # An answer that is saved and that no worker has taken yet. Set only while the
-    # question is open. A client shows the answer as given and waiting, and offers no
-    # second one. A worker that turns the answer down clears it and leaves the question
-    # open for a new answer.
-    answer_waiting: WaitingAnswer | None = None
-
-    # The job, when a job's run asks.
-    job: JobName | None = None
-
-    # When a helper run asks, the session that started the helper, so that the question
-    # says whose it is.
-    parent: SessionId | None = None
-
-    # For a question that sets up a job: the job, its check and its first-look script,
-    # whole.
-    proposes_job: JobDraft | None = None
-
-    # For a question that saves a skill: the skill's text, whole.
-    proposes_skill: MarkedText | None = None
-
-    # For a push: the changed files, each one that can run code marked.
-    changed_files: tuple[ChangedFile, ...] | None = None
-
-    # For a push: the start of the change, and the rest as a blob.
-    change: MarkedText | None = None
-
-    # How it ended. Null while it is open.
-    ending: QuestionEnding | None = None
-
-    # For a yes to a `strong` question: the kind of proof it came with. The proof itself
-    # is saved with the answer, so that a later service can check every such yes against
-    # the owner's key.
-    answered_with: ProofKind | None = None
-
-    # For a signed yes: the id of the key that signed.
-    answered_key: str | None = None
-
-    # When it ended.
-    ended_at: Time | None = None
-
-    # Where the answer came from.
-    ended_on: Place | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class WaitingAnswer:
-    """An answer to a question that is saved and waits for a worker. A worker carries
-    one session at a time, so when it is busy with another session the answer waits,
-    and the question closes when the worker takes it."""
-
-    # The answer that is saved.
-    answer: Answer
-
-    # When it was saved.
-    at: Time
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UndoItem:
-    """An undo that was agreed, and what it put back."""
-
-    # `undo`.
-    kind: Literal["undo"] = "undo"
-
-    # Its id.
-    id: ItemId
-
-    # When it was saved.
-    at: Time
-
-    # How many actions the plan covered.
-    planned: int
-
-    # The actions put back so far.
-    undone: tuple[EffectId, ...]
-
-    # False while it is still putting things back, or when a kill cut it off.
-    finished: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -2467,57 +1307,419 @@ class MarkerItem:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UndoLine:
-    """What the plan does with one action."""
+class Copy:
+    """One working copy, as the list shows it. It follows the code's `WorkspaceInfo`."""
 
-    # The action.
-    effect: EffectId
+    # Its id, which is also the name the owner types to discard it.
+    id: WorkspaceId
 
-    # Its tool.
-    tool: str
+    # The repositories it copies, one or several.
+    repos: tuple[str, ...]
 
-    # What it touched.
-    target: MarkedText
+    # Where it stands.
+    state: CopyState
 
-    # For a command, the command line.
-    command: MarkedText | None = None
+    # True for a review's copy, false for a coding copy.
+    for_review: bool
 
-    # What happens to it.
-    heading: UndoHeading
+    # The commit it started from.
+    base: str | None = None
 
-    # Why it cannot be undone, or is left alone.
-    reason: MarkedText | None = None
+    # Its newest commit.
+    tip: str | None = None
 
-    # The paths it would put back.
-    paths: tuple[PathChange, ...]
+    # When it was made.
+    created_at: Time | None = None
 
-    # True when it is put right by a second action, not by restoring files.
-    makes_up: bool
+    # Marked for good once a session that read outside text has written in it.
+    read_outside: bool
 
-    # When `makes_up` and it will be undone: the call the owner's yes allows, as its
-    # server, its tool and its arguments. The arguments hold values read from the
-    # server, so it is outside text.
-    makes_up_by: MarkedText | None = None
+    # Marked for good once a private session has written in it.
+    private: bool
 
-    # The owner's note on that call, from the connector's undo rule, when it has one.
-    makes_up_note: MarkedText | None = None
+    # The job it belongs to, when it is a job's.
+    job: JobId | None = None
 
-    # True when the state before it is not known for sure.
-    unsure: bool
+    # The session whose open run works in it.
+    held_by: SessionId | None = None
+
+    # Every session that worked in it.
+    sessions: tuple[SessionId, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UndoPlan:
-    """What undoing a scope would do, newest action first."""
+class ChangedFile:
+    """One path a copy changed against its base."""
+
+    # The path.
+    path: str
+
+    # `added`, `modified`, `deleted` or `type_changed`.
+    status: str
+
+    # Lines added. Null for a file that is not text.
+    added: int | None = None
+
+    # Lines removed.
+    removed: int | None = None
+
+    # Its size.
+    bytes: int
+
+    # True when the path can run code where the branch is checked out: a workflow, a
+    # hook, a build or test set-up file.
+    can_run_code: bool
+
+    # True when the path changes how GitHub shows the change.
+    changes_how_shown: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Repo:
+    """One repository on GitHub that a chat may work in."""
+
+    # Its name on GitHub, as `owner/name`.
+    name: str
+
+    # Its default branch.
+    default_branch: str
+
+    # Whether only some people see it on GitHub.
+    private: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Connector:
+    """One connector server."""
+
+    # Its name.
+    server: str
+
+    # Whether it can be used.
+    state: ConnectorState
+
+    # Since when it is signed in.
+    signed_in_since: Time | None = None
+
+    # When its sign-in ends, when that is known.
+    sign_in_ends: Time | None = None
+
+    # When its tools were last approved.
+    approved_at: Time | None = None
+
+    # How many tools it has.
+    tools: int
+
+    # The hash of its tools as they are now. An approval passes it back.
+    tools_hash: Hash
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SetUpStep:
+    """One step of connecting an account, done by the owner."""
+
+    # What the step is, in a few words.
+    title: str
+
+    # How it is done, in plain words. Left out when the title says it all.
+    say: str | None = None
+
+    # The web page to do it on, filled in where the service allows it.
+    page: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OfferedConnector:
+    """One account Lamplighter knows how to connect to, whether or not it is
+    connected."""
+
+    # The name of its connector.
+    server: str
+
+    # What the owner calls it, such as Google Calendar.
+    title: str
+
+    # Whether its connector is there already.
+    added: bool
+
+    # What the owner gives to sign in, as things stand now.
+    needs: SignInNeeds
+
+    # What the owner does, in order. The last is the sign-in. When `needs` is not
+    # `nothing`, the one before it is where the owner gives it.
+    steps: tuple[SetUpStep, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorTool:
+    """One tool of a connector. What kind of action it is comes from Lamplighter's
+    own mapping, never from the server's word."""
+
+    # The name the model sees.
+    name: str
+
+    # The server's own name for it.
+    server_tool: str
+
+    # What kind of change it makes, from Lamplighter's mapping.
+    action_class: ActionClass
+
+    # Whether someone else can see what it does.
+    seen_by_others: bool
+
+    # Whether the mapping gives a way to put it back.
+    can_undo: bool
+
+    # Whether the owner has it switched on.
+    on: bool
+
+    # How it differs from the approved copy.
+    change: ToolChange
+
+    # What having it on allows, in the harness's own words. New to build.
+    allows: MarkedText | None = None
+
+    # The server's own words for it. Outside text.
+    description: MarkedText
+
+    # The words the owner approved, when they differ.
+    approved_description: MarkedText | None = None
+
+    # What else the server changed in it since, such as its inputs, in the form git diff
+    # writes. Outside text.
+    other_changes: MarkedText | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Site:
+    """One web site the browser may read."""
+
+    # The site's host name.
+    host: str
+
+    # Whether a sign-in is saved for it.
+    signed_in: bool
+
+    # Since when.
+    signed_in_since: Time | None = None
+
+    # When the sign-in ends, when that is known.
+    sign_in_ends: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SavedEvent:
+    """One event of the log, exactly as saved, in its newest form. For the Developer
+    page only: every other screen reads the projected records, so that a change to a
+    payload never breaks them."""
+
+    # Its place in the log.
+    pos: Pos
+
+    # Its session.
+    session: SessionId
+
+    # Its number within the session.
+    seq: int
+
+    # Its type, as the code names it.
+    event_type: str
+
+    # The version of its payload.
+    v: int
+
+    # When it was saved.
+    at: Time
+
+    # Its payload. Secrets were replaced before it was saved.
+    payload: JsonValue
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SentPart:
+    """One part of what a model was sent."""
+
+    # `system`, `user`, `assistant` or `tool`.
+    role: str
+
+    # The text, with its source. Outside text stays marked.
+    text: MarkedText
+
+    # Whether the provider read it from its cache.
+    cached: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DecisionRow:
+    """One decision of the rules, or one change of a mode, as saved."""
+
+    # When.
+    at: Time
 
     # The session.
     session: SessionId
 
-    # The hash of this exact plan. `undo.apply` passes it back.
-    plan_hash: Hash
+    # The run.
+    run: RunId | None = None
 
-    # One line an action.
-    lines: tuple[UndoLine, ...]
+    # The step, to open.
+    step: ItemId | None = None
+
+    # The tool, as the code names it.
+    tool: str | None = None
+
+    # The kind of action.
+    action_class: ActionClass | None = None
+
+    # What was decided.
+    decision: Decision | None = None
+
+    # The rule that decided, as the code names it.
+    rule: str | None = None
+
+    # Why its yes needed the stronger confirmation, when it did.
+    strong: StrongReason | None = None
+
+    # How its question ended, when it asked.
+    ending: QuestionEnding | None = None
+
+    # Whether the detector flagged what the call read.
+    flagged: bool
+
+    # For a change of mode, the new mode.
+    mode_to: PermissionMode | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelDay:
+    """One model's share of a day."""
+
+    # The model.
+    model: str
+
+    # Calls.
+    calls: int
+
+    # Time spent waiting for it.
+    seconds: float
+
+    # Tokens sent.
+    tokens_in: int
+
+    # Of those, read from the provider's cache.
+    tokens_cached: int
+
+    # Tokens received.
+    tokens_out: int
+
+    # Cost. Null with no price.
+    cost: Money | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StoreSize:
+    """The size of one part of the store."""
+
+    # The part.
+    name: str
+
+    # Its size.
+    bytes: int
+
+    # Its rows, when it has rows.
+    rows: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Agent:
+    """One program launchd runs for Lamplighter."""
+
+    # Its launchd label.
+    label: str
+
+    # `service`, `model`, `detector` or `trace_viewer`.
+    what: str
+
+    # Whether it runs now.
+    running: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunDifference:
+    """Where two runs differ."""
+
+    # Whether they ran with different configs.
+    config_differs: bool
+
+    # Whether they ran with different code.
+    code_differs: bool
+
+    # The parts of the config that differ.
+    parts: tuple[ConfigPart, ...]
+
+    # The first model call at which they differ. Null when they do not.
+    first_step: int | None = None
+
+    # What differs there, in the harness's words.
+    line: MarkedText | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AskedAgain:
+    """What the model answered when one saved call was sent again. No tool ran."""
+
+    # What it wrote this time.
+    reply: MarkedText
+
+    # The tools it asked for this time. None of them ran.
+    calls: tuple[str, ...]
+
+    # Whether it asked for the same calls as the saved reply.
+    same: bool
+
+    # What asking cost. Null with no price.
+    cost: Money | None = None
+
+    # What it wrote the first time. Null when no reply was saved for the call, as for a
+    # call stopped part way.
+    first_reply: MarkedText | None = None
+
+    # The tools it asked for the first time. Null when no reply was saved.
+    first_calls: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TestRun:
+    """What a run of the product's own tests showed."""
+
+    # Tests run.
+    ran: int
+
+    # Tests passed.
+    passed: int
+
+    # The first test that failed, and the promise it checks.
+    first_failure: MarkedText | None = None
+
+    # How long it took.
+    seconds: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectionPoint:
+    """One connection point and the part that fills it."""
+
+    # The point, as the code names its port.
+    name: str
+
+    # What its callers can rely on, in short.
+    line: MarkedText
+
+    # The part that fills it now.
+    part: str
+
+    # How many tests the point has.
+    tests: int
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -2535,33 +1737,319 @@ class Folder:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SearchHit:
-    """One place the words were found."""
+class WhoApproved:
+    """What approved a move. It follows the code's `Approval`."""
 
-    # `session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job
-    # was due and did not run: its state is `skipped` or `refused`, and the words are in
-    # its job's name.
-    what: str
+    # `you`, `rule` for a fixed rule of the rollout, or `wait` for the 48-hour wait.
+    by: str
 
-    # The id of the thing found. For an `occurrence`, its `OccurrenceKey`.
+    # The rule's name, when a rule approved it.
+    rule: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class GateDecision:
+    """One decision of the gate on one set of tasks, from the book of experiments."""
+
+    # The experiment's row.
+    experiment: str
+
+    # `dev` or `held_out`.
+    set: str
+
+    # `keep`, `reject` or `inconclusive`.
+    outcome: str
+
+    # The gate's reason: `better`, `worse`, `no_clear_difference`, `guard_failed`,
+    # `budget_reached`, `infra_over_limit` or `task_without_valid_trial`.
+    why: str
+
+    # Tasks that got better.
+    up: int
+
+    # Tasks that got worse.
+    down: int
+
+    # Tasks that stayed the same.
+    same: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StageReport:
+    """What one stage of a rollout showed. It follows the code's `ReportBody`."""
+
+    # `shadow` or `share`.
+    stage: str
+
+    # When it was written.
+    at: Time
+
+    # Whether the stage stayed within the rollout's limits.
+    within_limits: bool
+
+    # When it did not: `failed`, `denied`, `limit`, `cost`, `worse` or `too_few_runs`.
+    why: str | None = None
+
+    # The runs it rests on.
+    runs: tuple[RunId, ...]
+
+    # The stage's counts, as the rollout rule names them.
+    numbers: JsonValue
+
+    # For a rehearsal stage: actions the candidate wanted and did not get.
+    wanted: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Candidate:
+    """One suggested change: a stored config that differs from its parent by one
+    change. It follows the code's `CandidateBody` and the rows of its rollout."""
+
+    # The candidate's config.
+    id: ConfigId
+
+    # The config it changes.
+    parent: ConfigId
+
+    # What kind of thing it changes.
+    surface: Surface
+
+    # What it changes: a skill's name, a tool's name, a setting's key.
+    target: str
+
+    # Where it stands.
+    stage: CandidateStage
+
+    # Since when.
+    stage_since: Time
+
+    # `you`, `model` or `agent`.
+    proposed_by: str
+
+    # The model that wrote it.
+    proposer_model: str | None = None
+
+    # What writing it cost. Null with no price.
+    proposer_cost: Money | None = None
+
+    # Why it was proposed.
+    reason: MarkedText
+
+    # Whether it was made from runs that read outside text. The wait never puts such a
+    # one in use.
+    read_outside: bool
+
+    # Whether it is to be put in use without a trial.
+    not_measured: bool
+
+    # The runs it was made from.
+    cases: tuple[RunId, ...]
+
+    # The share of jobs it runs, in the share stage.
+    share_permille: int | None = None
+
+    # When the wait will put it in use, when a wait is running.
+    promote_after: Time | None = None
+
+    # False for a candidate the wait never acts on: one made from outside text, or one
+    # that changes a tool's description.
+    can_wait: bool
+
+    # Changes whenever any of this does.
+    candidate_rev: Rev
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Move:
+    """One move of a candidate's stage, or of the config in use."""
+
+    # When.
+    at: Time
+
+    # The stage moved to.
+    stage: CandidateStage
+
+    # The candidate moved.
+    candidate: ConfigId | None = None
+
+    # What approved it.
+    approved: WhoApproved
+
+    # For a withdrawal, why.
+    why: str | None = None
+
+    # For going back, the config gone back to.
+    to: ConfigId | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LoopLimits:
+    """The loop's monthly limits and what is used of each."""
+
+    # The month's limit in dollars. The settings ship with 40.00.
+    month_cost: Money
+
+    # Spent this month.
+    month_spent: Money
+
+    # Uses of the held-back tasks allowed a month. The settings ship with 4, and it
+    # holds for everyone, paid or not.
+    held_out_uses: int
+
+    # Used this month.
+    held_out_used: int
+
+    # Machine time for trials allowed a month. Null when not limited. New to build.
+    machine_hours: int | None = None
+
+    # Used this month.
+    machine_hours_used: int | None = None
+
+    # Run trials only while the Mac is on power and idle. New to build.
+    only_idle_on_power: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WaitRule:
+    """The rollout's wait, as the code has it in `bench/rollout_rule.toml`."""
+
+    # Whether the wait is on. Today it is always on. A switch, off by default, is new to
+    # build.
+    on: bool
+
+    # How many promotions in a row, counted since the owner's last override, withdrawal
+    # or going back, before the wait may act. The code has 10.
+    after_promotions: int
+
+    # How long it waits for a no. The code has 48.
+    hours: int
+
+    # The owner's promotions in a row now.
+    streak: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StoredConfig:
+    """One stored version of how Lamplighter behaves: its settings' behaviour tables,
+    the instructions, the skills and the tool descriptions. A stored config is never
+    changed and never removed."""
+
+    # Its id.
+    id: ConfigId
+
+    # Whether it is the config in use.
+    in_use: bool
+
+    # Since when it was last put in use.
+    since: Time | None = None
+
+    # What put it in use.
+    put_in_use_by: WhoApproved | None = None
+
+    # Whether it came from a candidate.
+    candidate: bool
+
+    # Whether it was put in use without a trial.
+    not_measured: bool
+
+    # True for a withdrawn or reverted one, which is never put in use again.
+    out_of_use: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConfigPart:
+    """One part of a config that differs between two versions."""
+
+    # What kind of thing it is.
+    surface: Surface
+
+    # Which: a skill's name, a setting's key.
+    target: str
+
+    # Its text in the first version. Null when it is new.
+    before: MarkedText | None = None
+
+    # Its text in the second. Null when it is gone.
+    after: MarkedText | None = None
+
+    # True when the second version allows something the first did not.
+    loosens: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Experiment:
+    """One experiment from the book: its plan and its decision."""
+
+    # The experiment's id.
     id: str
 
-    # For a session, the item the words are in.
-    item: ItemId | None = None
+    # When it was planned.
+    planned_at: Time
 
-    # The words in their surroundings. For an `occurrence`, its job's name and why it
-    # did not run, in the harness's words.
-    line: MarkedText
+    # What it compares.
+    what: MarkedText
 
-    # When it was saved. For an `occurrence`, when it was due.
-    at: Time | None = None
+    # The set of tasks: `dev` or `held_out`.
+    set: str
 
-    # Whether it is from a private session or job.
+    # The gate's outcome, once decided.
+    outcome: str | None = None
+
+    # The gate's reason.
+    why: str | None = None
+
+    # Tasks that got better.
+    up: int | None = None
+
+    # Tasks that got worse.
+    down: int | None = None
+
+    # Tasks that stayed the same.
+    same: int | None = None
+
+    # What it cost.
+    cost: Money | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ChangedTask:
+    """One task whose result differs between the two sides of an experiment."""
+
+    # The task.
+    task: str
+
+    # Its result on the first side.
+    before: str
+
+    # Its result on the second.
+    after: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobName:
+    """The job a session runs. A private job's id is shown only on this Mac, which
+    the link never leaves."""
+
+    # The job.
+    job: JobId
+
+    # Whether it is private.
     private: bool
 
-    # True when the words are in an earlier version of the session: the owner has
-    # changed a message since. Left out otherwise.
-    replaced: bool | None = None
+    # Whether this is a rehearsal, which does nothing in the world.
+    rehearsal: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JobEnding:
+    """What a job's own run said of how the job went."""
+
+    # How it went.
+    ending: JobEndingKind
+
+    # What it did, or what was missing, in one line of at most 120 characters. The model
+    # wrote it, so its source is `model`.
+    headline: MarkedText
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -2637,6 +2125,9 @@ class ToldLine:
 class AtTimesStart:
     """A job starts at times of the day."""
 
+    # `times`.
+    kind: Literal["times"] = "times"
+
     # Local times, as 07:30.
     times: tuple[str, ...]
 
@@ -2648,6 +2139,9 @@ class AtTimesStart:
 class EveryStart:
     """A job starts every so many minutes."""
 
+    # `every`.
+    kind: Literal["every"] = "every"
+
     # How many.
     minutes: int
 
@@ -2655,6 +2149,9 @@ class EveryStart:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class OnceStart:
     """A job starts once."""
+
+    # `once`.
+    kind: Literal["once"] = "once"
 
     # The local time, as 2027-01-04 09:00.
     at: str
@@ -3134,6 +2631,472 @@ class Rehearsal:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Secret:
+    """One secret the product uses, by name. Never its value."""
+
+    # Its name in the Keychain, such as `telegram`. The key of a model provider is under
+    # its name, such as `anthropic`. Under `chatgpt` is the sign-in to a ChatGPT plan,
+    # which is no key.
+    name: str
+
+    # Whether the Keychain has it.
+    set: bool
+
+    # What the last check found. Null when it has not been checked.
+    works: bool | None = None
+
+    # When it was last checked.
+    checked_at: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ScanResult:
+    """What a scan of saved data for a secret's forms found."""
+
+    # The stores it looked in.
+    looked_in: tuple[str, ...]
+
+    # Places a form of a secret was found.
+    hits: int
+
+    # Where, without the secret.
+    lines: tuple[MarkedText, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SigningKey:
+    """One enrolled key. Only its public half ever leaves the chip that made it."""
+
+    # Its id: the SHA-256 of the public key, in hex. The owner can compare it with what
+    # the app shows.
+    id: str
+
+    # The public key, in base64.
+    public_key: str
+
+    # `p256_sha256`: the one kind of key the Secure Enclave makes.
+    algorithm: str
+
+    # Where the service read it from.
+    anchor: KeyAnchor
+
+    # When it proved it could sign and was taken into use.
+    enrolled_at: Time
+
+    # When it last signed a confirmation.
+    last_used_at: Time | None = None
+
+    # How many confirmations it has signed.
+    uses: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Enrolment:
+    """The service's test for a key that asks to be enrolled: a text made for this
+    one try, which the key must sign."""
+
+    # Its id.
+    id: ChallengeId
+
+    # The id of the key it is for.
+    key: str
+
+    # The exact text to sign. It names the key, this try and the time it ends.
+    sign: str
+
+    # After this the try is gone.
+    expires_at: Time
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClientInfo:
+    """Who is at the client's end. It is for the log and the Developer page. It gives
+    no rights: every client on the Mac is the owner."""
+
+    # `app`, `terminal` or `test`.
+    name: str
+
+    # The client's own version.
+    version: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LinkLimits:
+    """The sizes a client must keep to on this connection."""
+
+    # The longest line either side may send. The service never sends a longer one: it
+    # gives a shorter page or cuts a text. Today's first-frame wire has 65,536; this
+    # framing is new and can allow more.
+    frame_bytes: int
+
+    # The most records one list call gives.
+    page: int
+
+    # The longest text sent inside a record. A longer one is cut and carries a
+    # `BlobRef`.
+    text_chars: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OwnerFacts:
+    """What the service knows of the owner."""
+
+    # The owner's time zone, as an IANA name. Null until it is set; times are then shown
+    # in UTC.
+    zone: str | None = None
+
+    # Whether a phone is paired.
+    phone_paired: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Status:
+    """Everything the status says, gathered at one moment. It follows the code's
+    `StatusFacts`."""
+
+    # Over the link: `reading`, `serving` or `safe_mode`, and `not_running` from the
+    # reader.
+    state: ServiceState
+
+    # When this was gathered.
+    now: Time
+
+    # When this service process started.
+    up_since: Time
+
+    # Present only in safe mode.
+    safe_mode: SafeModeFacts | None = None
+
+    # The sessions being worked on now.
+    working: tuple[Working, ...]
+
+    # The questions waiting for the owner.
+    asking: tuple[Asking, ...]
+
+    # The day's spend and runs, against the day's limits when any are set.
+    today: DayUse
+
+    # How the phone's channel stands.
+    phone: PhoneFacts
+
+    # The outside heartbeat.
+    heartbeat: HeartbeatFacts
+
+    # Each program the service watches.
+    programs: tuple[Program, ...]
+
+    # The next few occurrences of jobs.
+    next_jobs: tuple[NextJob, ...]
+
+    # Working copies no open run works in. Null when they have not been counted since
+    # the start.
+    unused_copies: int | None = None
+
+    # Messages to the owner that no client has shown yet.
+    results_waiting: int
+
+    # Whether "Keep all work on this Mac" is on. New to build.
+    keep_here: bool
+
+    # Where the service writes its log, with `~` for your home folder. Null from a
+    # service older than this field.
+    log: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SafeModeFacts:
+    """Safe mode: the service is up, takes messages and runs nothing."""
+
+    # When it went into safe mode.
+    since: Time
+
+    # Messages taken and kept for later.
+    kept_messages: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Working:
+    """One session a worker carries on."""
+
+    # The session.
+    session: SessionId
+
+    # The step its run is on.
+    step: int
+
+    # When the run began.
+    since: Time
+
+    # The job, when a job started it.
+    job: JobName | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Asking:
+    """One question waiting for the owner."""
+
+    # The question.
+    question: QuestionId
+
+    # Its session.
+    session: SessionId
+
+    # The tool whose call asks.
+    tool: str
+
+    # When it closes. No answer means no.
+    closes_at: Time
+
+    # The job, when a job's run asks.
+    job: JobName | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PhoneFacts:
+    """How the phone's channel stands."""
+
+    # Whether Telegram is set up.
+    set_up: bool
+
+    # Why the channel stopped, when it did.
+    stopped: MarkedText | None = None
+
+    # Since when another program has been taking the bot's messages, when one is.
+    taken_since: Time | None = None
+
+    # Messages from accounts that are not the owner's, which were dropped.
+    from_others: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class HeartbeatFacts:
+    """The outside heartbeat: a ping to a service the owner chose, which tells them
+    when the Mac goes quiet."""
+
+    # Whether it is set up.
+    set_up: bool
+
+    # The last ping that got through.
+    last_ping: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Program:
+    """A program the service watches."""
+
+    # Its name.
+    name: str
+
+    # Since when it has not answered. Null while it answers.
+    down_since: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class NextJob:
+    """A job's next occurrence."""
+
+    # The job.
+    job: JobName
+
+    # When it is due.
+    at: Time
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionChange:
+    """A session began, or its summary changed: its name, folder, mode, reply place,
+    privacy or state."""
+
+    # `session`.
+    kind: Literal["session"] = "session"
+
+    # The session as it now is.
+    session: Session
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunChange:
+    """A run began, moved on or ended."""
+
+    # `run`.
+    kind: Literal["run"] = "run"
+
+    # The run as it now is.
+    run: Run
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ItemChange:
+    """One thing in a session's timeline is new or has changed."""
+
+    # `item`.
+    kind: Literal["item"] = "item"
+
+    # The session it is in.
+    session: SessionId
+
+    # The item as it now is.
+    item: Item
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class NoticeChange:
+    """The service saved a notice."""
+
+    # `notice`.
+    kind: Literal["notice"] = "notice"
+
+    # The notice.
+    notice: Notice
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionDeleted:
+    """A session was deleted. A client drops everything it holds of it."""
+
+    # `session_deleted`.
+    kind: Literal["session_deleted"] = "session_deleted"
+
+    # The session that is gone.
+    session: SessionId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StatusSignal:
+    """The status changed."""
+
+    # `status`.
+    kind: Literal["status"] = "status"
+
+    # The status now.
+    status: Status
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CollectionSignal:
+    """Something in a collection changed. The client reads again what it shows of it."""
+
+    # `collection`.
+    kind: Literal["collection"] = "collection"
+
+    # The collection.
+    name: CollectionName
+
+    # Its new mark.
+    rev: Rev
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class QueueSignal:
+    """A session's place in the line for a worker changed."""
+
+    # `queue`.
+    kind: Literal["queue"] = "queue"
+
+    # The session waiting.
+    session: SessionId
+
+    # How many sessions are ahead of it. 0 means a worker has it.
+    ahead: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WaitingSignal:
+    """The set of messages that are saved and have not started a run changed. It
+    carries the whole set, so a client replaces what it holds."""
+
+    # `waiting`.
+    kind: Literal["waiting"] = "waiting"
+
+    # Every waiting message now.
+    messages: tuple[WaitingMessage, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WritingSignal:
+    """The model is writing a reply in a session's run, as it writes it. Nothing of
+    it is saved: once the run's steps or its reply item are saved, they take its
+    place. A client that does not know it shows the reply when it is saved."""
+
+    # `writing`.
+    kind: Literal["writing"] = "writing"
+
+    # The session.
+    session: SessionId
+
+    # The run.
+    run: RunId
+
+    # The model call, counted as a step item's `step` is. A client shows the text only
+    # while the run has no step item of this call or a later one, and no reply item.
+    step: int
+
+    # All the model has written in this call so far, cut like any long text. Empty while
+    # it has written nothing, as while it thinks. Each signal carries the whole text, so
+    # a client replaces what it holds.
+    text: MarkedText
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OperationSignal:
+    """A long piece of work moved on or ended."""
+
+    # `operation`.
+    kind: Literal["operation"] = "operation"
+
+    # The operation as it now is.
+    operation: Operation
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DroppedSignal:
+    """The client read too slowly and some signals were dropped. Saved changes are
+    never dropped. The client calls `status.get` and compares every mark."""
+
+    # `dropped`.
+    kind: Literal["dropped"] = "dropped"
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Operation:
+    """One long piece of work. The call that starts one answers at once with this
+    record; the work goes on in the service and survives the app closing. Its row is
+    saved, so its result can be read later. A kill of the service ends the work:
+    after the restart the row says `failed`, with the failure kind `cancelled`. An
+    ended row is kept for at least 24 hours."""
+
+    # Its id.
+    id: OperationId
+
+    # The call that started it. Example: `memory.test`.
+    started_by: str
+
+    # Where it stands.
+    state: OperationState
+
+    # When it began.
+    started_at: Time
+
+    # When it ended.
+    ended_at: Time | None = None
+
+    # How many parts are done, when it counts parts.
+    done: int | None = None
+
+    # How many parts there are.
+    of: int | None = None
+
+    # What it is doing now.
+    line: MarkedText | None = None
+
+    # Why it failed, when it did.
+    failure: ErrorData | None = None
+
+    # The result, once done. Its shape is the record the starting call names.
+    result: JsonValue | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Fact:
     """One fact kept across sessions. It follows the code's `MemoryItem`."""
 
@@ -3240,662 +3203,6 @@ class MemoryTestResult:
 
     # When it ran.
     ran_at: Time
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Skill:
-    """One skill."""
-
-    # Its name: 1 to 64 small letters, digits and hyphens.
-    name: SkillName
-
-    # Its one line, which the model sees at every run.
-    description: MarkedText
-
-    # Who wrote it.
-    author: SkillAuthor
-
-    # Where it stands.
-    state: SkillState
-
-    # True when it was put in use without a trial.
-    not_measured: bool
-
-    # True when it was written after its chat read outside text.
-    read_outside: bool
-
-    # Its candidate, when it is a suggestion or on trial.
-    candidate: ConfigId | None = None
-
-    # Since when it is in use.
-    in_use_since: Time | None = None
-
-    # How many runs loaded it. Null when the answer does not count it.
-    loaded: int | None = None
-
-    # In how many of those the owner's message, or the owner's job, named it. Null when
-    # `loaded` is.
-    asked: int | None = None
-
-    # Its newest use.
-    last_used: SkillUse | None = None
-
-    # Why it is left out, when it is.
-    problem: MarkedText | None = None
-
-    # Changes whenever its text does.
-    skill_rev: Rev
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SkillUse:
-    """One run that loaded a skill."""
-
-    # The chat or the job's run it was used in. A helper's use names the one that
-    # started the helper.
-    session: SessionId
-
-    # When it was loaded.
-    at: Time
-
-    # True when the owner's message, or the owner's job, named it. False when
-    # Lamplighter picked it.
-    asked: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SkillVersion:
-    """One earlier text of a skill."""
-
-    # The text's mark.
-    skill_rev: Rev
-
-    # When it was saved.
-    saved_at: Time
-
-    # Who wrote it.
-    author: SkillAuthor
-
-    # The text.
-    text: MarkedText
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class WhoApproved:
-    """What approved a move. It follows the code's `Approval`."""
-
-    # `you`, `rule` for a fixed rule of the rollout, or `wait` for the 48-hour wait.
-    by: str
-
-    # The rule's name, when a rule approved it.
-    rule: str | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class GateDecision:
-    """One decision of the gate on one set of tasks, from the book of experiments."""
-
-    # The experiment's row.
-    experiment: str
-
-    # `dev` or `held_out`.
-    set: str
-
-    # `keep`, `reject` or `inconclusive`.
-    outcome: str
-
-    # The gate's reason: `better`, `worse`, `no_clear_difference`, `guard_failed`,
-    # `budget_reached`, `infra_over_limit` or `task_without_valid_trial`.
-    why: str
-
-    # Tasks that got better.
-    up: int
-
-    # Tasks that got worse.
-    down: int
-
-    # Tasks that stayed the same.
-    same: int
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class StageReport:
-    """What one stage of a rollout showed. It follows the code's `ReportBody`."""
-
-    # `shadow` or `share`.
-    stage: str
-
-    # When it was written.
-    at: Time
-
-    # Whether the stage stayed within the rollout's limits.
-    within_limits: bool
-
-    # When it did not: `failed`, `denied`, `limit`, `cost`, `worse` or `too_few_runs`.
-    why: str | None = None
-
-    # The runs it rests on.
-    runs: tuple[RunId, ...]
-
-    # The stage's counts, as the rollout rule names them.
-    numbers: JsonValue
-
-    # For a rehearsal stage: actions the candidate wanted and did not get.
-    wanted: int
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Candidate:
-    """One suggested change: a stored config that differs from its parent by one
-    change. It follows the code's `CandidateBody` and the rows of its rollout."""
-
-    # The candidate's config.
-    id: ConfigId
-
-    # The config it changes.
-    parent: ConfigId
-
-    # What kind of thing it changes.
-    surface: Surface
-
-    # What it changes: a skill's name, a tool's name, a setting's key.
-    target: str
-
-    # Where it stands.
-    stage: CandidateStage
-
-    # Since when.
-    stage_since: Time
-
-    # `you`, `model` or `agent`.
-    proposed_by: str
-
-    # The model that wrote it.
-    proposer_model: str | None = None
-
-    # What writing it cost. Null with no price.
-    proposer_cost: Money | None = None
-
-    # Why it was proposed.
-    reason: MarkedText
-
-    # Whether it was made from runs that read outside text. The wait never puts such a
-    # one in use.
-    read_outside: bool
-
-    # Whether it is to be put in use without a trial.
-    not_measured: bool
-
-    # The runs it was made from.
-    cases: tuple[RunId, ...]
-
-    # The share of jobs it runs, in the share stage.
-    share_permille: int | None = None
-
-    # When the wait will put it in use, when a wait is running.
-    promote_after: Time | None = None
-
-    # False for a candidate the wait never acts on: one made from outside text, or one
-    # that changes a tool's description.
-    can_wait: bool
-
-    # Changes whenever any of this does.
-    candidate_rev: Rev
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Move:
-    """One move of a candidate's stage, or of the config in use."""
-
-    # When.
-    at: Time
-
-    # The stage moved to.
-    stage: CandidateStage
-
-    # The candidate moved.
-    candidate: ConfigId | None = None
-
-    # What approved it.
-    approved: WhoApproved
-
-    # For a withdrawal, why.
-    why: str | None = None
-
-    # For going back, the config gone back to.
-    to: ConfigId | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class LoopLimits:
-    """The loop's monthly limits and what is used of each."""
-
-    # The month's limit in dollars. The settings ship with 40.00.
-    month_cost: Money
-
-    # Spent this month.
-    month_spent: Money
-
-    # Uses of the held-back tasks allowed a month. The settings ship with 4, and it
-    # holds for everyone, paid or not.
-    held_out_uses: int
-
-    # Used this month.
-    held_out_used: int
-
-    # Machine time for trials allowed a month. Null when not limited. New to build.
-    machine_hours: int | None = None
-
-    # Used this month.
-    machine_hours_used: int | None = None
-
-    # Run trials only while the Mac is on power and idle. New to build.
-    only_idle_on_power: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class WaitRule:
-    """The rollout's wait, as the code has it in `bench/rollout_rule.toml`."""
-
-    # Whether the wait is on. Today it is always on. A switch, off by default, is new to
-    # build.
-    on: bool
-
-    # How many promotions in a row, counted since the owner's last override, withdrawal
-    # or going back, before the wait may act. The code has 10.
-    after_promotions: int
-
-    # How long it waits for a no. The code has 48.
-    hours: int
-
-    # The owner's promotions in a row now.
-    streak: int
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class StoredConfig:
-    """One stored version of how Lamplighter behaves: its settings' behaviour tables,
-    the instructions, the skills and the tool descriptions. A stored config is never
-    changed and never removed."""
-
-    # Its id.
-    id: ConfigId
-
-    # Whether it is the config in use.
-    in_use: bool
-
-    # Since when it was last put in use.
-    since: Time | None = None
-
-    # What put it in use.
-    put_in_use_by: WhoApproved | None = None
-
-    # Whether it came from a candidate.
-    candidate: bool
-
-    # Whether it was put in use without a trial.
-    not_measured: bool
-
-    # True for a withdrawn or reverted one, which is never put in use again.
-    out_of_use: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConfigPart:
-    """One part of a config that differs between two versions."""
-
-    # What kind of thing it is.
-    surface: Surface
-
-    # Which: a skill's name, a setting's key.
-    target: str
-
-    # Its text in the first version. Null when it is new.
-    before: MarkedText | None = None
-
-    # Its text in the second. Null when it is gone.
-    after: MarkedText | None = None
-
-    # True when the second version allows something the first did not.
-    loosens: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Experiment:
-    """One experiment from the book: its plan and its decision."""
-
-    # The experiment's id.
-    id: str
-
-    # When it was planned.
-    planned_at: Time
-
-    # What it compares.
-    what: MarkedText
-
-    # The set of tasks: `dev` or `held_out`.
-    set: str
-
-    # The gate's outcome, once decided.
-    outcome: str | None = None
-
-    # The gate's reason.
-    why: str | None = None
-
-    # Tasks that got better.
-    up: int | None = None
-
-    # Tasks that got worse.
-    down: int | None = None
-
-    # Tasks that stayed the same.
-    same: int | None = None
-
-    # What it cost.
-    cost: Money | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ChangedTask:
-    """One task whose result differs between the two sides of an experiment."""
-
-    # The task.
-    task: str
-
-    # Its result on the first side.
-    before: str
-
-    # Its result on the second.
-    after: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Copy:
-    """One working copy, as the list shows it. It follows the code's `WorkspaceInfo`."""
-
-    # Its id, which is also the name the owner types to discard it.
-    id: WorkspaceId
-
-    # The repositories it copies, one or several.
-    repos: tuple[str, ...]
-
-    # Where it stands.
-    state: CopyState
-
-    # True for a review's copy, false for a coding copy.
-    for_review: bool
-
-    # The commit it started from.
-    base: str | None = None
-
-    # Its newest commit.
-    tip: str | None = None
-
-    # When it was made.
-    created_at: Time | None = None
-
-    # Marked for good once a session that read outside text has written in it.
-    read_outside: bool
-
-    # Marked for good once a private session has written in it.
-    private: bool
-
-    # The job it belongs to, when it is a job's.
-    job: JobId | None = None
-
-    # The session whose open run works in it.
-    held_by: SessionId | None = None
-
-    # Every session that worked in it.
-    sessions: tuple[SessionId, ...]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ChangedFile:
-    """One path a copy changed against its base."""
-
-    # The path.
-    path: str
-
-    # `added`, `modified`, `deleted` or `type_changed`.
-    status: str
-
-    # Lines added. Null for a file that is not text.
-    added: int | None = None
-
-    # Lines removed.
-    removed: int | None = None
-
-    # Its size.
-    bytes: int
-
-    # True when the path can run code where the branch is checked out: a workflow, a
-    # hook, a build or test set-up file.
-    can_run_code: bool
-
-    # True when the path changes how GitHub shows the change.
-    changes_how_shown: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Repo:
-    """One repository on GitHub that a chat may work in."""
-
-    # Its name on GitHub, as `owner/name`.
-    name: str
-
-    # Its default branch.
-    default_branch: str
-
-    # Whether only some people see it on GitHub.
-    private: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Connector:
-    """One connector server."""
-
-    # Its name.
-    server: str
-
-    # Whether it can be used.
-    state: ConnectorState
-
-    # Since when it is signed in.
-    signed_in_since: Time | None = None
-
-    # When its sign-in ends, when that is known.
-    sign_in_ends: Time | None = None
-
-    # When its tools were last approved.
-    approved_at: Time | None = None
-
-    # How many tools it has.
-    tools: int
-
-    # The hash of its tools as they are now. An approval passes it back.
-    tools_hash: Hash
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SetUpStep:
-    """One step of connecting an account, done by the owner."""
-
-    # What the step is, in a few words.
-    title: str
-
-    # How it is done, in plain words. Left out when the title says it all.
-    say: str | None = None
-
-    # The web page to do it on, filled in where the service allows it.
-    page: str | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class OfferedConnector:
-    """One account Lamplighter knows how to connect to, whether or not it is
-    connected."""
-
-    # The name of its connector.
-    server: str
-
-    # What the owner calls it, such as Google Calendar.
-    title: str
-
-    # Whether its connector is there already.
-    added: bool
-
-    # What the owner gives to sign in, as things stand now.
-    needs: SignInNeeds
-
-    # What the owner does, in order. The last is the sign-in. When `needs` is not
-    # `nothing`, the one before it is where the owner gives it.
-    steps: tuple[SetUpStep, ...]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorTool:
-    """One tool of a connector. What kind of action it is comes from Lamplighter's
-    own mapping, never from the server's word."""
-
-    # The name the model sees.
-    name: str
-
-    # The server's own name for it.
-    server_tool: str
-
-    # What kind of change it makes, from Lamplighter's mapping.
-    action_class: ActionClass
-
-    # Whether someone else can see what it does.
-    seen_by_others: bool
-
-    # Whether the mapping gives a way to put it back.
-    can_undo: bool
-
-    # Whether the owner has it switched on.
-    on: bool
-
-    # How it differs from the approved copy.
-    change: ToolChange
-
-    # What having it on allows, in the harness's own words. New to build.
-    allows: MarkedText | None = None
-
-    # The server's own words for it. Outside text.
-    description: MarkedText
-
-    # The words the owner approved, when they differ.
-    approved_description: MarkedText | None = None
-
-    # What else the server changed in it since, such as its inputs, in the form git diff
-    # writes. Outside text.
-    other_changes: MarkedText | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Site:
-    """One web site the browser may read."""
-
-    # The site's host name.
-    host: str
-
-    # Whether a sign-in is saved for it.
-    signed_in: bool
-
-    # Since when.
-    signed_in_since: Time | None = None
-
-    # When the sign-in ends, when that is known.
-    sign_in_ends: Time | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class OwnerSettings:
-    """The owner's own settings. Settings that belong to the app alone, such as its
-    look, whether Developer is shown and whether it may check for updates, stay in
-    the app and never cross the link."""
-
-    # The owner's time zone, as an IANA name. It needs no phone.
-    zone: str | None = None
-
-    # The permission mode a new chat starts in.
-    default_mode: PermissionMode
-
-    # Whether notices that need the owner are copied to a paired phone.
-    notices_to_phone: bool
-
-    # The port of the trace viewer on this Mac. Only the port can be set: the address is
-    # always 127.0.0.1. Null when traces are off.
-    trace_port: int | None = None
-
-    # Whether the trace viewer answers now.
-    trace_viewer_up: bool
-
-    # Whether the spending day starts at the owner's midnight. False unless set: it is
-    # then the UTC day.
-    day_follows_zone: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Rule:
-    """One line of the owner's rule table. It follows the code's `Rule`. A rule is
-    matched by tool, by kind of action, or by a command's first words; a rule for one
-    web site cannot be written."""
-
-    # Its id.
-    id: str
-
-    # `allow`, `ask` or `deny`.
-    decision: Decision
-
-    # The tool it is for.
-    tool: str | None = None
-
-    # Or: the kind of action it is for.
-    action_class: ActionClass | None = None
-
-    # Or: the first words of a command it is for.
-    command: tuple[str, ...] | None = None
-
-    # True for a rule Lamplighter ships with.
-    shipped: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class FixedRule:
-    """One of the two rules nobody can switch off. They are in the code. No call
-    changes them."""
-
-    # The rule's id in the code.
-    id: str
-
-    # The rule in plain words.
-    line: MarkedText
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RuleTrial:
-    """What a rule would have done to past questions, had it been in force."""
-
-    # Past questions it was tried against.
-    looked_at: int
-
-    # Questions it would have removed, all of which the owner answered yes.
-    would_remove: int
-
-    # Questions that would still have been asked, because a fixed rule or the stronger
-    # confirmation asks them.
-    still_ask: int
-
-    # Questions the owner answered no that it would have allowed.
-    against_a_no: int
-
-    # A few of each, to read.
-    examples: tuple[QuestionId, ...]
-
-    # Why this rule can never be added, when it cannot.
-    refused: MarkedText | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4212,44 +3519,23 @@ class ComparisonRow:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class DayCost:
-    """One day's cost and runs."""
+class Phone:
+    """The phone's pairing."""
 
-    # The day, as the service counts it.
-    day: Day
+    # Whether a phone is paired.
+    paired: bool
 
-    # The sum of the priced calls.
-    cost: Money
+    # Since when.
+    since: Time | None = None
 
-    # Calls with no price. They are in no sum, and never counted as zero.
-    unpriced_calls: int
+    # Whether the bot's token is in the Keychain.
+    token_set: bool
 
-    # Runs started.
-    runs: int
+    # While a pairing is open, the code the owner sends to the bot from their phone.
+    pairing_code: str | None = None
 
-    # The cost of each model's priced calls, by model name.
-    by_model: Mapping[str, Money]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class UsageLimits:
-    """The limits the owner has set. One left out is no limit, which is how
-    Lamplighter comes."""
-
-    # The most to spend in a day.
-    day_cost: Money | None = None
-
-    # The most runs to start in a day.
-    day_runs: int | None = None
-
-    # The most one run may spend.
-    run_cost: Money | None = None
-
-    # The longest one run may work.
-    run_seconds: int | None = None
-
-    # The most model calls one run may make.
-    run_steps: int | None = None
+    # When the open pairing ends.
+    pairing_ends: Time | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4344,337 +3630,1050 @@ class DrillResult:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Secret:
-    """One secret the product uses, by name. Never its value."""
+class Question:
+    """A question to the owner about one action. The harness writes every word of it
+    from the saved call. It is answered by naming its id, and the first answer
+    counts."""
 
-    # Its name in the Keychain, such as `telegram`. The key of a model provider is under
-    # its name, such as `anthropic`. Under `chatgpt` is the sign-in to a ChatGPT plan,
-    # which is no key.
-    name: str
-
-    # Whether the Keychain has it.
-    set: bool
-
-    # What the last check found. Null when it has not been checked.
-    works: bool | None = None
-
-    # When it was last checked.
-    checked_at: Time | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ScanResult:
-    """What a scan of saved data for a secret's forms found."""
-
-    # The stores it looked in.
-    looked_in: tuple[str, ...]
-
-    # Places a form of a secret was found.
-    hits: int
-
-    # Where, without the secret.
-    lines: tuple[MarkedText, ...]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Phone:
-    """The phone's pairing."""
-
-    # Whether a phone is paired.
-    paired: bool
-
-    # Since when.
-    since: Time | None = None
-
-    # Whether the bot's token is in the Keychain.
-    token_set: bool
-
-    # While a pairing is open, the code the owner sends to the bot from their phone.
-    pairing_code: str | None = None
-
-    # When the open pairing ends.
-    pairing_ends: Time | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SigningKey:
-    """One enrolled key. Only its public half ever leaves the chip that made it."""
-
-    # Its id: the SHA-256 of the public key, in hex. The owner can compare it with what
-    # the app shows.
-    id: str
-
-    # The public key, in base64.
-    public_key: str
-
-    # `p256_sha256`: the one kind of key the Secure Enclave makes.
-    algorithm: str
-
-    # Where the service read it from.
-    anchor: KeyAnchor
-
-    # When it proved it could sign and was taken into use.
-    enrolled_at: Time
-
-    # When it last signed a confirmation.
-    last_used_at: Time | None = None
-
-    # How many confirmations it has signed.
-    uses: int
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Enrolment:
-    """The service's test for a key that asks to be enrolled: a text made for this
-    one try, which the key must sign."""
+    # `question`.
+    kind: Literal["question"] = "question"
 
     # Its id.
-    id: ChallengeId
-
-    # The id of the key it is for.
-    key: str
-
-    # The exact text to sign. It names the key, this try and the time it ends.
-    sign: str
-
-    # After this the try is gone.
-    expires_at: Time
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SavedEvent:
-    """One event of the log, exactly as saved, in its newest form. For the Developer
-    page only: every other screen reads the projected records, so that a change to a
-    payload never breaks them."""
-
-    # Its place in the log.
-    pos: Pos
+    id: QuestionId
 
     # Its session.
     session: SessionId
 
-    # Its number within the session.
-    seq: int
+    # Its run.
+    run: RunId
 
-    # Its type, as the code names it.
-    event_type: str
+    # The step that asks.
+    step: ItemId
 
-    # The version of its payload.
-    v: int
+    # When it was asked.
+    at: Time
+
+    # When it closes. The service closes it; the client only shows the time.
+    expires_at: Time
+
+    # `press` or `strong`.
+    level: ConfirmLevel
+
+    # Why it needs the stronger confirmation, when it does.
+    why_strong: StrongReason | None = None
+
+    # The proofs the service takes for a yes, when it is strong.
+    accepts: tuple[ProofKind, ...]
+
+    # The question as the harness wrote it, for a chat that has only text: its first
+    # line, then each argument on a line of its own. A client that draws the arguments
+    # itself titles the question from `label` and `target`.
+    summary: MarkedText
+
+    # The tool.
+    tool: str
+
+    # A fixed name for what the call would do, the same names a step has. Example:
+    # `wrote_file`, `ran_command`. A client that does not know it, or gets null from a
+    # service older than this field, shows `tool`.
+    label: str | None = None
+
+    # What the call would touch, as the rules read it: a path, a command, an address.
+    # Its source is `model`. Null when the call names nothing in particular, and for a
+    # question asked before the service saved it.
+    target: MarkedText | None = None
+
+    # What kind of change it is.
+    action_class: ActionClass
+
+    # Every argument, each with its marks.
+    arguments: tuple[Argument, ...]
+
+    # Whether an undo would put it back.
+    can_undo: bool
+
+    # Whether it sends something off this Mac.
+    outward: bool
+
+    # The id of the rule that asked.
+    rule: str
+
+    # Why it asks, in the harness's words.
+    rule_reason: MarkedText
+
+    # The hash of the exact action. An answer passes it back, so a yes can only be a yes
+    # to what was shown.
+    shown: Hash
+
+    # The exact text a `signature` proof signs, when `accepts` lists `signature`. The
+    # service writes it from the question's id, its `shown` hash and its expiry.
+    sign: str | None = None
+
+    # The four digits a client that asks for a typed code shows and takes back, when
+    # `accepts` lists `code`. It is worked out from the question's id, as today, so it
+    # is no secret: it stops an accident and nothing more. The app never shows it.
+    code: str | None = None
+
+    # Where it was pushed. It is shown in the app wherever it was pushed.
+    asked_on: Place
+
+    # An answer that is saved and that no worker has taken yet. Set only while the
+    # question is open. A client shows the answer as given and waiting, and offers no
+    # second one. A worker that turns the answer down clears it and leaves the question
+    # open for a new answer.
+    answer_waiting: WaitingAnswer | None = None
+
+    # The job, when a job's run asks.
+    job: JobName | None = None
+
+    # When a helper run asks, the session that started the helper, so that the question
+    # says whose it is.
+    parent: SessionId | None = None
+
+    # For a question that sets up a job: the job, its check and its first-look script,
+    # whole.
+    proposes_job: JobDraft | None = None
+
+    # For a question that saves a skill: the skill's text, whole.
+    proposes_skill: MarkedText | None = None
+
+    # For a push: the changed files, each one that can run code marked.
+    changed_files: tuple[ChangedFile, ...] | None = None
+
+    # For a push: the start of the change, and the rest as a blob.
+    change: MarkedText | None = None
+
+    # How it ended. Null while it is open.
+    ending: QuestionEnding | None = None
+
+    # For a yes to a `strong` question: the kind of proof it came with. The proof itself
+    # is saved with the answer, so that a later service can check every such yes against
+    # the owner's key.
+    answered_with: ProofKind | None = None
+
+    # For a signed yes: the id of the key that signed.
+    answered_key: str | None = None
+
+    # When it ended.
+    ended_at: Time | None = None
+
+    # Where the answer came from.
+    ended_on: Place | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WaitingAnswer:
+    """An answer to a question that is saved and waits for a worker. A worker carries
+    one session at a time, so when it is busy with another session the answer waits,
+    and the question closes when the worker takes it."""
+
+    # The answer that is saved.
+    answer: Answer
 
     # When it was saved.
     at: Time
 
-    # Its payload. Secrets were replaced before it was saved.
-    payload: JsonValue
-
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SentPart:
-    """One part of what a model was sent."""
+class Evidence:
+    """One thing a check looked at."""
 
-    # `system`, `user`, `assistant` or `tool`.
-    role: str
+    # `output`, `value`, `event`, `blob` or `note`.
+    evidence_kind: str
 
-    # The text, with its source. Outside text stays marked.
+    # What it saw.
     text: MarkedText
 
-    # Whether the provider read it from its cache.
-    cached: bool
+    # The event or blob it points at.
+    ref: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class DecisionRow:
-    """One decision of the rules, or one change of a mode, as saved."""
+class Verdict:
+    """A check's answer about one run, with what it rests on. It follows the code's
+    `CheckVerdict`."""
 
-    # When.
-    at: Time
+    # Pass, fail or unknown.
+    outcome: CheckOutcome
 
-    # The session.
-    session: SessionId
+    # How much a pass is worth.
+    strength: CheckStrength
 
-    # The run.
-    run: RunId | None = None
+    # Whether the check has been tested.
+    measured: CheckMeasured
 
-    # The step, to open.
-    step: ItemId | None = None
+    # The check's id. `claims` is the built-in check of the reply's claims against the
+    # record.
+    check: str
 
-    # The tool, as the code names it.
-    tool: str | None = None
+    # The exact version of the check that ran.
+    check_hash: Hash
 
-    # The kind of action.
-    action_class: ActionClass | None = None
+    # Whether the check read outside text.
+    read_outside: bool
 
-    # What was decided.
-    decision: Decision | None = None
-
-    # The rule that decided, as the code names it.
-    rule: str | None = None
-
-    # Why its yes needed the stronger confirmation, when it did.
-    strong: StrongReason | None = None
-
-    # How its question ended, when it asked.
-    ending: QuestionEnding | None = None
-
-    # Whether the detector flagged what the call read.
-    flagged: bool
-
-    # For a change of mode, the new mode.
-    mode_to: PermissionMode | None = None
+    # What it rests on.
+    evidence: tuple[Evidence, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class ModelDay:
-    """One model's share of a day."""
+class TestsResult:
+    """What a repository's own tests said of a coding session's copy."""
 
-    # The model.
-    model: str
+    # `pass` when they passed, `fail` when they failed or could not be trusted,
+    # `unknown` when they did not finish.
+    outcome: CheckOutcome
 
-    # Calls.
-    calls: int
+    # The harness's sentence on the changed lines no test ran, when the tests passed, or
+    # on why no test ran. Its source is `harness`.
+    said: MarkedText | None = None
 
-    # Time spent waiting for it.
-    seconds: float
 
-    # Tokens sent.
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LimitHit:
+    """The limit a run stopped at."""
+
+    # Which limit: steps, seconds, tokens or money of the run, or the day's in dollars
+    # or runs.
+    limit: str
+
+    # How much was used.
+    used: int
+
+    # How much was allowed.
+    allowed: int
+
+    # For a day's limit, when the count starts again.
+    resets_at: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunTotals:
+    """What a run used. It follows the code's `RunSummary`."""
+
+    # Model calls.
+    steps: int
+
+    # Tool calls.
+    tool_calls: int
+
+    # Tokens sent, cached or not.
     tokens_in: int
 
-    # Of those, read from the provider's cache.
-    tokens_cached: int
+    # Of those, read from the model's cache of an earlier call. Null from a service that
+    # does not say.
+    tokens_cached: int | None = None
+
+    # Of the tokens sent, stored in the model's cache for a later call. Null from a
+    # service that does not say.
+    tokens_cache_written: int | None = None
 
     # Tokens received.
     tokens_out: int
 
-    # Cost. Null with no price.
+    # What it cost, with what its helpers cost once they report. Null when a model it
+    # called has no price, as the model on this Mac.
     cost: Money | None = None
+
+    # The sum of the priced calls, and of what its helpers cost.
+    cost_at_least: Money
+
+    # What it would have cost with no cache, less what it cost. Below zero when it
+    # stored more than it reused. Null with no price, or when the run cost nothing.
+    cache_saved: Money | None = None
+
+    # The models it called, in order of first use.
+    models: tuple[str, ...]
+
+    # Whether it moved from the model on this Mac to a paid one.
+    moved_up: bool
+
+    # The model that took over, when the first model it could use was not up or could
+    # not finish.
+    took_over: str | None = None
+
+    # The skills it loaded.
+    skills: tuple[SkillName, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class StoreSize:
-    """The size of one part of the store."""
+class SecondLook:
+    """One reason a pass is worth a second look, with the place to look."""
 
-    # The part.
+    # The reason.
+    reason: SecondLookReason
+
+    # One line in the harness's words. Example: "Passed after 1 repair."
+    line: MarkedText
+
+    # The step to open, when the reason is about one.
+    step: ItemId | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Run:
+    """One run: what started it, how it stands, how it ended and what a check said."""
+
+    # Its id.
+    id: RunId
+
+    # Its session.
+    session: SessionId
+
+    # What started it.
+    trigger: RunTrigger
+
+    # Which try this is. Above 1 after a repair or a retry.
+    attempt: int
+
+    # Where it stands.
+    state: RunState
+
+    # When it began.
+    started_at: Time
+
+    # When it first had a model to call. Null until then: a run waits for a model that
+    # is being downloaded.
+    model_chosen_at: Time | None = None
+
+    # When it ended.
+    ended_at: Time | None = None
+
+    # How it ended.
+    reason: RunReason | None = None
+
+    # The harness's sentence for how it ended.
+    detail: MarkedText | None = None
+
+    # What kept it from an answer, when it failed for want of a model that could give
+    # one.
+    trouble: RunTrouble | None = None
+
+    # The limit it stopped at, when it did.
+    limit: LimitHit | None = None
+
+    # The check that will judge it, known from its start.
+    check: str | None = None
+
+    # The check's verdict. Null while it runs. A run with no check has outcome
+    # `unknown`.
+    verdict: Verdict | None = None
+
+    # What the tests the run itself ran said of the copy, as the run left it. Null when
+    # it ran none, or changed the copy after them.
+    tests: TestsResult | None = None
+
+    # How a job's own run said the job went, set at its end. Null for any other run, and
+    # for one that never said.
+    job_ending: JobEnding | None = None
+
+    # True when the reply says it changed something and the record of the run holds no
+    # change. False says only that no such claim was found, not that the reply is right.
+    differs: bool
+
+    # Whether it was private.
+    private: bool
+
+    # The permission mode it ran under.
+    mode: PermissionMode
+
+    # The config it ran with.
+    config: ConfigId
+
+    # The code it ran with.
+    code_revision: str
+
+    # What it used so far.
+    totals: RunTotals | None = None
+
+    # How many changes the action ledger holds for it.
+    changes: int
+
+    # Whether any of them can be put back.
+    can_undo: bool
+
+    # Why this pass is worth a second look. Empty for most passes, and always empty for
+    # a run that did not pass: a failed or unchecked run already needs the owner. Worked
+    # out once, when the run ends, and saved with its verdict. A later change to the
+    # list of reasons does not change an old run. New to build.
+    second_look: tuple[SecondLook, ...]
+
+    # The owner's "seen" mark, for a run that could not be checked or one worth a second
+    # look. New to build.
+    seen: bool
+
+    # The owner's label from the audit: `right` or `wrong`.
+    label: str | None = None
+
+    # The job, for a job's run.
+    job: JobName | None = None
+
+    # Its trace's id in the trace viewer, when traces are on.
+    trace: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ActionRow:
+    """One action of a run as the action ledger has it."""
+
+    # Its row.
+    effect: EffectId
+
+    # The step that made it.
+    step: ItemId
+
+    # The tool.
+    tool: str
+
+    # What kind of change it is.
+    action_class: ActionClass
+
+    # What it touched: a path, an address, a recipient.
+    target: MarkedText
+
+    # For a command, the command line.
+    command: MarkedText | None = None
+
+    # Where it stands.
+    state: EffectState
+
+    # Whether it sent something off this Mac.
+    outward: bool
+
+    # Whether someone else can see what it did.
+    seen_by_others: bool
+
+    # How many paths it changed in the work folder.
+    paths: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PathState:
+    """What one path was at one moment."""
+
+    # `dir`, `file`, `link` or `other`.
+    path_kind: str
+
+    # A file's hash.
+    hash: Hash | None = None
+
+    # A file's contents, when they were saved.
+    body: BlobRef | None = None
+
+    # Where a link points.
+    to: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PathChange:
+    """One path an action changed."""
+
+    # The path, inside the work folder.
+    path: str
+
+    # What it was. Null when it did not exist.
+    before: PathState | None = None
+
+    # What it became. Null when it was removed.
+    after: PathState | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StepItem:
+    """One tool call of a run. The client writes its plain words from `label`, never
+    from anything the model said."""
+
+    # `step`.
+    kind: Literal["step"] = "step"
+
+    # Its id.
+    id: ItemId
+
+    # Its run.
+    run: RunId
+
+    # When the call was saved.
+    at: Time
+
+    # When its result was saved.
+    ended_at: Time | None = None
+
+    # Which model call of the run it belongs to, from 1.
+    step: int
+
+    # The tool, as the code names it.
+    tool: str
+
+    # A fixed name for what this call did, built from the saved call. Example:
+    # `searched_files`, `edited_file`, `ran_command`. A client that does not know it
+    # shows `tool`.
+    label: str
+
+    # What it touched.
+    target: MarkedText | None = None
+
+    # What the call asked for, when `target` does not say it: a command, or the words
+    # searched for. Its first 200 characters, as the model wrote them. Null when nothing
+    # more can be said.
+    asked_for: MarkedText | None = None
+
+    # The size of its result: matches found, lines read, bytes written.
+    size: int | None = None
+
+    # What kind of change it is.
+    action_class: ActionClass
+
+    # Whether it sends something off this Mac.
+    outward: bool
+
+    # What the rules decided.
+    decision: Decision
+
+    # The id of the rule that decided.
+    rule: str
+
+    # Why, in the harness's words.
+    rule_reason: MarkedText
+
+    # Where it stands.
+    state: StepState
+
+    # Whether its result is outside text.
+    read_outside: bool
+
+    # Whether the detector flagged its result as a likely instruction to the agent.
+    flagged: bool
+
+    # The helper session it started, when it started one.
+    helper: SessionId | None = None
+
+    # What the model wrote before the calls of this step's model call. Only the first of
+    # those calls to become a step has it, so a client draws it once, above that step.
+    # Null when the model wrote nothing.
+    said: MarkedText | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UndoItem:
+    """An undo that was agreed, and what it put back."""
+
+    # `undo`.
+    kind: Literal["undo"] = "undo"
+
+    # Its id.
+    id: ItemId
+
+    # When it was saved.
+    at: Time
+
+    # How many actions the plan covered.
+    planned: int
+
+    # The actions put back so far.
+    undone: tuple[EffectId, ...]
+
+    # False while it is still putting things back, or when a kill cut it off.
+    finished: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UndoLine:
+    """What the plan does with one action."""
+
+    # The action.
+    effect: EffectId
+
+    # Its tool.
+    tool: str
+
+    # What it touched.
+    target: MarkedText
+
+    # For a command, the command line.
+    command: MarkedText | None = None
+
+    # What happens to it.
+    heading: UndoHeading
+
+    # Why it cannot be undone, or is left alone.
+    reason: MarkedText | None = None
+
+    # The paths it would put back.
+    paths: tuple[PathChange, ...]
+
+    # True when it is put right by a second action, not by restoring files.
+    makes_up: bool
+
+    # When `makes_up` and it will be undone: the call the owner's yes allows, as its
+    # server, its tool and its arguments. The arguments hold values read from the
+    # server, so it is outside text.
+    makes_up_by: MarkedText | None = None
+
+    # The owner's note on that call, from the connector's undo rule, when it has one.
+    makes_up_note: MarkedText | None = None
+
+    # True when the state before it is not known for sure.
+    unsure: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UndoPlan:
+    """What undoing a scope would do, newest action first."""
+
+    # The session.
+    session: SessionId
+
+    # The hash of this exact plan. `undo.apply` passes it back.
+    plan_hash: Hash
+
+    # One line an action.
+    lines: tuple[UndoLine, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SearchHit:
+    """One place the words were found."""
+
+    # `session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job
+    # was due and did not run: its state is `skipped` or `refused`, and the words are in
+    # its job's name.
+    what: str
+
+    # The id of the thing found. For an `occurrence`, its `OccurrenceKey`.
+    id: str
+
+    # For a session, the item the words are in.
+    item: ItemId | None = None
+
+    # The words in their surroundings. For an `occurrence`, its job's name and why it
+    # did not run, in the harness's words.
+    line: MarkedText
+
+    # When it was saved. For an `occurrence`, when it was due.
+    at: Time | None = None
+
+    # Whether it is from a private session or job.
+    private: bool
+
+    # True when the words are in an earlier version of the session: the owner has
+    # changed a message since. Left out otherwise.
+    replaced: bool | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OwnerSettings:
+    """The owner's own settings. Settings that belong to the app alone, such as its
+    look, whether Developer is shown and whether it may check for updates, stay in
+    the app and never cross the link."""
+
+    # The owner's time zone, as an IANA name. It needs no phone.
+    zone: str | None = None
+
+    # The permission mode a new chat starts in.
+    default_mode: PermissionMode
+
+    # Whether notices that need the owner are copied to a paired phone.
+    notices_to_phone: bool
+
+    # The port of the trace viewer on this Mac. Only the port can be set: the address is
+    # always 127.0.0.1. Null when traces are off.
+    trace_port: int | None = None
+
+    # Whether the trace viewer answers now.
+    trace_viewer_up: bool
+
+    # Whether the spending day starts at the owner's midnight. False unless set: it is
+    # then the UTC day.
+    day_follows_zone: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Rule:
+    """One line of the owner's rule table. It follows the code's `Rule`. A rule is
+    matched by tool, by kind of action, or by a command's first words; a rule for one
+    web site cannot be written."""
+
+    # Its id.
+    id: str
+
+    # `allow`, `ask` or `deny`.
+    decision: Decision
+
+    # The tool it is for.
+    tool: str | None = None
+
+    # Or: the kind of action it is for.
+    action_class: ActionClass | None = None
+
+    # Or: the first words of a command it is for.
+    command: tuple[str, ...] | None = None
+
+    # True for a rule Lamplighter ships with.
+    shipped: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FixedRule:
+    """One of the two rules nobody can switch off. They are in the code. No call
+    changes them."""
+
+    # The rule's id in the code.
+    id: str
+
+    # The rule in plain words.
+    line: MarkedText
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RuleTrial:
+    """What a rule would have done to past questions, had it been in force."""
+
+    # Past questions it was tried against.
+    looked_at: int
+
+    # Questions it would have removed, all of which the owner answered yes.
+    would_remove: int
+
+    # Questions that would still have been asked, because a fixed rule or the stronger
+    # confirmation asks them.
+    still_ask: int
+
+    # Questions the owner answered no that it would have allowed.
+    against_a_no: int
+
+    # A few of each, to read.
+    examples: tuple[QuestionId, ...]
+
+    # Why this rule can never be added, when it cannot.
+    refused: MarkedText | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Unseen:
+    """One run of characters a reader cannot see, such as a zero-width space or a
+    direction mark. Worked out by the core's own rule, so that every client spells
+    them out the same way. The rule names a default-ignorable code point, a character
+    of the categories Cc, Cf, Cs, Co or Cn, and any white space but the plain space.
+    A record's plain strings, such as a name, a path, a host or a title, are given
+    exactly as saved: the service never cleans them, because a cleaned path would not
+    be the path a yes acts on, and it gives them no marks. A client spells out every
+    character of that rule in them, as it does in a `MarkedText`."""
+
+    # Where it starts, counted in Unicode code points from 0.
+    start: int
+
+    # Where it ends, the first position after it.
+    end: int
+
+    # Its name, to show in its place. Example: ZERO WIDTH SPACE.
     name: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MarkedText:
+    """Any text that is shown to the owner, with who wrote it and what in it cannot
+    be seen. No text crosses the link without these marks."""
+
+    # The text itself, never formatted for a screen.
+    text: str
+
+    # Who wrote it.
+    source: TextSource
+
+    # The characters a reader cannot see. Empty when there are none.
+    unseen: tuple[Unseen, ...]
+
+    # True when this is only the start of a longer text.
+    cut: bool
+
+    # Where the whole text is, when `cut` is true.
+    whole: BlobRef | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class BlobRef:
+    """A saved body too large to send inside a record. `record.blob` reads it in
+    pieces."""
+
+    # The blob's id.
+    id: str
 
     # Its size.
     bytes: int
 
-    # Its rows, when it has rows.
-    rows: int | None = None
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ErrorData:
+    """The `data` of every JSON-RPC error. A client decides what to do from `reason`,
+    shows `message`, and reads `effect` before it tries again."""
+
+    # The kind of failure.
+    kind: FailureKind
+
+    # Whether anything changed.
+    effect: FailureEffect
+
+    # A fixed name for exactly what was refused, from the list of reasons. A client that
+    # does not know it falls back to `kind`.
+    reason: str
+
+    # One or two sentences for the owner, written by the harness.
+    message: MarkedText
+
+    # How long to wait before trying again, when the service knows.
+    retry_after_ms: int | None = None
+
+    # Present with the reason `confirmation_needed`: what to show and what proof to
+    # bring.
+    challenge: Challenge | None = None
+
+    # More facts for the Developer page. No client depends on its shape.
+    detail: JsonValue | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Agent:
-    """One program launchd runs for Lamplighter."""
+class Challenge:
+    """The service's request that the owner confirm one act. It is made for one act
+    with one set of arguments and one state of what the act touches, and it is used
+    once."""
 
-    # Its launchd label.
-    label: str
+    # Its id. It is also the nonce: a proof names it and is good for nothing else.
+    id: ChallengeId
 
-    # `service`, `model`, `detector` or `trace_viewer`.
-    what: str
+    # Press or strong. The service decides this, never the client.
+    level: ConfirmLevel
 
-    # Whether it runs now.
-    running: bool
+    # Why it is strong, when it is.
+    why: StrongReason | None = None
 
+    # What will happen, line by line, in the harness's own words. The client shows every
+    # line before it takes the press.
+    statement: tuple[MarkedText, ...]
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RunDifference:
-    """Where two runs differ."""
+    # The proofs the service will take for it.
+    accepts: tuple[ProofKind, ...]
 
-    # Whether they ran with different configs.
-    config_differs: bool
+    # The exact text a `signature` proof signs, when `accepts` lists `signature`. The
+    # service writes it from the challenge's id, the act's name, a hash of its arguments
+    # and the expiry, so no client builds it.
+    sign: str | None = None
 
-    # Whether they ran with different code.
-    code_differs: bool
-
-    # The parts of the config that differ.
-    parts: tuple[ConfigPart, ...]
-
-    # The first model call at which they differ. Null when they do not.
-    first_step: int | None = None
-
-    # What differs there, in the harness's words.
-    line: MarkedText | None = None
+    # After this the challenge is gone. No answer means no.
+    expires_at: Time
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class AskedAgain:
-    """What the model answered when one saved call was sent again. No tool ran."""
+class Confirm:
+    """The owner's confirmation of one challenged act, sent with a repeat of the same
+    act."""
 
-    # What it wrote this time.
-    reply: MarkedText
+    # The challenge this answers.
+    challenge: ChallengeId
 
-    # The tools it asked for this time. None of them ran.
-    calls: tuple[str, ...]
-
-    # Whether it asked for the same calls as the saved reply.
-    same: bool
-
-    # What asking cost. Null with no price.
-    cost: Money | None = None
-
-    # What it wrote the first time. Null when no reply was saved for the call, as for a
-    # call stopped part way.
-    first_reply: MarkedText | None = None
-
-    # The tools it asked for the first time. Null when no reply was saved.
-    first_calls: tuple[str, ...] | None = None
+    # For a strong challenge, the proof. A press needs none: sending this record is the
+    # press.
+    proof: Proof | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class TestRun:
-    """What a run of the product's own tests showed."""
+class PresenceProof:
+    """The app's word that macOS confirmed the owner just now. The service cannot
+    check it, so it stops accidents and a walk-up, not a program running as the
+    owner."""
 
-    # Tests run.
-    ran: int
+    # `presence`.
+    kind: Literal["presence"] = "presence"
 
-    # Tests passed.
-    passed: int
-
-    # The first test that failed, and the promise it checks.
-    first_failure: MarkedText | None = None
-
-    # How long it took.
-    seconds: float
+    # `touch_id` or `mac_password`. Never a watch: the app asks macOS for biometry or
+    # the password only.
+    by: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectionPoint:
-    """One connection point and the part that fills it."""
+class SignatureProof:
+    """A signature over the challenge by the key the owner enrolled. The service
+    checks it against the enrolled public key. New to build, and the form to move to."""
 
-    # The point, as the code names its port.
+    # `signature`.
+    kind: Literal["signature"] = "signature"
+
+    # The enrolled key's id.
+    key: str
+
+    # The signature over the challenge's signing text, in base64.
+    signature: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CodeProof:
+    """The typed four-digit code of one question."""
+
+    # `code`.
+    kind: Literal["code"] = "code"
+
+    # The four digits.
+    code: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Argument:
+    """One argument of a tool call."""
+
+    # The argument's name.
     name: str
 
-    # What its callers can rely on, in short.
-    line: MarkedText
+    # Its value, as text. An argument the model wrote has the source `model`.
+    value: MarkedText
 
-    # The part that fills it now.
-    part: str
 
-    # How many tests the point has.
-    tests: int
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Skill:
+    """One skill."""
+
+    # Its name: 1 to 64 small letters, digits and hyphens.
+    name: SkillName
+
+    # Its one line, which the model sees at every run.
+    description: MarkedText
+
+    # Who wrote it.
+    author: SkillAuthor
+
+    # Where it stands.
+    state: SkillState
+
+    # True when it was put in use without a trial.
+    not_measured: bool
+
+    # True when it was written after its chat read outside text.
+    read_outside: bool
+
+    # Its candidate, when it is a suggestion or on trial.
+    candidate: ConfigId | None = None
+
+    # Since when it is in use.
+    in_use_since: Time | None = None
+
+    # How many runs loaded it. Null when the answer does not count it.
+    loaded: int | None = None
+
+    # In how many of those the owner's message, or the owner's job, named it. Null when
+    # `loaded` is.
+    asked: int | None = None
+
+    # Its newest use.
+    last_used: SkillUse | None = None
+
+    # Why it is left out, when it is.
+    problem: MarkedText | None = None
+
+    # Changes whenever its text does.
+    skill_rev: Rev
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillUse:
+    """One run that loaded a skill."""
+
+    # The chat or the job's run it was used in. A helper's use names the one that
+    # started the helper.
+    session: SessionId
+
+    # When it was loaded.
+    at: Time
+
+    # True when the owner's message, or the owner's job, named it. False when
+    # Lamplighter picked it.
+    asked: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillVersion:
+    """One earlier text of a skill."""
+
+    # The text's mark.
+    skill_rev: Rev
+
+    # When it was saved.
+    saved_at: Time
+
+    # Who wrote it.
+    author: SkillAuthor
+
+    # The text.
+    text: MarkedText
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DayUse:
+    """One day's use against the day's limits, when any are set. The day is the UTC
+    day, or the owner's when `day_follows_zone` is on and a zone is set."""
+
+    # The day counted.
+    day: Day
+
+    # When the count starts again: the next midnight of the zone the day is counted in.
+    resets_at: Time
+
+    # Spent so far.
+    spent: Money
+
+    # The most to spend in a day. Left out when there is no limit.
+    cap: Money | None = None
+
+    # Model calls so far that have no price. They are in no sum, and are never counted
+    # as zero.
+    unpriced_calls: int
+
+    # Runs started so far.
+    runs: int
+
+    # The most runs in a day. Left out when there is no limit.
+    cap_runs: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DayCost:
+    """One day's cost and runs."""
+
+    # The day, as the service counts it.
+    day: Day
+
+    # The sum of the priced calls.
+    cost: Money
+
+    # Calls with no price. They are in no sum, and never counted as zero.
+    unpriced_calls: int
+
+    # Runs started.
+    runs: int
+
+    # The cost of each model's priced calls, by model name.
+    by_model: Mapping[str, Money]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UsageLimits:
+    """The limits the owner has set. One left out is no limit, which is how
+    Lamplighter comes."""
+
+    # The most to spend in a day.
+    day_cost: Money | None = None
+
+    # The most runs to start in a day.
+    day_runs: int | None = None
+
+    # The most one run may spend.
+    run_cost: Money | None = None
+
+    # The longest one run may work.
+    run_seconds: int | None = None
+
+    # The most model calls one run may make.
+    run_steps: int | None = None
 
 
 # Tagged records. A reader of results skips a case it does not know.
-
-# Proof that the owner was present for one challenge or one question.
-type Proof = PresenceProof | SignatureProof | CodeProof
-
-# One thing a saved event changed. A client replaces what it holds under the same id. A
-# client that does not know a value of `kind` skips that change.
-type Change = SessionChange | RunChange | ItemChange | NoticeChange | SessionDeleted
-
-# A live signal. A client that does not know a value of `kind` skips it.
-type Signal = (
-    StatusSignal
-    | CollectionSignal
-    | QueueSignal
-    | WaitingSignal
-    | WritingSignal
-    | OperationSignal
-    | DroppedSignal
-)
 
 # One thing in a session's timeline. A client that does not know a value of `kind` shows
 # nothing for it and does not fail.
@@ -4693,11 +4692,41 @@ type Item = (
 # the job starts in a way it cannot show.
 type JobStart = AtTimesStart | EveryStart | OnceStart
 
+# One thing a saved event changed. A client replaces what it holds under the same id. A
+# client that does not know a value of `kind` skips that change.
+type Change = SessionChange | RunChange | ItemChange | NoticeChange | SessionDeleted
+
+# A live signal. A client that does not know a value of `kind` skips it.
+type Signal = (
+    StatusSignal
+    | CollectionSignal
+    | QueueSignal
+    | WaitingSignal
+    | WritingSignal
+    | OperationSignal
+    | DroppedSignal
+)
+
+# Proof that the owner was present for one challenge or one question.
+type Proof = PresenceProof | SignatureProof | CodeProof
+
 # Each tagged record's tag and cases, by the union's name.
 UNIONS = {
-    "Proof": Tagged(
+    "Item": Tagged(
         "kind",
-        {"presence": PresenceProof, "signature": SignatureProof, "code": CodeProof},
+        {
+            "message": MessageItem,
+            "step": StepItem,
+            "question": Question,
+            "reply": ReplyItem,
+            "undo": UndoItem,
+            "copy_saved": CopySavedItem,
+            "fact": FactItem,
+            "marker": MarkerItem,
+        },
+    ),
+    "JobStart": Tagged(
+        "kind", {"times": AtTimesStart, "every": EveryStart, "once": OnceStart}
     ),
     "Change": Tagged(
         "kind",
@@ -4721,144 +4750,14 @@ UNIONS = {
             "dropped": DroppedSignal,
         },
     ),
-    "Item": Tagged(
+    "Proof": Tagged(
         "kind",
-        {
-            "message": MessageItem,
-            "step": StepItem,
-            "question": Question,
-            "reply": ReplyItem,
-            "undo": UndoItem,
-            "copy_saved": CopySavedItem,
-            "fact": FactItem,
-            "marker": MarkerItem,
-        },
-    ),
-    "JobStart": Tagged(
-        "kind", {"times": AtTimesStart, "every": EveryStart, "once": OnceStart}
+        {"presence": PresenceProof, "signature": SignatureProof, "code": CodeProof},
     ),
 }
 
 
 # What each call takes and gives, and what each stream message holds.
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class LinkHelloParams:
-    """The first call on every connection. Nothing else is answered before it. It
-    settles the protocol version and says what this service can do."""
-
-    # The major versions of the protocol the client speaks, newest first.
-    protocols: tuple[int, ...]
-
-    # Who is calling.
-    client: ClientInfo
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class LinkHelloReturns:
-    """The first call on every connection. Nothing else is answered before it. It
-    settles the protocol version and says what this service can do."""
-
-    # The major version both sides will speak.
-    protocol: int
-
-    # The service's minor version. A higher one only adds.
-    minor: int
-
-    # The running service, the read-only reader, or a trial copy.
-    role: LinkRole
-
-    # The capabilities this service has. A client offers a feature only when its
-    # capability is listed.
-    capabilities: tuple[str, ...]
-
-    # Sizes the client must keep to.
-    limits: LinkLimits
-
-    # The owner's own settings that every screen needs.
-    owner: OwnerFacts
-
-    # The proofs of presence this service takes. Once a key is enrolled, `presence` is
-    # no longer listed.
-    proofs: tuple[ProofKind, ...]
-
-    # The revision of the service's code, as `run_started` saves it.
-    code_revision: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class StatusGetParams:
-    """The service's status at one moment, and the mark of every collection."""
-
-    # The call takes nothing, or gives nothing, but its common fields.
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class StatusGetReturns:
-    """The service's status at one moment, and the mark of every collection."""
-
-    # The status.
-    status: Status
-
-    # The mark of each collection, by its name.
-    revs: Mapping[str, Rev]
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class WatchOpenParams:
-    """Start this connection's one stream. The answer is a snapshot. After it the
-    service sends `watch.changes` for every saved change after the client's place,
-    then `watch.caught_up`, then goes on with changes and signals as they happen."""
-
-    # The last place the client has. Left out, the stream starts from now.
-    after_pos: Pos | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class WatchOpenReturns:
-    """Start this connection's one stream. The answer is a snapshot. After it the
-    service sends `watch.changes` for every saved change after the client's place,
-    then `watch.caught_up`, then goes on with changes and signals as they happen."""
-
-    # The newest place in the log as the snapshot was taken.
-    head_pos: Pos
-
-    # True when the service will not replay from `after_pos`. The client drops what it
-    # holds and reads again.
-    start_over: bool
-
-    # The status now.
-    status: Status
-
-    # Every question open now.
-    questions: tuple[Question, ...]
-
-    # Everything that needs the owner now.
-    attention: tuple[AttentionEntry, ...]
-
-    # Every message that is saved and has not started a run.
-    waiting: tuple[WaitingMessage, ...]
-
-    # The mark of each collection, by its name.
-    revs: Mapping[str, Rev]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class WatchCloseParams:
-    """Stop the stream on this connection. Calls go on working."""
-
-    # The call takes nothing, or gives nothing, but its common fields.
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class WatchCloseReturns:
-    """Stop the stream on this connection. Calls go on working."""
-
-    # The call takes nothing, or gives nothing, but its common fields.
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4991,70 +4890,6 @@ class NoticeListReturns:
     next: Cursor | None = None
 
     # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class OperationListParams:
-    """The long pieces of work running now, and the ones that ended lately."""
-
-    # The call takes nothing, or gives nothing, but its common fields.
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class OperationListReturns:
-    """The long pieces of work running now, and the ones that ended lately."""
-
-    # Newest first.
-    operations: tuple[Operation, ...]
-
-    # The mark of the `operations` collection.
-    rev: Rev
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class OperationGetParams:
-    """One piece of work, with its result once it has ended."""
-
-    # Which.
-    operation: OperationId
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class OperationGetReturns:
-    """One piece of work, with its result once it has ended."""
-
-    # The operation.
-    operation: Operation
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class OperationCancelParams:
-    """Stop a piece of work. What it has saved so far stays."""
-
-    # Which.
-    operation: OperationId
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class OperationCancelReturns:
-    """Stop a piece of work. What it has saved so far stays."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
     at_pos: Pos
 
 
@@ -5697,241 +5532,674 @@ class SessionDeleteReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RunGetParams:
-    """One run."""
+class ServiceResumeParams:
+    """Leave safe mode. The owner has seen what waits (`session.waiting`); the
+    messages named in `set_aside` are taken back and the rest run."""
 
-    # Which.
-    run: RunId
+    # Waiting messages not to run.
+    set_aside: tuple[ItemId, ...]
+
+    # Every waiting message the owner was shown. If another has arrived since, nothing
+    # runs and the list is shown again.
+    seen: tuple[ItemId, ...]
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RunGetReturns:
-    """One run."""
+class ServiceResumeReturns:
+    """Leave safe mode. The owner has seen what waits (`session.waiting`); the
+    messages named in `set_aside` are taken back and the rest run."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CodeStartParams:
+    """Start a coding session on one repository or several, in a new copy, with its
+    first message."""
+
+    # The repositories, each by its name from `repo.list`, or by the name the settings
+    # give it. With several, the copy holds each one in a folder of its own.
+    repos: tuple[str, ...]
+
+    # The branch or commit to start from, for one repository. Left out: the default
+    # branch, which several always start from.
+    base: str | None = None
+
+    # Whether it is private: only a model on this Mac reads it. One that is not private
+    # cannot be made private later.
+    private: bool
+
+    # The first message.
+    text: str
+
+    # Its permission mode.
+    mode: PermissionMode | None = None
+
+    # A skill the owner picked for this message.
+    skill: SkillName | None = None
+
+    # The ids of the images to send with it, in order, each as `image.add` gave it in
+    # `image.blob.id`.
+    images: tuple[str, ...] | None = None
+
+    # The ids of the files to send with it, in order, each as `file.add` gave it in
+    # `file.blob.id`.
+    files: tuple[str, ...] | None = None
+
+    # The name in the settings of the model that answers it, as `session.set_model` sets
+    # one. Left out: the main model.
+    model: str | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CodeStartReturns:
+    """Start a coding session on one repository or several, in a new copy, with its
+    first message."""
+
+    # The new session.
+    session: Session
+
+    # The saved message.
+    message: ItemId
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CodeReviewParams:
+    """Start a review of one pull request, or of a branch against a base. It needs no
+    message."""
+
+    # The repository's name.
+    repo: str
+
+    # The pull request's number.
+    pull: int | None = None
+
+    # Or: the base to compare the branch with.
+    base: str | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CodeReviewReturns:
+    """Start a review of one pull request, or of a branch against a base. It needs no
+    message."""
+
+    # The new session.
+    session: Session
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CodeCarryOnParams:
+    """Start a new coding session in a copy from before."""
+
+    # The copy.
+    workspace: WorkspaceId
+
+    # Whether the session is private. A private copy can be carried on only in a private
+    # session.
+    private: bool
+
+    # The first message.
+    text: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CodeCarryOnReturns:
+    """Start a new coding session in a copy from before."""
+
+    # The new session.
+    session: Session
+
+    # The saved message.
+    message: ItemId
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CopyListParams:
+    """The working copies, each with the session that holds it."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CopyListReturns:
+    """The working copies, each with the session that holds it."""
+
+    # Newest first.
+    copies: tuple[Copy, ...]
+
+    # False in safe mode and while the service is still reading the runs a kill left
+    # open: `held_by` is then not known, and no copy can be discarded.
+    holders_known: bool
+
+    # The mark of the `copies` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CopyChangesParams:
+    """A copy's change against its base: each file, and the change's text."""
+
+    # Which.
+    workspace: WorkspaceId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CopyChangesReturns:
+    """A copy's change against its base: each file, and the change's text."""
+
+    # The copy.
+    copy: Copy
+
+    # The commit the change is read at. `copy.discard` passes it back.
+    commit: str | None = None
+
+    # Each changed path.
+    files: tuple[ChangedFile, ...]
+
+    # Lines added in all.
+    added: int
+
+    # Lines removed in all.
+    removed: int
+
+    # The change as a diff. It is cut when long; the whole is a blob.
+    text: MarkedText
+
+    # Why the change could not be read, when it could not.
+    problem: MarkedText | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CopyDiscardParams:
+    """Discard a copy and everything in it that was not pushed. The owner sees what
+    is removed and types the copy's name again; the service compares the name. It
+    cannot be undone. It is refused in safe mode, as today, because the service has
+    not read which runs hold which copy."""
+
+    # Which.
+    workspace: WorkspaceId
+
+    # The commit the owner was shown. A copy that has moved on is not discarded.
+    commit: str | None = None
+
+    # The copy's name as the owner typed it.
+    name_typed: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CopyDiscardReturns:
+    """Discard a copy and everything in it that was not pushed. The owner sees what
+    is removed and types the copy's name again; the service compares the name. It
+    cannot be undone. It is refused in safe mode, as today, because the service has
+    not read which runs hold which copy."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RepoListParams:
+    """The repositories the owner's GitHub account lets Lamplighter reach, the one
+    changed last first. GitHub is asked at each read, so one picked for the sign-in
+    since shows."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RepoListReturns:
+    """The repositories the owner's GitHub account lets Lamplighter reach, the one
+    changed last first. GitHub is asked at each read, so one picked for the sign-in
+    since shows."""
+
+    # Whether GitHub is connected. When it is not, there are no repositories.
+    connected: bool
+
+    # The repositories.
+    repos: tuple[Repo, ...]
+
+    # Why the list could not be read, when it could not, or why no chat can work in a
+    # repository now.
+    problem: MarkedText | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorListParams:
+    """The connector servers and whether each can be used."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorListReturns:
+    """The connector servers and whether each can be used."""
+
+    # The connectors.
+    connectors: tuple[Connector, ...]
+
+    # The accounts Lamplighter knows how to connect to, in the order to show them.
+    offered: tuple[OfferedConnector, ...] | None = None
+
+    # The mark of the `connectors` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorGetParams:
+    """One connector tool by tool, with every line that is new or changed since the
+    copy the owner approved."""
+
+    # Which.
+    server: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorGetReturns:
+    """One connector tool by tool, with every line that is new or changed since the
+    copy the owner approved."""
+
+    # The connector.
+    connector: Connector
+
+    # Its tools.
+    tools: tuple[ConnectorTool, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorAddParams:
+    """Add the connector of an account Lamplighter offers. It is used by no run until
+    the owner signs in and approves its tools. One that is there already is left as
+    it is."""
+
+    # Which, from `connector.list`'s `offered`.
+    server: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorAddReturns:
+    """Add the connector of an account Lamplighter offers. It is used by no run until
+    the owner signs in and approves its tools. One that is there already is left as
+    it is."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorApproveParams:
+    """Approve a connector's tools exactly as they were shown. The connector is used
+    from the next run, with no restart."""
+
+    # Which.
+    server: str
+
+    # The tools as the owner saw them.
+    tools_hash: Hash
+
+    # The tools the owner leaves off, and every other is on. When it is left out, each
+    # tool stays as it is, and one that is new since an earlier approval is off.
+    off: tuple[str, ...] | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorApproveReturns:
+    """Approve a connector's tools exactly as they were shown. The connector is used
+    from the next run, with no restart."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorSetToolParams:
+    """Switch one tool of a connector on or off. After a change the tools are looked
+    over once more before the connector is used."""
+
+    # Which connector.
+    server: str
+
+    # Which tool.
+    tool: str
+
+    # On or off.
+    on: bool
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorSetToolReturns:
+    """Switch one tool of a connector on or off. After a change the tools are looked
+    over once more before the connector is used."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorCheckParams:
+    """Check that a connector's sign-in works, by one harmless call to its server.
+    Also call it after the owner has signed in, so that the service reads the new
+    sign-in from the Keychain."""
+
+    # Which.
+    server: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorCheckReturns:
+    """Check that a connector's sign-in works, by one harmless call to its server.
+    Also call it after the owner has signed in, so that the service reads the new
+    sign-in from the Keychain."""
+
+    # The connector as it now stands.
+    connector: Connector
+
+    # What the check found.
+    line: MarkedText
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorSignOutParams:
+    """Sign a connector out. Its sign-in is removed from the Keychain."""
+
+    # Which.
+    server: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorSignOutReturns:
+    """Sign a connector out. Its sign-in is removed from the Keychain."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorRemoveParams:
+    """Disconnect a connector: it is signed out, its approval is dropped, and it
+    leaves the list. Its file is set aside, not deleted."""
+
+    # Which.
+    server: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorRemoveReturns:
+    """Disconnect a connector: it is signed out, its approval is dropped, and it
+    leaves the list. Its file is set aside, not deleted."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SiteListParams:
+    """The web sites the browser may read, and which are signed in."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SiteListReturns:
+    """The web sites the browser may read, and which are signed in."""
+
+    # The sites.
+    sites: tuple[Site, ...]
+
+    # The mark of the `sites` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SiteSignOutParams:
+    """Remove a site's saved sign-in."""
+
+    # Which.
+    host: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SiteSignOutReturns:
+    """Remove a site's saved sign-in."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SiteTookSignInParams:
+    """Say that the owner has just signed in to a site in the sign-in window, so that
+    the service reads the saved sign-in again."""
+
+    # Which.
+    host: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SiteTookSignInReturns:
+    """Say that the owner has just signed in to a site in the sign-in window, so that
+    the service reads the saved sign-in again."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RecordEventsParams:
+    """Events of the log as saved, in order."""
+
+    # Only this session's.
+    session: SessionId | None = None
+
+    # Only this run's.
+    run: RunId | None = None
+
+    # Only events after this place.
+    after: Pos | None = None
+
+    # How many.
+    limit: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RecordEventsReturns:
+    """Events of the log as saved, in order."""
+
+    # In `pos` order.
+    events: tuple[SavedEvent, ...]
+
+    # Whether there are more after the last one given.
+    more: bool
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RecordSentParams:
+    """The exact text a model was sent at one step, built from the event log as
+    saved, with what trimming removed. A private chat's text is shown too: it never
+    left this Mac, and neither does this page."""
 
     # The run.
-    run: Run
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RunStepParams:
-    """One step in full: the call as saved, the decision on it, and what came back."""
-
-    # The session.
-    session: SessionId
-
-    # The step.
-    step: ItemId
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RunStepReturns:
-    """One step in full: the call as saved, the decision on it, and what came back."""
-
-    # The step.
-    step: StepItem
-
-    # Every argument of the call, each with its marks.
-    arguments: tuple[Argument, ...]
-
-    # What the tool gave back. Outside text is marked as such.
-    result: MarkedText | None = None
-
-    # Whether the tool reported a failure.
-    result_failed: bool
-
-    # The images it gave, in order. Left out when it gave none.
-    images: tuple[MessageImage, ...] | None = None
-
-    # What the model wrote beside this call, in its own words. Not checked. The app
-    # shows it closed and labelled.
-    model_words: MarkedText | None = None
-
-    # True when the provider gave a summary of the model's thinking, not the thinking.
-    words_are_summary: bool
-
-    # The question asked for this call, when one was.
-    question: QuestionId | None = None
-
-    # Its row in the action ledger, when it changed anything.
-    effect: EffectId | None = None
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RunChangesParams:
-    """What a run changed, from the action ledger and never from the model's words."""
-
-    # Which.
     run: RunId
 
+    # Which model call of the run, from 1.
+    step: int
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RunChangesReturns:
-    """What a run changed, from the action ledger and never from the model's words."""
+class RecordSentReturns:
+    """The exact text a model was sent at one step, built from the event log as
+    saved, with what trimming removed. A private chat's text is shown too: it never
+    left this Mac, and neither does this page."""
 
-    # Oldest first.
-    changes: tuple[ActionRow, ...]
+    # The model it was sent to.
+    model: str
+
+    # What was sent, in order.
+    parts: tuple[SentPart, ...]
+
+    # The tools offered.
+    tools: tuple[str, ...]
+
+    # What was cut from the conversation before this call, one line a cut.
+    removed: tuple[MarkedText, ...]
+
+    # The config in use.
+    config: ConfigId
 
     # The place in the event log this answer was read at.
     at_pos: Pos
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RunChangeParams:
-    """One action's changes path by path: what each was before and what it became."""
+class RecordDecisionsParams:
+    """The safety record: every allow, ask and deny with its rule, every question
+    with how it ended, what the detector flagged, and every change of a mode."""
 
-    # Which action.
-    effect: EffectId
+    # From this moment.
+    from_: Time | None = None
 
+    # Up to this moment.
+    to: Time | None = None
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RunChangeReturns:
-    """One action's changes path by path: what each was before and what it became."""
-
-    # Each path it changed.
-    paths: tuple[PathChange, ...]
-
-    # Why the earlier state cannot be shown, when it cannot.
-    why_not: MarkedText | None = None
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RunMarkSeenParams:
-    """Mark runs as seen by the owner: runs that could not be checked, and passes
-    worth a second look. An unchecked run leaves what needs the owner and still
-    counts as not checked everywhere runs are counted. A second-look pass keeps its
-    reasons and leaves the home line. It approves no action."""
-
-    # The runs.
-    runs: tuple[RunId, ...]
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RunMarkSeenReturns:
-    """Mark runs as seen by the owner: runs that could not be checked, and passes
-    worth a second look. An unchecked run leaves what needs the owner and still
-    counts as not checked everywhere runs are counted. A second-look pass keeps its
-    reasons and leaves the home line. It approves no action."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RunAgainParams:
-    """Run a job's occurrence or your last message again, as a new run. A run your
-    reply started in a job's session is your message, not the job. The old run stays
-    in the record."""
-
-    # The run to do again.
-    run: RunId
-
-    # True to do it with only the model on this Mac: the choice offered at the day's
-    # limit. New to build.
-    on_this_mac: bool | None = None
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RunAgainReturns:
-    """Run a job's occurrence or your last message again, as a new run. A run your
-    reply started in a job's session is your message, not the job. The old run stays
-    in the record."""
-
-    # The session the new run is in.
-    session: SessionId
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class QuestionAnswerParams:
-    """Answer one question by its id. A yes to a `strong` question carries its proof.
-    A no never needs one. The first answer saved is the one that counts, and it
-    closes the question when a worker takes it. Most often that is within the call,
-    and the result shows the question closed. When the worker is busy with another
-    session, the result shows the question still open with `answer_waiting` set, and
-    its ending arrives on the stream. A later answer changes nothing and says so. If
-    the question closes another way before the worker reaches the answer, because it
-    ran out or an earlier message set it aside, that ending stands and the answer is
-    not used. In safe mode nothing can act on an answer, so it is refused: a question
-    left open by a kill is closed with its run when the service next starts normally,
-    and no answer means no."""
-
-    # Which.
-    question: QuestionId
-
-    # Yes, no, or "I did not expect this".
-    answer: Answer
-
-    # The `shown` value of the question as the owner saw it.
-    shown: Hash
-
-    # For a yes to a `strong` question.
-    proof: Proof | None = None
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class QuestionAnswerReturns:
-    """Answer one question by its id. A yes to a `strong` question carries its proof.
-    A no never needs one. The first answer saved is the one that counts, and it
-    closes the question when a worker takes it. Most often that is within the call,
-    and the result shows the question closed. When the worker is busy with another
-    session, the result shows the question still open with `answer_waiting` set, and
-    its ending arrives on the stream. A later answer changes nothing and says so. If
-    the question closes another way before the worker reaches the answer, because it
-    ran out or an earlier message set it aside, that ending stands and the answer is
-    not used. In safe mode nothing can act on an answer, so it is refused: a question
-    left open by a kill is closed with its run when the service next starts normally,
-    and no answer means no."""
-
-    # The question as it now is: closed, or still open with `answer_waiting` set. A
-    # repeat sent after a worker turned the answer down gives it open with
-    # `answer_waiting` null.
-    question: Question
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class QuestionHistoryParams:
-    """Past questions with how each ended, newest first."""
-
-    # Only this job's.
-    job: JobId | None = None
+    # Only this rule's.
+    rule: str | None = None
 
     # Where the page starts.
     cursor: Cursor | None = None
@@ -5941,11 +6209,18 @@ class QuestionHistoryParams:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class QuestionHistoryReturns:
-    """Past questions with how each ended, newest first."""
+class RecordDecisionsReturns:
+    """The safety record: every allow, ask and deny with its rule, every question
+    with how it ended, what the detector flagged, and every change of a mode."""
 
-    # The page.
-    questions: tuple[Question, ...]
+    # The page, newest first.
+    rows: tuple[DecisionRow, ...]
+
+    # How many decisions each rule made in the period.
+    by_rule: Mapping[str, int]
+
+    # How many questions ended each way.
+    by_ending: Mapping[str, int]
 
     # Where the next page starts, when there is one.
     next: Cursor | None = None
@@ -5955,54 +6230,176 @@ class QuestionHistoryReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UndoPlanParams:
-    """Work out what an undo would do, without doing any of it. The plan says for
-    every action in scope whether it will be put back, has changed since, or cannot
-    be undone, and why."""
+class RecordTraceParams:
+    """The address of one run's trace, or of one call in it, in the trace viewer on
+    this Mac. The app opens it; it draws no trace itself."""
 
     # Which.
-    session: SessionId
+    run: RunId
 
-    # Undo this run. Left out with the rest: the newest run.
-    run: RunId | None = None
+    # Which model call of the run, from 1, to open that call. Not with `item`.
+    step: int | None = None
 
-    # Or: undo the run at this place among the session's runs, counted from 1, as a
-    # reply's footer names it. Given with `run`, the call is refused with `bad_request`.
-    run_number: int | None = None
-
-    # Also every run after it.
-    and_later: bool | None = None
-
-    # Undo only this one action.
-    effect: EffectId | None = None
-
-    # Undo everything the session did.
-    all: bool | None = None
+    # The tool call's `StepItem`, to open that call. Not with `step`.
+    item: ItemId | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UndoPlanReturns:
-    """Work out what an undo would do, without doing any of it. The plan says for
-    every action in scope whether it will be put back, has changed since, or cannot
-    be undone, and why."""
+class RecordTraceReturns:
+    """The address of one run's trace, or of one call in it, in the trace viewer on
+    this Mac. The app opens it; it draws no trace itself."""
 
-    # The plan.
-    plan: UndoPlan
+    # The address, always on 127.0.0.1. Null when there is none.
+    address: str | None = None
+
+    # Why there is none: traces are off, the viewer is down, or what was asked for is
+    # not sent yet or was deleted in the viewer.
+    why_not: MarkedText | None = None
 
     # The place in the event log this answer was read at.
     at_pos: Pos
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UndoApplyParams:
-    """Do exactly the plan that was shown. If anything in its scope changed since,
-    nothing is undone and the owner is shown a new plan."""
+class RecordDayParams:
+    """The day's report: one UTC day counted from the log."""
+
+    # The UTC day.
+    day: Day
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RecordDayReturns:
+    """The day's report: one UTC day counted from the log."""
+
+    # One row a model.
+    models: tuple[ModelDay, ...]
+
+    # The day's runs.
+    runs: tuple[Run, ...]
+
+    # Verdicts by outcome.
+    checks: Mapping[str, int]
+
+    # Model calls with no saved reply. The provider may have billed them. They are in no
+    # sum.
+    no_reply_calls: int
+
+    # The report as the harness words it, line by line.
+    lines: tuple[MarkedText, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MachineryGetParams:
+    """How the machinery ran: the cache's share, speed per model, runs ended for
+    repeating themselves, cuts of older text, the store's sizes and the programs
+    launchd runs."""
+
+    # How many days back. Left out: 7.
+    days: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MachineryGetReturns:
+    """How the machinery ran: the cache's share, speed per model, runs ended for
+    repeating themselves, cuts of older text, the store's sizes and the programs
+    launchd runs."""
+
+    # The share of sent tokens read from the provider's cache, in parts per million.
+    cache_ppm: int | None = None
+
+    # Totals a model over the period.
+    models: tuple[ModelDay, ...]
+
+    # Runs ended for repeating themselves.
+    repeats: int
+
+    # Times older text was cut or summarised.
+    cuts: int
+
+    # The model on this Mac: the wait for its first word now.
+    first_word_seconds: float | None = None
+
+    # The same when it was first measured. New to build.
+    first_word_seconds_at_first: float | None = None
+
+    # The store's sizes.
+    sizes: tuple[StoreSize, ...]
+
+    # The programs launchd runs.
+    agents: tuple[Agent, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RecordCompareParams:
+    """Find the first step where two runs differ, and what differs between their
+    configs."""
+
+    # One run.
+    first: RunId
+
+    # The other.
+    second: RunId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RecordCompareReturns:
+    """Find the first step where two runs differ, and what differs between their
+    configs."""
+
+    # Where they differ.
+    difference: RunDifference
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RecordFirstFailureParams:
+    """Find the first stored config at which a job's check began to fail, from its
+    saved runs."""
 
     # Which.
-    session: SessionId
+    job: JobId
 
-    # The plan the owner agreed to.
-    plan_hash: Hash
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RecordFirstFailureReturns:
+    """Find the first stored config at which a job's check began to fail, from its
+    saved runs."""
+
+    # The first config under which its check failed. Null when it never failed.
+    config: ConfigId | None = None
+
+    # The last config under which it passed.
+    before: ConfigId | None = None
+
+    # The first run that failed.
+    failed_run: RunId | None = None
+
+    # The last run that passed.
+    passed_run: RunId | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RerunAskAgainParams:
+    """Send one saved request to the model again and show what it answers. One call,
+    and no tool is run."""
+
+    # The run.
+    run: RunId
+
+    # Which model call of the run, from 1.
+    step: int
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -6013,15 +6410,124 @@ class UndoApplyParams:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UndoApplyReturns:
-    """Do exactly the plan that was shown. If anything in its scope changed since,
-    nothing is undone and the owner is shown a new plan."""
+class RerunAskAgainReturns:
+    """Send one saved request to the model again and show what it answers. One call,
+    and no tool is run."""
 
-    # The actions put back.
-    undone: tuple[EffectId, ...]
+    # The call.
+    operation: Operation
 
-    # The actions it could not put back, each with its reason.
-    left: tuple[UndoLine, ...]
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RerunFromStepParams:
+    """Run again from one step, as a rehearsal: it reads the web and accounts, and
+    every change is refused. It never runs on the trial copy, which would move data
+    between stores."""
+
+    # The run.
+    run: RunId
+
+    # The model call to start again from.
+    step: int
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RerunFromStepReturns:
+    """Run again from one step, as a rehearsal: it reads the web and accounts, and
+    every change is refused. It never runs on the trial copy, which would move data
+    between stores."""
+
+    # The rehearsal.
+    operation: Operation
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SelftestKillParams:
+    """Start a short run of the kill tests on the trial copy: the service is killed
+    at each write and must carry on with nothing lost and nothing done twice."""
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SelftestKillReturns:
+    """Start a short run of the kill tests on the trial copy: the service is killed
+    at each write and must carry on with nothing lost and nothing done twice."""
+
+    # The run.
+    operation: Operation
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SelftestPointsParams:
+    """The connection points: each thing the core calls, with the part that fills it
+    now."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SelftestPointsReturns:
+    """The connection points: each thing the core calls, with the part that fills it
+    now."""
+
+    # The points.
+    points: tuple[ConnectionPoint, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SelftestPartParams:
+    """Run a connection point's tests against the owner's own part, and say which
+    promise it breaks. It runs on the trial copy."""
+
+    # The connection point.
+    point: str
+
+    # The owner's part: the path of its Python module, chosen in a file panel.
+    part: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SelftestPartReturns:
+    """Run a connection point's tests against the owner's own part, and say which
+    promise it breaks. It runs on the trial copy."""
+
+    # The run.
+    operation: Operation
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -6128,24 +6634,388 @@ class FolderRemoveReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SearchFindParams:
-    """Search the saved record on this Mac: chats, jobs, the times a job did not run,
-    facts and skills. Nothing about a search leaves the Mac or is saved."""
+class CandidateListParams:
+    """The candidates: the one in rollout first, then the suggested, then the ended."""
 
-    # What to look for.
-    words: str
+    # Also the withdrawn and the reverted.
+    ended: bool | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CandidateListReturns:
+    """The candidates: the one in rollout first, then the suggested, then the ended."""
+
+    # The candidates.
+    candidates: tuple[Candidate, ...]
+
+    # The mark of the `improvement` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CandidateGetParams:
+    """One candidate with all its evidence, shown before anything is done: the change
+    in full, each gate decision, and each stage's report."""
+
+    # Which.
+    candidate: ConfigId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CandidateGetReturns:
+    """One candidate with all its evidence, shown before anything is done: the change
+    in full, each gate decision, and each stage's report."""
+
+    # The candidate.
+    candidate: Candidate
+
+    # The text it replaces. Null for something new.
+    before: MarkedText | None = None
+
+    # The text it puts in.
+    after: MarkedText
+
+    # The gate's decisions.
+    gate: tuple[GateDecision, ...]
+
+    # Each stage's report, oldest first.
+    reports: tuple[StageReport, ...]
+
+    # Every move of its stage, with who approved it.
+    moves: tuple[Move, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CandidateTryParams:
+    """Start a candidate's trial: the gate on both sets of tasks, then its rollout.
+    It spends from the loop's monthly limits."""
+
+    # Which.
+    candidate: ConfigId
+
+    # The candidate as the owner saw it.
+    candidate_rev: Rev
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CandidateTryReturns:
+    """Start a candidate's trial: the gate on both sets of tasks, then its rollout.
+    It spends from the loop's monthly limits."""
+
+    # The gate's run.
+    operation: Operation
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CandidatePromoteParams:
+    """Put a candidate in use. `not_measured` puts one in use without its trial: a
+    separate, named choice whose challenge says "Not measured"."""
+
+    # Which.
+    candidate: ConfigId
+
+    # The candidate as the owner saw it, evidence and all.
+    candidate_rev: Rev
+
+    # True to skip the trial.
+    not_measured: bool
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CandidatePromoteReturns:
+    """Put a candidate in use. `not_measured` puts one in use without its trial: a
+    separate, named choice whose challenge says "Not measured"."""
+
+    # The config now in use.
+    active: ConfigId
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CandidateWithdrawParams:
+    """Put a candidate away: one that waits for its trial, or the one in its rollout,
+    which stops its wait too. It takes power away, so it is a press."""
+
+    # Which.
+    candidate: ConfigId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CandidateWithdrawReturns:
+    """Put a candidate away: one that waits for its trial, or the one in its rollout,
+    which stops its wait too. It takes power away, so it is a press."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ImprovementGetParams:
+    """The loop at a glance: the config in use, the candidate in rollout, the limits,
+    the wait and every move so far."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ImprovementGetReturns:
+    """The loop at a glance: the config in use, the candidate in rollout, the limits,
+    the wait and every move so far."""
+
+    # The config in use.
+    active: ConfigId | None = None
+
+    # The config a going-back would put in use.
+    go_back_to: ConfigId | None = None
+
+    # The one candidate in rollout.
+    in_rollout: Candidate | None = None
+
+    # The monthly limits.
+    limits: LoopLimits
+
+    # The wait.
+    wait: WaitRule
+
+    # Every move, newest first.
+    moves: tuple[Move, ...]
+
+    # The mark of the `improvement` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ImprovementGoBackParams:
+    """Go back to the version before the one in use. The one left is out of use for
+    good."""
+
+    # The version to go back to, as `improvement.get` named it.
+    to: ConfigId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ImprovementGoBackReturns:
+    """Go back to the version before the one in use. The one left is out of use for
+    good."""
+
+    # The config now in use.
+    active: ConfigId
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ImprovementSetParams:
+    """Change the loop's own settings: the wait, the monthly limits, and running
+    trials only while idle and on power."""
+
+    # Switch the wait on or off.
+    wait_on: bool | None = None
+
+    # The month's limit in dollars.
+    month_cost: Money | None = None
+
+    # The month's limit on machine time.
+    machine_hours: int | None = None
+
+    # Run trials only while the Mac is on power and idle.
+    only_idle_on_power: bool | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ImprovementSetReturns:
+    """Change the loop's own settings: the wait, the monthly limits, and running
+    trials only while idle and on power."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConfigListParams:
+    """The stored versions, newest use first, and how the owner's draft stands."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConfigListReturns:
+    """The stored versions, newest use first, and how the owner's draft stands."""
+
+    # The versions.
+    configs: tuple[StoredConfig, ...]
+
+    # Whether the owner's draft differs from the config in use.
+    draft_differs: bool
+
+    # Why the draft could not be put in use, when it could not.
+    draft_problem: MarkedText | None = None
+
+    # The hash of the draft as it stands.
+    draft_hash: Hash | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConfigDiffParams:
+    """The difference between two versions, part by part. `draft` names the owner's
+    draft."""
+
+    # A config id, or `draft`.
+    from_: str
+
+    # A config id, or `draft`.
+    to: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConfigDiffReturns:
+    """The difference between two versions, part by part. `draft` names the owner's
+    draft."""
+
+    # The parts that differ.
+    parts: tuple[ConfigPart, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConfigUseDraftParams:
+    """Store the owner's draft and put it in use. The record keeps that the owner did
+    it by hand."""
+
+    # The draft as the owner saw its difference.
+    draft_hash: Hash
+
+    # The owner's note for the record.
+    reason: str | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConfigUseDraftReturns:
+    """Store the owner's draft and put it in use. The record keeps that the owner did
+    it by hand."""
+
+    # The config now in use.
+    active: ConfigId
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ExperimentListParams:
+    """The book of experiments, newest first."""
+
+    # Where the page starts.
+    cursor: Cursor | None = None
 
     # How many.
     limit: int | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SearchFindReturns:
-    """Search the saved record on this Mac: chats, jobs, the times a job did not run,
-    facts and skills. Nothing about a search leaves the Mac or is saved."""
+class ExperimentListReturns:
+    """The book of experiments, newest first."""
 
-    # Best first.
-    hits: tuple[SearchHit, ...]
+    # The page.
+    experiments: tuple[Experiment, ...]
+
+    # Where the next page starts, when there is one.
+    next: Cursor | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ExperimentGetParams:
+    """One experiment in full: every row the book has for it, and each task that
+    changed."""
+
+    # Which.
+    experiment: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ExperimentGetReturns:
+    """One experiment in full: every row the book has for it, and each task that
+    changed."""
+
+    # The experiment.
+    experiment: Experiment
+
+    # The book's rows for it, as saved, for the Developer page.
+    rows: tuple[JsonValue, ...]
+
+    # Each task whose result changed.
+    changed_tasks: tuple[ChangedTask, ...]
 
     # The place in the event log this answer was read at.
     at_pos: Pos
@@ -6735,6 +7605,399 @@ class JobRehearseReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SecretListParams:
+    """The secrets by name, and whether each is set."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SecretListReturns:
+    """The secrets by name, and whether each is set."""
+
+    # The secrets.
+    secrets: tuple[Secret, ...]
+
+    # The mark of the `secrets` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SecretTookParams:
+    """Say that a secret was just put in the Keychain or taken out of it, by name.
+    The service reads it again and checks it. The value is not in this call."""
+
+    # The secret's name.
+    name: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SecretTookReturns:
+    """Say that a secret was just put in the Keychain or taken out of it, by name.
+    The service reads it again and checks it. The value is not in this call."""
+
+    # The secret as it now stands.
+    secret: Secret
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SecretScanParams:
+    """Scan saved data for any form of a secret. The scan is a net: it can miss a
+    form it does not know."""
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SecretScanReturns:
+    """Scan saved data for any form of a secret. The scan is a net: it can miss a
+    form it does not know."""
+
+    # The scan.
+    operation: Operation
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class KeyListParams:
+    """The enrolled keys, the anchors this service takes, and which proofs it takes
+    now."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class KeyListReturns:
+    """The enrolled keys, the anchors this service takes, and which proofs it takes
+    now."""
+
+    # Every enrolled key.
+    keys: tuple[SigningKey, ...]
+
+    # The anchors this service takes a key from.
+    anchors: tuple[KeyAnchor, ...]
+
+    # The proofs it takes now, as in `link.hello`. With a key enrolled, only
+    # `signature`.
+    proofs: tuple[ProofKind, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class KeyOfferParams:
+    """Offer a public key for enrolment. Nothing is enrolled: the answer is a text
+    the key must sign, to prove the app really holds it. This guards against a key in
+    the anchor that nothing can sign with, which would lock the owner out. One try is
+    open for a key at a time: a new offer of the same key replaces the old one."""
+
+    # The public half of a key the app has just made, in base64.
+    public_key: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class KeyOfferReturns:
+    """Offer a public key for enrolment. Nothing is enrolled: the answer is a text
+    the key must sign, to prove the app really holds it. This guards against a key in
+    the anchor that nothing can sign with, which would lock the owner out. One try is
+    open for a key at a time: a new offer of the same key replaces the old one."""
+
+    # The text to sign.
+    enrolment: Enrolment
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class KeyEnrollParams:
+    """Take a key into use. The service checks two things: the signature over the
+    enrolment text fits the offered key, and that key is in an anchor it takes. From
+    then on it takes only `signature` for the stronger confirmation, and a saved
+    notice says a key was enrolled. Every open `strong` question comes again on the
+    stream with its new `accepts`, so no client is left offering a proof that is no
+    longer taken."""
+
+    # The try, from `key.offer`.
+    enrolment: ChallengeId
+
+    # The key's signature over the enrolment's text, in base64.
+    signature: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class KeyEnrollReturns:
+    """Take a key into use. The service checks two things: the signature over the
+    enrolment text fits the offered key, and that key is in an anchor it takes. From
+    then on it takes only `signature` for the stronger confirmation, and a saved
+    notice says a key was enrolled. Every open `strong` question comes again on the
+    stream with its new `accepts`, so no client is left offering a proof that is no
+    longer taken."""
+
+    # The key, now enrolled.
+    key: SigningKey
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class KeyTookParams:
+    """Tell the service the anchor changed, so that it reads it again. A key that is
+    no longer in the anchor is dropped, with a saved notice. When the last key goes,
+    the service takes `presence` again: going back is possible only through the
+    anchor, so it takes what the anchor takes. Open `strong` questions come again on
+    the stream with their new `accepts`."""
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class KeyTookReturns:
+    """Tell the service the anchor changed, so that it reads it again. A key that is
+    no longer in the anchor is dropped, with a saved notice. When the last key goes,
+    the service takes `presence` again: going back is possible only through the
+    anchor, so it takes what the anchor takes. Open `strong` questions come again on
+    the stream with their new `accepts`."""
+
+    # The enrolled keys now.
+    keys: tuple[SigningKey, ...]
+
+    # The proofs the service takes now.
+    proofs: tuple[ProofKind, ...]
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LinkHelloParams:
+    """The first call on every connection. Nothing else is answered before it. It
+    settles the protocol version and says what this service can do."""
+
+    # The major versions of the protocol the client speaks, newest first.
+    protocols: tuple[int, ...]
+
+    # Who is calling.
+    client: ClientInfo
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LinkHelloReturns:
+    """The first call on every connection. Nothing else is answered before it. It
+    settles the protocol version and says what this service can do."""
+
+    # The major version both sides will speak.
+    protocol: int
+
+    # The service's minor version. A higher one only adds.
+    minor: int
+
+    # The running service, the read-only reader, or a trial copy.
+    role: LinkRole
+
+    # The capabilities this service has. A client offers a feature only when its
+    # capability is listed.
+    capabilities: tuple[str, ...]
+
+    # Sizes the client must keep to.
+    limits: LinkLimits
+
+    # The owner's own settings that every screen needs.
+    owner: OwnerFacts
+
+    # The proofs of presence this service takes. Once a key is enrolled, `presence` is
+    # no longer listed.
+    proofs: tuple[ProofKind, ...]
+
+    # The revision of the service's code, as `run_started` saves it.
+    code_revision: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StatusGetParams:
+    """The service's status at one moment, and the mark of every collection."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StatusGetReturns:
+    """The service's status at one moment, and the mark of every collection."""
+
+    # The status.
+    status: Status
+
+    # The mark of each collection, by its name.
+    revs: Mapping[str, Rev]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WatchOpenParams:
+    """Start this connection's one stream. The answer is a snapshot. After it the
+    service sends `watch.changes` for every saved change after the client's place,
+    then `watch.caught_up`, then goes on with changes and signals as they happen."""
+
+    # The last place the client has. Left out, the stream starts from now.
+    after_pos: Pos | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WatchOpenReturns:
+    """Start this connection's one stream. The answer is a snapshot. After it the
+    service sends `watch.changes` for every saved change after the client's place,
+    then `watch.caught_up`, then goes on with changes and signals as they happen."""
+
+    # The newest place in the log as the snapshot was taken.
+    head_pos: Pos
+
+    # True when the service will not replay from `after_pos`. The client drops what it
+    # holds and reads again.
+    start_over: bool
+
+    # The status now.
+    status: Status
+
+    # Every question open now.
+    questions: tuple[Question, ...]
+
+    # Everything that needs the owner now.
+    attention: tuple[AttentionEntry, ...]
+
+    # Every message that is saved and has not started a run.
+    waiting: tuple[WaitingMessage, ...]
+
+    # The mark of each collection, by its name.
+    revs: Mapping[str, Rev]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WatchCloseParams:
+    """Stop the stream on this connection. Calls go on working."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WatchCloseReturns:
+    """Stop the stream on this connection. Calls go on working."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OperationListParams:
+    """The long pieces of work running now, and the ones that ended lately."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OperationListReturns:
+    """The long pieces of work running now, and the ones that ended lately."""
+
+    # Newest first.
+    operations: tuple[Operation, ...]
+
+    # The mark of the `operations` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OperationGetParams:
+    """One piece of work, with its result once it has ended."""
+
+    # Which.
+    operation: OperationId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OperationGetReturns:
+    """One piece of work, with its result once it has ended."""
+
+    # The operation.
+    operation: Operation
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OperationCancelParams:
+    """Stop a piece of work. What it has saved so far stays."""
+
+    # Which.
+    operation: OperationId
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OperationCancelReturns:
+    """Stop a piece of work. What it has saved so far stays."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryListParams:
     """The facts, held ones first."""
 
@@ -6972,1328 +8235,6 @@ class MemoryTestLastReturns:
     last: MemoryTestResult | None = None
 
     # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SkillListParams:
-    """Every skill: in use, suggested, on trial, waiting, and left out."""
-
-    # The call takes nothing, or gives nothing, but its common fields.
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SkillListReturns:
-    """Every skill: in use, suggested, on trial, waiting, and left out."""
-
-    # Suggested and waiting ones first.
-    skills: tuple[Skill, ...]
-
-    # The mark of the `skills` collection.
-    rev: Rev
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SkillGetParams:
-    """One skill's text as the config in use holds it, so that what is read is what
-    Lamplighter is given, and its earlier texts."""
-
-    # Which.
-    name: SkillName
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SkillGetReturns:
-    """One skill's text as the config in use holds it, so that what is read is what
-    Lamplighter is given, and its earlier texts."""
-
-    # The skill.
-    skill: Skill
-
-    # Its text, whole.
-    text: MarkedText
-
-    # Its earlier texts, newest first.
-    versions: tuple[SkillVersion, ...]
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SkillSaveParams:
-    """Save a skill the owner wrote or edited by hand. It is in use at once, and its
-    earlier text is kept. The text is the owner's own words; a skill pasted in from
-    someone else is not supported, and the app says so."""
-
-    # The skill. A new name makes a new skill.
-    name: SkillName
-
-    # Its one line.
-    description: str
-
-    # Its text.
-    text: str
-
-    # For an edit, the text as the owner saw it.
-    skill_rev: Rev | None = None
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SkillSaveReturns:
-    """Save a skill the owner wrote or edited by hand. It is in use at once, and its
-    earlier text is kept. The text is the owner's own words; a skill pasted in from
-    someone else is not supported, and the app says so."""
-
-    # The skill as it now is.
-    skill: Skill
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SkillGoBackParams:
-    """Put an earlier text of the owner's own skill back in use."""
-
-    # Which.
-    name: SkillName
-
-    # The earlier text.
-    to: Rev
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SkillGoBackReturns:
-    """Put an earlier text of the owner's own skill back in use."""
-
-    # The skill as it now is.
-    skill: Skill
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SkillRemoveParams:
-    """Remove a skill from use. It takes power away, so it is a press. Its texts are
-    kept."""
-
-    # Which.
-    name: SkillName
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SkillRemoveReturns:
-    """Remove a skill from use. It takes power away, so it is a press. Its texts are
-    kept."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CandidateListParams:
-    """The candidates: the one in rollout first, then the suggested, then the ended."""
-
-    # Also the withdrawn and the reverted.
-    ended: bool | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CandidateListReturns:
-    """The candidates: the one in rollout first, then the suggested, then the ended."""
-
-    # The candidates.
-    candidates: tuple[Candidate, ...]
-
-    # The mark of the `improvement` collection.
-    rev: Rev
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CandidateGetParams:
-    """One candidate with all its evidence, shown before anything is done: the change
-    in full, each gate decision, and each stage's report."""
-
-    # Which.
-    candidate: ConfigId
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CandidateGetReturns:
-    """One candidate with all its evidence, shown before anything is done: the change
-    in full, each gate decision, and each stage's report."""
-
-    # The candidate.
-    candidate: Candidate
-
-    # The text it replaces. Null for something new.
-    before: MarkedText | None = None
-
-    # The text it puts in.
-    after: MarkedText
-
-    # The gate's decisions.
-    gate: tuple[GateDecision, ...]
-
-    # Each stage's report, oldest first.
-    reports: tuple[StageReport, ...]
-
-    # Every move of its stage, with who approved it.
-    moves: tuple[Move, ...]
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CandidateTryParams:
-    """Start a candidate's trial: the gate on both sets of tasks, then its rollout.
-    It spends from the loop's monthly limits."""
-
-    # Which.
-    candidate: ConfigId
-
-    # The candidate as the owner saw it.
-    candidate_rev: Rev
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CandidateTryReturns:
-    """Start a candidate's trial: the gate on both sets of tasks, then its rollout.
-    It spends from the loop's monthly limits."""
-
-    # The gate's run.
-    operation: Operation
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CandidatePromoteParams:
-    """Put a candidate in use. `not_measured` puts one in use without its trial: a
-    separate, named choice whose challenge says "Not measured"."""
-
-    # Which.
-    candidate: ConfigId
-
-    # The candidate as the owner saw it, evidence and all.
-    candidate_rev: Rev
-
-    # True to skip the trial.
-    not_measured: bool
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CandidatePromoteReturns:
-    """Put a candidate in use. `not_measured` puts one in use without its trial: a
-    separate, named choice whose challenge says "Not measured"."""
-
-    # The config now in use.
-    active: ConfigId
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CandidateWithdrawParams:
-    """Put a candidate away: one that waits for its trial, or the one in its rollout,
-    which stops its wait too. It takes power away, so it is a press."""
-
-    # Which.
-    candidate: ConfigId
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CandidateWithdrawReturns:
-    """Put a candidate away: one that waits for its trial, or the one in its rollout,
-    which stops its wait too. It takes power away, so it is a press."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ImprovementGetParams:
-    """The loop at a glance: the config in use, the candidate in rollout, the limits,
-    the wait and every move so far."""
-
-    # The call takes nothing, or gives nothing, but its common fields.
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ImprovementGetReturns:
-    """The loop at a glance: the config in use, the candidate in rollout, the limits,
-    the wait and every move so far."""
-
-    # The config in use.
-    active: ConfigId | None = None
-
-    # The config a going-back would put in use.
-    go_back_to: ConfigId | None = None
-
-    # The one candidate in rollout.
-    in_rollout: Candidate | None = None
-
-    # The monthly limits.
-    limits: LoopLimits
-
-    # The wait.
-    wait: WaitRule
-
-    # Every move, newest first.
-    moves: tuple[Move, ...]
-
-    # The mark of the `improvement` collection.
-    rev: Rev
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ImprovementGoBackParams:
-    """Go back to the version before the one in use. The one left is out of use for
-    good."""
-
-    # The version to go back to, as `improvement.get` named it.
-    to: ConfigId
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ImprovementGoBackReturns:
-    """Go back to the version before the one in use. The one left is out of use for
-    good."""
-
-    # The config now in use.
-    active: ConfigId
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ImprovementSetParams:
-    """Change the loop's own settings: the wait, the monthly limits, and running
-    trials only while idle and on power."""
-
-    # Switch the wait on or off.
-    wait_on: bool | None = None
-
-    # The month's limit in dollars.
-    month_cost: Money | None = None
-
-    # The month's limit on machine time.
-    machine_hours: int | None = None
-
-    # Run trials only while the Mac is on power and idle.
-    only_idle_on_power: bool | None = None
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ImprovementSetReturns:
-    """Change the loop's own settings: the wait, the monthly limits, and running
-    trials only while idle and on power."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConfigListParams:
-    """The stored versions, newest use first, and how the owner's draft stands."""
-
-    # The call takes nothing, or gives nothing, but its common fields.
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConfigListReturns:
-    """The stored versions, newest use first, and how the owner's draft stands."""
-
-    # The versions.
-    configs: tuple[StoredConfig, ...]
-
-    # Whether the owner's draft differs from the config in use.
-    draft_differs: bool
-
-    # Why the draft could not be put in use, when it could not.
-    draft_problem: MarkedText | None = None
-
-    # The hash of the draft as it stands.
-    draft_hash: Hash | None = None
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConfigDiffParams:
-    """The difference between two versions, part by part. `draft` names the owner's
-    draft."""
-
-    # A config id, or `draft`.
-    from_: str
-
-    # A config id, or `draft`.
-    to: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConfigDiffReturns:
-    """The difference between two versions, part by part. `draft` names the owner's
-    draft."""
-
-    # The parts that differ.
-    parts: tuple[ConfigPart, ...]
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConfigUseDraftParams:
-    """Store the owner's draft and put it in use. The record keeps that the owner did
-    it by hand."""
-
-    # The draft as the owner saw its difference.
-    draft_hash: Hash
-
-    # The owner's note for the record.
-    reason: str | None = None
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConfigUseDraftReturns:
-    """Store the owner's draft and put it in use. The record keeps that the owner did
-    it by hand."""
-
-    # The config now in use.
-    active: ConfigId
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ExperimentListParams:
-    """The book of experiments, newest first."""
-
-    # Where the page starts.
-    cursor: Cursor | None = None
-
-    # How many.
-    limit: int | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ExperimentListReturns:
-    """The book of experiments, newest first."""
-
-    # The page.
-    experiments: tuple[Experiment, ...]
-
-    # Where the next page starts, when there is one.
-    next: Cursor | None = None
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ExperimentGetParams:
-    """One experiment in full: every row the book has for it, and each task that
-    changed."""
-
-    # Which.
-    experiment: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ExperimentGetReturns:
-    """One experiment in full: every row the book has for it, and each task that
-    changed."""
-
-    # The experiment.
-    experiment: Experiment
-
-    # The book's rows for it, as saved, for the Developer page.
-    rows: tuple[JsonValue, ...]
-
-    # Each task whose result changed.
-    changed_tasks: tuple[ChangedTask, ...]
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CodeStartParams:
-    """Start a coding session on one repository or several, in a new copy, with its
-    first message."""
-
-    # The repositories, each by its name from `repo.list`, or by the name the settings
-    # give it. With several, the copy holds each one in a folder of its own.
-    repos: tuple[str, ...]
-
-    # The branch or commit to start from, for one repository. Left out: the default
-    # branch, which several always start from.
-    base: str | None = None
-
-    # Whether it is private: only a model on this Mac reads it. One that is not private
-    # cannot be made private later.
-    private: bool
-
-    # The first message.
-    text: str
-
-    # Its permission mode.
-    mode: PermissionMode | None = None
-
-    # A skill the owner picked for this message.
-    skill: SkillName | None = None
-
-    # The ids of the images to send with it, in order, each as `image.add` gave it in
-    # `image.blob.id`.
-    images: tuple[str, ...] | None = None
-
-    # The ids of the files to send with it, in order, each as `file.add` gave it in
-    # `file.blob.id`.
-    files: tuple[str, ...] | None = None
-
-    # The name in the settings of the model that answers it, as `session.set_model` sets
-    # one. Left out: the main model.
-    model: str | None = None
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CodeStartReturns:
-    """Start a coding session on one repository or several, in a new copy, with its
-    first message."""
-
-    # The new session.
-    session: Session
-
-    # The saved message.
-    message: ItemId
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CodeReviewParams:
-    """Start a review of one pull request, or of a branch against a base. It needs no
-    message."""
-
-    # The repository's name.
-    repo: str
-
-    # The pull request's number.
-    pull: int | None = None
-
-    # Or: the base to compare the branch with.
-    base: str | None = None
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CodeReviewReturns:
-    """Start a review of one pull request, or of a branch against a base. It needs no
-    message."""
-
-    # The new session.
-    session: Session
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CodeCarryOnParams:
-    """Start a new coding session in a copy from before."""
-
-    # The copy.
-    workspace: WorkspaceId
-
-    # Whether the session is private. A private copy can be carried on only in a private
-    # session.
-    private: bool
-
-    # The first message.
-    text: str
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CodeCarryOnReturns:
-    """Start a new coding session in a copy from before."""
-
-    # The new session.
-    session: Session
-
-    # The saved message.
-    message: ItemId
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CopyListParams:
-    """The working copies, each with the session that holds it."""
-
-    # The call takes nothing, or gives nothing, but its common fields.
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CopyListReturns:
-    """The working copies, each with the session that holds it."""
-
-    # Newest first.
-    copies: tuple[Copy, ...]
-
-    # False in safe mode and while the service is still reading the runs a kill left
-    # open: `held_by` is then not known, and no copy can be discarded.
-    holders_known: bool
-
-    # The mark of the `copies` collection.
-    rev: Rev
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CopyChangesParams:
-    """A copy's change against its base: each file, and the change's text."""
-
-    # Which.
-    workspace: WorkspaceId
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CopyChangesReturns:
-    """A copy's change against its base: each file, and the change's text."""
-
-    # The copy.
-    copy: Copy
-
-    # The commit the change is read at. `copy.discard` passes it back.
-    commit: str | None = None
-
-    # Each changed path.
-    files: tuple[ChangedFile, ...]
-
-    # Lines added in all.
-    added: int
-
-    # Lines removed in all.
-    removed: int
-
-    # The change as a diff. It is cut when long; the whole is a blob.
-    text: MarkedText
-
-    # Why the change could not be read, when it could not.
-    problem: MarkedText | None = None
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CopyDiscardParams:
-    """Discard a copy and everything in it that was not pushed. The owner sees what
-    is removed and types the copy's name again; the service compares the name. It
-    cannot be undone. It is refused in safe mode, as today, because the service has
-    not read which runs hold which copy."""
-
-    # Which.
-    workspace: WorkspaceId
-
-    # The commit the owner was shown. A copy that has moved on is not discarded.
-    commit: str | None = None
-
-    # The copy's name as the owner typed it.
-    name_typed: str
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CopyDiscardReturns:
-    """Discard a copy and everything in it that was not pushed. The owner sees what
-    is removed and types the copy's name again; the service compares the name. It
-    cannot be undone. It is refused in safe mode, as today, because the service has
-    not read which runs hold which copy."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RepoListParams:
-    """The repositories the owner's GitHub account lets Lamplighter reach, the one
-    changed last first. GitHub is asked at each read, so one picked for the sign-in
-    since shows."""
-
-    # The call takes nothing, or gives nothing, but its common fields.
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RepoListReturns:
-    """The repositories the owner's GitHub account lets Lamplighter reach, the one
-    changed last first. GitHub is asked at each read, so one picked for the sign-in
-    since shows."""
-
-    # Whether GitHub is connected. When it is not, there are no repositories.
-    connected: bool
-
-    # The repositories.
-    repos: tuple[Repo, ...]
-
-    # Why the list could not be read, when it could not, or why no chat can work in a
-    # repository now.
-    problem: MarkedText | None = None
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorListParams:
-    """The connector servers and whether each can be used."""
-
-    # The call takes nothing, or gives nothing, but its common fields.
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorListReturns:
-    """The connector servers and whether each can be used."""
-
-    # The connectors.
-    connectors: tuple[Connector, ...]
-
-    # The accounts Lamplighter knows how to connect to, in the order to show them.
-    offered: tuple[OfferedConnector, ...] | None = None
-
-    # The mark of the `connectors` collection.
-    rev: Rev
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorGetParams:
-    """One connector tool by tool, with every line that is new or changed since the
-    copy the owner approved."""
-
-    # Which.
-    server: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorGetReturns:
-    """One connector tool by tool, with every line that is new or changed since the
-    copy the owner approved."""
-
-    # The connector.
-    connector: Connector
-
-    # Its tools.
-    tools: tuple[ConnectorTool, ...]
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorAddParams:
-    """Add the connector of an account Lamplighter offers. It is used by no run until
-    the owner signs in and approves its tools. One that is there already is left as
-    it is."""
-
-    # Which, from `connector.list`'s `offered`.
-    server: str
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorAddReturns:
-    """Add the connector of an account Lamplighter offers. It is used by no run until
-    the owner signs in and approves its tools. One that is there already is left as
-    it is."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorApproveParams:
-    """Approve a connector's tools exactly as they were shown. The connector is used
-    from the next run, with no restart."""
-
-    # Which.
-    server: str
-
-    # The tools as the owner saw them.
-    tools_hash: Hash
-
-    # The tools the owner leaves off, and every other is on. When it is left out, each
-    # tool stays as it is, and one that is new since an earlier approval is off.
-    off: tuple[str, ...] | None = None
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorApproveReturns:
-    """Approve a connector's tools exactly as they were shown. The connector is used
-    from the next run, with no restart."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorSetToolParams:
-    """Switch one tool of a connector on or off. After a change the tools are looked
-    over once more before the connector is used."""
-
-    # Which connector.
-    server: str
-
-    # Which tool.
-    tool: str
-
-    # On or off.
-    on: bool
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorSetToolReturns:
-    """Switch one tool of a connector on or off. After a change the tools are looked
-    over once more before the connector is used."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorCheckParams:
-    """Check that a connector's sign-in works, by one harmless call to its server.
-    Also call it after the owner has signed in, so that the service reads the new
-    sign-in from the Keychain."""
-
-    # Which.
-    server: str
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorCheckReturns:
-    """Check that a connector's sign-in works, by one harmless call to its server.
-    Also call it after the owner has signed in, so that the service reads the new
-    sign-in from the Keychain."""
-
-    # The connector as it now stands.
-    connector: Connector
-
-    # What the check found.
-    line: MarkedText
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorSignOutParams:
-    """Sign a connector out. Its sign-in is removed from the Keychain."""
-
-    # Which.
-    server: str
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorSignOutReturns:
-    """Sign a connector out. Its sign-in is removed from the Keychain."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorRemoveParams:
-    """Disconnect a connector: it is signed out, its approval is dropped, and it
-    leaves the list. Its file is set aside, not deleted."""
-
-    # Which.
-    server: str
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ConnectorRemoveReturns:
-    """Disconnect a connector: it is signed out, its approval is dropped, and it
-    leaves the list. Its file is set aside, not deleted."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SiteListParams:
-    """The web sites the browser may read, and which are signed in."""
-
-    # The call takes nothing, or gives nothing, but its common fields.
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SiteListReturns:
-    """The web sites the browser may read, and which are signed in."""
-
-    # The sites.
-    sites: tuple[Site, ...]
-
-    # The mark of the `sites` collection.
-    rev: Rev
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SiteSignOutParams:
-    """Remove a site's saved sign-in."""
-
-    # Which.
-    host: str
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SiteSignOutReturns:
-    """Remove a site's saved sign-in."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SiteTookSignInParams:
-    """Say that the owner has just signed in to a site in the sign-in window, so that
-    the service reads the saved sign-in again."""
-
-    # Which.
-    host: str
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SiteTookSignInReturns:
-    """Say that the owner has just signed in to a site in the sign-in window, so that
-    the service reads the saved sign-in again."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SettingsGetParams:
-    """The owner's settings."""
-
-    # The call takes nothing, or gives nothing, but its common fields.
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SettingsGetReturns:
-    """The owner's settings."""
-
-    # The settings.
-    settings: OwnerSettings
-
-    # The mark of the `settings` collection.
-    rev: Rev
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SettingsSetParams:
-    """Change the owner's settings. Only the fields given change."""
-
-    # The time zone.
-    zone: str | None = None
-
-    # The mode a new chat starts in.
-    default_mode: PermissionMode | None = None
-
-    # Copy notices that need the owner to the phone.
-    notices_to_phone: bool | None = None
-
-    # The trace viewer's port.
-    trace_port: int | None = None
-
-    # Whether the spending day starts at the owner's midnight.
-    day_follows_zone: bool | None = None
-
-    # The settings as the owner saw them.
-    rev: Rev
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SettingsSetReturns:
-    """Change the owner's settings. Only the fields given change."""
-
-    # The settings as they now are.
-    settings: OwnerSettings
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RuleListParams:
-    """The owner's rules in order, the three fixed rules, and how long a question
-    stays open."""
-
-    # The call takes nothing, or gives nothing, but its common fields.
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RuleListReturns:
-    """The owner's rules in order, the three fixed rules, and how long a question
-    stays open."""
-
-    # The owner's rules. The first that matches decides. A call no rule matches asks.
-    rules: tuple[Rule, ...]
-
-    # The three fixed rules.
-    fixed: tuple[FixedRule, ...]
-
-    # How long a question stays open. The settings ship with 4320, three days.
-    question_minutes: int
-
-    # Rules offered for a yes the owner keeps giving. Never one for a fixed rule, for an
-    # action that cannot be undone, or for anything after outside text. New to build.
-    suggested: tuple[Rule, ...]
-
-    # The owner's draft as it stands. A change passes it back.
-    draft_hash: Hash
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RuleTryParams:
-    """Try a rule against the owner's past questions before it applies. It changes
-    nothing."""
-
-    # The rule to try.
-    rule: Rule
-
-    # How many past questions to try it against.
-    last: int | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RuleTryReturns:
-    """Try a rule against the owner's past questions before it applies. It changes
-    nothing."""
-
-    # What it would have done.
-    trial: RuleTrial
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RulePutParams:
-    """Add a rule or change one. It is a change to the config in use: the service
-    changes the owner's draft and puts it in use in one step. If the draft already
-    differed from the config in use, the challenge lists every difference, because
-    all of it goes in use."""
-
-    # The rule as it should be.
-    rule: Rule
-
-    # The id of the rule it goes before. Left out: last.
-    before: str | None = None
-
-    # The draft as the owner saw it.
-    draft_hash: Hash
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RulePutReturns:
-    """Add a rule or change one. It is a change to the config in use: the service
-    changes the owner's draft and puts it in use in one step. If the draft already
-    differed from the config in use, the challenge lists every difference, because
-    all of it goes in use."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RuleRemoveParams:
-    """Remove one of the owner's rules."""
-
-    # The rule.
-    id: str
-
-    # The draft as the owner saw it.
-    draft_hash: Hash
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RuleRemoveReturns:
-    """Remove one of the owner's rules."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class InstructionsGetParams:
-    """The owner's standing instructions: words the model reads every time. A rule is
-    enforced; these are not."""
-
-    # The call takes nothing, or gives nothing, but its common fields.
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class InstructionsGetReturns:
-    """The owner's standing instructions: words the model reads every time. A rule is
-    enforced; these are not."""
-
-    # The instructions, whole.
-    text: MarkedText
-
-    # The owner's draft as it stands.
-    draft_hash: Hash
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class InstructionsSaveParams:
-    """Save the owner's standing instructions."""
-
-    # The instructions.
-    text: str
-
-    # The draft as the owner saw it.
-    draft_hash: Hash
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class InstructionsSaveReturns:
-    """Save the owner's standing instructions."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
     at_pos: Pos
 
 
@@ -8850,41 +8791,30 @@ class ModelStopTestReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UsageGetParams:
-    """Cost and runs by day, and the owner's limits."""
+class PhoneGetParams:
+    """The phone's pairing."""
 
-    # How many days back. Left out: 7.
-    days: int | None = None
+    # The call takes nothing, or gives nothing, but its common fields.
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UsageGetReturns:
-    """Cost and runs by day, and the owner's limits."""
+class PhoneGetReturns:
+    """The phone's pairing."""
 
-    # Today against the day's limits.
-    today: DayUse
+    # The pairing.
+    phone: Phone
 
-    # Newest first.
-    days: tuple[DayCost, ...]
-
-    # The limits in force now.
-    limits: UsageLimits
-
-    # Runs that moved up to a paid model in the period, by the code's reason for the
-    # move.
-    move_ups: Mapping[str, int]
+    # The mark of the `phone` collection.
+    rev: Rev
 
     # The place in the event log this answer was read at.
     at_pos: Pos
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UsageSetLimitsParams:
-    """Set the owner's limits, all of them at once: one left out is taken away. They
-    hold from the next run on, with no restart."""
-
-    # The limits as they shall be.
-    limits: UsageLimits
+class PhonePairParams:
+    """Open a pairing. The owner then sends the code to the bot from their phone, and
+    the pairing closes itself. The `phone` collection changes when it does."""
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -8895,9 +8825,33 @@ class UsageSetLimitsParams:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UsageSetLimitsReturns:
-    """Set the owner's limits, all of them at once: one left out is taken away. They
-    hold from the next run on, with no restart."""
+class PhonePairReturns:
+    """Open a pairing. The owner then sends the code to the bot from their phone, and
+    the pairing closes itself. The `phone` collection changes when it does."""
+
+    # The pairing, with its code.
+    phone: Phone
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PhoneUnpairParams:
+    """Unpair the phone. Sessions whose replies went to it move to the Mac."""
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PhoneUnpairReturns:
+    """Unpair the phone. Sessions whose replies went to it move to the Mac."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -9055,33 +9009,30 @@ class ProtectionDrillReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SecretListParams:
-    """The secrets by name, and whether each is set."""
+class QuestionAnswerParams:
+    """Answer one question by its id. A yes to a `strong` question carries its proof.
+    A no never needs one. The first answer saved is the one that counts, and it
+    closes the question when a worker takes it. Most often that is within the call,
+    and the result shows the question closed. When the worker is busy with another
+    session, the result shows the question still open with `answer_waiting` set, and
+    its ending arrives on the stream. A later answer changes nothing and says so. If
+    the question closes another way before the worker reaches the answer, because it
+    ran out or an earlier message set it aside, that ending stands and the answer is
+    not used. In safe mode nothing can act on an answer, so it is refused: a question
+    left open by a kill is closed with its run when the service next starts normally,
+    and no answer means no."""
 
-    # The call takes nothing, or gives nothing, but its common fields.
+    # Which.
+    question: QuestionId
 
+    # Yes, no, or "I did not expect this".
+    answer: Answer
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SecretListReturns:
-    """The secrets by name, and whether each is set."""
+    # The `shown` value of the question as the owner saw it.
+    shown: Hash
 
-    # The secrets.
-    secrets: tuple[Secret, ...]
-
-    # The mark of the `secrets` collection.
-    rev: Rev
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SecretTookParams:
-    """Say that a secret was just put in the Keychain or taken out of it, by name.
-    The service reads it again and checks it. The value is not in this call."""
-
-    # The secret's name.
-    name: str
+    # For a yes to a `strong` question.
+    proof: Proof | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -9092,38 +9043,23 @@ class SecretTookParams:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SecretTookReturns:
-    """Say that a secret was just put in the Keychain or taken out of it, by name.
-    The service reads it again and checks it. The value is not in this call."""
+class QuestionAnswerReturns:
+    """Answer one question by its id. A yes to a `strong` question carries its proof.
+    A no never needs one. The first answer saved is the one that counts, and it
+    closes the question when a worker takes it. Most often that is within the call,
+    and the result shows the question closed. When the worker is busy with another
+    session, the result shows the question still open with `answer_waiting` set, and
+    its ending arrives on the stream. A later answer changes nothing and says so. If
+    the question closes another way before the worker reaches the answer, because it
+    ran out or an earlier message set it aside, that ending stands and the answer is
+    not used. In safe mode nothing can act on an answer, so it is refused: a question
+    left open by a kill is closed with its run when the service next starts normally,
+    and no answer means no."""
 
-    # The secret as it now stands.
-    secret: Secret
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SecretScanParams:
-    """Scan saved data for any form of a secret. The scan is a net: it can miss a
-    form it does not know."""
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SecretScanReturns:
-    """Scan saved data for any form of a secret. The scan is a net: it can miss a
-    form it does not know."""
-
-    # The scan.
-    operation: Operation
+    # The question as it now is: closed, or still open with `answer_waiting` set. A
+    # repeat sent after a worker turned the answer down gives it open with
+    # `answer_waiting` null.
+    question: Question
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -9131,266 +9067,276 @@ class SecretScanReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class PhoneGetParams:
-    """The phone's pairing."""
+class QuestionHistoryParams:
+    """Past questions with how each ended, newest first."""
 
-    # The call takes nothing, or gives nothing, but its common fields.
+    # Only this job's.
+    job: JobId | None = None
 
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PhoneGetReturns:
-    """The phone's pairing."""
-
-    # The pairing.
-    phone: Phone
-
-    # The mark of the `phone` collection.
-    rev: Rev
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PhonePairParams:
-    """Open a pairing. The owner then sends the code to the bot from their phone, and
-    the pairing closes itself. The `phone` collection changes when it does."""
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PhonePairReturns:
-    """Open a pairing. The owner then sends the code to the bot from their phone, and
-    the pairing closes itself. The `phone` collection changes when it does."""
-
-    # The pairing, with its code.
-    phone: Phone
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PhoneUnpairParams:
-    """Unpair the phone. Sessions whose replies went to it move to the Mac."""
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PhoneUnpairReturns:
-    """Unpair the phone. Sessions whose replies went to it move to the Mac."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ServiceResumeParams:
-    """Leave safe mode. The owner has seen what waits (`session.waiting`); the
-    messages named in `set_aside` are taken back and the rest run."""
-
-    # Waiting messages not to run.
-    set_aside: tuple[ItemId, ...]
-
-    # Every waiting message the owner was shown. If another has arrived since, nothing
-    # runs and the list is shown again.
-    seen: tuple[ItemId, ...]
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ServiceResumeReturns:
-    """Leave safe mode. The owner has seen what waits (`session.waiting`); the
-    messages named in `set_aside` are taken back and the rest run."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class KeyListParams:
-    """The enrolled keys, the anchors this service takes, and which proofs it takes
-    now."""
-
-    # The call takes nothing, or gives nothing, but its common fields.
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class KeyListReturns:
-    """The enrolled keys, the anchors this service takes, and which proofs it takes
-    now."""
-
-    # Every enrolled key.
-    keys: tuple[SigningKey, ...]
-
-    # The anchors this service takes a key from.
-    anchors: tuple[KeyAnchor, ...]
-
-    # The proofs it takes now, as in `link.hello`. With a key enrolled, only
-    # `signature`.
-    proofs: tuple[ProofKind, ...]
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class KeyOfferParams:
-    """Offer a public key for enrolment. Nothing is enrolled: the answer is a text
-    the key must sign, to prove the app really holds it. This guards against a key in
-    the anchor that nothing can sign with, which would lock the owner out. One try is
-    open for a key at a time: a new offer of the same key replaces the old one."""
-
-    # The public half of a key the app has just made, in base64.
-    public_key: str
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class KeyOfferReturns:
-    """Offer a public key for enrolment. Nothing is enrolled: the answer is a text
-    the key must sign, to prove the app really holds it. This guards against a key in
-    the anchor that nothing can sign with, which would lock the owner out. One try is
-    open for a key at a time: a new offer of the same key replaces the old one."""
-
-    # The text to sign.
-    enrolment: Enrolment
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class KeyEnrollParams:
-    """Take a key into use. The service checks two things: the signature over the
-    enrolment text fits the offered key, and that key is in an anchor it takes. From
-    then on it takes only `signature` for the stronger confirmation, and a saved
-    notice says a key was enrolled. Every open `strong` question comes again on the
-    stream with its new `accepts`, so no client is left offering a proof that is no
-    longer taken."""
-
-    # The try, from `key.offer`.
-    enrolment: ChallengeId
-
-    # The key's signature over the enrolment's text, in base64.
-    signature: str
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class KeyEnrollReturns:
-    """Take a key into use. The service checks two things: the signature over the
-    enrolment text fits the offered key, and that key is in an anchor it takes. From
-    then on it takes only `signature` for the stronger confirmation, and a saved
-    notice says a key was enrolled. Every open `strong` question comes again on the
-    stream with its new `accepts`, so no client is left offering a proof that is no
-    longer taken."""
-
-    # The key, now enrolled.
-    key: SigningKey
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class KeyTookParams:
-    """Tell the service the anchor changed, so that it reads it again. A key that is
-    no longer in the anchor is dropped, with a saved notice. When the last key goes,
-    the service takes `presence` again: going back is possible only through the
-    anchor, so it takes what the anchor takes. Open `strong` questions come again on
-    the stream with their new `accepts`."""
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class KeyTookReturns:
-    """Tell the service the anchor changed, so that it reads it again. A key that is
-    no longer in the anchor is dropped, with a saved notice. When the last key goes,
-    the service takes `presence` again: going back is possible only through the
-    anchor, so it takes what the anchor takes. Open `strong` questions come again on
-    the stream with their new `accepts`."""
-
-    # The enrolled keys now.
-    keys: tuple[SigningKey, ...]
-
-    # The proofs the service takes now.
-    proofs: tuple[ProofKind, ...]
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RecordEventsParams:
-    """Events of the log as saved, in order."""
-
-    # Only this session's.
-    session: SessionId | None = None
-
-    # Only this run's.
-    run: RunId | None = None
-
-    # Only events after this place.
-    after: Pos | None = None
+    # Where the page starts.
+    cursor: Cursor | None = None
 
     # How many.
     limit: int | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RecordEventsReturns:
-    """Events of the log as saved, in order."""
+class QuestionHistoryReturns:
+    """Past questions with how each ended, newest first."""
 
-    # In `pos` order.
-    events: tuple[SavedEvent, ...]
+    # The page.
+    questions: tuple[Question, ...]
 
-    # Whether there are more after the last one given.
-    more: bool
+    # Where the next page starts, when there is one.
+    next: Cursor | None = None
 
     # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunGetParams:
+    """One run."""
+
+    # Which.
+    run: RunId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunGetReturns:
+    """One run."""
+
+    # The run.
+    run: Run
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunStepParams:
+    """One step in full: the call as saved, the decision on it, and what came back."""
+
+    # The session.
+    session: SessionId
+
+    # The step.
+    step: ItemId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunStepReturns:
+    """One step in full: the call as saved, the decision on it, and what came back."""
+
+    # The step.
+    step: StepItem
+
+    # Every argument of the call, each with its marks.
+    arguments: tuple[Argument, ...]
+
+    # What the tool gave back. Outside text is marked as such.
+    result: MarkedText | None = None
+
+    # Whether the tool reported a failure.
+    result_failed: bool
+
+    # The images it gave, in order. Left out when it gave none.
+    images: tuple[MessageImage, ...] | None = None
+
+    # What the model wrote beside this call, in its own words. Not checked. The app
+    # shows it closed and labelled.
+    model_words: MarkedText | None = None
+
+    # True when the provider gave a summary of the model's thinking, not the thinking.
+    words_are_summary: bool
+
+    # The question asked for this call, when one was.
+    question: QuestionId | None = None
+
+    # Its row in the action ledger, when it changed anything.
+    effect: EffectId | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunChangesParams:
+    """What a run changed, from the action ledger and never from the model's words."""
+
+    # Which.
+    run: RunId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunChangesReturns:
+    """What a run changed, from the action ledger and never from the model's words."""
+
+    # Oldest first.
+    changes: tuple[ActionRow, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunChangeParams:
+    """One action's changes path by path: what each was before and what it became."""
+
+    # Which action.
+    effect: EffectId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunChangeReturns:
+    """One action's changes path by path: what each was before and what it became."""
+
+    # Each path it changed.
+    paths: tuple[PathChange, ...]
+
+    # Why the earlier state cannot be shown, when it cannot.
+    why_not: MarkedText | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunMarkSeenParams:
+    """Mark runs as seen by the owner: runs that could not be checked, and passes
+    worth a second look. An unchecked run leaves what needs the owner and still
+    counts as not checked everywhere runs are counted. A second-look pass keeps its
+    reasons and leaves the home line. It approves no action."""
+
+    # The runs.
+    runs: tuple[RunId, ...]
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunMarkSeenReturns:
+    """Mark runs as seen by the owner: runs that could not be checked, and passes
+    worth a second look. An unchecked run leaves what needs the owner and still
+    counts as not checked everywhere runs are counted. A second-look pass keeps its
+    reasons and leaves the home line. It approves no action."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunAgainParams:
+    """Run a job's occurrence or your last message again, as a new run. A run your
+    reply started in a job's session is your message, not the job. The old run stays
+    in the record."""
+
+    # The run to do again.
+    run: RunId
+
+    # True to do it with only the model on this Mac: the choice offered at the day's
+    # limit. New to build.
+    on_this_mac: bool | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunAgainReturns:
+    """Run a job's occurrence or your last message again, as a new run. A run your
+    reply started in a job's session is your message, not the job. The old run stays
+    in the record."""
+
+    # The session the new run is in.
+    session: SessionId
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UndoPlanParams:
+    """Work out what an undo would do, without doing any of it. The plan says for
+    every action in scope whether it will be put back, has changed since, or cannot
+    be undone, and why."""
+
+    # Which.
+    session: SessionId
+
+    # Undo this run. Left out with the rest: the newest run.
+    run: RunId | None = None
+
+    # Or: undo the run at this place among the session's runs, counted from 1, as a
+    # reply's footer names it. Given with `run`, the call is refused with `bad_request`.
+    run_number: int | None = None
+
+    # Also every run after it.
+    and_later: bool | None = None
+
+    # Undo only this one action.
+    effect: EffectId | None = None
+
+    # Undo everything the session did.
+    all: bool | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UndoPlanReturns:
+    """Work out what an undo would do, without doing any of it. The plan says for
+    every action in scope whether it will be put back, has changed since, or cannot
+    be undone, and why."""
+
+    # The plan.
+    plan: UndoPlan
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UndoApplyParams:
+    """Do exactly the plan that was shown. If anything in its scope changed since,
+    nothing is undone and the owner is shown a new plan."""
+
+    # Which.
+    session: SessionId
+
+    # The plan the owner agreed to.
+    plan_hash: Hash
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UndoApplyReturns:
+    """Do exactly the plan that was shown. If anything in its scope changed since,
+    nothing is undone and the owner is shown a new plan."""
+
+    # The actions put back.
+    undone: tuple[EffectId, ...]
+
+    # The actions it could not put back, each with its reason.
+    left: tuple[UndoLine, ...]
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
     at_pos: Pos
 
 
@@ -9432,256 +9378,442 @@ class RecordBlobReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RecordSentParams:
-    """The exact text a model was sent at one step, built from the event log as
-    saved, with what trimming removed. A private chat's text is shown too: it never
-    left this Mac, and neither does this page."""
+class SearchFindParams:
+    """Search the saved record on this Mac: chats, jobs, the times a job did not run,
+    facts and skills. Nothing about a search leaves the Mac or is saved."""
 
-    # The run.
-    run: RunId
-
-    # Which model call of the run, from 1.
-    step: int
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RecordSentReturns:
-    """The exact text a model was sent at one step, built from the event log as
-    saved, with what trimming removed. A private chat's text is shown too: it never
-    left this Mac, and neither does this page."""
-
-    # The model it was sent to.
-    model: str
-
-    # What was sent, in order.
-    parts: tuple[SentPart, ...]
-
-    # The tools offered.
-    tools: tuple[str, ...]
-
-    # What was cut from the conversation before this call, one line a cut.
-    removed: tuple[MarkedText, ...]
-
-    # The config in use.
-    config: ConfigId
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RecordDecisionsParams:
-    """The safety record: every allow, ask and deny with its rule, every question
-    with how it ended, what the detector flagged, and every change of a mode."""
-
-    # From this moment.
-    from_: Time | None = None
-
-    # Up to this moment.
-    to: Time | None = None
-
-    # Only this rule's.
-    rule: str | None = None
-
-    # Where the page starts.
-    cursor: Cursor | None = None
+    # What to look for.
+    words: str
 
     # How many.
     limit: int | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RecordDecisionsReturns:
-    """The safety record: every allow, ask and deny with its rule, every question
-    with how it ended, what the detector flagged, and every change of a mode."""
+class SearchFindReturns:
+    """Search the saved record on this Mac: chats, jobs, the times a job did not run,
+    facts and skills. Nothing about a search leaves the Mac or is saved."""
 
-    # The page, newest first.
-    rows: tuple[DecisionRow, ...]
-
-    # How many decisions each rule made in the period.
-    by_rule: Mapping[str, int]
-
-    # How many questions ended each way.
-    by_ending: Mapping[str, int]
-
-    # Where the next page starts, when there is one.
-    next: Cursor | None = None
+    # Best first.
+    hits: tuple[SearchHit, ...]
 
     # The place in the event log this answer was read at.
     at_pos: Pos
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RecordTraceParams:
-    """The address of one run's trace, or of one call in it, in the trace viewer on
-    this Mac. The app opens it; it draws no trace itself."""
+class SettingsGetParams:
+    """The owner's settings."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SettingsGetReturns:
+    """The owner's settings."""
+
+    # The settings.
+    settings: OwnerSettings
+
+    # The mark of the `settings` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SettingsSetParams:
+    """Change the owner's settings. Only the fields given change."""
+
+    # The time zone.
+    zone: str | None = None
+
+    # The mode a new chat starts in.
+    default_mode: PermissionMode | None = None
+
+    # Copy notices that need the owner to the phone.
+    notices_to_phone: bool | None = None
+
+    # The trace viewer's port.
+    trace_port: int | None = None
+
+    # Whether the spending day starts at the owner's midnight.
+    day_follows_zone: bool | None = None
+
+    # The settings as the owner saw them.
+    rev: Rev
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SettingsSetReturns:
+    """Change the owner's settings. Only the fields given change."""
+
+    # The settings as they now are.
+    settings: OwnerSettings
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RuleListParams:
+    """The owner's rules in order, the three fixed rules, and how long a question
+    stays open."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RuleListReturns:
+    """The owner's rules in order, the three fixed rules, and how long a question
+    stays open."""
+
+    # The owner's rules. The first that matches decides. A call no rule matches asks.
+    rules: tuple[Rule, ...]
+
+    # The three fixed rules.
+    fixed: tuple[FixedRule, ...]
+
+    # How long a question stays open. The settings ship with 4320, three days.
+    question_minutes: int
+
+    # Rules offered for a yes the owner keeps giving. Never one for a fixed rule, for an
+    # action that cannot be undone, or for anything after outside text. New to build.
+    suggested: tuple[Rule, ...]
+
+    # The owner's draft as it stands. A change passes it back.
+    draft_hash: Hash
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RuleTryParams:
+    """Try a rule against the owner's past questions before it applies. It changes
+    nothing."""
+
+    # The rule to try.
+    rule: Rule
+
+    # How many past questions to try it against.
+    last: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RuleTryReturns:
+    """Try a rule against the owner's past questions before it applies. It changes
+    nothing."""
+
+    # What it would have done.
+    trial: RuleTrial
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RulePutParams:
+    """Add a rule or change one. It is a change to the config in use: the service
+    changes the owner's draft and puts it in use in one step. If the draft already
+    differed from the config in use, the challenge lists every difference, because
+    all of it goes in use."""
+
+    # The rule as it should be.
+    rule: Rule
+
+    # The id of the rule it goes before. Left out: last.
+    before: str | None = None
+
+    # The draft as the owner saw it.
+    draft_hash: Hash
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RulePutReturns:
+    """Add a rule or change one. It is a change to the config in use: the service
+    changes the owner's draft and puts it in use in one step. If the draft already
+    differed from the config in use, the challenge lists every difference, because
+    all of it goes in use."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RuleRemoveParams:
+    """Remove one of the owner's rules."""
+
+    # The rule.
+    id: str
+
+    # The draft as the owner saw it.
+    draft_hash: Hash
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RuleRemoveReturns:
+    """Remove one of the owner's rules."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class InstructionsGetParams:
+    """The owner's standing instructions: words the model reads every time. A rule is
+    enforced; these are not."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class InstructionsGetReturns:
+    """The owner's standing instructions: words the model reads every time. A rule is
+    enforced; these are not."""
+
+    # The instructions, whole.
+    text: MarkedText
+
+    # The owner's draft as it stands.
+    draft_hash: Hash
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class InstructionsSaveParams:
+    """Save the owner's standing instructions."""
+
+    # The instructions.
+    text: str
+
+    # The draft as the owner saw it.
+    draft_hash: Hash
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class InstructionsSaveReturns:
+    """Save the owner's standing instructions."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillListParams:
+    """Every skill: in use, suggested, on trial, waiting, and left out."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillListReturns:
+    """Every skill: in use, suggested, on trial, waiting, and left out."""
+
+    # Suggested and waiting ones first.
+    skills: tuple[Skill, ...]
+
+    # The mark of the `skills` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillGetParams:
+    """One skill's text as the config in use holds it, so that what is read is what
+    Lamplighter is given, and its earlier texts."""
 
     # Which.
-    run: RunId
-
-    # Which model call of the run, from 1, to open that call. Not with `item`.
-    step: int | None = None
-
-    # The tool call's `StepItem`, to open that call. Not with `step`.
-    item: ItemId | None = None
+    name: SkillName
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RecordTraceReturns:
-    """The address of one run's trace, or of one call in it, in the trace viewer on
-    this Mac. The app opens it; it draws no trace itself."""
+class SkillGetReturns:
+    """One skill's text as the config in use holds it, so that what is read is what
+    Lamplighter is given, and its earlier texts."""
 
-    # The address, always on 127.0.0.1. Null when there is none.
-    address: str | None = None
+    # The skill.
+    skill: Skill
 
-    # Why there is none: traces are off, the viewer is down, or what was asked for is
-    # not sent yet or was deleted in the viewer.
-    why_not: MarkedText | None = None
+    # Its text, whole.
+    text: MarkedText
+
+    # Its earlier texts, newest first.
+    versions: tuple[SkillVersion, ...]
 
     # The place in the event log this answer was read at.
     at_pos: Pos
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RecordDayParams:
-    """The day's report: one UTC day counted from the log."""
+class SkillSaveParams:
+    """Save a skill the owner wrote or edited by hand. It is in use at once, and its
+    earlier text is kept. The text is the owner's own words; a skill pasted in from
+    someone else is not supported, and the app says so."""
 
-    # The UTC day.
-    day: Day
+    # The skill. A new name makes a new skill.
+    name: SkillName
+
+    # Its one line.
+    description: str
+
+    # Its text.
+    text: str
+
+    # For an edit, the text as the owner saw it.
+    skill_rev: Rev | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RecordDayReturns:
-    """The day's report: one UTC day counted from the log."""
+class SkillSaveReturns:
+    """Save a skill the owner wrote or edited by hand. It is in use at once, and its
+    earlier text is kept. The text is the owner's own words; a skill pasted in from
+    someone else is not supported, and the app says so."""
 
-    # One row a model.
-    models: tuple[ModelDay, ...]
+    # The skill as it now is.
+    skill: Skill
 
-    # The day's runs.
-    runs: tuple[Run, ...]
-
-    # Verdicts by outcome.
-    checks: Mapping[str, int]
-
-    # Model calls with no saved reply. The provider may have billed them. They are in no
-    # sum.
-    no_reply_calls: int
-
-    # The report as the harness words it, line by line.
-    lines: tuple[MarkedText, ...]
-
-    # The place in the event log this answer was read at.
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
     at_pos: Pos
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class MachineryGetParams:
-    """How the machinery ran: the cache's share, speed per model, runs ended for
-    repeating themselves, cuts of older text, the store's sizes and the programs
-    launchd runs."""
+class SkillGoBackParams:
+    """Put an earlier text of the owner's own skill back in use."""
+
+    # Which.
+    name: SkillName
+
+    # The earlier text.
+    to: Rev
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillGoBackReturns:
+    """Put an earlier text of the owner's own skill back in use."""
+
+    # The skill as it now is.
+    skill: Skill
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillRemoveParams:
+    """Remove a skill from use. It takes power away, so it is a press. Its texts are
+    kept."""
+
+    # Which.
+    name: SkillName
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillRemoveReturns:
+    """Remove a skill from use. It takes power away, so it is a press. Its texts are
+    kept."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UsageGetParams:
+    """Cost and runs by day, and the owner's limits."""
 
     # How many days back. Left out: 7.
     days: int | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class MachineryGetReturns:
-    """How the machinery ran: the cache's share, speed per model, runs ended for
-    repeating themselves, cuts of older text, the store's sizes and the programs
-    launchd runs."""
+class UsageGetReturns:
+    """Cost and runs by day, and the owner's limits."""
 
-    # The share of sent tokens read from the provider's cache, in parts per million.
-    cache_ppm: int | None = None
+    # Today against the day's limits.
+    today: DayUse
 
-    # Totals a model over the period.
-    models: tuple[ModelDay, ...]
+    # Newest first.
+    days: tuple[DayCost, ...]
 
-    # Runs ended for repeating themselves.
-    repeats: int
+    # The limits in force now.
+    limits: UsageLimits
 
-    # Times older text was cut or summarised.
-    cuts: int
-
-    # The model on this Mac: the wait for its first word now.
-    first_word_seconds: float | None = None
-
-    # The same when it was first measured. New to build.
-    first_word_seconds_at_first: float | None = None
-
-    # The store's sizes.
-    sizes: tuple[StoreSize, ...]
-
-    # The programs launchd runs.
-    agents: tuple[Agent, ...]
+    # Runs that moved up to a paid model in the period, by the code's reason for the
+    # move.
+    move_ups: Mapping[str, int]
 
     # The place in the event log this answer was read at.
     at_pos: Pos
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RecordCompareParams:
-    """Find the first step where two runs differ, and what differs between their
-    configs."""
+class UsageSetLimitsParams:
+    """Set the owner's limits, all of them at once: one left out is taken away. They
+    hold from the next run on, with no restart."""
 
-    # One run.
-    first: RunId
-
-    # The other.
-    second: RunId
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RecordCompareReturns:
-    """Find the first step where two runs differ, and what differs between their
-    configs."""
-
-    # Where they differ.
-    difference: RunDifference
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RecordFirstFailureParams:
-    """Find the first stored config at which a job's check began to fail, from its
-    saved runs."""
-
-    # Which.
-    job: JobId
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RecordFirstFailureReturns:
-    """Find the first stored config at which a job's check began to fail, from its
-    saved runs."""
-
-    # The first config under which its check failed. Null when it never failed.
-    config: ConfigId | None = None
-
-    # The last config under which it passed.
-    before: ConfigId | None = None
-
-    # The first run that failed.
-    failed_run: RunId | None = None
-
-    # The last run that passed.
-    passed_run: RunId | None = None
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RerunAskAgainParams:
-    """Send one saved request to the model again and show what it answers. One call,
-    and no tool is run."""
-
-    # The run.
-    run: RunId
-
-    # Which model call of the run, from 1.
-    step: int
+    # The limits as they shall be.
+    limits: UsageLimits
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -9692,124 +9824,9 @@ class RerunAskAgainParams:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RerunAskAgainReturns:
-    """Send one saved request to the model again and show what it answers. One call,
-    and no tool is run."""
-
-    # The call.
-    operation: Operation
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RerunFromStepParams:
-    """Run again from one step, as a rehearsal: it reads the web and accounts, and
-    every change is refused. It never runs on the trial copy, which would move data
-    between stores."""
-
-    # The run.
-    run: RunId
-
-    # The model call to start again from.
-    step: int
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RerunFromStepReturns:
-    """Run again from one step, as a rehearsal: it reads the web and accounts, and
-    every change is refused. It never runs on the trial copy, which would move data
-    between stores."""
-
-    # The rehearsal.
-    operation: Operation
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SelftestKillParams:
-    """Start a short run of the kill tests on the trial copy: the service is killed
-    at each write and must carry on with nothing lost and nothing done twice."""
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SelftestKillReturns:
-    """Start a short run of the kill tests on the trial copy: the service is killed
-    at each write and must carry on with nothing lost and nothing done twice."""
-
-    # The run.
-    operation: Operation
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SelftestPointsParams:
-    """The connection points: each thing the core calls, with the part that fills it
-    now."""
-
-    # The call takes nothing, or gives nothing, but its common fields.
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SelftestPointsReturns:
-    """The connection points: each thing the core calls, with the part that fills it
-    now."""
-
-    # The points.
-    points: tuple[ConnectionPoint, ...]
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SelftestPartParams:
-    """Run a connection point's tests against the owner's own part, and say which
-    promise it breaks. It runs on the trial copy."""
-
-    # The connection point.
-    point: str
-
-    # The owner's part: the path of its Python module, chosen in a file panel.
-    part: str
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SelftestPartReturns:
-    """Run a connection point's tests against the owner's own part, and say which
-    promise it breaks. It runs on the trial copy."""
-
-    # The run.
-    operation: Operation
+class UsageSetLimitsReturns:
+    """Set the owner's limits, all of them at once: one left out is taken away. They
+    hold from the next run on, with no restart."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -9852,46 +9869,6 @@ class WatchSignalParams:
 
 # Every call, by name.
 CALLS = {
-    "link.hello": CallRow(
-        name="link.hello",
-        kind="hello",
-        capability="link",
-        params=LinkHelloParams,
-        returns=LinkHelloReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=("version_not_spoken",),
-    ),
-    "status.get": CallRow(
-        name="status.get",
-        kind="read",
-        capability="link",
-        params=StatusGetParams,
-        returns=StatusGetReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "watch.open": CallRow(
-        name="watch.open",
-        kind="watch",
-        capability="watch",
-        params=WatchOpenParams,
-        returns=WatchOpenReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=("already_watching",),
-    ),
-    "watch.close": CallRow(
-        name="watch.close",
-        kind="watch",
-        capability="watch",
-        params=WatchCloseParams,
-        returns=WatchCloseReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
     "delivery.shown": CallRow(
         name="delivery.shown",
         kind="act",
@@ -9940,36 +9917,6 @@ CALLS = {
         returns=NoticeListReturns,
         confirm=None,
         safe_mode=None,
-        reasons=(),
-    ),
-    "operation.list": CallRow(
-        name="operation.list",
-        kind="read",
-        capability="operations",
-        params=OperationListParams,
-        returns=OperationListReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "operation.get": CallRow(
-        name="operation.get",
-        kind="read",
-        capability="operations",
-        params=OperationGetParams,
-        returns=OperationGetReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "operation.cancel": CallRow(
-        name="operation.cancel",
-        kind="act",
-        capability="operations",
-        params=OperationCancelParams,
-        returns=OperationCancelReturns,
-        confirm="none",
-        safe_mode="works",
         reasons=(),
     ),
     "session.list": CallRow(
@@ -10174,116 +10121,360 @@ CALLS = {
             "not_settled",
         ),
     ),
-    "run.get": CallRow(
-        name="run.get",
-        kind="read",
-        capability="sessions",
-        params=RunGetParams,
-        returns=RunGetReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "run.step": CallRow(
-        name="run.step",
-        kind="read",
-        capability="run_record",
-        params=RunStepParams,
-        returns=RunStepReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "run.changes": CallRow(
-        name="run.changes",
-        kind="read",
-        capability="run_record",
-        params=RunChangesParams,
-        returns=RunChangesReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "run.change": CallRow(
-        name="run.change",
-        kind="read",
-        capability="run_record",
-        params=RunChangeParams,
-        returns=RunChangeReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "run.mark_seen": CallRow(
-        name="run.mark_seen",
+    "service.resume": CallRow(
+        name="service.resume",
         kind="act",
-        capability="sessions",
-        params=RunMarkSeenParams,
-        returns=RunMarkSeenReturns,
+        capability="safe_mode_messages",
+        params=ServiceResumeParams,
+        returns=ServiceResumeReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(
+            "changed_since_shown",
+            "not_in_safe_mode",
+        ),
+    ),
+    "code.start": CallRow(
+        name="code.start",
+        kind="act",
+        capability="coding",
+        params=CodeStartParams,
+        returns=CodeStartReturns,
+        confirm="none",
+        safe_mode="refused",
+        reasons=(
+            "no_such_repo",
+            "cap_reached",
+            "local_model_down",
+            "copy_problem",
+            "no_key",
+        ),
+    ),
+    "code.review": CallRow(
+        name="code.review",
+        kind="act",
+        capability="coding",
+        params=CodeReviewParams,
+        returns=CodeReviewReturns,
+        confirm="none",
+        safe_mode="refused",
+        reasons=(
+            "no_such_repo",
+            "no_github_name",
+            "cap_reached",
+            "local_model_down",
+            "copy_problem",
+        ),
+    ),
+    "code.carry_on": CallRow(
+        name="code.carry_on",
+        kind="act",
+        capability="coding",
+        params=CodeCarryOnParams,
+        returns=CodeCarryOnReturns,
+        confirm="none",
+        safe_mode="refused",
+        reasons=(
+            "copy_held",
+            "private_stays",
+            "copy_problem",
+        ),
+    ),
+    "copy.list": CallRow(
+        name="copy.list",
+        kind="read",
+        capability="coding",
+        params=CopyListParams,
+        returns=CopyListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "copy.changes": CallRow(
+        name="copy.changes",
+        kind="read",
+        capability="coding",
+        params=CopyChangesParams,
+        returns=CopyChangesReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "copy.discard": CallRow(
+        name="copy.discard",
+        kind="act",
+        capability="coding",
+        params=CopyDiscardParams,
+        returns=CopyDiscardReturns,
+        confirm="press",
+        safe_mode="refused",
+        reasons=(
+            "changed_since_shown",
+            "copy_held",
+            "name_differs",
+        ),
+    ),
+    "repo.list": CallRow(
+        name="repo.list",
+        kind="read",
+        capability="coding",
+        params=RepoListParams,
+        returns=RepoListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "connector.list": CallRow(
+        name="connector.list",
+        kind="read",
+        capability="connectors",
+        params=ConnectorListParams,
+        returns=ConnectorListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "connector.get": CallRow(
+        name="connector.get",
+        kind="read",
+        capability="connectors",
+        params=ConnectorGetParams,
+        returns=ConnectorGetReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "connector.add": CallRow(
+        name="connector.add",
+        kind="act",
+        capability="connectors",
+        params=ConnectorAddParams,
+        returns=ConnectorAddReturns,
         confirm="none",
         safe_mode="works",
         reasons=(),
     ),
-    "run.again": CallRow(
-        name="run.again",
+    "connector.approve": CallRow(
+        name="connector.approve",
         kind="act",
-        capability="sessions",
-        params=RunAgainParams,
-        returns=RunAgainReturns,
-        confirm="press",
-        safe_mode="refused",
+        capability="connectors",
+        params=ConnectorApproveParams,
+        returns=ConnectorApproveReturns,
+        confirm="strong",
+        safe_mode="works",
         reasons=(
-            "cap_reached",
-            "local_model_down",
-        ),
-    ),
-    "question.answer": CallRow(
-        name="question.answer",
-        kind="act",
-        capability="sessions",
-        params=QuestionAnswerParams,
-        returns=QuestionAnswerReturns,
-        confirm="none",
-        safe_mode="refused",
-        reasons=(
-            "not_open",
-            "proof_needed",
-            "proof_refused",
+            "confirmation_needed",
             "changed_since_shown",
         ),
     ),
-    "question.history": CallRow(
-        name="question.history",
+    "connector.set_tool": CallRow(
+        name="connector.set_tool",
+        kind="act",
+        capability="connectors",
+        params=ConnectorSetToolParams,
+        returns=ConnectorSetToolReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=("confirmation_needed",),
+    ),
+    "connector.check": CallRow(
+        name="connector.check",
+        kind="act",
+        capability="connectors",
+        params=ConnectorCheckParams,
+        returns=ConnectorCheckReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "connector.sign_out": CallRow(
+        name="connector.sign_out",
+        kind="act",
+        capability="connectors",
+        params=ConnectorSignOutParams,
+        returns=ConnectorSignOutReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "connector.remove": CallRow(
+        name="connector.remove",
+        kind="act",
+        capability="connectors",
+        params=ConnectorRemoveParams,
+        returns=ConnectorRemoveReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "site.list": CallRow(
+        name="site.list",
         kind="read",
-        capability="sessions",
-        params=QuestionHistoryParams,
-        returns=QuestionHistoryReturns,
+        capability="sites",
+        params=SiteListParams,
+        returns=SiteListReturns,
         confirm=None,
         safe_mode=None,
         reasons=(),
     ),
-    "undo.plan": CallRow(
-        name="undo.plan",
+    "site.sign_out": CallRow(
+        name="site.sign_out",
+        kind="act",
+        capability="sites",
+        params=SiteSignOutParams,
+        returns=SiteSignOutReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "site.took_sign_in": CallRow(
+        name="site.took_sign_in",
+        kind="act",
+        capability="sites",
+        params=SiteTookSignInParams,
+        returns=SiteTookSignInReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "record.events": CallRow(
+        name="record.events",
         kind="read",
-        capability="undo",
-        params=UndoPlanParams,
-        returns=UndoPlanReturns,
+        capability="developer",
+        params=RecordEventsParams,
+        returns=RecordEventsReturns,
         confirm=None,
         safe_mode=None,
-        reasons=("run_open",),
+        reasons=(),
     ),
-    "undo.apply": CallRow(
-        name="undo.apply",
+    "record.sent": CallRow(
+        name="record.sent",
+        kind="read",
+        capability="developer",
+        params=RecordSentParams,
+        returns=RecordSentReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "record.decisions": CallRow(
+        name="record.decisions",
+        kind="read",
+        capability="developer",
+        params=RecordDecisionsParams,
+        returns=RecordDecisionsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "record.trace": CallRow(
+        name="record.trace",
+        kind="read",
+        capability="developer",
+        params=RecordTraceParams,
+        returns=RecordTraceReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "record.day": CallRow(
+        name="record.day",
+        kind="read",
+        capability="developer",
+        params=RecordDayParams,
+        returns=RecordDayReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "machinery.get": CallRow(
+        name="machinery.get",
+        kind="read",
+        capability="developer",
+        params=MachineryGetParams,
+        returns=MachineryGetReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "record.compare": CallRow(
+        name="record.compare",
+        kind="read",
+        capability="reruns",
+        params=RecordCompareParams,
+        returns=RecordCompareReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "record.first_failure": CallRow(
+        name="record.first_failure",
+        kind="read",
+        capability="reruns",
+        params=RecordFirstFailureParams,
+        returns=RecordFirstFailureReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "rerun.ask_again": CallRow(
+        name="rerun.ask_again",
         kind="act",
-        capability="undo",
-        params=UndoApplyParams,
-        returns=UndoApplyReturns,
-        confirm="press",
+        capability="reruns",
+        params=RerunAskAgainParams,
+        returns=RerunAskAgainReturns,
+        confirm="service",
         safe_mode="refused",
         reasons=(
-            "changed_since_shown",
-            "run_open",
+            "confirmation_needed",
+            "cap_reached",
+            "local_model_down",
+            "private_stays",
         ),
+    ),
+    "rerun.from_step": CallRow(
+        name="rerun.from_step",
+        kind="act",
+        capability="reruns",
+        params=RerunFromStepParams,
+        returns=RerunFromStepReturns,
+        confirm="service",
+        safe_mode="refused",
+        reasons=(
+            "confirmation_needed",
+            "cap_reached",
+            "local_model_down",
+        ),
+    ),
+    "selftest.kill": CallRow(
+        name="selftest.kill",
+        kind="act",
+        capability="self_tests",
+        params=SelftestKillParams,
+        returns=SelftestKillReturns,
+        confirm="press",
+        safe_mode="refused",
+        reasons=("no_trial_copy",),
+    ),
+    "selftest.points": CallRow(
+        name="selftest.points",
+        kind="read",
+        capability="self_tests",
+        params=SelftestPointsParams,
+        returns=SelftestPointsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "selftest.part": CallRow(
+        name="selftest.part",
+        kind="act",
+        capability="self_tests",
+        params=SelftestPartParams,
+        returns=SelftestPartReturns,
+        confirm="press",
+        safe_mode="refused",
+        reasons=("no_trial_copy",),
     ),
     "folder.list": CallRow(
         name="folder.list",
@@ -10325,12 +10516,148 @@ CALLS = {
         safe_mode="works",
         reasons=(),
     ),
-    "search.find": CallRow(
-        name="search.find",
+    "candidate.list": CallRow(
+        name="candidate.list",
         kind="read",
-        capability="manage_sessions",
-        params=SearchFindParams,
-        returns=SearchFindReturns,
+        capability="improvement",
+        params=CandidateListParams,
+        returns=CandidateListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "candidate.get": CallRow(
+        name="candidate.get",
+        kind="read",
+        capability="improvement",
+        params=CandidateGetParams,
+        returns=CandidateGetReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "candidate.try": CallRow(
+        name="candidate.try",
+        kind="act",
+        capability="improvement",
+        params=CandidateTryParams,
+        returns=CandidateTryReturns,
+        confirm="strong",
+        safe_mode="refused",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+            "loop_limit",
+            "another_in_rollout",
+        ),
+    ),
+    "candidate.promote": CallRow(
+        name="candidate.promote",
+        kind="act",
+        capability="improvement",
+        params=CandidatePromoteParams,
+        returns=CandidatePromoteReturns,
+        confirm="strong",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+            "stage_not_done",
+        ),
+    ),
+    "candidate.withdraw": CallRow(
+        name="candidate.withdraw",
+        kind="act",
+        capability="improvement",
+        params=CandidateWithdrawParams,
+        returns=CandidateWithdrawReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "improvement.get": CallRow(
+        name="improvement.get",
+        kind="read",
+        capability="improvement",
+        params=ImprovementGetParams,
+        returns=ImprovementGetReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "improvement.go_back": CallRow(
+        name="improvement.go_back",
+        kind="act",
+        capability="improvement",
+        params=ImprovementGoBackParams,
+        returns=ImprovementGoBackReturns,
+        confirm="strong",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+        ),
+    ),
+    "improvement.set": CallRow(
+        name="improvement.set",
+        kind="act",
+        capability="improvement",
+        params=ImprovementSetParams,
+        returns=ImprovementSetReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=("confirmation_needed",),
+    ),
+    "config.list": CallRow(
+        name="config.list",
+        kind="read",
+        capability="configs",
+        params=ConfigListParams,
+        returns=ConfigListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "config.diff": CallRow(
+        name="config.diff",
+        kind="read",
+        capability="configs",
+        params=ConfigDiffParams,
+        returns=ConfigDiffReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "config.use_draft": CallRow(
+        name="config.use_draft",
+        kind="act",
+        capability="configs",
+        params=ConfigUseDraftParams,
+        returns=ConfigUseDraftReturns,
+        confirm="strong",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+            "bad_draft",
+        ),
+    ),
+    "experiment.list": CallRow(
+        name="experiment.list",
+        kind="read",
+        capability="experiments",
+        params=ExperimentListParams,
+        returns=ExperimentListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "experiment.get": CallRow(
+        name="experiment.get",
+        kind="read",
+        capability="experiments",
+        params=ExperimentGetParams,
+        returns=ExperimentGetReturns,
         confirm=None,
         safe_mode=None,
         reasons=(),
@@ -10557,6 +10884,150 @@ CALLS = {
             "local_model_down",
         ),
     ),
+    "secret.list": CallRow(
+        name="secret.list",
+        kind="read",
+        capability="secrets",
+        params=SecretListParams,
+        returns=SecretListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "secret.took": CallRow(
+        name="secret.took",
+        kind="act",
+        capability="secrets",
+        params=SecretTookParams,
+        returns=SecretTookReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "secret.scan": CallRow(
+        name="secret.scan",
+        kind="act",
+        capability="secrets",
+        params=SecretScanParams,
+        returns=SecretScanReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "key.list": CallRow(
+        name="key.list",
+        kind="read",
+        capability="signed_confirmation",
+        params=KeyListParams,
+        returns=KeyListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "key.offer": CallRow(
+        name="key.offer",
+        kind="act",
+        capability="signed_confirmation",
+        params=KeyOfferParams,
+        returns=KeyOfferReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=("bad_request",),
+    ),
+    "key.enroll": CallRow(
+        name="key.enroll",
+        kind="act",
+        capability="signed_confirmation",
+        params=KeyEnrollParams,
+        returns=KeyEnrollReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(
+            "not_anchored",
+            "proof_refused",
+            "challenge_gone",
+        ),
+    ),
+    "key.took": CallRow(
+        name="key.took",
+        kind="act",
+        capability="signed_confirmation",
+        params=KeyTookParams,
+        returns=KeyTookReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "link.hello": CallRow(
+        name="link.hello",
+        kind="hello",
+        capability="link",
+        params=LinkHelloParams,
+        returns=LinkHelloReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=("version_not_spoken",),
+    ),
+    "status.get": CallRow(
+        name="status.get",
+        kind="read",
+        capability="link",
+        params=StatusGetParams,
+        returns=StatusGetReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "watch.open": CallRow(
+        name="watch.open",
+        kind="watch",
+        capability="watch",
+        params=WatchOpenParams,
+        returns=WatchOpenReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=("already_watching",),
+    ),
+    "watch.close": CallRow(
+        name="watch.close",
+        kind="watch",
+        capability="watch",
+        params=WatchCloseParams,
+        returns=WatchCloseReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "operation.list": CallRow(
+        name="operation.list",
+        kind="read",
+        capability="operations",
+        params=OperationListParams,
+        returns=OperationListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "operation.get": CallRow(
+        name="operation.get",
+        kind="read",
+        capability="operations",
+        params=OperationGetParams,
+        returns=OperationGetReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "operation.cancel": CallRow(
+        name="operation.cancel",
+        kind="act",
+        capability="operations",
+        params=OperationCancelParams,
+        returns=OperationCancelReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
     "memory.list": CallRow(
         name="memory.list",
         kind="read",
@@ -10642,504 +11113,6 @@ CALLS = {
         confirm=None,
         safe_mode=None,
         reasons=(),
-    ),
-    "skill.list": CallRow(
-        name="skill.list",
-        kind="read",
-        capability="skills",
-        params=SkillListParams,
-        returns=SkillListReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "skill.get": CallRow(
-        name="skill.get",
-        kind="read",
-        capability="skills",
-        params=SkillGetParams,
-        returns=SkillGetReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "skill.save": CallRow(
-        name="skill.save",
-        kind="act",
-        capability="skills",
-        params=SkillSaveParams,
-        returns=SkillSaveReturns,
-        confirm="service",
-        safe_mode="works",
-        reasons=(
-            "confirmation_needed",
-            "changed_since_shown",
-            "bad_skill",
-        ),
-    ),
-    "skill.go_back": CallRow(
-        name="skill.go_back",
-        kind="act",
-        capability="skills",
-        params=SkillGoBackParams,
-        returns=SkillGoBackReturns,
-        confirm="service",
-        safe_mode="works",
-        reasons=("confirmation_needed",),
-    ),
-    "skill.remove": CallRow(
-        name="skill.remove",
-        kind="act",
-        capability="skills",
-        params=SkillRemoveParams,
-        returns=SkillRemoveReturns,
-        confirm="service",
-        safe_mode="works",
-        reasons=("confirmation_needed",),
-    ),
-    "candidate.list": CallRow(
-        name="candidate.list",
-        kind="read",
-        capability="improvement",
-        params=CandidateListParams,
-        returns=CandidateListReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "candidate.get": CallRow(
-        name="candidate.get",
-        kind="read",
-        capability="improvement",
-        params=CandidateGetParams,
-        returns=CandidateGetReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "candidate.try": CallRow(
-        name="candidate.try",
-        kind="act",
-        capability="improvement",
-        params=CandidateTryParams,
-        returns=CandidateTryReturns,
-        confirm="strong",
-        safe_mode="refused",
-        reasons=(
-            "confirmation_needed",
-            "changed_since_shown",
-            "loop_limit",
-            "another_in_rollout",
-        ),
-    ),
-    "candidate.promote": CallRow(
-        name="candidate.promote",
-        kind="act",
-        capability="improvement",
-        params=CandidatePromoteParams,
-        returns=CandidatePromoteReturns,
-        confirm="strong",
-        safe_mode="works",
-        reasons=(
-            "confirmation_needed",
-            "changed_since_shown",
-            "stage_not_done",
-        ),
-    ),
-    "candidate.withdraw": CallRow(
-        name="candidate.withdraw",
-        kind="act",
-        capability="improvement",
-        params=CandidateWithdrawParams,
-        returns=CandidateWithdrawReturns,
-        confirm="press",
-        safe_mode="works",
-        reasons=(),
-    ),
-    "improvement.get": CallRow(
-        name="improvement.get",
-        kind="read",
-        capability="improvement",
-        params=ImprovementGetParams,
-        returns=ImprovementGetReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "improvement.go_back": CallRow(
-        name="improvement.go_back",
-        kind="act",
-        capability="improvement",
-        params=ImprovementGoBackParams,
-        returns=ImprovementGoBackReturns,
-        confirm="strong",
-        safe_mode="works",
-        reasons=(
-            "confirmation_needed",
-            "changed_since_shown",
-        ),
-    ),
-    "improvement.set": CallRow(
-        name="improvement.set",
-        kind="act",
-        capability="improvement",
-        params=ImprovementSetParams,
-        returns=ImprovementSetReturns,
-        confirm="service",
-        safe_mode="works",
-        reasons=("confirmation_needed",),
-    ),
-    "config.list": CallRow(
-        name="config.list",
-        kind="read",
-        capability="configs",
-        params=ConfigListParams,
-        returns=ConfigListReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "config.diff": CallRow(
-        name="config.diff",
-        kind="read",
-        capability="configs",
-        params=ConfigDiffParams,
-        returns=ConfigDiffReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "config.use_draft": CallRow(
-        name="config.use_draft",
-        kind="act",
-        capability="configs",
-        params=ConfigUseDraftParams,
-        returns=ConfigUseDraftReturns,
-        confirm="strong",
-        safe_mode="works",
-        reasons=(
-            "confirmation_needed",
-            "changed_since_shown",
-            "bad_draft",
-        ),
-    ),
-    "experiment.list": CallRow(
-        name="experiment.list",
-        kind="read",
-        capability="experiments",
-        params=ExperimentListParams,
-        returns=ExperimentListReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "experiment.get": CallRow(
-        name="experiment.get",
-        kind="read",
-        capability="experiments",
-        params=ExperimentGetParams,
-        returns=ExperimentGetReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "code.start": CallRow(
-        name="code.start",
-        kind="act",
-        capability="coding",
-        params=CodeStartParams,
-        returns=CodeStartReturns,
-        confirm="none",
-        safe_mode="refused",
-        reasons=(
-            "no_such_repo",
-            "cap_reached",
-            "local_model_down",
-            "copy_problem",
-            "no_key",
-        ),
-    ),
-    "code.review": CallRow(
-        name="code.review",
-        kind="act",
-        capability="coding",
-        params=CodeReviewParams,
-        returns=CodeReviewReturns,
-        confirm="none",
-        safe_mode="refused",
-        reasons=(
-            "no_such_repo",
-            "no_github_name",
-            "cap_reached",
-            "local_model_down",
-            "copy_problem",
-        ),
-    ),
-    "code.carry_on": CallRow(
-        name="code.carry_on",
-        kind="act",
-        capability="coding",
-        params=CodeCarryOnParams,
-        returns=CodeCarryOnReturns,
-        confirm="none",
-        safe_mode="refused",
-        reasons=(
-            "copy_held",
-            "private_stays",
-            "copy_problem",
-        ),
-    ),
-    "copy.list": CallRow(
-        name="copy.list",
-        kind="read",
-        capability="coding",
-        params=CopyListParams,
-        returns=CopyListReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "copy.changes": CallRow(
-        name="copy.changes",
-        kind="read",
-        capability="coding",
-        params=CopyChangesParams,
-        returns=CopyChangesReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "copy.discard": CallRow(
-        name="copy.discard",
-        kind="act",
-        capability="coding",
-        params=CopyDiscardParams,
-        returns=CopyDiscardReturns,
-        confirm="press",
-        safe_mode="refused",
-        reasons=(
-            "changed_since_shown",
-            "copy_held",
-            "name_differs",
-        ),
-    ),
-    "repo.list": CallRow(
-        name="repo.list",
-        kind="read",
-        capability="coding",
-        params=RepoListParams,
-        returns=RepoListReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "connector.list": CallRow(
-        name="connector.list",
-        kind="read",
-        capability="connectors",
-        params=ConnectorListParams,
-        returns=ConnectorListReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "connector.get": CallRow(
-        name="connector.get",
-        kind="read",
-        capability="connectors",
-        params=ConnectorGetParams,
-        returns=ConnectorGetReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "connector.add": CallRow(
-        name="connector.add",
-        kind="act",
-        capability="connectors",
-        params=ConnectorAddParams,
-        returns=ConnectorAddReturns,
-        confirm="none",
-        safe_mode="works",
-        reasons=(),
-    ),
-    "connector.approve": CallRow(
-        name="connector.approve",
-        kind="act",
-        capability="connectors",
-        params=ConnectorApproveParams,
-        returns=ConnectorApproveReturns,
-        confirm="strong",
-        safe_mode="works",
-        reasons=(
-            "confirmation_needed",
-            "changed_since_shown",
-        ),
-    ),
-    "connector.set_tool": CallRow(
-        name="connector.set_tool",
-        kind="act",
-        capability="connectors",
-        params=ConnectorSetToolParams,
-        returns=ConnectorSetToolReturns,
-        confirm="service",
-        safe_mode="works",
-        reasons=("confirmation_needed",),
-    ),
-    "connector.check": CallRow(
-        name="connector.check",
-        kind="act",
-        capability="connectors",
-        params=ConnectorCheckParams,
-        returns=ConnectorCheckReturns,
-        confirm="none",
-        safe_mode="works",
-        reasons=(),
-    ),
-    "connector.sign_out": CallRow(
-        name="connector.sign_out",
-        kind="act",
-        capability="connectors",
-        params=ConnectorSignOutParams,
-        returns=ConnectorSignOutReturns,
-        confirm="press",
-        safe_mode="works",
-        reasons=(),
-    ),
-    "connector.remove": CallRow(
-        name="connector.remove",
-        kind="act",
-        capability="connectors",
-        params=ConnectorRemoveParams,
-        returns=ConnectorRemoveReturns,
-        confirm="press",
-        safe_mode="works",
-        reasons=(),
-    ),
-    "site.list": CallRow(
-        name="site.list",
-        kind="read",
-        capability="sites",
-        params=SiteListParams,
-        returns=SiteListReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "site.sign_out": CallRow(
-        name="site.sign_out",
-        kind="act",
-        capability="sites",
-        params=SiteSignOutParams,
-        returns=SiteSignOutReturns,
-        confirm="press",
-        safe_mode="works",
-        reasons=(),
-    ),
-    "site.took_sign_in": CallRow(
-        name="site.took_sign_in",
-        kind="act",
-        capability="sites",
-        params=SiteTookSignInParams,
-        returns=SiteTookSignInReturns,
-        confirm="none",
-        safe_mode="works",
-        reasons=(),
-    ),
-    "settings.get": CallRow(
-        name="settings.get",
-        kind="read",
-        capability="settings",
-        params=SettingsGetParams,
-        returns=SettingsGetReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "settings.set": CallRow(
-        name="settings.set",
-        kind="act",
-        capability="settings",
-        params=SettingsSetParams,
-        returns=SettingsSetReturns,
-        confirm="service",
-        safe_mode="works",
-        reasons=(
-            "confirmation_needed",
-            "changed_since_shown",
-            "bad_setting",
-        ),
-    ),
-    "rule.list": CallRow(
-        name="rule.list",
-        kind="read",
-        capability="rules",
-        params=RuleListParams,
-        returns=RuleListReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "rule.try": CallRow(
-        name="rule.try",
-        kind="read",
-        capability="rules",
-        params=RuleTryParams,
-        returns=RuleTryReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "rule.put": CallRow(
-        name="rule.put",
-        kind="act",
-        capability="rules",
-        params=RulePutParams,
-        returns=RulePutReturns,
-        confirm="service",
-        safe_mode="works",
-        reasons=(
-            "confirmation_needed",
-            "changed_since_shown",
-            "bad_setting",
-        ),
-    ),
-    "rule.remove": CallRow(
-        name="rule.remove",
-        kind="act",
-        capability="rules",
-        params=RuleRemoveParams,
-        returns=RuleRemoveReturns,
-        confirm="service",
-        safe_mode="works",
-        reasons=(
-            "confirmation_needed",
-            "changed_since_shown",
-        ),
-    ),
-    "instructions.get": CallRow(
-        name="instructions.get",
-        kind="read",
-        capability="rules",
-        params=InstructionsGetParams,
-        returns=InstructionsGetReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "instructions.save": CallRow(
-        name="instructions.save",
-        kind="act",
-        capability="rules",
-        params=InstructionsSaveParams,
-        returns=InstructionsSaveReturns,
-        confirm="service",
-        safe_mode="works",
-        reasons=(
-            "confirmation_needed",
-            "changed_since_shown",
-            "bad_setting",
-        ),
     ),
     "model.list": CallRow(
         name="model.list",
@@ -11348,25 +11321,38 @@ CALLS = {
         safe_mode="works",
         reasons=(),
     ),
-    "usage.get": CallRow(
-        name="usage.get",
+    "phone.get": CallRow(
+        name="phone.get",
         kind="read",
-        capability="usage",
-        params=UsageGetParams,
-        returns=UsageGetReturns,
+        capability="phone",
+        params=PhoneGetParams,
+        returns=PhoneGetReturns,
         confirm=None,
         safe_mode=None,
         reasons=(),
     ),
-    "usage.set_limits": CallRow(
-        name="usage.set_limits",
+    "phone.pair": CallRow(
+        name="phone.pair",
         kind="act",
-        capability="usage",
-        params=UsageSetLimitsParams,
-        returns=UsageSetLimitsReturns,
-        confirm="none",
+        capability="phone",
+        params=PhonePairParams,
+        returns=PhonePairReturns,
+        confirm="strong",
         safe_mode="works",
-        reasons=("bad_setting",),
+        reasons=(
+            "confirmation_needed",
+            "no_token",
+        ),
+    ),
+    "phone.unpair": CallRow(
+        name="phone.unpair",
+        kind="act",
+        capability="phone",
+        params=PhoneUnpairParams,
+        returns=PhoneUnpairReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
     ),
     "privacy.left": CallRow(
         name="privacy.left",
@@ -11421,135 +11407,116 @@ CALLS = {
         safe_mode="refused",
         reasons=(),
     ),
-    "secret.list": CallRow(
-        name="secret.list",
-        kind="read",
-        capability="secrets",
-        params=SecretListParams,
-        returns=SecretListReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "secret.took": CallRow(
-        name="secret.took",
+    "question.answer": CallRow(
+        name="question.answer",
         kind="act",
-        capability="secrets",
-        params=SecretTookParams,
-        returns=SecretTookReturns,
+        capability="sessions",
+        params=QuestionAnswerParams,
+        returns=QuestionAnswerReturns,
         confirm="none",
-        safe_mode="works",
-        reasons=(),
-    ),
-    "secret.scan": CallRow(
-        name="secret.scan",
-        kind="act",
-        capability="secrets",
-        params=SecretScanParams,
-        returns=SecretScanReturns,
-        confirm="none",
-        safe_mode="works",
-        reasons=(),
-    ),
-    "phone.get": CallRow(
-        name="phone.get",
-        kind="read",
-        capability="phone",
-        params=PhoneGetParams,
-        returns=PhoneGetReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "phone.pair": CallRow(
-        name="phone.pair",
-        kind="act",
-        capability="phone",
-        params=PhonePairParams,
-        returns=PhonePairReturns,
-        confirm="strong",
-        safe_mode="works",
+        safe_mode="refused",
         reasons=(
-            "confirmation_needed",
-            "no_token",
+            "not_open",
+            "proof_needed",
+            "proof_refused",
+            "changed_since_shown",
         ),
     ),
-    "phone.unpair": CallRow(
-        name="phone.unpair",
+    "question.history": CallRow(
+        name="question.history",
+        kind="read",
+        capability="sessions",
+        params=QuestionHistoryParams,
+        returns=QuestionHistoryReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "run.get": CallRow(
+        name="run.get",
+        kind="read",
+        capability="sessions",
+        params=RunGetParams,
+        returns=RunGetReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "run.step": CallRow(
+        name="run.step",
+        kind="read",
+        capability="run_record",
+        params=RunStepParams,
+        returns=RunStepReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "run.changes": CallRow(
+        name="run.changes",
+        kind="read",
+        capability="run_record",
+        params=RunChangesParams,
+        returns=RunChangesReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "run.change": CallRow(
+        name="run.change",
+        kind="read",
+        capability="run_record",
+        params=RunChangeParams,
+        returns=RunChangeReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "run.mark_seen": CallRow(
+        name="run.mark_seen",
         kind="act",
-        capability="phone",
-        params=PhoneUnpairParams,
-        returns=PhoneUnpairReturns,
-        confirm="press",
+        capability="sessions",
+        params=RunMarkSeenParams,
+        returns=RunMarkSeenReturns,
+        confirm="none",
         safe_mode="works",
         reasons=(),
     ),
-    "service.resume": CallRow(
-        name="service.resume",
+    "run.again": CallRow(
+        name="run.again",
         kind="act",
-        capability="safe_mode_messages",
-        params=ServiceResumeParams,
-        returns=ServiceResumeReturns,
+        capability="sessions",
+        params=RunAgainParams,
+        returns=RunAgainReturns,
         confirm="press",
-        safe_mode="works",
+        safe_mode="refused",
+        reasons=(
+            "cap_reached",
+            "local_model_down",
+        ),
+    ),
+    "undo.plan": CallRow(
+        name="undo.plan",
+        kind="read",
+        capability="undo",
+        params=UndoPlanParams,
+        returns=UndoPlanReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=("run_open",),
+    ),
+    "undo.apply": CallRow(
+        name="undo.apply",
+        kind="act",
+        capability="undo",
+        params=UndoApplyParams,
+        returns=UndoApplyReturns,
+        confirm="press",
+        safe_mode="refused",
         reasons=(
             "changed_since_shown",
-            "not_in_safe_mode",
+            "run_open",
         ),
-    ),
-    "key.list": CallRow(
-        name="key.list",
-        kind="read",
-        capability="signed_confirmation",
-        params=KeyListParams,
-        returns=KeyListReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "key.offer": CallRow(
-        name="key.offer",
-        kind="act",
-        capability="signed_confirmation",
-        params=KeyOfferParams,
-        returns=KeyOfferReturns,
-        confirm="none",
-        safe_mode="works",
-        reasons=("bad_request",),
-    ),
-    "key.enroll": CallRow(
-        name="key.enroll",
-        kind="act",
-        capability="signed_confirmation",
-        params=KeyEnrollParams,
-        returns=KeyEnrollReturns,
-        confirm="none",
-        safe_mode="works",
-        reasons=(
-            "not_anchored",
-            "proof_refused",
-            "challenge_gone",
-        ),
-    ),
-    "key.took": CallRow(
-        name="key.took",
-        kind="act",
-        capability="signed_confirmation",
-        params=KeyTookParams,
-        returns=KeyTookReturns,
-        confirm="none",
-        safe_mode="works",
-        reasons=(),
-    ),
-    "record.events": CallRow(
-        name="record.events",
-        kind="read",
-        capability="developer",
-        params=RecordEventsParams,
-        returns=RecordEventsReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
     ),
     "record.blob": CallRow(
         name="record.blob",
@@ -11561,134 +11528,184 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
-    "record.sent": CallRow(
-        name="record.sent",
+    "search.find": CallRow(
+        name="search.find",
         kind="read",
-        capability="developer",
-        params=RecordSentParams,
-        returns=RecordSentReturns,
+        capability="manage_sessions",
+        params=SearchFindParams,
+        returns=SearchFindReturns,
         confirm=None,
         safe_mode=None,
         reasons=(),
     ),
-    "record.decisions": CallRow(
-        name="record.decisions",
+    "settings.get": CallRow(
+        name="settings.get",
         kind="read",
-        capability="developer",
-        params=RecordDecisionsParams,
-        returns=RecordDecisionsReturns,
+        capability="settings",
+        params=SettingsGetParams,
+        returns=SettingsGetReturns,
         confirm=None,
         safe_mode=None,
         reasons=(),
     ),
-    "record.trace": CallRow(
-        name="record.trace",
-        kind="read",
-        capability="developer",
-        params=RecordTraceParams,
-        returns=RecordTraceReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "record.day": CallRow(
-        name="record.day",
-        kind="read",
-        capability="developer",
-        params=RecordDayParams,
-        returns=RecordDayReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "machinery.get": CallRow(
-        name="machinery.get",
-        kind="read",
-        capability="developer",
-        params=MachineryGetParams,
-        returns=MachineryGetReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "record.compare": CallRow(
-        name="record.compare",
-        kind="read",
-        capability="reruns",
-        params=RecordCompareParams,
-        returns=RecordCompareReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "record.first_failure": CallRow(
-        name="record.first_failure",
-        kind="read",
-        capability="reruns",
-        params=RecordFirstFailureParams,
-        returns=RecordFirstFailureReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "rerun.ask_again": CallRow(
-        name="rerun.ask_again",
+    "settings.set": CallRow(
+        name="settings.set",
         kind="act",
-        capability="reruns",
-        params=RerunAskAgainParams,
-        returns=RerunAskAgainReturns,
+        capability="settings",
+        params=SettingsSetParams,
+        returns=SettingsSetReturns,
         confirm="service",
-        safe_mode="refused",
+        safe_mode="works",
         reasons=(
             "confirmation_needed",
-            "cap_reached",
-            "local_model_down",
-            "private_stays",
+            "changed_since_shown",
+            "bad_setting",
         ),
     ),
-    "rerun.from_step": CallRow(
-        name="rerun.from_step",
-        kind="act",
-        capability="reruns",
-        params=RerunFromStepParams,
-        returns=RerunFromStepReturns,
-        confirm="service",
-        safe_mode="refused",
-        reasons=(
-            "confirmation_needed",
-            "cap_reached",
-            "local_model_down",
-        ),
-    ),
-    "selftest.kill": CallRow(
-        name="selftest.kill",
-        kind="act",
-        capability="self_tests",
-        params=SelftestKillParams,
-        returns=SelftestKillReturns,
-        confirm="press",
-        safe_mode="refused",
-        reasons=("no_trial_copy",),
-    ),
-    "selftest.points": CallRow(
-        name="selftest.points",
+    "rule.list": CallRow(
+        name="rule.list",
         kind="read",
-        capability="self_tests",
-        params=SelftestPointsParams,
-        returns=SelftestPointsReturns,
+        capability="rules",
+        params=RuleListParams,
+        returns=RuleListReturns,
         confirm=None,
         safe_mode=None,
         reasons=(),
     ),
-    "selftest.part": CallRow(
-        name="selftest.part",
+    "rule.try": CallRow(
+        name="rule.try",
+        kind="read",
+        capability="rules",
+        params=RuleTryParams,
+        returns=RuleTryReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "rule.put": CallRow(
+        name="rule.put",
         kind="act",
-        capability="self_tests",
-        params=SelftestPartParams,
-        returns=SelftestPartReturns,
-        confirm="press",
-        safe_mode="refused",
-        reasons=("no_trial_copy",),
+        capability="rules",
+        params=RulePutParams,
+        returns=RulePutReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+            "bad_setting",
+        ),
+    ),
+    "rule.remove": CallRow(
+        name="rule.remove",
+        kind="act",
+        capability="rules",
+        params=RuleRemoveParams,
+        returns=RuleRemoveReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+        ),
+    ),
+    "instructions.get": CallRow(
+        name="instructions.get",
+        kind="read",
+        capability="rules",
+        params=InstructionsGetParams,
+        returns=InstructionsGetReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "instructions.save": CallRow(
+        name="instructions.save",
+        kind="act",
+        capability="rules",
+        params=InstructionsSaveParams,
+        returns=InstructionsSaveReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+            "bad_setting",
+        ),
+    ),
+    "skill.list": CallRow(
+        name="skill.list",
+        kind="read",
+        capability="skills",
+        params=SkillListParams,
+        returns=SkillListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "skill.get": CallRow(
+        name="skill.get",
+        kind="read",
+        capability="skills",
+        params=SkillGetParams,
+        returns=SkillGetReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "skill.save": CallRow(
+        name="skill.save",
+        kind="act",
+        capability="skills",
+        params=SkillSaveParams,
+        returns=SkillSaveReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+            "bad_skill",
+        ),
+    ),
+    "skill.go_back": CallRow(
+        name="skill.go_back",
+        kind="act",
+        capability="skills",
+        params=SkillGoBackParams,
+        returns=SkillGoBackReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=("confirmation_needed",),
+    ),
+    "skill.remove": CallRow(
+        name="skill.remove",
+        kind="act",
+        capability="skills",
+        params=SkillRemoveParams,
+        returns=SkillRemoveReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=("confirmation_needed",),
+    ),
+    "usage.get": CallRow(
+        name="usage.get",
+        kind="read",
+        capability="usage",
+        params=UsageGetParams,
+        returns=UsageGetReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "usage.set_limits": CallRow(
+        name="usage.set_limits",
+        kind="act",
+        capability="usage",
+        params=UsageSetLimitsParams,
+        returns=UsageSetLimitsReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=("bad_setting",),
     ),
 }
 
@@ -11701,36 +11718,7 @@ MESSAGES = {
 
 # Every capability, by name.
 CAPABILITIES = {
-    "link": CapabilityRow(
-        "link",
-        (
-            "link.hello",
-            "status.get",
-        ),
-        (),
-    ),
-    "watch": CapabilityRow(
-        "watch",
-        (
-            "watch.open",
-            "watch.close",
-            "delivery.shown",
-            "attention.list",
-            "attention.put_off",
-            "attention.bring_back",
-        ),
-        ("link",),
-    ),
     "notices": CapabilityRow("notices", ("notice.list",), ("watch",)),
-    "operations": CapabilityRow(
-        "operations",
-        (
-            "operation.list",
-            "operation.get",
-            "operation.cancel",
-        ),
-        ("watch",),
-    ),
     "sessions": CapabilityRow(
         "sessions",
         (
@@ -11741,11 +11729,11 @@ CAPABILITIES = {
             "session.send",
             "session.stop",
             "session.waiting",
+            "question.answer",
+            "question.history",
             "run.get",
             "run.mark_seen",
             "run.again",
-            "question.answer",
-            "question.history",
         ),
         ("watch",),
     ),
@@ -11764,24 +11752,6 @@ CAPABILITIES = {
             "sessions",
             "run_record",
         ),
-    ),
-    "run_record": CapabilityRow(
-        "run_record",
-        (
-            "run.step",
-            "run.changes",
-            "run.change",
-            "record.blob",
-        ),
-        ("sessions",),
-    ),
-    "undo": CapabilityRow(
-        "undo",
-        (
-            "undo.plan",
-            "undo.apply",
-        ),
-        ("sessions",),
     ),
     "reply_place": CapabilityRow("reply_place", ("session.move",), ("sessions",)),
     "manage_sessions": CapabilityRow(
@@ -11815,6 +11785,80 @@ CAPABILITIES = {
         ),
         ("sessions",),
     ),
+    "coding": CapabilityRow(
+        "coding",
+        (
+            "code.start",
+            "code.review",
+            "code.carry_on",
+            "copy.list",
+            "copy.changes",
+            "copy.discard",
+            "repo.list",
+        ),
+        ("sessions",),
+    ),
+    "connectors": CapabilityRow(
+        "connectors",
+        (
+            "connector.list",
+            "connector.get",
+            "connector.add",
+            "connector.approve",
+            "connector.set_tool",
+            "connector.check",
+            "connector.sign_out",
+            "connector.remove",
+        ),
+        ("sessions",),
+    ),
+    "sites": CapabilityRow(
+        "sites",
+        (
+            "site.list",
+            "site.sign_out",
+            "site.took_sign_in",
+        ),
+        ("sessions",),
+    ),
+    "developer": CapabilityRow(
+        "developer",
+        (
+            "record.events",
+            "record.sent",
+            "record.decisions",
+            "record.trace",
+            "record.day",
+            "machinery.get",
+        ),
+        ("run_record",),
+    ),
+    "reruns": CapabilityRow(
+        "reruns",
+        (
+            "record.compare",
+            "record.first_failure",
+            "rerun.ask_again",
+            "rerun.from_step",
+        ),
+        (
+            "developer",
+            "operations",
+            "rehearsal",
+        ),
+    ),
+    "self_tests": CapabilityRow(
+        "self_tests",
+        (
+            "selftest.kill",
+            "selftest.points",
+            "selftest.part",
+        ),
+        (
+            "developer",
+            "operations",
+        ),
+    ),
     "folders": CapabilityRow(
         "folders",
         (
@@ -11822,6 +11866,40 @@ CAPABILITIES = {
             "folder.create",
             "folder.rename",
             "folder.remove",
+        ),
+        ("sessions",),
+    ),
+    "improvement": CapabilityRow(
+        "improvement",
+        (
+            "candidate.list",
+            "candidate.get",
+            "candidate.try",
+            "candidate.promote",
+            "candidate.withdraw",
+            "improvement.get",
+            "improvement.go_back",
+            "improvement.set",
+        ),
+        (
+            "sessions",
+            "notices",
+        ),
+    ),
+    "configs": CapabilityRow(
+        "configs",
+        (
+            "config.list",
+            "config.diff",
+            "config.use_draft",
+        ),
+        ("sessions",),
+    ),
+    "experiments": CapabilityRow(
+        "experiments",
+        (
+            "experiment.list",
+            "experiment.get",
         ),
         ("sessions",),
     ),
@@ -11882,6 +11960,57 @@ CAPABILITIES = {
             "operations",
         ),
     ),
+    "signed_confirmation": CapabilityRow(
+        "signed_confirmation",
+        (
+            "key.list",
+            "key.offer",
+            "key.enroll",
+            "key.took",
+        ),
+        (
+            "sessions",
+            "protections",
+        ),
+    ),
+    "secrets": CapabilityRow(
+        "secrets",
+        (
+            "secret.list",
+            "secret.took",
+            "secret.scan",
+        ),
+        ("link",),
+    ),
+    "link": CapabilityRow(
+        "link",
+        (
+            "link.hello",
+            "status.get",
+        ),
+        (),
+    ),
+    "watch": CapabilityRow(
+        "watch",
+        (
+            "delivery.shown",
+            "attention.list",
+            "attention.put_off",
+            "attention.bring_back",
+            "watch.open",
+            "watch.close",
+        ),
+        ("link",),
+    ),
+    "operations": CapabilityRow(
+        "operations",
+        (
+            "operation.list",
+            "operation.get",
+            "operation.cancel",
+        ),
+        ("watch",),
+    ),
     "memory": CapabilityRow(
         "memory",
         (
@@ -11904,107 +12033,6 @@ CAPABILITIES = {
             "memory",
             "operations",
         ),
-    ),
-    "skills": CapabilityRow(
-        "skills",
-        (
-            "skill.list",
-            "skill.get",
-            "skill.save",
-            "skill.go_back",
-            "skill.remove",
-        ),
-        ("sessions",),
-    ),
-    "improvement": CapabilityRow(
-        "improvement",
-        (
-            "candidate.list",
-            "candidate.get",
-            "candidate.try",
-            "candidate.promote",
-            "candidate.withdraw",
-            "improvement.get",
-            "improvement.go_back",
-            "improvement.set",
-        ),
-        (
-            "sessions",
-            "notices",
-        ),
-    ),
-    "configs": CapabilityRow(
-        "configs",
-        (
-            "config.list",
-            "config.diff",
-            "config.use_draft",
-        ),
-        ("sessions",),
-    ),
-    "experiments": CapabilityRow(
-        "experiments",
-        (
-            "experiment.list",
-            "experiment.get",
-        ),
-        ("sessions",),
-    ),
-    "coding": CapabilityRow(
-        "coding",
-        (
-            "code.start",
-            "code.review",
-            "code.carry_on",
-            "copy.list",
-            "copy.changes",
-            "copy.discard",
-            "repo.list",
-        ),
-        ("sessions",),
-    ),
-    "connectors": CapabilityRow(
-        "connectors",
-        (
-            "connector.list",
-            "connector.get",
-            "connector.add",
-            "connector.approve",
-            "connector.set_tool",
-            "connector.check",
-            "connector.sign_out",
-            "connector.remove",
-        ),
-        ("sessions",),
-    ),
-    "sites": CapabilityRow(
-        "sites",
-        (
-            "site.list",
-            "site.sign_out",
-            "site.took_sign_in",
-        ),
-        ("sessions",),
-    ),
-    "settings": CapabilityRow(
-        "settings",
-        (
-            "settings.get",
-            "settings.set",
-        ),
-        ("sessions",),
-    ),
-    "rules": CapabilityRow(
-        "rules",
-        (
-            "rule.list",
-            "rule.try",
-            "rule.put",
-            "rule.remove",
-            "instructions.get",
-            "instructions.save",
-        ),
-        ("settings",),
     ),
     "models": CapabilityRow(
         "models",
@@ -12031,13 +12059,17 @@ CAPABILITIES = {
         ),
         ("settings",),
     ),
-    "usage": CapabilityRow(
-        "usage",
+    "phone": CapabilityRow(
+        "phone",
         (
-            "usage.get",
-            "usage.set_limits",
+            "phone.get",
+            "phone.pair",
+            "phone.unpair",
         ),
-        ("settings",),
+        (
+            "settings",
+            "notices",
+        ),
     ),
     "privacy": CapabilityRow(
         "privacy",
@@ -12059,82 +12091,98 @@ CAPABILITIES = {
             "operations",
         ),
     ),
-    "signed_confirmation": CapabilityRow(
-        "signed_confirmation",
+    "run_record": CapabilityRow(
+        "run_record",
         (
-            "key.list",
-            "key.offer",
-            "key.enroll",
-            "key.took",
+            "run.step",
+            "run.changes",
+            "run.change",
+            "record.blob",
         ),
-        (
-            "sessions",
-            "protections",
-        ),
+        ("sessions",),
     ),
-    "secrets": CapabilityRow(
-        "secrets",
+    "undo": CapabilityRow(
+        "undo",
         (
-            "secret.list",
-            "secret.took",
-            "secret.scan",
+            "undo.plan",
+            "undo.apply",
         ),
-        ("link",),
+        ("sessions",),
     ),
-    "phone": CapabilityRow(
-        "phone",
+    "settings": CapabilityRow(
+        "settings",
         (
-            "phone.get",
-            "phone.pair",
-            "phone.unpair",
+            "settings.get",
+            "settings.set",
         ),
-        (
-            "settings",
-            "notices",
-        ),
+        ("sessions",),
     ),
-    "developer": CapabilityRow(
-        "developer",
+    "rules": CapabilityRow(
+        "rules",
         (
-            "record.events",
-            "record.sent",
-            "record.decisions",
-            "record.trace",
-            "record.day",
-            "machinery.get",
+            "rule.list",
+            "rule.try",
+            "rule.put",
+            "rule.remove",
+            "instructions.get",
+            "instructions.save",
         ),
-        ("run_record",),
+        ("settings",),
     ),
-    "reruns": CapabilityRow(
-        "reruns",
+    "skills": CapabilityRow(
+        "skills",
         (
-            "record.compare",
-            "record.first_failure",
-            "rerun.ask_again",
-            "rerun.from_step",
+            "skill.list",
+            "skill.get",
+            "skill.save",
+            "skill.go_back",
+            "skill.remove",
         ),
-        (
-            "developer",
-            "operations",
-            "rehearsal",
-        ),
+        ("sessions",),
     ),
-    "self_tests": CapabilityRow(
-        "self_tests",
+    "usage": CapabilityRow(
+        "usage",
         (
-            "selftest.kill",
-            "selftest.points",
-            "selftest.part",
+            "usage.get",
+            "usage.set_limits",
         ),
-        (
-            "developer",
-            "operations",
-        ),
+        ("settings",),
     ),
 }
 
 # Every reason a call is refused, by name.
 REASONS = {
+    "bad_image": ReasonRow("bad_image", "invalid_input", False),
+    "bad_file": ReasonRow("bad_file", "invalid_input", False),
+    "not_settled": ReasonRow("not_settled", "conflict", False),
+    "session_gone": ReasonRow("session_gone", "invalid_input", False),
+    "already_running": ReasonRow("already_running", "conflict", False),
+    "phone_not_paired": ReasonRow("phone_not_paired", "invalid_input", False),
+    "not_in_safe_mode": ReasonRow("not_in_safe_mode", "conflict", False),
+    "no_such_repo": ReasonRow("no_such_repo", "invalid_input", False),
+    "no_github_name": ReasonRow("no_github_name", "invalid_input", False),
+    "copy_problem": ReasonRow("copy_problem", "fatal", False),
+    "copy_held": ReasonRow("copy_held", "conflict", False),
+    "name_differs": ReasonRow("name_differs", "invalid_input", False),
+    "no_trial_copy": ReasonRow("no_trial_copy", "unavailable", False),
+    "loop_limit": ReasonRow("loop_limit", "denied", False),
+    "another_in_rollout": ReasonRow("another_in_rollout", "conflict", False),
+    "stage_not_done": ReasonRow("stage_not_done", "conflict", False),
+    "bad_draft": ReasonRow("bad_draft", "invalid_input", False),
+    "job_running": ReasonRow("job_running", "conflict", False),
+    "bad_job": ReasonRow("bad_job", "invalid_input", False),
+    "check_not_ready": ReasonRow("check_not_ready", "conflict", False),
+    "already_labelled": ReasonRow("already_labelled", "conflict", False),
+    "not_anchored": ReasonRow("not_anchored", "denied", False),
+    "version_not_spoken": ReasonRow("version_not_spoken", "invalid_input", False),
+    "already_watching": ReasonRow("already_watching", "conflict", False),
+    "bad_fact": ReasonRow("bad_fact", "invalid_input", False),
+    "no_local_model": ReasonRow("no_local_model", "invalid_input", False),
+    "hugging_face_down": ReasonRow("hugging_face_down", "unavailable", False),
+    "failed_try": ReasonRow("failed_try", "invalid_input", False),
+    "no_token": ReasonRow("no_token", "invalid_input", False),
+    "not_open": ReasonRow("not_open", "conflict", False),
+    "proof_needed": ReasonRow("proof_needed", "needs_user", False),
     "confirmation_needed": ReasonRow("confirmation_needed", "needs_user", True),
     "proof_refused": ReasonRow("proof_refused", "denied", True),
     "challenge_gone": ReasonRow("challenge_gone", "conflict", True),
@@ -12148,44 +12196,13 @@ REASONS = {
     "not_offered": ReasonRow("not_offered", "invalid_input", True),
     "bad_request": ReasonRow("bad_request", "invalid_input", True),
     "too_large": ReasonRow("too_large", "too_large", True),
-    "bad_image": ReasonRow("bad_image", "invalid_input", False),
-    "bad_file": ReasonRow("bad_file", "invalid_input", False),
     "private_stays": ReasonRow("private_stays", "denied", False),
     "fixed_rule": ReasonRow("fixed_rule", "denied", True),
     "same_request_differs": ReasonRow("same_request_differs", "conflict", True),
-    "version_not_spoken": ReasonRow("version_not_spoken", "invalid_input", False),
-    "already_watching": ReasonRow("already_watching", "conflict", False),
-    "not_settled": ReasonRow("not_settled", "conflict", False),
     "local_model_down": ReasonRow("local_model_down", "unavailable", False),
     "cap_reached": ReasonRow("cap_reached", "denied", False),
-    "session_gone": ReasonRow("session_gone", "invalid_input", False),
-    "already_running": ReasonRow("already_running", "conflict", False),
-    "phone_not_paired": ReasonRow("phone_not_paired", "invalid_input", False),
     "run_open": ReasonRow("run_open", "conflict", False),
-    "not_open": ReasonRow("not_open", "conflict", False),
-    "proof_needed": ReasonRow("proof_needed", "needs_user", False),
-    "job_running": ReasonRow("job_running", "conflict", False),
-    "bad_job": ReasonRow("bad_job", "invalid_input", False),
-    "check_not_ready": ReasonRow("check_not_ready", "conflict", False),
-    "already_labelled": ReasonRow("already_labelled", "conflict", False),
-    "bad_fact": ReasonRow("bad_fact", "invalid_input", False),
-    "bad_skill": ReasonRow("bad_skill", "invalid_input", False),
-    "loop_limit": ReasonRow("loop_limit", "denied", False),
-    "another_in_rollout": ReasonRow("another_in_rollout", "conflict", False),
-    "stage_not_done": ReasonRow("stage_not_done", "conflict", False),
-    "bad_draft": ReasonRow("bad_draft", "invalid_input", False),
-    "no_such_repo": ReasonRow("no_such_repo", "invalid_input", False),
-    "no_github_name": ReasonRow("no_github_name", "invalid_input", False),
-    "copy_problem": ReasonRow("copy_problem", "fatal", False),
-    "copy_held": ReasonRow("copy_held", "conflict", False),
-    "name_differs": ReasonRow("name_differs", "invalid_input", False),
     "bad_setting": ReasonRow("bad_setting", "invalid_input", False),
     "no_key": ReasonRow("no_key", "invalid_input", False),
-    "no_local_model": ReasonRow("no_local_model", "invalid_input", False),
-    "no_token": ReasonRow("no_token", "invalid_input", False),
-    "not_in_safe_mode": ReasonRow("not_in_safe_mode", "conflict", False),
-    "not_anchored": ReasonRow("not_anchored", "denied", False),
-    "no_trial_copy": ReasonRow("no_trial_copy", "unavailable", False),
-    "hugging_face_down": ReasonRow("hugging_face_down", "unavailable", False),
-    "failed_try": ReasonRow("failed_try", "invalid_input", False),
+    "bad_skill": ReasonRow("bad_skill", "invalid_input", False),
 }

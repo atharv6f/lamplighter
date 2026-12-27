@@ -98,57 +98,63 @@ def _refused(found: object, reason: str) -> Refusal:
     return found
 
 
+# What the service offers. Their order says nothing: it is that of the
+# contract's files, and a client asks only whether one is there.
+OFFERED = (
+    "link",
+    "watch",
+    "notices",
+    "operations",
+    "sessions",
+    "images",
+    "files",
+    "run_record",
+    "undo",
+    "reply_place",
+    "manage_sessions",
+    "modes",
+    "chat_privacy",
+    "chat_model",
+    "safe_mode_messages",
+    "folders",
+    "jobs",
+    "job_edit",
+    "checks",
+    "audit",
+    "rehearsal",
+    "memory",
+    "memory_test",
+    "skills",
+    "improvement",
+    "configs",
+    "experiments",
+    "coding",
+    "connectors",
+    "sites",
+    "settings",
+    "rules",
+    "models",
+    "usage",
+    "privacy",
+    "protections",
+    "signed_confirmation",
+    "secrets",
+    "phone",
+    "developer",
+    "reruns",
+    "self_tests",
+)
+
+
 def test_hello_says_what_this_service_is_and_lists_what_it_offers() -> None:
     service, _ = _service()
     _, hello = asyncio.run(_greeted(service))
-    assert hello == LinkHelloReturns(
+    assert sorted(hello.capabilities) == sorted(OFFERED)
+    assert dataclasses.replace(hello, capabilities=()) == LinkHelloReturns(
         protocol=1,
         minor=owner_records.MINOR,
         role="trial",
-        capabilities=(
-            "link",
-            "watch",
-            "notices",
-            "operations",
-            "sessions",
-            "images",
-            "files",
-            "run_record",
-            "undo",
-            "reply_place",
-            "manage_sessions",
-            "modes",
-            "chat_privacy",
-            "chat_model",
-            "safe_mode_messages",
-            "folders",
-            "jobs",
-            "job_edit",
-            "checks",
-            "audit",
-            "rehearsal",
-            "memory",
-            "memory_test",
-            "skills",
-            "improvement",
-            "configs",
-            "experiments",
-            "coding",
-            "connectors",
-            "sites",
-            "settings",
-            "rules",
-            "models",
-            "usage",
-            "privacy",
-            "protections",
-            "signed_confirmation",
-            "secrets",
-            "phone",
-            "developer",
-            "reruns",
-            "self_tests",
-        ),
+        capabilities=(),
         limits=owner_records.LinkLimits(
             frame_bytes=1_048_576, page=200, text_chars=16_000
         ),
@@ -173,52 +179,8 @@ def test_each_built_capability_whose_needs_are_built_is_listed() -> None:
     # the coding the repositories need, the settings the rules, the models
     # and usage need, and the page of protections your keys need, which
     # says whether the signed confirmation is on.
-    listed = (
-        "link",
-        "watch",
-        "notices",
-        "operations",
-        "sessions",
-        "images",
-        "files",
-        "run_record",
-        "undo",
-        "reply_place",
-        "manage_sessions",
-        "modes",
-        "chat_privacy",
-        "chat_model",
-        "safe_mode_messages",
-        "folders",
-        "jobs",
-        "job_edit",
-        "checks",
-        "audit",
-        "rehearsal",
-        "memory",
-        "memory_test",
-        "skills",
-        "improvement",
-        "configs",
-        "experiments",
-        "coding",
-        "connectors",
-        "sites",
-        "settings",
-        "rules",
-        "models",
-        "usage",
-        "privacy",
-        "protections",
-        "signed_confirmation",
-        "secrets",
-        "phone",
-        "developer",
-        "reruns",
-        "self_tests",
-    )
-    assert built_capabilities() == listed
-    assert listed_capabilities() == listed
+    assert sorted(built_capabilities()) == sorted(OFFERED)
+    assert listed_capabilities() == built_capabilities()
 
 
 def test_a_version_the_service_does_not_speak_is_refused_with_what_to_run() -> None:

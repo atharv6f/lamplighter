@@ -334,6 +334,7 @@
   "days": [
    "sun"
   ],
+  "kind": "times",
   "times": [
    "made-up text"
   ]
@@ -2136,6 +2137,7 @@
   "retry_after_ms": 7
  },
  "EveryStart": {
+  "kind": "every",
   "minutes": 7
  },
  "Evidence": {
@@ -2873,6 +2875,7 @@
     "days": [
      "sun"
     ],
+    "kind": "times",
     "times": [
      "made-up text"
     ]
@@ -3049,6 +3052,7 @@
    "starts": [
     {
      "days": [],
+     "kind": "times",
      "times": []
     }
    ],
@@ -3214,6 +3218,7 @@
    "starts": [
     {
      "days": [],
+     "kind": "times",
      "times": []
     }
    ],
@@ -3547,6 +3552,7 @@
    "starts": [
     {
      "days": [],
+     "kind": "times",
      "times": []
     }
    ],
@@ -3813,6 +3819,7 @@
     "starts": [
      {
       "days": [],
+      "kind": "times",
       "times": []
      }
     ],
@@ -4217,6 +4224,7 @@
    "starts": [
     {
      "days": [],
+     "kind": "times",
      "times": []
     }
    ],
@@ -5669,7 +5677,8 @@
   "title": "made-up text"
  },
  "OnceStart": {
-  "at": "made-up text"
+  "at": "made-up text",
+  "kind": "once"
  },
  "OpenThing": {
   "about_kind": "fact",
@@ -6352,6 +6361,7 @@
     "starts": [
      {
       "days": [],
+      "kind": "times",
       "times": []
      }
     ],
@@ -6486,6 +6496,7 @@
     "starts": [
      {
       "days": [],
+      "kind": "times",
       "times": []
      }
     ],

@@ -73,7 +73,47 @@ A new abstraction is added on its second real use, not its first.
 
 - One self-contained change per pull request. Around 100 changed lines is a good size. Around 1,000 is too large to review well.
 - A commit message says what changed and why, in plain words.
-- Before a merge: `make check` passes, the checks on GitHub are green, and a review has run with each finding fixed or answered.
-- On a pull request, GitHub skips a job that the changed files cannot change the result of. `scripts/jobs_needed.py` holds the rule. A push to `main` runs every job but the simulation.
+- On a pull request into `main`, GitHub skips a job that the changed files cannot change the result of. `scripts/jobs_needed.py` holds the rule. A push to `main` runs every job but the simulation, and a push to `next` runs every job.
 - A pull request with another open one stacked on it runs no job. The one above holds its commits and its tests, so that one's run checks both, and a stack is merged from its top. GitHub shows the lower one's commit as `checked by`, pending, and never as passed. To check it alone, run its run again: `gh api -X POST repos/<owner>/<repo>/actions/runs/<run>/rerun`.
-- A pull request that changes `src/lamplighter/core/`, `src/lamplighter/ports/`, `src/lamplighter/adapters/` or `src/lamplighter/app/` merges only when the `simulation` checks are green on it, or on the top of its stack when the stack is merged from there. They kill the chat, and the running service, at every write of the crash tables in `tests/crash_table/` and `tests/service_table/`.
+
+## How work reaches `main`
+
+New work joins the branch `next`. `main` stays as it is until a gate.
+
+### Joining `next`
+
+The author of a change checks it, merges it and mends it. Nobody waits for GitHub or for anyone else.
+
+1. Cut a branch from `next`, and keep it level with `next`. Make small joins often.
+2. On the final commit, with the newest `next` merged in, run each check below that the change needs.
+3. Run one code review, against `REVIEW.md`, and one security review. Every change gets both. Fix or answer everything they find, run again the checks the fixes touch, and do not run either review a second time. Nobody after the author runs them again.
+4. Open a pull request into `next`. Say in it what was run, where, on which commit, and what the reviews found. Then merge it at once, with a merge commit.
+5. GitHub runs every job on the push to `next`. When one fails, the author of the change that broke it fixes it as their next piece of work, or takes the change out with a revert if the fix is not quick. While one run goes, later pushes wait and share the next run, so look at the newest run that holds your commit.
+
+| Check | Command | When |
+|---|---|---|
+| Format, lint, types, import rule, Python tests | `make check` | Always |
+| Every write of the crash tables, and drawn stretches | `uv run pytest -q -n 4 -m sim tests/crash_table tests/service_table tests/sim --ignore tests/sim/test_determinism.py` | `src/lamplighter/` changed |
+| The Mac app's portable code | `make mac-core-check`, which gets Swift by itself on Linux | `mac/`, `contract/` or `tests/owner_link/` changed |
+| The Mac app's build and tests, and its link with the service | `make mac-check` and `make mac-link-check`, on a Mac | `mac/`, `contract/` or a file under `LINK` in `scripts/jobs_needed.py` changed |
+| Screen tests, and the gallery's pictures | `make mac-ui-test`, and `swift test` in `mac/Gallery`, on a Mac | A screen changed |
+| The sandbox | `uv run pytest -q -m "sandbox and not crash"`, on a Mac | The sandbox changed |
+| Tasks in containers, and the bench's check of its tasks | The pull request's run on GitHub, run again | A bench task, the bench or the container code changed |
+
+- The pull request's own run skips every job, since the push to `next` runs them all. GitHub shows its commit as `checked by`, pending, and never as passed. A check that could not be run elsewhere must pass on GitHub before the merge: run the pull request's run again and it runs its jobs.
+- A check that passed for the author and fails on GitHub has failed. Find out why before the next join.
+- Text that a model reads may join `next` before the owner has approved it. It cannot pass a gate without that.
+- A change to `contract/owner_link/` is followed by `make records`. Each file there is one area. When two changes clash in the files that `make records` writes, merge the area's file and run it again.
+
+### Passing a gate
+
+A gate takes one commit of `next` and checks the whole app on it. `next` goes to `main` only through one.
+
+1. Every job on GitHub is green on that commit, the simulation, the tasks in containers and the bench among them. So are the nightly checks and the sweep, which run by themselves on `main` only. Start them by hand on a branch at that commit: `nightly.yml` and `sweep.yml`.
+2. The app is built and each new part is used by hand, on a store that already holds things made by other parts, never on an empty one.
+3. The deep tests of what the app does have passed.
+4. The parts are read together for security, where one meets another. The reviews each change had are not run again.
+5. The owner has approved all new text that a model reads.
+6. One pull request takes that commit to `main`, from a branch cut at it, with a merge commit.
+
+Work does not stop for a gate: it goes on joining `next`, after the commit the gate took. Neither `main` nor `next` is ever rewritten.

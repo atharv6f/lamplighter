@@ -1,6 +1,6 @@
 // swift-format-ignore-file
-// Written by scripts/owner_records_swift.py from contract/owner_link.json.
-// Do not edit it by hand: change the schema file and run `make records`.
+// Written by scripts/owner_records_swift.py from contract/owner_link/.
+// Do not edit it by hand: change the area's file there and run `make records`.
 
 import Foundation
 
@@ -181,17 +181,6 @@ public struct SessionId: RawRepresentable, Codable, Sendable, Hashable {
     }
 }
 
-/// A run's id, as `run_started` saved it.
-public struct RunId: RawRepresentable, Codable, Sendable, Hashable {
-    /// The value, as the service wrote it.
-    public let rawValue: String
-
-    /// Makes the value.
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-}
-
 /// The id of one thing in a session's timeline. It never changes, so a client can replace what it
 /// holds under that id.
 public struct ItemId: RawRepresentable, Codable, Sendable, Hashable {
@@ -204,8 +193,8 @@ public struct ItemId: RawRepresentable, Codable, Sendable, Hashable {
     }
 }
 
-/// A question's id: the `approval_id` the harness saved when it asked.
-public struct QuestionId: RawRepresentable, Codable, Sendable, Hashable {
+/// The id of one message to you in the outbox.
+public struct OutId: RawRepresentable, Codable, Sendable, Hashable {
     /// The value, as the service wrote it.
     public let rawValue: String
 
@@ -215,13 +204,35 @@ public struct QuestionId: RawRepresentable, Codable, Sendable, Hashable {
     }
 }
 
-/// The row of one action in the action ledger.
-public struct EffectId: RawRepresentable, Codable, Sendable, Hashable {
+/// The id of one working copy of a repository.
+public struct WorkspaceId: RawRepresentable, Codable, Sendable, Hashable {
     /// The value, as the service wrote it.
-    public let rawValue: Int
+    public let rawValue: String
 
     /// Makes the value.
-    public init(rawValue: Int) {
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+}
+
+/// The id of a folder of chats.
+public struct FolderId: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value, as the service wrote it.
+    public let rawValue: String
+
+    /// Makes the value.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+}
+
+/// A stored config's id: the hash of its text.
+public struct ConfigId: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value, as the service wrote it.
+    public let rawValue: String
+
+    /// Makes the value.
+    public init(rawValue: String) {
         self.rawValue = rawValue
     }
 }
@@ -248,61 +259,6 @@ public struct OccurrenceKey: RawRepresentable, Codable, Sendable, Hashable {
     }
 }
 
-/// A fact's id. Example: m-0a1b2c3d4e5f.
-public struct MemoryId: RawRepresentable, Codable, Sendable, Hashable {
-    /// The value, as the service wrote it.
-    public let rawValue: String
-
-    /// Makes the value.
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-}
-
-/// A skill's name, which is also its folder's name.
-public struct SkillName: RawRepresentable, Codable, Sendable, Hashable {
-    /// The value, as the service wrote it.
-    public let rawValue: String
-
-    /// Makes the value.
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-}
-
-/// A stored config's id: the hash of its text.
-public struct ConfigId: RawRepresentable, Codable, Sendable, Hashable {
-    /// The value, as the service wrote it.
-    public let rawValue: String
-
-    /// Makes the value.
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-}
-
-/// The id of one working copy of a repository.
-public struct WorkspaceId: RawRepresentable, Codable, Sendable, Hashable {
-    /// The value, as the service wrote it.
-    public let rawValue: String
-
-    /// Makes the value.
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-}
-
-/// The id of one message to you in the outbox.
-public struct OutId: RawRepresentable, Codable, Sendable, Hashable {
-    /// The value, as the service wrote it.
-    public let rawValue: String
-
-    /// Makes the value.
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-}
-
 /// The id of one long piece of work the service does for the app, such as a memory test.
 public struct OperationId: RawRepresentable, Codable, Sendable, Hashable {
     /// The value, as the service wrote it.
@@ -314,13 +270,46 @@ public struct OperationId: RawRepresentable, Codable, Sendable, Hashable {
     }
 }
 
-/// The id of a folder of chats.
-public struct FolderId: RawRepresentable, Codable, Sendable, Hashable {
+/// A fact's id. Example: m-0a1b2c3d4e5f.
+public struct MemoryId: RawRepresentable, Codable, Sendable, Hashable {
     /// The value, as the service wrote it.
     public let rawValue: String
 
     /// Makes the value.
     public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+}
+
+/// A question's id: the `approval_id` the harness saved when it asked.
+public struct QuestionId: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value, as the service wrote it.
+    public let rawValue: String
+
+    /// Makes the value.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+}
+
+/// A run's id, as `run_started` saved it.
+public struct RunId: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value, as the service wrote it.
+    public let rawValue: String
+
+    /// Makes the value.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+}
+
+/// The row of one action in the action ledger.
+public struct EffectId: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value, as the service wrote it.
+    public let rawValue: Int
+
+    /// Makes the value.
+    public init(rawValue: Int) {
         self.rawValue = rawValue
     }
 }
@@ -397,3 +386,14 @@ public struct Day: RawRepresentable, Codable, Sendable, Hashable {
 
 /// Millionths of a dollar. Where a cost has no price, the field is null, never 0.
 public typealias Money = Int
+
+/// A skill's name, which is also its folder's name.
+public struct SkillName: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value, as the service wrote it.
+    public let rawValue: String
+
+    /// Makes the value.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+}

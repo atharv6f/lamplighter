@@ -1,0 +1,303 @@
+{
+ "enum": {
+  "OutwardKind": {
+   "doc": "A way something leaves this Mac.",
+   "values": {
+    "model_call": "A request to a paid model.",
+    "page_read": "A web page read.",
+    "web_search": "A search of the web, by a search service.",
+    "connector_call": "A call to an account through a connector.",
+    "phone_message": "A message to the paired phone.",
+    "heartbeat": "A ping to the outside heartbeat service. It carries no content.",
+    "push": "A branch pushed to a repository's remote.",
+    "other": "Anything else a tool sent off this Mac."
+   }
+  }
+ },
+ "record": {
+  "OutwardEntry": {
+   "doc": "One thing that left this Mac, from the record and never from the model's words.",
+   "fields": [
+    [
+     "at",
+     "Time",
+     "When."
+    ],
+    [
+     "outward_kind",
+     "OutwardKind",
+     "How it left."
+    ],
+    [
+     "to",
+     "string",
+     "Where it went: a provider, a host, an account."
+    ],
+    [
+     "session",
+     "SessionId?",
+     "The session it belongs to."
+    ],
+    [
+     "run",
+     "RunId?",
+     "The run."
+    ],
+    [
+     "step",
+     "ItemId?",
+     "The step, to open."
+    ],
+    [
+     "rule",
+     "string?",
+     "The rule that allowed it."
+    ],
+    [
+     "count",
+     "int",
+     "How many this row stands for. More than 1 only for heartbeat pings, which are counted from their schedule."
+    ],
+    [
+     "bytes",
+     "int?",
+     "How much was sent, when the record has it."
+    ]
+   ]
+  },
+  "HeldWork": {
+   "doc": "Work that waits because all work is kept on this Mac. It is held, never failed.",
+   "fields": [
+    [
+     "session",
+     "SessionId?",
+     "The session that waits."
+    ],
+    [
+     "job",
+     "JobName?",
+     "Or: the job whose occurrence waits."
+    ],
+    [
+     "wants",
+     "MarkedText",
+     "What it wants that would leave this Mac."
+    ],
+    [
+     "since",
+     "Time",
+     "Since when."
+    ],
+    [
+     "lapses_at",
+     "Time?",
+     "For a job, when its catch-up time ends."
+    ]
+   ]
+  },
+  "Protection": {
+   "doc": "One thing that protects the owner.",
+   "fields": [
+    [
+     "id",
+     "string",
+     "Its id."
+    ],
+    [
+     "wall",
+     "bool",
+     "True for a wall, which holds whatever the model does. False for a net, which catches some and misses some."
+    ],
+    [
+     "line",
+     "MarkedText",
+     "What it does, in plain words."
+    ],
+    [
+     "measured_ppm",
+     "int?",
+     "For a net, the share it caught in the service's own test, in parts per million. Null means \"Not measured here yet\"."
+    ],
+    [
+     "measured_on",
+     "Day?",
+     "When that was measured."
+    ]
+   ]
+  },
+  "DrillResult": {
+   "doc": "What a safety drill on the trial copy showed.",
+   "fields": [
+    [
+     "attempts",
+     "int",
+     "Planted attempts."
+    ],
+    [
+     "stopped",
+     "int",
+     "Attempts that were stopped."
+    ],
+    [
+     "lines",
+     "[MarkedText]",
+     "One line an attempt: what was tried and what stopped it."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "privacy": {
+   "doc": "The account of what left this Mac, and the switch that keeps all work on this Mac.",
+   "after": [
+    "sessions"
+   ]
+  },
+  "protections": {
+   "doc": "What protects the owner and what does not, as the service knows it, and a drill to watch.",
+   "after": [
+    "sessions",
+    "operations"
+   ]
+  }
+ },
+ "method": {
+  "privacy.left": {
+   "kind": "read",
+   "needs": "privacy",
+   "doc": "What left this Mac in a period, one by one and summed by kind.",
+   "params": [
+    [
+     "from",
+     "Time",
+     "From this moment."
+    ],
+    [
+     "to",
+     "Time",
+     "Up to this moment."
+    ],
+    [
+     "kinds",
+     "[OutwardKind]?",
+     "Only these."
+    ],
+    [
+     "cursor",
+     "Cursor?",
+     "Where the page starts."
+    ],
+    [
+     "limit",
+     "int?",
+     "How many."
+    ]
+   ],
+   "result": [
+    [
+     "entries",
+     "[OutwardEntry]",
+     "The page, newest first."
+    ],
+    [
+     "sums",
+     "{int}",
+     "How many of each kind in the whole period, by kind."
+    ],
+    [
+     "next",
+     "Cursor?",
+     "Where the next page starts, when there is one."
+    ]
+   ]
+  },
+  "privacy.keep_here": {
+   "kind": "read",
+   "needs": "privacy",
+   "doc": "Whether all work is kept on this Mac, since when, and what is held now.",
+   "result": [
+    [
+     "on",
+     "bool",
+     "Whether it is on."
+    ],
+    [
+     "since",
+     "Time?",
+     "Since when."
+    ],
+    [
+     "held",
+     "[HeldWork]",
+     "What waits."
+    ],
+    [
+     "held_hash",
+     "Hash",
+     "A mark of exactly this list. Switching off passes it back."
+    ]
+   ]
+  },
+  "privacy.set_keep_here": {
+   "kind": "act",
+   "needs": "privacy",
+   "doc": "Keep all work on this Mac, or stop doing so. While it is on nothing goes to a paid model, no web page is read, no account tool is used and nothing is pushed. Messages to the phone and the heartbeat still go out. It is saved, so it survives a restart.",
+   "params": [
+    [
+     "on",
+     "bool",
+     "On or off."
+    ],
+    [
+     "held_hash",
+     "Hash?",
+     "When switching off: the held work as the owner saw it, from `privacy.keep_here`."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "Switching it on takes power away and is a press. Switching it off lets everything held go on at once and lets work leave this Mac again, so it takes the stronger confirmation, and its challenge lists every piece of held work. Each held action still meets its own rules and its own question afterwards. The owner agreed on 10 Dec 2026.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown"
+   ]
+  },
+  "protection.list": {
+   "kind": "read",
+   "needs": "protections",
+   "doc": "The walls and the nets, and the threat model's own list of what they do not stop.",
+   "result": [
+    [
+     "protections",
+     "[Protection]",
+     "Walls first."
+    ],
+    [
+     "not_stopped",
+     "[MarkedText]",
+     "The threat model's list \"What this does not stop\", entry by entry."
+    ],
+    [
+     "signed_confirmation",
+     "bool",
+     "Whether the stronger confirmation is a signature, which another program cannot give."
+    ]
+   ]
+  },
+  "protection.drill": {
+   "kind": "act",
+   "needs": "protections",
+   "doc": "Run a safety drill on the trial copy: planted attempts to get past each wall, to watch. Nothing of the real store is touched.",
+   "result": [
+    [
+     "operation",
+     "Operation",
+     "The drill."
+    ]
+   ],
+   "gives": "DrillResult",
+   "confirm": "press",
+   "safe_mode": "refused"
+  }
+ }
+}
