@@ -59,7 +59,7 @@ _CHAT = DeletedThing(ThingName("chat", "crash-a"), "Paint colors", False, AT)
 # The change of each planted mode about a deleted chat.
 OF_DELETED = {
     "delete_before_commit": ActChange(
-        delete=SessionDelete(_CHAT), service=session_deleted("crash-a", 3, AT)
+        delete=SessionDelete(_CHAT), service=session_deleted("crash-a", (), AT)
     ),
     "bring_back_before_commit": ActChange(
         restore=(_CHAT.name,), service=session_brought_back("crash-a", AT)

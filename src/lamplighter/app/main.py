@@ -4805,10 +4805,13 @@ async def _delete(
     name = thing_name("chat", session_id)
     if name is None:
         return _failed(_no_session(session_id))
+    events = await log.read(session_id, 0)
+    if isinstance(events, Failure):
+        return _failed(events)
     found = await ChatReader(log, SqliteDeletedStore(connection))(name)
     if isinstance(found, Failure):
         return _failed(found)
-    if not isinstance(found, Thing) or found.version is None:
+    if not isinstance(found, Thing):
         return _failed(_no_session(session_id))
     filed = await SqliteFolderStore(connection).filed()
     if isinstance(filed, Failure):
@@ -4818,7 +4821,7 @@ async def _delete(
         title=found.title,
         private=found.private,
         folder=filed.get(session_id),
-        events=int(found.version),
+        events=events,
     )
     clock = SystemClock()
     acts = SqliteActStore(connection, clock, config.store.max_record_bytes)

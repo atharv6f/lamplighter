@@ -23,15 +23,15 @@ from lamplighter.ports.owner_records import Session
 class ChatToDelete:
     """A chat as it was read, before it is deleted.
 
-    `events` is how many events its own stream held then. The delete holds
-    the chat to that count, so a chat that moved on since is not deleted.
+    `events` are its own stream's then. The delete holds the chat to their
+    count, so a chat that moved on since is not deleted.
     """
 
     name: ThingName
     title: str
     private: bool
     folder: str | None
-    events: int
+    events: Sequence[Event]
 
 
 def title_of(session: Session) -> str:
@@ -59,5 +59,5 @@ def delete_change(chat: ChatToDelete, unshown: Set[str], at: str) -> ActChange:
     return ActChange(
         delete=SessionDelete(thing, frozenset(unshown)),
         service=session_deleted(chat.name.id, chat.events, at),
-        holds=(LogUnchanged(chat.name.id, chat.events),),
+        holds=(LogUnchanged(chat.name.id, len(chat.events)),),
     )

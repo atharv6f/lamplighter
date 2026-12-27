@@ -663,6 +663,7 @@ from lamplighter.ports.undoer import (
     on_the_way,
 )
 from lamplighter.ports.upcast import upcast
+from lamplighter.ports.use_card import UseBy, UseCard, UseCount, UseRow
 from lamplighter.ports.value_rules import (
     is_account_id,
     is_artifact_id,
@@ -731,6 +732,10 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "UseBy",
+    "UseCard",
+    "UseCount",
+    "UseRow",
     "SentLink",
     "NewerTurns",
     "LinkedKind",

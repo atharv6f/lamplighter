@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 
+from lamplighter.core.deleted_use import spent_by, spent_payload
 from lamplighter.core.event_types import (
     READ_VERSION,
     SESSION_BROUGHT_BACK,
@@ -10,6 +11,7 @@ from lamplighter.core.event_types import (
     SESSION_STARTED,
 )
 from lamplighter.ports import (
+    Event,
     JsonObject,
     NewEvent,
     ServiceEvents,
@@ -38,12 +40,18 @@ def service_session_started(at: str) -> NewEvent:
     )
 
 
-def session_deleted(session_id: str, events: int, at: str) -> ServiceEvents:
-    """Say that a session was deleted, with how many events it held.
+def session_deleted(session_id: str, events: Sequence[Event], at: str) -> ServiceEvents:
+    """Say that a session was deleted, with how much it held and had spent.
 
-    It never holds a name or a word of the session.
+    `events` are the session's own. The event never holds a name or a word of
+    the session.
     """
-    return _saved(SESSION_DELETED, {"session": session_id, "events": events}, at)
+    payload: JsonObject = {
+        "session": session_id,
+        "events": len(events),
+        "spent": [*spent_payload(spent_by(events))],
+    }
+    return _saved(SESSION_DELETED, payload, at)
 
 
 def session_brought_back(session_id: str, at: str) -> ServiceEvents:

@@ -98,3 +98,32 @@ def test_the_day_is_the_one_in_the_zone() -> None:
     costs = DayCosts([DAY], ZoneInfo("Asia/Tokyo"))
     costs.add(late)
     assert costs.costs()[0].runs == 1
+
+
+def test_a_deleted_chat_s_cost_stays_in_its_days_unless_it_was_brought_back() -> None:
+    history = History()
+    # 07:30 on the day, with the chat's name nowhere.
+    row = {
+        "at": 1_795_678_200_000,
+        "model": "frontier",
+        "label": "Opus",
+        "micro_dollars": 300,
+        "unpriced": 1,
+        "runs": 2,
+        "ms": 0,
+    }
+    for session in ("sess-a", "sess-b"):
+        gone = {"session": session, "events": 3, "spent": [row]}
+        history.add("session_deleted", gone)
+    history.add("session_brought_back", {"session": "sess-a"})
+    costs = DayCosts([DAY], UTC)
+    costs.add(on(history.events, DAY))
+    assert costs.costs() == (
+        DayCost(
+            day=DAY,
+            cost=300,
+            unpriced_calls=1,
+            runs=2,
+            by_model={"frontier": 300},
+        ),
+    )

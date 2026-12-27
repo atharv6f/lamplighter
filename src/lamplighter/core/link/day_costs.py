@@ -5,14 +5,15 @@ priced model calls and summaries, those with no price, the runs started
 but a shadow trial's, and the spend the service noted outside a run. A
 call's model is the one its run asked last, so each day's cost is also
 split by model. Spend noted outside a run names no model and is in the
-day's sum only.
+day's sum only. What a deleted chat had spent is told as a call's is.
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
-from lamplighter.core.day_tally import local_day
+from lamplighter.core.day_tally import day_of, local_day
+from lamplighter.core.deleted_use import deletes_in_force, spent_before_delete
 from lamplighter.core.event_types import (
     COMPACTION,
     COMPACTION_REQUEST,
@@ -46,6 +47,8 @@ class DayCosts:
 
     def add(self, events: Sequence[Event]) -> None:
         """Count one session's events, in the order they were saved."""
+        for deleted in deletes_in_force(events):
+            self._add_deleted(deleted)
         asked: dict[str | None, str] = {}
         for event in events:
             if event.type in (MODEL_REQUEST, COMPACTION_REQUEST):
@@ -68,6 +71,16 @@ class DayCosts:
                 _called(day, event.payload.get("micro_dollars"), None)
                 runs = event.payload.get("runs")
                 day.runs += runs if type(runs) is int else 0
+
+    def _add_deleted(self, deleted: Event) -> None:
+        for spent in spent_before_delete(deleted):
+            day = self._days.get(day_of(spent.at, self._zone))
+            if day is None:
+                continue
+            day.runs += spent.runs
+            day.unpriced += spent.unpriced
+            if spent.micro_dollars:
+                _called(day, spent.micro_dollars, spent.model.name)
 
     def costs(self) -> tuple[DayCost, ...]:
         """Give each day counted, newest first."""
