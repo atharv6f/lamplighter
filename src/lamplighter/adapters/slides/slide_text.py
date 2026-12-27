@@ -13,6 +13,7 @@ from lamplighter.adapters.slides.slide_parts import (
     put_together,
     same_sort,
     take_apart,
+    without_ids,
 )
 from lamplighter.adapters.slides.slide_tags import (
     NOTES,
@@ -119,13 +120,17 @@ def read_slide_with(text: str, before: Slide, after: str) -> Slide | NotSlides:
     if wrong:
         return NotSlides(wrong)
     whole = put_together(replace(before, notes=""), with_ids=True)
+    # An id in the new text is of a box that is there already.
+    new = tuple(without_ids(tag) for tag in read.tags)
     if after == FIRST:
-        whole = replace(whole, inside=(*read.tags, *whole.inside))
+        whole = replace(whole, inside=(*new, *whole.inside))
     elif after == LAST:
-        whole = replace(whole, inside=(*whole.inside, *read.tags))
+        whole = replace(whole, inside=(*whole.inside, *new))
     else:
-        whole = _with_after(whole, after, read.tags)
-    slide, _ = take_apart(whole)
+        whole = _with_after(whole, after, new)
+    slide, wrong = take_apart(whole)
+    if wrong:
+        return NotSlides(wrong)
     if len(slide.boxes) != len(before.boxes) + len(alone.boxes):
         # A box added inside another one's words would melt into it.
         return NotSlides(("There is no room for a box there. Change the slide.",))

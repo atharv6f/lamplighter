@@ -22,8 +22,8 @@ as its color and the right font; headings and paragraphs have no margin.
   apart from blocks of color.
 - No text under 28 pixels. Text must not run over other text, out of its block or
   off the slide. Say less when it doesn't fit.
-- No pictures, scripts, links or @ rules, and nothing drawn with ::before or
-  ::after.
+- No pictures, scripts, links or @ rules, nothing drawn with ::before or ::after,
+  and nothing turned or stretched with rotate or scale.
 - What you want to say and not show goes in one <aside> at the end of the section:
   those are the speaker's notes.
 - Only say what you were told or have read. Make up no number, name or claim.
@@ -55,6 +55,8 @@ def told(fault: SlideFault) -> str:
             return f"{box}: runs out of its block. Give it more room, or say less."
         case "overlap":
             return f'{box}: lies on "{fault.behind}". Move them apart.'
+        case "covered":
+            return f"{box}: lies under something that hides it. Move one of them."
         case "small":
             return f"{box}: is too small to read from a chair. Use 28 pixels or more."
         case "unreadable":

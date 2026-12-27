@@ -1,11 +1,12 @@
 """Slides as an artifact: one style, and a part for each slide and each box on it."""
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
-from difflib import SequenceMatcher
 
 from lamplighter.adapters.slides.how_to import HOW_TO, told
-from lamplighter.adapters.slides.slide_css import css_faults
+from lamplighter.adapters.slides.slide_css import css_faults, turned
+from lamplighter.adapters.slides.slide_pairs import paired
 from lamplighter.adapters.slides.slide_parts import (
     CHART_BOX,
     SLIDE,
@@ -16,6 +17,7 @@ from lamplighter.adapters.slides.slide_parts import (
     Slide,
     box_faults,
     box_of,
+    matched,
     one_line,
 )
 from lamplighter.adapters.slides.slide_tags import (
@@ -153,7 +155,8 @@ class SlidesForm:
             if isinstance(slides, NotSlides):
                 return Unreadable(slides.wrong)
             drafts = [_slide_draft(each) for each in slides]
-            return added(drafts, None, _after_style(at, place.after), new_id)
+            after = _front(at) if place.after == FIRST else place.after
+            return added(drafts, None, after, new_id)
         for part in at.parts:
             if part.part_id == place.parent and part.kind == SLIDE:
                 saved = _saved_slide(at, part)
@@ -187,8 +190,15 @@ class SlidesForm:
             if part.kind == STYLE:
                 css = str(part.body.get("css", ""))
                 found += [f"{part.part_id}: {each}" for each in css_faults(css)]
-            elif part.kind != SLIDE:
-                found += [f"{part.part_id}: {each}" for each in box_faults(_box(part))]
+                continue
+            if part.kind == SLIDE:
+                styled = read_saved(str(part.settings.get("frame", "")))
+            else:
+                box = _box(part)
+                styled = box.tag
+                found += [f"{part.part_id}: {each}" for each in box_faults(box)]
+            css = "; ".join(each.get("style") for each in styled.every())
+            found += [f"{part.part_id}: {each}" for each in turned(css)]
         laid_out = await self.layout.lay_out(at.head.artifact_id, at.version)
         if isinstance(laid_out, Failure):
             # What is known to be wrong is worth more than "not checked".
@@ -215,10 +225,11 @@ class SlidesForm:
         return texts
 
 
-def _after_style(at: ArtifactAt, after: str) -> str:
-    # The style is one of the parts, so the first slide comes after it.
-    styles = [part.part_id for part in at.parts if part.kind == STYLE]
-    return styles[0] if after == FIRST and styles else after
+def _front(at: ArtifactAt) -> str:
+    # The style is one of the parts, so the first slide comes after it. A slide
+    # that was moved to the front may stand before it.
+    first = next(iter(at.parts), None)
+    return first.part_id if first and first.kind == STYLE else FIRST
 
 
 def _style_draft(css: str) -> PartDraft:
@@ -279,9 +290,21 @@ def _box_edits(
     return (WritePart(part.part_id, at.version, draft.body, draft.words),)
 
 
+def _place_edits(
+    at: ArtifactAt, part: ArtifactPart, box: Box
+) -> tuple[ArtifactEdit, ...]:
+    settings = _box_draft(box).settings
+    if settings == part.settings:
+        return ()
+    return (ShapePart(part.part_id, at.version, part.name, settings),)
+
+
 def _slide_edits(
     at: ArtifactAt, saved: _SavedSlide, slide: Slide, new_id: NewPartId
 ) -> tuple[ArtifactEdit, ...]:
+    if slide_text(slide, with_ids=True) == slide_text(saved.slide, with_ids=True):
+        # Its frame may hold a place whose box is gone, which nobody sees.
+        return ()
     part, draft = saved.part, _slide_draft(slide)
     edits: list[ArtifactEdit] = []
     if (draft.name, draft.settings) != (part.name, part.settings):
@@ -296,6 +319,7 @@ def _slide_edits(
     for box in slide.boxes:
         if box.part_id:
             edits += _box_edits(at, before[box.part_id], box)
+            edits += _place_edits(at, before[box.part_id], box)
             if waiting[0] != box.part_id:
                 # The parts stand in the order they are read on the slide.
                 move = MovePart(box.part_id, at.version, part.part_id, after)
@@ -318,10 +342,13 @@ def _deck_rewritten(
     styles = [part for part in at.parts if part.kind == STYLE]
     before = [_saved_slide(at, part) for part in at.parts if part.kind == SLIDE]
     edits: list[ArtifactEdit] = []
+    after = _front(at)
     if styles:
         edits += _style_edits(at, styles[0], deck.css)
     else:
-        edits += added((_style_draft(deck.css),), None, FIRST, new_id)
+        style = added((_style_draft(deck.css),), None, FIRST, new_id)
+        edits += style
+        after = style[0].part_id
     pairs = _slide_pairs(deck, before)
     kept = {each.part.part_id for each in pairs if each}
     edits += [
@@ -329,7 +356,7 @@ def _deck_rewritten(
         for each in before
         if each.part.part_id not in kept
     ]
-    after = styles[0].part_id if styles else LAST
+    waiting = [each.part.part_id for each in before if each.part.part_id in kept]
     for slide, saved in zip(deck.slides, pairs, strict=True):
         if saved is None:
             new: tuple[AddPart, ...] = added(
@@ -338,27 +365,36 @@ def _deck_rewritten(
             edits += new
             after = new[0].part_id
             continue
-        again = read_slide_again(slide_text(slide, with_ids=False), saved.slide)
-        if isinstance(again, NotSlides):
-            return Unreadable(again.wrong)
-        edits += _slide_edits(at, saved, again, new_id)
-        after = saved.part.part_id
+        edits += _slide_edits(at, saved, matched(slide, saved.slide), new_id)
+        part_id = saved.part.part_id
+        if waiting[0] != part_id:
+            edits.append(MovePart(part_id, at.version, None, after))
+        waiting.remove(part_id)
+        after = part_id
     return tuple(edits)
 
 
 def _slide_pairs(
     deck: Deck, before: Sequence[_SavedSlide]
 ) -> tuple[_SavedSlide | None, ...]:
-    # A slide that says the same is the same one, and so is a changed one
-    # that stands between the same neighbors.
-    pairs: list[_SavedSlide | None] = [None] * len(deck.slides)
-    steps = SequenceMatcher(
-        None,
+    # Most of the boxes with an id say which slide it was.
+    slide_of = {
+        box.part_id: at for at, each in enumerate(before) for box in each.slide.boxes
+    }
+    known: dict[int, int] = {}
+    for new, slide in enumerate(deck.slides):
+        votes = Counter(
+            slide_of[box.part_id] for box in slide.boxes if box.part_id in slide_of
+        )
+        for old, _ in votes.most_common(1):
+            if old not in known.values():
+                known[new] = old
+    pairs = paired(
         [slide_text(each, with_ids=False) for each in deck.slides],
         [slide_text(each.slide, with_ids=False) for each in before],
-        autojunk=False,
-    ).get_opcodes()
-    for _, a_from, a_to, b_from, b_to in steps:
-        for i, old in zip(range(a_from, a_to), before[b_from:b_to], strict=False):
-            pairs[i] = old
-    return tuple(pairs)
+        known,
+        lambda new, old: True,
+    )
+    return tuple(
+        before[pairs[at]] if at in pairs else None for at in range(len(deck.slides))
+    )

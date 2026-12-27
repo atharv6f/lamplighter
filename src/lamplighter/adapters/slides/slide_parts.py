@@ -9,16 +9,17 @@ and the other boxes stay letter for letter as they were.
 import unicodedata
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
-from difflib import SequenceMatcher
 from itertools import count
 
 from lamplighter.adapters.slides.slide_chart import chart_of
-from lamplighter.adapters.slides.slide_css import clean_css, wrong_in_css
+from lamplighter.adapters.slides.slide_css import wrong_in_css
+from lamplighter.adapters.slides.slide_pairs import paired
 from lamplighter.adapters.slides.slide_tags import (
     CHART,
     NOTES,
     PLACE,
     Tag,
+    lines_of,
     words_of,
     written,
 )
@@ -38,6 +39,10 @@ _KIND_OF = {
 _INLINE = frozenset({"b", "i", "span"})
 _BLOCKS = frozenset(_KIND_OF) | {"div", "section"}
 _NAME_CHARS = 80
+# Far more than anyone can read on a slide. Finding out which box is which,
+# and measuring the slide, take longer with each one.
+MOST_BOXES = 100
+MOST_ELEMENTS = 1_500
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,12 +84,10 @@ class _Found:
 def take_apart(section: Tag) -> tuple[Slide, tuple[str, ...]]:
     """Give a slide's frame and boxes, and what is wrong with it."""
     found = _Found()
-    inside = tuple(_framed(each, found) for each in section.inside)
-    frame = replace(
-        section.with_attribute("id", ""),
-        inside=tuple(each for each in inside if each is not None),
-    )
+    frame = _around(section, found)
     wrong = [*_wrong_styles(section)]
+    if len(found.boxes) > MOST_BOXES or sum(1 for _ in section.every()) > MOST_ELEMENTS:
+        wrong.append("The slide holds far too much. Make several slides of it.")
     if not found.boxes:
         wrong.append("The slide shows no words, table or chart.")
     slide = Slide(frame, tuple(found.boxes), "\n".join(found.notes))
@@ -101,14 +104,17 @@ def matched(after: Slide, before: Slide) -> Slide:
     same = _same_boxes(after.boxes, before.boxes)
     taken = {box.place for box in same.values()}
     free = (name for n in count(1) if (name := f"b{n}") not in taken)
-    boxes = tuple(
-        replace(box, place=same[i].place, part_id=same[i].part_id)
-        if i in same
-        else replace(box, place=next(free), part_id="")
-        for i, box in enumerate(after.boxes)
-    )
+    used: set[str] = set()
+    boxes: list[Box] = []
+    for i, box in enumerate(after.boxes):
+        old = same.get(i)
+        # A box that came from another slide may bring a place that is taken.
+        keeps = old is not None and old.place not in used
+        place = old.place if old and keeps else next(free)
+        used.add(place)
+        boxes.append(replace(box, place=place, part_id=old.part_id if old else ""))
     names = {old.place: new.place for old, new in zip(after.boxes, boxes, strict=True)}
-    return replace(after, frame=_renamed(after.frame, names), boxes=boxes)
+    return replace(after, frame=_renamed(after.frame, names), boxes=tuple(boxes))
 
 
 def box_of(tag: Tag, place: str, part_id: str) -> Box:
@@ -124,17 +130,20 @@ def same_sort(one: str, other: str) -> bool:
 def put_together(slide: Slide, with_ids: bool) -> Tag:
     """Give the slide as one element again, as the model writes it.
 
-    A box whose place is gone from the frame comes at the end, so it is
-    never lost without a word.
+    A box whose place is gone from the frame, or taken by another box, comes
+    at the end, so it is never lost without a word. The app does the same.
     """
-    boxes = {
-        box.place: box.tag.with_attribute("id", box.part_id if with_ids else "")
-        for box in slide.boxes
-    }
-    placed = {each.get("name") for each in slide.frame.every() if each.name == PLACE}
+    free = {each.get("name") for each in slide.frame.every() if each.name == PLACE}
+    boxes: dict[str, Tag] = {}
+    loose: list[Tag] = []
+    for box in slide.boxes:
+        tag = box.tag.with_attribute("id", box.part_id if with_ids else "")
+        if box.place in free and box.place not in boxes:
+            boxes[box.place] = tag
+        else:
+            loose.append(tag)
     whole = _filled(slide.frame, boxes)
-    loose = tuple(tag for place, tag in boxes.items() if place not in placed)
-    notes = (Tag(NOTES, (), (slide.notes,)),) if slide.notes else ()
+    notes = (_notes(slide.notes),) if slide.notes else ()
     return replace(whole, inside=(*whole.inside, *loose, *notes))
 
 
@@ -144,25 +153,45 @@ def one_line(text: str) -> str:
     return "".join(shown)[:_NAME_CHARS].strip()
 
 
+def _notes(text: str) -> Tag:
+    first, *rest = text.split("\n")
+    broken = (piece for line in rest for piece in (Tag("br"), line))
+    return Tag(NOTES, (), (first, *broken))
+
+
+def _around(tag: Tag, found: _Found) -> Tag:
+    """Give an element with a place where each box in it was."""
+    inside: list[Tag | str] = []
+    for i, each in enumerate(tag.inside):
+        if isinstance(each, str) and not each.strip():
+            # The space between two words is one. Between two blocks it shows
+            # nothing.
+            if all(map(_is_inline, tag.inside[max(i - 1, 0) : i + 2 : 2])):
+                inside.append(" ")
+            continue
+        framed = _framed(each, found)
+        if framed is not None:
+            inside.append(framed)
+    return replace(tag.with_attribute("id", ""), inside=tuple(inside))
+
+
+def _is_inline(each: Tag | str) -> bool:
+    return isinstance(each, str) or each.name in _INLINE
+
+
 def _framed(each: Tag | str, found: _Found) -> Tag | str | None:
     # What stays in the frame at this spot: the element, a place, or nothing.
     if isinstance(each, str):
         # Words straight in the frame get an element, so they are a box too.
-        return _framed(Tag("span", (), (each,)), found) if each.strip() else None
+        return _framed(Tag("span", (), (each,)), found)
     if each.name == NOTES:
-        found.notes.append(words_of(each))
-        return None
-    if each.name == "br":
+        found.notes += lines_of(each)
         return None
     kind = _kind(each)
     if kind is None:
-        inside = (_framed(one, found) for one in each.inside)
-        return replace(
-            each.with_attribute("id", ""),
-            inside=tuple(one for one in inside if one is not None),
-        )
+        return _around(each, found)
     place = f"b{len(found.boxes) + 1}"
-    found.boxes.append(Box(place, kind, _without_ids(each), each.get("id")))
+    found.boxes.append(Box(place, kind, without_ids(each), each.get("id")))
     return Tag(PLACE, (("name", place),))
 
 
@@ -178,8 +207,7 @@ def _kind(tag: Tag) -> str | None:
         return TEXT
     if any(each.name in _BLOCKS for each in tag.every() if each is not tag):
         return None
-    has_words = any(isinstance(each, str) and each.strip() for each in tag.inside)
-    return TEXT if has_words else None
+    return TEXT
 
 
 def box_faults(box: Box) -> Iterator[str]:
@@ -200,27 +228,21 @@ def box_faults(box: Box) -> Iterator[str]:
 
 
 def _same_boxes(after: Sequence[Box], before: Sequence[Box]) -> dict[int, Box]:
-    # By the ids first, then by the words, then by the order between them.
-    known = {box.part_id: box for box in before if box.part_id}
-    same: dict[int, Box] = {}
-    for i, box in enumerate(after):
-        if old := known.pop(box.part_id, None):
-            same[i] = old
-    left_after = [i for i in range(len(after)) if i not in same]
-    left_before = list(known.values())
-    steps = SequenceMatcher(
-        None,
-        [written(after[i].tag) for i in left_after],
-        [written(box.tag) for box in left_before],
-        autojunk=False,
-    ).get_opcodes()
-    for _, a_from, a_to, b_from, b_to in steps:
-        for i, old in zip(
-            left_after[a_from:a_to], left_before[b_from:b_to], strict=False
-        ):
-            if same_sort(after[i].kind, old.kind):
-                same[i] = old
-    return same
+    def may_be(new: int, old: int) -> bool:
+        return same_sort(after[new].kind, before[old].kind)
+
+    places = {box.part_id: at for at, box in enumerate(before)}
+    known: dict[int, int] = {}
+    for at, box in enumerate(after):
+        if box.part_id in places and may_be(at, places[box.part_id]):
+            known[at] = places.pop(box.part_id)
+    pairs = paired(
+        [written(box.tag) for box in after],
+        [written(box.tag) for box in before],
+        known,
+        may_be,
+    )
+    return {new: before[old] for new, old in pairs.items()}
 
 
 def _renamed(tag: Tag, names: dict[str, str]) -> Tag:
@@ -232,9 +254,10 @@ def _renamed(tag: Tag, names: dict[str, str]) -> Tag:
     return replace(tag, inside=inside)
 
 
-def _without_ids(tag: Tag) -> Tag:
+def without_ids(tag: Tag) -> Tag:
+    """Give an element with no id on it or in it."""
     inside = tuple(
-        each if isinstance(each, str) else _without_ids(each) for each in tag.inside
+        each if isinstance(each, str) else without_ids(each) for each in tag.inside
     )
     return replace(tag.with_attribute("id", ""), inside=inside)
 
@@ -254,4 +277,8 @@ def _filled(tag: Tag, boxes: dict[str, Tag]) -> Tag:
 def _wrong_styles(section: Tag) -> Iterator[str]:
     for each in section.every():
         if style := each.get("style"):
-            yield from wrong_in_css(clean_css(style))
+            if "/*" in style:
+                # Quotes round it would hide an address from the check, and
+                # not from a browser.
+                yield "Leave comments out of a style attribute."
+            yield from wrong_in_css(style)

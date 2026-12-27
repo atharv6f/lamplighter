@@ -23,5 +23,9 @@ class SlidesFile(Protocol):
     """
 
     def write(self, title: str, slides: LaidOutSlides, notes: tuple[str, ...]) -> bytes:
-        """Give the file's bytes."""
+        """Give the file's bytes.
+
+        A long deck takes seconds, so a caller that others wait on asks from a
+        thread of its own.
+        """
         ...
