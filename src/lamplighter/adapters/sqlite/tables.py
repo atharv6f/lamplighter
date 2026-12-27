@@ -1,52 +1,65 @@
-"""Every table of the store: which columns hold JSON, and which rows are a chat's.
+"""Every table of the store: which columns hold JSON, and whose rows are whose.
 
-The delete of a chat, the sweep of unused blobs and the reading of a row's
+The delete of a thing, the sweep of unused blobs and the reading of a row's
 JSON all go by this one list, so a new table can't be missed by one of them.
 A test holds the list to the layout: a table or a text column that isn't
 here fails it.
 """
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+
+from lamplighter.ports import ThingKind, side_log_id
 
 
 @dataclass(frozen=True, slots=True)
 class Table:
-    """One table: what each text column holds, and which of its rows are a chat's.
+    """One table: what each text column holds, and which of its rows are a thing's.
 
     `json` names the columns that hold saved JSON, which may name a blob by
     its hash. `plain` names every other text column, and none of them names
-    a blob. `of_chat` is the condition that finds the rows a chat's delete
-    removes, with `:chat` for its id and `:side_log` for its side log's. It
-    is None for a table whose rows a delete leaves.
+    a blob. `rows_of` holds, for each kind with rows here that go with it
+    when it is deleted, the condition that finds them, with `:id` for the
+    thing's id and `:side_log` for a chat's side log's. `ids_of` gives both.
+    A table without one keeps its rows whatever is deleted.
     """
 
     name: str
     json: tuple[str, ...]
     plain: tuple[str, ...]
-    of_chat: str | None
+    rows_of: Mapping[ThingKind, str] = field(default_factory=dict[ThingKind, str])
+
+
+def ids_of(thing_id: str) -> dict[str, str]:
+    """Give what the conditions of a table's rows name, for one thing.
+
+    A chat's side log is a stream of its own, kept under an id worked out
+    from the chat's.
+    """
+    return {"id": thing_id, "side_log": side_log_id(thing_id)}
 
 
 # An inbox row not yet routed that is for a chat: its conversation is the
 # chat, as a terminal's message names it, or a conversation whose current
 # session the chat is.
 UNROUTED_FOR = (
-    "routed_session_id IS NULL AND (json_extract(inbound, '$.conversation') = :chat"
-    " OR EXISTS (SELECT 1 FROM conversations AS c WHERE c.session_id = :chat"
+    "routed_session_id IS NULL AND (json_extract(inbound, '$.conversation') = :id"
+    " OR EXISTS (SELECT 1 FROM conversations AS c WHERE c.session_id = :id"
     " AND c.channel = inbox.channel"
     " AND c.conversation = json_extract(inbox.inbound, '$.conversation')))"
 )
 # A chat's inbox rows: those routed to it, and those taken back that no run
 # has used up yet, which hold its words too.
-INBOX_OF = f"routed_session_id = :chat OR (taken_back = 1 AND {UNROUTED_FOR})"
-_BY_SESSION = "session_id = :chat"
+INBOX_OF = f"routed_session_id = :id OR (taken_back = 1 AND {UNROUTED_FOR})"
+_BY_SESSION = "session_id = :id"
 
-# In the order a chat's delete goes through them.
+# In the order a delete goes through them.
 TABLES = (
     Table(
         "events",
         json=("payload",),
         plain=("session_id", "type", "event_id", "run_id", "at", "cause"),
-        of_chat="session_id IN (:chat, :side_log)",
+        rows_of={"chat": "session_id IN (:id, :side_log)"},
     ),
     Table(
         "effects",
@@ -60,14 +73,14 @@ TABLES = (
             "resolved_at",
             "undone_at",
         ),
-        of_chat=_BY_SESSION,
+        rows_of={"chat": _BY_SESSION},
     ),
     # Before the conversations, since a taken-back row is found by them.
     Table(
         "inbox",
         json=("inbound",),
         plain=("channel", "native_id", "routed_session_id"),
-        of_chat=INBOX_OF,
+        rows_of={"chat": INBOX_OF},
     ),
     Table(
         "outbox",
@@ -81,14 +94,14 @@ TABLES = (
             "reason",
             "approval_id",
         ),
-        of_chat=_BY_SESSION,
+        rows_of={"chat": _BY_SESSION},
     ),
     # A copy of the native ids the outbox's receipts hold.
     Table(
         "sent_native_ids",
         json=(),
         plain=("channel", "native_id", "out_id", "session_id"),
-        of_chat=_BY_SESSION,
+        rows_of={"chat": _BY_SESSION},
     ),
     # A conversation whose current session goes starts a new one. The
     # phone's current session is one of these rows.
@@ -96,13 +109,13 @@ TABLES = (
         "conversations",
         json=(),
         plain=("channel", "conversation", "session_id"),
-        of_chat=_BY_SESSION,
+        rows_of={"chat": _BY_SESSION},
     ),
     Table(
         "act_requests",
         json=("result", "proof"),
         plain=("request_id", "call", "args_hash", "session_id", "saved_at"),
-        of_chat=_BY_SESSION,
+        rows_of={"chat": _BY_SESSION},
     ),
     Table(
         "operations",
@@ -116,9 +129,9 @@ TABLES = (
             "line",
             "session_id",
         ),
-        of_chat=_BY_SESSION,
+        rows_of={"chat": _BY_SESSION},
     ),
-    # The links on the chat. A link to it stays, and leads to a deleted chat.
+    # The links on the thing. A link to it stays, and leads to a deleted one.
     Table(
         "links",
         json=(),
@@ -132,7 +145,10 @@ TABLES = (
             "to_part",
             "saved_at",
         ),
-        of_chat="from_kind = 'chat' AND from_id = :chat",
+        rows_of={
+            "chat": "from_kind = 'chat' AND from_id = :id",
+            "job": "from_kind = 'job' AND from_id = :id",
+        },
     ),
     # A chat's own changes are its events. One of a folder or a job may say
     # that a run made it, and it stays: it holds no word of the chat.
@@ -140,7 +156,6 @@ TABLES = (
         "changes",
         json=("made_by", "was", "became"),
         plain=("kind", "thing_id", "what", "made_at"),
-        of_chat=None,
     ),
     # A job's row outlives its run's chat: without it the ticker would find
     # the due time never run, and run it again.
@@ -162,24 +177,27 @@ TABLES = (
             "check_hash",
             "wake_hash",
         ),
-        of_chat=None,
     ),
     # A job made in a chat outlives it. It keeps the chat's id, which then
     # leads to a deleted chat.
     Table(
-        "jobs", json=("setup", "standing"), plain=("job_id", "made_at"), of_chat=None
+        "jobs",
+        json=("setup", "standing"),
+        plain=("job_id", "made_at"),
+        rows_of={"job": "job_id = :id"},
     ),
-    Table("horizons", json=(), plain=("job_id", "at"), of_chat=None),
+    Table("horizons", json=(), plain=("job_id", "at")),
+    Table("mail_marks", json=(), plain=("job_id", "account", "at", "place")),
     Table(
-        "mail_marks",
+        "folders",
         json=(),
-        plain=("job_id", "account", "at", "place"),
-        of_chat=None,
+        plain=("folder_id", "name", "created_at"),
+        rows_of={"folder": "folder_id = :id"},
     ),
-    Table("folders", json=(), plain=("folder_id", "name", "created_at"), of_chat=None),
-    Table("job_skips", json=(), plain=("job_id", "due_at", "saved_at"), of_chat=None),
-    Table("put_off", json=(), plain=("entry_id", "since", "until"), of_chat=None),
-    # An artifact outlives the chat it was made in, and so does a comment.
+    Table("job_skips", json=(), plain=("job_id", "due_at", "saved_at")),
+    Table("put_off", json=(), plain=("entry_id", "since", "until")),
+    # An artifact outlives the chat it was made in, and so does a comment. Its
+    # own store keeps a deleted one, in these same tables.
     Table(
         "artifacts",
         json=(),
@@ -192,7 +210,6 @@ TABLES = (
             "deleted_at",
             "emptied_at",
         ),
-        of_chat=None,
     ),
     Table(
         "artifact_layouts",
@@ -206,31 +223,33 @@ TABLES = (
             "name",
             "went_with",
         ),
-        of_chat=None,
     ),
     Table(
         "artifact_contents",
         json=("body",),
         plain=("artifact_id", "part_id", "words"),
-        of_chat=None,
     ),
-    Table("artifact_looks", json=("look",), plain=("artifact_id",), of_chat=None),
+    Table("artifact_looks", json=("look",), plain=("artifact_id",)),
     Table(
         "artifact_saves",
         json=(),
         plain=("artifact_id", "change_id", "change_hash", "line"),
-        of_chat=None,
     ),
     Table(
         "artifact_comments",
         json=("marked",),
         plain=("comment_id", "artifact_id", "part_id", "session_id"),
-        of_chat=None,
     ),
     Table(
         "artifact_comment_lines",
         json=("made_by",),
         plain=("comment_id", "at", "state", "text"),
-        of_chat=None,
     ),
+    Table(
+        "deleted_things",
+        json=("kept",),
+        plain=("kind", "thing_id", "title", "deleted_at", "emptied_at"),
+    ),
+    # A kept row is JSON whole, so a blob it names stays until it is emptied.
+    Table("deleted_rows", json=("row",), plain=("kind", "thing_id", "from_table")),
 )

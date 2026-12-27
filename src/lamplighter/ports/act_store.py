@@ -1,9 +1,9 @@
 """The port that saves an owner's act together with the change it makes."""
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
+from lamplighter.ports.deleted_store import DeletedThing
 from lamplighter.ports.event_log import NewEvent
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.folder_store import FolderRow
@@ -15,6 +15,7 @@ from lamplighter.ports.operation_store import OperationStart
 from lamplighter.ports.outbound import DeliveryReceipt, Outbound
 from lamplighter.ports.put_off_store import PutOffRow
 from lamplighter.ports.thing_change import ThingChange
+from lamplighter.ports.thing_name import ThingName
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,18 +83,15 @@ class CurrentSession:
 
 @dataclass(frozen=True, slots=True)
 class SessionDelete:
-    """A session to delete, with the hash of each file of the export it must match.
+    """A session to delete, as the deleted thing it becomes.
 
-    `export_sha256` is the export's own list: a file's name and the SHA-256
-    of its text. A session that changed after its export is not deleted.
-
-    A session with a message to you still to be sent is not deleted either,
-    except for those `unshown` names by their `out_id`: replies that only
-    wait for a client on the Mac to show them, and go with their session.
+    A session with a message to you still to be sent is not deleted, except
+    for those `unshown` names by their `out_id`: replies that only wait for a
+    client on the Mac to show them. They go with their session, and come back
+    with it.
     """
 
-    session_id: str
-    export_sha256: Mapping[str, str]
+    thing: DeletedThing
     unshown: frozenset[str] = frozenset()
 
 
@@ -166,15 +164,19 @@ type Hold = (
 class ActChange:
     """Everything one act writes, saved all together or not at all.
 
-    The parts are written in this order: the delete, the side logs' and the
-    service's events, the inbox rows to accept, the rows to take back, the
-    outbox rows to enqueue, the row to mark sent, the conversation's
-    current session, the folders to save and to remove, what the act changed
-    of saved things with who changed it, what is put off and what is brought
-    back by its entry id, the due times to skip, the job to save and the job
-    to remove, each with its links and its change, the job ledger's row, the
-    long work to start, then the long work to cancel. `holds` are checked
-    before any of it.
+    The parts are written in this order: the session to delete, the other
+    things to delete, the deleted things to restore and to empty, the side
+    logs' and the service's events, the inbox rows to accept, the rows to take
+    back, the outbox rows to enqueue, the row to mark sent, the conversation's
+    current session, the folders to save, what the act changed of saved things
+    with who changed it, what is put off and what is brought back by its entry
+    id, the due times to skip, the job to save and the job to delete, each
+    with its links and its change, the job ledger's row, the long work to
+    start, then the long work to cancel. `holds` are checked before any of it.
+
+    `set_aside` deletes a thing that is not a session or a job. `restore`
+    brings a deleted thing back, and `empty` removes for good what was kept of
+    one.
 
     A folder saved under an id it already has is renamed and keeps its
     time. `ledger_row` is a job's run you started by hand: `running`, with
@@ -189,8 +191,10 @@ class ActChange:
     mark_sent: SentMark | None = None
     current: CurrentSession | None = None
     delete: SessionDelete | None = None
+    set_aside: tuple[DeletedThing, ...] = ()
+    restore: tuple[ThingName, ...] = ()
+    empty: tuple[ThingName, ...] = ()
     folders: tuple[FolderRow, ...] = ()
-    remove_folders: tuple[str, ...] = ()
     changes: tuple[ThingChange, ...] = ()
     put_off: tuple[PutOffRow, ...] = ()
     bring_back: tuple[str, ...] = ()
@@ -220,11 +224,21 @@ class ActStore(Protocol):
       back already; otherwise the save is `conflict` with
       `detail["check"]` `inbox_row_waiting`. An inbox id never given out is
       `invalid_input`.
-    - A delete removes the session from every table, its side log included,
-      after the same checks as the store's own delete, each refusal a
-      `conflict` naming its check in `detail["check"]`. A session whose rows
-      no longer match the export is `conflict` with `changed_since_export`.
-      The change's other parts say that the session went.
+    - A delete takes every row of the thing out of its table and keeps it
+      aside, a session's side log included, so no reader finds the thing.
+      A session is checked first, and each refusal is a `conflict` naming its
+      check in `detail["check"]`: `open_run`, `effects`, `occurrences`,
+      `waiting_message` or `unsent`.
+    - `restore` puts each row back as it was, and the thing is no longer
+      deleted. A conversation that has moved on to another session stays
+      there. `empty` removes the kept rows for good, and what is left says
+      only that the thing was deleted, and when.
+    - A thing the store's tables don't hold, such as a skill, can be made
+      again under a deleted id by hand. Deleting it again keeps the newest.
+    - Restoring or emptying a thing that isn't kept is a `conflict`, with
+      `detail["check"]` `kept_aside`.
+    - No event is saved for a deleted session until it is restored: that is
+      a `conflict`, with `detail["check"]` `deleted`.
     - `save` with no act writes the change alone. Only a notice the service
       raises itself uses it: it is no client's act.
     - A second `save` or `note` with a request id already saved and the same
@@ -239,9 +253,9 @@ class ActStore(Protocol):
       many. A time not in the saved form is `invalid_input`.
     - A value that breaks a rule of its kind is `invalid_input`, and one over
       the size limit is `too_large`; nothing is written.
-    - A folder to remove, or long work to cancel, that was never saved is
-      `invalid_input`. Asking to cancel work that has ended changes nothing.
-      A due time already skipped stays skipped.
+    - Long work to cancel that was never saved is `invalid_input`. Asking to
+      cancel work that has ended changes nothing. A due time already skipped
+      stays skipped.
     - A row to mark sent that has ended, sent or given up, is left as it
       is, and the rest of the change and the act are saved.
     - A job to save or to remove is refused as the job store refuses it, with

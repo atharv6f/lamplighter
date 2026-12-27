@@ -90,6 +90,18 @@ public struct PageMenu<Entries: View>: View {
     }
 }
 
+extension View {
+    /// The keys of a list that is open while the owner types on, such as the
+    /// one an "@" opens over the message box. Escape, or a click outside,
+    /// closes it. Down and Up move its highlight, and Return presses the
+    /// highlighted row. With `press` nil, Return does what it does in the box.
+    public func takesListKeys(
+        close: @escaping () -> Void, move: @escaping (Int) -> Void, press: (() -> Void)?
+    ) -> some View {
+        background(MenuWatch(close: close, move: move, press: press))
+    }
+}
+
 /// Closes a menu when a click lands in its window outside it, or on Escape.
 /// As with a Mac menu, that click only closes it: it does not also press what
 /// it landed on, so a click on the control that opened the menu does not open
@@ -159,9 +171,9 @@ final class MenuWatchView: NSView {
             close()
             return true
         }
-        guard let window, window.windowNumber == windowNumber, !isTypingInside(window) else {
-            return false
-        }
+        guard let window, window.windowNumber == windowNumber, !isTypingInside(window),
+            !isComposing(in: window)
+        else { return false }
         switch key {
         case Self.down: move(1)
         case Self.up: move(-1)
@@ -178,8 +190,12 @@ final class MenuWatchView: NSView {
     /// word.
     func isEscape(_ key: UInt16, inWindow windowNumber: Int) -> Bool {
         guard let window, window.windowNumber == windowNumber else { return false }
-        let composing = (window.firstResponder as? NSTextView)?.hasMarkedText() ?? false
-        return key == Self.escape && !composing
+        return key == Self.escape && !isComposing(in: window)
+    }
+
+    /// Whether a word is being composed: the keys pick its letters then.
+    private func isComposing(in window: NSWindow) -> Bool {
+        (window.firstResponder as? NSTextView)?.hasMarkedText() ?? false
     }
 
     /// Whether the keyboard is in a field that lies in the menu. This view

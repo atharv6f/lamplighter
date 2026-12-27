@@ -6,7 +6,6 @@ inbox and the outbox ports give only the rows still to do, so their
 tables are read whole here.
 """
 
-import dataclasses
 import json
 import sqlite3
 from collections.abc import Coroutine, Mapping
@@ -14,18 +13,21 @@ from pathlib import Path
 from typing import Any
 
 from lamplighter.adapters.sqlite import (
+    SqliteActStore,
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteJobLedger,
 )
 from lamplighter.core import UPCASTERS
 from lamplighter.ports import (
+    ActChange,
     Effect,
     Event,
     Failure,
     Inbound,
     OccurrenceRow,
     Outbound,
+    ThingName,
     from_stored,
     read_saved_json,
     service_session_id,
@@ -52,6 +54,25 @@ def read_saved(folder: Path) -> Saved:
         return _at_once(_read(connection))
     finally:
         connection.close()
+
+
+def read_brought_back(folder: Path, session_id: str) -> Saved:
+    """Give everything the store would hold with the deleted session brought back.
+
+    The session comes back in a copy in memory, so the store stays as it is.
+    """
+    path = (folder / "state.db").resolve()
+    store = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    copy = sqlite3.connect(":memory:", isolation_level=None)
+    try:
+        store.backup(copy)
+        acts = SqliteActStore(copy, FakeClock(), MOST_RECORD_BYTES)
+        back = ActChange(restore=(ThingName("chat", session_id),))
+        _found(_at_once(acts.save(None, back)))
+        return _at_once(_read(copy))
+    finally:
+        copy.close()
+        store.close()
 
 
 def read_unsettled(folder: Path) -> Saved:
@@ -97,8 +118,7 @@ def read_questions(folder: Path) -> tuple[Event, ...]:
     finally:
         connection.close()
     return tuple(
-        _exported_event({**dict(row), "payload": json.loads(row["payload"])})
-        for row in rows
+        _event_of({**dict(row), "payload": json.loads(row["payload"])}) for row in rows
     )
 
 
@@ -192,56 +212,7 @@ def _outbox(connection: sqlite3.Connection) -> tuple[OutboxRow, ...]:
     )
 
 
-def read_exported(folder: Path) -> Saved:
-    """Give the rows a delete exported into `folder`: events, inbox and outbox.
-
-    A deleted session's history lives on only there, so a checker reads it
-    back to hold that session to the same rules as a kept one. The export
-    holds the session's effects too, which this leaves out: no scenario
-    that deletes a chat makes one.
-    """
-    events = [
-        _exported_event(row)
-        for name in ("events.jsonl", "side_log.jsonl")
-        for row in _rows(folder / name)
-    ]
-    by_session: dict[str, list[Event]] = {}
-    for event in sorted(events, key=lambda e: (e.session_id, e.seq)):
-        by_session.setdefault(event.session_id, []).append(event)
-    return Saved(
-        events={session: tuple(found) for session, found in by_session.items()},
-        inbox=tuple(
-            InboxRow(
-                from_stored(Inbound, row["inbound"]),
-                None
-                if row["routed_session_id"] is None
-                else (row["routed_session_id"], row["routed_seq"]),
-            )
-            for row in _rows(folder / "inbox.jsonl")
-        ),
-        outbox=tuple(
-            OutboxRow(from_stored(Outbound, row["outbound"]), row["state"])
-            for row in _rows(folder / "outbox.jsonl")
-        ),
-    )
-
-
-def with_exported(saved: Saved, exported: Saved) -> Saved:
-    """Give the store's rows with an export's rows added, as if never deleted."""
-    return dataclasses.replace(
-        saved,
-        events={**saved.events, **exported.events},
-        inbox=(*saved.inbox, *exported.inbox),
-        outbox=(*saved.outbox, *exported.outbox),
-    )
-
-
-def _rows(path: Path) -> list[Mapping[str, Any]]:
-    lines = path.read_text("utf-8").splitlines()
-    return [json.loads(line) for line in lines if line]
-
-
-def _exported_event(row: Mapping[str, Any]) -> Event:
+def _event_of(row: Mapping[str, Any]) -> Event:
     v, payload = upcast(row["type"], row["v"], row["payload"], row["at"], UPCASTERS)
     return Event(
         session_id=row["session_id"],

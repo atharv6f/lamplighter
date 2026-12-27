@@ -284,6 +284,11 @@
      "Its files, in order. Left out when it has none."
     ],
     [
+     "links",
+     "[MessageLink]?",
+     "The things it links, in order, as they were when it was sent. Left out when it has none. `link.list` says what each is now."
+    ],
+    [
      "about",
      "OpenThing?",
      "What was open where it was typed, which it is about. Left out when nothing was."
@@ -800,6 +805,11 @@
      "The ids of the files to send with it, in order, each as `file.add` gave it in `file.blob.id`."
     ],
     [
+     "links",
+     "[string]?",
+     "The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a saved fact or a job. The model is told what each says now. One that is not there any more is `no_such`. A private one makes the chat private."
+    ],
+    [
      "model",
      "string?",
      "The name in the settings of the model that answers it, as `session.set_model` sets one. Left out: the main model."
@@ -866,6 +876,11 @@
      "The ids of the files to send with it, in order, each as `file.add` gave it in `file.blob.id`."
     ],
     [
+     "links",
+     "[string]?",
+     "The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a saved fact or a job. The model is told what each says now. One that is not there any more is `no_such`. A private one in a session that is not private is `private_thing`."
+    ],
+    [
      "replaces",
      "ItemId?",
      "The message this one is sent in place of, when the owner changed it: one that started a run and is not in an earlier version. A run that is open is stopped, and all from that message on becomes an earlier version. It stays about the same thing. `images` and `files` may name that message's own. Refused with nothing saved at the day's limit, or when a private session's model is not answering."
@@ -889,7 +904,8 @@
     "local_model_down",
     "cap_reached",
     "changed_since_shown",
-    "session_gone"
+    "session_gone",
+    "private_thing"
    ]
   },
   "image.add": {
@@ -1238,17 +1254,12 @@
   "session.delete": {
    "kind": "act",
    "needs": "manage_sessions",
-   "doc": "Delete a session's saved data from this Mac. It always exports first, as today. The service saves that the session was deleted before it removes anything. It cannot be undone, and it takes power from nobody, so it is a press on a control that says so.",
+   "doc": "Delete a session. It is kept for 30 days, and `deleted.bring_back` puts it back whole. It takes power from nobody, so it is a press on a control that says so.",
    "params": [
     [
      "session",
      "SessionId",
      "Which."
-    ],
-    [
-     "export_to",
-     "string",
-     "The folder the export is written in before anything is removed."
     ],
     [
      "expect",
@@ -1258,19 +1269,9 @@
    ],
    "result": [
     [
-     "path",
-     "string",
-     "The export that was written."
-    ],
-    [
      "events",
      "int",
-     "How many events were removed."
-    ],
-    [
-     "bytes",
-     "int",
-     "How much space came back."
+     "How many events it held."
     ]
    ],
    "confirm": "press",
@@ -1341,10 +1342,9 @@
    ]
   },
   "session_deleted": {
-   "doc": "A session was deleted. Saved in the service's own session before the rows are removed.",
+   "doc": "A session was deleted. Saved in the service's own session, with the delete.",
    "gives": [
-    "session_deleted",
-    "notice"
+    "session_deleted"
    ]
   },
   "mode_changed": {
@@ -1374,6 +1374,12 @@
    "gives": [
     "item",
     "message",
+    "session"
+   ]
+  },
+  "session_brought_back": {
+   "doc": "A deleted session is back, with every event it held.",
+   "gives": [
     "session"
    ]
   }

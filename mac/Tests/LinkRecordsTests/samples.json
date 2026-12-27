@@ -1433,6 +1433,9 @@
   "images": [
    "made-up text"
   ],
+  "links": [
+   "made-up text"
+  ],
   "mode": "auto",
   "model": "made-up text",
   "private": true,
@@ -1515,7 +1518,7 @@
  },
  "CollectionSignal": {
   "kind": "collection",
-  "name": "operations",
+  "name": "deleted",
   "rev": "made-up Rev"
  },
  "ComparisonRow": {
@@ -2092,6 +2095,39 @@
   "strong": "adds_power",
   "tool": "made-up text"
  },
+ "DeletedBringBackParams": {
+  "id": "made-up text",
+  "thing_kind": "skill"
+ },
+ "DeletedBringBackReturns": {
+  "at_pos": 7
+ },
+ "DeletedEmptyParams": {
+  "expect": "made-up Rev"
+ },
+ "DeletedEmptyReturns": {
+  "at_pos": 7,
+  "emptied": 7
+ },
+ "DeletedListParams": {},
+ "DeletedListReturns": {
+  "at_pos": 7,
+  "rev": "made-up Rev",
+  "things": [
+   {
+    "deleted_at": "2026-12-09T22:15:04Z",
+    "id": "made-up text",
+    "thing_kind": "skill",
+    "title": "made-up text"
+   }
+  ]
+ },
+ "DeletedThing": {
+  "deleted_at": "2026-12-09T22:15:04Z",
+  "id": "made-up text",
+  "thing_kind": "skill",
+  "title": "made-up text"
+ },
  "DeliveryShownParams": {
   "out_id": "made-up OutId"
  },
@@ -2372,7 +2408,7 @@
   "replaces": "made-up MemoryId",
   "said_by": "made-up text",
   "session": "made-up SessionId",
-  "status": "replaced",
+  "status": "emptied",
   "text": {
    "cut": true,
    "source": "outside",
@@ -2445,7 +2481,7 @@
    "replaces": "made-up MemoryId",
    "said_by": "made-up text",
    "session": "made-up SessionId",
-   "status": "replaced",
+   "status": "emptied",
    "text": {
     "cut": true,
     "source": "outside",
@@ -2907,6 +2943,13 @@
    ],
    "kept": true,
    "kind": "message",
+   "links": [
+    {
+     "id": "made-up text",
+     "thing_kind": "job",
+     "title": "made-up text"
+    }
+   ],
    "replaces": "made-up ItemId",
    "run": "made-up RunId",
    "sent_from": "phone",
@@ -4588,6 +4631,32 @@
   "resets_at": "2026-12-09T22:15:04Z",
   "used": 7
  },
+ "LinkChoice": {
+  "at": "2026-12-09T22:15:04Z",
+  "id": "made-up text",
+  "link": "made-up text",
+  "private": true,
+  "thing_kind": "job",
+  "title": "made-up text"
+ },
+ "LinkFindParams": {
+  "limit": 7,
+  "session": "made-up SessionId",
+  "words": "made-up text"
+ },
+ "LinkFindReturns": {
+  "at_pos": 7,
+  "choices": [
+   {
+    "at": "2026-12-09T22:15:04Z",
+    "id": "made-up text",
+    "link": "made-up text",
+    "private": true,
+    "thing_kind": "job",
+    "title": "made-up text"
+   }
+  ]
+ },
  "LinkHelloParams": {
   "client": {
    "name": "made-up text",
@@ -4618,10 +4687,44 @@
   "protocol": 7,
   "role": "trial"
  },
+ "LinkInUse": {
+  "at": "2026-12-09T22:15:04Z",
+  "id": "made-up text",
+  "newer_turns": 7,
+  "state": "hidden",
+  "thing_kind": "job",
+  "title": "made-up text"
+ },
  "LinkLimits": {
   "frame_bytes": 7,
   "page": 7,
   "text_chars": 7
+ },
+ "LinkListParams": {
+  "session": "made-up SessionId"
+ },
+ "LinkListReturns": {
+  "at_pos": 7,
+  "used_in": [
+   {
+    "at": "2026-12-09T22:15:04Z",
+    "id": "made-up text",
+    "newer_turns": 7,
+    "state": "hidden",
+    "thing_kind": "job",
+    "title": "made-up text"
+   }
+  ],
+  "uses": [
+   {
+    "at": "2026-12-09T22:15:04Z",
+    "id": "made-up text",
+    "newer_turns": 7,
+    "state": "hidden",
+    "thing_kind": "job",
+    "title": "made-up text"
+   }
+  ]
  },
  "LinkOperation": {
   "done": 7,
@@ -4863,7 +4966,7 @@
    "replaces": "made-up MemoryId",
    "said_by": "made-up text",
    "session": "made-up SessionId",
-   "status": "replaced",
+   "status": "emptied",
    "text": {
     "cut": true,
     "source": "outside",
@@ -4940,7 +5043,7 @@
    "replaces": "made-up MemoryId",
    "said_by": "made-up text",
    "session": "made-up SessionId",
-   "status": "replaced",
+   "status": "emptied",
    "text": {
     "cut": true,
     "source": "outside",
@@ -5019,7 +5122,7 @@
    "replaces": "made-up MemoryId",
    "said_by": "made-up text",
    "session": "made-up SessionId",
-   "status": "replaced",
+   "status": "emptied",
    "text": {
     "cut": true,
     "source": "outside",
@@ -5066,7 +5169,7 @@
   "cursor": "made-up Cursor",
   "limit": 7,
   "statuses": [
-   "replaced"
+   "emptied"
   ]
  },
  "MemoryListReturns": {
@@ -5105,7 +5208,7 @@
     "replaces": "made-up MemoryId",
     "said_by": "made-up text",
     "session": "made-up SessionId",
-    "status": "replaced",
+    "status": "emptied",
     "text": {
      "cut": true,
      "source": "outside",
@@ -5149,7 +5252,7 @@
      "replaces": "made-up MemoryId",
      "said_by": "made-up text",
      "session": "made-up SessionId",
-     "status": "replaced",
+     "status": "emptied",
      "text": {
       "cut": true,
       "source": "outside",
@@ -5305,6 +5408,13 @@
   ],
   "kept": true,
   "kind": "message",
+  "links": [
+   {
+    "id": "made-up text",
+    "thing_kind": "job",
+    "title": "made-up text"
+   }
+  ],
   "replaces": "made-up ItemId",
   "run": "made-up RunId",
   "sent_from": "phone",
@@ -5326,6 +5436,11 @@
     "id": "made-up text"
    }
   }
+ },
+ "MessageLink": {
+  "id": "made-up text",
+  "thing_kind": "job",
+  "title": "made-up text"
  },
  "Model": {
   "app": "lamplighter",
@@ -9498,14 +9613,11 @@
  },
  "SessionDeleteParams": {
   "expect": 7,
-  "export_to": "made-up text",
   "session": "made-up SessionId"
  },
  "SessionDeleteReturns": {
   "at_pos": 7,
-  "bytes": 7,
-  "events": 7,
-  "path": "made-up text"
+  "events": 7
  },
  "SessionDeleted": {
   "kind": "session_deleted",
@@ -9758,6 +9870,9 @@
   "images": [
    "made-up text"
   ],
+  "links": [
+   "made-up text"
+  ],
   "replaces": "made-up ItemId",
   "session": "made-up SessionId",
   "skill": "made-up SkillName",
@@ -10002,6 +10117,9 @@
   "images": [
    "made-up text"
   ],
+  "links": [
+   "made-up text"
+  ],
   "mode": "auto",
   "model": "made-up text",
   "private": true,
@@ -10136,6 +10254,13 @@
     ],
     "kept": true,
     "kind": "message",
+    "links": [
+     {
+      "id": "made-up text",
+      "thing_kind": "job",
+      "title": "made-up text"
+     }
+    ],
     "replaces": "made-up ItemId",
     "run": "made-up RunId",
     "sent_from": "phone",
@@ -10269,6 +10394,7 @@
      "images": [],
      "kept": true,
      "kind": "message",
+     "links": [],
      "replaces": "made-up ItemId",
      "run": "made-up RunId",
      "sent_from": "phone",
@@ -12335,6 +12461,13 @@
    ],
    "kept": true,
    "kind": "message",
+   "links": [
+    {
+     "id": "made-up text",
+     "thing_kind": "job",
+     "title": "made-up text"
+    }
+   ],
    "replaces": "made-up ItemId",
    "run": "made-up RunId",
    "sent_from": "phone",
@@ -12440,6 +12573,7 @@
      "images": [],
      "kept": true,
      "kind": "message",
+     "links": [],
      "replaces": "made-up ItemId",
      "run": "made-up RunId",
      "sent_from": "phone",
@@ -12881,6 +13015,7 @@
      "images": [],
      "kept": true,
      "kind": "message",
+     "links": [],
      "replaces": "made-up ItemId",
      "run": "made-up RunId",
      "sent_from": "phone",

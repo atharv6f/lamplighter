@@ -17,6 +17,7 @@ from lamplighter.adapters.heartbeat_ping import HeartbeatPing
 from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.telegram import TelegramChannel, has_token_form
+from lamplighter.app.artifact_stores import ArtifactStores
 from lamplighter.app.built_configs import BuiltConfigs, no_servers_read
 from lamplighter.app.chat import (
     Connectors,
@@ -37,6 +38,7 @@ from lamplighter.app.copies_at_start import (
     log_unused,
 )
 from lamplighter.app.draft_in_use import VersionStores
+from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
@@ -49,6 +51,7 @@ from lamplighter.app.job_tools_parts import (
     skill_not_in_use,
 )
 from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.app.kept_things import DailyEmptier, EmptierParts
 from lamplighter.app.link import (
     ACTS,
     ATTENTION,
@@ -81,6 +84,7 @@ from lamplighter.app.link.key_notices import keys_settled
 from lamplighter.app.link.live_replies import LiveReplies
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.link.wire_deleted import kept_things
 from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
 from lamplighter.app.mail_watch import MailWatch, MailWatchParts
 from lamplighter.app.memory_probe import ProbeParts
@@ -99,6 +103,7 @@ from lamplighter.app.phone_desk import PhoneDesk, PhoneParts
 from lamplighter.app.phone_line import PhoneLine
 from lamplighter.app.pings_noted import pings_began
 from lamplighter.app.policy_settings import check_rules
+from lamplighter.app.read_chat import ReadChat
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
@@ -252,7 +257,8 @@ class ServiceStores:
 
     `jobs` is the run ledger, and `saved_jobs` how each job is set up.
     `acts` saves the owner link's acts, each with the change it makes.
-    `operations` holds the rows of long work the link's acts start.
+    `operations` holds the rows of long work the link's acts start, and
+    `artifacts` what changes and reads the artifacts.
     `feed_flag` is the owner link's feed's flag. `stores.log` raises it
     after each batch it saves, so the feed reads the batch then.
     `signals` is the owner link's signal hub. `stores.inbox` tells it
@@ -270,6 +276,7 @@ class ServiceStores:
     saved_jobs: JobStore
     acts: ActStore
     operations: OperationStore
+    artifacts: ArtifactStores
     feed_flag: Wake
     signals: SignalHub
     connection: sqlite3.Connection
@@ -284,7 +291,7 @@ class StoreTools:
     Only an ordinary one may propose or change a skill, since a skill's text
     goes to every model that loads it, and a candidate's to the bench's hosted
     model and to the proposer. Only a private one's
-    chat search reads private chats, and only its tools on the jobs see the
+    tools on chats read private chats, and only its tools on the jobs see the
     private jobs, since an ordinary session's model may not be on this Mac.
     """
 
@@ -404,7 +411,7 @@ class ServiceParts:
     name_finder: NameFinder
     screen_agents: Callable[[float], Awaitable[None]] | None = None
     screen_sweep: Callable[[float], Awaitable[None]] | None = None
-    file_sweep: Callable[[float], Awaitable[None]] | None = None
+    file_sweep: FileSweep | None = None
     restart_viewer: Callable[[], Awaitable[None]] | None = None
     wiring: LinkWiring | None = None
     loop_waits: Callable[[], bool] = lambda: False
@@ -667,9 +674,12 @@ def store_tools(
         on_jobs.skill_problem,
     )
     ordinary = tools_on_jobs(replace(on_jobs, asker="run"))
+    log, gone = opened.stores.log, opened.stores.deleted
+    chats = (opened.chat_search, ReadChat(log, gone, "run"))
+    private_chats = (opened.private_chat_search, ReadChat(log, gone, "private_run"))
     return StoreTools(
-        (jobs, *ordinary, opened.chat_search, parts.skill_tools, *skill_changes),
-        (jobs, *tools_on_jobs(on_jobs), opened.private_chat_search),
+        (jobs, *ordinary, *chats, parts.skill_tools, *skill_changes),
+        (jobs, *tools_on_jobs(on_jobs), *private_chats),
     )
 
 
@@ -828,6 +838,21 @@ class _Service:
                 acts=opened.acts, operations=opened.operations, clock=parts.clock
             )
         )
+        self._emptier = DailyEmptier(
+            EmptierParts(
+                things=kept_things(
+                    opened.connection,
+                    stores.memory,
+                    opened.artifacts,
+                    parts.file_sweep,
+                    Path(self._config.store.dir),
+                ),
+                acts=opened.acts,
+                clock=parts.clock,
+                lock=self._act_lock,
+                saved=opened.feed_flag.wake,
+            )
+        )
         self._teller = Teller(
             TellParts(
                 acts=opened.acts,
@@ -983,6 +1008,7 @@ class _Service:
                 outbox=stores.outbox,
                 jobs=self._opened.jobs,
                 operations=operations,
+                artifacts=self._opened.artifacts,
                 connection=self._opened.connection,
             ),
             service=self._running_service(safe),
@@ -1743,6 +1769,7 @@ class _Service:
         )
         serving = (
             self._link_sweep,
+            self._emptier,
             *(watch for watch in given if watch is not None),
         )
         # The feed's flag is raised at each tick too, so an event another

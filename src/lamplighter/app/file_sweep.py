@@ -10,14 +10,14 @@ _log = logging.getLogger(__name__)
 
 
 class FileSweep:
-    """Removes unused files once a UTC day, and soon after a chat is deleted.
+    """Removes unused files once a UTC day, and soon after a chat is emptied.
 
     It is called at each tick of the service. `sweep` removes the files that
-    nothing uses. It is given the files of the chats deleted since the last
+    nothing uses. It is given the files of the chats emptied since the last
     one, which it need not keep for a message not sent yet. It gives False,
     with nothing removed, while a command is at work, and is tried again at
     the next tick. A sweep that fails is logged and left to the next day's,
-    which takes the files of the deleted chats too.
+    which takes the files of the emptied chats too.
     """
 
     def __init__(
@@ -27,23 +27,23 @@ class FileSweep:
         self._sweep = sweep
         self._clock = clock
         self._swept_on: date | None = None
-        self._deleted: frozenset[str] = frozenset()
+        self._emptied: frozenset[str] = frozenset()
 
-    def chat_deleted(self, hashes: Set[str]) -> None:
-        """Have the next tick remove a deleted chat's files that nothing else uses."""
-        self._deleted |= hashes
+    def unused(self, hashes: Set[str]) -> None:
+        """Have the next tick remove these files of an emptied chat, if unused."""
+        self._emptied |= hashes
 
     async def __call__(self, at: float) -> None:
-        """Sweep, unless today's sweep ran and no chat with files was deleted since."""
+        """Sweep, unless today's sweep ran and no chat with files was emptied since."""
         del at
         today = self._clock.now().date()
-        if self._swept_on == today and not self._deleted:
+        if self._swept_on == today and not self._emptied:
             return
-        # Taken before the wait, so a chat deleted during it is not forgotten.
-        deleted, self._deleted = self._deleted, frozenset()
-        swept = await self._sweep(deleted)
+        # Taken before the wait, so a chat emptied during it is not forgotten.
+        emptied, self._emptied = self._emptied, frozenset()
+        swept = await self._sweep(emptied)
         if swept is False:
-            self._deleted |= deleted
+            self._emptied |= emptied
             return
         self._swept_on = today
         if isinstance(swept, Failure):

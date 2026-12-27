@@ -5,6 +5,7 @@ import sqlite3
 from collections.abc import Sequence
 from typing import Any
 
+from lamplighter.adapters.sqlite.deleted_things import is_deleted
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.link_store import set_links
 from lamplighter.adapters.sqlite.transaction import read, write
@@ -17,6 +18,7 @@ from lamplighter.ports import (
     NewEvent,
     SessionInfo,
     SessionState,
+    ThingName,
     Upcasters,
     check_append,
     check_read,
@@ -98,6 +100,14 @@ class SqliteEventLog:
                     message="The session's last seq is not expected_seq.",
                     source=_SOURCE,
                     detail={"last_seq": last},
+                )
+            if last == 0 and is_deleted(connection, ThingName("chat", session_id)):
+                return Failure(
+                    kind="conflict",
+                    effect="none",
+                    message="The session was deleted.",
+                    source=_SOURCE,
+                    detail={"check": "deleted"},
                 )
             return insert_events(connection, session_id, expected_seq, events)
 
@@ -240,8 +250,8 @@ def insert_events(
         for place, event in enumerate(events)
     ]
     connection.executemany(_INSERT, rows)
-    for event in events:
-        for links in links_in(event):
+    for seq, event in enumerate(events, start=after_seq + 1):
+        for links in links_in(session_id, seq, event):
             set_links(connection, links)
     return after_seq + len(rows)
 

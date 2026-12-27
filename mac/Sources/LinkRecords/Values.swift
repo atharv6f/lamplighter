@@ -127,9 +127,6 @@ public struct NoticeKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The phone's channel stopped, or another program is taking its messages.
     public static let phone = NoticeKind(rawValue: "phone")
 
-    /// A session was deleted.
-    public static let sessionDeleted = NoticeKind(rawValue: "session_deleted")
-
     /// A key for the stronger confirmation was enrolled. New to build.
     public static let keyEnrolled = NoticeKind(rawValue: "key_enrolled")
 
@@ -137,7 +134,7 @@ public struct NoticeKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let keyRemoved = NoticeKind(rawValue: "key_removed")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [NoticeKind] = [NoticeKind.safeMode, NoticeKind.programDown, NoticeKind.connector, NoticeKind.improvement, NoticeKind.wasOff, NoticeKind.phone, NoticeKind.sessionDeleted, NoticeKind.keyEnrolled, NoticeKind.keyRemoved]
+    public static let known: [NoticeKind] = [NoticeKind.safeMode, NoticeKind.programDown, NoticeKind.connector, NoticeKind.improvement, NoticeKind.wasOff, NoticeKind.phone, NoticeKind.keyEnrolled, NoticeKind.keyRemoved]
 }
 
 /// A chat's or a job's permission mode. A mode only tightens the owner's rules and never loosens
@@ -431,6 +428,38 @@ public struct ToolChange: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [ToolChange] = [ToolChange.same, ToolChange.changed, ToolChange.new, ToolChange.gone]
+}
+
+/// What kind of thing was deleted. It names the thing together with its id.
+public struct DeletedKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// An artifact.
+    public static let artifact = DeletedKind(rawValue: "artifact")
+
+    /// A chat.
+    public static let chat = DeletedKind(rawValue: "chat")
+
+    /// A fact you forgot.
+    public static let fact = DeletedKind(rawValue: "fact")
+
+    /// A folder of chats.
+    public static let folder = DeletedKind(rawValue: "folder")
+
+    /// A job.
+    public static let job = DeletedKind(rawValue: "job")
+
+    /// A skill.
+    public static let skill = DeletedKind(rawValue: "skill")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [DeletedKind] = [DeletedKind.artifact, DeletedKind.chat, DeletedKind.fact, DeletedKind.folder, DeletedKind.job, DeletedKind.skill]
 }
 
 /// What kind of thing a candidate changes.
@@ -793,8 +822,11 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     /// Long pieces of work the service does for a client.
     public static let operations = CollectionName(rawValue: "operations")
 
+    /// What the owner deleted and can bring back.
+    public static let deleted = CollectionName(rawValue: "deleted")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations]
+    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations, CollectionName.deleted]
 }
 
 /// Where a piece of work stands.
@@ -821,6 +853,52 @@ public struct OperationState: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [OperationState] = [OperationState.running, OperationState.done, OperationState.failed, OperationState.cancelled]
+}
+
+/// What a message can link.
+public struct LinkedKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// A chat, or the session of a job's run.
+    public static let chat = LinkedKind(rawValue: "chat")
+
+    /// A saved fact.
+    public static let fact = LinkedKind(rawValue: "fact")
+
+    /// A job.
+    public static let job = LinkedKind(rawValue: "job")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [LinkedKind] = [LinkedKind.chat, LinkedKind.fact, LinkedKind.job]
+}
+
+/// Whether a linked thing can still be shown.
+public struct LinkedState: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It is there.
+    public static let there = LinkedState(rawValue: "there")
+
+    /// The owner deleted it, or a newer fact replaced it.
+    public static let deleted = LinkedState(rawValue: "deleted")
+
+    /// It is private and the session is not, so it is not named here.
+    public static let hidden = LinkedState(rawValue: "hidden")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [LinkedState] = [LinkedState.there, LinkedState.deleted, LinkedState.hidden]
 }
 
 /// What a fact is about.
@@ -874,8 +952,11 @@ public struct MemoryStatus: RawRepresentable, Codable, Sendable, Hashable {
     /// A newer fact replaced it.
     public static let replaced = MemoryStatus(rawValue: "replaced")
 
+    /// The owner forgot it, and nothing it said is left.
+    public static let emptied = MemoryStatus(rawValue: "emptied")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [MemoryStatus] = [MemoryStatus.active, MemoryStatus.quarantined, MemoryStatus.forgotten, MemoryStatus.rejected, MemoryStatus.replaced]
+    public static let known: [MemoryStatus] = [MemoryStatus.active, MemoryStatus.quarantined, MemoryStatus.forgotten, MemoryStatus.rejected, MemoryStatus.replaced, MemoryStatus.emptied]
 }
 
 /// Which model does the work that is not private. Private work always uses only the model on this

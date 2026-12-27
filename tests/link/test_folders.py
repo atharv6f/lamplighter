@@ -320,14 +320,16 @@ def test_each_change_of_a_folder_says_what_it_was_and_who_made_it(
     assert {c.by for c in changes} == {ByYou(CLIENT)}
 
 
-def test_a_removed_folder_keeps_who_removed_it_and_no_name(bench: Bench) -> None:
+def test_a_removed_folder_keeps_who_removed_it_and_its_names(bench: Bench) -> None:
     trips = bench.made("Trips")
     bench.rename(trips, "Holidays")
     bench.remove(trips)
     changes = run(bench.changes.of(ThingName("folder", trips)))
     assert isinstance(changes, tuple)
     assert [(c.what, c.before, c.after, c.by) for c in changes] == [
-        (what, None, None, ByYou(CLIENT)) for what in ("made", "changed", "deleted")
+        ("made", None, {"name": "Trips"}, ByYou(CLIENT)),
+        ("changed", {"name": "Trips"}, {"name": "Holidays"}, ByYou(CLIENT)),
+        ("deleted", {"name": "Holidays"}, None, ByYou(CLIENT)),
     ]
 
 

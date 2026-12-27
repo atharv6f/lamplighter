@@ -77,6 +77,8 @@ _CHANGE_WORDS: Mapping[str, ChangeWord] = {
     "made": "made",
     "changed": "changed",
     "deleted": "deleted",
+    "brought_back": "brought_back",
+    "emptied": "emptied",
 }
 
 type _Value = int | bool | str

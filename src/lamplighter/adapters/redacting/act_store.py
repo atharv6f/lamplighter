@@ -8,6 +8,7 @@ from lamplighter.adapters.redacting.forms import Redaction
 from lamplighter.ports import (
     ActChange,
     ActStore,
+    DeletedThing,
     Failure,
     JobPut,
     JobRemoval,
@@ -27,10 +28,10 @@ class RedactingActStore:
 
     The act store writes events and inbox rows without the log's and the
     inbox's own scrubbing stores, so it scrubs them here the same way: each
-    event's payload and each message's text. It scrubs a folder's name, what
-    changed of a thing and long work's arguments too, which no other store
-    holds. The outbox rows
-    are the harness's own words, which the outbox does not scrub either.
+    event's payload and each message's text. It scrubs a folder's name, a
+    deleted thing's title, what changed of a thing and long work's arguments
+    too, which no other store holds. The outbox rows are the harness's own
+    words, which the outbox does not scrub either.
     """
 
     def __init__(self, inner: ActStore, redaction: Redaction) -> None:
@@ -104,17 +105,29 @@ class RedactingActStore:
             if isinstance(params, Failure):
                 return params
             operations.append(dataclasses.replace(start, params=params))
+        delete = change.delete
+        if delete is not None:
+            delete = dataclasses.replace(delete, thing=self._deleted(delete.thing))
         return dataclasses.replace(
             change,
             side_logs=tuple(side_logs),
             service=service,
             accept=accept,
+            delete=delete,
+            set_aside=tuple(map(self._deleted, change.set_aside)),
             folders=folders,
             changes=changes,
             put_job=self._put_job(change.put_job),
             remove_job=self._remove_job(change.remove_job),
             operations=tuple(operations),
         )
+
+    def _deleted(self, thing: DeletedThing) -> DeletedThing:
+        # What is kept beside the title is ids alone.
+        title = (
+            None if thing.title is None else self._redaction.text(_STORE, thing.title)
+        )
+        return dataclasses.replace(thing, title=title)
 
     def _put_job(self, put: JobPut | None) -> JobPut | None:
         # A job's own words are saved as you were shown them: a yes is bound

@@ -438,6 +438,11 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     /// `file.blob.id`.
     public let files: [String]?
 
+    /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a
+    /// saved fact or a job. The model is told what each says now. One that is not there any more is
+    /// `no_such`. A private one makes the chat private.
+    public let links: [String]?
+
     /// The name in the settings of the model that answers it, as `session.set_model` sets one. Left
     /// out: the main model.
     public let model: String?
@@ -448,7 +453,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     public let about: OpenThing?
 
     /// Makes the record from its fields.
-    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, model: String? = nil, about: OpenThing? = nil) {
+    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, about: OpenThing? = nil) {
         self.text = text
         self.`private` = `private`
         self.mode = mode
@@ -456,6 +461,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         self.skill = skill
         self.images = images
         self.files = files
+        self.links = links
         self.model = model
         self.about = about
     }
@@ -468,6 +474,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         case skill
         case images
         case files
+        case links
         case model
         case about
     }
@@ -526,6 +533,11 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// `file.blob.id`.
     public let files: [String]?
 
+    /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a
+    /// saved fact or a job. The model is told what each says now. One that is not there any more is
+    /// `no_such`. A private one in a session that is not private is `private_thing`.
+    public let links: [String]?
+
     /// The message this one is sent in place of, when the owner changed it: one that started a run
     /// and is not in an earlier version. A run that is open is stopped, and all from that message
     /// on becomes an earlier version. It stays about the same thing. `images` and `files` may name
@@ -534,12 +546,13 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     public let replaces: ItemId?
 
     /// Makes the record from its fields.
-    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, replaces: ItemId? = nil) {
+    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil) {
         self.session = session
         self.text = text
         self.skill = skill
         self.images = images
         self.files = files
+        self.links = links
         self.replaces = replaces
     }
 
@@ -549,6 +562,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         case skill
         case images
         case files
+        case links
         case replaces
     }
 }
@@ -1113,63 +1127,46 @@ public struct SessionExportReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Delete a session's saved data from this Mac. It always exports first, as today. The service
-/// saves that the session was deleted before it removes anything. It cannot be undone, and it takes
+/// Delete a session. It is kept for 30 days, and `deleted.bring_back` puts it back whole. It takes
 /// power from nobody, so it is a press on a control that says so.
 public struct SessionDeleteParams: Codable, Sendable, Equatable {
     /// Which.
     public let session: SessionId
-
-    /// The folder the export is written in before anything is removed.
-    public let exportTo: String
 
     /// The session's `newest_pos` as the owner saw it. A session that has moved on since is not
     /// deleted.
     public let expect: Pos
 
     /// Makes the record from its fields.
-    public init(session: SessionId, exportTo: String, expect: Pos) {
+    public init(session: SessionId, expect: Pos) {
         self.session = session
-        self.exportTo = exportTo
         self.expect = expect
     }
 
     private enum CodingKeys: String, CodingKey {
         case session
-        case exportTo = "export_to"
         case expect
     }
 }
 
-/// Delete a session's saved data from this Mac. It always exports first, as today. The service
-/// saves that the session was deleted before it removes anything. It cannot be undone, and it takes
+/// Delete a session. It is kept for 30 days, and `deleted.bring_back` puts it back whole. It takes
 /// power from nobody, so it is a press on a control that says so.
 public struct SessionDeleteReturns: Codable, Sendable, Equatable {
-    /// The export that was written.
-    public let path: String
-
-    /// How many events were removed.
+    /// How many events it held.
     public let events: Int
-
-    /// How much space came back.
-    public let bytes: Int
 
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(path: String, events: Int, bytes: Int, atPos: Pos) {
-        self.path = path
+    public init(events: Int, atPos: Pos) {
         self.events = events
-        self.bytes = bytes
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
-        case path
         case events
-        case bytes
         case atPos = "at_pos"
     }
 }
@@ -1244,12 +1241,17 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
     /// `file.blob.id`.
     public let files: [String]?
 
+    /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a
+    /// saved fact or a job. The model is told what each says now. One that is not there any more is
+    /// `no_such`. A private one in a session that is not private is `private_thing`.
+    public let links: [String]?
+
     /// The name in the settings of the model that answers it, as `session.set_model` sets one. Left
     /// out: the main model.
     public let model: String?
 
     /// Makes the record from its fields.
-    public init(repos: [String], base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, model: String? = nil) {
+    public init(repos: [String], base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil) {
         self.repos = repos
         self.base = base
         self.`private` = `private`
@@ -1258,6 +1260,7 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         self.skill = skill
         self.images = images
         self.files = files
+        self.links = links
         self.model = model
     }
 
@@ -1270,6 +1273,7 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         case skill
         case images
         case files
+        case links
         case model
     }
 }
@@ -1983,6 +1987,118 @@ public struct SiteTookSignInReturns: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Everything deleted that can come back, the newest first. After 30 days a thing is emptied and is
+/// here no more.
+public struct DeletedListParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// Everything deleted that can come back, the newest first. After 30 days a thing is emptied and is
+/// here no more.
+public struct DeletedListReturns: Codable, Sendable, Equatable {
+    /// The things.
+    public let things: [DeletedThing]
+
+    /// The mark of the `deleted` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(things: [DeletedThing], rev: Rev, atPos: Pos) {
+        self.things = things
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case things
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// Put a deleted thing back where it was, with its id and everything it held. A chat whose folder
+/// is gone comes back in no folder. A job comes back on or paused, as it was, and the times it
+/// missed are not made up for.
+public struct DeletedBringBackParams: Codable, Sendable, Equatable {
+    /// What it is.
+    public let thingKind: DeletedKind
+
+    /// Which.
+    public let id: String
+
+    /// Makes the record from its fields.
+    public init(thingKind: DeletedKind, id: String) {
+        self.thingKind = thingKind
+        self.id = id
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case thingKind = "thing_kind"
+        case id
+    }
+}
+
+/// Put a deleted thing back where it was, with its id and everything it held. A chat whose folder
+/// is gone comes back in no folder. A job comes back on or paused, as it was, and the times it
+/// missed are not made up for.
+public struct DeletedBringBackReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Empty everything in the list now. It cannot be undone. A list that changed since the owner saw
+/// it is not emptied.
+public struct DeletedEmptyParams: Codable, Sendable, Equatable {
+    /// The `rev` of the list as the owner saw it.
+    public let expect: Rev
+
+    /// Makes the record from its fields.
+    public init(expect: Rev) {
+        self.expect = expect
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case expect
+    }
+}
+
+/// Empty everything in the list now. It cannot be undone. A list that changed since the owner saw
+/// it is not emptied.
+public struct DeletedEmptyReturns: Codable, Sendable, Equatable {
+    /// How many things were emptied.
+    public let emptied: Int
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(emptied: Int, atPos: Pos) {
+        self.emptied = emptied
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case emptied
         case atPos = "at_pos"
     }
 }
@@ -2738,7 +2854,8 @@ public struct FolderRenameReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Remove a folder. Its sessions are kept and no longer filed.
+/// Delete a folder. Its sessions are kept and no longer filed. It is kept for 30 days, and
+/// `deleted.bring_back` puts it back with the sessions it held.
 public struct FolderRemoveParams: Codable, Sendable, Equatable {
     /// Which.
     public let folder: FolderId
@@ -2753,7 +2870,8 @@ public struct FolderRemoveParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Remove a folder. Its sessions are kept and no longer filed.
+/// Delete a folder. Its sessions are kept and no longer filed. It is kept for 30 days, and
+/// `deleted.bring_back` puts it back with the sessions it held.
 public struct FolderRemoveReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
@@ -3854,7 +3972,8 @@ public struct JobResumeReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Remove a job. Its past runs stay in the record, and its id is never used again.
+/// Delete a job. It can be brought back for 30 days, with `deleted.bring_back`. Its past runs stay
+/// in the record, and its id is never used again.
 public struct JobRemoveParams: Codable, Sendable, Equatable {
     /// Which.
     public let job: JobId
@@ -3869,7 +3988,8 @@ public struct JobRemoveParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Remove a job. Its past runs stay in the record, and its id is never used again.
+/// Delete a job. It can be brought back for 30 days, with `deleted.bring_back`. Its past runs stay
+/// in the record, and its id is never used again.
 public struct JobRemoveReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
@@ -4739,6 +4859,96 @@ public struct OperationCancelReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Find what the owner can link, as they type its name. With no words, what changed last.
+public struct LinkFindParams: Codable, Sendable, Equatable {
+    /// What they typed. Each word must start a word of the name. A link finds the one thing it
+    /// names.
+    public let words: String
+
+    /// The session the message goes to. Private things are left out when it is not private, and so
+    /// is the session itself. Left out for a new one.
+    public let session: SessionId?
+
+    /// How many. Left out: 8.
+    public let limit: Int?
+
+    /// Makes the record from its fields.
+    public init(words: String, session: SessionId? = nil, limit: Int? = nil) {
+        self.words = words
+        self.session = session
+        self.limit = limit
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case words
+        case session
+        case limit
+    }
+}
+
+/// Find what the owner can link, as they type its name. With no words, what changed last.
+public struct LinkFindReturns: Codable, Sendable, Equatable {
+    /// The newest first.
+    public let choices: [LinkChoice]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(choices: [LinkChoice], atPos: Pos) {
+        self.choices = choices
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case choices
+        case atPos = "at_pos"
+    }
+}
+
+/// What a session uses, and the sessions it is used in. A private session is left out of what one
+/// that is not private is used in, and is not counted.
+public struct LinkListParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let session: SessionId
+
+    /// Makes the record from its fields.
+    public init(session: SessionId) {
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+    }
+}
+
+/// What a session uses, and the sessions it is used in. A private session is left out of what one
+/// that is not private is used in, and is not counted.
+public struct LinkListReturns: Codable, Sendable, Equatable {
+    /// What its messages link, each thing once, the newest first. Messages of an earlier version
+    /// are left out.
+    public let uses: [LinkInUse]
+
+    /// The sessions whose messages link it, each once, the newest first.
+    public let usedIn: [LinkInUse]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(uses: [LinkInUse], usedIn: [LinkInUse], atPos: Pos) {
+        self.uses = uses
+        self.usedIn = usedIn
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case uses
+        case usedIn = "used_in"
+        case atPos = "at_pos"
+    }
+}
+
 /// The facts, held ones first.
 public struct MemoryListParams: Codable, Sendable, Equatable {
     /// Only these. Left out: active and held.
@@ -4983,8 +5193,9 @@ public struct MemoryConfirmReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Forget a fact, or every fact that came from one session. It is no longer used. The fact's row
-/// stays, marked forgotten, so the record of what shaped past replies stays true.
+/// Forget a fact, or every fact that came from one session. It is no longer used. It is kept for 30
+/// days, and `deleted.bring_back` puts it back in use. Then its words go, and its row stays, so the
+/// record of what shaped past replies stays true.
 public struct MemoryForgetParams: Codable, Sendable, Equatable {
     /// The fact.
     public let memory: MemoryId?
@@ -5004,8 +5215,9 @@ public struct MemoryForgetParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Forget a fact, or every fact that came from one session. It is no longer used. The fact's row
-/// stays, marked forgotten, so the record of what shaped past replies stays true.
+/// Forget a fact, or every fact that came from one session. It is no longer used. It is kept for 30
+/// days, and `deleted.bring_back` puts it back in use. Then its words go, and its row stays, so the
+/// record of what shaped past replies stays true.
 public struct MemoryForgetReturns: Codable, Sendable, Equatable {
     /// The facts forgotten.
     public let forgotten: [MemoryId]
@@ -7352,7 +7564,8 @@ public struct SkillSwitchReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Remove a skill from use. It takes power away, so it is a press. Its texts are kept.
+/// Remove a skill from use. It takes power away, so it is a press. It is kept for 30 days, and
+/// `deleted.bring_back` puts it back in use.
 public struct SkillRemoveParams: Codable, Sendable, Equatable {
     /// Which.
     public let name: SkillName
@@ -7367,7 +7580,8 @@ public struct SkillRemoveParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Remove a skill from use. It takes power away, so it is a press. Its texts are kept.
+/// Remove a skill from use. It takes power away, so it is a press. It is kept for 30 days, and
+/// `deleted.bring_back` puts it back in use.
 public struct SkillRemoveReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.

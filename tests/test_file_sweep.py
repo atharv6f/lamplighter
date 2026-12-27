@@ -59,8 +59,8 @@ def test_the_tick_after_a_chat_is_deleted_sweeps_its_files_once() -> None:
     sweeps = Sweeps()
     sweeping = FileSweep(sweeps.sweep, FakeClock())
     tick(sweeping)
-    sweeping.chat_deleted({"a", "b"})
-    sweeping.chat_deleted({"c"})
+    sweeping.unused({"a", "b"})
+    sweeping.unused({"c"})
     tick(sweeping)
     tick(sweeping)
     assert sweeps.given == [NOTHING, {"a", "b", "c"}]
@@ -69,7 +69,7 @@ def test_the_tick_after_a_chat_is_deleted_sweeps_its_files_once() -> None:
 def test_a_sweep_held_up_by_a_command_is_tried_at_the_next_tick() -> None:
     sweeps = Sweeps()
     sweeping = FileSweep(sweeps.sweep, FakeClock())
-    sweeping.chat_deleted({"a"})
+    sweeping.unused({"a"})
     sweeps.answer = False
     tick(sweeping)
     sweeps.answer = True
@@ -101,7 +101,7 @@ def test_a_chat_deleted_while_a_sweep_runs_is_swept_next() -> None:
     async def deleting(deleted: Set[str]) -> bool | Failure:
         given.append(deleted)
         if len(given) == 1:
-            sweeping.chat_deleted({"late"})
+            sweeping.unused({"late"})
         return True
 
     sweeping = FileSweep(deleting, FakeClock())
@@ -157,7 +157,7 @@ def test_a_deleted_chat_s_image_goes_at_once_unless_another_chat_uses_it(
     store.used("sess-kept", shared)
     store.clock.wall += timedelta(hours=2)
     tick(store.sweeping)
-    store.sweeping.chat_deleted({alone.sha256, shared.sha256})
+    store.sweeping.unused({alone.sha256, shared.sha256})
     tick(store.sweeping)
     assert store.held(alone, shared, waiting) == [False, True, True]
 

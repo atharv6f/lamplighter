@@ -72,6 +72,7 @@ from lamplighter.ports import (
     Compensator,
     ConfigStore,
     CredentialBroker,
+    DeletedStore,
     EffectLedger,
     Event,
     EventLog,
@@ -85,6 +86,7 @@ from lamplighter.ports import (
     NameFinder,
     Outbox,
     RolloutLedger,
+    ThingName,
     ToolEntry,
     ToolProvider,
     TraceCursor,
@@ -116,6 +118,13 @@ WAITING = (
     "Session {id} has unfinished work."
     " Carry it on with: lamplighter chat --session {id}"
 )
+# A deleted session takes no message, so one is refused before it is saved,
+# where it would wait for ever.
+DELETED = (
+    "Session {id} is deleted. Bring it back first, in the app's settings,"
+    " under Deleted things."
+)
+EMPTIED = "Session {id} was deleted for good."
 CODING_NEEDS_SERVICE = (
     "Session {id} is a coding session, and only the running service carries"
     " one on, in its copy. Start it with lamplighter service start, then"
@@ -160,6 +169,7 @@ class Stores:
     ledger: EffectLedger
     blobs: BlobStore
     memory: MemoryStore
+    deleted: DeletedStore
     looks_secret: Callable[[str], str | None]
     close: Callable[[], None]
 
@@ -326,9 +336,9 @@ def _open_and_serve(
         refused = make_tool_folders(config.tools)
         if refused is not None:
             return _refused(refused, parts)
-        not_a_root = asyncio.run(_not_a_root(stores, session_id))
-        if not_a_root is not None:
-            return _refused(not_a_root, parts)
+        not_carried = asyncio.run(_not_carried_on(stores, session_id))
+        if not_carried is not None:
+            return _refused(not_carried, parts)
         # Read before the tools are built, so a private session never gets
         # the web, even for a moment.
         kind = asyncio.run(_kind_of(stores, session_id))
@@ -346,11 +356,18 @@ def _open_and_serve(
         stores.close()
 
 
-async def _not_a_root(stores: Stores, session_id: str | None) -> str | None:
-    # A child runs only inside its root's pass, under its own spec, so a
-    # chat never carries one on by itself.
+async def _not_carried_on(stores: Stores, session_id: str | None) -> str | None:
+    """Give why a chat can't carry this session on, or None when it can."""
     if session_id is None:
         return None
+    gone = await stores.deleted.get(ThingName("chat", session_id))
+    if isinstance(gone, Failure):
+        return gone.message
+    if gone is not None:
+        words = DELETED if gone.emptied_at is None else EMPTIED
+        return words.format(id=session_id)
+    # A child runs only inside its root's pass, under its own spec, so a
+    # chat never carries one on by itself.
     root = await SessionRoots(stores.log).root_of(session_id)
     if isinstance(root, Failure):
         return root.message

@@ -6,17 +6,18 @@ through the act store, as the service does.
 
 import sqlite3
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import FileBlobStore
 from lamplighter.adapters.sqlite import SqliteActStore, SqliteEventLog, SqliteLinkStore
 from lamplighter.adapters.sqlite.link_store import set_links
-from lamplighter.adapters.sqlite.retention import export_session
 from lamplighter.core.event_types import READ_VERSION, SESSION_NAMED
+from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
+    USER_MESSAGE,
+    AboutThing,
     ActChange,
     ActStore,
     Failure,
@@ -24,13 +25,16 @@ from lamplighter.ports import (
     LinkStore,
     NewEvent,
     SavedAct,
-    SessionDelete,
+    SentLink,
     SideLogEvents,
     ThingLink,
     ThingName,
+    inbound_event_id,
 )
 from lamplighter.ports.json_value import JsonValue
+from tests.deleted_kit import session_delete
 from tests.fake_clock import FakeClock
+from tests.run_history import inbound
 from tests.sqlite.helpers import AT, failure_of, opened, run
 
 GARDEN = ThingName("folder", "fold-1")
@@ -109,6 +113,31 @@ def test_links_on_one_part_leave_those_on_another(world: World) -> None:
     assert world.into(GARDEN) == ["sess-a"]
 
 
+def test_a_message_leads_to_what_it_links_and_what_it_is_about(world: World) -> None:
+    linked = (
+        SentLink("chat", "sess-b", "Beans", "Made up.", False, at=7),
+        SentLink("fact", "m-0123456789ab", "Tea", "Tea is green.", False),
+    )
+    message = replace(
+        inbound("m1", "And now?", "sess-a"),
+        links=linked,
+        about=AboutThing("job", "notes"),
+    )
+    log = SqliteEventLog(world.connection, {}, 2_000)
+    first = NewEvent("note", 1, {"text": "made up"}, AT)
+    version = READ_VERSION[USER_MESSAGE]
+    payload = user_message_payload(message)
+    own_id = inbound_event_id(message.channel, message.native_id)
+    said = NewEvent(USER_MESSAGE, version, payload, AT, event_id=own_id)
+    assert not isinstance(run(log.append("sess-a", [first, said], 0)), Failure)
+    source = ThingName("chat", "sess-a", part="2")
+    chat, fact = ThingName("chat", "sess-b", at=7), ThingName("fact", linked[1].id)
+    job = ThingName("job", "notes")
+    assert run(world.links.linked_to(chat)) == (ThingLink(source, "used", chat, AT),)
+    assert run(world.links.linked_to(fact)) == (ThingLink(source, "used", fact, AT),)
+    assert run(world.links.linked_to(job)) == (ThingLink(source, "about", job, AT),)
+
+
 def test_a_save_that_fails_leaves_no_link(world: World) -> None:
     act = SavedAct("req-1", "session.file", "a" * 64, {}, AT)
     assert isinstance(run(world.acts.save(act, ActChange())), int)
@@ -116,16 +145,14 @@ def test_a_save_that_fails_leaves_no_link(world: World) -> None:
     change = ActChange(side_logs=(named("sess-a", folder="fold-1"),))
     assert failure_of(run(world.acts.save(other, change))).kind == "conflict"
     missing = ActChange(
-        side_logs=(named("sess-a", folder="fold-1"),), remove_folders=("fold-9",)
+        side_logs=(named("sess-a", folder="fold-1"),),
+        restore=(ThingName("folder", "fold-9"),),
     )
-    assert failure_of(run(world.acts.save(None, missing))).kind == "invalid_input"
+    assert failure_of(run(world.acts.save(None, missing))).kind == "conflict"
     assert world.into(GARDEN) == []
 
 
-def test_a_deleted_chat_has_no_links_and_those_to_it_stay(
-    world: World, tmp_path: Path
-) -> None:
-    clock = FakeClock()
+def test_a_deleted_chat_has_no_links_and_those_to_it_stay(world: World) -> None:
     log = SqliteEventLog(world.connection, {}, 2_000)
     run(log.append("sess-a", [NewEvent("note", 1, {"text": "made up"}, AT)], 0))
     world.file("sess-a", folder="fold-1")
@@ -135,11 +162,6 @@ def test_a_deleted_chat_has_no_links_and_those_to_it_stay(
         world.connection,
         LinksSet(ThingName("chat", "sess-b", part="1"), "in", (gone,), AT),
     )
-    blobs = FileBlobStore(tmp_path / "blobs", clock, 2_000)
-    report = run(
-        export_session(world.connection, blobs, "sess-a", tmp_path / "out", clock)
-    )
-    assert not isinstance(report, Failure), report
-    delete = ActChange(delete=SessionDelete("sess-a", report.files_sha256))
+    delete = ActChange(delete=session_delete("sess-a"))
     assert not isinstance(run(world.acts.save(None, delete)), Failure)
     assert (world.into(GARDEN), world.into(gone)) == ([], ["sess-b"])

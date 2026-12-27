@@ -9,15 +9,24 @@ import os
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from lamplighter.adapters import FileBlobStore, SystemClock
 from lamplighter.adapters.sqlite import (
+    SqliteActStore,
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
     open_database,
 )
-from lamplighter.ports import Accepted, Failure, service_session_id
-from tests.crash.child import MAX_RECORD_BYTES, batch, crash_action, crash_inbound
+from lamplighter.ports import Accepted, Failure
+from tests.crash.child import (
+    MAX_RECORD_BYTES,
+    OF_DELETED,
+    batch,
+    crash_action,
+    crash_inbound,
+)
 from tests.crash.runner import run_planted
 
 
@@ -39,17 +48,6 @@ def event_count(folder: Path) -> int:
     events = asyncio.run(log_of(folder).read("crash-a", 0))
     assert not isinstance(events, Failure), events
     return len(events)
-
-
-def told_of_deletes(folder: Path) -> tuple[list[str], int]:
-    """The service's own session's event types, and its outbox rows."""
-    events = asyncio.run(log_of(folder).read(service_session_id(), 0))
-    assert not isinstance(events, Failure), events
-    connection = opened(folder)
-    (rows,) = connection.execute(
-        "SELECT count(*) FROM outbox WHERE session_id = ?", (service_session_id(),)
-    ).fetchone()
-    return [event.type for event in events], rows
 
 
 def test_a_kill_before_the_commit_of_an_append_leaves_no_batch(tmp_path: Path) -> None:
@@ -132,28 +130,32 @@ def test_a_kill_before_a_blob_is_renamed_leaves_no_blob_under_its_name(
     assert asyncio.run(blobs.get(handle)) == data
 
 
-def idle_session(folder: Path) -> None:
-    log = log_of(folder)
-    asyncio.run(log.append("crash-a", batch("kept", 3), 0))
-
-
-def test_a_kill_before_the_commit_of_a_delete_leaves_the_session_whole(
-    tmp_path: Path,
+@pytest.mark.parametrize("mode", OF_DELETED)
+def test_a_kill_in_a_change_of_a_deleted_chat_changes_nothing(
+    tmp_path: Path, mode: str
 ) -> None:
-    idle_session(tmp_path)
-    run_planted("delete_before_commit", tmp_path)
-    assert (tmp_path / "export" / "manifest.json").exists()
-    assert event_count(tmp_path) == 3
-    assert told_of_deletes(tmp_path) == ([], 0)
+    asyncio.run(log_of(tmp_path).append("crash-a", batch("kept", 3), 0))
+    if mode != "delete_before_commit":
+        done(tmp_path, "delete_before_commit")
+    before = whole(tmp_path)
+    run_planted(mode, tmp_path)
+    assert whole(tmp_path) == before
+    # Asked again, the same change is made.
+    done(tmp_path, mode)
+    assert whole(tmp_path) != before
+    assert event_count(tmp_path) == (3 if mode == "bring_back_before_commit" else 0)
 
 
-def test_a_kill_after_the_commit_of_a_delete_leaves_the_session_gone(
-    tmp_path: Path,
-) -> None:
-    idle_session(tmp_path)
-    run_planted("delete_after_commit", tmp_path)
-    assert event_count(tmp_path) == 0
-    assert told_of_deletes(tmp_path) == (["session_started", "session_deleted"], 1)
+def done(folder: Path, mode: str) -> None:
+    """Make the change of a mode, with no kill."""
+    acts = SqliteActStore(opened(folder), SystemClock(), MAX_RECORD_BYTES)
+    saved = asyncio.run(acts.save(None, OF_DELETED[mode]))
+    assert isinstance(saved, int), saved
+
+
+def whole(folder: Path) -> list[str]:
+    """Everything the store's file holds, as text."""
+    return list(opened(folder).iterdump())
 
 
 def test_a_kill_before_the_first_open_commits_leaves_a_file_the_next_open_makes(

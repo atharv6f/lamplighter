@@ -1171,11 +1171,10 @@ def side_logs_named(saved: Saved) -> list[str]:
 def deleted_gone(saved: Saved) -> list[str]:
     """No table holds a row of a session saved before its `session_deleted`.
 
-    The delete removes the session's rows in the one transaction that saves
-    the event, so a kill leaves either all of them or none. Its job ledger
-    rows stay, since each time a job was due keeps its row. A session may
-    start again under the same id, as a terminal's does, so only rows from
-    before the delete count, told by the log's position.
+    The delete puts the session's rows aside in the one transaction that
+    saves the event, so a kill leaves either all of them or none. Its job
+    ledger rows stay, since each time a job was due keeps its row. No
+    scenario brings a session back.
     """
     deletes = {
         str(e.payload["session"]): e
@@ -1243,8 +1242,7 @@ def notices_whole(saved: Saved) -> list[str]:
 
     A notice is told in one transaction: its `notice_saved` event, its row
     for the Mac, and its row for the phone when it went there. So a kill
-    leaves all of them or none. A deleted session's notice is its
-    `session_deleted` event, whose Mac row is saved with it.
+    leaves all of them or none.
     """
     events = saved.events.get(service_session_id(), ())
     wanted: dict[str, Place] = {}
@@ -1253,8 +1251,6 @@ def notices_whole(saved: Saved) -> list[str]:
         wanted[out_id] = "mac"
         if event.payload["to_phone"] is True:
             wanted[phone_copy_out_id(out_id)] = "phone"
-    for event in of(events, "session_deleted"):
-        wanted[str(event.payload["out_id"])] = "mac"
     rows = {
         row.out.out_id: row.out.place
         for row in saved.outbox

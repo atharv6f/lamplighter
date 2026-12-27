@@ -1333,7 +1333,7 @@
   "job.remove": {
    "kind": "act",
    "needs": "job_edit",
-   "doc": "Remove a job. Its past runs stay in the record, and its id is never used again.",
+   "doc": "Delete a job. It can be brought back for 30 days, with `deleted.bring_back`. Its past runs stay in the record, and its id is never used again.",
    "params": [
     [
      "job",
