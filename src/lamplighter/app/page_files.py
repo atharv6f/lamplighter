@@ -92,6 +92,17 @@ _KEEP_IN = """\
       createScriptURL: text => text,
       createScript: (text, _, into) => (into === 'Location href' ? null : text),
     })
+  } else {
+    // An older browser can't be made to ask, so there the page runs nothing.
+    const shut = document.createElement('meta')
+    shut.httpEquiv = 'Content-Security-Policy'
+    shut.content = "script-src 'none'"
+    document.head.append(shut)
+    addEventListener('DOMContentLoaded', () => {
+      const why = document.createElement('p')
+      why.textContent = 'This page needs a newer browser to work.'
+      document.body.prepend(why)
+    })
   }
   const lost = { value: undefined, configurable: false }
   for (const owner of [Element, ShadowRoot, Document]) {

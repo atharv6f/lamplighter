@@ -36,6 +36,7 @@ import WebKit
             name: PageScripting.watch, source: PageScripting.inTheAppsWorld
         ) { [weak rows, weak numbers] said in
             if said == PageScripting.pressed { return rows?.pressed() ?? () }
+            if said == PageScripting.pressBegan { return rows?.pressBegan() ?? () }
             Task { await numbers?.hear(said) }
         }
         walled = WalledPage(

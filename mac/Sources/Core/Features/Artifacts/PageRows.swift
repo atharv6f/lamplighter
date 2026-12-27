@@ -54,9 +54,9 @@ public enum PageAnswer: Sendable, Equatable {
     private let acts: ActRunner?
     private let now: @MainActor () -> ContinuousClock.Instant
     private var pressedAt: ContinuousClock.Instant?
-    /// The press that words were last put in the message box after. One press
-    /// puts them there once.
-    private var wroteAfter: ContinuousClock.Instant?
+    /// Whether the last press of a button hasn't put words in the message box
+    /// yet. One press puts them there once.
+    private var mayWrite = false
     /// The sheet's version the next save is made on: the one the page read,
     /// or a later one that differs from it only by what was saved here.
     private var known: Int?
@@ -82,12 +82,21 @@ public enum PageAnswer: Sendable, Equatable {
         pressedAt = now()
     }
 
+    /// The owner began to press something, as one presses a button. Typing and
+    /// the end of a press don't count, or a page could ask at every letter.
+    public func pressBegan() {
+        pressed()
+        mayWrite = true
+    }
+
     /// Some artifact was changed, by a chat, a job or the owner. The page
     /// draws its rows again if it was the sheet they are in. What it asks for
     /// here never counts as read by the page, so a save meanwhile is still
     /// compared with the rows the page shows.
     public func artifactsChanged() async {
         _ = await saving?.value
+        // The page's first rows may be on their way, from before the change.
+        _ = await reading?.value
         guard let shown = known else { return }
         let newest = await loader.readOnce(Calls.pageRows, PageRowsParams(page: page))
         guard case .answered(let piece) = newest, piece.version > max(shown, known ?? 0) else {
@@ -137,10 +146,10 @@ public enum PageAnswer: Sendable, Equatable {
         guard let writes, !words.isEmpty else {
             return .refused(MadePageWords.cannotAsk.text)
         }
-        guard wasJustPressed, wroteAfter != pressedAt else {
+        guard wasJustPressed, mayWrite else {
             return .refused(MadePageWords.asksAfterAPress.text)
         }
-        wroteAfter = pressedAt
+        mayWrite = false
         writes(words)
         return .done("null")
     }

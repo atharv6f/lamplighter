@@ -198,7 +198,9 @@ import Words
 
     /// The owner pressed a button of a page beside the chat. Its words go in
     /// the message box, after what the owner wrote there, and are not sent.
+    /// They are for the chat, so they are no comment on a part of the page.
     public func write(fromAPage words: String) {
+        comments.letGo()
         draft = hasWords ? draft + "\n\n" + words : words
     }
 

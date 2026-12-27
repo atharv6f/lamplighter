@@ -73,3 +73,16 @@ import Testing
     chat.write(fromAPage: "And the next.")
     #expect(chat.draft == "Plan my week.\n\nAnd the next.")
 }
+
+@MainActor @Test func aPagesWordsAreNoCommentOnThePartPressedBefore() {
+    let chat = TwoChats().open("s1")
+    let page = Artifact(
+        id: ArtifactId(rawValue: "a-00000000000a"), type: .page, title: "Log", private: false,
+        outside: false, version: 1)
+    chat.comments.press(
+        SaidPress(part: "p-000000000001", label: "Log", words: "", before: "", after: ""),
+        in: ShownArtifact(artifact: page, version: 1, look: boardLook, parts: []))
+    #expect(chat.comments.pressed != nil)
+    chat.write(fromAPage: "Plan my week.")
+    #expect(chat.comments.pressed == nil)
+}

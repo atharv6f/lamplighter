@@ -10,7 +10,9 @@ enum SeenWords {
     /// The words on one line, with nothing in them that can't be seen: a page
     /// could hide an order to the model in letters nobody sees.
     static func shown(_ text: String, most: Int = SeenWords.most) -> String {
-        let seen = String(String.UnicodeScalarView(text.unicodeScalars.filter(isSeen)))
+        // One letter can carry thousands of accents, so those are counted too.
+        let few = text.unicodeScalars.lazy.filter(isSeen).prefix(most * 4)
+        let seen = String(String.UnicodeScalarView(few))
         let line = seen.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return String(line.prefix(most))
     }

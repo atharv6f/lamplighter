@@ -74,8 +74,8 @@ public struct NumberCard: Sendable, Equatable {
         card = nil
     }
 
-    /// As many rows as a sheet's page shows.
-    private static let mostRows = 5_000
+    /// As many rows as a table of a sheet can have.
+    private static let mostRows = 20_000
 
     private struct Pressed: Decodable {
         struct Rows: Decodable {

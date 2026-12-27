@@ -142,6 +142,18 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
         #expect(await rig.saves(writes, savedAs: 5) == .int(3))
     }
 
+    @Test(.timeLimit(.minutes(1))) func aChangeDuringTheFirstReadIsDrawn() async {
+        let rig = await Rig()
+        async let answer = rig.rows.answer(asksForRows)
+        while rig.rows.waiting < 1 { await Task.yield() }
+        async let looked: Void = rig.rows.artifactsChanged()
+        await rig.answer("page.rows") { resultLine($0, piece("{}", version: 3)) }
+        #expect(await answer == .done("{}"))
+        await rig.answer("page.rows") { resultLine($0, piece("{}", version: 4)) }
+        await looked
+        #expect(rig.changes == 1)
+    }
+
     @Test(.timeLimit(.minutes(1))) func aRowIsAddedBeforeAnyWasAskedFor() async {
         let rig = await Rig()
         rig.rows.pressed()
@@ -163,13 +175,17 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
         let no = PageAnswer.refused(MadePageWords.asksAfterAPress.text)
         #expect(await rig.rows.answer(asks) == no)
         rig.rows.pressed()
+        #expect(await rig.rows.answer(asks) == no)
+        rig.rows.pressBegan()
         #expect(await rig.rows.answer(asks) == .done("null"))
+        // The same press ends, or the owner types.
+        rig.rows.pressed()
         #expect(await rig.rows.answer(asks) == no)
         // On one line, and with no letter that nobody sees.
         #expect(written == ["Find a new set of lifts"])
-        rig.time += PageRows.savesFor + .milliseconds(1)
-        rig.rows.pressed()
+        rig.rows.pressBegan()
         #expect(await rig.rows.answer(asks) == .done("null"))
+        rig.rows.pressBegan()
         rig.time += PageRows.savesFor + .milliseconds(1)
         #expect(await rig.rows.answer(asks) == no)
         #expect(written.count == 2)
@@ -179,7 +195,7 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
 
     @Test func aPageWithNoMessageBoxOrNoWordsAsksNothing() async {
         let rig = await Rig()
-        rig.rows.pressed()
+        rig.rows.pressBegan()
         let no = PageAnswer.refused(MadePageWords.cannotAsk.text)
         #expect(await rig.rows.answer(#"{"what": "ask", "text": "Hello"}"#) == no)
         rig.rows.writes = { _ in Issue.record("Nothing was asked.") }
@@ -191,6 +207,8 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
     @Test func wordsAreCutAtTheirMostAndKeepEveryLanguage() {
         #expect(SeenWords.shown("Žluťoučký kůň, 日本語, 87% 🏋") == "Žluťoučký kůň, 日本語, 87% 🏋")
         #expect(SeenWords.shown(String(repeating: "a", count: 501)).count == 500)
+        let accents = SeenWords.shown("a" + String(repeating: "\u{301}", count: 9_000))
+        #expect(accents.unicodeScalars.count == 2_000)
         // Turned the other way round, a word reads as another one.
         #expect(SeenWords.shown("a\u{202E}b\u{0007}c") == "abc")
     }
@@ -289,6 +307,22 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
         }
         await heard
         #expect(numbers.card?.rows == .couldNotRead)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aNumberOfAWholeLongTableNamesAllItsRows() async {
+        let rig = await Rig()
+        let numbers = PageNumbers(page, loader: rig.acts.link.loader)
+        let ids = Array(repeating: #"\"p-1\""#, count: 20_000).joined(separator: ",")
+        async let heard: Void = numbers.hear(
+            #"{"behind": "{\"table\":\"Log\",\"rows\":[\#(ids)]}", "words": "1","#
+                + #" "left": 1, "bottom": 2}"#)
+        let sent = await rig.answer("page.behind") { resultLine($0, Self.found) }
+        await heard
+        guard case .array(let rows)? = sent["rows"] else {
+            Issue.record("no rows were sent")
+            return
+        }
+        #expect(rows.count == 20_000)
     }
 
     @Test func aMarkThatNamesNoRowsOpensNothing() async {

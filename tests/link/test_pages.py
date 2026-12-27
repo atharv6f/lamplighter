@@ -419,6 +419,8 @@ def test_a_web_page_loses_direct_connections_before_the_page_runs(
         assert file.index(closed) < page
     # Without this the browser never asks before a move to a script's address.
     assert file.index("require-trusted-types-for 'script'") < page
+    # A browser that can't ask runs nothing of the page.
+    assert file.index("script-src 'none'") < page
 
 
 def test_a_web_page_has_no_part_that_can_t_be_looked_into(empty: World) -> None:
