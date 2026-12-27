@@ -1,0 +1,909 @@
+{
+ "scalar": {
+  "ConfigId": {
+   "doc": "A stored config's id: the hash of its text.",
+   "base": "string"
+  }
+ },
+ "enum": {
+  "Surface": {
+   "doc": "What kind of thing a candidate changes.",
+   "values": {
+    "skill": "A skill.",
+    "tool_description": "The words that describe a tool to the model.",
+    "instructions": "The standing instructions.",
+    "settings": "A setting of the config."
+   }
+  },
+  "CandidateStage": {
+   "doc": "Where a candidate stands.",
+   "values": {
+    "suggested": "It is stored and nothing tries it yet.",
+    "gate_passed": "The gate kept it on both sets of tasks. Its rollout starts here.",
+    "shadow": "It rehearses beside real jobs and does nothing.",
+    "share": "It runs a share of real jobs.",
+    "promoted": "It is the config in use.",
+    "withdrawn": "The owner or its rollout put it away, and it is out of use.",
+    "reverted": "It was in use, and the owner went back to the version before it."
+   }
+  }
+ },
+ "record": {
+  "WhoApproved": {
+   "doc": "What approved a move. It follows the code's `Approval`.",
+   "fields": [
+    [
+     "by",
+     "string",
+     "`you`, `rule` for a fixed rule of the rollout, or `wait` for the 48-hour wait."
+    ],
+    [
+     "rule",
+     "string?",
+     "The rule's name, when a rule approved it."
+    ]
+   ]
+  },
+  "GateDecision": {
+   "doc": "One decision of the gate on one set of tasks, from the book of experiments.",
+   "fields": [
+    [
+     "experiment",
+     "string",
+     "The experiment's row."
+    ],
+    [
+     "set",
+     "string",
+     "`dev` or `held_out`."
+    ],
+    [
+     "outcome",
+     "string",
+     "`keep`, `reject` or `inconclusive`."
+    ],
+    [
+     "why",
+     "string",
+     "The gate's reason: `better`, `worse`, `no_clear_difference`, `guard_failed`, `budget_reached`, `infra_over_limit` or `task_without_valid_trial`."
+    ],
+    [
+     "up",
+     "int",
+     "Tasks that got better."
+    ],
+    [
+     "down",
+     "int",
+     "Tasks that got worse."
+    ],
+    [
+     "same",
+     "int",
+     "Tasks that stayed the same."
+    ]
+   ]
+  },
+  "StageReport": {
+   "doc": "What one stage of a rollout showed. It follows the code's `ReportBody`.",
+   "fields": [
+    [
+     "stage",
+     "string",
+     "`shadow` or `share`."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was written."
+    ],
+    [
+     "within_limits",
+     "bool",
+     "Whether the stage stayed within the rollout's limits."
+    ],
+    [
+     "why",
+     "string?",
+     "When it did not: `failed`, `denied`, `limit`, `cost`, `worse` or `too_few_runs`."
+    ],
+    [
+     "runs",
+     "[RunId]",
+     "The runs it rests on."
+    ],
+    [
+     "numbers",
+     "Json",
+     "The stage's counts, as the rollout rule names them."
+    ],
+    [
+     "wanted",
+     "int",
+     "For a rehearsal stage: actions the candidate wanted and did not get."
+    ]
+   ]
+  },
+  "Candidate": {
+   "doc": "One suggested change: a stored config that differs from its parent by one change. It follows the code's `CandidateBody` and the rows of its rollout.",
+   "fields": [
+    [
+     "id",
+     "ConfigId",
+     "The candidate's config."
+    ],
+    [
+     "parent",
+     "ConfigId",
+     "The config it changes."
+    ],
+    [
+     "surface",
+     "Surface",
+     "What kind of thing it changes."
+    ],
+    [
+     "target",
+     "string",
+     "What it changes: a skill's name, a tool's name, a setting's key."
+    ],
+    [
+     "stage",
+     "CandidateStage",
+     "Where it stands."
+    ],
+    [
+     "stage_since",
+     "Time",
+     "Since when."
+    ],
+    [
+     "proposed_by",
+     "string",
+     "`you`, `model` or `agent`."
+    ],
+    [
+     "proposer_model",
+     "string?",
+     "The model that wrote it."
+    ],
+    [
+     "proposer_cost",
+     "Money?",
+     "What writing it cost. Null with no price."
+    ],
+    [
+     "reason",
+     "MarkedText",
+     "Why it was proposed."
+    ],
+    [
+     "read_outside",
+     "bool",
+     "Whether it was made from runs that read outside text. The wait never puts such a one in use."
+    ],
+    [
+     "not_measured",
+     "bool",
+     "Whether it is to be put in use without a trial."
+    ],
+    [
+     "cases",
+     "[RunId]",
+     "The runs it was made from."
+    ],
+    [
+     "share_permille",
+     "int?",
+     "The share of jobs it runs, in the share stage."
+    ],
+    [
+     "promote_after",
+     "Time?",
+     "When the wait will put it in use, when a wait is running."
+    ],
+    [
+     "can_wait",
+     "bool",
+     "False for a candidate the wait never acts on: one made from outside text, or one that changes a tool's description."
+    ],
+    [
+     "candidate_rev",
+     "Rev",
+     "Changes whenever any of this does."
+    ]
+   ]
+  },
+  "Move": {
+   "doc": "One move of a candidate's stage, or of the config in use.",
+   "fields": [
+    [
+     "at",
+     "Time",
+     "When."
+    ],
+    [
+     "stage",
+     "CandidateStage",
+     "The stage moved to."
+    ],
+    [
+     "candidate",
+     "ConfigId?",
+     "The candidate moved."
+    ],
+    [
+     "approved",
+     "WhoApproved",
+     "What approved it."
+    ],
+    [
+     "why",
+     "string?",
+     "For a withdrawal, why."
+    ],
+    [
+     "to",
+     "ConfigId?",
+     "For going back, the config gone back to."
+    ]
+   ]
+  },
+  "LoopLimits": {
+   "doc": "The loop's monthly limits and what is used of each.",
+   "fields": [
+    [
+     "month_cost",
+     "Money",
+     "The month's limit in dollars. The settings ship with 40.00."
+    ],
+    [
+     "month_spent",
+     "Money",
+     "Spent this month."
+    ],
+    [
+     "held_out_uses",
+     "int",
+     "Uses of the held-back tasks allowed a month. The settings ship with 4, and it holds for everyone, paid or not."
+    ],
+    [
+     "held_out_used",
+     "int",
+     "Used this month."
+    ],
+    [
+     "machine_hours",
+     "int?",
+     "Machine time for trials allowed a month. Null when not limited. New to build."
+    ],
+    [
+     "machine_hours_used",
+     "int?",
+     "Used this month."
+    ],
+    [
+     "only_idle_on_power",
+     "bool",
+     "Run trials only while the Mac is on power and idle. New to build."
+    ]
+   ]
+  },
+  "WaitRule": {
+   "doc": "The rollout's wait, as the code has it in `bench/rollout_rule.toml`.",
+   "fields": [
+    [
+     "on",
+     "bool",
+     "Whether the wait is on. Today it is always on. A switch, off by default, is new to build."
+    ],
+    [
+     "after_promotions",
+     "int",
+     "How many promotions in a row, counted since the owner's last override, withdrawal or going back, before the wait may act. The code has 10."
+    ],
+    [
+     "hours",
+     "int",
+     "How long it waits for a no. The code has 48."
+    ],
+    [
+     "streak",
+     "int",
+     "The owner's promotions in a row now."
+    ]
+   ]
+  },
+  "StoredConfig": {
+   "doc": "One stored version of how Lamplighter behaves: its settings' behaviour tables, the instructions, the skills and the tool descriptions. A stored config is never changed and never removed.",
+   "fields": [
+    [
+     "id",
+     "ConfigId",
+     "Its id."
+    ],
+    [
+     "in_use",
+     "bool",
+     "Whether it is the config in use."
+    ],
+    [
+     "since",
+     "Time?",
+     "Since when it was last put in use."
+    ],
+    [
+     "put_in_use_by",
+     "WhoApproved?",
+     "What put it in use."
+    ],
+    [
+     "candidate",
+     "bool",
+     "Whether it came from a candidate."
+    ],
+    [
+     "not_measured",
+     "bool",
+     "Whether it was put in use without a trial."
+    ],
+    [
+     "out_of_use",
+     "bool",
+     "True for a withdrawn or reverted one, which is never put in use again."
+    ]
+   ]
+  },
+  "ConfigPart": {
+   "doc": "One part of a config that differs between two versions.",
+   "fields": [
+    [
+     "surface",
+     "Surface",
+     "What kind of thing it is."
+    ],
+    [
+     "target",
+     "string",
+     "Which: a skill's name, a setting's key."
+    ],
+    [
+     "before",
+     "MarkedText?",
+     "Its text in the first version. Null when it is new."
+    ],
+    [
+     "after",
+     "MarkedText?",
+     "Its text in the second. Null when it is gone."
+    ],
+    [
+     "loosens",
+     "bool",
+     "True when the second version allows something the first did not."
+    ]
+   ]
+  },
+  "Experiment": {
+   "doc": "One experiment from the book: its plan and its decision.",
+   "fields": [
+    [
+     "id",
+     "string",
+     "The experiment's id."
+    ],
+    [
+     "planned_at",
+     "Time",
+     "When it was planned."
+    ],
+    [
+     "what",
+     "MarkedText",
+     "What it compares."
+    ],
+    [
+     "set",
+     "string",
+     "The set of tasks: `dev` or `held_out`."
+    ],
+    [
+     "outcome",
+     "string?",
+     "The gate's outcome, once decided."
+    ],
+    [
+     "why",
+     "string?",
+     "The gate's reason."
+    ],
+    [
+     "up",
+     "int?",
+     "Tasks that got better."
+    ],
+    [
+     "down",
+     "int?",
+     "Tasks that got worse."
+    ],
+    [
+     "same",
+     "int?",
+     "Tasks that stayed the same."
+    ],
+    [
+     "cost",
+     "Money?",
+     "What it cost."
+    ]
+   ]
+  },
+  "ChangedTask": {
+   "doc": "One task whose result differs between the two sides of an experiment.",
+   "fields": [
+    [
+     "task",
+     "string",
+     "The task."
+    ],
+    [
+     "before",
+     "string",
+     "Its result on the first side."
+    ],
+    [
+     "after",
+     "string",
+     "Its result on the second."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "improvement": {
+   "doc": "The improvement loop as records, and its acts: try, promote, withdraw, go back.",
+   "after": [
+    "sessions",
+    "notices"
+   ]
+  },
+  "configs": {
+   "doc": "The stored versions, the owner's draft, the difference between two, and putting the draft in use.",
+   "after": [
+    "sessions"
+   ]
+  },
+  "experiments": {
+   "doc": "The book of experiments, to read.",
+   "after": [
+    "sessions"
+   ]
+  }
+ },
+ "reason": {
+  "loop_limit": {
+   "kind": "denied",
+   "doc": "The loop's monthly limit is reached: dollars, uses of the held-back tasks, or machine time."
+  },
+  "another_in_rollout": {
+   "kind": "conflict",
+   "doc": "Another candidate is in rollout. One at a time."
+  },
+  "stage_not_done": {
+   "kind": "conflict",
+   "doc": "The candidate has not finished the stage this needs."
+  },
+  "bad_draft": {
+   "kind": "invalid_input",
+   "doc": "The draft does not make a config: a setting is wrong or a skill breaks a rule. `message` says which."
+  }
+ },
+ "method": {
+  "candidate.list": {
+   "kind": "read",
+   "needs": "improvement",
+   "doc": "The candidates: the one in rollout first, then the suggested, then the ended.",
+   "params": [
+    [
+     "ended",
+     "bool?",
+     "Also the withdrawn and the reverted."
+    ]
+   ],
+   "result": [
+    [
+     "candidates",
+     "[Candidate]",
+     "The candidates."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `improvement` collection."
+    ]
+   ]
+  },
+  "candidate.get": {
+   "kind": "read",
+   "needs": "improvement",
+   "doc": "One candidate with all its evidence, shown before anything is done: the change in full, each gate decision, and each stage's report.",
+   "params": [
+    [
+     "candidate",
+     "ConfigId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "candidate",
+     "Candidate",
+     "The candidate."
+    ],
+    [
+     "before",
+     "MarkedText?",
+     "The text it replaces. Null for something new."
+    ],
+    [
+     "after",
+     "MarkedText",
+     "The text it puts in."
+    ],
+    [
+     "gate",
+     "[GateDecision]",
+     "The gate's decisions."
+    ],
+    [
+     "reports",
+     "[StageReport]",
+     "Each stage's report, oldest first."
+    ],
+    [
+     "moves",
+     "[Move]",
+     "Every move of its stage, with who approved it."
+    ]
+   ]
+  },
+  "candidate.try": {
+   "kind": "act",
+   "needs": "improvement",
+   "doc": "Start a candidate's trial: the gate on both sets of tasks, then its rollout. It spends from the loop's monthly limits.",
+   "params": [
+    [
+     "candidate",
+     "ConfigId",
+     "Which."
+    ],
+    [
+     "candidate_rev",
+     "Rev",
+     "The candidate as the owner saw it."
+    ]
+   ],
+   "result": [
+    [
+     "operation",
+     "Operation",
+     "The gate's run."
+    ]
+   ],
+   "gives": "Candidate",
+   "confirm": "strong",
+   "safe_mode": "refused",
+   "why": "A trial runs the candidate beside and then in place of real jobs. It is a standing change, and the owner confirms it after reading the whole change.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "loop_limit",
+    "another_in_rollout"
+   ]
+  },
+  "candidate.promote": {
+   "kind": "act",
+   "needs": "improvement",
+   "doc": "Put a candidate in use. `not_measured` puts one in use without its trial: a separate, named choice whose challenge says \"Not measured\".",
+   "params": [
+    [
+     "candidate",
+     "ConfigId",
+     "Which."
+    ],
+    [
+     "candidate_rev",
+     "Rev",
+     "The candidate as the owner saw it, evidence and all."
+    ],
+    [
+     "not_measured",
+     "bool",
+     "True to skip the trial."
+    ]
+   ],
+   "result": [
+    [
+     "active",
+     "ConfigId",
+     "The config now in use."
+    ]
+   ],
+   "confirm": "strong",
+   "safe_mode": "works",
+   "why": "A promotion changes how every later run behaves.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "stage_not_done"
+   ]
+  },
+  "candidate.withdraw": {
+   "kind": "act",
+   "needs": "improvement",
+   "doc": "Put a candidate away: one that waits for its trial, or the one in its rollout, which stops its wait too. It takes power away, so it is a press.",
+   "params": [
+    [
+     "candidate",
+     "ConfigId",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  },
+  "improvement.get": {
+   "kind": "read",
+   "needs": "improvement",
+   "doc": "The loop at a glance: the config in use, the candidate in rollout, the limits, the wait and every move so far.",
+   "result": [
+    [
+     "active",
+     "ConfigId?",
+     "The config in use."
+    ],
+    [
+     "go_back_to",
+     "ConfigId?",
+     "The config a going-back would put in use."
+    ],
+    [
+     "in_rollout",
+     "Candidate?",
+     "The one candidate in rollout."
+    ],
+    [
+     "limits",
+     "LoopLimits",
+     "The monthly limits."
+    ],
+    [
+     "wait",
+     "WaitRule",
+     "The wait."
+    ],
+    [
+     "moves",
+     "[Move]",
+     "Every move, newest first."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `improvement` collection."
+    ]
+   ]
+  },
+  "improvement.go_back": {
+   "kind": "act",
+   "needs": "improvement",
+   "doc": "Go back to the version before the one in use. The one left is out of use for good.",
+   "params": [
+    [
+     "to",
+     "ConfigId",
+     "The version to go back to, as `improvement.get` named it."
+    ]
+   ],
+   "result": [
+    [
+     "active",
+     "ConfigId",
+     "The config now in use."
+    ]
+   ],
+   "confirm": "strong",
+   "safe_mode": "works",
+   "why": "Going back changes how every later run behaves, as a promotion does. Today the command asks nothing; the owner confirmed on 10 Dec 2026 that in the app it takes the stronger confirmation.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown"
+   ]
+  },
+  "improvement.set": {
+   "kind": "act",
+   "needs": "improvement",
+   "doc": "Change the loop's own settings: the wait, the monthly limits, and running trials only while idle and on power.",
+   "params": [
+    [
+     "wait_on",
+     "bool?",
+     "Switch the wait on or off."
+    ],
+    [
+     "month_cost",
+     "Money?",
+     "The month's limit in dollars."
+    ],
+    [
+     "machine_hours",
+     "int?",
+     "The month's limit on machine time."
+    ],
+    [
+     "only_idle_on_power",
+     "bool?",
+     "Run trials only while the Mac is on power and idle."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "Switching the wait on lets a change go in use with no answer from the owner, so it adds standing power. Switching it off, or lowering a limit, takes power away and is a press.",
+   "reasons": [
+    "confirmation_needed"
+   ]
+  },
+  "config.list": {
+   "kind": "read",
+   "needs": "configs",
+   "doc": "The stored versions, newest use first, and how the owner's draft stands.",
+   "result": [
+    [
+     "configs",
+     "[StoredConfig]",
+     "The versions."
+    ],
+    [
+     "draft_differs",
+     "bool",
+     "Whether the owner's draft differs from the config in use."
+    ],
+    [
+     "draft_problem",
+     "MarkedText?",
+     "Why the draft could not be put in use, when it could not."
+    ],
+    [
+     "draft_hash",
+     "Hash?",
+     "The hash of the draft as it stands."
+    ]
+   ]
+  },
+  "config.diff": {
+   "kind": "read",
+   "needs": "configs",
+   "doc": "The difference between two versions, part by part. `draft` names the owner's draft.",
+   "params": [
+    [
+     "from",
+     "string",
+     "A config id, or `draft`."
+    ],
+    [
+     "to",
+     "string",
+     "A config id, or `draft`."
+    ]
+   ],
+   "result": [
+    [
+     "parts",
+     "[ConfigPart]",
+     "The parts that differ."
+    ]
+   ]
+  },
+  "config.use_draft": {
+   "kind": "act",
+   "needs": "configs",
+   "doc": "Store the owner's draft and put it in use. The record keeps that the owner did it by hand.",
+   "params": [
+    [
+     "draft_hash",
+     "Hash",
+     "The draft as the owner saw its difference."
+    ],
+    [
+     "reason",
+     "string?",
+     "The owner's note for the record."
+    ]
+   ],
+   "result": [
+    [
+     "active",
+     "ConfigId",
+     "The config now in use."
+    ]
+   ],
+   "confirm": "strong",
+   "safe_mode": "works",
+   "why": "It changes how every later run behaves, and it is the one way a rule is loosened.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "bad_draft"
+   ]
+  },
+  "experiment.list": {
+   "kind": "read",
+   "needs": "experiments",
+   "doc": "The book of experiments, newest first.",
+   "params": [
+    [
+     "cursor",
+     "Cursor?",
+     "Where the page starts."
+    ],
+    [
+     "limit",
+     "int?",
+     "How many."
+    ]
+   ],
+   "result": [
+    [
+     "experiments",
+     "[Experiment]",
+     "The page."
+    ],
+    [
+     "next",
+     "Cursor?",
+     "Where the next page starts, when there is one."
+    ]
+   ]
+  },
+  "experiment.get": {
+   "kind": "read",
+   "needs": "experiments",
+   "doc": "One experiment in full: every row the book has for it, and each task that changed.",
+   "params": [
+    [
+     "experiment",
+     "string",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "experiment",
+     "Experiment",
+     "The experiment."
+    ],
+    [
+     "rows",
+     "[Json]",
+     "The book's rows for it, as saved, for the Developer page."
+    ],
+    [
+     "changed_tasks",
+     "[ChangedTask]",
+     "Each task whose result changed."
+    ]
+   ]
+  }
+ },
+ "collection": {
+  "improvement": {
+   "doc": "Candidates, moves, the config in use and the stored versions.",
+   "read": "improvement.get"
+  },
+  "experiments": {
+   "doc": "The book of experiments.",
+   "read": "experiment.list"
+  }
+ }
+}

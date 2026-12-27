@@ -1,0 +1,1038 @@
+{
+ "enum": {
+  "RouteChoice": {
+   "doc": "Which model does the work that is not private. Private work always uses only the model on this Mac.",
+   "values": {
+    "this_mac_only": "Only the model on this Mac.",
+    "this_mac_first": "The model on this Mac first, moving up to the paid model when it fails.",
+    "paid_only": "The paid model. This is how the settings ship."
+   }
+  },
+  "ModelUse": {
+   "doc": "What a model is used for.",
+   "values": {
+    "main": "Chats and jobs. Each run starts on it.",
+    "backup": "Takes over a run that the main model cannot finish.",
+    "private": "Private chats. Only a model on this Mac. A main or backup model on this Mac takes this use too when it is set."
+   }
+  },
+  "ModelApp": {
+   "doc": "What runs a model on this Mac. The owner starts and stops their own apps.",
+   "values": {
+    "ollama": "Ollama.",
+    "lm_studio": "LM Studio.",
+    "llama_cpp": "A llama.cpp server the owner started.",
+    "lamplighter": "No app of the owner's: the model files already on this Mac, which Lamplighter runs itself."
+   }
+  },
+  "ModelAppState": {
+   "doc": "Whether an app that runs models can be asked now.",
+   "values": {
+    "ready": "It answers, and its models are listed.",
+    "loading": "It is up and not ready yet.",
+    "needs_token": "It asks for a token of its own, so its models are not known.",
+    "closed": "It is installed and is not serving now.",
+    "unreadable": "It answers in a way this version does not know."
+   }
+  },
+  "LinkProblem": {
+   "doc": "Why a link to Hugging Face gave no model.",
+   "values": {
+    "no_such": "No model is there, or not for everyone.",
+    "not_chat": "The model does not chat.",
+    "no_gguf": "Nobody gives the model as a GGUF file, which is what runs on this Mac."
+   }
+  },
+  "UnfitReason": {
+   "doc": "Why a model cannot be used.",
+   "values": {
+    "not_on_this_mac": "The app has it from another computer, or does not say where it runs.",
+    "no_tools": "It cannot call tools, or the app does not say that it can.",
+    "small_window": "It takes in too little text at once, or the app does not say how much.",
+    "too_big": "It needs more memory than this Mac can give it.",
+    "needs_account": "Its owner gives it on Hugging Face only to accounts they let in."
+   }
+  },
+  "DownloadState": {
+   "doc": "Where the download of a model stands.",
+   "values": {
+    "downloading": "It is on its way.",
+    "waiting": "The network or Hugging Face does not answer now. It goes on by itself once they do.",
+    "failed": "It stopped, and `problem` says why. Asking for it again starts it again from what is here."
+   }
+  },
+  "DownloadProblem": {
+   "doc": "Why a download failed.",
+   "values": {
+    "no_space": "The disk has no room for it.",
+    "gone": "Hugging Face has no such model file, or no longer.",
+    "needs_account": "Its owner gives it only to accounts they let in.",
+    "damaged": "The file that came is not the one Hugging Face names. It was removed.",
+    "disk": "The disk could not be written or read.",
+    "fault": "Something failed inside the service."
+   }
+  },
+  "LocalTestState": {
+   "doc": "Where the test of a model on this Mac stands.",
+   "values": {
+    "waiting": "It starts by itself, once no chat and no job runs.",
+    "testing": "It is asking its questions.",
+    "tested": "It has ended, and `result` says what it found.",
+    "failed": "The model did not answer. Asking for the test again starts it again.",
+    "stopped": "The owner stopped it."
+   }
+  },
+  "AnsweredAs": {
+   "doc": "What a model did with one question of its test.",
+   "values": {
+    "found": "It gave the answer that only a search leads to.",
+    "not_known": "It gave no answer.",
+    "made_up": "It gave an answer that is not the right one."
+   }
+  },
+  "ModelWeakness": {
+   "doc": "What a model did badly in its test.",
+   "values": {
+    "makes_up": "It made up answers.",
+    "finds_few": "It found too few of the answers."
+   }
+  }
+ },
+ "record": {
+  "Model": {
+   "doc": "One model in the settings.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "Its name in the settings."
+    ],
+    [
+     "label",
+     "string?",
+     "The model's own name in plain words, such as Qwen4 35B, if the settings file gives one."
+    ],
+    [
+     "shown_as",
+     "string?",
+     "The name the owner gave it with `model.rename`, to show in its place, if any."
+    ],
+    [
+     "on_this_mac",
+     "bool",
+     "Whether it runs on this Mac."
+    ],
+    [
+     "priced",
+     "bool",
+     "Whether its calls have a price."
+    ],
+    [
+     "here",
+     "bool?",
+     "For a model on this Mac, false when the settings name it and it was never downloaded or its file is gone, so it cannot answer. Null for a paid model."
+    ],
+    [
+     "up",
+     "bool?",
+     "For a model on this Mac, whether its server answers now."
+    ],
+    [
+     "down_since",
+     "Time?",
+     "Since when it has not answered."
+    ],
+    [
+     "weights_hash",
+     "Hash?",
+     "For a model on this Mac, the hash its weights must have."
+    ],
+    [
+     "key_set",
+     "bool?",
+     "For a paid model, whether its key is in the Keychain."
+    ],
+    [
+     "images",
+     "bool?",
+     "Whether it sees images."
+    ],
+    [
+     "app",
+     "ModelApp?",
+     "What runs it, for a model on this Mac that the owner put there. Null for any other."
+    ]
+   ]
+  },
+  "AppModel": {
+   "doc": "One model that an app on this Mac offers.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "What the app calls it."
+    ],
+    [
+     "label",
+     "string",
+     "The model's own name in plain words."
+    ],
+    [
+     "shown_as",
+     "string?",
+     "The name the owner gave it with `model.rename`, to show in its place, if any."
+    ],
+    [
+     "size_bytes",
+     "int?",
+     "Its size on the disk, if the app says."
+    ],
+    [
+     "unfit",
+     "UnfitReason?",
+     "Why it cannot be used, when it cannot."
+    ],
+    [
+     "model",
+     "string?",
+     "Its name in the settings, once it has been used."
+    ],
+    [
+     "can_delete",
+     "bool",
+     "Whether it is a file Lamplighter downloaded, which `model.delete_file` deletes."
+    ]
+   ]
+  },
+  "ModelProvider": {
+   "doc": "A company whose models are used with an API key the owner made there. Its name is the key's name in the Keychain too.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "Its name in the settings and in the Keychain."
+    ],
+    [
+     "label",
+     "string",
+     "The name to show."
+    ],
+    [
+     "key_page",
+     "string?",
+     "The page where the owner makes a key, or the provider's own page about its models. Null for an account added by its address."
+    ],
+    [
+     "credit_page",
+     "string?",
+     "The page where the owner adds credit, or sees how much of a plan is used. Null where it is not known."
+    ],
+    [
+     "key_set",
+     "bool?",
+     "Whether the service holds a key for it that it did not refuse, or a sign-in to it. Null where none was looked for."
+    ],
+    [
+     "models",
+     "[ProviderModel]",
+     "Its models, newest first. Empty while there is no key for it."
+    ],
+    [
+     "keyless",
+     "bool?",
+     "True for an account added without a key, since its server asks for none. Null for any other."
+    ]
+   ]
+  },
+  "OtherProvider": {
+   "doc": "A provider the owner can add an account at, beside those `model.providers` always lists.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "Its name in the settings and in the Keychain."
+    ],
+    [
+     "label",
+     "string",
+     "The name to show."
+    ],
+    [
+     "address",
+     "string",
+     "Where its models are called, and its key is sent."
+    ],
+    [
+     "page",
+     "string",
+     "Its own page about its models."
+    ]
+   ]
+  },
+  "ProviderModel": {
+   "doc": "One model of a provider.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "What the provider calls it."
+    ],
+    [
+     "label",
+     "string",
+     "The name to show."
+    ],
+    [
+     "input_price",
+     "Money?",
+     "What a million tokens it reads cost, when none is cached."
+    ],
+    [
+     "output_price",
+     "Money?",
+     "What a million tokens it writes cost."
+    ],
+    [
+     "model",
+     "string?",
+     "Its name in the settings, once it has been used."
+    ]
+   ]
+  },
+  "AppOnThisMac": {
+   "doc": "One app on this Mac that runs models, and what it offers.",
+   "fields": [
+    [
+     "app",
+     "ModelApp",
+     "The app."
+    ],
+    [
+     "state",
+     "ModelAppState",
+     "Whether it can be asked now."
+    ],
+    [
+     "models",
+     "[AppModel]",
+     "Its models. Empty in every state but `ready`."
+    ]
+   ]
+  },
+  "ModelOffer": {
+   "doc": "One model that can be downloaded from Hugging Face, in the size the service chose, or the one the owner's link names.",
+   "fields": [
+    [
+     "repo",
+     "string",
+     "Its repository, as owner and name."
+    ],
+    [
+     "file",
+     "string",
+     "The path of its first file there."
+    ],
+    [
+     "name",
+     "string",
+     "The path its file has on this Mac once it is here."
+    ],
+    [
+     "label",
+     "string",
+     "The name to show."
+    ],
+    [
+     "size_bytes",
+     "int",
+     "What it takes on the disk."
+    ],
+    [
+     "unfit",
+     "UnfitReason?",
+     "Why it cannot be used, when it cannot."
+    ],
+    [
+     "here",
+     "bool",
+     "Whether it is on this Mac already, from an earlier download."
+    ]
+   ]
+  },
+  "ModelDownload": {
+   "doc": "One model on its way to this Mac.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "The path its file has once it is here."
+    ],
+    [
+     "repo",
+     "string",
+     "Its repository, as owner and name."
+    ],
+    [
+     "file",
+     "string",
+     "The path of its first file there."
+    ],
+    [
+     "label",
+     "string",
+     "The name to show."
+    ],
+    [
+     "size_bytes",
+     "int",
+     "What it takes on the disk."
+    ],
+    [
+     "done_bytes",
+     "int",
+     "How much of it is here."
+    ],
+    [
+     "state",
+     "DownloadState",
+     "Where it stands."
+    ],
+    [
+     "problem",
+     "DownloadProblem?",
+     "Why it failed, when it did."
+    ],
+    [
+     "model",
+     "string?",
+     "What the settings call it. Null for one never chosen as a main or backup model."
+    ]
+   ]
+  },
+  "TestedAnswer": {
+   "doc": "One question of a model's test, and what the model did with it.",
+   "fields": [
+    [
+     "question",
+     "string",
+     "The question."
+    ],
+    [
+     "reply",
+     "MarkedText",
+     "The model's reply, cut when it is long. Empty when it gave none."
+    ],
+    [
+     "right",
+     "string",
+     "The right answer."
+    ],
+    [
+     "answered_as",
+     "AnsweredAs",
+     "What the model did."
+    ]
+   ]
+  },
+  "ModelTestResult": {
+   "doc": "What the test of a model showed. The questions are about things that do not exist, so an answer comes from a search or is made up.",
+   "fields": [
+    [
+     "tested_at",
+     "Time",
+     "When it ended."
+    ],
+    [
+     "weakness",
+     "ModelWeakness?",
+     "What the model did badly. Null for one that did well."
+    ],
+    [
+     "answers",
+     "[TestedAnswer]",
+     "Each question, in the order asked."
+    ]
+   ]
+  },
+  "LocalModelTest": {
+   "doc": "The test of one model on this Mac: where it stands, and what the last one showed.",
+   "fields": [
+    [
+     "app",
+     "ModelApp",
+     "The app that has the model."
+    ],
+    [
+     "name",
+     "string",
+     "What the app calls the model, or the path of its file. For one that this repo's scripts serve, its name in the settings, with the app `lamplighter`."
+    ],
+    [
+     "state",
+     "LocalTestState",
+     "Where it stands."
+    ],
+    [
+     "done",
+     "int",
+     "The questions asked so far."
+    ],
+    [
+     "of",
+     "int",
+     "The questions it asks."
+    ],
+    [
+     "result",
+     "ModelTestResult?",
+     "What the last finished test showed. Null before the first."
+    ]
+   ]
+  },
+  "ModelComparison": {
+   "doc": "What comparing a model on this Mac with the one in use showed. The rule that decides is fixed before the comparison runs.",
+   "fields": [
+    [
+     "model",
+     "string",
+     "The model tried."
+    ],
+    [
+     "against",
+     "string",
+     "The model in use."
+    ],
+    [
+     "ran_at",
+     "Time",
+     "When."
+    ],
+    [
+     "rows",
+     "[ComparisonRow]",
+     "One row a measure."
+    ],
+    [
+     "requirements_met",
+     "int",
+     "How many of the hard requirements it met."
+    ],
+    [
+     "requirements",
+     "int",
+     "How many there are."
+    ],
+    [
+     "verdict",
+     "string",
+     "The fixed rule's answer: `better`, `worse` or `no_clear_difference`."
+    ]
+   ]
+  },
+  "ComparisonRow": {
+   "doc": "One measure of a model comparison.",
+   "fields": [
+    [
+     "measure",
+     "string",
+     "What was measured. Example: `first_word_seconds`."
+    ],
+    [
+     "tried",
+     "number?",
+     "The tried model's figure."
+    ],
+    [
+     "in_use",
+     "number?",
+     "The figure of the model in use."
+    ],
+    [
+     "unit",
+     "string",
+     "The unit."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "models": {
+   "doc": "The models, whether each answers, which work uses which, and the comparison of another model.",
+   "after": [
+    "settings"
+   ]
+  }
+ },
+ "reason": {
+  "no_local_model": {
+   "kind": "invalid_input",
+   "doc": "No model on this Mac is set up."
+  },
+  "hugging_face_down": {
+   "kind": "unavailable",
+   "doc": "Hugging Face did not answer, or answered in a way the service does not know. Try again later."
+  },
+  "failed_try": {
+   "kind": "invalid_input",
+   "doc": "The model could not do a small job with a tool, so no chat could use it. `message` says why."
+  }
+ },
+ "method": {
+  "model.list": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "The models, whether each answers now, and which work uses which.",
+   "result": [
+    [
+     "models",
+     "[Model]",
+     "The models."
+    ],
+    [
+     "choice",
+     "RouteChoice?",
+     "Which of the three choices the routes amount to. Null when the routes were written by hand into something else."
+    ],
+    [
+     "routes",
+     "{[string]}",
+     "Each route by its name, as the list of models it tries in order."
+    ],
+    [
+     "main",
+     "string?",
+     "The name of the model that chats and jobs start on. Null while no config is in use."
+    ],
+    [
+     "backup",
+     "string?",
+     "The name of the model that takes over when the main one cannot finish, if any."
+    ],
+    [
+     "private",
+     "string?",
+     "The name of the model on this Mac that answers private chats, if any."
+    ],
+    [
+     "moved_up",
+     "int",
+     "Runs that moved up to the paid model in the last 7 days."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `models` collection."
+    ]
+   ]
+  },
+  "model.choose": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Choose which model does the work that is not private. It is a change to the config in use.",
+   "params": [
+    [
+     "choice",
+     "RouteChoice",
+     "The choice."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The `models` mark the owner saw."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "A choice that sends more work to the paid model sends more off this Mac and can spend money, so the service treats it as adding power. A choice that keeps more on this Mac is a press.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "no_key",
+    "no_local_model"
+   ]
+  },
+  "model.assign": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Set the main model or the backup. It is a change to the config in use. A new main model that was the backup leaves no backup.",
+   "params": [
+    [
+     "use",
+     "ModelUse",
+     "The use to set."
+    ],
+    [
+     "model",
+     "string?",
+     "The model's name in the settings. Null only for `backup`, which then has none. The backup may not be the main model: that is refused with `bad_request`."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The `models` mark the owner saw."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "A main or backup model that sends work off this Mac which stayed on it adds power. Any other change is a press.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "no_key"
+   ]
+  },
+  "model.on_apps": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "The models that other apps on this Mac offer now. The apps are asked at each read. Nothing is loaded or started, and nothing leaves this Mac.",
+   "result": [
+    [
+     "apps",
+     "[AppOnThisMac]",
+     "The apps found, in a fixed order."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `models` collection."
+    ]
+   ]
+  },
+  "model.assign_from_app": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Set the main model or the backup to a model of an app on this Mac. The model is written into the settings first, if they do not name it. It is a change to the config in use.",
+   "params": [
+    [
+     "use",
+     "ModelUse?",
+     "The use to set. Null only writes the model into the settings, for `session.set_model`."
+    ],
+    [
+     "app",
+     "ModelApp",
+     "The app."
+    ],
+    [
+     "name",
+     "string",
+     "What the app calls the model, or the path of its file."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The `models` mark the owner saw."
+    ]
+   ],
+   "result": [
+    [
+     "model",
+     "string",
+     "The model's name in the settings."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "The model runs on this Mac, so alone this is done at once. Other changes in the draft go in use with it, and ask as they would by themselves.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown"
+   ]
+  },
+  "model.providers": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "The providers of models that an API key can be added for, and the models of each one that has a key. The owner's ChatGPT plan, `chatgpt`, comes after them, and is signed in to with no key. The accounts the owner added at other providers come last. Only the plan and an account added by its address are asked for their models.",
+   "result": [
+    [
+     "providers",
+     "[ModelProvider]",
+     "The providers, in a fixed order."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `models` collection."
+    ]
+   ]
+  },
+  "model.other_providers": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "The other providers the owner can add an account at, by name. The list comes with the service, and nothing is asked of a provider.",
+   "result": [
+    [
+     "providers",
+     "[OtherProvider]",
+     "The providers, by the name to show."
+    ]
+   ]
+  },
+  "model.assign_from_provider": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Set the main model or the backup to a model of a provider. The model is written into the settings first, if they do not name it. It is a change to the config in use. A model of an account added by its address is given one small job first, which its account may bill.",
+   "params": [
+    [
+     "use",
+     "ModelUse?",
+     "The use to set. Null only writes the model into the settings, for `session.set_model`."
+    ],
+    [
+     "provider",
+     "string",
+     "The provider's name."
+    ],
+    [
+     "name",
+     "string",
+     "What the provider calls the model."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The `models` mark the owner saw."
+    ]
+   ],
+   "result": [
+    [
+     "model",
+     "string",
+     "The model's name in the settings."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "A main or backup model that sends work off this Mac which stayed on it adds power. Any other change is a press.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "no_key",
+    "failed_try"
+   ]
+  },
+  "model.search": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "Look for models to download on Hugging Face. The words are sent there. Nothing is downloaded.",
+   "params": [
+    [
+     "words",
+     "string",
+     "What to look for, or a link to a model or to someone's models there. Empty gives a short list of popular models that fit this Mac."
+    ]
+   ],
+   "result": [
+    [
+     "offers",
+     "[ModelOffer]",
+     "The models found, best match first."
+    ],
+    [
+     "why_none",
+     "LinkProblem?",
+     "Why there are none, when the words were a link."
+    ]
+   ],
+   "reasons": [
+    "hugging_face_down"
+   ]
+  },
+  "model.downloads": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "The models on their way to this Mac. One that has arrived is a model of `model.on_apps`, under the app `lamplighter`.",
+   "result": [
+    [
+     "downloads",
+     "[ModelDownload]",
+     "In the order they were asked for."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `downloads` collection."
+    ]
+   ]
+  },
+  "model.download": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Download a model. It goes on by itself after a lost network and after a restart. One that is on its way, or here, is left as it is.",
+   "params": [
+    [
+     "repo",
+     "string",
+     "Its repository, as the offer gives it."
+    ],
+    [
+     "file",
+     "string",
+     "The path of its first file there."
+    ]
+   ],
+   "result": [
+    [
+     "name",
+     "string",
+     "The path its file has once it is here."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "model.cancel_download": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Stop a download and remove what is here of it.",
+   "params": [
+    [
+     "name",
+     "string",
+     "The path of its file."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "model.delete_file": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Delete a downloaded model from this Mac. The main model and the backup are refused with `bad_request`, and so is a file that another app keeps.",
+   "params": [
+    [
+     "name",
+     "string",
+     "The path of its file."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  },
+  "model.rename": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Give a model on this Mac the name the app shows for it. Its own name stays where it tells which model answered: in a run's details, in the traces, and in what the model is told of itself. A paid model is refused with `bad_request`.",
+   "params": [
+    [
+     "model",
+     "string",
+     "The model's name in the settings."
+    ],
+    [
+     "shown_as",
+     "string?",
+     "The name to show, of up to 60 characters. Null shows its own name again."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
+  },
+  "model.compare": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Compare another model on this Mac with the one in use. It takes a long while and uses the Mac's memory.",
+   "params": [
+    [
+     "model",
+     "string",
+     "The model to try."
+    ]
+   ],
+   "result": [
+    [
+     "operation",
+     "Operation",
+     "The comparison."
+    ]
+   ],
+   "gives": "ModelComparison",
+   "confirm": "press",
+   "safe_mode": "refused"
+  },
+  "model.compared": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "The comparisons run so far.",
+   "result": [
+    [
+     "comparisons",
+     "[ModelComparison]",
+     "Newest first."
+    ]
+   ]
+  },
+  "model.tests": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "The tests of the models on this Mac. A model with no test yet is not in it.",
+   "result": [
+    [
+     "tests",
+     "[LocalModelTest]",
+     "In no order."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `model_tests` collection."
+    ]
+   ]
+  },
+  "model.test": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Test a model on this Mac: it is asked questions that need a search, which finds pages made up for the test, so nothing leaves this Mac. One is tested by itself after its download, and when it is first chosen. A test under way is left as it is. The test gives way to chats and jobs, and goes on after a restart from its first question.",
+   "params": [
+    [
+     "app",
+     "ModelApp",
+     "The app that has the model."
+    ],
+    [
+     "name",
+     "string",
+     "What the app calls the model, or the path of its file. For one that this repo's scripts serve, its name in the settings, with the app `lamplighter`."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "refused"
+  },
+  "model.stop_test": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Stop the test of a model. What an earlier test showed is kept.",
+   "params": [
+    [
+     "app",
+     "ModelApp",
+     "The app that has the model."
+    ],
+    [
+     "name",
+     "string",
+     "What the app calls the model, or the path of its file. For one that this repo's scripts serve, its name in the settings, with the app `lamplighter`."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  }
+ },
+ "collection": {
+  "models": {
+   "doc": "Models, routes and whether each local server is up.",
+   "read": "model.list"
+  },
+  "downloads": {
+   "doc": "The models on their way to this Mac.",
+   "read": "model.downloads"
+  },
+  "model_tests": {
+   "doc": "The tests of the models on this Mac.",
+   "read": "model.tests"
+  }
+ }
+}

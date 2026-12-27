@@ -1,0 +1,302 @@
+{
+ "scalar": {
+  "SkillName": {
+   "doc": "A skill's name, which is also its folder's name.",
+   "base": "string"
+  }
+ },
+ "enum": {
+  "SkillAuthor": {
+   "doc": "Who wrote a skill. It decides what putting it in use takes.",
+   "values": {
+    "you": "The owner wrote or edited it. Save is a press, and it is in use at once.",
+    "lamplighter": "Lamplighter wrote it. It is a suggestion, and goes through a trial."
+   }
+  },
+  "SkillState": {
+   "doc": "Where a skill stands.",
+   "values": {
+    "in_use": "It is in the config in use.",
+    "suggested": "Lamplighter suggested it. It changes nothing yet.",
+    "on_trial": "It is being tried.",
+    "waiting": "Its trial is over and it waits for the owner.",
+    "left_out": "It breaks a rule for skills and is not loaded. `problem` says why."
+   }
+  }
+ },
+ "record": {
+  "Skill": {
+   "doc": "One skill.",
+   "fields": [
+    [
+     "name",
+     "SkillName",
+     "Its name: 1 to 64 small letters, digits and hyphens."
+    ],
+    [
+     "description",
+     "MarkedText",
+     "Its one line, which the model sees at every run."
+    ],
+    [
+     "author",
+     "SkillAuthor",
+     "Who wrote it."
+    ],
+    [
+     "state",
+     "SkillState",
+     "Where it stands."
+    ],
+    [
+     "not_measured",
+     "bool",
+     "True when it was put in use without a trial."
+    ],
+    [
+     "read_outside",
+     "bool",
+     "True when it was written after its chat read outside text."
+    ],
+    [
+     "candidate",
+     "ConfigId?",
+     "Its candidate, when it is a suggestion or on trial."
+    ],
+    [
+     "in_use_since",
+     "Time?",
+     "Since when it is in use."
+    ],
+    [
+     "loaded",
+     "int?",
+     "How many runs loaded it. Null when the answer does not count it."
+    ],
+    [
+     "asked",
+     "int?",
+     "In how many of those the owner's message, or the owner's job, named it. Null when `loaded` is."
+    ],
+    [
+     "last_used",
+     "SkillUse?",
+     "Its newest use."
+    ],
+    [
+     "problem",
+     "MarkedText?",
+     "Why it is left out, when it is."
+    ],
+    [
+     "skill_rev",
+     "Rev",
+     "Changes whenever its text does."
+    ]
+   ]
+  },
+  "SkillUse": {
+   "doc": "One run that loaded a skill.",
+   "fields": [
+    [
+     "session",
+     "SessionId",
+     "The chat or the job's run it was used in. A helper's use names the one that started the helper."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was loaded."
+    ],
+    [
+     "asked",
+     "bool",
+     "True when the owner's message, or the owner's job, named it. False when Lamplighter picked it."
+    ]
+   ]
+  },
+  "SkillVersion": {
+   "doc": "One earlier text of a skill.",
+   "fields": [
+    [
+     "skill_rev",
+     "Rev",
+     "The text's mark."
+    ],
+    [
+     "saved_at",
+     "Time",
+     "When it was saved."
+    ],
+    [
+     "author",
+     "SkillAuthor",
+     "Who wrote it."
+    ],
+    [
+     "text",
+     "MarkedText",
+     "The text."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "skills": {
+   "doc": "Skills as records: list, read, write, edit, remove, and go back to an earlier text.",
+   "after": [
+    "sessions"
+   ]
+  }
+ },
+ "reason": {
+  "bad_skill": {
+   "kind": "invalid_input",
+   "doc": "The name or the description breaks a rule for skills, or the text is too long to load. `message` says which."
+  }
+ },
+ "method": {
+  "skill.list": {
+   "kind": "read",
+   "needs": "skills",
+   "doc": "Every skill: in use, suggested, on trial, waiting, and left out.",
+   "result": [
+    [
+     "skills",
+     "[Skill]",
+     "Suggested and waiting ones first."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `skills` collection."
+    ]
+   ]
+  },
+  "skill.get": {
+   "kind": "read",
+   "needs": "skills",
+   "doc": "One skill's text as the config in use holds it, so that what is read is what Lamplighter is given, and its earlier texts.",
+   "params": [
+    [
+     "name",
+     "SkillName",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "skill",
+     "Skill",
+     "The skill."
+    ],
+    [
+     "text",
+     "MarkedText",
+     "Its text, whole."
+    ],
+    [
+     "versions",
+     "[SkillVersion]",
+     "Its earlier texts, newest first."
+    ]
+   ]
+  },
+  "skill.save": {
+   "kind": "act",
+   "needs": "skills",
+   "doc": "Save a skill the owner wrote or edited by hand. It is in use at once, and its earlier text is kept. The text is the owner's own words; a skill pasted in from someone else is not supported, and the app says so.",
+   "params": [
+    [
+     "name",
+     "SkillName",
+     "The skill. A new name makes a new skill."
+    ],
+    [
+     "description",
+     "string",
+     "Its one line."
+    ],
+    [
+     "text",
+     "string",
+     "Its text."
+    ],
+    [
+     "skill_rev",
+     "Rev?",
+     "For an edit, the text as the owner saw it."
+    ]
+   ],
+   "result": [
+    [
+     "skill",
+     "Skill",
+     "The skill as it now is."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "A press, as the owner confirmed for their own skill. A skill is part of the version in use, so saving it puts the owner's draft in use. If the draft holds other changes that are not in use yet, the service answers with a challenge that lists them all, because they would go in use too.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "bad_skill"
+   ]
+  },
+  "skill.go_back": {
+   "kind": "act",
+   "needs": "skills",
+   "doc": "Put an earlier text of the owner's own skill back in use.",
+   "params": [
+    [
+     "name",
+     "SkillName",
+     "Which."
+    ],
+    [
+     "to",
+     "Rev",
+     "The earlier text."
+    ]
+   ],
+   "result": [
+    [
+     "skill",
+     "Skill",
+     "The skill as it now is."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "A press, as the owner confirmed for their own skill. A skill is part of the version in use, so saving it puts the owner's draft in use. If the draft holds other changes that are not in use yet, the service answers with a challenge that lists them all, because they would go in use too.",
+   "reasons": [
+    "confirmation_needed"
+   ]
+  },
+  "skill.remove": {
+   "kind": "act",
+   "needs": "skills",
+   "doc": "Remove a skill from use. It takes power away, so it is a press. Its texts are kept.",
+   "params": [
+    [
+     "name",
+     "SkillName",
+     "Which."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "A press, as the owner confirmed for their own skill. A skill is part of the version in use, so saving it puts the owner's draft in use. If the draft holds other changes that are not in use yet, the service answers with a challenge that lists them all, because they would go in use too.",
+   "reasons": [
+    "confirmation_needed"
+   ]
+  }
+ },
+ "collection": {
+  "skills": {
+   "doc": "The skills.",
+   "read": "skill.list"
+  }
+ }
+}

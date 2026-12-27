@@ -2,29 +2,32 @@
 
 GitHub's `changes` job runs it first:
 
-    uv run --no-project python scripts/jobs_needed.py <event> <stacked above>
+    uv run --no-project python scripts/jobs_needed.py <event> <base> <elsewhere>
 
 It prints one line for each job below, `<job>=yes` or `<job>=no`, to the
 file named by `GITHUB_OUTPUT` and to the terminal. The workflow skips a
 job only on a `no`.
 
-`<stacked above>` names the open pull requests stacked on this one, as
-`scripts/stacked_above.py` found them, and is empty when there are none.
-With any named, every job gets `no`: the run of the one above checks this
-one too.
+`<elsewhere>` names what else checks the pull request, as
+`scripts/checked_elsewhere.py` found it: the run on `next`, or the pull
+requests stacked on this one. It is empty when nothing does. With any
+named, every job gets `no`.
 
 A pull request needs a job when a file it changes can change what the job
-finds. The files are those changed since the branch left `main`, whatever
-branch the pull request is opened against, so the top of a stack of pull
-requests runs every job any of the stack needs. Any other event, such as
-a push to `main`, gets `yes` for every job.
+finds. One whose base is `next` is judged by the files changed since it
+left `next`. Any other is judged by those changed since it left `main`,
+whatever branch it is opened against, so the top of a stack of pull
+requests runs every job any of the stack needs. A stack that will go to
+`next` then runs more jobs than it needs, and never too few. Any other
+event, such as a push to `main` or `next`, gets `yes` for every job.
 
 Each rule names the files known to leave a job alone. A file no rule
 knows makes the job run, so a wrong guess costs time and never hides a
 failure. Two jobs have the other form of rule and run only for the files
 named. `mac-app-next`, since `mac-app` already builds every change and the
-newer Xcode can only differ where macOS's own frameworks or the build
-itself are touched. A push to `main` and the nightly run still run it.
+newer Xcode mostly differs where macOS's own frameworks or the build
+itself are touched. A view has broken it once all the same, so a push to
+`main` or `next` and the nightly run still run it.
 `mac-link`, since it meets the two sides of the owner link and nothing
 else: the service's socket server and fake, the app's link client and
 socket adapter, and the records both are made from.
@@ -54,7 +57,7 @@ BENCH_CODE = (
 SCRIPTS = "scripts/"
 # The two scripts CI runs to choose its own jobs. A change to one changes
 # the run itself, so the task check runs with it once.
-CI_SCRIPTS = ("scripts/jobs_needed.py", "scripts/stacked_above.py")
+CI_SCRIPTS = ("scripts/jobs_needed.py", "scripts/checked_elsewhere.py")
 # The owner link's contract. No code reads it when it runs: the records made
 # from it are files under `src/` and `mac/`, and the task check never opens
 # the link.
@@ -99,7 +102,7 @@ NEXT_XCODE = (
 # socket server and the fake it serves, the kit that builds the whole
 # service for it, the app's link client and socket, the contract and both
 # sides' records, and how CI and make set it up. A change to the Python
-# pins, or to the service behind its link, waits for the push to `main`,
+# pins, or to the service behind its link, waits for the push to `next`,
 # which runs every job: GitHub's Macs are few.
 LINK = (
     "tests/owner_link/",
@@ -199,14 +202,14 @@ def jobs_needed(names: Iterable[str]) -> dict[str, bool]:
     }
 
 
-def changed_files() -> list[str]:
-    """Give the files this branch changes since it left `main`.
+def changed_files(line: str) -> list[str]:
+    """Give the files this branch changes since it left the line, `main` or `next`.
 
     A moved file is given under both names: the folder it left may need a
     job that the folder it went to does not.
     """
     found = subprocess.run(
-        ["git", "diff", "--name-only", "--no-renames", "-z", "origin/main...HEAD"],
+        ["git", "diff", "--name-only", "--no-renames", "-z", f"origin/{line}...HEAD"],
         capture_output=True,
         text=True,
         check=True,
@@ -215,12 +218,12 @@ def changed_files() -> list[str]:
 
 
 def main(arguments: list[str]) -> int:
-    """Print which jobs the run needs, for the event and what is stacked above."""
-    event, stacked_above = arguments
-    if stacked_above:
+    """Print which jobs the run needs, for the event and what else checks it."""
+    event, base, elsewhere = arguments
+    if elsewhere:
         needed = dict.fromkeys(jobs_needed([]), False)
     elif event == "pull_request":
-        needed = jobs_needed(changed_files())
+        needed = jobs_needed(changed_files("next" if base == "next" else "main"))
     else:
         needed = dict.fromkeys(jobs_needed([]), True)
     lines = "".join(f"{job}={'yes' if run else 'no'}\n" for job, run in needed.items())
