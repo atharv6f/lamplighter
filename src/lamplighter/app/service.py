@@ -784,6 +784,8 @@ class _Service:
         self._running = RunningSessions()
         # Made only outside safe mode, where something may run.
         self._workers: WorkerLanes | None = None
+        # What works on your comments on artifacts, made with the workers.
+        self._comments: CommentDesk | None = None
         # Coding as the workers were made with it, the git checked: a git
         # that refuses coding sessions refuses a discard too.
         self._coding: CodingBuild | NoCoding = parts.coding
@@ -1420,6 +1422,15 @@ class _Service:
             }
         )
         self._workers = workers
+        self._comments = CommentDesk(
+            CommentParts(
+                deps=first.deps,
+                run_parts=lambda events, private: configs(events, None, private),
+                artifacts=self._opened.artifacts,
+                way=self._way,
+                changed=self._artifacts_changed,
+            )
+        )
         # Undo puts back the work folder, which is the place's and not a
         # config's, and makes up for a connector change over the links that
         # every config shares, so the first config's undoers serve every run
@@ -1961,6 +1972,8 @@ class _Service:
     def _woken(self) -> None:
         self._sender.wake.wake()
         self._wake_worker()
+        if self._comments is not None:
+            self._comments.wake.wake()
 
     async def _status(self, safe: bool) -> str:
         # Only the phone asks for the status as text, and it is off this Mac.
@@ -2048,7 +2061,13 @@ class _Service:
         await socket.close()
         # The copies' start step waits for the coding lane, so it ends with
         # it; a discard it cut off is finished at the next start.
-        workers = ("chat worker", "coding worker", "background worker", "copies")
+        workers = (
+            "chat worker",
+            "coding worker",
+            "background worker",
+            "comments",
+            "copies",
+        )
         await _cancel([tasks[name] for name in workers], clock)
         _kill_all(self._toolings)
         await self._sender_stopped(tasks["sender"])

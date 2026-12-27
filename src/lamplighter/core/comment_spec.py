@@ -20,8 +20,9 @@ def comment_spec(chat: RunSpec, form: ArtifactForm) -> RunSpec:
 
     It keeps the chat's models, routes and privacy. It gets nothing of the
     chat's front: no standing instructions, no skills and no memory, and it
-    has one tool. Its config id is its own, worked out from the chat's and
-    what differs, so no reader of the log takes its requests for a chat's.
+    has one tool. It makes no artifact itself. Its config id is its own,
+    worked out from the chat's and what differs, so no reader of the log
+    takes its requests for a chat's.
     """
     system = (f"{comment_system(form.type)}\n\n{form.how_to}", AUTHORITY_ORDER)
     hashed = canonical_json(["comment", chat.config_id, *system, MOST_STEPS])
@@ -39,4 +40,5 @@ def comment_spec(chat: RunSpec, form: ArtifactForm) -> RunSpec:
         preloaded_sets=(),
         screen=None,
         tool_descriptions=(),
+        artifact_types=(),
     )

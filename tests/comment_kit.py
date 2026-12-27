@@ -8,11 +8,13 @@ from datetime import timedelta
 from pathlib import Path
 
 from lamplighter.adapters import ScriptedReply
+from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.comment_desk import CommentDesk, CommentParts
 from lamplighter.core.right_of_way import RightOfWay
 from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
+    LAST,
     AddPart,
     ArtifactAt,
     ArtifactComment,
@@ -25,7 +27,6 @@ from lamplighter.ports import (
     ModelRequest,
     NewComment,
     NewPartId,
-    PartDraft,
     Place,
     TakeOutPart,
     TextPart,
@@ -58,11 +59,12 @@ class PlainForm:
     type: ArtifactType = "document"
     how_to: str = "Leave an empty line between paragraphs."
 
-    def read(self, text: str) -> tuple[PartDraft, ...] | Unreadable:
+    def read(self, text: str, new_id: NewPartId) -> tuple[AddPart, ...] | Unreadable:
         if UNREADABLE in text:
             return Unreadable(("A paragraph can't look like a tag.",))
         return tuple(
-            PartDraft("text", {"md": each}, each) for each in _paragraphs(text)
+            AddPart(new_id(), "text", None, LAST, {"md": each}, each)
+            for each in _paragraphs(text)
         )
 
     def scope(self, at: ArtifactAt, part_id: str | None) -> tuple[str, ...]:
@@ -83,7 +85,7 @@ class PlainForm:
     async def rewrite(
         self, at: ArtifactAt, scope: Sequence[str], text: str, new_id: NewPartId
     ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
-        drafts = self.read(text)
+        drafts = self.read(text, new_id)
         if isinstance(drafts, Unreadable):
             return drafts
         parts = [part for part in at.parts if part.part_id in scope]
@@ -96,12 +98,9 @@ class PlainForm:
         edits += [TakeOutPart(p.part_id, at.version) for p in parts[len(drafts) :]]
         after = parts[-1].part_id
         for draft in drafts[len(parts) :]:
-            part_id = new_id()
             parent = parts[-1].parent
-            edits.append(
-                AddPart(part_id, "text", parent, after, draft.body, draft.words)
-            )
-            after = part_id
+            edits.append(dataclasses.replace(draft, parent=parent, after=after))
+            after = draft.part_id
         return tuple(edits)
 
     async def insert(
@@ -220,10 +219,12 @@ class Desk:
             CommentParts(
                 deps=self.loop.deps,
                 run_parts=run_parts,
-                store=self.world.store,
-                library=self.world.library,
-                comments=self.world.comments,
-                forms={"document": PlainForm()},
+                artifacts=ArtifactParts(
+                    self.world.store,
+                    self.world.library,
+                    self.world.comments,
+                    {"document": PlainForm()},
+                ),
                 way=self.way,
                 changed=changed,
             )

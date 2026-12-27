@@ -531,6 +531,8 @@ from lamplighter.ports import (
     AUDIT_FOLDER,
     ActStore,
     Anchor,
+    ArtifactForm,
+    ArtifactType,
     BlobStore,
     Check,
     ChildStart,
@@ -3587,7 +3589,8 @@ def artifact_stores_on(
 def artifact_parts(stores: ArtifactStores) -> ArtifactParts:
     """Give what a run makes artifacts with: the stores, and a form for each type."""
     documents = MarkdownDocuments()
-    return ArtifactParts(stores.store, stores.library, {documents.type: documents})
+    forms: dict[ArtifactType, ArtifactForm] = {documents.type: documents}
+    return ArtifactParts(stores.store, stores.library, stores.comments, forms)
 
 
 def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:

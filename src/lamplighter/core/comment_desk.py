@@ -3,10 +3,11 @@
 import asyncio
 import dataclasses
 import logging
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from lamplighter.core.artifact_parts import ArtifactParts
 from lamplighter.core.chat_session import Wake
 from lamplighter.core.comment_change import CommentChange, CommentTools
 from lamplighter.core.comment_end import CommentEnd, comment_end
@@ -41,11 +42,6 @@ from lamplighter.ports import (
     USER_MESSAGE,
     ArtifactAt,
     ArtifactComment,
-    ArtifactComments,
-    ArtifactForm,
-    ArtifactLibrary,
-    ArtifactStore,
-    ArtifactType,
     ByRun,
     CommentState,
     Event,
@@ -72,16 +68,13 @@ class CommentParts:
     """What the desk works with.
 
     `run_parts(events, private)` gives the spec and the parts of a chat's
-    turn, which a helper's are built from. `forms` has the form of each type
-    of artifact that can be made. `changed` is called after an answer.
+    turn, which a helper's are built from. `changed` is called after an
+    answer.
     """
 
     deps: Deps
     run_parts: Callable[[Sequence[Event], bool], Awaitable[TurnParts | Failure]]
-    store: ArtifactStore
-    library: ArtifactLibrary
-    comments: ArtifactComments
-    forms: Mapping[ArtifactType, ArtifactForm]
+    artifacts: ArtifactParts
     way: RightOfWay
     changed: Callable[[], None]
 
@@ -106,6 +99,7 @@ class CommentDesk:
     def __init__(self, parts: CommentParts) -> None:
         """Start with nothing at work."""
         self._parts = parts
+        self._artifacts = parts.artifacts
         self._tasks: dict[str, asyncio.Task[Failure | None]] = {}
         self.wake = Wake()
 
@@ -147,7 +141,7 @@ class CommentDesk:
         way = self._parts.way
         if way.paused():
             return None
-        waiting = await self._parts.comments.waiting()
+        waiting = await self._artifacts.comments.waiting()
         if isinstance(waiting, Failure):
             return waiting
         reaches: list[CommentReach] = []
@@ -165,7 +159,7 @@ class CommentDesk:
         return None
 
     async def _reach(self, comment: ArtifactComment) -> CommentReach | None | Failure:
-        at = await self._parts.library.get(comment.artifact_id)
+        at = await self._artifacts.library.get(comment.artifact_id)
         if at is None or isinstance(at, Failure):
             return at
         spec = await self._chat_spec(comment, at)
@@ -194,12 +188,12 @@ class CommentDesk:
         # Read afresh at each step: you may type, delete or go private while
         # the helper works.
         while True:
-            comment = await self._parts.comments.get(comment_id)
+            comment = await self._artifacts.comments.get(comment_id)
             if isinstance(comment, Failure):
                 return comment
             if comment is None or comment.lines[-1].state != "waiting":
                 return "over"
-            at = await self._parts.library.get(comment.artifact_id)
+            at = await self._artifacts.library.get(comment.artifact_id)
             if isinstance(at, Failure):
                 return at
             if at is None or at.head.deleted_at is not None:
@@ -256,7 +250,7 @@ class CommentDesk:
             return private
         by = ByRun(comment_session_id(comment.comment_id), end.run_id)
         landing = Landing(comment, change, end, attempt, by, run_asker(private))
-        return await land(landing, self._parts.store, self._parts.comments)
+        return await land(landing, self._artifacts.store, self._artifacts.comments)
 
     async def _newest_attempt(self, comment: ArtifactComment) -> int | Failure:
         # The tries are numbered with no gap, so the first one the inbox does
@@ -278,7 +272,7 @@ class CommentDesk:
         private = await self._is_private(work.comment, work.at)
         if isinstance(private, Failure):
             return private
-        form = parts.forms[work.at.head.type]
+        form = self._artifacts.forms[work.at.head.type]
         now = utc_text(parts.deps.clock.now())
         message = comment_message(work, form, private, now)
         if message is None:
@@ -303,7 +297,7 @@ class CommentDesk:
                 and row.inbound.channel == COMMENT_CHANNEL
                 and row.inbound.commented is not None
             )
-        at = await self._parts.library.get_at(comment.artifact_id, version)
+        at = await self._artifacts.library.get_at(comment.artifact_id, version)
         if isinstance(at, Failure):
             return at
         if at is None:
@@ -311,7 +305,7 @@ class CommentDesk:
         scope = await self._scope(comment, at)
         if isinstance(scope, Failure):
             return scope
-        return CommentChange(self._parts.forms[at.head.type], at, scope, message_id)
+        return CommentChange(self._artifacts.forms[at.head.type], at, scope, message_id)
 
     async def _turn(
         self,
@@ -388,13 +382,14 @@ class CommentDesk:
         So a reply such as "make them shorter" reaches all three paragraphs
         that the comment made of one.
         """
-        form = self._parts.forms[at.head.type]
+        form = self._artifacts.forms[at.head.type]
         if comment.part_id is None:
             return form.scope(at, None)
         found = set(form.scope(at, comment.part_id))
+        library, artifact_id = self._artifacts.library, comment.artifact_id
         for version in _landed(comment):
-            before = await self._parts.library.get_at(comment.artifact_id, version - 1)
-            after = await self._parts.library.get_at(comment.artifact_id, version)
+            before = await library.get_at(artifact_id, version - 1)
+            after = await library.get_at(artifact_id, version)
             if isinstance(before, Failure):
                 return before
             if isinstance(after, Failure):
@@ -420,7 +415,7 @@ class CommentDesk:
         by = ByRun(session_id, session_id)
         asker = run_asker(private)
         return await save_answer(
-            self._parts.comments, comment, state, words, by, asker, False
+            self._artifacts.comments, comment, state, words, by, asker, False
         )
 
 
