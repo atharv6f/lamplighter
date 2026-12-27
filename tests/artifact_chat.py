@@ -2,20 +2,27 @@
 
 import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
+from lamplighter.adapters import (
+    FakeWorkbookReader,
+    ScriptedReply,
+    ScriptedTool,
+    ScriptedTools,
+)
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.core import ArtifactParts, RunSpec, artifact_run_spec, run_turn
 from lamplighter.ports import (
     ArtifactForm,
     ArtifactType,
+    AttachedFile,
     Failure,
     JsonObject,
     JsonValue,
     ModelRequest,
+    SentFile,
     TextPart,
     ToolCallPart,
     ToolResult,
@@ -54,7 +61,10 @@ class ArtifactChat:
     messages: int = 0
 
     def run(
-        self, *calls: ToolCallPart | Say, session: str = SESSION
+        self,
+        *calls: ToolCallPart | Say,
+        session: str = SESSION,
+        files: Sequence[AttachedFile] = (),
     ) -> list[JsonObject]:
         """Send a message whose run makes these calls, and give their results.
 
@@ -62,6 +72,7 @@ class ArtifactChat:
         """
         self.messages += 1
         sent = inbound(f"m{self.messages}", "Go on.", session)
+        sent = replace(sent, files=tuple(SentFile(file, "") for file in files))
         accepted = asyncio.run(self.loop.inbox.accept(sent))
         assert not isinstance(accepted, Failure), accepted
         before = len(self.results(session))
@@ -125,5 +136,7 @@ def open_chat(folder: Path, spec: RunSpec = SPEC) -> ArtifactChat:
     world = open_world(folder)
     tools = ScriptedTools([ScriptedTool(PAGE, _page, taints=True, outside=True)])
     loop = in_memory(ModelByRequest(lambda _: ScriptedReply((), "end")), tools=tools)
-    loop.artifacts = ArtifactParts(world.store, world.library, world.comments, FORMS)
+    loop.artifacts = ArtifactParts(
+        world.store, world.library, world.comments, FORMS, FakeWorkbookReader()
+    )
     return ArtifactChat(world, loop, artifact_run_spec(spec, FORMS))

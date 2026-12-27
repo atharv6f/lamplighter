@@ -2,6 +2,7 @@
 
 import sqlite3
 
+from lamplighter.adapters import FakeWorkbookReader
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.sqlite import (
     SqliteArtifactComments,
@@ -46,6 +47,7 @@ def change_parts(loop: Loop) -> ChangeParts:
             SqliteArtifactLibrary(connection),
             SqliteArtifactComments(connection, loop.deps.clock, 1_000),
             {},
+            FakeWorkbookReader(),
         )
     )
 

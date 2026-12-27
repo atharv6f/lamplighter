@@ -3057,7 +3057,7 @@
     "bytes": 7,
     "id": "made-up text"
    },
-   "file_kind": "text",
+   "file_kind": "workbook",
    "name": "made-up text",
    "pages": 7,
    "pictures": 7
@@ -3499,7 +3499,7 @@
       "bytes": 7,
       "id": "made-up text"
      },
-     "file_kind": "text",
+     "file_kind": "workbook",
      "name": "made-up text",
      "pages": 7,
      "pictures": 7
@@ -6014,7 +6014,7 @@
    "bytes": 7,
    "id": "made-up text"
   },
-  "file_kind": "text",
+  "file_kind": "workbook",
   "name": "made-up text",
   "pages": 7,
   "pictures": 7
@@ -6041,7 +6041,7 @@
      "bytes": 7,
      "id": "made-up text"
     },
-    "file_kind": "text",
+    "file_kind": "workbook",
     "name": "made-up text",
     "pages": 7,
     "pictures": 7
@@ -11359,7 +11359,7 @@
        "bytes": 7,
        "id": "made-up text"
       },
-      "file_kind": "text",
+      "file_kind": "workbook",
       "name": "made-up text",
       "pictures": 7
      }
@@ -13628,7 +13628,7 @@
       "bytes": 7,
       "id": "made-up text"
      },
-     "file_kind": "text",
+     "file_kind": "workbook",
      "name": "made-up text",
      "pages": 7,
      "pictures": 7

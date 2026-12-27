@@ -67,6 +67,7 @@ from lamplighter.ports import (
     Undoer,
     WallProcesses,
     WebSearch,
+    WorkbookReader,
     WorkbookWriter,
     Workspace,
 )
@@ -188,6 +189,7 @@ POINTS: tuple[Point, ...] = (
     Point(Undoer, ("BuiltinUndoer",), ("test_undoer.py",)),
     Point(WallProcesses, ("SeatbeltWallProcesses",), ("test_wall_processes.py",)),
     Point(WebSearch, ("ParallelSearch", "KeenableSearch"), ("test_web_search.py",)),
+    Point(WorkbookReader, ("OpenpyxlReader",), ("test_workbook_reader.py",)),
     Point(WorkbookWriter, ("XlsxWorkbooks",), ("test_workbook_writer.py",)),
     Point(Workspace, ("GitWorkspace",), ("test_workspace.py",)),
 )
