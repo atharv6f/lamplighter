@@ -323,3 +323,27 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     let weak = try models("SetModels.menu").0.onThisMac.compactMap(\.test?.note)
     #expect(weak == ["Made up 3 of 20 answers"])
 }
+
+@MainActor @Test func theDeletedPageAndItsRowReadTheSameList() throws {
+    let page = try frame("Deleted")
+    #expect(page.navigation.current == .settings(.deleted))
+    let state = deletedState(
+        DeletedInputs(
+            state: page.state, list: page.source.loader.state(Calls.deletedList, .init()),
+            facts: page.source.store.facts, now: page.now(), zone: page.zone),
+        presses: DeletedPresses(acts: nil))
+    guard case .listed(let rows) = state.rows else {
+        Issue.record("Deleted drew \(state.rows)")
+        return
+    }
+    #expect(
+        rows.map(\.thing.thingKind) == [
+            .chat, .chat, .artifact, .fact, .folder, .job, .skill,
+        ])
+    let general = try frame("SetGeneral")
+    guard case .loaded(let counted) = general.source.loader.state(Calls.deletedList, .init()) else {
+        Issue.record("SetGeneral has no list of deleted things")
+        return
+    }
+    #expect(counted.things.count == rows.count)
+}

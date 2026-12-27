@@ -320,7 +320,7 @@ def _audit_check_fault(body: AuditBody) -> str | None:
 
 
 # The folder, below the store, of the audit's packets: one folder for each
-# session, so a session's delete removes its packets whole.
+# session, so emptying a session removes its packets whole.
 AUDIT_FOLDER = "audit"
 
 
