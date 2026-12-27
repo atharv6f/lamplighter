@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses
 import json
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -28,6 +29,7 @@ from lamplighter.ports import (
     ArtifactAt,
     ArtifactComment,
     ArtifactForm,
+    ArtifactType,
     CommentLine,
     Failure,
     MarkedWords,
@@ -299,52 +301,86 @@ def test_what_an_end_comes_to(
     )
 
 
-@dataclasses.dataclass(frozen=True)
-class AsJson(PlainForm):
-    """A form whose text is JSON, as a board's and a sheet's are."""
-
-    def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
-        return json.dumps({"boxes": [super().written(at, scope)]})
-
-
 BOARD = '{"boxes": [{"id": "b1", "text": "Item returned"}]}'
 
 
 @pytest.mark.parametrize(
-    ("new_text", "words_of_it", "state", "said"),
+    ("new_text", "answer", "state", "said"),
     [
         # It was asked again and still made no change, so it isn't called done.
-        (None, f"Shortened it.\n\n{BOARD}", "asks", words.NOT_TAKEN),
+        (
+            None,
+            f"Shortened it.\n{BOARD}",
+            "asks",
+            f"Shortened it.\n{words.NOTHING_WAS_CHANGED}",
+        ),
+        (None, BOARD, "asks", words.NOT_TAKEN),
         ("Rolls.", f"Shortened it.\n\n{BOARD}", "done", "Shortened it."),
-        ("Rolls.", f"Shortened it.\nThe new board:\n{BOARD}", "done", "Shortened it."),
         ("Rolls.", BOARD, "done", "Changed a paragraph."),
+        # The same text as before.
+        ("Bread.", f"It was short.\n{BOARD}", "done", "It was short."),
     ],
 )
 def test_the_text_of_a_board_never_reaches_you(
-    tmp_path: Path, new_text: str | None, words_of_it: str, state: str, said: str
+    tmp_path: Path, new_text: str | None, answer: str, state: str, said: str
 ) -> None:
-    end = dataclasses.replace(GOOD, words=words_of_it, new_text=new_text)
-    _, line = landed(tmp_path, end, form=AsJson())
+    end = dataclasses.replace(GOOD, words=answer, new_text=new_text)
+    _, line = landed(tmp_path, end, form=PlainForm("whiteboard"))
     assert (line.state, line.text) == (state, said)
 
 
+FENCED = 'Done.\n```json title=x\n{"way": "down"}\n```\nCareful: Rent went too.'
+
+
 @pytest.mark.parametrize(
-    ("answer", "written", "left"),
+    ("kind", "answer", "left"),
     [
-        ('Done.\n```json\n{"way": "down"}\n```\nBye.', '{"way": "right"}', "Done."),
-        ('Done: [{"id": "b1"}]', "{}", ""),
-        ("It adds up [Amount] and {Share}.", "{}", None),
-        ("Bigger now.\n<section>\n<h1>Hi</h1>\n</section>", "<section>", "Bigger now."),
-        ("Bigger now.\n```html\n<h1>Hi</h1>\n```", "<!DOCTYPE html>", "Bigger now."),
-        ("It is less than 5 < 6.", "<section>", None),
+        # What stands around it stays: it may be a warning.
+        ("sheet", FENCED, "Done.\nCareful: Rent went too."),
+        ("sheet", 'I guessed two: `{"a": 1}`. Right?', "I guessed two.\n. Right?"),
+        ("whiteboard", 'Two:\n[{"id": "b1"}]\nand\n{"id": "b2"}', "Two.\nand"),
+        ("whiteboard", 'Made it. {"boxes": [{"id": } It fits.', "Made it.\nIt fits."),
+        ("whiteboard", 'Made it. {"boxes": [', "Made it."),
+        ("sheet", 'It adds ["Rent", "Food"] and [Amount].', None),
+        ("sheet", "Write this:\n```\n=SUM([Amount])\n```", None),
+        ("page", "Blue now. <section><h1>Hi</h1></section> Ok?", "Blue now.\nOk?"),
+        ("page", 'Blue.\n<div\n class="a">\n<p>Hi', "Blue.\nHi"),
+        ("slides", "Bigger.\n```css\nh1 { top: 0 }\n```", "Bigger."),
+        ("slides", "The new title:\n<h1>Hi</h1>", "The new title."),
+        ("slides", "<h1> holds the title, and 5 < 6 > 4.", None),
         # In a document it may be what you asked about.
-        ('It sets the size:\n```json\n{"size": 3}\n```', "Set the size.", None),
-        ('It sets {"size": 3}.', "", None),
+        ("document", FENCED, None),
     ],
 )
-def test_what_is_left_of_an_answer(answer: str, written: str, left: str | None) -> None:
-    expected = answer if left is None else left
-    assert without_artifact_text(answer, written) == expected
+def test_what_is_left_of_an_answer(
+    kind: ArtifactType, answer: str, left: str | None
+) -> None:
+    assert without_artifact_text(answer, kind) == (answer if left is None else left)
+
+
+@pytest.mark.parametrize("kind", ["whiteboard", "page"])
+@pytest.mark.parametrize(
+    "piece",
+    [
+        "\n",
+        " ",
+        "[",
+        '{"',
+        "[ ",
+        "<",
+        "<b>",
+        "<b\n",
+        "`",
+        "``` ",
+        '["a"] ',
+        '{"a":1} ',
+        "<b></b> ",
+    ],
+)
+def test_a_long_run_of_anything_is_read_quickly(kind: ArtifactType, piece: str) -> None:
+    began = time.process_time()
+    without_artifact_text(f"Done.{piece * 12_000}x", kind)
+    assert time.process_time() - began < 1
 
 
 def test_a_change_that_cannot_be_put_in_says_so(tmp_path: Path) -> None:
@@ -367,7 +403,8 @@ def test_the_words_a_helper_reads_are_the_approved_ones() -> None:
     assert words.NOTHING_CHANGED_YET == (
         "Nothing is changed yet. If they want a change, call change now, with the"
         " whole new text in the call and not in your reply. If they only asked"
-        " something, change nothing."
+        " something, if you need a fact from them, or if it can't be done, change"
+        " nothing."
     )
     assert words.changed_a("item") == "Changed an item."
     assert words.changed_a(None) == "Changed it."

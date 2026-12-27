@@ -100,15 +100,30 @@ def test_a_change_only_told_of_is_asked_for_once_and_then_made(tmp_path: Path) -
         assert len(kit.model.requests) == 3
         assert words.NOTHING_CHANGED_YET in str(kit.model.requests[1].messages)
 
-        # A question is asked about once more too, and never a third time. One the
-        # helper asks back goes to you at once.
+        # An answer goes back once too, and never twice. So does a question of the
+        # helper's own, since it may follow "I made it louder."
         kit.model.requests.clear()
         await kit.add(2, "Which bread?", TWO)
         await kit.until_answered()
         assert len(kit.model.requests) == 2
         await kit.add(3, "Add the place", THREE)
         await kit.until_answered()
-        assert len(kit.model.requests) == 3
+        assert len(kit.model.requests) == 4
+        assert (await kit.comment(f"c-{3:012x}")).lines[-1].state == "asks"
+
+    asyncio.run(scenario())
+
+
+def test_an_answer_near_a_limit_is_not_risked(tmp_path: Path) -> None:
+    # One reply takes 40,800 tokens, and making a change would take two more.
+    spec = dataclasses.replace(SPEC, max_tokens=50_000)
+    kit = desk(tmp_path, PARTS, DOES, spec=spec)
+
+    async def scenario() -> None:
+        asked = await kit.add(1, "Which bread?", ONE)
+        await kit.until_answered()
+        assert (await kit.comment(asked)).lines[-1].text == "Any bread will do."
+        assert len(kit.model.requests) == 1
 
     asyncio.run(scenario())
 
