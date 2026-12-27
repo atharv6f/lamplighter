@@ -80,11 +80,13 @@ from lamplighter.app.link import (
     listed_capabilities,
     wired,
 )
+from lamplighter.app.link.app_asks import chats_carried_on
 from lamplighter.app.link.configs import VERSION_COLLECTIONS
 from lamplighter.app.link.key_notices import keys_settled
 from lamplighter.app.link.live_replies import LiveReplies
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.link.wire_connectors import ConnectorParts
 from lamplighter.app.link.wire_deleted import kept_things
 from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
 from lamplighter.app.memory_probe import ProbeParts
@@ -185,6 +187,7 @@ from lamplighter.core.link import (
     outside_of,
 )
 from lamplighter.ports import (
+    ActChange,
     ActStore,
     BlobStore,
     Channel,
@@ -1360,6 +1363,9 @@ class _Service:
             started = await self._started()
             if isinstance(started, int):
                 return started
+            carried = await self._chats_carried_on(owner_link.context)
+            if carried is not None:
+                return _store_failed(carried)
             if link_failed.done():
                 # Ends as the lanes' own wait would have: 74, or the crash.
                 return await self._until_stopped({"owner link": link_failed})
@@ -1380,6 +1386,20 @@ class _Service:
         if marked is not None:
             return _store_failed(marked)
         return built
+
+    async def _chats_carried_on(self, context: LinkContext) -> Failure | None:
+        # A kill between an approval and its save leaves a chat waiting for an app
+        # that is connected. Known only now, once the connectors are built.
+        if context.own.find(ConnectorParts) is None:
+            return None
+        async with self._act_lock:
+            rows = await chats_carried_on(context)
+            if isinstance(rows, Failure):
+                return rows
+            if not rows:
+                return None
+            saved = await self._opened.acts.save(None, ActChange(accept=rows))
+        return saved if isinstance(saved, Failure) else None
 
     async def _run_lanes(
         self,

@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import pytest
 
+from lamplighter.core.connect_app import CONNECTED_ID
 from lamplighter.core.event_types import REPLY_READY
 from lamplighter.core.link import (
     Folded,
@@ -351,6 +352,23 @@ def test_a_waiting_message_has_the_id_its_saved_message_will_have() -> None:
     )
     assert message.text.source == "outside"
     assert waiting.session.id == SESSION
+
+
+@pytest.mark.parametrize(
+    ("native_id", "answers", "whose"),
+    [
+        (f"{CONNECTED_ID}1", "asked", "harness"),
+        # Your own words, whatever a client calls its request.
+        (f"{CONNECTED_ID}1", None, "you"),
+        ("req-1", "asked", "you"),
+    ],
+)
+def test_a_waiting_message_that_an_app_is_connected_is_not_yours(
+    native_id: str, answers: str | None, whose: str
+) -> None:
+    row = _row(native_id=native_id, answers=answers)
+    waiting = waiting_message(row, new_fold(SESSION, Outside()), "auto")
+    assert waiting.message.text.source == whose
 
 
 def test_a_routed_row_keeps_its_session_and_its_message_as_they_waited() -> None:

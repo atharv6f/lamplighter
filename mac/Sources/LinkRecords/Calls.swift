@@ -462,7 +462,7 @@ public enum Calls {
             reasons: []))
 
     /// Approve a connector's tools exactly as they were shown. The connector is used from the next
-    /// run, with no restart.
+    /// run, with no restart. A chat that asked for the app carries on by itself.
     public static let connectorApprove =
         Call<ConnectorApproveParams, ConnectorApproveReturns>(
         row: CallRow(
@@ -1041,6 +1041,30 @@ public enum Calls {
             confirm: "press",
             safeMode: "works",
             reasons: ["job_running"]))
+
+    /// Give a job an account that is connected already, for an app its run asked for. The job gets
+    /// each of its tools that is not answered with never, and then runs once, now.
+    public static let jobUseAccount =
+        Call<JobUseAccountParams, JobUseAccountReturns>(
+        row: CallRow(
+            name: "job.use_account",
+            kind: CallKind.act,
+            capability: "connectors",
+            confirm: "strong",
+            safeMode: "refused",
+            reasons: ["confirmation_needed", "changed_since_shown"]))
+
+    /// Have a job go on without an app its run asked for. Its runs are told so, and it asks for
+    /// that app no more. It gives the job nothing, so it is a press.
+    public static let jobGoWithout =
+        Call<JobGoWithoutParams, JobGoWithoutReturns>(
+        row: CallRow(
+            name: "job.go_without",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
 
     /// Pause a job. It takes power away, so it is a press.
     public static let jobPause =
@@ -2281,6 +2305,8 @@ public enum Calls {
         jobUse.row,
         jobRunNow.row,
         jobSkip.row,
+        jobUseAccount.row,
+        jobGoWithout.row,
         jobPause.row,
         jobEnd.row,
         jobResume.row,

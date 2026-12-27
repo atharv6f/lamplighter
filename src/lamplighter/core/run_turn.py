@@ -17,6 +17,12 @@ from lamplighter.core.approval_step import (
 from lamplighter.core.asking import ASKING_TOOLS, HAND_OVER, with_asking
 from lamplighter.core.asking_tools import AskingRead, WithAsking
 from lamplighter.core.check_step import run_check
+from lamplighter.core.connect_app import (
+    CONNECT_APP,
+    ConnectRead,
+    WithConnecting,
+    with_connect_app,
+)
 from lamplighter.core.connector_grant import (
     app_opened_by,
     loaded_before_reply,
@@ -228,6 +234,8 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
     )
     if spec.for_job:
         provided = with_end_job(provided)
+    if spec.for_job and not shadow:
+        provided = with_connect_app(provided)
     if spec.asks_you and not shadow:
         # A rehearsal has no one to answer.
         provided = with_asking(provided)
@@ -669,6 +677,10 @@ async def _tool_move(
     if name == END_JOB:
         # Listed only for a job's run, and answered by the core as well.
         deps = replace(deps, tools=WithJobEnd(deps.tools))
+    if name == CONNECT_APP:
+        connected = {each.whose.service for each in spec.connector_sets}
+        ask = ConnectRead(view.calls, connected, spec.go_without, spec.for_job)
+        deps = replace(deps, tools=WithConnecting(deps.tools, ask))
     if name in ASKING_TOOLS:
         read = await _asking_read(view, move.call, events, spec, deps)
         deps = replace(deps, tools=WithAsking(deps.tools, read))

@@ -126,7 +126,8 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     public let line: MarkedText
 
     /// What a run that couldn't finish said was missing, or why a run failed: the harness's
-    /// sentence, or else what its check found. For a held fact, the fact.
+    /// sentence, or else what its check found. For a held fact, the fact. For an app a job needs,
+    /// why, in the model's words.
     public let said: MarkedText?
 
     /// When it is too late: an open question closes, or a sign-in ends. Null when nothing ends.
@@ -163,8 +164,11 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     /// longest wait first. Null when nothing does.
     public let holdsUp: [HeldUp]?
 
+    /// The app, when a chat or a job needs one.
+    public let app: AppNeeded?
+
     /// Makes the record from its fields.
-    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, said: MarkedText? = nil, due: Time? = nil, putOffUntil: Time? = nil, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil, account: String? = nil, holdsUp: [HeldUp]? = nil) {
+    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, said: MarkedText? = nil, due: Time? = nil, putOffUntil: Time? = nil, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil, account: String? = nil, holdsUp: [HeldUp]? = nil, app: AppNeeded? = nil) {
         self.id = id
         self.kind = kind
         self.since = since
@@ -181,6 +185,7 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
         self.connector = connector
         self.account = account
         self.holdsUp = holdsUp
+        self.app = app
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -200,6 +205,7 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
         case connector
         case account
         case holdsUp = "holds_up"
+        case app
     }
 }
 
@@ -271,6 +277,32 @@ public struct Notice: Codable, Sendable, Equatable {
         case needsYou = "needs_you"
         case outId = "out_id"
         case toPhone = "to_phone"
+    }
+}
+
+/// An app that a chat or a job needs and can't use yet.
+public struct AppNeeded: Codable, Sendable, Equatable {
+    /// The app, by its name in the code.
+    public let service: String
+
+    /// What the app is called, as `Google Calendar`.
+    public let title: String
+
+    /// For a job: the account that is connected already, by its connector's name, and that the job
+    /// was not given. Null when none is.
+    public let server: String?
+
+    /// Makes the record from its fields.
+    public init(service: String, title: String, server: String? = nil) {
+        self.service = service
+        self.title = title
+        self.server = server
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case service
+        case title
+        case server
     }
 }
 
@@ -959,8 +991,8 @@ public struct MarkerItem: Codable, Sendable, Equatable {
     }
 }
 
-/// One thing Lamplighter asked the owner because only they know it, with ready answers. Its run
-/// ended with it, and the answer starts the next.
+/// One thing Lamplighter asked the owner because only they can answer or do it: a question with
+/// ready answers, or an app to connect. Its run ended with it, and the answer starts the next.
 public struct ChoiceItem: Codable, Sendable, Equatable {
     /// Its id.
     public let id: ItemId
@@ -974,11 +1006,15 @@ public struct ChoiceItem: Codable, Sendable, Equatable {
     /// When it was asked.
     public let at: Time
 
-    /// The question, in the model's words.
+    /// The question, or why it needs the app, in the model's words.
     public let question: MarkedText
 
     /// Two or three ready answers, in the model's words. A press sends one's text as a message.
+    /// Empty when it asks for an app.
     public let answers: [MarkedText]
+
+    /// The app to connect. The work goes on by itself once it is. Null for a question.
+    public let app: AppNeeded?
 
     /// How it ended. Null while it is open.
     public let ending: ChoiceEnding?
@@ -987,13 +1023,14 @@ public struct ChoiceItem: Codable, Sendable, Equatable {
     public let endedAt: Time?
 
     /// Makes the record from its fields.
-    public init(id: ItemId, session: SessionId, run: RunId, at: Time, question: MarkedText, answers: [MarkedText], ending: ChoiceEnding? = nil, endedAt: Time? = nil) {
+    public init(id: ItemId, session: SessionId, run: RunId, at: Time, question: MarkedText, answers: [MarkedText], app: AppNeeded? = nil, ending: ChoiceEnding? = nil, endedAt: Time? = nil) {
         self.id = id
         self.session = session
         self.run = run
         self.at = at
         self.question = question
         self.answers = answers
+        self.app = app
         self.ending = ending
         self.endedAt = endedAt
     }
@@ -1006,6 +1043,7 @@ public struct ChoiceItem: Codable, Sendable, Equatable {
         case at
         case question
         case answers
+        case app
         case ending
         case endedAt = "ended_at"
     }
@@ -1019,6 +1057,7 @@ public struct ChoiceItem: Codable, Sendable, Equatable {
         self.at = try container.decode(Time.self, forKey: .at)
         self.question = try container.decode(MarkedText.self, forKey: .question)
         self.answers = try container.decode([MarkedText].self, forKey: .answers)
+        self.app = try container.decodeIfPresent(AppNeeded.self, forKey: .app)
         self.ending = try container.decodeIfPresent(ChoiceEnding.self, forKey: .ending)
         self.endedAt = try container.decodeIfPresent(Time.self, forKey: .endedAt)
     }
@@ -1033,6 +1072,7 @@ public struct ChoiceItem: Codable, Sendable, Equatable {
         try container.encode(at, forKey: .at)
         try container.encode(question, forKey: .question)
         try container.encode(answers, forKey: .answers)
+        try container.encodeIfPresent(app, forKey: .app)
         try container.encodeIfPresent(ending, forKey: .ending)
         try container.encodeIfPresent(endedAt, forKey: .endedAt)
     }

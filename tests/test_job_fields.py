@@ -55,6 +55,7 @@ TOOLS_RULE = (
     "connector_tools must be a list of 0 to 512 different connector tool names,"
     " each <server>__<tool>"
 )
+WITHOUT_RULE = "without must be a list of 0 to 32 different apps"
 PAGES_RULE = (
     "wake_on_change must be a list of 1 to 5 different https:// addresses of at"
     " most 2,000 characters"
@@ -204,6 +205,9 @@ def test_a_job_without_what_every_job_has_is_refused(key: str) -> None:
         ("wake_on_change", [f"https://e.com/{n}" for n in range(6)], PAGES_RULE),
         ("wake_on_change", ["https://e.com/" + "x" * 1_987], PAGES_RULE),
         ("wake_on_change", [7], PAGES_RULE),
+        ("without", "slack", WITHOUT_RULE),
+        ("without", ["slack", "slack"], WITHOUT_RULE),
+        ("without", [f"app{n}" for n in range(33)], WITHOUT_RULE),
         ("connector_tools", "x", TOOLS_RULE),
         ("connector_tools", ["notes"], TOOLS_RULE),
         ("connector_tools", ["Notes__find"], TOOLS_RULE),
@@ -325,6 +329,7 @@ FULL = ScheduledJob(
     until=Until("2027-01-04", "The made-up shop closes."),
     paused_at=NOON,
     paused_until="2026-12-20",
+    without=("github", "slack"),
 )
 
 
@@ -353,7 +358,7 @@ def test_every_field_of_a_job_is_in_its_json() -> None:
 
 def test_a_field_at_its_default_leaves_the_json_as_it_was_before_the_field() -> None:
     later = {"model", "until", "paused_at", "paused_until", "ended_at", "skill"}
-    later |= {"telling", "permission_mode", "connector_tools"}
+    later |= {"telling", "permission_mode", "connector_tools", "without"}
     assert not later & set(json.loads(job_json(read())))
     assert job_json(read(connector_tools=[], telling="always")) == job_json(read())
 

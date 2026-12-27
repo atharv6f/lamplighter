@@ -7,7 +7,8 @@ its `user_message` will have, so a client that holds it finds it again.
 from collections.abc import Sequence
 from dataclasses import replace
 
-from lamplighter.core.asking import ASKED, Asked, asked_text
+from lamplighter.core.asking import ASKED, SKIPPED, Asked, asked_text
+from lamplighter.core.connect_app import CONNECTED_ID, app_ask_text
 from lamplighter.core.job_runs import brief_alone
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_choice import after_message
@@ -74,7 +75,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     message = records.MessageItem(
         id=event.event_id,
         at=event.at,
-        text=marked(text, "outside" if outside else "you"),
+        text=marked(text, _whose(fold, text, outside, answers)),
         sent_from=sent_from,
         run=event.run_id,
         kept=False,
@@ -155,9 +156,22 @@ def model_reply(event: Event) -> records.MarkedText | None:
     return marked(above_footer(text, None if footer is None else str(footer)), "model")
 
 
+def _whose(
+    fold: SessionFold, text: str, outside: bool, answers: str | None
+) -> records.TextSource:
+    # The service itself says that an app it asked for is connected.
+    choice = fold.choice
+    if choice is not None and choice.app is not None and answers == choice.id:
+        return "you" if text == SKIPPED else "harness"
+    return "outside" if outside else "you"
+
+
 def _above_question(words: str, choice: records.ChoiceItem) -> str:
     # The question ends the reply's text, for a phone or a terminal. Here it
     # is an item of its own, so it is not shown twice.
+    if choice.app is not None:
+        said = app_ask_text(choice.app.title, choice.question.text)
+        return words.removesuffix(said).rstrip()
     asked = Asked(
         choice.question.text,
         tuple(answer.text for answer in choice.answers),
@@ -245,6 +259,12 @@ def is_waiting(entry: InboxEntry) -> bool:
     return entry.inbound.kind == "message" and not entry.taken_back
 
 
+def _writer_of(row: Inbound) -> records.TextSource:
+    if row.answers is not None and row.native_id.startswith(CONNECTED_ID):
+        return "harness"
+    return "outside" if row.outside else "you"
+
+
 def waiting_message(
     row: Inbound,
     side: SessionFold,
@@ -259,7 +279,7 @@ def waiting_message(
     message = records.MessageItem(
         id=inbound_event_id(row.channel, row.native_id),
         at=row.received_at,
-        text=marked(typed_text(row), "outside" if row.outside else "you"),
+        text=marked(typed_text(row), _writer_of(row)),
         sent_from=session.began_on,
         kept=False,
         taken_back=False,
