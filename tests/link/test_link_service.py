@@ -112,6 +112,7 @@ OFFERED = (
     "run_record",
     "undo",
     "reply_place",
+    "links",
     "manage_sessions",
     "modes",
     "chat_privacy",

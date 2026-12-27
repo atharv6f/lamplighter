@@ -13,4 +13,4 @@ public let areaLines = RouteLines(
         + ActivityRoutes.parts + JobsRoutes.parts + MemoryRoutes.parts
         + ConnectionsRoutes.parts + SkillsRoutes.parts + SettingsRoutes.parts
         + StatusRoutes.parts + SetUpRoutes.parts + MenuBarRoutes.parts
-        + DeveloperRoutes.parts + SignedConfirmationRoutes.parts)
+        + DeveloperRoutes.parts + SignedConfirmationRoutes.parts + LinksRoutes.parts)
