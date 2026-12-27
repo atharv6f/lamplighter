@@ -4,8 +4,10 @@ from collections.abc import Set
 from typing import cast
 
 from lamplighter.app.artifact_stores import ArtifactStores
+from lamplighter.app.comment_delete import NO_HELPERS, CommentDelete
 from lamplighter.app.kept_things import KeptThings
 from lamplighter.ports import (
+    ActStore,
     ArtifactComments,
     ArtifactHead,
     ArtifactLibrary,
@@ -57,5 +59,11 @@ def kept_things(loop: Loop) -> KeptThings:
         comments=cast(ArtifactComments, None),
     )
     return KeptThings(
-        NothingDeleted(), loop.memory, artifacts, _no_files, _no_packets, lambda: True
+        NothingDeleted(),
+        loop.memory,
+        artifacts,
+        CommentDelete(NO_HELPERS, loop.log, cast(ActStore, None)),
+        _no_files,
+        _no_packets,
+        lambda: True,
     )

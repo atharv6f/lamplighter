@@ -1,6 +1,6 @@
 """The capability `deleted`: what you deleted, bringing it back, and emptying it.
 
-A deleted chat, folder or job is kept in the store, with its rows put aside. A
+A deleted chat, folder, job or comment is kept in the store, with its rows put aside. A
 skill is kept in the config that held it last, a fact in the memory store and
 an artifact in the artifact store. Each kind says here how one of it comes back.
 
@@ -17,6 +17,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from typing import cast
 
 from lamplighter.app.chat_delete import sessions_of
+from lamplighter.app.comment_delete import comment_brought_back
 from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Written
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
@@ -166,6 +167,23 @@ async def _bring_back_job(
     return _saved(ActChange(restore=(thing.name,), changes=(line,)))
 
 
+async def _bring_back_comment(
+    context: LinkContext, thing: DeletedThing, by: ByYou
+) -> Plan | Refusal | Failure:
+    # Its artifact is there, or deleted too: emptying an artifact empties its
+    # deleted comments with it.
+    return _saved(comment_brought_back(thing, utc_text(context.clock.now()), by))
+
+
+async def take_up_comment(
+    context: LinkContext, params: records.DeletedBringBackParams, answer: JsonObject
+) -> JsonObject:
+    """Have a comment that is back answered, if it still waits, then answer."""
+    if params.thing_kind == "comment":
+        context.own.get(KeptThings).comments.helpers.take_up(params.id)
+    return answer
+
+
 def _chats_of(thing: DeletedThing) -> list[str]:
     # The folder's own delete saved the list of the chats in it.
     return cast(list[str], thing.kept["chats"])
@@ -229,6 +247,7 @@ type _Way = Callable[
 ]
 _WAYS: Mapping[str, _Way] = {
     "chat": _bring_back_chat,
+    "comment": _bring_back_comment,
     "folder": _bring_back_folder,
     "job": _bring_back_job,
     "skill": bring_back_skill,
@@ -283,7 +302,9 @@ async def _deleted_rev(context: LinkContext) -> records.Rev | Failure:
 READS: Mapping[str, ReadHandler] = {"deleted.list": deleted_list}
 
 ACTS: Mapping[str, ActRow] = {
-    "deleted.bring_back": ActRow(handler=deleted_bring_back),
+    "deleted.bring_back": ActRow(
+        handler=deleted_bring_back, after_save=take_up_comment
+    ),
     "deleted.empty": ActRow(handler=deleted_empty, after_save=clear_emptied),
 }
 

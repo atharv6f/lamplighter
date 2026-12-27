@@ -57,6 +57,6 @@ def test_only_a_run_that_is_not_private_is_kept_from_a_private_thing() -> None:
 def test_a_look_up_with_a_kind_left_out_is_never_made() -> None:
     readers: dict[str, Reader] = {}
     with pytest.raises(
-        ValueError, match="account, artifact, chat, fact, folder, job, skill"
+        ValueError, match="account, artifact, chat, comment, fact, folder, job, skill"
     ):
         Things(readers)  # type: ignore[arg-type]
