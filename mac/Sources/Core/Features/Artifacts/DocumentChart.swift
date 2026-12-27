@@ -206,7 +206,7 @@ enum DocumentChart {
         var places = parts[1]
         while places.last == "0" { places.removeLast() }
         let shown = String(whole.reversed()) + (places.isEmpty ? "" : "." + places)
-        return (value < 0 ? "−" : "") + shown
+        return (value < 0 && shown != "0" ? "−" : "") + shown
     }
 
     private static func short(_ value: Double) -> String {

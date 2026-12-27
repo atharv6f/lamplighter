@@ -58,7 +58,8 @@ struct ArtifactPanel: View {
         let fromService = ArtifactFileKind.fromService(shown, loader: loader)
         guard shown.artifact.type == .document else { return fromService }
         let paper = ArtifactFileKind("PDF", of: shown.artifact, ending: "pdf") {
-            let html = DocumentPage.text(of: shown.parts, look: shown.look)
+            let html = DocumentPage.text(
+                of: shown.parts, look: shown.look, version: shown.version)
             return await PaperFile.pdf(
                 of: PageFonts.added(to: html, look: shown.look), on: shown.look.pageColor)
         }
@@ -84,7 +85,10 @@ struct ArtifactPanel: View {
             } else if shown.artifact.type == .document, let acts {
                 ScriptedPageView(
                     shown: shown,
-                    onPage: DocumentOnPage(shown, acts: acts) { [open] in await open.tryAgain() })
+                    onPage: DocumentOnPage(shown, acts: acts) { [open] in
+                        await open.tryAgain()
+                        return if case .shown(let now) = open.state { now } else { nil }
+                    })
             } else if let html = ArtifactPages.text(of: shown) {
                 WalledPageView(html: PageFonts.added(to: html, look: shown.look))
             } else {

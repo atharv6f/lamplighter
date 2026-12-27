@@ -70,6 +70,7 @@ from lamplighter.ports import (
 _MOST_FOUND = 20
 # From this many characters on, new text is worth the time of a second reading.
 _MUCH = 600
+_WRITES = (MAKE_ARTIFACT, CHANGE_ARTIFACT)
 _VERSION, _TITLE = "artifact_version", "artifact_title"
 
 
@@ -450,11 +451,12 @@ def _read_again(
     if view.stamp is not None:
         # The model is told the day, and a report often names its year.
         given.append(str(datetime.fromisoformat(view.stamp.sent_at).year))
-    # How to write one is told by the first call, with made-up numbers in it.
+    # How to write one is told by the first call, with made-up numbers in it,
+    # and what a change answers repeats what the model wrote.
     given += [
         call.result
         for call in view.calls
-        if call.result is not None and call.key[0] != MAKE_ARTIFACT
+        if call.result is not None and call.key[0] not in _WRITES
     ]
     return replies.read_again_text(not_given(text, given))
 

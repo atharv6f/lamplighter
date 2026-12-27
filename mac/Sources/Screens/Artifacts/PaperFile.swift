@@ -109,7 +109,7 @@ import WebKit
         } catch { return nil }
         let file = folder.appending(path: "document.pdf")
         guard await prints(into: file) else { return nil }
-        return try? Data(contentsOf: file)
+        return FileManager.default.contents(atPath: file.path)
     }
 
     private func prints(into file: URL) async -> Bool {

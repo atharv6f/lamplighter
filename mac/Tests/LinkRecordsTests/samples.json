@@ -2162,6 +2162,9 @@
   "version": 7
  },
  "DocumentTypeReturns": {
+  "added": [
+   "made-up text"
+  ],
   "at_pos": 7,
   "version": 7
  },

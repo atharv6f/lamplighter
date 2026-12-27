@@ -6,9 +6,9 @@ import LinkRecords
 /// The text of a document's page.
 public enum DocumentPage {
     /// The whole page.
-    public static func text(of parts: [ArtifactPart], look: ArtifactLook) -> String {
+    public static func text(of parts: [ArtifactPart], look: ArtifactLook, version: Int) -> String {
         "<title></title><style>\(DocumentStyle.text(look))</style>"
-            + "<main>\(content(of: parts))</main>"
+            + "<main data-version=\"\(version)\">\(content(of: parts))</main>"
     }
 
     /// What stands in the page, to put into it when the document has changed.

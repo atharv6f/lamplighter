@@ -1,14 +1,26 @@
 // The app's own script in a document's page. The whole text can be typed in,
-// as in any editor. The script compares what the page says with what was last
-// saved, and tells the app only what differs.
+// as in any editor. The script compares what the page says with the version it
+// was typed into, and tells the app only what differs.
+//
+// Somebody else may change the document meanwhile. While something typed isn't
+// saved, a new version waits: the typing is saved first, and the service finds
+// a clash. Only what can't be told apart that way is put together here, and
+// then both texts stay.
 
 import Foundation
 import LinkRecords
 
 /// What the page of a document says when something was typed.
 struct DocumentSaid: Decodable, Equatable {
+    /// The version it was typed into.
+    let version: Int
+    /// Whether it was typed while the last save was on its way, so that its
+    /// version is the one of that save.
+    let follows: Bool
     /// All that isn't saved yet.
     let typed: [DocumentTyped]
+    /// What the page calls each new part until it has its id.
+    let names: [String]
     /// Whether to save it now. While the owner still types it is only kept,
     /// so that it can be saved when the page is closed.
     let done: Bool
@@ -19,6 +31,34 @@ struct DocumentSaid: Decodable, Equatable {
         }
         self = said
     }
+}
+
+/// What the page is told once its typing is saved.
+struct DocumentSaved: Encodable, Equatable {
+    /// The version that holds it.
+    let version: Int
+    /// The ids of the new parts, in the order they were told of.
+    let added: [String]
+    /// Whether that version holds something the page doesn't show.
+    let holdsMore: Bool
+}
+
+/// Why the typing of a page isn't saved.
+struct DocumentRefused: Encodable, Equatable {
+    /// What to say about it on the page.
+    let text: String
+    /// Whether somebody else changed what was typed in.
+    let changed: Bool
+}
+
+/// A version of the document, for the page to show.
+struct DocumentFill: Encodable, Equatable {
+    /// Which version.
+    let version: Int
+    /// What the page says in it.
+    let text: String
+    /// What to say when both changed the same words.
+    let clash: String
 }
 
 /// The script, by the name its functions are called by.
@@ -121,47 +161,55 @@ enum DocumentScript {
         const said = block => block.runs === undefined
             ? JSON.stringify([...block.cells ?? []]) : JSON.stringify([block.runs, block.done])
 
+        // The version typed in, and what the page said in it: its parts by id.
+        let base = { version: 0, parts: new Map() }
+        // The save under way, a version that waits for the typing to be saved,
+        // and whether `base.version` holds more than the page shows.
+        let sending = null, next = null, waits = false
+        let note = null, named = 0
+
         // Splitting a paragraph gives both halves its id. The one that still
         // says the same keeps it, or else the first that says anything.
-        const owned = (list, saved) => {
+        const owned = list => {
             const owners = new Map()
             for (const block of list) {
-                const old = owners.get(block.part)
-                if (block.part === null || !saved.has(block.part)) continue
-                const same = said(block) === saved.get(block.part)?.said
+                const was = base.parts.get(block.part), old = owners.get(block.part)
+                if (!was) continue
+                const same = said(block) === was.said && said(old ?? block) !== was.said
                 if (!old || same || (isEmpty(old) && !isEmpty(block))) owners.set(block.part, block)
             }
             return owners
         }
+        const entry = block => ({ said: said(block), runs: block.runs, cells: block.cells,
+            done: block.done })
+        const partsOf = list => new Map(list.map(each => [each.part, entry(each)]))
+        const wasEmpty = part => base.parts.get(part).runs?.length === 0
 
-        // What the page said when it was last filled, or sent to be saved.
-        let saved = new Map(), sent = null, note = null
-        const kept = list => new Map([...owned(list, new Map(list.map(each => [each.part])))]
-            .map(([part, block]) => [part,
-                { said: said(block), cells: block.cells, done: block.done, runs: block.runs }]))
-
+        // What was typed since `base`, and the blocks that are new.
         const differs = () => {
-            const list = blocks(main()), owners = owned(list, saved), typed = [], stay = new Set()
+            const list = blocks(main()), owners = owned(list), typed = [], fresh = []
+            const stay = new Map()
             let before = null, item = null
             for (const block of list) {
                 const { part } = block
-                const mine = owners.get(part) === block
-                if (mine) {
+                if (owners.get(part) === block) {
                     before = part
-                    item = block.kind === 'LI' ? part : null
+                    if (block.kind !== 'LI') item = null
                     // An empty part is a deleted one, unless it was empty before.
-                    if (isEmpty(block) && JSON.parse(saved.get(part).said)[0]?.length) continue
-                    stay.add(part)
-                    typed.push(...changed(block, saved.get(part)))
-                } else if (block.runs && !isEmpty(block) && !sent?.has(block.element)) {
-                    const like = block.kind === 'LI' ? part ?? item
-                        : saved.has(part) ? part : null
+                    if (isEmpty(block) && !wasEmpty(part)) continue
+                    if (block.kind === 'LI') item = part
+                    stay.set(part, block)
+                    typed.push(...changed(block, base.parts.get(part)))
+                } else if (block.runs && !isEmpty(block)) {
+                    const like = block.kind === 'LI' && !base.parts.has(part) ? item : part
                     typed.push({ kind: 'add', runs: block.runs, ...(before && { part: before }),
-                        ...(like && { like }) })
+                        ...(base.parts.has(like) && { like }) })
+                    fresh.push(block)
                 }
             }
-            for (const part of saved.keys()) if (!stay.has(part)) typed.push({ kind: 'remove', part })
-            return typed
+            for (const part of base.parts.keys())
+                if (!stay.has(part)) typed.push({ kind: 'remove', part })
+            return { typed, fresh, stay, list, owners }
         }
         const changed = (block, old) => {
             const { part, runs, cells, done } = block, typed = []
@@ -185,43 +233,78 @@ enum DocumentScript {
         const tell = done => {
             clearTimeout(draft)
             draft = null
+            wrapLoose()
+            const { typed, fresh, stay } = differs()
             // One save at a time: the next is told of once this one is back.
-            const typed = differs()
-            const now = done && !sent && typed.length > 0
-            say(JSON.stringify({ typed, done: now }))
-            if (!now) return
+            if (!done || sending || waits || !typed.length)
+                return say(JSON.stringify({ version: base.version, follows: Boolean(sending),
+                    typed, names: [], done: false }))
             clearTimeout(late)
             late = null
-            const list = blocks(main())
-            sent = new Set(list.filter(each => each.element).map(each => each.element))
-            sent.before = saved
-            saved = kept(list)
+            // The new parts have a name of the page's own until they are saved,
+            // so typing in them goes on like in any other.
+            const names = fresh.map(() => `new:${++named}`)
+            sending = { base, names }
+            holdCaret(() => fresh.forEach((block, at) => name(block, names[at])))
+            const parts = new Map([...stay].map(([part, block]) => [part, entry(block)]))
+            fresh.forEach((block, at) => parts.set(names[at], entry(block)))
+            base = { version: base.version, parts }
+            say(JSON.stringify({ version: base.version, follows: false, typed, names, done: true }))
         }
-        const touched = () => {
-            clearNote()
-            clearTimeout(draft)
-            draft = setTimeout(() => tell(false), 400)
+        const later = () => {
+            // Not put off by the next key, so what is kept is never old.
+            draft ??= setTimeout(() => tell(false), 200)
             late ??= setTimeout(() => { late = null; tell(true) }, LONGEST_WAIT)
         }
+        const touched = () => { clearNote(); later() }
         const clearNote = () => { note?.remove(); note = null }
+        const showNote = text => {
+            clearNote()
+            note = document.createElement('aside')
+            note.setAttribute('role', 'status')
+            note.textContent = text
+            document.body.append(note)
+        }
 
-        // Where the caret is, by its part and the letters before it. A new
-        // text has no id yet, and is found by its place.
-        const caret = (here, there) => {
+        // Words that stand in no paragraph get one, so they can have an id.
+        const wrapLoose = () => {
+            const loose = [...main().childNodes].filter(node => node.nodeType === Node.TEXT_NODE
+                ? node.data.trim() : /^(B|STRONG|I|EM|S|STRIKE|DEL|CODE|A|SPAN|BR)$/.test(node.tagName))
+            if (!loose.length) return
+            holdCaret(() => {
+                let last = null
+                for (const node of loose) {
+                    const before = node.previousSibling
+                    if (!last || before !== last) {
+                        last = document.createElement('p')
+                        node.before(last)
+                    }
+                    last.append(node)
+                }
+            })
+        }
+        // Moving words about takes the caret out of them.
+        const holdCaret = work => {
+            const chosen = getSelection()
+            const { anchorNode, anchorOffset, focusNode, focusOffset } = chosen
+            work()
+            if (document.activeElement === main() && anchorNode?.isConnected && focusNode?.isConnected)
+                chosen.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset)
+        }
+
+        // Where the caret is, by its part and the letters before it.
+        const caret = () => {
             const chosen = getSelection()
             const node = chosen.rangeCount ? chosen.focusNode : null
             const from = node && (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)
             if (!from || document.activeElement !== main() || !main().contains(from)) return null
-            const at = here.findIndex(each => each.element?.contains(from)
-                && !each.element.querySelector(':scope > :is(ul,ol)')?.contains(from))
-            const place = from.closest('[data-cell]') ?? here[at]?.named ?? here[at]?.element
-            const part = here[at]?.part
-            const named = there.some(each => each.part === part) ? part : there[at]?.part
-            if (!place || !named) return null
+            const place = from.closest('[data-cell]') ?? from.closest('[data-part]')
+            const part = from.closest('[data-part]')?.dataset.part
+            if (!part) return null
             const range = document.createRange()
             range.setStart(place, 0)
             range.setEnd(node, chosen.focusOffset)
-            return { part: named, cell: place.dataset.cell, letters: range.toString().length }
+            return { part, cell: place.dataset.cell, letters: range.toString().length }
         }
         const putCaret = at => {
             let place = at && find(at.part)
@@ -241,7 +324,9 @@ enum DocumentScript {
         const find = part => main().querySelector(`[data-part="${CSS.escape(part)}"]`)
 
         const insert = text => {
-            text.replace(/\r\n?/g, '\n').split(/\n+/).forEach((line, at) => {
+            const node = getSelection().focusNode
+            const lines = (node?.parentElement?.closest('pre') ? /\n/ : /\n+/)
+            text.replace(/\r\n?/g, '\n').split(lines).forEach((line, at) => {
                 if (at) splitOrBreak()
                 if (line) document.execCommand('insertText', false, line)
             })
@@ -253,6 +338,11 @@ enum DocumentScript {
             document.execCommand(oneText ? 'insertLineBreak' : 'insertParagraph')
         }
 
+        const inHeading = () => {
+            const node = getSelection().focusNode
+            const from = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement
+            return Boolean(from?.closest('h1,h2,h3,h4'))
+        }
         // `beforeinput` for what the page's own editing would do another way.
         const typing = event => {
             if (event.inputType === 'insertParagraph') {
@@ -261,6 +351,9 @@ enum DocumentScript {
                 if (!event.isTrusted || !from?.closest('td,th,blockquote,pre,.note')) return
                 event.preventDefault()
                 document.execCommand('insertLineBreak')
+            } else if (event.inputType === 'insertLineBreak' && inHeading()) {
+                // A heading is one line.
+                event.preventDefault()
             } else if (/^insertFrom(Paste|Drop|Yank)/.test(event.inputType)) {
                 // Only words come in, so the document keeps one look.
                 event.preventDefault()
@@ -280,7 +373,7 @@ enum DocumentScript {
             root.contentEditable = 'true'
             document.execCommand('defaultParagraphSeparator', false, 'p')
             document.execCommand('styleWithCSS', false, false)
-            saved = kept(blocks(root))
+            base = { version: Number(root.dataset.version), parts: partsOf(blocks(root)) }
             root.addEventListener('beforeinput', typing)
             root.addEventListener('input', touched)
             root.addEventListener('blur', () => tell(true))
@@ -307,50 +400,152 @@ enum DocumentScript {
         })
 
         return {
-            // The document as it is saved now. What is being typed goes on.
+            // A version of the document.
             fill: text => {
-                const root = main(), next = root.cloneNode(false)
-                next.innerHTML = text
-                const full = each => !isEmpty(each)
-                const here = blocks(root).filter(full), there = blocks(next).filter(full)
-                const wasSent = sent
-                sent = null
-                const alike = here.length === there.length && here.every((each, at) =>
-                    each.element && each.kind === there[at].kind && said(each) === said(there[at]))
-                if (alike) {
-                    // The same words: only new parts get their ids, and the
-                    // caret and what can be undone stay.
-                    here.forEach((each, at) => name(each, there[at].part))
-                    saved = kept(there)
-                    return
-                }
-                if (wasSent ? differs().length : document.activeElement === root && differs().length) {
-                    keepTyping(here, there, wasSent)
-                    return document.activeElement === root ? touched() : tell(true)
-                }
-                const at = caret(here, there)
-                root.replaceChildren(...next.childNodes)
-                saved = kept(blocks(root))
-                putCaret(at)
+                const given = JSON.parse(text)
+                if (given.version < (next?.version ?? base.version)) return
+                next = given
+                settle()
             },
-            // Why the typing wasn't saved. It stays on the page.
+            // The typing that was told of is in this version.
+            saved: text => {
+                if (!sending) return
+                const { version, added, holdsMore } = JSON.parse(text)
+                sending.names.forEach((from, at) => rename(from, added[at]))
+                base.version = version
+                waits = holdsMore
+                sending = null
+                if (note?.dataset.why) clearNote()
+                settle()
+            },
+            // Why it wasn't saved. It stays on the page.
             refused: text => {
-                if (sent) saved = sent.before
-                sent = null
-                clearNote()
-                note = document.createElement('aside')
-                note.setAttribute('role', 'status')
-                note.textContent = text
-                document.body.append(note)
+                if (!sending) return
+                const { text: why, changed: byOthers } = JSON.parse(text)
+                base = sending.base
+                waits = byOthers
+                sending = null
+                showNote(why)
+                note.dataset.why = 'refused'
+                settle()
             },
+        }
+
+        // Shows the version that waits, once no typing is lost by it.
+        function settle() {
+            if (!next || sending) return
+            if (next.version < base.version) { next = null; return }
+            const isTyped = differs().typed.length > 0
+            if (isTyped && !waits && next.version > base.version) return tell(true)
+            const given = next, page = main().cloneNode(false)
+            next = null
+            page.innerHTML = given.text
+            const there = blocks(page)
+            if (!isTyped) replace(page, there)
+            else if (waits) putTogether(page, there, given.clash)
+            else takeAsSaved(there)
+            base = { version: given.version, parts: there.parts ?? partsOf(there) }
+            waits = false
+            if (isTyped) document.activeElement === main() ? later() : tell(true)
+        }
+
+        function replace(page, there) {
+            const here = blocks(main()).filter(each => !isEmpty(each))
+            const full = there.filter(each => !isEmpty(each))
+            // The same words: the caret and what can be undone stay.
+            if (here.length === full.length && here.every((each, at) => each.kind === full[at].kind
+                && each.part === full[at].part && said(each) === said(full[at]))) return
+            const at = caret()
+            main().replaceChildren(...page.childNodes)
+            putCaret(at)
+        }
+
+        // The page has what was typed since. All else is as the service keeps
+        // it, which may write a text in another way than the page did.
+        function takeAsSaved(there) {
+            const byPart = new Map(there.map(each => [each.part, each]))
+            for (const [part, block] of owned(blocks(main()))) {
+                const now = byPart.get(part)
+                if (now?.runs && block.named && now.named && said(now) !== said(block)
+                    && said(block) === base.parts.get(part).said)
+                    block.named.replaceChildren(...now.named.childNodes)
+            }
+        }
+
+        // Puts what was typed into a version that holds changes by others.
+        // Where both wrote the same words, the typed ones stand right after.
+        function putTogether(page, there, clash) {
+            there.parts = partsOf(there)
+            const { list, owners, stay } = differs()
+            const byPart = new Map(there.map(each => [each.part, each]))
+            const at = caret(), hadFocus = document.activeElement === main()
+            const { anchorNode, anchorOffset, focusNode, focusOffset } = getSelection()
+            let last = null, clashes = false
+            // Puts words after the block before them, in a paragraph or an item.
+            const put = (nodes, isItem) => {
+                const made = document.createElement(isItem && last?.tagName === 'LI' ? 'li' : 'p')
+                made.append(...nodes)
+                if (made.tagName === 'P') while (last && last.parentElement !== page) last = last.parentElement
+                last ? last.after(made) : page.prepend(made)
+                last = made
+            }
+            const wordsOf = block => [...(block.named ?? block.element).childNodes].filter(
+                each => !LISTS.test(each.tagName) && each.tagName !== 'BUTTON')
+            for (const block of list) {
+                const { part } = block, was = base.parts.get(part), now = byPart.get(part)
+                if (owners.get(part) !== block) {
+                    if (block.runs && !isEmpty(block)) put(wordsOf(block), block.kind === 'LI')
+                    continue
+                }
+                if (now) last = now.element
+                if (!stay.has(part)) continue
+                for (const typed of changed(block, was)) {
+                    const cell = typed.row === undefined ? null : `${typed.row}.${typed.column}`
+                    const same = now && (cell === null
+                        ? JSON.stringify(now.runs) === JSON.stringify(was.runs)
+                        : JSON.stringify([...now.cells.keys()]) === JSON.stringify([...was.cells.keys()])
+                            && JSON.stringify(now.cells.get(cell)) === JSON.stringify(was.cells.get(cell)))
+                    if (typed.kind === 'tick') {
+                        now?.named?.closest('li')?.querySelector(':scope > .tick')
+                            ?.setAttribute('aria-checked', String(typed.done))
+                        continue
+                    }
+                    const find = block => cell === null ? block.named
+                        : block.element.querySelector(`[data-cell="${cell}"]`)
+                    const nodes = [...find(block).childNodes]
+                    if (same) find(now).replaceChildren(...nodes)
+                    else if (typed.runs.length) { clashes = true; put(nodes, block.kind === 'LI') }
+                }
+            }
+            for (const [part, was] of base.parts) {
+                const now = byPart.get(part)
+                if (stay.has(part) || !now || said(now) !== was.said) continue
+                // An item is only emptied, since others may stand under it.
+                if (now.kind === 'LI') now.named.replaceChildren()
+                else now.element.remove()
+            }
+            main().replaceChildren(...page.childNodes)
+            clearNote()
+            if (clashes) showNote(clash)
+            if (!hadFocus) return
+            main().focus()
+            if (anchorNode?.isConnected && focusNode?.isConnected)
+                getSelection().setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset)
+            else putCaret(at)
+        }
+
+        function rename(from, to) {
+            for (const each of main().querySelectorAll(`[data-part="${from}"],[data-item="${from}"]`))
+                for (const key of ['part', 'item']) if (each.dataset[key] === from) each.dataset[key] = to
+            base.parts = new Map([...base.parts].map(([part, was]) => [part === from ? to : part, was]))
         }
 
         // Gives a text its part's id, on the element that carries it.
         function name(block, part) {
             const { element, named } = block
-            if (element?.tagName === 'LI') element.dataset.item = part
+            if (element.tagName === 'LI') element.dataset.item = part
             if (named) named.dataset.part = part
-            else if (element?.tagName === 'LI') {
+            else if (element.tagName === 'LI') {
                 const span = document.createElement('span')
                 span.append(...[...element.childNodes].filter(each =>
                     !LISTS.test(each.tagName) && each.tagName !== 'BUTTON'))
@@ -358,35 +553,7 @@ enum DocumentScript {
                 const box = element.querySelector(':scope > .tick')
                 if (box) box.after(span)
                 else element.prepend(span)
-            } else if (element) element.dataset.part = part
-        }
-
-        // Something was typed after the save, or while somebody else changed
-        // the document. The new parts of the save get their ids, what others
-        // wrote goes in where nothing was typed, and the rest waits.
-        function keepTyping(here, there, wasSent) {
-            const byPart = new Map(there.map(each => [each.part, each]))
-            const owners = owned(here, saved)
-            const taken = new Set(owners.keys())
-            for (const block of here) {
-                if (owners.get(block.part) === block || !wasSent?.has(block.element)) continue
-                const match = there.find(each => !taken.has(each.part) && !saved.has(each.part)
-                    && each.kind === block.kind)
-                if (!match) continue
-                taken.add(match.part)
-                name(block, match.part)
-                saved.set(match.part, kept([match]).get(match.part))
-            }
-            for (const [part, block] of owners) {
-                const now = byPart.get(part)
-                if (!now || said(block) !== saved.get(part).said) {
-                    if (now) saved.set(part, kept([now]).get(part))
-                    continue
-                }
-                if (said(now) === said(block) || !block.named || !now.named) continue
-                block.named.innerHTML = now.named.innerHTML
-                saved.set(part, kept([now]).get(part))
-            }
+            } else element.dataset.part = part
         }
         """#
 }

@@ -9,7 +9,7 @@ public enum ArtifactPages {
     /// artifact. The text goes behind the walls round every page.
     public static func text(of shown: ShownArtifact) -> String? {
         switch shown.artifact.type {
-        case .document: DocumentPage.text(of: shown.parts, look: shown.look)
+        case .document: DocumentPage.text(of: shown.parts, look: shown.look, version: shown.version)
         case .page: page(shown.parts)
         default: nil
         }

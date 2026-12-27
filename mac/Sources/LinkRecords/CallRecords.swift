@@ -2733,18 +2733,23 @@ public struct DocumentTypeReturns: Codable, Sendable, Equatable {
     /// The version that holds it. The one it was typed into, when it changes nothing.
     public let version: Int
 
+    /// The ids of the new parts, one for each `add`, in the order given.
+    public let added: [String]
+
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(version: Int, atPos: Pos) {
+    public init(version: Int, added: [String], atPos: Pos) {
         self.version = version
+        self.added = added
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
         case version
+        case added
         case atPos = "at_pos"
     }
 }

@@ -27,8 +27,12 @@ struct ScriptedPageView: View {
     var body: some View {
         WalledPageView(html: html, page: page.walled)
             // A look is written into the page's style, so a new one loads anew.
+            // What was typed is saved before.
             .onChange(of: shown.look) {
-                html = PageFonts.added(to: page.artifact.page(of: shown), look: shown.look)
+                Task {
+                    await page.artifact.leaves()
+                    html = PageFonts.added(to: page.artifact.page(of: shown), look: shown.look)
+                }
             }
             .task(id: Moment(version: shown.version, isOpen: page.walled.state == .open)) {
                 await page.show(shown)

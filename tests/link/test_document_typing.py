@@ -115,6 +115,7 @@ def test_the_same_request_again_saves_once(world: World) -> None:
     more = DocumentTyped(kind="add", runs=(DocumentRun(text="First."),))
     first = typed(world, more)
     assert isinstance(first, DocumentTypeReturns) and first.version == 2
+    assert first.added == (world.now().parts[0].part_id,)
     assert typed(world, more) == first
     assert whole(world.now()).startswith("First.\n\n# Plan")
 

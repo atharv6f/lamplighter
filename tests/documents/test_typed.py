@@ -3,10 +3,12 @@
 import pytest
 
 from lamplighter.adapters.markdown_documents import DocumentTyping
+from lamplighter.adapters.markdown_documents.runs import plain, saved_runs
 from lamplighter.core.artifact_changes import part_ids
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.ports import (
     ArtifactAt,
+    ArtifactPart,
     JsonObject,
     Typed,
     TypedAway,
@@ -64,6 +66,43 @@ def test_what_looks_like_markdown_stays_plain_words(text: str) -> None:
     ]
 
 
+def said(part: ArtifactPart) -> str:
+    return plain(saved_runs(part.body["runs"]))
+
+
+@pytest.mark.parametrize(
+    ("runs", "kept"),
+    [
+        # Markdown has no mark that ends inside a word like these.
+        ((words("Note:", bold=True), words("see")), "Note:see"),
+        ((words("see"), words("(a)", bold=True)), "see(a)"),
+        ((words("a\nb", code=True),), "a b"),
+        ((words("\u00a0Eat "),), "Eat"),
+    ],
+)
+def test_words_whose_marks_cannot_be_written_are_kept_without(
+    runs: tuple[JsonObject, ...], kept: str
+) -> None:
+    found = typed(TypedWords(id_of(AT, "We eat"), runs))
+    assert isinstance(found, ArtifactAt)
+    (part,) = [each for each in found.parts if each.part_id == id_of(AT, "We eat")]
+    assert said(part) == kept
+
+
+def test_a_heading_stays_one_line() -> None:
+    found = typed(TypedWords(id_of(AT, "Lunch club"), (words("Lunch\nclub two"),)))
+    assert isinstance(found, ArtifactAt)
+    assert said(found.parts[0]) == "Lunch club two"
+
+
+def test_a_box_typed_into_a_list_is_only_words() -> None:
+    at = made(FORM, "- Milk")
+    found = typed(TypedWords(id_of(at, "Milk"), (words("[x] Milk"),)), at=at)
+    assert isinstance(found, ArtifactAt)
+    assert "done" not in found.parts[0].body
+    assert said(found.parts[0]) == "[x]\u200b Milk"
+
+
 def test_the_same_words_make_no_edit() -> None:
     runs = (words("Bring "), words("a cup.", bold=False), words(""))
     ids = part_ids(lambda count: artifact_part_id_for("press", count))
@@ -98,6 +137,14 @@ def test_cells_of_a_table_are_written_by_row_and_column() -> None:
     assert "| Who | Cups \\| mugs |\n| --- | --: |\n| Noor | 4 |\n|  | 5 |" in text
     for cell in (None, (3, 0), (0, 2), (-1, 0)):
         assert isinstance(typed(TypedWords(table, (words("x"),), cell)), Unreadable)
+
+
+def test_a_mark_that_cannot_be_written_leaves_the_other_cells_theirs() -> None:
+    at = made(FORM, "| Who |\n| --- |\n| **Noor** |\n| Ivo |")
+    cell = TypedWords(
+        at.parts[0].part_id, (words("see"), words("(a)", bold=True)), (2, 0)
+    )
+    assert after(cell, at=at).endswith("| **Noor** |\n| see(a) |")
 
 
 def test_new_parts_stand_in_the_order_they_come_in() -> None:

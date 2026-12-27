@@ -50,7 +50,11 @@ def document(text: str) -> ArtifactAt:
 
 
 def made(writer: DocumentWriter, text: str) -> bytes:
-    data = asyncio.run(writer.write(document(text)))
+    return bytes_of(writer, document(text))
+
+
+def bytes_of(writer: DocumentWriter, at: ArtifactAt) -> bytes:
+    data = asyncio.run(writer.write(at))
     assert isinstance(data, bytes), data
     return data
 
@@ -76,7 +80,7 @@ def test_each_part_is_there_in_order_as_what_it_is(writer: DocumentWriter) -> No
         ("Quote", "Said."),
         ("Code", "x = 1"),
     ]
-    assert file.core_properties.title == "Boat <trip>"
+    assert file.core_properties.title == ""
     assert file.core_properties.author == ""
 
 
@@ -190,10 +194,21 @@ def test_a_sign_a_file_cannot_hold_does_not_break_it(writer: DocumentWriter) -> 
     assert docx.Document(io.BytesIO(data)).paragraphs[0].text == "Rope"
 
 
+def test_a_list_starts_where_the_document_has_it(writer: DocumentWriter) -> None:
+    data = made(writer, "0. Boil\n1. Eat")
+    with zipfile.ZipFile(io.BytesIO(data)) as inside:
+        numbers = inside.read("word/numbering.xml").decode()
+    assert '<w:startOverride w:val="0"/>' in numbers
+
+
 def test_the_same_version_gives_the_same_bytes(writer: DocumentWriter) -> None:
     text = f"# Trip\n\n- a\n\n{CHART}"
     first = made(writer, text)
     assert first == made(writer, text)
+    # The title and the time are the artifact's own now, not the version's.
+    at = document(text)
+    later = replace(at.head, title="Tour", version=2, changed_at="2026-02-01T09:00:00Z")
+    assert first == bytes_of(writer, replace(at, head=later))
     # Two files made in one second would be the same even with the time in them.
     with zipfile.ZipFile(io.BytesIO(first)) as inside:
         assert {each.date_time for each in inside.infolist()} == {NO_TIME}

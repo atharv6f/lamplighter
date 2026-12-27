@@ -276,12 +276,14 @@ def _without_second_head(
     A model that puts a whole table in place of one of its rows writes both.
     """
     left: list[JsonValue] = []
+    # A row of dashes by itself is one somebody wrote, for "nothing here".
     for row in rows:
         cells = cast("Sequence[Sequence[Run]]", row)
-        if any(_DASHES.fullmatch(plain(cell)) is None for cell in cells):
-            left.append(row)
-        elif left and left[-1] == names:
+        is_line = all(_DASHES.fullmatch(plain(cell)) for cell in cells)
+        if is_line and left and left[-1] == names:
             left.pop()
+        else:
+            left.append(row)
     return left
 
 

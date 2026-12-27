@@ -42,7 +42,7 @@ let planJSON = #"""
 let planParts = try! JSONDecoder().decode([ArtifactPart].self, from: Data(planJSON.utf8))
 
 @Test func aDocumentsPageHasEachOfItsParts() {
-    let page = DocumentPage.text(of: planParts, look: sheetLook)
+    let page = DocumentPage.text(of: planParts, look: sheetLook, version: 1)
     for words in [
         #"<h1 class="title" data-part="p-000000000001">Lunch &lt;club&gt;</h1>"#,
         "We eat on <strong><em>Fridays</em></strong> at ",

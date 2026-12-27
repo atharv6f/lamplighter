@@ -146,7 +146,7 @@ public enum Typefaces {
     public static func titlesFile() -> Data? {
         Bundle.module.url(
             forResource: titlesFamily, withExtension: "ttf", subdirectory: "Fonts"
-        ).flatMap { try? Data(contentsOf: $0) }
+        ).flatMap { FileManager.default.contents(atPath: $0.path) }
     }
 
     /// The face a carried file holds, by its PostScript name, or nil when

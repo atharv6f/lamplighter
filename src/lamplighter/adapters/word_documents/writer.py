@@ -6,7 +6,6 @@
 import asyncio
 import io
 import zipfile
-from datetime import datetime
 
 import docx
 from docx.document import Document
@@ -36,7 +35,7 @@ class WordDocuments:
 
 def _written(at: ArtifactAt) -> bytes:
     file = docx.Document()
-    _name(file, at)
+    _unname(file)
     styles.set_styles(file, at.look)
     _Body(file, at).write()
     out = io.BytesIO()
@@ -44,13 +43,14 @@ def _written(at: ArtifactAt) -> bytes:
     return _with_no_times(out.getvalue())
 
 
-def _name(file: Document, at: ArtifactAt) -> None:
+def _unname(file: Document) -> None:
+    # The title and the time of the last change are those of the artifact now,
+    # and not of this version, so neither is written.
     about = file.core_properties
-    about.title = clean(at.head.title)[:255]
     # The empty file that every new one starts from names its own maker here.
     about.author = about.comments = about.last_modified_by = ""
-    made_at = datetime.fromisoformat(at.head.changed_at).replace(tzinfo=None)
-    about.created = about.modified = made_at
+    for each in about._element.xpath("dcterms:created|dcterms:modified"):
+        about._element.remove(each)
 
 
 def _with_no_times(data: bytes) -> bytes:

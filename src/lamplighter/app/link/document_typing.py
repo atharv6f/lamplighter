@@ -10,6 +10,7 @@ from lamplighter.app.link.context import LinkContext
 from lamplighter.core.artifact_changes import Edited, part_ids
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.ports import (
+    AddPart,
     ArtifactAt,
     Failure,
     JsonObject,
@@ -68,11 +69,14 @@ async def document_type(
         if isinstance(edited, Refusal):
             return edited
         if not edited.edits:
-            return DocumentTypeReturns(version=at.version, at_pos=0)
+            return DocumentTypeReturns(version=at.version, added=(), at_pos=0)
         version = await save_yours(artifacts, edited, params.request_id, client)
         if isinstance(version, Refusal | Failure):
             return version
-        return DocumentTypeReturns(version=version, at_pos=0)
+        added = tuple(
+            edit.part_id for edit in edited.edits if isinstance(edit, AddPart)
+        )
+        return DocumentTypeReturns(version=version, added=added, at_pos=0)
 
     return Plan(way=Written(write), state="")
 

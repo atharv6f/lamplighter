@@ -114,6 +114,11 @@
      "version",
      "int",
      "The version that holds it. The one it was typed into, when it changes nothing."
+    ],
+    [
+     "added",
+     "[string]",
+     "The ids of the new parts, one for each `add`, in the order given."
     ]
    ],
    "confirm": "none",

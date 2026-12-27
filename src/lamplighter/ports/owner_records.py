@@ -6937,6 +6937,9 @@ class DocumentTypeReturns:
     # The version that holds it. The one it was typed into, when it changes nothing.
     version: int
 
+    # The ids of the new parts, one for each `add`, in the order given.
+    added: tuple[str, ...]
+
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
     at_pos: Pos

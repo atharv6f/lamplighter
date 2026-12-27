@@ -11,7 +11,9 @@ import re
 from collections.abc import Iterable, Sequence
 from itertools import accumulate, product
 
-_NUMBER = re.compile(r"\d+(?:[.:]\d+)?")
+# A time of day, or else a number. Text from outside may hold anything that
+# only looks like a time.
+_NUMBER = re.compile(r"(?<!\d)(?:[01]?\d|2[0-3]):[0-5]\d(?!\d)|\d+(?:\.\d+)?")
 # "1,200" and "1 200" are one number, with any of the spaces used for that.
 _THOUSANDS = re.compile(r"(?<=\d)[,\u202f\u2009\u00a0 ](?=\d{3}\b)")
 # Small ones count things on the page, such as two people or three steps.
@@ -85,7 +87,9 @@ def _sums_in_a_row(lines: Iterable[Sequence[str]]) -> set[str]:
 
 def _between_clocks(known: Iterable[str]) -> set[str]:
     """Give the time from each hour of the day to each other, as it may be written."""
-    clocks = [_minutes(number) for number in known if ":" in number]
+    clocks = {_minutes(number) for number in known if ":" in number}
+    if len(clocks) > _MOST_PAIRED:
+        return set()
     found: set[str] = set()
     for one, other in product(clocks, repeat=2):
         hours, minutes = divmod(abs(one - other), 60)

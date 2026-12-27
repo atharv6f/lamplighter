@@ -38,6 +38,14 @@ def test_the_sum_of_a_list_is_not_named(line: str) -> None:
     )
 
 
+def test_what_only_looks_like_a_time_is_no_harm() -> None:
+    every = " ".join(
+        f"{hour}:{minute:02}" for hour in range(99) for minute in range(60)
+    )
+    given = ["1" * 5000 + ":1", "9:75", every]
+    assert not_given("At 26:10, or 4321 in all.", given) == ("4321",)
+
+
 def test_a_whole_hour_is_the_same_with_its_minutes() -> None:
     assert not_given("At 7:00 or 8:00.", ["It starts at 7 PM."]) == ("8:00",)
 

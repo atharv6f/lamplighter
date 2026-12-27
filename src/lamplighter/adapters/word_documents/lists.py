@@ -51,9 +51,15 @@ class WordLists:
         self._last = paragraph
         level = min(depth, len(self._open), _LEVELS - 1)
         del self._open[level + 1 :]
-        if len(self._open) == level or self._open[level][0] != mark or start:
+        if (
+            len(self._open) == level
+            or self._open[level][0] != mark
+            or start is not None
+        ):
             del self._open[level:]
-            self._open.append((mark, self._new_list(mark, level, start or 1)))
+            self._open.append(
+                (mark, self._new_list(mark, level, 1 if start is None else start))
+            )
         if mark == "box":
             # The box stands in the text, where it can be ticked.
             paragraph.paragraph_format.left_indent = Twips(_STEP * (level + 1))

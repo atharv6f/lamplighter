@@ -236,12 +236,10 @@ def _document(*drafts: PartDraft) -> ArtifactAt:
     return with_edits(empty, added(drafts, None, "last", ids_from(50)))
 
 
-@pytest.mark.parametrize(
-    "second", ["| What | EUR |\n| --- | ---: |\n", "| --- | --- |\n"]
-)
-def test_a_table_written_into_a_table_has_its_names_once(second: str) -> None:
+def test_a_table_written_into_a_table_has_its_names_once() -> None:
     head = "| What | EUR |\n| --- | ---: |\n"
-    (table,) = drafts(f"{head}{second}| Rope | 14 |\n| - | -- |")
+    (table,) = drafts(f"{head}{head}| Rope | 14 |\n| --- | --- |")
     rows = table.body["rows"]
     assert isinstance(rows, list)
-    assert [words_of(row) for row in rows] == [["Rope", "14"], ["-", "--"]]
+    # A row of dashes with no names above it is one somebody wrote.
+    assert [words_of(row) for row in rows] == [["Rope", "14"], ["---", "---"]]

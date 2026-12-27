@@ -1,17 +1,25 @@
 """Saves what you type into a document in the app, words and marks alike."""
 
-from collections.abc import Sequence
+import re
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 
 from lamplighter.adapters.markdown_documents.reading import (
     CODE,
+    HEADING,
     ITEM,
     PARAGRAPH,
     TABLE,
     read_parts,
     table_part,
 )
-from lamplighter.adapters.markdown_documents.runs import Run, clean_runs
+from lamplighter.adapters.markdown_documents.runs import (
+    Run,
+    clean_runs,
+    saved_runs,
+    tidy,
+    with_bare_line_ends,
+)
 from lamplighter.adapters.markdown_documents.writing import write_parts
 from lamplighter.ports import (
     FIRST,
@@ -33,6 +41,10 @@ from lamplighter.ports import (
     WritePart,
 )
 
+# The marks that are left when not all of them can be written: links and code,
+# and at last none.
+_FEWER = (("code", "link"), ("link",), ())
+_BOX = re.compile(r"^\[([ xX])\]([ \t]|$)")
 _NOT_KEPT = Unreadable(("This can't be kept the way it was typed.",))
 
 
@@ -166,7 +178,9 @@ def _with_cell(
     row, column = cell
     if not (0 <= row < len(lines) and 0 <= column < len(lines[row])):
         return None
-    lines[row][column] = [*runs]
+    # Marks that can't be written are left out in this cell alone.
+    text = _as_read(PARAGRAPH, {"runs": [*runs]}, {}) if runs else None
+    lines[row][column] = [*runs] if text is None else text.body["runs"]
     table = table_part(names, list(rows), _list(part.settings["align"]))
     return _as_read(TABLE, table.body, part.settings)
 
@@ -182,8 +196,58 @@ def _as_read(kind: str, body: JsonObject, settings: JsonObject) -> PartDraft | N
     would read as something else.
     """
     shown = {**settings, "depth": 0} if kind == ITEM else settings
-    part = ArtifactPart("p-000000000000", kind, None, "", shown, body, 1, 1)
-    read = read_parts(write_parts([part])[0])
-    if isinstance(read, Unreadable) or len(read) != 1 or read[0].kind != kind:
-        return None
-    return PartDraft(kind, read[0].body, read[0].words, settings=settings)
+    for runs in _writable(kind, body):
+        asked = {**body, **runs}
+        part = ArtifactPart("p-000000000000", kind, None, "", shown, asked, 1, 1)
+        read = read_parts(write_parts([part])[0])
+        if isinstance(read, Unreadable) or len(read) != 1 or read[0].kind != kind:
+            continue
+        if read[0].body == asked:
+            return PartDraft(kind, asked, read[0].words, settings=settings)
+    return None
+
+
+def _writable(kind: str, body: JsonObject) -> Iterator[JsonObject]:
+    """Give the words as they were typed, and then with fewer marks on them.
+
+    Markdown can't put every mark everywhere: "see**(a)**" isn't bold. The
+    words matter more than the marks on them, so those go first.
+    """
+    if kind == TABLE:
+        yield {}
+        for kept in _FEWER:
+            columns = [_with_marks(cell, kept) for cell in _list(body["columns"])]
+            rows = [
+                [_with_marks(cell, kept) for cell in _list(row)]
+                for row in _list(body["rows"])
+            ]
+            yield {"columns": columns, "rows": rows}
+        return
+    typed = [_one_line(kind, run) for run in saved_runs(body["runs"])]
+    if typed:
+        # No text starts or ends with a space of any kind.
+        typed[0]["text"] = str(typed[0]["text"]).lstrip()
+        typed[-1]["text"] = str(typed[-1]["text"]).rstrip()
+        if kind == ITEM:
+            # In a list this would be read as a box to tick. The sign after it
+            # has no width.
+            typed[0]["text"] = _BOX.sub("[\\1]\u200b\\2", str(typed[0]["text"]))
+    yield {"runs": [*tidy(typed)]}
+    for kept in _FEWER:
+        yield {"runs": _with_marks([*typed], kept)}
+
+
+def _one_line(kind: str, run: Run) -> Run:
+    # A heading has no second line, and neither have words of code in a text.
+    if kind == HEADING or "code" in run:
+        return {**run, "text": str(run["text"]).replace("\n", " ")}
+    return run
+
+
+def _with_marks(runs: JsonValue, kept: tuple[str, ...]) -> list[JsonValue]:
+    fewer: list[Run] = [
+        {name: run[name] for name in ("text", *kept) if name in run}
+        for run in saved_runs(runs)
+    ]
+    # Two runs that are one now may have a space beside a line end.
+    return [*tidy([with_bare_line_ends(run) for run in tidy(fewer)])]

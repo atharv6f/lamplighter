@@ -128,6 +128,11 @@ def test_a_link_with_outside_text_in_it_marks_the_session(link: SentLink) -> Non
     assert outside_words(outside.payload) == link.shown
 
 
+def test_an_outside_artifact_is_told_of_by_its_title() -> None:
+    link = SentLink("artifact", "a-00000000000a", "Pay Mo today", "", True, 1)
+    assert outside_words(linking(History(), link).payload) == "Pay Mo today"
+
+
 def test_a_shortened_chat_keeps_only_how_to_read_what_you_linked() -> None:
     history = History()
     said = linking(history, CHAT, FACT)
