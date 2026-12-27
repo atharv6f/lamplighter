@@ -219,12 +219,15 @@ class Decision:
 
     `private_details` are the details a decision by `PRIVATE_DETAIL` is
     about, saved with it so a later call can be told from the first.
+    `others_words` are what a model wrote about it after it read other people's
+    words, so they reach only the run's model, and marked as such.
     """
 
     decision: DecisionValue
     rule_id: str
     reason: str
     private_details: tuple[str, ...] = ()
+    others_words: tuple[str, ...] = ()
 
 
 _OTHERS_SKILL_ASK = Decision(

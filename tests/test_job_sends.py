@@ -1,16 +1,30 @@
 """A job sends by itself only where, what and how often you agreed to."""
 
 import dataclasses
-from collections.abc import Callable, Sequence
+import json
+from collections.abc import Callable, Generator, Sequence
+from contextlib import contextmanager
+from itertools import count
 from typing import Any
 
 import pytest
 
-from lamplighter.core import Holding, RunSpec, TurnEnd, send_reading, send_step
+from lamplighter.adapters import ScriptedReply
+from lamplighter.core import (
+    Holding,
+    RunSpec,
+    Turned,
+    TurnEnd,
+    job_run_spec,
+    send_checks,
+    send_step,
+)
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.aside_past import HELD_BACK, WAITS, came_of_it
 from lamplighter.core.harness_texts import FAIL_BEFORE_YOUR_YES
+from lamplighter.core.late_yes import LATE_AFTER
 from lamplighter.core.policy import ALWAYS_ASKS, COMPANY_ACCOUNT, Rule
+from lamplighter.core.put_aside import follow_up_spec
 from lamplighter.core.right_of_way import GaveWay
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.ports import (
@@ -39,6 +53,7 @@ from tests.send_kit import (
 from tests.test_put_aside import killed_at
 
 DONE = says("I told the book club.")
+HELD = finds(("Paul took it", ["Paul"]), meant=False)
 
 
 @pytest.fixture
@@ -179,7 +194,11 @@ def test_a_held_text_goes_back_once_and_then_goes_out(club: Club) -> None:
     denied = [
         e.payload for e in club.events(row) if e.payload.get("decision") == "deny"
     ]
-    assert "Paul" in str(denied[0]["reason"])
+    # A stranger's words may be in what the reading wrote, so it stands apart.
+    assert "Paul" not in str(denied[0]["reason"])
+    first, said = str(denied[0]["text"]).split("\n")
+    assert "this job isn't meant to tell" in first and "Paul" not in first
+    assert "Paul" in json.loads(said)["outside_text"]
 
 
 def test_a_text_held_twice_is_put_to_you_with_the_reason(club: Club) -> None:
@@ -201,11 +220,142 @@ def test_a_wrong_quote_has_the_same_text_read_once_more(club: Club) -> None:
     assert read["reasons"] == []
 
 
-def test_a_reading_that_never_comes_to_an_answer_holds_the_text(club: Club) -> None:
+def test_a_reading_that_never_comes_to_an_answer_asks_you(club: Club) -> None:
+    # Nothing was found wrong with the text, so there is nothing to write again.
     row = club.writes(post())
     odd = says("It looks fine to me.")
-    assert isinstance(club.follow(row, odd, odd, says("I left it.")), TurnEnd)
-    assert club.posted == []
+    assert isinstance(club.follow(row, odd, odd), Waiting)
+    (card,) = club.cards(row)
+    assert "it couldn't be read through" in card
+
+
+def test_what_a_reading_cost_counts_though_the_next_was_cut_short(club: Club) -> None:
+    row = club.writes(post())
+    wrong = finds(("the next book is Dune", ["Next up is Dune"]))
+    with cut_short(club, at=2):
+        club.follow(row, wrong, FINE, DONE)
+    noted = [e.payload for e in club.events(row) if e.type == "spend_noted"]
+    assert [each["by"] for each in noted] == ["send_reading"] * 2
+    assert len(club.reads(row)) == 1 and club.posted == [(CLUB, TOLD)]
+
+
+def after_your_no(club: Club, row: OccurrenceRow, *replies: ScriptedReply) -> Turned:
+    """Say no to the open question, and carry the follow-up on."""
+    spec = follow_up_spec(job_run_spec(club.spec))
+    return club.answer(row, "no", spec, *replies)
+
+
+@pytest.mark.parametrize("extra", [False, True], ids=["held twice", "said more"])
+def test_after_your_no_another_text_for_that_place_asks(
+    club: Club, extra: bool
+) -> None:
+    if extra:
+        call = ToolCallPart("c1", SEND, {"to": CLUB, "text": TOLD, "thread": "x"})
+        row = club.writes(call)
+        club.follow(row)
+    else:
+        row = club.writes(post(f"{TOLD} Paul took the money."))
+        club.follow(row, HELD, asks(post(f"{TOLD} Paul has it.", call_id="c8")), HELD)
+    turned = after_your_no(club, row, asks(post("Dune.", call_id="c9")))
+    assert isinstance(turned, Waiting) and club.posted == []
+
+
+def test_your_yes_counts_among_the_most_that_go_out(club: Club) -> None:
+    row = club.writes(post(f"{TOLD} Paul took the money."))
+    club.follow(row, HELD, asks(post(f"{TOLD} Paul has it.", call_id="c8")), HELD)
+    spec = follow_up_spec(job_run_spec(club.spec))
+    turned = club.answer(row, "yes", spec, asks(post("Dune.", call_id="c9")))
+    assert isinstance(turned, Waiting) and len(club.posted) == 1
+
+
+def test_a_text_that_lay_for_hours_asks(club: Club) -> None:
+    row = club.writes(post("Training is today."))
+    club.loop.keep_here = lambda: True
+    assert isinstance(club.follow(row), Holding)
+    club.clock.wall_step += LATE_AFTER
+    club.loop.keep_here = lambda: False
+    assert isinstance(club.follow(row), Waiting)
+    assert club.posted == [] and club.reads(row) == []
+
+
+def test_long_reasons_never_turn_a_question_into_a_refusal(club: Club) -> None:
+    long = "Next is Dune, at the library. " * 98
+    numbers = " ".join(str(n) for n in range(100_000_000, 100_000_006))
+    row = club.writes(post(f"{long}{numbers}"))
+    again = asks(post(f"{long} {numbers}", call_id="c9"))
+    assert isinstance(club.follow(row, HELD, again, HELD), Waiting)
+    (card,) = club.cards(row)
+    assert "..." in card
+
+
+def write_first(club: Club, row: OccurrenceRow) -> None:
+    """Write in the job's chat while its follow-up is open, and have that answered."""
+    club.put_in(inbound("m1", "What is up?", row.session_id or ""))
+    assert isinstance(club.follow(row), TurnEnd)
+    chat = dataclasses.replace(club.spec, leaves_job_briefs=True)
+    club.turn(row, chat, says("Not much."))
+
+
+def test_a_held_text_is_asked_about_after_your_message(club: Club) -> None:
+    paul = f"{TOLD} Paul took the money."
+    row = club.writes(post(paul), post(to="C999", call_id="c2"))
+    assert isinstance(club.follow(row, HELD), Waiting)
+    write_first(club, row)
+    assert isinstance(club.follow(row), Waiting)
+    # With why it was held, and alone, so the reason stands by its own text.
+    held = club.cards(row)[-1]
+    assert "Paul took the money" in held and "held when it was read first" in held
+    assert "C999" not in held
+    assert came(club, row) == [WAITS, WAITS]
+
+
+def test_a_text_held_twice_is_asked_about_after_your_message(club: Club) -> None:
+    row = club.writes(post(f"{TOLD} Paul took the money."))
+    club.follow(row, HELD, asks(post(f"{TOLD} Paul has it.", call_id="c9")), HELD)
+    write_first(club, row)
+    assert isinstance(club.follow(row), Waiting)
+    assert came(club, row) == [WAITS]
+
+
+def test_a_mended_text_that_went_out_is_not_asked_about_again(club: Club) -> None:
+    row = club.writes(post(f"{TOLD} Paul took the money."))
+    two = asks(post(call_id="c8"), post(to="C999", call_id="c9"))
+    assert isinstance(club.follow(row, HELD, two, FINE), Waiting)
+    write_first(club, row)
+    assert club.waiting(row) == [] and came(club, row) == ["it was done"]
+
+
+def test_a_held_text_is_read_again_when_the_settings_go_out_of_use(club: Club) -> None:
+    row = club.writes(post(f"{TOLD} Paul took the money."))
+    patch = killed_at(club.loop.log, "append", saves("model_request"))
+    with pytest.raises(KeyboardInterrupt):
+        club.follow(row, HELD)
+    patch.undo()
+    started = [e.payload for e in club.events(row) if e.type == "run_started"]
+    gone = frozenset([str(started[-1]["portable_config_id"])])
+
+    async def out_of_use() -> frozenset[str]:
+        return gone
+
+    async def none() -> frozenset[str]:
+        return frozenset()
+
+    club.loop.out_of_use = out_of_use
+    club.follow(row)
+    club.loop.out_of_use = none
+    assert len(club.waiting(row)) == 1 and came(club, row) == [WAITS]
+    club.follow(row, HELD, asks(post(call_id="c9")), FINE, DONE)
+    assert club.posted == [(CLUB, TOLD)] and came(club, row) == ["it was done"]
+
+
+def test_the_next_run_is_told_of_the_text_that_went_out_and_not_of_your_no(
+    club: Club,
+) -> None:
+    row = club.writes(post(f"{TOLD} Paul took the money."))
+    two = asks(post(call_id="c8"), post("Bring cake.", call_id="c9"))
+    assert isinstance(club.follow(row, HELD, two, FINE), Waiting)
+    after_your_no(club, row, DONE)
+    assert club.posted == [(CLUB, TOLD)] and came(club, row) == ["it was done"]
 
 
 def test_what_the_readings_cost_counts_for_the_day(club: Club) -> None:
@@ -226,7 +376,7 @@ def test_what_the_readings_cost_counts_for_the_day(club: Club) -> None:
 def test_a_job_that_read_too_much_asks_and_calls_no_model(
     club: Club, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(send_reading, "MOST_READ_CHARS", 90)
+    monkeypatch.setattr(send_checks, "MOST_READ_CHARS", 90)
     row = club.writes(post())
     assert isinstance(club.follow(row), Waiting)
     (card,) = club.cards(row)
@@ -255,9 +405,6 @@ def came(club: Club, row: OccurrenceRow) -> list[str]:
     return [one.words for one in came_of_it(club.events(row), first or "")]
 
 
-HELD = finds(("Paul took it", ["Paul"]), meant=False)
-
-
 def test_the_next_run_is_told_what_came_of_a_text_that_was_held(club: Club) -> None:
     row = club.writes(post(f"{TOLD} Paul took the money."))
     club.follow(row, HELD, asks(post(call_id="c9")), FINE, DONE)
@@ -284,6 +431,21 @@ def test_one_held_text_says_nothing_of_another_that_went_out(club: Club) -> None
     club.follow(row, FINE, HELD, says("I left the second."))
     assert club.posted == [(CLUB, TOLD)]
     assert came(club, row) == ["it was done", HELD_BACK]
+
+
+@contextmanager
+def cut_short(club: Club, at: int) -> Generator[None]:
+    """Cut the reading that is the `at`th request of the follow-up, as a stop does."""
+    real, asked = send_step.ask_aside, count(1)
+
+    async def ask(*args: Any) -> Any:
+        return None if next(asked) == at else await real(*args)
+
+    send_step.ask_aside = ask
+    try:
+        yield
+    finally:
+        send_step.ask_aside = real
 
 
 def saves(kind: str) -> Callable[..., bool]:

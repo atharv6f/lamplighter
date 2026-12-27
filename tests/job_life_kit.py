@@ -46,7 +46,7 @@ from lamplighter.ports import (
 from tests.ladder_kit import on_this_mac
 from tests.loop_kit import Loop, in_memory
 from tests.memory_kit import YOU
-from tests.model_by_request import ModelByRequest
+from tests.model_by_request import Choose, ModelByRequest
 from tests.model_samples import PROFILE
 from tests.run_history import SPEC, inbound
 from tests.saved_jobs_kit import store_of
@@ -92,10 +92,12 @@ class JobLife:
         self.spec = spec
         self.caps = NONE_REACHED
         self.script: list[ScriptedReply] = []
+        # The next reply of the script, or for a test that sets it, by the request.
+        self.choose: Choose = lambda _request: self.script.pop(0)
         clock = self.clock = JumpingClock()
         on_mac = dataclasses.replace(PROFILE, stays_on_mac=job.private)
         self.model = ModelByRequest(
-            lambda _request: self.script.pop(0), clock, profile=on_mac
+            lambda request: self.choose(request), clock, profile=on_mac
         )
         self.loop: Loop = in_memory(
             self.model, clock, None if tools is None else tools(clock)

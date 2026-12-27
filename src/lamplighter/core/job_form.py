@@ -81,7 +81,7 @@ def form_job(
         tools = form.connector_tools
         fields["sends"] = sends_that_stay(
             before,
-            "told" not in _words(form, before),
+            "told" not in _words(form, before) and fields.get("skill") == before.skill,
             before.connector_tools if tools is None else tools,
         )
     made = job_from_fields({k: v for k, v in fields.items() if v is not None})

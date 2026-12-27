@@ -9,7 +9,8 @@ no such line is made, and each message goes on asking.
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
-from lamplighter.core.places_told import places_told
+from lamplighter.core.places_told import bare_name, place_called
+from lamplighter.core.policy import ACCOUNT_ANSWER, Rule, table_decision
 from lamplighter.ports import (
     Failure,
     JsonValue,
@@ -32,11 +33,18 @@ KEPT_HERE = (
     " sends."
 )
 NOT_THERE = (
-    "{account} doesn't say that {to} is called {name}, or says it of two places. Look"
-    " the place up and give its id and its name just as they stand there, or leave out"
+    "{account} doesn't name {to} first when it is asked for {name}, or says that name"
+    " of two places. Look the place up and give its id and its name just as they stand"
+    " there, or leave out sends: the person is asked each time."
+)
+ASK_FIRST = (
+    "The person said to ask first before {account} is read, so the place can't be"
+    " looked up here. Leave out sends."
+)
+NOT_LOOKED_UP = (
+    "{account} couldn't be asked for the place now. Try again later, or leave out"
     " sends: the person is asked each time."
 )
-NOT_LOOKED_UP = "{account} couldn't be asked for the place now: {why}"
 
 # The names of the tools of each account that the job may use, by what it is called.
 type Accounts = Mapping[str, Sequence[str]]
@@ -60,10 +68,16 @@ class SendPlaces:
     def __init__(
         self,
         tools: Callable[[], Awaitable[ToolProvider | None | Failure]],
+        rules: Callable[[], Awaitable[Sequence[Rule] | Failure]],
         kept_here: Callable[[], bool],
     ) -> None:
-        """Read through the tools in use, and nothing while all work stays here."""
+        """Read through the tools in use, and nothing while all work stays here.
+
+        `rules` are those in use, your answers for each account among them: a look
+        that you want to be asked about is not made.
+        """
         self._tools = tools
+        self._rules = rules
         self._kept_here = kept_here
 
     async def lines(
@@ -75,16 +89,23 @@ class SendPlaces:
         tools = await self._tools()
         if isinstance(tools, Failure):
             return tools
+        rules = await self._rules()
+        if isinstance(rules, Failure):
+            return rules
         found: list[SendLine] = []
         for each in asked:
-            line = await self._line(from_stored(_Asked, each), accounts, tools)
+            line = await self._line(from_stored(_Asked, each), accounts, tools, rules)
             if not isinstance(line, SendLine):
                 return line
             found.append(line)
         return tuple(found)
 
     async def _line(
-        self, asked: _Asked, accounts: Accounts, tools: ToolProvider | None
+        self,
+        asked: _Asked,
+        accounts: Accounts,
+        tools: ToolProvider | None,
+        rules: Sequence[Rule],
     ) -> SendLine | str:
         named = accounts.get(asked.account)
         if named is None:
@@ -100,37 +121,27 @@ class SendPlaces:
         ((tool, rule),) = able
         if self._kept_here():
             return KEPT_HERE
+        if _asks_first(rule.look_up, rules):
+            return ASK_FIRST.format(account=asked.account)
         there = await _is_there(tools, rule, asked)
-        if isinstance(there, str):
-            return NOT_LOOKED_UP.format(account=asked.account, why=there)
+        if there is None:
+            return NOT_LOOKED_UP.format(account=asked.account)
         if not there:
             return NOT_THERE.format(account=asked.account, to=asked.to, name=asked.name)
         return SendLine(tool, asked.to, asked.name, asked.most)
 
 
-async def _is_there(tools: ToolProvider, rule: SendRule, asked: _Asked) -> bool | str:
+def _asks_first(look_up: str, rules: Sequence[Rule]) -> bool:
+    found = table_decision(look_up, "read", {}, rules)
+    return found.decision == "deny" or found.rule_id == ACCOUNT_ANSWER
+
+
+async def _is_there(tools: ToolProvider, rule: SendRule, asked: _Asked) -> bool | None:
     # Whether the account says that the place has this name, and no other place has,
-    # or why it couldn't be asked.
-    bare = _bare(asked.name)
-    answer = await tools.call(rule.look_up, {rule.query: bare})
-    if isinstance(answer, Failure):
-        return answer.message
-    if not isinstance(answer, ToolResult):
-        return "it asked for your confirmation first."
-    if answer.is_error:
-        return answer.text
-    told = places_told(answer.text, rule)
-    both_ways = [
-        (name, place)
-        for name, place in told
-        if _bare(name) == bare or place == asked.to
-    ]
-    fits = bool(both_ways) and all(
-        (_bare(name), place) == (bare, asked.to) for name, place in both_ways
-    )
-    return fits
-
-
-def _bare(name: str) -> str:
-    # A channel is written with its mark or without.
-    return name.removeprefix("#")
+    # or None when it gave no answer. What it said instead is the account's own
+    # words, which nothing here may give as this app's.
+    query = bare_name(asked.name)
+    answer = await tools.call(rule.look_up, {rule.query: query})
+    if not isinstance(answer, ToolResult) or answer.is_error:
+        return None
+    return place_called(asked.name, asked.to, answer.text, rule)

@@ -54,6 +54,11 @@ func jobsChangeLines(
         lines += jobsChange(
             "Sends to", from: jobsSendsTo(before.sends, among: accounts),
             to: jobsSendsTo(after.sends, among: accounts))
+    } else {
+        // What else changes may change what those people are told.
+        lines += jobsCardSends(after.sends, among: accounts).map {
+            JobsCardLine(name: "Sends to", value: .line($0))
+        }
     }
     if before.repo != after.repo || before.base != after.base {
         lines += jobsChange(

@@ -110,6 +110,9 @@ def save_lines(
     for difference in differences:
         lines.append(_difference_line(difference))
         lines.extend(_own_words(difference.field, after)[1:])
+    if differences and "sends" not in changed_names(differences):
+        # What else changes may change what those people are told.
+        lines.extend(_own_words("sends", after))
     return tuple(lines)
 
 

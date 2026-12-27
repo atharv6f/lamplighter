@@ -14,6 +14,7 @@ from lamplighter.core.account_picks import SavedPick
 from lamplighter.core.accounts import Account
 from lamplighter.core.answered_calls import answered_calls
 from lamplighter.core.event_types import TOOL_RESULT
+from lamplighter.core.held_texts import change_key, held_back
 from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.limits import MOST_CALLS_OF_A_REPLY
 from lamplighter.core.reply import Reply
@@ -128,24 +129,39 @@ def asks_of(payload: JsonObject) -> tuple[int, ...]:
     return () if saved is None else from_stored(FollowUp, saved).asks
 
 
-def still_undone(
-    events: Sequence[Event], run_id: str, undone: Sequence[str] = LEFT_UNDONE
-) -> dict[int, PutAside]:
+def still_undone(events: Sequence[Event], run_id: str) -> dict[int, PutAside]:
     """Give what a follow-up was to put to you and has not dealt with, by seq.
 
     A call was dealt with when it ran, whatever came of it, or you said no, or
-    nobody answered in time, or a rule refused it. `undone` are the answers of
-    the harness that leave a call to be asked about again.
+    nobody answered in time, or a rule refused it. A text that was held before it
+    went out was dealt with only once one written in its place was.
     """
     run = [event for event in events if event.run_id == run_id]
-    asks = [seq for e in run if e.type == USER_MESSAGE for seq in asks_of(e.payload)]
+    every = _asked_in(events, run)
     dealt = {
-        PutAside(call.name, call.arguments, "").key
+        change_key(call)
         for call in answered_calls(run)
-        if call.harness not in undone
+        if call.harness not in LEFT_UNDONE
     }
-    every = put_aside_at(events, asks)
-    return {seq: one for seq, one in every.items() if one.key not in dealt}
+    open_yet = {
+        key
+        for key, instead in held_back(run, {one.key for one in every.values()}).items()
+        if all(each.harness in (*LEFT_UNDONE, "denied") for each in instead)
+    }
+    return {s: one for s, one in every.items() if one.key not in dealt - open_yet}
+
+
+def not_reached(events: Sequence[Event], run_id: str) -> dict[int, PutAside]:
+    """Give what a follow-up was to put to you and never came to, by seq."""
+    run = [event for event in events if event.run_id == run_id]
+    answered = {change_key(call) for call in answered_calls(run)}
+    every = _asked_in(events, run)
+    return {seq: one for seq, one in every.items() if one.key not in answered}
+
+
+def _asked_in(events: Sequence[Event], run: Sequence[Event]) -> dict[int, PutAside]:
+    asks = [seq for e in run if e.type == USER_MESSAGE for seq in asks_of(e.payload)]
+    return put_aside_at(events, asks)
 
 
 @dataclass(frozen=True, slots=True)

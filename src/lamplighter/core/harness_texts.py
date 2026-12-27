@@ -3,6 +3,7 @@
 A test pins each one, so a change to a sentence is a change someone meant.
 """
 
+import json
 from collections.abc import Mapping, Sequence
 from typing import Literal
 
@@ -348,6 +349,12 @@ def held_send(name: str, reason: str) -> str:
         " readers. A word that only says the same in another way can stay. If it"
         " can't be put right, don't send it, and tell the person."
     )
+
+
+def what_a_reading_said(words: Sequence[str]) -> str:
+    """Give what a reading wrote of a held text, marked as outside text is."""
+    said = {"from": "the reading", "outside_text": "\n".join(words)}
+    return json.dumps(said, ensure_ascii=False)
 
 
 def follow_up(job_id: str) -> str:

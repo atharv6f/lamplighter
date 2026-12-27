@@ -38,7 +38,7 @@ from lamplighter.core.harness_texts import (
 from lamplighter.core.heard import heard_in, wrong_day_refusal
 from lamplighter.core.hold_step import Holding, hold
 from lamplighter.core.job_ending import END_JOB, WithJobEnd, with_end_job
-from lamplighter.core.job_sends import Sending, sending_of
+from lamplighter.core.job_sends import HeldBefore, Sending, held_before, sending_of
 from lamplighter.core.live_path import live_path
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.model_wait import AwaitingModel, awaiting
@@ -700,7 +700,7 @@ async def _tool_move(
         await leaving(call, events, view, spec, deps.name_finder),
         wrong,
         [NextCall(e, shown[e.call.name], wrong_day(e)) for e in sends.after],
-        first,
+        first or sends.held,
     )
 
 
@@ -733,9 +733,11 @@ async def _with_the_core_s_tools(
 @dataclass(frozen=True, slots=True)
 class _Sends:
     # How a line of the job covers the call at hand, or None, and the calls after
-    # it that may be asked about in the same question.
+    # it that may be asked about in the same question. `held` says why the text of
+    # one that no line covers was held earlier.
     first: Sending | None
     after: tuple[OpenCall, ...]
+    held: HeldBefore | None = None
 
 
 async def _by_the_jobs_lines(
@@ -757,16 +759,18 @@ async def _by_the_jobs_lines(
     first = await covered(move.call)
     if isinstance(first, Failure):
         return first
+    held = held_before(move.call, shown[move.call.call.name], events)
     after: list[OpenCall] = []
     for call in calls_after(view, shown):
         found = await covered(call)
         if isinstance(found, Failure):
             return found
-        if found is not None:
-            # A send that a line covers has no place in a question.
+        if found is not None or held_before(call, shown[call.call.name], events):
+            # A send that a line covers has no place in a question, and one that
+            # was held is asked about alone, with the reasons.
             break
         after.append(call)
-    return _Sends(first, tuple(after))
+    return _Sends(first, () if held is not None else tuple(after), held)
 
 
 async def _asking_read(

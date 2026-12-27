@@ -190,6 +190,7 @@ from lamplighter.core.link import (
     is_waiting,
     outside_of,
 )
+from lamplighter.core.policy import Rule
 from lamplighter.ports import (
     ActStore,
     BlobStore,
@@ -1970,7 +1971,9 @@ class _Service:
                     self._connectors.sets, private
                 ),
                 skill_problem=self._skill_problem,
-                places=SendPlaces(self._tools_in_use, self._keep_here).lines,
+                places=SendPlaces(
+                    self._tools_in_use, self._rules_in_use, self._keep_here
+                ).lines,
                 asker="private_run",
             ),
             self._skill_changes(),
@@ -2012,6 +2015,14 @@ class _Service:
             raise ValueError("no act may start work before the workers are made")
         found = await self._of_active(self._config_parts_of)
         return found.deps.tools if isinstance(found, ConfigRunParts) else found
+
+    async def _rules_in_use(self) -> Sequence[Rule] | Failure:
+        if self._config_parts_of is None:
+            raise ValueError("no act may start work before the workers are made")
+        found = await self._of_active(self._config_parts_of)
+        if isinstance(found, Failure):
+            return found
+        return () if found is None else found.spec(False).rules
 
     def _chat_connectors(self) -> Connectors:
         return self._connectors

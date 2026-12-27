@@ -138,6 +138,8 @@ def test_a_change_keeps_the_places_to_send_to_until_the_words_or_the_tool_go() -
     assert formed(gone, before).sends == ()
     other = dataclasses.replace(form, brief="Tell the shop my news.")
     assert formed(other, before).sends == ()
+    skilled = dataclasses.replace(form, skill="weekly-report")
+    assert formed(skilled, before).sends == ()
 
 
 CHECKED = (

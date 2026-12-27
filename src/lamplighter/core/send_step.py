@@ -14,8 +14,9 @@ from lamplighter.core.event_types import (
     SEND_READ,
     SPEND_NOTED,
 )
+from lamplighter.core.held_texts import SendRead
 from lamplighter.core.job_run_before import JOB_TRIGGERS
-from lamplighter.core.job_sends import Sending, SendRead, to_send
+from lamplighter.core.job_sends import Sending, to_send
 from lamplighter.core.limits import time_left_ms
 from lamplighter.core.model_step import ask_aside, reply_payload
 from lamplighter.core.reply_shape import final_text, is_stopped, is_whole
@@ -26,9 +27,9 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
+from lamplighter.core.send_checks import ToSend
 from lamplighter.core.send_reading import (
     Held,
-    ToSend,
     held_for,
     send_reading_request,
 )
@@ -59,9 +60,9 @@ async def read_before_sending(
 ) -> GaveWay | Failure | None:
     """Read the text as those who get it would, and save what was found.
 
-    A text that can't be read is put to you, and never sent unread. Nothing is saved
-    when a stop of yours or a chat that needs the model comes first: the next pass
-    begins again.
+    A text that can't be read is put to you, and never sent unread. When a stop of
+    yours or a chat that needs the model comes first, only what it cost is saved, and
+    the next pass begins again.
     """
     text = to_send(sending, events, spec)
     if text.is_too_much:
@@ -78,16 +79,14 @@ async def read_before_sending(
     if named.profile.stays_on_mac and not may_call_here(deps.way):
         return GaveWay(session_id, "the_chat_is_done")
     read = await _read(session_id, view, named, sending, text, spec, deps)
-    if read is None:
-        return None
     return await _save(session_id, view, call, sending, read, deps)
 
 
 @dataclass(frozen=True, slots=True)
 class _Read:
-    # What was found, whether the model may write the text again, and what each
-    # reading cost: None for one with no price.
-    held: Held
+    # What was found, None when a stop or a chat cut it short, whether the model may
+    # write the text again, and what each reading cost: None for one with no price.
+    held: Held | None
     may_rewrite: bool
     costs: tuple[int | None, ...] = ()
 
@@ -124,7 +123,7 @@ async def _read(
     text: ToSend,
     spec: RunSpec,
     deps: Deps,
-) -> _Read | None:
+) -> _Read:
     costs: list[int | None] = []
     held = Held()
     for _ in range(_READINGS):
@@ -133,17 +132,19 @@ async def _read(
             text, named.profile.max_output, deadline_ms, spec.model_retries
         )
         reply = await ask_aside(session_id, named, request, spec, deps)
-        if reply is None or reply == "gave_way" or is_stopped(reply):
-            return None
+        if reply is None or reply == "gave_way":
+            return _Read(None, may_rewrite=False, costs=tuple(costs))
         cost = reply_payload(reply, named.prices).get("cost_micro_dollars")
         costs.append(cost if isinstance(cost, int) else None)
+        if is_stopped(reply):
+            return _Read(None, may_rewrite=False, costs=tuple(costs))
         if not is_whole(reply):
             # No fault of the text's, and the model may be away for a while.
             return replace(_unread(_NO_ANSWER), costs=tuple(costs))
         held = held_for(text, final_text(reply), not sending.held_before)
         if not held.may_be_misread:
             break
-    return _Read(held, may_rewrite=True, costs=tuple(costs))
+    return _Read(held, may_rewrite=not held.no_answer, costs=tuple(costs))
 
 
 async def _save(
@@ -154,17 +155,21 @@ async def _save(
     read: _Read,
     deps: Deps,
 ) -> Failure | None:
-    found = SendRead(
-        call_id=call.call.id,
-        reply_seq=call.reply_seq,
-        tool=sending.line.tool,
-        place=sending.rule.to,
-        to=sending.line.to,
-        reasons=read.held.reasons,
-        may_rewrite=read.may_rewrite,
-    )
     at = utc_text(deps.clock.now())
-    batch: list[NewEvent] = [in_run(view, at, SEND_READ, {"read": to_plain(found)})]
+    batch: list[NewEvent] = []
+    if read.held is not None:
+        found = SendRead(
+            call_id=call.call.id,
+            reply_seq=call.reply_seq,
+            tool=sending.line.tool,
+            place=sending.rule.to,
+            to=sending.line.to,
+            text=sending.text,
+            reasons=read.held.reasons,
+            told=read.held.told,
+            may_rewrite=read.may_rewrite,
+        )
+        batch.append(in_run(view, at, SEND_READ, {"read": to_plain(found)}))
     # Its cost counts for the day as any work beside a run's own steps does.
     batch.extend(
         in_run(
@@ -175,5 +180,7 @@ async def _save(
         )
         for cost in read.costs
     )
+    if not batch:
+        return None
     saved = await deps.log.append(session_id, batch, view.last_seq)
     return saved if isinstance(saved, Failure) else None

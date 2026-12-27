@@ -350,6 +350,32 @@ def test_a_place_the_job_sends_to_by_itself_is_named_and_only_fewer_is_a_press(
     assert lines[1:] == [("It sends nothing by itself any more.", "harness")]
 
 
+def test_a_job_that_sends_by_itself_says_so_when_it_is_new_and_on_any_change(
+    edit: Edit,
+) -> None:
+    club = SendLine("chat__post", "C1", "#book-club")
+    named = dataclasses.replace(
+        notes_with_its_check(edit), connector_tools=("chat__post",), sends=(club,)
+    )
+    sends = [
+        (
+            "It sends to these places by itself. You won't see a message first:",
+            "harness",
+        ),
+        ("#book-club (C1), with chat__post, at most 1 in a run", "outside"),
+    ]
+    edit.draft(dataclasses.replace(named, id="club-notes"))
+    (shown,) = edit.listed()
+    _, lines = asked(edit.save(draft_hash=shown.draft_hash), "strong")
+    assert [line for line in lines if line in sends] == sends
+    edit.set(named, WATER)
+    more = dataclasses.replace(named, connector_tools=("chat__post", "mail__find"))
+    edit.draft(more, edit.hash_of("notes"), "draft-2")
+    shown = next(one for one in edit.listed() if one.draft == "draft-2")
+    _, lines = asked(edit.save("draft-2", draft_hash=shown.draft_hash), "strong")
+    assert lines[-2:] == sends
+
+
 def test_a_draft_whose_check_is_not_tried_is_not_ready(edit: Edit) -> None:
     edit.draft(NEW, tried=False)
     (shown,) = edit.listed()

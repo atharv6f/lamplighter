@@ -59,7 +59,8 @@ def changed_job(
     tools = job.connector_tools if connector_tools is None else connector_tools
     fields["sends"] = given.get("sends") or None
     if "sends" not in given:
-        fields["sends"] = sends_that_stay(job, "brief" not in given, tools)
+        same = "brief" not in given and fields.get("skill") == job.skill
+        fields["sends"] = sends_that_stay(job, same, tools)
     fields = {key: value for key, value in fields.items() if value is not None}
     changed = job_from_fields(fields)
     paused = given.get("paused")
@@ -69,15 +70,15 @@ def changed_job(
 
 
 def sends_that_stay(
-    job: ScheduledJob, same_words: bool, connector_tools: Sequence[str]
+    job: ScheduledJob, same_work: bool, connector_tools: Sequence[str]
 ) -> list[JsonValue] | None:
     """Give the job's places to send to that a change leaves, None for none.
 
-    You agreed to them for the words the job has, so new words take them away. So
-    does taking away the account that it sends with.
+    You agreed to them for the words and the skill the job has, so another of either
+    takes them away. So does taking away the account that it sends with.
     """
     lines = job_fields(job).get("sends")
-    if not same_words or not isinstance(lines, list):
+    if not same_work or not isinstance(lines, list):
         return None
     kept: list[JsonValue] = [
         line

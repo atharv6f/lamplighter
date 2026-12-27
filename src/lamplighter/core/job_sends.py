@@ -5,8 +5,9 @@ call to each of them, and to how the job's run went. Where anything doesn't fit,
 nothing is refused here: the call goes the way of any other, and you are asked.
 """
 
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import cast
 
 from lamplighter.core.accounts import is_connector_name, server_of
@@ -15,19 +16,20 @@ from lamplighter.core.event_types import (
     CHECK_VERDICT,
     RUN_END,
     RUN_STARTED,
-    SEND_READ,
     USER_MESSAGE,
 )
 from lamplighter.core.harness_texts import FAIL_BEFORE_YOUR_YES
+from lamplighter.core.held_texts import SendRead, reads_of_sends
 from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.job_runs import job_of
 from lamplighter.core.job_state import job_state
+from lamplighter.core.late_yes import LATE_AFTER
 from lamplighter.core.policy import HELD_SEND, Decision
 from lamplighter.core.put_aside import FOLLOW_UP
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
-from lamplighter.core.send_reading import ReadText, ToSend
+from lamplighter.core.send_checks import ReadText, ToSend
 from lamplighter.core.shared_words import shown_words
 from lamplighter.core.user_message import before_of
 from lamplighter.ports import (
@@ -39,7 +41,6 @@ from lamplighter.ports import (
     SendLine,
     SendRule,
     ToolEntry,
-    from_stored,
     job_with_id,
     told_text,
 )
@@ -47,24 +48,8 @@ from lamplighter.ports import (
 # The state of a change that surely was not made. Any other counts as sent, so a
 # kill in the middle never sends twice.
 _NOT_SENT = "failed"
-
-
-@dataclass(frozen=True, slots=True)
-class SendRead:
-    """What the reading of one text found, as `send_read` saves it.
-
-    `place` is the argument that names where it goes. `reasons` are why it is
-    held, none for a text that may go out. With `may_rewrite` the model is told
-    them and may write the text once more; without it you are asked at once.
-    """
-
-    call_id: str
-    reply_seq: int
-    tool: str
-    place: str
-    to: str
-    reasons: tuple[str, ...] = ()
-    may_rewrite: bool = True
+# The answers that say you did not let a change be made.
+_NOT_LET = ("declined", "expired")
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,7 +75,22 @@ class Sending:
             return allowed
         reason = "; ".join(self.read.reasons)
         rewrite = self.read.may_rewrite and not self.held_before
-        return Decision("deny" if rewrite else "ask", HELD_SEND, reason)
+        if rewrite:
+            return Decision("deny", HELD_SEND, reason, others_words=self.read.told)
+        return Decision("ask", HELD_SEND, reason)
+
+
+@dataclass(frozen=True, slots=True)
+class HeldBefore:
+    """A text that no line covers now, and that was held when it was read earlier."""
+
+    reasons: tuple[str, ...]
+
+    def answer(self, found: Decision) -> Decision:
+        """Give a question the reasons that the reading found, so that you see them."""
+        if found.decision != "ask":
+            return found
+        return Decision("ask", HELD_SEND, "; ".join(self.reasons))
 
 
 async def line_of(
@@ -143,7 +143,11 @@ async def sending_of(
     """
     if view.trigger != FOLLOW_UP or messages_waiting or entry.sends is None:
         return None
-    if not _all_went_well(events) or not _only_the_job_spoke(events):
+    ended_at = _went_well_at(events)
+    if ended_at is None or not _only_the_job_spoke(events):
+        return None
+    # "Training is today" is wrong tomorrow, after a Mac that slept or a long hold.
+    if deps.clock.now() - ended_at >= LATE_AFTER or _you_said_no(events, call, entry):
         return None
     found = await line_of(session_id, call, entry, deps)
     if found is None or isinstance(found, Failure):
@@ -175,44 +179,65 @@ async def sending_of(
     return Sending(line, entry.sends, text, job, read, held_before)
 
 
+def held_before(
+    call: OpenCall, entry: ToolEntry, events: Sequence[Event]
+) -> HeldBefore | None:
+    """Give why this very text was held earlier in the session, None if it wasn't."""
+    given = call.call.arguments
+    if entry.sends is None or given is None:
+        return None
+    place, text = given.get(entry.sends.to), given.get(entry.sends.text)
+    for read in reversed(reads_of_sends(events)):
+        if (read.tool, read.to, read.text) == (call.call.name, place, text):
+            return HeldBefore(read.reasons) if read.reasons else None
+    return None
+
+
+def _you_said_no(events: Sequence[Event], call: OpenCall, entry: ToolEntry) -> bool:
+    # After a no to one text for a place, or none in time, another one asks too.
+    if entry.sends is None or call.call.arguments is None:
+        return False
+    place = entry.sends.to
+    return any(
+        answered.harness in _NOT_LET
+        and answered.name == call.call.name
+        and answered.arguments.get(place) == call.call.arguments.get(place)
+        for answered in answered_calls(events)
+    )
+
+
 def _is_of(effect: Effect, call: OpenCall) -> bool:
     # A kill just before this call was made left its own row, and nothing went out.
     made_by = (effect.action.reply_seq, effect.action.call_index)
     return effect.state == "intended" and made_by == (call.reply_seq, call.place)
 
 
-def reads_of_sends(events: Iterable[Event]) -> tuple[SendRead, ...]:
-    """Give what each reading of a text that a job was to send found, oldest first."""
-    return tuple(
-        from_stored(SendRead, event.payload["read"])
-        for event in events
-        if event.type == SEND_READ
-    )
-
-
 def _reads(events: Sequence[Event], run_id: str | None) -> tuple[SendRead, ...]:
     return reads_of_sends(event for event in events if event.run_id == run_id)
 
 
-def _all_went_well(events: Sequence[Event]) -> bool:
-    # The job's newest attempt did all that was asked, and its check found no
-    # fault. A fail that isn't counted, since a change waited, may still be one.
+def _went_well_at(events: Sequence[Event]) -> datetime | None:
+    # When the job's newest attempt ended, if it did all that was asked and its check
+    # found no fault. A fail that isn't counted, since a change waited, may still be
+    # one.
     starts = [
         event.run_id
         for event in events
         if event.type == RUN_STARTED and event.payload.get("trigger") in JOB_TRIGGERS
     ]
     if not starts:
-        return False
+        return None
     run = [event for event in events if event.run_id == starts[-1]]
     end = next((event for event in run if event.type == RUN_END), None)
     verdict = next((event for event in run if event.type == CHECK_VERDICT), None)
     if end is None or verdict is None or end.payload.get("reason") != "done":
-        return False
+        return None
     said = end.payload.get("job_ending")
     if not isinstance(said, dict) or said.get("ending") == "could_not_finish":
-        return False
-    return not _found_a_fault(verdict.payload)
+        return None
+    if _found_a_fault(verdict.payload):
+        return None
+    return datetime.fromisoformat(end.at)
 
 
 def _found_a_fault(verdict: JsonObject) -> bool:

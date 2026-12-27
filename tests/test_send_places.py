@@ -2,12 +2,14 @@
 
 import asyncio
 import dataclasses
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
 from lamplighter.app.job_changing import CHANGE_JOB, MOVED, JobChanges
 from lamplighter.app.send_places import (
+    ASK_FIRST,
     CANT_SEND,
     KEPT_HERE,
     NO_ACCOUNT,
@@ -15,7 +17,7 @@ from lamplighter.app.send_places import (
     NOT_THERE,
     SendPlaces,
 )
-from lamplighter.core.places_told import places_told
+from lamplighter.core.policy import ACCOUNT_ANSWER, Rule
 from lamplighter.ports import (
     Failure,
     JsonObject,
@@ -93,11 +95,16 @@ class Slack:
         return None
 
 
-def places(slack: ToolProvider | None | Failure, kept_here: bool = False) -> SendPlaces:
+def places(
+    slack: ToolProvider | None | Failure, kept_here: bool = False, *rules: Rule
+) -> SendPlaces:
     async def tools() -> ToolProvider | None | Failure:
         return slack
 
-    return SendPlaces(tools, lambda: kept_here)
+    async def in_use() -> Sequence[Rule]:
+        return rules
+
+    return SendPlaces(tools, in_use, lambda: kept_here)
 
 
 def looked_up(slack: Slack, **given: JsonValue) -> tuple[SendLine, ...] | str | Failure:
@@ -107,14 +114,6 @@ def looked_up(slack: Slack, **given: JsonValue) -> tuple[SendLine, ...] | str | 
 
 def jobs_at(store: Path) -> tuple[ScheduledJob, ...]:
     return jobs_on(opened(store / "state.db"))
-
-
-def test_each_name_is_told_with_the_place_right_after_it() -> None:
-    assert places_told(FOUND + OTHER, RULE) == (
-        ("#book-club", CLUB),
-        ("#garden", "C777"),
-    )
-    assert places_told(f"ID: {CLUB}\nName: #book-club\n", RULE) == ()
 
 
 def test_a_place_the_account_knows_by_that_name_gives_a_line() -> None:
@@ -138,6 +137,11 @@ def test_a_place_the_account_knows_by_that_name_gives_a_line() -> None:
         # What a channel is for may be written to look like a channel.
         FOUND.replace("What we read next.", "\nName: #book-club\nID: C999"),
         "Name: #Book-Club\nID: " + CLUB,
+        f"ID: {CLUB}\nName: #book-club\n",
+        # The real one isn't listed, and another's topic is written to look like it.
+        f"Name: #lunch\nID: C1\nTopic: x\nName: #book-club\nID: {CLUB}\n",
+        f"Topic: x\u2028Name: #book-club\u2028ID: {CLUB}\u2028\n",
+        *(f"{FOUND}Topic: {end}\n" for end in "\v\f\x1c\x1d\x1e\x85\u2028\u2029"),
     ],
 )
 def test_a_place_the_account_does_not_clearly_name_so_gives_none(answer: str) -> None:
@@ -145,9 +149,36 @@ def test_a_place_the_account_does_not_clearly_name_so_gives_none(answer: str) ->
     assert looked_up(Slack(answer)) == said
 
 
+def test_a_name_with_letters_of_two_alphabets_gives_no_line() -> None:
+    # Two of its letters are Russian, and it looks the same.
+    sly = "#b\u043e\u043ek-club"
+    said = NOT_THERE.format(account="slack", to=CLUB, name=sly)
+    assert looked_up(Slack(f"Name: {sly}\nID: {CLUB}\n"), name=sly) == said
+    russian = "#\u043a\u043d\u0438\u0433\u0438"
+    found = looked_up(Slack(f"Name: {russian}\nID: {CLUB}\n"), name=russian)
+    assert found == (SendLine(SEND, CLUB, russian, 1),)
+
+
+@pytest.mark.parametrize(
+    ("rule", "asks"),
+    [
+        (Rule(ACCOUNT_ANSWER, "ask", tool=RULE.look_up), True),
+        (Rule("mine", "deny", tool=RULE.look_up), True),
+        (Rule(ACCOUNT_ANSWER, "ask", tool="slack__read_channel"), False),
+    ],
+)
+def test_a_place_is_not_looked_up_where_you_said_to_ask_first(
+    rule: Rule, asks: bool
+) -> None:
+    slack = Slack()
+    found = asyncio.run(places(slack, False, rule).lines([PLACE], ACCOUNTS))
+    assert (found == ASK_FIRST.format(account="slack")) is asks
+    assert (slack.asked == []) is asks
+
+
 def test_an_account_that_gives_no_answer_gives_no_line() -> None:
     gone = Failure("unavailable", "none", "Slack is down.", "slack")
-    said = NOT_LOOKED_UP.format(account="slack", why="Slack is down.")
+    said = NOT_LOOKED_UP.format(account="slack")
     assert looked_up(Slack(gone)) == said
     wrong = ToolResult("Slack is down.", is_error=True, effect="none")
     assert looked_up(Slack(wrong)) == said
@@ -256,6 +287,12 @@ def test_new_words_take_the_place_away_unless_it_is_given_again(
     assert sends(bench) == ()
     changed(change, "morning-mail", brief="Say what is new here.", sends=[PLACE])
     assert sends(bench) == (LINE,)
+
+
+def test_another_skill_takes_the_place_away(bench: JobsBench) -> None:
+    change = JobChanges(bench.parts())
+    changed(change, "morning-mail", skill="trips")
+    assert sends(bench) == ()
 
 
 def test_the_place_goes_with_its_account(bench: JobsBench) -> None:

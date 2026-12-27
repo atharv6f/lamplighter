@@ -99,6 +99,14 @@ private func place(_ name: String, _ to: String, most: Int = 1) -> Json {
         shown(jobsCardLines(none, zone: london)) == [
             "Sends to: \(one)", "Sends to: \(three)", "Becomes: Nowhere without asking",
         ])
+    // Another change may change what those people are told, so the card says it too.
+    let same = JobsMadeUp.draft(
+        "draft_4", job: "book-club", checkDrafted: false, jobFields: sends, changed: ["skill"],
+        before: sends)
+    #expect(
+        shown(jobsCardLines(same, zone: london)).suffix(2) == [
+            "Sends to: \(one)", "Sends to: \(three)",
+        ])
 }
 
 @Test func aNewCheckForTheSameWordsSaysHowItDidInPlaceOfTheOld() {
