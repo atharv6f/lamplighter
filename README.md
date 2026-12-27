@@ -460,7 +460,13 @@ defaults write com.apple.dock autohide -bool true
 defaults write -g AppleKeyboardUIMode -int 2
 ```
 
-Each check runs in a copy of that machine, which is deleted after it.
+Each check runs in a copy of that machine, which is deleted after it. A branch that changes one part of the app can run that part's classes alone, in a few minutes:
+
+```
+uv run python -m scripts.mac_checks add COMMIT screens --asked-by NAME --screen-tests MemoryUITests DeleteUITests
+```
+
+A branch that changes what many screens share, such as the message box, the side menu or a window, runs them all. So does `next`, after branches have joined it.
 
 No check calls a model, and none takes this Mac's own screen. A run keeps the Mac from falling asleep on its own while a check is going. With the lid shut it sleeps, and a check that failed because of that is run again.
 

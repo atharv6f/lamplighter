@@ -3,6 +3,7 @@
 import argparse
 import fcntl
 import os
+import re
 import signal
 import sys
 import time
@@ -17,6 +18,7 @@ from scripts.mac_checks.code_copy import (
     GitRefused,
     UnknownCommit,
     fetch,
+    holds_file,
     require_on_a_branch,
 )
 from scripts.mac_checks.one_command import STOPS, Clocks, Ended
@@ -33,7 +35,9 @@ def line_of(place: Place) -> WaitingLine:
     return WaitingLine(HOME / "requests" / place)
 
 
-def add(commit: str, checks: Sequence[str], asked_by: str) -> int:
+def add(
+    commit: str, checks: Sequence[str], asked_by: str, screen_tests: Sequence[str]
+) -> int:
     """Put a commit in the line, once GitHub has it on a branch."""
     # One at a time: git refuses two fetches at once, and each needs a number
     # of its own.
@@ -42,6 +46,7 @@ def add(commit: str, checks: Sequence[str], asked_by: str) -> int:
         try:
             fetch(CLONE)
             require_on_a_branch(CLONE, commit)
+            missing = _missing(commit, screen_tests)
         except UnknownCommit:
             print(f"No branch on GitHub holds the commit {commit}.", file=sys.stderr)
             print("Push it first, and give its whole id.", file=sys.stderr)
@@ -49,14 +54,31 @@ def add(commit: str, checks: Sequence[str], asked_by: str) -> int:
         except GitRefused as refused:
             print(refused, file=sys.stderr)
             return 1
+        if missing:
+            print(f"That commit has no {' '.join(missing)}.", file=sys.stderr)
+            return 1
         for place in PLACES:
             # Each check once, however often it was named.
             here = [name for name in CHECKS if name in checks]
             here = [name for name in here if CHECKS[name].place == place]
             if here:
-                request = line_of(place).add(commit, here, asked_by)
+                only = screen_tests if "screens" in here else ()
+                request = line_of(place).add(commit, here, asked_by, only)
                 print(f"{described(place, request)}: waits")
     return 0
+
+
+def _missing(commit: str, screen_tests: Sequence[str]) -> list[str]:
+    """Give the named classes the commit does not have, each in a file of its name.
+
+    So a mistyped name is refused here, and never comes back as a pass of nothing.
+    """
+    return [
+        name
+        for name in screen_tests
+        if not re.fullmatch("[A-Za-z]+UITests", name)
+        or not holds_file(CLONE, commit, f"mac/UITests/{name}.swift")
+    ]
 
 
 def run(place: Place) -> int:
@@ -151,7 +173,9 @@ def output_folder(place: Place, request: Request) -> Path:
 def described(place: Place, request: Request) -> str:
     """Give the request in one line."""
     checks = " ".join(request.checks)
-    asked = f"{checks}  for {request.asked_by}"
+    # Said with each result, so a pass of a few is never read as one of all.
+    only = f" (only {' '.join(request.screen_tests)})" * bool(request.screen_tests)
+    asked = f"{checks}{only}  for {request.asked_by}"
     return f"{place} {request.number}  {request.commit[:12]}  {asked}"
 
 
@@ -178,13 +202,27 @@ def main(arguments: Sequence[str]) -> int:
     adding.add_argument("commit", help="a commit on a branch on GitHub")
     adding.add_argument("checks", nargs="+", choices=CHECKS)
     adding.add_argument("--asked-by", required=True, help="who gets the result")
+    adding.add_argument(
+        "--screen-tests",
+        nargs="+",
+        default=[],
+        metavar="CLASS",
+        help="the classes `screens` runs, instead of all",
+    )
     running = commands.add_parser("run", help="check what waits, until nothing does")
     showing = commands.add_parser("show", help="print the line and the newest results")
     for command in (running, showing):
         command.add_argument("place", choices=PLACES)
     asked = parser.parse_args(arguments)
     if asked.command == "add":
-        return add(asked.commit, cast("list[str]", asked.checks), asked.asked_by)
+        if asked.screen_tests and "screens" not in asked.checks:
+            parser.error("--screen-tests goes with the check `screens`")
+        return add(
+            asked.commit,
+            cast("list[str]", asked.checks),
+            asked.asked_by,
+            cast("list[str]", asked.screen_tests),
+        )
     place = cast("Place", asked.place)
     if asked.command == "show":
         return show(place)
