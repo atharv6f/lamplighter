@@ -201,6 +201,6 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
     #expect(QuestionWords.askedBecause(rule: "mode_ask") == "Asked because this chat's mode is Ask")
     #expect(
         QuestionWords.askedBecause(rule: "standing_change")
-            == "Asked because a job or a skill outlasts this chat")
+            == "Asked because a job, skill or open folder outlasts this chat")
     #expect(QuestionWords.askedBecause(rule: "outside_text") == nil)
 }
