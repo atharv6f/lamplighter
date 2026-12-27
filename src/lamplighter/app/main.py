@@ -3539,6 +3539,7 @@ def stores_on(
         ),
         blobs=RedactingBlobStore(blobs, redaction),
         memory=RedactingMemoryStore(FileMemoryStore(folder / "memory"), redaction),
+        deleted=SqliteDeletedStore(connection),
         looks_secret=secret_rule(redaction),
         close=connection.close,
     )
