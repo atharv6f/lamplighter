@@ -2,16 +2,17 @@
 
 import pytest
 
-from lamplighter.app.job_ticker import REFUSAL_REASONS
+from lamplighter.app.job_ticker import CALLED_OFF, REFUSAL_REASONS
 from lamplighter.core.link.missed_line import missed_line
 from lamplighter.ports.job_ledger import NOTHING_NEW, SKIP_REASONS
 
-# The two refusals a run's end turns into, which no list names.
-_RUN_END_REFUSALS = ("workspace", "daily_cap")
+# The refusal of a job that waited, and the two a run's end turns into, which
+# no list names.
+_LATER_REFUSALS = (CALLED_OFF, "workspace", "daily_cap")
 
 
 @pytest.mark.parametrize(
-    "reason", [*SKIP_REASONS, NOTHING_NEW, *REFUSAL_REASONS, *_RUN_END_REFUSALS]
+    "reason", [*SKIP_REASONS, NOTHING_NEW, *REFUSAL_REASONS, *_LATER_REFUSALS]
 )
 def test_every_saved_reason_is_said_in_words(reason: str) -> None:
     line = missed_line("morning-notes", reason)

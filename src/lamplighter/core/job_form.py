@@ -1,11 +1,10 @@
-"""A job from the form you fill in, read as the jobs file would read it. Pure.
+"""A job from the form you fill in. Pure.
 
-The form's fields become the keys of the job's table, and the table is
-read by the jobs file's own reader, so a form is held to exactly the
-rules a job you write by hand is, and a problem is said in the same
-words. For a change, a field the form leaves out keeps the job's value:
-whether it is on, when it was paused, and whether its chat read outside
-text are never on the form.
+The form's fields are put over the job's own, and the reader that checks
+every saved job checks the result, so a form is held to the same rules and
+a problem is said in the same words. For a change, a field the form leaves
+out keeps the job's value: whether it is paused or over, and whether its
+chat read outside text, are never on the form.
 
 A job has a check of its own only when the form asks for one. A check
 judges whether a run did what the job's words ask. So a change that leaves
@@ -15,23 +14,24 @@ no drafter, unless the form asks for a new check or for none.
 
 import dataclasses
 import re
-from collections.abc import Mapping, Set
+from collections.abc import Set
 
-from lamplighter.core.job_table import dollars_of, job_keys, table_text
 from lamplighter.ports import (
-    CodeRepos,
-    Failure,
     JsonValue,
     ScheduledJob,
-    read_jobs_file,
-    toml_string,
+    job_fields,
+    job_from_fields,
+    start_asked,
+    told_text,
 )
 from lamplighter.ports.owner_records import JobForm
 
 MOST_ID_CHARS = 40
 _NOT_IN_AN_ID = re.compile(r"[^a-z0-9]+")
-_SCHEDULE = ("times", "days", "every_minutes", "once")
-_FIRST_LOOK = ("wake_test", "wake_on_change")
+SEVERAL_STARTS = (
+    "This job starts in several ways, which this form can't show. Ask for the"
+    " change in a chat."
+)
 
 
 def new_job_id(name: str, taken: Set[str]) -> str | None:
@@ -55,23 +55,27 @@ def new_job_id(name: str, taken: Set[str]) -> str | None:
 
 
 def form_job(
-    form: JobForm,
-    job: tuple[str, ScheduledJob | None],
-    zone: str,
-    repos: CodeRepos,
+    form: JobForm, job: tuple[str, ScheduledJob | None], zone: str
 ) -> ScheduledJob | str:
-    """Give the job the form makes, or the jobs file's words for why it is not one.
+    """Give the job the form makes, or why it makes none.
 
-    `job` is the new job's id with None, or the id of the job in force the
-    form changes with that job. It has the check of the job it changes when
-    it keeps that one. A new check is left for the drafter, so any other job
-    reads with the claims check here.
+    `job` is the new job's id with None, or the id of the job the form
+    changes with that job. `zone` is a new job's; one that is changed keeps its
+    own. It has the check of the job it changes when it keeps that one. A new
+    check is left for the drafter, so any other job has the claims check here.
     """
     job_id, before = job
-    keys: dict[str, JsonValue] = {"id": job_id} if before is None else job_keys(before)
-    keys.pop("check", None)
-    keys.update(_form_keys(form))
-    made = job_from_keys(_without_none(keys), zone, repos)
+    fields: dict[str, JsonValue] = {"id": job_id, "zone": zone}
+    if before is not None:
+        fields = dict(job_fields(before))
+    fields.pop("check", None)
+    starts = _starts(form, before)
+    if isinstance(starts, str):
+        return starts
+    fields.update(starts)
+    fields.update(_words(form, before))
+    fields.update(_the_rest(form))
+    made = job_from_fields({k: v for k, v in fields.items() if v is not None})
     if (
         isinstance(made, str)
         or before is None
@@ -81,63 +85,72 @@ def form_job(
     return dataclasses.replace(made, check=before.check)
 
 
-def job_from_keys(
-    keys: Mapping[str, JsonValue], zone: str, repos: CodeRepos
-) -> ScheduledJob | str:
-    """Give the job a table of these keys reads as, or why it reads as none."""
-    text = f"v = 1\nzone = {toml_string(zone)}\n{table_text(keys)}"
-    read = read_jobs_file(text.encode("utf-8"), repos)
-    if isinstance(read, Failure):
-        return read.message
-    return read.jobs[0]
-
-
 def _keeps_its_check(form: JobForm, before: ScheduledJob, after: ScheduledJob) -> bool:
     # A change keeps the job's check when it leaves the job's words as they are
     # and says nothing of a check: you ask for a new one, or for none, when it
     # judges the job wrong. A coding job's check is its repository's tests, so a
     # job that starts or stops coding keeps none.
     coding = before.code is not None or after.code is not None
-    return not coding and form.draft_check is None and after.brief == before.brief
+    return not coding and form.draft_check is None and after.told == before.told
 
 
-def _form_keys(form: JobForm) -> dict[str, JsonValue]:
-    # Each key the form sets, None for a key it takes away.
-    found: dict[str, JsonValue] = {"brief": form.brief}
-    if (form.times, form.every_minutes, form.once) != (None, None, None):
-        found.update(dict.fromkeys(_SCHEDULE))
-        found.update(_given(times=form.times, days=form.days))
-        found.update(_given(every_minutes=form.every_minutes, once=form.once))
-    found["channel"] = "mac" if form.reply_place == "mac" else None
-    found["private"] = True if form.private else None
-    found.update(_given(catch_up_hours=form.catch_up_hours, wait_hours=form.wait_hours))
+def _starts(form: JobForm, before: ScheduledJob | None) -> dict[str, JsonValue] | str:
+    # The start the form sets, or nothing for a change that leaves it.
+    given = _given(times=form.times, every_minutes=form.every_minutes, once=form.once)
+    if before is not None and not given:
+        return {}
+    if before is not None and len(before.starts) > 1:
+        return SEVERAL_STARTS
+    start = start_asked({**given, **_given(days=form.days)})
+    return start if isinstance(start, str) else {"starts": [start]}
+
+
+def _words(form: JobForm, before: ScheduledJob | None) -> dict[str, JsonValue]:
+    found = _given(name=form.name)
+    # The same words back keep the lines they are, and where each came from.
+    if before is None or form.brief.strip() != told_text(before):
+        found["told"] = [{"text": form.brief}]
+    return found
+
+
+def _the_rest(form: JobForm) -> dict[str, JsonValue]:
+    # Each field the form sets, None for one it takes away.
+    found: dict[str, JsonValue] = {
+        "channel": "terminal" if form.reply_place == "mac" else "telegram",
+        "private": form.private,
+        "permission_mode": form.mode,
+    }
+    found.update(
+        _given(
+            catch_up_hours=form.catch_up_hours,
+            wait_hours=form.wait_hours,
+            telling=form.telling,
+            connector_tools=form.connector_tools,
+            code=form.repo,
+            base=form.base,
+        )
+    )
     if form.limits is not None:
         found["max_steps"] = form.limits.steps
         found["max_seconds"] = form.limits.seconds
-        cost = form.limits.cost
-        found["max_dollars"] = None if cost is None else dollars_of(cost)
-    found["permission_mode"] = None if form.mode == "auto" else form.mode
-    if form.telling is not None:
-        found["telling"] = None if form.telling == "always" else form.telling
+        found["max_micro_dollars"] = form.limits.cost
+    # An empty one takes the job's away.
     if form.skill is not None:
         found["skill"] = form.skill or None
-    if form.connector_tools is not None:
-        found["connector_tools"] = list(form.connector_tools) or None
-    found.update(_given(code=form.repo, base=form.base))
+    if form.model is not None:
+        found["model"] = form.model or None
+    if form.until is not None:
+        found["until"] = _given(date=form.until.date, words=form.until.words) or None
     if form.first_look_addresses is not None:
-        found.update(dict.fromkeys(_FIRST_LOOK))
+        found["wake_test"] = None
         found["wake_on_change"] = list(form.first_look_addresses) or None
     return found
 
 
 def _given(**values: JsonValue | tuple[str, ...]) -> dict[str, JsonValue]:
-    # The fields the form fills in, each list as the file writes it.
+    # The fields the form fills in, each list as JSON has it.
     return {
         key: list(value) if isinstance(value, tuple) else value
         for key, value in values.items()
         if value is not None
     }
-
-
-def _without_none(keys: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    return {key: value for key, value in keys.items() if value is not None}

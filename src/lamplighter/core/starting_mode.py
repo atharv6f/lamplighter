@@ -63,7 +63,7 @@ async def job_mode(jobs: JobLedger, session_id: str) -> PermissionMode | Failure
             message="A job's session has no row in the run ledger.",
             source="starting_mode",
         )
-    return job_of(row)[0].permission_mode
+    return job_of(row).permission_mode
 
 
 async def _mode_of(session_id: str, deps: Deps) -> PermissionMode | Failure:

@@ -5,7 +5,6 @@ import dataclasses
 from pathlib import Path
 
 from lamplighter.app.code_settings import CodeRepo, CodeSettings
-from lamplighter.app.job_ticker import JOBS_FILE
 from lamplighter.app.service import run_service
 from lamplighter.core.event_types import CHECK_VERDICT
 from lamplighter.ports import (
@@ -15,6 +14,7 @@ from lamplighter.ports import (
     from_stored,
     job_workspace_id,
 )
+from scripts.made_up_jobs import write_jobs
 from tests.service_kit import (
     Served,
     answers,
@@ -65,7 +65,7 @@ def test_a_coding_job_runs_in_its_copy_and_is_judged_by_its_tests(
     made = coded.served
 
     async def scene() -> int:
-        (made.folder / JOBS_FILE).write_text(CODING_JOB)
+        write_jobs(made.folder, CODING_JOB)
         running = asyncio.ensure_future(run_service(made.config, made.parts))
 
         def settled() -> bool:
@@ -109,7 +109,7 @@ def test_a_coding_job_whose_copy_cannot_be_made_is_refused_and_told(
     made = coding_on(made_up, tmp_path / "c", git_said=old_git).served
 
     async def scene() -> int:
-        (made.folder / JOBS_FILE).write_text(CODING_JOB)
+        write_jobs(made.folder, CODING_JOB)
         running = asyncio.ensure_future(run_service(made.config, made.parts))
 
         def told() -> bool:

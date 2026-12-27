@@ -11,19 +11,31 @@ from typing import cast
 from zoneinfo import ZoneInfo
 
 from lamplighter.core.job_ending import JobEndingKind
+from lamplighter.core.job_state import job_state
 from lamplighter.core.run_end_words import why_it_ended
 from lamplighter.core.run_view import RunReason
-from lamplighter.ports import WEEKDAYS, OccurrenceRow, ScheduledJob, awaited_account
+from lamplighter.ports import (
+    WEEKDAYS,
+    AtTimes,
+    Every,
+    OccurrenceRow,
+    Once,
+    ScheduledJob,
+    Start,
+    awaited_account,
+)
 
 _REFUSED = {
     "check_missing": "its check is not in the checks folder",
     "skill_missing": "the skill it works by is not in use",
+    "repo_missing": "the repository it codes in is not in the settings",
+    "model_missing": "the model it runs on is not one it can use now",
     "no_config": "no version of the settings is in use",
     "local_model_down": "the model on this Mac was not running",
     "connector_missing": "an account it uses is not connected",
     "connector_held_back": "an account it uses has a change the person must review",
     "sign_in_needed": "an account it uses needs the person to sign in again",
-    "called_off": "the person paused or removed the job while it waited",
+    "called_off": "the person paused, ended or removed the job while it waited",
     "daily_cap": "the day's cap on use was reached",
     "workspace": "its copy of the repository could not be made",
 }
@@ -38,22 +50,40 @@ _CHECK = "check:"
 
 
 def schedule_words(job: ScheduledJob) -> str:
-    """Give when a job runs: `at 09:00 on mon, fri`, `every 30 minutes`, `once, at ...`.
+    """Give when a job runs, each of its starts in turn.
 
+    One reads `at 09:00 on mon, fri`, `every 30 minutes` or `once, at ...`.
     Every day is said as such, since a model took a job with no days
     named for one it had to ask about.
     """
-    if job.times is not None:
-        every_day = job.days is None or job.days == WEEKDAYS
-        days = "every day" if every_day else f"on {', '.join(job.days or ())}"
-        return f"at {', '.join(job.times)} {days}"
-    if job.every_minutes is not None:
-        return f"every {job.every_minutes} minutes"
-    return f"once, at {job.once}"
+    return ", and ".join(map(_start_words, job.starts))
+
+
+def off_words(job: ScheduledJob, now: datetime) -> str | None:
+    """Give why a job doesn't run at `now`, paused or ended, or None when it is on."""
+    match job_state(job, now):
+        case "on":
+            return None
+        case "paused":
+            till = job.paused_until or "it is turned back on"
+            return f"PAUSED: it doesn't run until {till}."
+        case "ended":
+            return "ENDED: it doesn't run any more, unless it is turned back on."
+
+
+def _start_words(start: Start) -> str:
+    match start:
+        case AtTimes(times, days):
+            on = "every day" if days == WEEKDAYS else f"on {', '.join(days)}"
+            return f"at {', '.join(times)} {on}"
+        case Every(minutes):
+            return f"every {minutes} minutes"
+        case Once(at):
+            return f"once, at {at}"
 
 
 def time_words(at: str, zone: ZoneInfo) -> str:
-    """Give a saved time in the zone of the jobs, with its day: `Fri 2026-11-27 09:00`.
+    """Give a saved time in the zone of its job, with its day: `Fri 2026-11-27 09:00`.
 
     A model that was given only the date took a Thursday for a Friday.
     """
