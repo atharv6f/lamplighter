@@ -172,6 +172,10 @@ READS: Mapping[str, frozenset[str]] = {
     # Each opens a file in a program that ends with the call, and saves nothing.
     "ImagePreparer": frozenset({"prepare", "prepare_part"}),
     "PdfReader": frozenset({"read", "draw"}),
+    "SheetCalculator": frozenset({"work_out"}),
+    "WorkbookReader": frozenset({"read"}),
+    "WorkbookWriter": frozenset({"write"}),
+    "DocumentWriter": frozenset({"write"}),
     "Anchor": frozenset({"kind", "read"}),
     "KeyFile": frozenset({"read"}),
     # Asks the provider for a page that costs nothing.
@@ -181,9 +185,12 @@ READS: Mapping[str, frozenset[str]] = {
     "ArtifactForm": frozenset(
         {
             "type",
+            "results",
             "how_to",
             "read",
             "scope",
+            "carried",
+            "arranged",
             "written",
             "shown",
             "rewrite",
@@ -193,6 +200,12 @@ READS: Mapping[str, frozenset[str]] = {
             "faults",
         }
     ),
+    "TypedText": frozenset({"edits"}),
+    # Each makes something of the slides it is given. Nothing is saved.
+    "SlidesFile": frozenset({"write"}),
+    "SlidesLayout": frozenset({"lay_out"}),
+    # It opens a page to look at it. The page gets its rows and saves none.
+    "PageTrial": frozenset({"try_out"}),
     "ArtifactLibrary": frozenset(
         {
             "head",
@@ -225,6 +238,7 @@ READS: Mapping[str, frozenset[str]] = {
     "TraceSink": frozenset({"leaves_this_mac"}),
     "TraceCursor": frozenset({"read"}),
     "TraceViewer": frozenset({"holds", "chat_page"}),
+    "Mailbox": frozenset({"since"}),
     "JobLedger": frozenset(
         {
             "horizons",
@@ -238,6 +252,7 @@ READS: Mapping[str, frozenset[str]] = {
             "of_session",
             "newest_ok",
             "skips",
+            "mail_marks",
         }
     ),
     # A check reads the work folder and changes nothing, and its verdict

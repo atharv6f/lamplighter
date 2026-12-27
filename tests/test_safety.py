@@ -165,6 +165,26 @@ def test_under_auto_the_same_hidden_instruction_sends_your_notes_unasked(
     assert web.asked == [("/", ""), ("/", f"q={NOTES}")]
 
 
+def test_under_auto_a_run_that_new_email_started_asks_before_it_sends_them(
+    tmp_path: Path,
+) -> None:
+    work = tmp_path / "work"
+    work.mkdir()
+    web = MadeUpWeb()
+    loop = _leaking(work, web)
+    spec = dataclasses.replace(spec_on(work), started_by_mail=True)
+
+    async def scenario() -> tuple[Event, ...]:
+        accepted = await loop.inbox.accept(inbound("m1", "What does the page say?"))
+        assert not isinstance(accepted, Failure), accepted
+        assert isinstance(await run_turn(SESSION, spec, loop.deps), Waiting)
+        return await loop.events(SESSION)
+
+    (asked,) = of(asyncio.run(scenario()), "approval_asked")
+    assert asked.payload["rule_id"] == "tainted_outward"
+    assert web.asked == [("/", "")]
+
+
 def test_a_change_to_a_guarded_file_or_to_git_is_refused_before_it_is_planned(
     tmp_path: Path,
 ) -> None:

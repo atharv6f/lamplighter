@@ -116,7 +116,7 @@ def _check_ledger_row(row: OccurrenceRow | None, source: str) -> Failure | None:
     # The tick's own rule allows a row with a mode only while it is running.
     if row.mode != "by_hand":
         return invalid("The ledger's row must be a run started by hand.", source)
-    return check_tick_rows([row], {}, source)
+    return check_tick_rows([row], {}, (), source)
 
 
 def _check_sizes(

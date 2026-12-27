@@ -9,11 +9,16 @@ requires-python = ">=3.13"
 dependencies = [
     "cryptography>=50.0.2,<51",
     "httpx>=0.28.1,<1",
+    "ironcalc>=0.9.1,<0.10",
     "markdown-it-py>=4.0.0,<5",
+    "openpyxl>=3.1.5,<4",
     "opentelemetry-proto==1.45.2",
     "pillow>=13.0.0,<14",
     "pypdf>=7.4.2,<8",
     "pypdfium2>=5.16.0,<6",
+    "python-docx>=1.2.0,<2",
+    "python-pptx>=1.0.2,<2",
+    "xlsxwriter>=3.3.7,<4",
 ]
 
 [project.scripts]
@@ -106,6 +111,7 @@ modules = [
     "lamplighter.adapters.git_workspace",
     "lamplighter.adapters.harbor_jobs",
     "lamplighter.adapters.in_memory",
+    "lamplighter.adapters.ironcalc_calculator",
     "lamplighter.adapters.markdown_documents",
     "lamplighter.adapters.mcp",
     "lamplighter.adapters.mlx_screen",
@@ -113,17 +119,23 @@ modules = [
     "lamplighter.adapters.model_servers",
     "lamplighter.adapters.ollama",
     "lamplighter.adapters.openai_chat",
+    "lamplighter.adapters.openpyxl_workbooks",
+    "lamplighter.adapters.page_form",
     "lamplighter.adapters.pdfium_reader",
     "lamplighter.adapters.phoenix",
     "lamplighter.adapters.pillow_images",
+    "lamplighter.adapters.powerpoint",
     "lamplighter.adapters.redacting",
     "lamplighter.adapters.responses",
     "lamplighter.adapters.script_check",
     "lamplighter.adapters.seatbelt",
+    "lamplighter.adapters.slides",
+    "lamplighter.adapters.sheet_form",
     "lamplighter.adapters.sqlite",
     "lamplighter.adapters.telegram",
     "lamplighter.adapters.test_runner",
     "lamplighter.adapters.web_search",
+    "lamplighter.adapters.whiteboards",
 ]
 
 [[tool.importlinter.contracts]]
@@ -152,6 +164,18 @@ ignore_imports = [
     "lamplighter.adapters.ecdsa_proofs -> cryptography",
 ]
 
+[[tool.importlinter.contracts]]
+name = "only the PowerPoint writer uses the PowerPoint library"
+type = "forbidden"
+source_modules = [
+    "lamplighter.adapters.slides",
+    "lamplighter.app",
+    "lamplighter.core",
+    "lamplighter.ports",
+]
+forbidden_modules = ["pptx"]
+allow_indirect_imports = true
+
 # Pillow and PDFium open files from outside, so they are imported only by the
 # programs that run behind a wall, and never into the service itself.
 [[tool.importlinter.contracts]]
@@ -165,11 +189,33 @@ ignore_imports = [
     "lamplighter.adapters.pillow_images.child -> PIL",
 ]
 
+# A formula that nests too deep ends the whole process IronCalc runs in.
+[[tool.importlinter.contracts]]
+name = "only the formula program uses IronCalc"
+type = "forbidden"
+source_modules = ["lamplighter"]
+forbidden_modules = ["ironcalc"]
+ignore_imports = [
+    "lamplighter.adapters.ironcalc_calculator.child -> ironcalc",
+]
+
+# openpyxl opens files from outside too, and a small one can fill the memory.
+[[tool.importlinter.contracts]]
+name = "only the workbook program uses openpyxl"
+type = "forbidden"
+source_modules = ["lamplighter"]
+forbidden_modules = ["openpyxl"]
+ignore_imports = [
+    "lamplighter.adapters.openpyxl_workbooks.child -> openpyxl",
+]
+
 [[tool.importlinter.contracts]]
 name = "nothing in the harness imports the walled programs"
 type = "forbidden"
 source_modules = ["lamplighter"]
 forbidden_modules = [
+    "lamplighter.adapters.ironcalc_calculator.child",
+    "lamplighter.adapters.openpyxl_workbooks.child",
     "lamplighter.adapters.pdfium_reader.child",
     "lamplighter.adapters.pillow_images.child",
 ]

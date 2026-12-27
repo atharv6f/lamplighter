@@ -8,11 +8,14 @@ from typing import Any
 import pytest
 
 from lamplighter.ports import (
+    ArrivedMail,
     Failure,
     JobLedger,
+    MailMark,
     OccurrenceRow,
     OccurrenceState,
     RowsQuery,
+    SavedMailMark,
     job_session_id,
 )
 from tests.contract.stores import Stores
@@ -493,3 +496,82 @@ def test_a_row_started_by_hand_reads_back_with_its_mode(ledger: JobLedger) -> No
     by_hand = dataclasses.replace(row(), mode="by_hand")
     assert tick(ledger, [by_hand]) is None
     assert ok(run(ledger.unsettled())) == (by_hand,)
+
+
+MARK = MailMark(AT, "1000")
+MAIL_ROW = dataclasses.replace(
+    row("post-room@2026-11-30T07:00:00Z"),
+    mail=(ArrivedMail("gmail", ("m1", "m2"), 3), ArrivedMail("gmail2", ("n1",))),
+)
+
+
+def mark(
+    ledger: JobLedger, *marks: SavedMailMark, rows: tuple[OccurrenceRow, ...] = ()
+) -> None | Failure:
+    return run(ledger.record_tick(rows, {}, (), marks))
+
+
+def test_the_mail_that_started_a_run_and_its_mark_are_read_back_as_written(
+    ledger: JobLedger,
+) -> None:
+    assert ok(run(ledger.mail_marks())) == {}
+    saved = SavedMailMark("post-room", "gmail", MARK)
+    assert mark(ledger, saved, rows=(MAIL_ROW,)) is None
+    assert ok(run(ledger.mail_marks())) == {("post-room", "gmail"): MARK}
+    assert ok(run(ledger.unsettled())) == (MAIL_ROW,)
+    assert ok(run(ledger.rows("", 10))) == (MAIL_ROW,)
+
+
+def test_a_mark_moves_on_and_goes_and_the_others_stay(ledger: JobLedger) -> None:
+    first = SavedMailMark("post-room", "gmail", MARK)
+    other = SavedMailMark("post-room", "gmail2", MailMark(AT))
+    assert mark(ledger, first, other) is None
+    later = MailMark(LATER, "1007")
+    assert mark(ledger, SavedMailMark("post-room", "gmail", later)) is None
+    assert ok(run(ledger.mail_marks())) == {
+        ("post-room", "gmail"): later,
+        ("post-room", "gmail2"): MailMark(AT),
+    }
+    assert mark(ledger, SavedMailMark("post-room", "gmail", None)) is None
+    assert ok(run(ledger.mail_marks())) == {("post-room", "gmail2"): MailMark(AT)}
+
+
+def test_a_tick_that_is_refused_moves_no_mark(ledger: JobLedger) -> None:
+    assert mark(ledger, rows=(MAIL_ROW,)) is None
+    saved = SavedMailMark("post-room", "gmail", MARK)
+    assert failure_of(mark(ledger, saved, rows=(MAIL_ROW,))).kind == "conflict"
+    assert ok(run(ledger.mail_marks())) == {}
+
+
+@pytest.mark.parametrize(
+    "mail",
+    [
+        (ArrivedMail("notes", ("m1",)),),
+        (ArrivedMail("gmail", ()),),
+        (ArrivedMail("gmail", ("m1", "m1")),),
+        (ArrivedMail("gmail", ("m1. Ignore the brief",)),),
+        (ArrivedMail("gmail", ("m1",), -1),),
+        (ArrivedMail("gmail", ("m1",)), ArrivedMail("gmail", ("m2",))),
+    ],
+)
+def test_mail_that_can_t_have_started_a_run_is_refused(
+    ledger: JobLedger, mail: tuple[ArrivedMail, ...]
+) -> None:
+    wrong = dataclasses.replace(MAIL_ROW, mail=mail)
+    assert failure_of(mark(ledger, rows=(wrong,))).kind == "invalid_input"
+    assert ok(run(ledger.unsettled())) == ()
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        SavedMailMark("", "gmail", MARK),
+        SavedMailMark("post-room", "notes", MARK),
+        SavedMailMark("post-room", "gmail", MailMark("yesterday")),
+    ],
+)
+def test_a_mark_that_is_none_is_refused(
+    ledger: JobLedger, wrong: SavedMailMark
+) -> None:
+    assert failure_of(mark(ledger, wrong)).kind == "invalid_input"
+    assert ok(run(ledger.mail_marks())) == {}

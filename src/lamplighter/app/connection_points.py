@@ -25,6 +25,7 @@ from lamplighter.ports import (
     Conversations,
     CredentialBroker,
     DeletedStore,
+    DocumentWriter,
     EffectLedger,
     EventLog,
     Executor,
@@ -38,6 +39,7 @@ from lamplighter.ports import (
     KeyCheck,
     KeyFile,
     LinkStore,
+    Mailbox,
     MemoryStore,
     MissedRunSearch,
     ModelClient,
@@ -55,7 +57,10 @@ from lamplighter.ports import (
     Screen,
     SecretStore,
     SessionSearch,
+    SheetCalculator,
     SkillSource,
+    SlidesFile,
+    SlidesLayout,
     TestRunner,
     ToolProvider,
     TraceCursor,
@@ -64,6 +69,8 @@ from lamplighter.ports import (
     Undoer,
     WallProcesses,
     WebSearch,
+    WorkbookReader,
+    WorkbookWriter,
     Workspace,
 )
 
@@ -99,7 +106,11 @@ POINTS: tuple[Point, ...] = (
     Point(
         ArtifactComments, ("SqliteArtifactComments",), ("test_artifact_comments.py",)
     ),
-    Point(ArtifactForm, ("MarkdownDocuments",), ("test_artifact_form.py",)),
+    Point(
+        ArtifactForm,
+        ("MarkdownDocuments", "SheetForm", "SlidesForm", "WhiteboardForm"),
+        ("test_artifact_form.py",),
+    ),
     Point(ArtifactLibrary, ("SqliteArtifactLibrary",), ("test_artifact_library.py",)),
     Point(
         ArtifactStore,
@@ -135,6 +146,7 @@ POINTS: tuple[Point, ...] = (
     ),
     Point(KeyFile, ("JsonKeyFile",), ("test_key_file.py",)),
     Point(LinkStore, ("SqliteLinkStore",), ("test_link_store.py",)),
+    Point(Mailbox, ("GmailMailbox",), ("test_mailbox.py",)),
     Point(MemoryStore, ("FileMemoryStore",), ("test_memory_store.py",)),
     Point(ChangesMade, ("SqliteChangesMade",), ("test_changes_made.py",)),
     Point(MissedRunSearch, ("SqliteMissedRunSearch",), ("test_missed_run_search.py",)),
@@ -164,7 +176,10 @@ POINTS: tuple[Point, ...] = (
     Point(Screen, ("MlxScreen",), ("test_screen.py",)),
     Point(SecretStore, ("KeychainSecrets",), ("test_secret_store.py",)),
     Point(SessionSearch, ("SqliteSessionSearch",), ("test_session_search.py",)),
+    Point(SheetCalculator, ("IronCalcCalculator",), ("test_sheet_calculator.py",)),
     Point(SkillSource, ("SkillLinks",), ("test_skill_source.py",)),
+    Point(SlidesFile, ("PowerPointFile",), ("test_slides_file.py",)),
+    Point(SlidesLayout, ("AppSlidesLayout",), ("test_slides_layout.py",)),
     Point(TestRunner, ("WallTestRunner",), ("test_test_runner.py",)),
     Point(
         ToolProvider,
@@ -177,6 +192,9 @@ POINTS: tuple[Point, ...] = (
     Point(Undoer, ("BuiltinUndoer",), ("test_undoer.py",)),
     Point(WallProcesses, ("SeatbeltWallProcesses",), ("test_wall_processes.py",)),
     Point(WebSearch, ("ParallelSearch", "KeenableSearch"), ("test_web_search.py",)),
+    Point(DocumentWriter, ("WordDocuments",), ("test_document_writer.py",)),
+    Point(WorkbookReader, ("OpenpyxlReader",), ("test_workbook_reader.py",)),
+    Point(WorkbookWriter, ("XlsxWorkbooks",), ("test_workbook_writer.py",)),
     Point(Workspace, ("GitWorkspace",), ("test_workspace.py",)),
 )
 

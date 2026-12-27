@@ -155,6 +155,13 @@ def test_a_notice_that_needs_you_is_saved_with_a_row_for_each_place(
     assert bench.saves == [None]
 
 
+def test_the_phone_s_copy_says_only_what_may_leave_the_mac(bench: Bench) -> None:
+    told = dataclasses.replace(DOWN, on_phone="A program is down.")
+    assert bench.tell(told) is None
+    rows = {(out.place, out.text) for out in bench.rows()}
+    assert rows == {("mac", DOWN.text), ("phone", "A program is down.")}
+
+
 @pytest.mark.parametrize("why", ["needs you not", "no copies"])
 def test_a_notice_goes_to_the_mac_alone(bench: Bench, why: str) -> None:
     told = Told(kind="was_off", text="The service was off.", needs_you=False)
