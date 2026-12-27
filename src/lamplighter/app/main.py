@@ -544,6 +544,7 @@ from lamplighter.core import (
     described,
     front_texts,
     granted_sets,
+    helpers_of,
     review_tools,
     run_tools,
     secret_shape,
@@ -5028,12 +5029,16 @@ async def _delete(
     filed = await SqliteFolderStore(connection).filed()
     if isinstance(filed, Failure):
         return _failed(filed)
+    helpers = await helpers_of(log, session_id)
+    if isinstance(helpers, Failure):
+        return _failed(helpers)
     chat = ChatToDelete(
         name=name,
         title=found.title,
         private=found.private,
         folder=filed.get(session_id),
         events=events,
+        helpers=helpers,
     )
     clock = SystemClock()
     acts = SqliteActStore(connection, clock, config.store.max_record_bytes)

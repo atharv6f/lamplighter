@@ -23,6 +23,7 @@ from lamplighter.adapters.in_memory.memory_store import InMemoryMemoryStore
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteDeletedStore,
+    SqliteEffectLedger,
     SqliteEventLog,
     SqliteFolderStore,
     SqliteInbox,
@@ -59,6 +60,8 @@ from lamplighter.core.event_types import (
     SESSION_NAMED,
     SESSION_STARTED,
     SIGN_IN_AWAITED,
+    TOOL_INTENT,
+    TOOL_RESULT,
 )
 from lamplighter.core.link import LEVELS, Challenges, FactUses
 from lamplighter.ports import (
@@ -99,6 +102,7 @@ from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
 from tests.link.test_quiet_lanes import Lane
 from tests.sqlite.helpers import finished_at_once, opened
+from tests.store_samples import action
 from tests.things_kit import things_with
 
 LIMIT = 200_000
@@ -155,6 +159,20 @@ class Bench:
             "mode": "auto",
         }
         self.save(session_id, SESSION_STARTED, payload)
+
+    def helper(self, session_id: str, parent: str) -> None:
+        """Have a call of `parent` start a helper, which has answered it."""
+        brief: JsonObject = {"child": session_id, "kind": "explorer"}
+        self.save(parent, TOOL_INTENT, {"call_id": "c-1", "sub_run": brief})
+        payload: JsonObject = {
+            "channel": "sub_run",
+            "conversation": session_id,
+            "mode": None,
+            "parent": {"session_id": parent, "run_id": "run-1"},
+        }
+        self.save(session_id, SESSION_STARTED, payload)
+        self.save(session_id, "note", {"text": "What the helper found."})
+        self.save(parent, TOOL_RESULT, {"call_id": "c-1"})
 
     def save(self, stream: str, kind: str, payload: JsonObject, **more: Any) -> None:
         """Save one made-up event at the end of a stream."""
@@ -654,7 +672,11 @@ def test_a_delete_keeps_every_row_aside_and_says_so(bench: Bench) -> None:
     (kept,) = _kept(bench)
     at = utc_text(bench.clock.now())
     assert kept == DeletedThing(
-        ThingName("chat", CHAT), "Porto trip", False, at, kept={"folder": trips}
+        ThingName("chat", CHAT),
+        "Porto trip",
+        False,
+        at,
+        kept={"folder": trips},
     )
 
 
@@ -672,6 +694,69 @@ def test_a_delete_keeps_what_the_chat_had_spent(bench: Bench) -> None:
         ("", 0, 1),
         ("local", 70, 0),
     ]
+
+
+def test_a_chat_s_helpers_are_deleted_with_it(bench: Bench) -> None:
+    bench.started(CHAT)
+    bench.helper("sess-help", CHAT)
+    bench.helper("sess-help-2", "sess-help")
+    _deleted(bench.delete(CHAT))
+    for session_id in (CHAT, "sess-help", "sess-help-2"):
+        assert bench.rows_of(session_id) == {}
+    # Each is named, so whatever shows or counts a session forgets it.
+    assert _service_events(bench)[1:] == [
+        (SESSION_DELETED, {"session": CHAT, "events": 3, "spent": []}),
+        (SESSION_DELETED, {"session": "sess-help", "events": 4, "spent": []}),
+        (SESSION_DELETED, {"session": "sess-help-2", "events": 2, "spent": []}),
+    ]
+    (kept,) = _kept(bench)
+    assert kept.kept["helpers"] == ["sess-help", "sess-help-2"]
+
+
+def test_a_helper_another_chat_started_is_not_deleted_with_a_copy(bench: Bench) -> None:
+    # A run made again from a step has the calls before it, in a new session.
+    bench.started(CHAT)
+    bench.helper("sess-help", CHAT)
+    bench.started("sess-again")
+    copied: JsonObject = {"child": "sess-help", "kind": "explorer"}
+    bench.save("sess-again", TOOL_INTENT, {"call_id": "c-1", "sub_run": copied})
+    _deleted(bench.delete("sess-again"))
+    assert bench.rows_of("sess-help") == {"events": 2}
+    _deleted(bench.delete(CHAT))
+    assert bench.rows_of("sess-help") == {}
+
+
+def test_a_chat_whose_helper_has_an_action_not_settled_is_not_deleted(
+    bench: Bench,
+) -> None:
+    bench.started(CHAT)
+    bench.helper("sess-help", CHAT)
+    ledger = SqliteEffectLedger(bench.connection, bench.clock, LIMIT)
+    begun = run(ledger.begin(action("sess-help"), None, None))
+    assert not isinstance(begun, Failure), begun
+    _refused(bench.delete(CHAT), "not_settled")
+    assert bench.rows_of(CHAT) == {"events": 3}
+
+
+def test_a_helper_that_moved_on_after_it_was_read_stops_the_delete(
+    bench: Bench,
+) -> None:
+    bench.started(CHAT)
+    bench.helper("sess-help", CHAT)
+    parts = bench.context.own.get(ManageSessionsParts)
+
+    def then_changed(session_id: str, unshown: Set[str]) -> Failure | None:
+        if session_id == "sess-help":
+            bench.connection.execute(
+                "INSERT INTO events (session_id, seq, event_id, type, v, payload, at)"
+                " SELECT session_id, 3, 'e-late', type, v, payload, at FROM events"
+                " WHERE session_id = 'sess-help' AND seq = 2"
+            )
+        return parts.delete_refused(session_id, unshown)
+
+    bench.with_parts(dataclasses.replace(parts, delete_refused=then_changed))
+    _refused(bench.delete(CHAT), "changed_since_shown")
+    assert bench.rows_of(CHAT) == {"events": 3}
 
 
 def _kept(bench: Bench) -> tuple[DeletedThing, ...]:

@@ -1,7 +1,12 @@
-"""What the service's own session saves when a session goes, or comes back."""
+"""What the service's own session saves when sessions go, or come back.
+
+A chat goes and comes back with its helpers, and each is named by itself, so
+whoever keeps something of a session needs to know nothing of helpers.
+"""
 
 from collections.abc import Sequence
 
+from lamplighter.core.chat_helpers import SavedSession
 from lamplighter.core.deleted_use import spent_by, spent_payload
 from lamplighter.core.event_types import (
     READ_VERSION,
@@ -11,7 +16,6 @@ from lamplighter.core.event_types import (
     SESSION_STARTED,
 )
 from lamplighter.ports import (
-    Event,
     JsonObject,
     NewEvent,
     ServiceEvents,
@@ -40,36 +44,40 @@ def service_session_started(at: str) -> NewEvent:
     )
 
 
-def session_deleted(session_id: str, events: Sequence[Event], at: str) -> ServiceEvents:
-    """Say that a session was deleted, with how much it held and had spent.
+def sessions_deleted(sessions: Sequence[SavedSession], at: str) -> ServiceEvents:
+    """Say that sessions were deleted, with how much each held and had spent.
 
-    `events` are the session's own. The event never holds a name or a word of
-    the session.
+    It never holds a name or a word of a session.
     """
-    payload: JsonObject = {
-        "session": session_id,
-        "events": len(events),
-        "spent": [*spent_payload(spent_by(events))],
-    }
-    return _saved(SESSION_DELETED, payload, at)
+    return _saved(
+        SESSION_DELETED,
+        [
+            {
+                "session": each.session_id,
+                "events": len(each.events),
+                "spent": [*spent_payload(spent_by(each.events))],
+            }
+            for each in sessions
+        ],
+        at,
+    )
 
 
-def session_brought_back(session_id: str, at: str) -> ServiceEvents:
-    """Say that a deleted session is back, with every event it held."""
-    return _saved(SESSION_BROUGHT_BACK, {"session": session_id}, at)
+def sessions_brought_back(session_ids: Sequence[str], at: str) -> ServiceEvents:
+    """Say that deleted sessions are back, each with every event it held."""
+    return _saved(SESSION_BROUGHT_BACK, [{"session": each} for each in session_ids], at)
 
 
 def sessions_emptied(session_ids: Sequence[str], at: str) -> ServiceEvents | None:
     """Say of each deleted session that nothing is left of it. None for no session."""
+    if not session_ids:
+        return None
+    return _saved(SESSION_EMPTIED, [{"session": each} for each in session_ids], at)
+
+
+def _saved(kind: str, payloads: Sequence[JsonObject], at: str) -> ServiceEvents:
     events = tuple(
-        _event(SESSION_EMPTIED, {"session": each}, at) for each in session_ids
+        NewEvent(type=kind, v=READ_VERSION[kind], payload=payload, at=at)
+        for payload in payloads
     )
-    return ServiceEvents(service_session_started(at), events) if events else None
-
-
-def _saved(kind: str, payload: JsonObject, at: str) -> ServiceEvents:
-    return ServiceEvents(service_session_started(at), (_event(kind, payload, at),))
-
-
-def _event(kind: str, payload: JsonObject, at: str) -> NewEvent:
-    return NewEvent(type=kind, v=READ_VERSION[kind], payload=payload, at=at)
+    return ServiceEvents(service_session_started(at), events)

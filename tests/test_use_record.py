@@ -4,7 +4,8 @@ from dataclasses import replace
 
 import pytest
 
-from lamplighter.core.deleted_session import session_deleted
+from lamplighter.core.chat_helpers import SavedSession
+from lamplighter.core.deleted_session import sessions_deleted
 from lamplighter.core.deleted_use import (
     Spent,
     spent_before_delete,
@@ -121,7 +122,7 @@ def test_what_a_deleted_chat_spent_is_kept_by_the_quarter_hour_and_model() -> No
     run.reply(cost=None, duration_ms=1_000, at_ms=5_000)
     run.request(label="Opus")
     run.reply(cost=50, duration_ms=1_000, at_ms=600_000)
-    (saved,) = session_deleted("sess-a", log.events, AT).events
+    (saved,) = sessions_deleted([SavedSession("sess-a", log.events)], AT).events
     kept = spent_before_delete(_as_event(saved.payload))
     first = START_MS - START_MS % 900_000
     assert kept == spent_by(log.events)
@@ -144,6 +145,19 @@ def test_the_money_of_a_run_the_day_does_not_count_is_kept(trigger: str) -> None
         for e in log.events
     ]
     assert [(row.micro_dollars, row.runs) for row in spent_by(events)] == [(700, 0)]
+
+
+def test_a_deleted_helper_s_time_is_left_to_the_chat_it_worked_for() -> None:
+    log = MadeUpLog()
+    parent = {"session_id": "sess-a", "run_id": "run-1"}
+    started = {"channel": "terminal", "mode": None, "parent": parent}
+    log.add("helper", None, "session_started", started)
+    run = log.run("helper", "run-2")
+    run.start()
+    run.request(label="Opus")
+    run.reply(cost=700, duration_ms=2_000)
+    rows = spent_by(log.events)
+    assert (sum(r.micro_dollars for r in rows), sum(r.ms for r in rows)) == (700, 0)
 
 
 def _as_event(payload: object) -> Event:

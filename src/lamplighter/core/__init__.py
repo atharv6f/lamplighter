@@ -40,6 +40,7 @@ from lamplighter.core.call_spans import (
     model_call_span,
     tool_call_span,
 )
+from lamplighter.core.chat_helpers import SavedSession, helpers_of
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.check_drafter import (
     DraftedCase,
@@ -85,8 +86,8 @@ from lamplighter.core.day_tally import (
 )
 from lamplighter.core.deleted_session import (
     service_session_started,
-    session_brought_back,
-    session_deleted,
+    sessions_brought_back,
+    sessions_deleted,
     sessions_emptied,
 )
 from lamplighter.core.delivery import deliver_due
@@ -527,8 +528,10 @@ __all__ = [
     "MAC_CHANNEL",
     "PHONE_CHANNEL",
     "catch_up_ends",
-    "session_brought_back",
-    "session_deleted",
+    "sessions_brought_back",
+    "sessions_deleted",
+    "SavedSession",
+    "helpers_of",
     "sessions_emptied",
     "service_session_started",
     "DEFAULT_SCREEN",

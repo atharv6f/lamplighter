@@ -12,7 +12,8 @@ request. A repeat finds that export whole and gives it again.
 A delete puts the session's rows aside in one transaction that also saves
 `session_deleted`. They are kept for 30 days, and `deleted.bring_back`
 puts them back. The transaction writes nothing when the session moved on
-since you saw it.
+since you saw it. The sessions of its helpers go with it, and come back
+with it.
 
 A reply no client on the Mac has shown yet goes with its session: you
 need not open a chat to delete it. A message on its way to the phone
@@ -35,6 +36,7 @@ from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folders import folder_row
 from lamplighter.app.link.quiet_lanes import GOING_ON, THIS_CHAT
 from lamplighter.app.link.session_now import session_now
+from lamplighter.core import helpers_of
 from lamplighter.core.link.names import name_given, name_refused_because
 from lamplighter.core.link.session_named import filed_event, renamed_event
 from lamplighter.ports import (
@@ -218,9 +220,13 @@ async def session_delete(
     unshown = await _unshown_on_mac(context, params.session)
     if isinstance(unshown, Failure):
         return unshown
-    kept = _kept_by(parts.delete_refused(params.session, unshown), session)
-    if kept is not None:
-        return kept
+    helpers = await helpers_of(context.log, params.session)
+    if isinstance(helpers, Failure):
+        return helpers
+    for session_id in (params.session, *(each.session_id for each in helpers)):
+        kept = _kept_by(parts.delete_refused(session_id, unshown), session)
+        if kept is not None:
+            return kept
     if session.newest_pos != params.expect:
         return refusal("changed_since_shown", _CHANGED)
     at = utc_text(context.clock.now())
@@ -230,6 +236,7 @@ async def session_delete(
         private=was_private(session, events),
         folder=session.folder,
         events=events,
+        helpers=helpers,
     )
     result = SessionDeleteReturns(events=len(events), at_pos=0)
     clash = refusal("changed_since_shown", _CHANGED)

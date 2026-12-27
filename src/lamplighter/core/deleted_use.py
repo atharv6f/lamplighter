@@ -6,10 +6,11 @@ on a quarter of an hour in every time zone. No word, name or tool of the chat
 is in it.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import cast
 
+from lamplighter.core.session_roots import parent_of
 from lamplighter.core.use_record import (
     UNNAMED_MODEL,
     ModelName,
@@ -38,8 +39,13 @@ class Spent:
     ms: int = 0
 
 
-def spent_by(events: Iterable[Event]) -> tuple[Spent, ...]:
-    """Add up what a session's own events say it spent, oldest first."""
+def spent_by(events: Sequence[Event]) -> tuple[Spent, ...]:
+    """Add up what a session's own events say it spent, oldest first.
+
+    A helper works while the call that started it does, so its time is in the
+    chat's own rows and in none of its own.
+    """
+    is_helper = bool(events) and parent_of(events[0].payload) is not None
     rows: dict[tuple[int, str], Spent] = {}
 
     def add(at: int, more: Spent) -> None:
@@ -60,7 +66,7 @@ def spent_by(events: Iterable[Event]) -> tuple[Spent, ...]:
         for call in run.models:
             unpriced = int(call.cost is None)
             add(call.at, Spent(0, call.model, call.cost or 0, unpriced))
-        for work in work_of(run):
+        for work in () if is_helper else work_of(run):
             add(work.at, Spent(0, work.model, ms=work.ms))
     return tuple(rows[key] for key in sorted(rows))
 
