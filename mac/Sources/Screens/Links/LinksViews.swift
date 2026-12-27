@@ -51,7 +51,7 @@ extension View {
         environment(\.composerMarkedEnd, picking?.typedAfterAt.map { $0.count + 1 } ?? 0)
             .environment(
                 \.composerTakesPastedText,
-                picking.map { picking in
+                picking.map { picking -> @MainActor (String) -> Bool in
                     { text in
                         guard let link = copiedLink(text) else { return false }
                         Task {

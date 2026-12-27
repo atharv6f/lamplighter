@@ -81,7 +81,7 @@ struct MessageEditBox: View {
             if !edit.attachments.isEmpty {
                 AttachmentsView(
                     attachments: edit.attachments, files: context.source.imageFiles,
-                    remove: edit.remove)
+                    remove: edit.remove(_:))
             }
         } note: {
             if let since = edit.since {
