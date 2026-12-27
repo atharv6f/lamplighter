@@ -74,17 +74,17 @@ class ConnectedWorlds:
         self.links: dict[str, ServerLink] = {}
         self.records: list[ConnectorServer] = []
         for offer in OFFERS:
-            if offer.server in answers:
-                tools = _definitions(offer.server, definitions)
-                server = WorldServer(tools, answers[offer.server])
-                self._connect(offer.server, tools, server)
+            if offer.service in answers:
+                tools = _definitions(offer.service, definitions)
+                server = WorldServer(tools, answers[offer.service])
+                self._connect(offer.service, tools, server)
         clock = SystemClock()
         broker = FakeBroker({name: ["made-up-token"] for name in self.servers})
         served = McpToolProvider(self.records, self.links, broker, KEEP, clock)
         repos = InMemoryRepoHost(
             tuple(HostedRepo(name, "main", True) for name in REPOS)
         )
-        self.tools = JoinedTools(served, RepoListing(repos))
+        self.tools = JoinedTools(served, RepoListing("github", repos))
 
     def _connect(
         self, name: str, tools: Sequence[JsonObject], server: WorldServer

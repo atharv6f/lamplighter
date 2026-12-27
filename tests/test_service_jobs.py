@@ -493,7 +493,7 @@ def _job_tool_given(folder: Path, paired: bool) -> tuple[JobLedger, str | None, 
         ledger: JobLedger,
         zone: Callable[[], str | None],
         phone: Callable[[], bool],
-        accounts: Callable[[], Mapping[str, Sequence[str]]],
+        accounts: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
     ) -> ToolProvider:
         given.append((ledger, zone(), phone()))
@@ -540,7 +540,7 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
         InMemoryJobLedger(),
         lambda: "Pacific/Auckland",
         lambda: True,
-        lambda: {"mail": ("mail__find",)},
+        lambda private: {"mail": ("mail__find",)},
         any_skill,
     )
     store = Path(config.store.dir)
@@ -581,7 +581,7 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
         ledger=opened.jobs,
         log=opened.stores.log,
         clock=made.parts.clock,
-        account_tools=dict,
+        account_tools=lambda private: {},
         skill_problem=any_skill,
         asker="private_run",
     )

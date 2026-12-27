@@ -381,7 +381,7 @@ def _mcp(folder: Path, clock: WaitingClock) -> Made:
 def _repo_listing(folder: Path, clock: WaitingClock) -> Made:
     del folder
     host = InMemoryRepoHost((HostedRepo("sam-example/lantern", "main", True),))
-    return Made(RepoListing(host), lambda: None, clock)
+    return Made(RepoListing("github", host), lambda: None, clock)
 
 
 KINDS = {

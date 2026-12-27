@@ -79,7 +79,9 @@ def _answers(plain: object) -> Answers | None:
     if not isinstance(plain, dict):
         return None
     kept = cast(dict[str, object], plain)
-    match kept.get("v"):
+    version = kept.get("v")
+    # A true counts as 1 in Python.
+    match None if isinstance(version, bool) else version:
         case 1:
             # How they were kept when a tool could only be on or off.
             off = kept.get("off")

@@ -15,6 +15,7 @@ from lamplighter.adapters import (
     ScriptedTools,
 )
 from lamplighter.core import (
+    Account,
     NamedModel,
     Route,
     RunningSessions,
@@ -85,6 +86,8 @@ SCHEMA: JsonObject = {"type": "object", "properties": {}}
 NOTES = GrantedSet("notes.read", "Read made-up notes.", ("notes__find",))
 FILES = GrantedSet("files.read", "Read made-up files.", ("files__get",))
 SETS = (FILES, NOTES)
+MINE = Account("notes", "notes", "Notes", "Garden")
+CALENDAR = Account("cal", "cal", "Google Calendar", "Google Calendar")
 GRANTED = replace(SPEC, connector_sets=SETS)
 
 
@@ -141,8 +144,13 @@ def find(call_id: str) -> ToolCallPart:
     return ToolCallPart(call_id, USE_ACCOUNT_TOOL, asked)
 
 
-async def one_run(loop: Loop, spec: RunSpec, native_id: str = "n1") -> None:
-    accepted = await loop.inbox.accept(inbound(native_id, "Find my made-up note."))
+async def one_run(
+    loop: Loop,
+    spec: RunSpec,
+    native_id: str = "n1",
+    text: str = "Find my made-up note.",
+) -> None:
+    accepted = await loop.inbox.accept(inbound(native_id, text))
     assert not isinstance(accepted, str)
     await run_turn(SESSION, spec, loop.deps)
 
@@ -169,7 +177,7 @@ def told(request: ModelRequest) -> str:
 
 def test_an_account_s_tools_are_those_of_all_its_sets() -> None:
     more = GrantedSet("notes.write", "Write made-up notes.", ("notes__add",))
-    assert account_tools((*SETS, more)) == {
+    assert account_tools((*SETS, more), private=False) == {
         "files": ("files__get",),
         "notes": ("notes__find", "notes__add"),
     }
@@ -399,7 +407,7 @@ def test_only_a_name_with_two_underscores_is_a_connector_tool_s() -> None:
 
 def test_an_account_is_opened_by_a_read_named_after_it() -> None:
     more = GrantedSet("notes.write", "Add a note.", ("notes__add",))
-    calendar = GrantedSet("cal", "Read days.", ("cal__list",), "Google Calendar")
+    calendar = GrantedSet("cal", "Read days.", ("cal__list",), CALENDAR)
     spec = replace(SPEC, connector_sets=(calendar, NOTES, more))
     entries = run_entries(tools().list_tools(), spec, frozenset())
     cal, notes = (each for each in entries if each.spec.name.startswith("open_"))
@@ -666,6 +674,7 @@ def test_every_set_of_the_servers_is_granted_with_all_its_rows(
     split = replace(
         notes,
         name="aa",
+        service="aa",
         sets=(ConnectorSet("aa.write", "Write."), ConnectorSet("aa", "Read.")),
         rows=(
             replace(add, model_name="aa__add", set_name="aa.write"),
@@ -674,7 +683,7 @@ def test_every_set_of_the_servers_is_granted_with_all_its_rows(
         ),
     )
     assert granted_sets(
-        (notes, split), {"notes": "My notes"}, {"notes": "notes__list_notes"}
+        (notes, split), {"notes": MINE}, {"notes": "list_notes"}, {}
     ) == (
         GrantedSet("aa", "Read.", ("aa__find", "aa__list")),
         GrantedSet("aa.write", "Write.", ("aa__add",)),
@@ -682,11 +691,11 @@ def test_every_set_of_the_servers_is_granted_with_all_its_rows(
             "notes",
             "Read your notes, and add ones that nobody else sees.",
             ("notes__add_note", "notes__list_notes"),
-            "My notes",
+            MINE,
             "notes__list_notes",
         ),
     )
-    assert granted_sets((), {}, {}) == ()
+    assert granted_sets((), {}, {}, {}) == ()
 
 
 SMALL = NamedModel("made-up-small", replace(PROFILE, window=30_000), PRICES)

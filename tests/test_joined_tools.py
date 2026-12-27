@@ -28,7 +28,7 @@ def jobs(store: Path) -> JobProposals:
         store,
         lambda: "Pacific/Auckland",
         lambda: True,
-        dict,
+        lambda private: {},
         any_skill,
         REPOS,
         InMemoryJobLedger(),

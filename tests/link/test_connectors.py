@@ -15,7 +15,7 @@ from lamplighter.adapters.broker import SavedSignIn, SignInWritten
 from lamplighter.adapters.mcp_wire import MODERN
 from lamplighter.app.connector_approval import copy_path
 from lamplighter.app.connector_changed import changed_path, keep_changed
-from lamplighter.app.connector_switches import write_switched_off
+from lamplighter.app.connector_switches import write_answers
 from lamplighter.app.link.connectors import (
     connector_get,
     connector_list,
@@ -28,7 +28,8 @@ from lamplighter.app.link.wire_connectors import (
     SignInsHeld,
     changed_before,
 )
-from lamplighter.ports import Failure
+from lamplighter.core import Rule
+from lamplighter.ports import Failure, SignedInAs
 from lamplighter.ports.owner_link import TEXT_CHARS, Refusal
 from lamplighter.ports.owner_records import (
     Connector,
@@ -54,6 +55,7 @@ class EndsBroker(FakeBroker):
     def __init__(self) -> None:
         super().__init__({"notes": [TOKEN]})
         self.ends: dict[str, datetime | None | Failure] = {"notes": ENDS}
+        self.whose: dict[str, SignedInAs] = {}
         self.reads = 0
         self.opened = 0
         self.signed_out: list[str] = []
@@ -78,7 +80,8 @@ class EndsBroker(FakeBroker):
             server,
             Failure(kind="needs_user", effect="none", message="none", source="t"),
         )
-        return end if isinstance(end, Failure) else SavedSignIn(SINCE, end, None)
+        who = self.whose.get(server)
+        return end if isinstance(end, Failure) else SavedSignIn(SINCE, end, who)
 
 
 @dataclass
@@ -139,6 +142,10 @@ def _bench(review: Review, broker: EndsBroker, acts: Path) -> Bench:
     async def changed() -> None:
         rebuilt.append("built again")
 
+    async def rules() -> tuple[Rule, ...]:
+        # As the settings file you start with has it.
+        return (Rule("reads", "allow", action_class="read"),)
+
     sources = ConnectorSources(brokers, review.link_for, review.limits)
     parts = ConnectorParts(
         str(review.own),
@@ -150,6 +157,7 @@ def _bench(review: Review, broker: EndsBroker, acts: Path) -> Bench:
         functools.partial(keep_changed, str(review.store)),
         changed,
         lambda: looks.append("looked"),
+        rules,
     )
     link = linked(acts, FakeClock(), parts)
     return Bench(review, broker, link, parts, rebuilt, looks)
@@ -211,7 +219,7 @@ def test_a_copy_or_switches_that_do_not_read_hold_the_server_back(
     if copy is not None:
         copy_path(str(bench.review.store), "notes").write_bytes(copy)
     else:
-        write_switched_off(str(bench.review.store), "notes", [])
+        write_answers(str(bench.review.store), "notes", {})
         (bench.review.store / "connectors" / "notes.off.json").write_bytes(b"cut")
     assert [each.state for each in bench.listed()] == ["held_back"]
 
@@ -277,7 +285,8 @@ def test_get_names_each_row_with_its_mapping_and_the_server_s_words(
         "action_class": "read",
         "seen_by_others": False,
         "can_undo": False,
-        "on": True,
+        "answer": "allow",
+        "may_allow": True,
         "change": "same",
         "allows": "With it on, a run may call notes__list_notes: a read, not seen"
         " by others; nothing puts it back.",
@@ -490,8 +499,8 @@ def test_a_server_changed_and_not_signed_in_is_signed_in_to_first(
 
 def test_a_tool_switched_off_is_shown_off(bench: Bench) -> None:
     bench.approve()
-    write_switched_off(str(bench.review.store), "notes", ["notes__add_note"])
-    assert [tool.on for tool in bench.got().tools] == [True, False]
+    write_answers(str(bench.review.store), "notes", {"notes__add_note": "never"})
+    assert [tool.answer for tool in bench.got().tools] == ["allow", "never"]
 
 
 def test_the_hash_moves_with_the_file_the_definitions_and_the_switches(
@@ -501,7 +510,7 @@ def test_the_hash_moves_with_the_file_the_definitions_and_the_switches(
     first = bench.listed()[0].tools_hash
     # A get that reads the same definitions keeps the hash.
     assert bench.got().connector.tools_hash == first
-    write_switched_off(str(bench.review.store), "notes", ["notes__add_note"])
+    write_answers(str(bench.review.store), "notes", {"notes__add_note": "never"})
     switched = bench.listed()[0].tools_hash
     assert switched != first
     reworded = dict(TOOLS["list_notes"], description="Lists every note, now.")
@@ -586,7 +595,8 @@ def _plain(tool: ConnectorTool) -> dict[str, object]:
         "action_class": tool.action_class,
         "seen_by_others": tool.seen_by_others,
         "can_undo": tool.can_undo,
-        "on": tool.on,
+        "answer": tool.answer,
+        "may_allow": tool.may_allow,
         "change": tool.change,
         "allows": None if tool.allows is None else tool.allows.text,
         "description": tool.description.text,

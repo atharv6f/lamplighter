@@ -1,0 +1,306 @@
+"""A run's calls go to the accounts code picks, and the log says which and why."""
+
+import asyncio
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass, field, replace
+
+from lamplighter.adapters import ScriptedReply
+from lamplighter.core import Account
+from lamplighter.core.account_calls import USE_ACCOUNT_TOOL
+from lamplighter.core.account_picks import SavedPick, pick_of
+from lamplighter.core.connector_grant import GrantedSet
+from lamplighter.core.event_types import ACCOUNT_PICKED, MODEL_RESPONSE, TOOL_RESULT
+from lamplighter.core.reply import Reply
+from lamplighter.core.reply_shape import tool_calls
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.ports import (
+    Event,
+    Failure,
+    JsonObject,
+    MadeChange,
+    Plan,
+    ToolCallPart,
+    ToolEntry,
+    ToolResult,
+    ToolSpec,
+    from_stored,
+)
+from tests.loop_kit import Loop, in_memory, in_order
+from tests.model_by_request import ModelByRequest
+from tests.question_kit import DONE
+from tests.run_history import SESSION, SPEC
+from tests.test_connector_loading import one_run
+
+HOME = Account("gmail", "gmail", "Gmail", "Personal", "jo@larkspur.example")
+WORK = Account("gmail2", "gmail", "Gmail", "Work", "sam@halyard.example", main=False)
+LEE = "lee@halyard.example"
+_ANY: JsonObject = {"type": "object", "properties": {}}
+
+
+@dataclass
+class TwoMailboxes:
+    """A look and a draft in each of two mailboxes. A ToolProvider."""
+
+    done: list[tuple[str, JsonObject]] = field(
+        default_factory=list[tuple[str, JsonObject]]
+    )
+
+    def list_tools(self) -> tuple[ToolEntry, ...]:
+        entries: list[ToolEntry] = []
+        for account in (HOME, WORK):
+            find = ToolEntry(
+                ToolSpec(f"{account.id}__find", "Find mail.", _ANY),
+                action_class="read",
+                output_cap=8_000,
+                taints=True,
+                outward=True,
+                outside=True,
+                seen_by_others=False,
+            )
+            draft = ToolSpec(f"{account.id}__draft", "Draft a mail.", _ANY)
+            entries += [find, replace(find, spec=draft, action_class="compensable")]
+        return tuple(entries)
+
+    def target(self, name: str, arguments: JsonObject) -> str:
+        del arguments
+        return name
+
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
+        del confirmed
+        self.done.append((name, arguments))
+        # Each mailbox's own mail has an id of its own.
+        found = json.dumps({"id": f"mail-in-{name.split('__')[0]}"})
+        return ToolResult(found, is_error=False, effect="none")
+
+    async def plan(self, name: str, arguments: JsonObject) -> Plan | Failure:
+        return Plan(self.target(name, arguments), probe=None, undo=None)
+
+    async def apply(
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
+    ) -> ToolResult | Failure:
+        del plan, confirmed
+        self.done.append((name, arguments))
+        return ToolResult("Drafted.", is_error=False, effect="done")
+
+    async def check(self, probe: JsonObject) -> None:
+        del probe
+
+
+def spec_of(*accounts: Account, never: Sequence[str] = ()) -> RunSpec:
+    """Give a chat with these mailboxes, without the tools set to Never."""
+    sets = tuple(
+        GrantedSet(
+            f"{each.id}.all",
+            "Mail.",
+            tuple(
+                name
+                for name in (f"{each.id}__draft", f"{each.id}__find")
+                if name not in never
+            ),
+            each,
+        )
+        for each in accounts
+    )
+    return replace(SPEC, connector_sets=sets)
+
+
+BOTH = spec_of(HOME, WORK)
+OPEN = ToolCallPart("c0", "open_gmail", {})
+
+
+def asks(
+    tool: str, arguments: JsonObject, account: str | None = None, call_id: str = "c1"
+) -> ToolCallPart:
+    """Give a call as its model makes it: by the app's name, through the one tool."""
+    whose: JsonObject = {} if account is None else {"account": account}
+    asked: JsonObject = {"tool": f"gmail__{tool}", "arguments": arguments, **whose}
+    return ToolCallPart(call_id, USE_ACCOUNT_TOOL, asked)
+
+
+@dataclass
+class Chat:
+    """One chat on the two mailboxes, a run for each message you type."""
+
+    tools: TwoMailboxes = field(default_factory=TwoMailboxes)
+    loop: Loop | None = None
+    sent: int = 0
+
+    def said(
+        self, text: str, *steps: ToolCallPart | tuple[ToolCallPart, ...], spec: RunSpec
+    ) -> "Chat":
+        """Type a message, whose run makes the calls in turn and then ends."""
+        turns = tuple(each if isinstance(each, tuple) else (each,) for each in steps)
+        replies = [ScriptedReply(turn, "tool_calls") for turn in turns]
+        model = ModelByRequest(in_order(*replies, *[DONE] * 4))
+        loop = in_memory(model, tools=self.tools) if self.loop is None else self.loop
+        self.loop = replace(loop, model=model)
+        self.sent += 1
+        asyncio.run(self._run(text, spec))
+        return self
+
+    async def _run(self, text: str, spec: RunSpec) -> None:
+        assert self.loop is not None
+        await one_run(self.loop, spec, f"n{self.sent}", text)
+
+    def events(self) -> tuple[Event, ...]:
+        assert self.loop is not None
+        return asyncio.run(self.loop.events(SESSION))
+
+    def picks(self) -> list[SavedPick]:
+        return [pick_of(each) for each in self.events() if each.type == ACCOUNT_PICKED]
+
+    def why(self) -> list[tuple[str | None, str]]:
+        """Give each pick's account and rule."""
+        return [(pick.account, pick.rule) for pick in self.picks()]
+
+    def saved(self) -> list[tuple[str, str]]:
+        """Give the id and the name of each call as the log holds it."""
+        replies = [
+            from_stored(Reply, each.payload)
+            for each in self.events()
+            if each.type == MODEL_RESPONSE
+        ]
+        return [(call.id, call.name) for reply in replies for call in tool_calls(reply)]
+
+    def answers(self) -> list[str]:
+        return [
+            str(each.payload["text"])
+            for each in self.events()
+            if each.type == TOOL_RESULT
+        ]
+
+
+def test_a_change_is_saved_and_made_in_the_account_picked() -> None:
+    chat = Chat().said("Write to Lee.", OPEN, asks("draft", {"to": LEE}), spec=BOTH)
+    assert chat.saved() == [("c0", "open_gmail"), ("c1", "gmail__draft")]
+    assert chat.tools.done == [("gmail__draft", {"to": LEE})]
+    assert chat.picks() == [
+        SavedPick(
+            call_id="c1",
+            account="gmail",
+            service="gmail",
+            app="Gmail",
+            name="Personal",
+            address="jo@larkspur.example",
+            rule="main",
+            several=True,
+            asked_as="c1",
+        )
+    ]
+
+
+def test_a_look_is_made_in_each_account_as_a_call_of_its_own() -> None:
+    chat = Chat().said("Any news?", OPEN, asks("find", {}), spec=BOTH)
+    assert chat.saved()[1:] == [("c1", "gmail__find"), ("c1_2", "gmail2__find")]
+    assert [(pick.account, pick.asked_as) for pick in chat.picks()] == [
+        ("gmail", "c1"),
+        ("gmail2", "c1"),
+    ]
+    assert len(chat.answers()) == 3
+
+
+def test_a_thing_found_in_one_account_is_answered_there() -> None:
+    answer = asks("draft", {"threadId": "mail-in-gmail2"}, call_id="c2")
+    chat = Chat().said("Any news?", OPEN, asks("find", {}), answer, spec=BOTH)
+    assert chat.why()[-1] == ("gmail2", "there")
+    assert chat.tools.done[-1][0] == "gmail2__draft"
+
+
+def test_the_account_you_name_is_asked_back_for_once_and_then_kept_to() -> None:
+    first = asks("draft", {"to": LEE})
+    again = asks("draft", {"to": LEE}, account="Work", call_id="c2")
+    chat = Chat().said("Draft it from my Work account.", OPEN, first, again, spec=BOTH)
+    assert chat.why() == [(None, "asked_back"), ("gmail2", "named")]
+    # The call given back is saved as its model made it, and did nothing.
+    assert chat.saved()[1] == ("c1", USE_ACCOUNT_TOOL)
+    assert chat.answers()[1].startswith("Not done yet.")
+    assert chat.tools.done == [("gmail2__draft", {"to": LEE})]
+    # The chat goes on with it.
+    more = asks("draft", {"to": LEE}, call_id="c3")
+    chat.said("And one more to Lee.", more, spec=BOTH)
+    assert chat.why()[-1] == ("gmail2", "chat")
+
+
+def test_the_same_call_again_means_your_words_named_no_account() -> None:
+    first = asks("draft", {"to": LEE})
+    again = asks("draft", {"to": LEE}, call_id="c2")
+    chat = Chat().said("Draft it from my Work account.", OPEN, first, again, spec=BOTH)
+    assert chat.why() == [(None, "asked_back"), ("gmail", "main")]
+
+
+def test_what_a_mail_says_never_names_an_account() -> None:
+    # Only what you typed does. A forwarded text is somebody else's words.
+    call = asks("draft", {"to": LEE}, account="Work")
+    chat = Chat().said("Answer Lee.", OPEN, call, spec=BOTH)
+    assert chat.why() == [("gmail", "main")]
+
+
+def test_an_account_that_is_not_here_is_answered_with_those_that_are() -> None:
+    call = asks("draft", {"to": LEE}, account="School")
+    chat = Chat().said("Write to Lee.", OPEN, call, spec=BOTH)
+    assert chat.why() == [(None, "not_here")]
+    assert chat.answers()[1] == (
+        "Nothing was done. The user has no Gmail account called School. Their Gmail"
+        " accounts are Personal (jo@larkspur.example), Work (sam@halyard.example)."
+    )
+    assert chat.tools.done == []
+
+
+def test_a_tool_set_to_never_is_answered_and_made_nowhere_else() -> None:
+    spec = spec_of(HOME, WORK, never=["gmail__draft"])
+    chat = Chat().said("Write to Lee.", OPEN, asks("draft", {"to": LEE}), spec=spec)
+    assert chat.why() == [(None, "not_allowed")]
+    assert "isn't allowed in Gmail: Personal" in chat.answers()[1]
+    assert chat.tools.done == []
+
+
+def test_with_one_account_the_one_tool_takes_no_account() -> None:
+    alone = spec_of(HOME)
+    chat = Chat().said("Write to Lee.", OPEN, asks("draft", {"to": LEE}), spec=alone)
+    [pick] = chat.picks()
+    assert (pick.rule, pick.several) == ("only", False)
+    said = Chat().said(
+        "Write to Lee.", OPEN, asks("draft", {"to": LEE}, account="Work"), spec=alone
+    )
+    assert said.picks() == [] and said.tools.done == []
+
+
+def test_a_job_s_own_tool_is_saved_with_whose_it_is() -> None:
+    spec = replace(BOTH, preloaded_sets=("gmail.all", "gmail2.all"))
+    direct = ToolCallPart("c1", "gmail2__draft", {"to": LEE})
+    look = ToolCallPart("c2", "gmail2__find", {})
+    chat = Chat().said("Write to Lee.", (direct, look), spec=spec)
+    assert chat.why() == [("gmail2", "given")]
+    assert chat.saved() == [("c1", "gmail2__draft"), ("c2", "gmail2__find")]
+
+
+class Written:
+    """Changes made before, in other chats. Satisfies ChangesMade."""
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[tuple[str, ...], bool]] = []
+
+    async def newest(
+        self, accounts: Sequence[str], private: bool, limit: int
+    ) -> tuple[MadeChange, ...] | Failure:
+        self.asked.append((tuple(accounts), private))
+        return (MadeChange("gmail2__draft", {"to": LEE}),)[:limit]
+
+
+def test_who_you_write_to_says_which_account_when_the_chat_does_not() -> None:
+    written = Written()
+    chat = Chat()
+    chat.loop = replace(
+        in_memory(ModelByRequest(in_order(DONE)), tools=chat.tools),
+        changes_made=written,
+    )
+    chat.said("Write to Lee.", OPEN, asks("draft", {"to": LEE}), spec=BOTH)
+    assert chat.why() == [("gmail2", "people")]
+    assert written.asked == [(("gmail", "gmail2"), False)]
+
+
+def test_a_reply_with_no_call_picks_nothing() -> None:
+    assert Chat().said("Hello.", spec=BOTH).picks() == []

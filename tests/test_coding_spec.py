@@ -6,8 +6,8 @@ import pytest
 
 from lamplighter.core.child_spec import child_spec
 from lamplighter.core.coding_spec import (
-    ASKING_RULES,
     ReviewOf,
+    asking_rules,
     coding_spec,
     job_coding_spec,
     review_spec,
@@ -249,7 +249,7 @@ def test_a_review_run_reads_the_review_text_under_the_review_s_rules() -> None:
     # In the coding text's place, right after the order of authority.
     assert spec.system_texts[1:3] == (
         AUTHORITY_ORDER,
-        review_text(REVIEW.ask, "made-up-owner/shop"),
+        review_text(REVIEW.ask, "made-up-owner/shop", "github"),
     )
     assert coding_text(REVIEW_HANDLE, RULES_OF_REVIEW) not in spec.system_texts
     assert spec.tests == RULES_OF_REVIEW
@@ -257,7 +257,7 @@ def test_a_review_run_reads_the_review_text_under_the_review_s_rules() -> None:
 
 
 def test_a_review_s_text_names_its_pull_request_github_name_and_base() -> None:
-    text = review_text(PullAsk("shop", 4, "release"), "made-up-owner/shop")
+    text = review_text(PullAsk("shop", 4, "release"), "made-up-owner/shop", "github")
     assert "pull request #4 of shop" in text
     assert "github__pull_request_read, as pull request 4 of made-up-owner/shop" in text
     assert "The base used is release;" in text
@@ -266,7 +266,7 @@ def test_a_review_s_text_names_its_pull_request_github_name_and_base() -> None:
 
 def test_a_review_asks_before_a_pending_review_is_written_whatever_the_table() -> None:
     spec = reviewed()
-    assert spec.rules[:2] == ASKING_RULES
+    assert spec.rules[:2] == asking_rules("github")
     assert spec.rules[2:] == ALLOWS_ALL
     for tool in ("github__review_draft", "github__review_comment"):
         call = Action(
@@ -354,7 +354,7 @@ def test_a_private_review_is_granted_the_same_tools() -> None:
     private = reviewed(dataclasses.replace(REVIEW_HANDLE, private=True))
     assert private.connector_sets == reviewed().connector_sets != ()
     assert private.preloaded_sets == ("github.review",)
-    assert private.rules[:2] == ASKING_RULES
+    assert private.rules[:2] == asking_rules("github")
 
 
 def test_a_review_s_config_id_changes_with_its_github_name() -> None:
@@ -450,7 +450,7 @@ def test_a_trial_s_review_has_no_copy_and_reads_the_review_text() -> None:
         "made-up-owner/shop",
         True,
     )
-    text = review_text(REVIEW.ask, "made-up-owner/shop")
+    text = review_text(REVIEW.ask, "made-up-owner/shop", "github")
     assert spec.system_texts == (front[0], AUTHORITY_ORDER, text, *front[2:])
     assert (spec.workspace, spec.tests, spec.work_dir) == (
         None,
@@ -462,7 +462,7 @@ def test_a_trial_s_review_has_no_copy_and_reads_the_review_text() -> None:
 
 def test_a_trial_s_review_is_a_review_s_run_in_every_other_way() -> None:
     spec = trial_reviewed()
-    assert spec.rules == (*ASKING_RULES, *ALLOWS_ALL)
+    assert spec.rules == (*asking_rules("github"), *ALLOWS_ALL)
     assert (
         spec.connector_sets
         == review_spec(CHAT_OF_REVIEW, REVIEW_HANDLE, REVIEW, WALL).connector_sets

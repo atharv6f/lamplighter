@@ -346,7 +346,7 @@ class JobsPlace:
         self.ledger = InMemoryJobLedger()
         self.log = InMemoryEventLog({}, 1_000_000)
         sets = worlds.sets()
-        self.accounts = account_tools(sets)
+        self.accounts = account_tools(sets, private=False)
         text = JOBS
         for word, account in (("MAIL_TOOLS", "gmail"), ("NOTION_TOOLS", "notion")):
             named = ", ".join(json.dumps(tool) for tool in self.accounts[account])
@@ -358,7 +358,7 @@ class JobsPlace:
             ledger=self.ledger,
             log=self.log,
             clock=chat.clock,
-            account_tools=lambda: self.accounts,
+            account_tools=lambda private: self.accounts,
             skill_problem=skill_problem,
             asker="run",
         )
@@ -366,7 +366,7 @@ class JobsPlace:
             self.folder,
             lambda: ZONE,
             lambda: False,
-            lambda: self.accounts,
+            lambda private: self.accounts,
             skill_problem,
             self.repos,
             self.ledger,

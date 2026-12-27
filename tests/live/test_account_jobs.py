@@ -127,7 +127,7 @@ def connect(chat: LiveChat, worlds: ConnectedWorlds, job: ScheduledJob | None) -
         Path(chat.config.store.dir),
         lambda: ZONE,
         lambda: False,
-        lambda: account_tools(sets),
+        lambda private: account_tools(sets, private),
         any_skill,
         code_repos(chat.config),
         InMemoryJobLedger(),

@@ -75,7 +75,9 @@ def listing(names: list[str] | Failure) -> str:
         else tuple(HostedRepo(name, "main", True) for name in names)
     )
     answer = asyncio.run(
-        RepoListing(InMemoryRepoHost(found)).call(LIST_REPOSITORIES, {})
+        RepoListing("github", InMemoryRepoHost(found)).call(
+            "github__list_repositories", {}
+        )
     )
     assert isinstance(answer, ToolResult)
     return answer.text

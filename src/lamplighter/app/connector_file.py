@@ -206,12 +206,6 @@ def set_mapping_aside(own_dir: str, server: str) -> None:
     flush_folder(path.parent)
 
 
-def is_set_aside(own_dir: str, server: str) -> bool:
-    """Say whether `set_mapping_aside` kept a file of this server."""
-    path = mapping_path(own_dir, server)
-    return path.with_name(f"{path.name}.removed").is_file()
-
-
 def ids_with_a_file(own_dir: str) -> frozenset[str]:
     """Give each name a file has or had: one in use, or one set aside."""
     aside = Path(own_dir) / "connectors"

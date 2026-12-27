@@ -77,12 +77,12 @@ def test_slack_and_notion_name_the_workspace_and_the_person() -> None:
 
 def test_every_shipped_browser_sign_in_has_a_reader(tmp_path: Path) -> None:
     for offer in OFFERS:
-        text = (FILES / f"{offer.server}.toml").read_bytes()
-        mapping = read_mapping(offer.server, text, limits(tmp_path))
+        text = (FILES / f"{offer.service}.toml").read_bytes()
+        mapping = read_mapping(offer.service, text, limits(tmp_path))
         assert isinstance(mapping, MappingFile)
         if isinstance(mapping.sign_in, OAuthSignIn):
-            assert who.tells_who(mapping.sign_in), offer.server
-        if offer.server in ("gmail", "calendar"):
+            assert who.tells_who(mapping.sign_in), offer.service
+        if offer.service in ("gmail", "calendar"):
             assert isinstance(mapping.sign_in, OAuthSignIn)
             assert mapping.sign_in.scopes[:2] == ("openid", "email")
     assert mapping_path("x", "gmail2").name == "gmail2.toml"

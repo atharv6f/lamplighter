@@ -63,7 +63,7 @@ def as_offered(
     sign_in = offered_file(offer, limits(tmp_path)).sign_in
     needs = sign_in_needs(sign_in, client_known)
     steps: list[JsonValue] = []
-    for step in set_up_steps(offer.server, sign_in, needs):
+    for step in set_up_steps(offer.service, sign_in, needs):
         said: dict[str, JsonValue] = {"title": step.title}
         if step.say is not None:
             said["say"] = step.say
@@ -71,7 +71,7 @@ def as_offered(
             said["page"] = step.page
         steps.append(said)
     return {
-        "server": offer.server,
+        "server": offer.service,
         "title": offer.title,
         "added": added,
         "needs": needs,
@@ -123,7 +123,7 @@ def as_shown(row: MappedRow) -> dict[str, JsonValue]:
     }
 
 
-@pytest.mark.parametrize("offer", OFFERS, ids=lambda offer: offer.server)
+@pytest.mark.parametrize("offer", OFFERS, ids=lambda offer: offer.service)
 def test_every_account_is_pictured_from_its_sign_in_on(offer: Offer) -> None:
     for step in ("SignIn", "Choose"):
-        assert f"Connector.{offer.server}{step}.json" in ACCOUNT_SCREENS
+        assert f"Connector.{offer.service}{step}.json" in ACCOUNT_SCREENS

@@ -4,12 +4,16 @@ from dataclasses import replace
 
 import pytest
 
+from lamplighter.core import Account
+from lamplighter.core.account_picks import saved_pick
 from lamplighter.core.event_types import (
+    ACCOUNT_PICKED,
     ANSWER_SAVED,
     APPROVAL_EXPIRED,
     APPROVAL_SUPERSEDED,
 )
 from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
+from lamplighter.core.pick_account import PickRule
 from lamplighter.ports import (
     ANSWER_NOT_TAKEN,
     APPROVAL_ANSWERED,
@@ -591,3 +595,49 @@ def test_another_message_used_up_leaves_the_wait() -> None:
     folded = fold(waiting.fold, _not_taken(log, "another-press"))
     assert folded.changes == ()
     assert _open(folded).answer_waiting == WaitingAnswer(answer="yes", at=at(6))
+
+
+def _picked(log: Log, rule: PickRule, account: str | None, *, several: bool) -> Event:
+    whose = Account("gmail2", "gmail", "Gmail", "Work", "sam@halyard.example")
+    pick = saved_pick(CALL.id, whose, rule, several=several, asked_as=CALL.id)
+    return log.in_run(ACCOUNT_PICKED, {**pick, "account": account})
+
+
+@pytest.mark.parametrize(
+    ("rule", "several", "why"),
+    [
+        ("people", True, "people"),
+        ("named", True, "named"),
+        # There is nothing to say of the one account there is, nor of a tool
+        # a job was given by name.
+        ("main", False, None),
+        ("given", True, None),
+    ],
+)
+def test_a_question_names_the_account_its_call_goes_to_and_why(
+    rule: PickRule, several: bool, why: str | None
+) -> None:
+    log = Log()
+    state, seq = _asking(log)
+    state = fold(state, _picked(log, rule, "gmail2", several=several)).fold
+    account = _question(fold(state, log.question(seq))).account
+    assert account is not None
+    assert (account.id, account.app, account.name, account.address) == (
+        "gmail2",
+        "Gmail",
+        "Work",
+        "sam@halyard.example",
+    )
+    assert account.why == why
+
+
+def test_a_question_about_no_account_names_none() -> None:
+    assert _question(_asked(Log())).account is None
+    log = Log()
+    state, seq = _asking(log)
+    # The other call's account is not this one's, nor is one of an older reply.
+    other = _picked(log, "main", "gmail2", several=True)
+    state = fold(
+        state, replace(other, payload={**other.payload, "call_id": OTHER.id})
+    ).fold
+    assert _question(fold(state, log.question(seq))).account is None

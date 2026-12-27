@@ -6,7 +6,8 @@ the service writes it, one act at a time, and whole: a kill leaves the old
 file or the new one. The rows are in the order the accounts were added.
 
 A file you put into the connectors folder yourself has no row yet. It counts
-as an account with nothing chosen, and gets its row at the first change.
+as an account with nothing chosen, and gets its row at the first change. One
+whose file you deleted yourself counts as removed.
 """
 
 import json
@@ -60,13 +61,17 @@ def account_rows(
         kept = None
     if kept is None:
         return _UNREAD
+    files = server_names(own_dir)
     known = {row.id for row in kept}
+    there = tuple(
+        replace(row, removed=row.removed or row.id not in files) for row in kept
+    )
     without = tuple(
         AccountRow(name, service_of_file(own_dir, name, limits))
-        for name in server_names(own_dir)
+        for name in files
         if is_account_id(name) and name not in known
     )
-    return with_a_main((*kept, *without))
+    return with_a_main((*there, *without))
 
 
 def write_rows(store_dir: str, rows: Sequence[AccountRow]) -> None:

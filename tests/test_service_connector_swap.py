@@ -55,13 +55,13 @@ def test_a_change_gives_the_ticker_the_new_connectors_and_drops_each_config_s_to
         return _Running(sources.service)
 
     wiring = LinkWiring(made.folder / "settings.toml", (wire,), OwnParts())
-    given: list[Callable[[], Mapping[str, Sequence[str]]]] = []
+    given: list[Callable[[bool], Mapping[str, Sequence[str]]]] = []
 
     def job_tools(
         ledger: JobLedger,
         zone: Callable[[], str | None],
         phone: Callable[[], bool],
-        accounts: Callable[[], Mapping[str, Sequence[str]]],
+        accounts: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
     ) -> ToolProvider:
         given.append(accounts)
@@ -86,11 +86,11 @@ def test_a_change_gives_the_ticker_the_new_connectors_and_drops_each_config_s_to
         )
         [service] = heard
         before = service.connectors()
-        assert [accounts() for accounts in given] == [{}]
+        assert [accounts(False) for accounts in given] == [{}]
         await service.connectors_changed()
         assert service.connectors() is swapped is not before
         # The tool that proposes a job knows the new account at once.
-        assert [accounts() for accounts in given] == [{"mail": ("mail__find",)}]
+        assert [accounts(False) for accounts in given] == [{"mail": ("mail__find",)}]
         # A server held back on the new links is told as any connector's.
         held_back.say("notes", HELD)
         for _ in range(5):

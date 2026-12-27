@@ -93,6 +93,6 @@ def test_only_a_token_for_github_s_own_server_is_shown_to_github(
     for transport in others:
         assert asyncio.run(token_owner(transport, TOKEN)) is None
     assert shown == []
-    [github] = [offer for offer in OFFERS if offer.server == "github"]
+    [github] = [offer for offer in OFFERS if offer.service == "github"]
     shipped = offered_file(github, limits(tmp_path)).transport
     assert asyncio.run(token_owner(shipped, TOKEN)) == TokenOwner(WHO, None)

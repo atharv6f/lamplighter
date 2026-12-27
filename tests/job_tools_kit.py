@@ -77,7 +77,7 @@ class JobsBench:
             ledger=self.ledger,
             log=self.log,
             clock=self.clock,
-            account_tools=lambda: self.accounts,
+            account_tools=lambda private: self.accounts,
             skill_problem=self.skill_problem,
             asker=asker,
         )
