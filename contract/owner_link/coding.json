@@ -1,0 +1,474 @@
+{
+ "scalar": {
+  "WorkspaceId": {
+   "doc": "The id of one working copy of a repository.",
+   "base": "string"
+  }
+ },
+ "enum": {
+  "CopyState": {
+   "doc": "Where a working copy stands.",
+   "values": {
+    "ready": "It can be worked in.",
+    "discarded": "It was discarded.",
+    "unfinished": "A kill cut its making off. It can only be discarded."
+   }
+  }
+ },
+ "record": {
+  "Copy": {
+   "doc": "One working copy, as the list shows it. It follows the code's `WorkspaceInfo`.",
+   "fields": [
+    [
+     "id",
+     "WorkspaceId",
+     "Its id, which is also the name the owner types to discard it."
+    ],
+    [
+     "repos",
+     "[string]",
+     "The repositories it copies, one or several."
+    ],
+    [
+     "state",
+     "CopyState",
+     "Where it stands."
+    ],
+    [
+     "for_review",
+     "bool",
+     "True for a review's copy, false for a coding copy."
+    ],
+    [
+     "base",
+     "string?",
+     "The commit it started from."
+    ],
+    [
+     "tip",
+     "string?",
+     "Its newest commit."
+    ],
+    [
+     "created_at",
+     "Time?",
+     "When it was made."
+    ],
+    [
+     "read_outside",
+     "bool",
+     "Marked for good once a session that read outside text has written in it."
+    ],
+    [
+     "private",
+     "bool",
+     "Marked for good once a private session has written in it."
+    ],
+    [
+     "job",
+     "JobId?",
+     "The job it belongs to, when it is a job's."
+    ],
+    [
+     "held_by",
+     "SessionId?",
+     "The session whose open run works in it."
+    ],
+    [
+     "sessions",
+     "[SessionId]",
+     "Every session that worked in it."
+    ]
+   ]
+  },
+  "ChangedFile": {
+   "doc": "One path a copy changed against its base.",
+   "fields": [
+    [
+     "path",
+     "string",
+     "The path."
+    ],
+    [
+     "status",
+     "string",
+     "`added`, `modified`, `deleted` or `type_changed`."
+    ],
+    [
+     "added",
+     "int?",
+     "Lines added. Null for a file that is not text."
+    ],
+    [
+     "removed",
+     "int?",
+     "Lines removed."
+    ],
+    [
+     "bytes",
+     "int",
+     "Its size."
+    ],
+    [
+     "can_run_code",
+     "bool",
+     "True when the path can run code where the branch is checked out: a workflow, a hook, a build or test set-up file."
+    ],
+    [
+     "changes_how_shown",
+     "bool",
+     "True when the path changes how GitHub shows the change."
+    ]
+   ]
+  },
+  "Repo": {
+   "doc": "One repository on GitHub that a chat may work in.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "Its name on GitHub, as `owner/name`."
+    ],
+    [
+     "default_branch",
+     "string",
+     "Its default branch."
+    ],
+    [
+     "private",
+     "bool",
+     "Whether only some people see it on GitHub."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "coding": {
+   "doc": "Start a coding session or a review, list the working copies with who holds each, read a copy's change, discard a copy.",
+   "after": [
+    "sessions"
+   ]
+  }
+ },
+ "reason": {
+  "no_such_repo": {
+   "kind": "invalid_input",
+   "doc": "No repository of that name is on GitHub or in the settings."
+  },
+  "no_github_name": {
+   "kind": "invalid_input",
+   "doc": "The repository has no name on GitHub, so it cannot be reviewed."
+  },
+  "copy_problem": {
+   "kind": "fatal",
+   "doc": "The copy could not be made or read. `message` gives git's own reason."
+  },
+  "copy_held": {
+   "kind": "conflict",
+   "doc": "A run holds the copy."
+  },
+  "name_differs": {
+   "kind": "invalid_input",
+   "doc": "The typed name is not the copy's name."
+  }
+ },
+ "method": {
+  "code.start": {
+   "kind": "act",
+   "needs": "coding",
+   "doc": "Start a coding session on one repository or several, in a new copy, with its first message.",
+   "params": [
+    [
+     "repos",
+     "[string]",
+     "The repositories, each by its name from `repo.list`, or by the name the settings give it. With several, the copy holds each one in a folder of its own."
+    ],
+    [
+     "base",
+     "string?",
+     "The branch or commit to start from, for one repository. Left out: the default branch, which several always start from."
+    ],
+    [
+     "private",
+     "bool",
+     "Whether it is private: only a model on this Mac reads it. One that is not private cannot be made private later."
+    ],
+    [
+     "text",
+     "string",
+     "The first message."
+    ],
+    [
+     "mode",
+     "PermissionMode?",
+     "Its permission mode."
+    ],
+    [
+     "skill",
+     "SkillName?",
+     "A skill the owner picked for this message."
+    ],
+    [
+     "images",
+     "[string]?",
+     "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
+    ],
+    [
+     "files",
+     "[string]?",
+     "The ids of the files to send with it, in order, each as `file.add` gave it in `file.blob.id`."
+    ],
+    [
+     "model",
+     "string?",
+     "The name in the settings of the model that answers it, as `session.set_model` sets one. Left out: the main model."
+    ]
+   ],
+   "result": [
+    [
+     "session",
+     "Session",
+     "The new session."
+    ],
+    [
+     "message",
+     "ItemId",
+     "The saved message."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "refused",
+   "reasons": [
+    "no_such_repo",
+    "cap_reached",
+    "local_model_down",
+    "copy_problem",
+    "no_key"
+   ]
+  },
+  "code.review": {
+   "kind": "act",
+   "needs": "coding",
+   "doc": "Start a review of one pull request, or of a branch against a base. It needs no message.",
+   "params": [
+    [
+     "repo",
+     "string",
+     "The repository's name."
+    ],
+    [
+     "pull",
+     "int?",
+     "The pull request's number."
+    ],
+    [
+     "base",
+     "string?",
+     "Or: the base to compare the branch with."
+    ]
+   ],
+   "result": [
+    [
+     "session",
+     "Session",
+     "The new session."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "refused",
+   "reasons": [
+    "no_such_repo",
+    "no_github_name",
+    "cap_reached",
+    "local_model_down",
+    "copy_problem"
+   ]
+  },
+  "code.carry_on": {
+   "kind": "act",
+   "needs": "coding",
+   "doc": "Start a new coding session in a copy from before.",
+   "params": [
+    [
+     "workspace",
+     "WorkspaceId",
+     "The copy."
+    ],
+    [
+     "private",
+     "bool",
+     "Whether the session is private. A private copy can be carried on only in a private session."
+    ],
+    [
+     "text",
+     "string",
+     "The first message."
+    ]
+   ],
+   "result": [
+    [
+     "session",
+     "Session",
+     "The new session."
+    ],
+    [
+     "message",
+     "ItemId",
+     "The saved message."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "refused",
+   "reasons": [
+    "copy_held",
+    "private_stays",
+    "copy_problem"
+   ]
+  },
+  "copy.list": {
+   "kind": "read",
+   "needs": "coding",
+   "doc": "The working copies, each with the session that holds it.",
+   "result": [
+    [
+     "copies",
+     "[Copy]",
+     "Newest first."
+    ],
+    [
+     "holders_known",
+     "bool",
+     "False in safe mode and while the service is still reading the runs a kill left open: `held_by` is then not known, and no copy can be discarded."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `copies` collection."
+    ]
+   ]
+  },
+  "copy.changes": {
+   "kind": "read",
+   "needs": "coding",
+   "doc": "A copy's change against its base: each file, and the change's text.",
+   "params": [
+    [
+     "workspace",
+     "WorkspaceId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "copy",
+     "Copy",
+     "The copy."
+    ],
+    [
+     "commit",
+     "string?",
+     "The commit the change is read at. `copy.discard` passes it back."
+    ],
+    [
+     "files",
+     "[ChangedFile]",
+     "Each changed path."
+    ],
+    [
+     "added",
+     "int",
+     "Lines added in all."
+    ],
+    [
+     "removed",
+     "int",
+     "Lines removed in all."
+    ],
+    [
+     "text",
+     "MarkedText",
+     "The change as a diff. It is cut when long; the whole is a blob."
+    ],
+    [
+     "problem",
+     "MarkedText?",
+     "Why the change could not be read, when it could not."
+    ]
+   ]
+  },
+  "copy.discard": {
+   "kind": "act",
+   "needs": "coding",
+   "doc": "Discard a copy and everything in it that was not pushed. The owner sees what is removed and types the copy's name again; the service compares the name. It cannot be undone. It is refused in safe mode, as today, because the service has not read which runs hold which copy.",
+   "params": [
+    [
+     "workspace",
+     "WorkspaceId",
+     "Which."
+    ],
+    [
+     "commit",
+     "string?",
+     "The commit the owner was shown. A copy that has moved on is not discarded."
+    ],
+    [
+     "name_typed",
+     "string",
+     "The copy's name as the owner typed it."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "refused",
+   "reasons": [
+    "changed_since_shown",
+    "copy_held",
+    "name_differs"
+   ]
+  },
+  "repo.list": {
+   "kind": "read",
+   "needs": "coding",
+   "doc": "The repositories the owner's GitHub account lets Lamplighter reach, the one changed last first. GitHub is asked at each read, so one picked for the sign-in since shows.",
+   "result": [
+    [
+     "connected",
+     "bool",
+     "Whether GitHub is connected. When it is not, there are no repositories."
+    ],
+    [
+     "repos",
+     "[Repo]",
+     "The repositories."
+    ],
+    [
+     "problem",
+     "MarkedText?",
+     "Why the list could not be read, when it could not, or why no chat can work in a repository now."
+    ]
+   ]
+  }
+ },
+ "event": {
+  "workspace_saved": {
+   "doc": "A coding run saved its copy.",
+   "gives": [
+    "item",
+    "copy_saved"
+   ]
+  },
+  "workspace_marked": {
+   "doc": "A copy was marked as having read outside text, or as private.",
+   "gives": [
+    "item",
+    "marker",
+    "session"
+   ]
+  }
+ },
+ "collection": {
+  "copies": {
+   "doc": "Working copies.",
+   "read": "copy.list"
+  }
+ }
+}

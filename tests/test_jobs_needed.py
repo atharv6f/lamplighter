@@ -67,14 +67,14 @@ def test_a_script_skips_only_the_task_check_and_the_newest_xcode(name: str) -> N
 
 
 def test_a_script_ci_chooses_its_jobs_with_still_needs_the_task_check() -> None:
-    assert "bench" in needed("scripts/stacked_above.py")
+    assert "bench" in needed("scripts/checked_elsewhere.py")
 
 
 def test_the_owner_links_contract_skips_the_task_check_and_keeps_both_sides_jobs() -> (
     None
 ):
     # Both sides of the link are made from it, so the app's jobs run too.
-    assert needed("contract/owner_link.json") == ALL - {
+    assert needed("contract/owner_link/jobs.json") == ALL - {
         "bench",
         "mac-app-next",
         FIXTURES,
@@ -202,7 +202,7 @@ def test_the_app_files_python_reads_or_lints_need_the_python_checks(
 @pytest.mark.parametrize(
     "name",
     [
-        "contract/owner_link.json",
+        "contract/owner_link/jobs.json",
         "tests/owner_link/fake.py",
         "tests/owner_link/conversations/first_call.jsonl",
     ],
@@ -223,7 +223,7 @@ def test_what_the_app_is_built_and_tested_from_needs_its_check(name: str) -> Non
         "src/lamplighter/adapters/owner_socket_server.py",
         "src/lamplighter/core/link/listing.py",
         "src/lamplighter/ports/owner_records.py",
-        "contract/owner_link.json",
+        "contract/owner_link/jobs.json",
         "mac/Sources/Core/Link/LinkClient.swift",
         "mac/Sources/LinkRecords/Calls.swift",
         "mac/Tests/TwoSidedTests/TwoSidedTests.swift",
@@ -325,11 +325,11 @@ def test_the_workflow_skips_each_job_only_on_a_no_from_the_script() -> None:
     assert "== 'yes'" not in workflow
 
 
-def printed(checkout: Path, event: str, stacked_above: str = "") -> str:
+def printed(checkout: Path, event: str, base: str = "main", elsewhere: str = "") -> str:
     output = checkout.parent / "output"
     output.write_text("")
     done = subprocess.run(
-        [sys.executable, str(SCRIPT), event, stacked_above],
+        [sys.executable, str(SCRIPT), event, base, elsewhere],
         cwd=checkout,
         capture_output=True,
         text=True,
@@ -421,19 +421,45 @@ def test_a_pull_request_with_another_stacked_on_it_needs_no_job(tmp_path: Path) 
     checkout = stack_on_main(tmp_path)
     git(checkout, "checkout", "-q", "lower")
     assert "bench=yes\n" in printed(checkout, "pull_request")
-    assert printed(checkout, "pull_request", "#12 #15") == (
+    assert printed(checkout, "pull_request", elsewhere="#12 #15") == (
         "python=no\ncontainers=no\nsimulation=no\nbench=no\nmac=no\nmac-app-next=no\nmac-link=no\nmac-fixtures=no\n"
     )
 
 
-def test_the_workflow_gives_the_script_what_is_stacked_above() -> None:
+def test_the_workflow_gives_the_script_the_base_and_what_else_checks_it() -> None:
     workflow = (ROOT / ".github" / "workflows" / "checks.yml").read_text()
-    assert "STACKED_ABOVE: ${{ steps.stacked.outputs.above }}\n" in workflow
-    assert 'scripts/jobs_needed.py "$EVENT" "$STACKED_ABOVE"\n' in workflow
+    needed_step = workflow.split("      - id: needed\n")[1].split("\n\n")[0]
+    assert "BASE: ${{ github.event.pull_request.base.ref }}\n" in needed_step
+    assert "ELSEWHERE: ${{ steps.elsewhere.outputs.by }}\n" in needed_step
+    assert '"$EVENT" "$BASE" "$ELSEWHERE"' in needed_step
+
+
+def test_one_into_next_is_judged_by_what_it_changes_since_it_left_next(
+    tmp_path: Path,
+) -> None:
+    # `next` holds the task's change already, so only the doc is this one's.
+    # On a branch of a stack the task counts too: the stack may go to `main`.
+    checkout = stack_on_main(tmp_path)
+    git(checkout, "update-ref", "refs/remotes/origin/next", "lower")
+    assert printed(checkout, "pull_request", base="next").count("yes") == 1
+    assert "bench=yes\n" in printed(checkout, "pull_request", base="lower")
+    assert "bench=yes\n" in printed(checkout, "pull_request", base="main")
+
+
+def test_a_push_to_main_or_next_starts_the_checks() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "checks.yml").read_text()
+    assert "  push:\n    branches: [main, next]\n" in workflow
+
+
+def test_a_push_to_next_runs_the_simulation_on_seeds_of_its_own() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "checks.yml").read_text()
+    job = workflow.split("\n  simulation:\n")[1].split("\n  mac-core:\n")[0]
+    assert "if: github.ref != 'refs/heads/main' &&" in job
+    assert "github.event.pull_request.number || github.run_number" in job
 
 
 def test_any_other_event_needs_every_job(tmp_path: Path) -> None:
-    # A push to main is not judged by its files: the folder is no checkout.
-    assert printed(tmp_path, "push") == (
+    # A push is not judged by its files: the folder is no checkout.
+    assert printed(tmp_path, "push", base="") == (
         "python=yes\ncontainers=yes\nsimulation=yes\nbench=yes\nmac=yes\nmac-app-next=yes\nmac-link=yes\nmac-fixtures=yes\n"
     )

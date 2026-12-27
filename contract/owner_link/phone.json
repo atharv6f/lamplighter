@@ -1,0 +1,100 @@
+{
+ "record": {
+  "Phone": {
+   "doc": "The phone's pairing.",
+   "fields": [
+    [
+     "paired",
+     "bool",
+     "Whether a phone is paired."
+    ],
+    [
+     "since",
+     "Time?",
+     "Since when."
+    ],
+    [
+     "token_set",
+     "bool",
+     "Whether the bot's token is in the Keychain."
+    ],
+    [
+     "pairing_code",
+     "string?",
+     "While a pairing is open, the code the owner sends to the bot from their phone."
+    ],
+    [
+     "pairing_ends",
+     "Time?",
+     "When the open pairing ends."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "phone": {
+   "doc": "The phone's pairing, and whether notices that need the owner are copied to it.",
+   "after": [
+    "settings",
+    "notices"
+   ]
+  }
+ },
+ "reason": {
+  "no_token": {
+   "kind": "invalid_input",
+   "doc": "The bot's token is not in the Keychain."
+  }
+ },
+ "method": {
+  "phone.get": {
+   "kind": "read",
+   "needs": "phone",
+   "doc": "The phone's pairing.",
+   "result": [
+    [
+     "phone",
+     "Phone",
+     "The pairing."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `phone` collection."
+    ]
+   ]
+  },
+  "phone.pair": {
+   "kind": "act",
+   "needs": "phone",
+   "doc": "Open a pairing. The owner then sends the code to the bot from their phone, and the pairing closes itself. The `phone` collection changes when it does.",
+   "result": [
+    [
+     "phone",
+     "Phone",
+     "The pairing, with its code."
+    ]
+   ],
+   "confirm": "strong",
+   "safe_mode": "works",
+   "why": "A paired phone receives replies and can answer questions from anywhere. It is a new place that standing power can be used from.",
+   "reasons": [
+    "confirmation_needed",
+    "no_token"
+   ]
+  },
+  "phone.unpair": {
+   "kind": "act",
+   "needs": "phone",
+   "doc": "Unpair the phone. Sessions whose replies went to it move to the Mac.",
+   "confirm": "press",
+   "safe_mode": "works"
+  }
+ },
+ "collection": {
+  "phone": {
+   "doc": "The phone's pairing.",
+   "read": "phone.get"
+  }
+ }
+}

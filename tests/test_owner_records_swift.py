@@ -8,9 +8,10 @@ from typing import Any
 import pytest
 
 from scripts import owner_records_swift as generator
+from scripts.owner_contract import read_contract
 
 ROOT = Path(__file__).resolve().parent.parent
-SCHEMA = json.loads((ROOT / "contract" / "owner_link.json").read_text(encoding="utf-8"))
+SCHEMA = read_contract()
 
 
 def made_up_schema(**changes: Any) -> dict[str, Any]:
