@@ -186,6 +186,7 @@ def service_parts(
             saved_jobs,
             acts,
             operations,
+            artifact_stores_on(connection, config, clock, NO_SECRETS),
             flag,
             signals,
             connection,

@@ -53,7 +53,7 @@ from lamplighter.app.link import LinkStores, OwnParts, WireSources, wired
 from lamplighter.app.link.marks import every_mark
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wiring import WIRES
-from lamplighter.app.main import config_store, rollout_ledger
+from lamplighter.app.main import bare_artifact_stores, config_store, rollout_ledger
 from lamplighter.app.owner import Owner, read_owner
 from lamplighter.app.reader import ReaderFacts, reader_link
 from lamplighter.app.service_log import log_shown
@@ -320,6 +320,7 @@ async def mark_times(settings: Path, store: Path) -> list[float]:
         outbox=SqliteOutbox(connection, clock, limit),
         jobs=SqliteJobLedger(connection),
         operations=SqliteOperationStore(connection, limit),
+        artifacts=bare_artifact_stores(connection, clock, limit),
         connection=connection,
     )
     owner = read_owner(store)

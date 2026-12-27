@@ -24,11 +24,5 @@ def links_of_job(job: ScheduledJob, at: str) -> tuple[LinksSet, ...]:
     )
 
 
-def no_links_of_job(job_id: str, at: str) -> tuple[LinksSet, ...]:
-    """Give what takes every link off a job that is removed."""
-    job = ThingName("job", job_id)
-    return tuple(LinksSet(job, how, (), at) for how in _HOW_A_JOB_IS_LINKED)
-
-
 def _that_are_names(found: tuple[ThingName | None, ...]) -> tuple[ThingName, ...]:
     return tuple(name for name in found if name is not None)

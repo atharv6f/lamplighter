@@ -27,6 +27,7 @@ from lamplighter.app.folder_writes import write_own_file
 from lamplighter.app.link.act_runner import ActRow, Plan
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, ReadHandler
+from lamplighter.app.link.deleted_skill import refused_as_deleted
 from lamplighter.app.link.draft_act import DraftChange, draft_plan
 from lamplighter.app.link.pieces import Pieces
 from lamplighter.app.link.skills import loaded_draft, name_taken, skill_in_use
@@ -162,6 +163,9 @@ async def skill_add(
         taken = name_taken(now, draft, skill.name)
         if taken is not None:
             return taken
+    deleted = await refused_as_deleted(context, now, skill.name)
+    if deleted is not None:
+        return deleted
     after = with_skill_files(draft.record, skill.name, files)
     refused = refused_config(after)
     if refused is not None:
@@ -214,6 +218,11 @@ async def _cannot_add(
         return draft
     if name_taken(now, draft, skill.name) is not None:
         return refusal("no_skill_there", HAVE_IT.format(name=skill.name))
+    deleted = await refused_as_deleted(context, now, skill.name)
+    if isinstance(deleted, Failure):
+        return deleted
+    if deleted is not None:
+        return refusal("no_skill_there", deleted.message.text)
     files = dict(skill.files)
     refused = refused_config(with_skill_files(draft.record, skill.name, files))
     return None if refused is None else refusal("no_skill_there", refused.message)

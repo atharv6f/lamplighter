@@ -7,7 +7,11 @@ from typing import Any, cast
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
-from lamplighter.adapters.sqlite import SqliteChangeStore, SqliteJobLedger
+from lamplighter.adapters.sqlite import (
+    SqliteChangeStore,
+    SqliteDeletedStore,
+    SqliteJobLedger,
+)
 from lamplighter.app.link import ACTS, JobsParts, OwnParts
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.app.readers import FactReader, JobReader
@@ -41,9 +45,15 @@ def _with(bench: ChatBench, *parts: object) -> None:
 
 def _jobs(bench: ChatBench, *jobs: ScheduledJob) -> None:
     ledger = SqliteJobLedger(bench.connection)
-    changes, saved = SqliteChangeStore(bench.connection), store_of(*jobs)
+    saved = store_of(*jobs)
+    reader = JobReader(
+        saved,
+        SqliteDeletedStore(bench.connection),
+        ledger,
+        SqliteChangeStore(bench.connection),
+    )
     parts = JobsParts(ledger, saved, Path(), NO_REPOS, InMemoryRolloutLedger())
-    _with(bench, parts, things_with({"job": JobReader(saved, ledger, changes)}))
+    _with(bench, parts, things_with({"job": reader}))
 
 
 def _facts(bench: ChatBench, *items: MemoryItem) -> None:
