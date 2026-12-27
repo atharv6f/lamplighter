@@ -419,6 +419,8 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "MemoryConfirmReturns": { try JSONEncoder().encode(try JSONDecoder().decode(MemoryConfirmReturns.self, from: $0)) },
     "MemoryForgetParams": { try JSONEncoder().encode(try JSONDecoder().decode(MemoryForgetParams.self, from: $0)) },
     "MemoryForgetReturns": { try JSONEncoder().encode(try JSONDecoder().decode(MemoryForgetReturns.self, from: $0)) },
+    "MemoryBringBackParams": { try JSONEncoder().encode(try JSONDecoder().decode(MemoryBringBackParams.self, from: $0)) },
+    "MemoryBringBackReturns": { try JSONEncoder().encode(try JSONDecoder().decode(MemoryBringBackReturns.self, from: $0)) },
     "MemoryTestParams": { try JSONEncoder().encode(try JSONDecoder().decode(MemoryTestParams.self, from: $0)) },
     "MemoryTestReturns": { try JSONEncoder().encode(try JSONDecoder().decode(MemoryTestReturns.self, from: $0)) },
     "MemoryTestLastParams": { try JSONEncoder().encode(try JSONDecoder().decode(MemoryTestLastParams.self, from: $0)) },

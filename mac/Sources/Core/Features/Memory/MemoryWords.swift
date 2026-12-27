@@ -10,18 +10,22 @@ public enum MemoryWords {
     // The memory page.
     /// The page's title.
     public static let title: AppWords = "Memory"
-    /// The line under the title.
-    public static let lead: AppWords =
-        "What chats know about you. Press a line to see where it came from, or to change it."
-    /// The control that opens the form.
-    public static let addFact: AppWords = "Add a fact"
-    /// The canvas says "See the email"; the fact does not say what kind of
-    /// outside text it came after, so the app names none.
-    public static let seeWhereItCameFrom: AppWords = "See where it came from"
+    /// In the page's search.
+    public static let search: AppWords = "Search"
+    /// What VoiceOver calls that field.
+    public static let searchField: AppWords = "Search your facts"
+    /// When no fact holds the words the owner looks for.
+    public static let noneFound: AppWords = "No facts found"
+    /// Under a held fact that came after outside text.
+    public static let heldAfterOutside: AppWords =
+        "This came after text from outside. Keep it only if you know it's true."
+    /// Under a held fact put forward with no quote of the owner's words. They
+    /// may well have said it.
+    public static let heldWithoutQuote: AppWords = "No message of yours says this word for word"
     /// Keeps a held fact.
     public static let keep: AppWords = "Keep"
     /// Discards a held fact.
-    public static let discard: AppWords = "Discard"
+    public static let no: AppWords = "No"
     /// While a read is on its way.
     public static let loading: AppWords = "Loading"
     /// What VoiceOver calls the switch of the two orders.
@@ -40,7 +44,7 @@ public enum MemoryWords {
     public static func showMore(_ count: Int) -> AppWords { "Show \(count) more" }
     /// An empty list.
     public static let noFacts: AppWords =
-        "Nothing is kept yet. Tell a chat something worth knowing next time, or add it here."
+        "Nothing yet. Tell it something worth knowing next time."
     /// Over the files the service could not read.
     public static let unreadable: AppWords =
         "These files in the memory folder could not be read, so their facts are not shown:"
@@ -49,21 +53,7 @@ public enum MemoryWords {
     /// Under that row.
     public static let testLink: AppWords = "A test on questions about your own facts"
 
-    // Adding a fact.
-    /// What VoiceOver calls the field of a new fact.
-    public static let factField: AppWords = "The fact"
-    /// What the empty field says.
-    public static let factPrompt: AppWords = "Say it as you would to a friend"
-    /// Over the choice of what a fact is about.
-    public static let kindLabel: AppWords = "It is about"
-    /// The switch for a private fact.
-    public static let onlyPrivate: AppWords = "Only private chats see it"
-    /// Adds the fact.
-    public static let add: AppWords = "Add"
-    /// Closes the form and sends nothing.
-    public static let cancel: AppWords = "Cancel"
-
-    /// What a fact is about, as the form offers it.
+    /// Over the facts of each kind.
     public static let memoryType = WordTable<MemoryType>([
         .user: "You",
         .feedback: "How you like things",
@@ -72,41 +62,33 @@ public enum MemoryWords {
     ])
 
     // One fact.
-    /// Under the title of a held fact that came after outside text.
-    public static let heldLead: AppWords =
-        "It came after text from outside, so it may come from that text and not from you. Such text can be written to mislead. Keep this only if you know it's true. No chat uses it until you decide."
-    /// Under the title of a held fact put forward with no quote of the
-    /// owner's words.
-    public static let heldWithoutQuoteLead: AppWords =
-        "Lamplighter put this forward without a quote from you, so check that it's true. No chat uses it until you decide."
-    /// Over the chat a held fact came from.
-    public static let chatItCameFrom: AppWords = "The chat it came from"
-    /// Over the outside text a held fact came from.
-    public static let textItCameFrom: AppWords = "The text it came from"
-    /// When the service kept no outside text for a held fact.
-    public static let sourceNotKept: AppWords = "The text it came from was not kept."
-    /// Under "Keep" and "Discard", for a fact that came after outside text.
-    public static let heldFoot: AppWords =
-        "A fact you leave for 30 days is discarded. One you keep stays marked as having come from outside."
-    /// Under "Keep" and "Discard", for a fact put forward with no quote.
-    public static let heldWithoutQuoteFoot: AppWords = "A fact you leave for 30 days is discarded."
+    /// Over the outside text a fact came after.
+    public static let textItCameAfter: AppWords = "The text it came after"
+    /// When that text is not there any more.
+    public static let sourceNotKept: AppWords = "The text it came after wasn't kept."
     /// On a fact that came after outside text.
     public static let cameAfterOutside: AppWords =
         "It came after text from outside, so chats don't start with it. They can still look it up."
-    /// Opens a chat that had the fact.
-    public static let open: AppWords = "Open"
+    /// On a private fact.
+    public static let onlyPrivate: AppWords = "Only private chats see it."
     /// Opens the field of a correction.
-    public static let correctIt: AppWords = "Change"
+    public static let change: AppWords = "Change"
+    /// Takes a fact out of use.
+    public static let forget: AppWords = "Forget"
+    /// In the place of a fact just forgotten.
+    public static let forgotten: AppWords = "Forgotten."
+    /// Puts it back.
+    public static let undo: AppWords = "Undo"
     /// Says a fact not confirmed for 90 days still holds.
     public static let stillHolds: AppWords = "Still true"
-    /// In the box at the foot of the page of facts.
-    public static let sayAFact: AppWords = "Something to remember, or to correct"
-    /// In the box at the foot of a fact's page.
-    public static let askAboutTheFact: AppWords = "Ask about this fact"
+    /// In the box at the foot of the page.
+    public static let askOrRemember: AppWords = "Ask, or tell it something to remember"
     /// What VoiceOver calls the field of a correction.
     public static let correctionField: AppWords = "The fact as it should be"
     /// Saves a correction.
     public static let save: AppWords = "Save"
+    /// Closes a form and sends nothing.
+    public static let cancel: AppWords = "Cancel"
 
     // The memory test.
     /// The test's first row.

@@ -164,6 +164,8 @@ from lamplighter.core.memory_moves import (
     held_since,
     refused,
     retired,
+    status_before,
+    twin_in_use,
     unfinished_moves,
 )
 from lamplighter.core.memory_replies import (
@@ -172,7 +174,7 @@ from lamplighter.core.memory_replies import (
     remember_text,
 )
 from lamplighter.core.memory_settings import MemorySettings
-from lamplighter.core.memory_source import outside_text, source_lines
+from lamplighter.core.memory_source import outside_text, said_in, source_lines
 from lamplighter.core.memory_text import normal
 from lamplighter.core.memory_tools import memory_specs, with_memory
 from lamplighter.core.mode_in_force import auto_mode, looser, mode_changed
@@ -665,6 +667,9 @@ __all__ = [
     "reaches_as_far",
     "twins",
     "approved",
+    "brought_back",
+    "status_before",
+    "twin_in_use",
     "confirmed",
     "expired",
     "forgotten",
@@ -677,6 +682,7 @@ __all__ = [
     "forget_reason_problem",
     "not_in_use_text",
     "remember_text",
+    "said_in",
     "source_lines",
     "normal",
     "escaped",
