@@ -19,6 +19,7 @@ from lamplighter.adapters.fake_pdf_reader import FakePdfReader
 from lamplighter.adapters.fake_proofs import FakeProofs, made_up_signature
 from lamplighter.adapters.fake_screen import AIMED_MARKER, FakeScreen
 from lamplighter.adapters.fake_secrets import FakeSecrets
+from lamplighter.adapters.fake_skill_source import FakeSkillSource
 from lamplighter.adapters.fake_wall_processes import FakeWallProcesses
 from lamplighter.adapters.fake_web_search import FakeWebSearch
 from lamplighter.adapters.file_blob_store import BlobTotals, FileBlobStore
@@ -47,6 +48,7 @@ from lamplighter.adapters.scripted_tools import (
     ToolCallNote,
 )
 from lamplighter.adapters.search_in_turn import SearchInTurn
+from lamplighter.adapters.skill_links import SkillLinks
 from lamplighter.adapters.store_key_folder import STORE_KEY_FOLDER, StoreKeyFolder
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.adapters.system_ids import SystemIds
@@ -78,6 +80,7 @@ __all__ = [
     "KEY_FILE",
     "JsonKeyFile",
     "STORE_KEY_FOLDER",
+    "SkillLinks",
     "StoreKeyFolder",
     "FakeCheck",
     "FakeExecutor",
@@ -107,6 +110,7 @@ __all__ = [
     "FakeModelServers",
     "FakeNameFinder",
     "FakeSecrets",
+    "FakeSkillSource",
     "FakeWallProcesses",
     "KeychainSecrets",
     "SystemIds",

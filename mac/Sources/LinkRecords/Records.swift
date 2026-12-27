@@ -6556,11 +6556,23 @@ public struct Skill: Codable, Sendable, Equatable {
     /// Its candidate, when it is a suggestion or on trial.
     public let candidate: ConfigId?
 
+    /// False when the owner turned it off. It is kept, and nothing uses it.
+    public let on: Bool
+
+    /// For a skill someone else wrote, the link or the file it was added from.
+    public let cameFrom: MarkedText?
+
+    /// For a skill someone else wrote, the author its own text names. Nothing has checked it.
+    public let writtenBy: MarkedText?
+
     /// Since when it is in use.
     public let inUseSince: Time?
 
     /// How many runs loaded it. Null when the answer does not count it.
     public let loaded: Int?
+
+    /// How many chats used it. A job's runs are not counted. Null when `loaded` is.
+    public let chats: Int?
 
     /// In how many of those the owner's message, or the owner's job, named it. Null when `loaded`
     /// is.
@@ -6576,7 +6588,7 @@ public struct Skill: Codable, Sendable, Equatable {
     public let skillRev: Rev
 
     /// Makes the record from its fields.
-    public init(name: SkillName, description: MarkedText, author: SkillAuthor, state: SkillState, notMeasured: Bool, readOutside: Bool, candidate: ConfigId? = nil, inUseSince: Time? = nil, loaded: Int? = nil, asked: Int? = nil, lastUsed: SkillUse? = nil, problem: MarkedText? = nil, skillRev: Rev) {
+    public init(name: SkillName, description: MarkedText, author: SkillAuthor, state: SkillState, notMeasured: Bool, readOutside: Bool, candidate: ConfigId? = nil, on: Bool, cameFrom: MarkedText? = nil, writtenBy: MarkedText? = nil, inUseSince: Time? = nil, loaded: Int? = nil, chats: Int? = nil, asked: Int? = nil, lastUsed: SkillUse? = nil, problem: MarkedText? = nil, skillRev: Rev) {
         self.name = name
         self.description = description
         self.author = author
@@ -6584,8 +6596,12 @@ public struct Skill: Codable, Sendable, Equatable {
         self.notMeasured = notMeasured
         self.readOutside = readOutside
         self.candidate = candidate
+        self.on = on
+        self.cameFrom = cameFrom
+        self.writtenBy = writtenBy
         self.inUseSince = inUseSince
         self.loaded = loaded
+        self.chats = chats
         self.asked = asked
         self.lastUsed = lastUsed
         self.problem = problem
@@ -6600,8 +6616,12 @@ public struct Skill: Codable, Sendable, Equatable {
         case notMeasured = "not_measured"
         case readOutside = "read_outside"
         case candidate
+        case on
+        case cameFrom = "came_from"
+        case writtenBy = "written_by"
         case inUseSince = "in_use_since"
         case loaded
+        case chats
         case asked
         case lastUsed = "last_used"
         case problem
@@ -6663,6 +6683,107 @@ public struct SkillVersion: Codable, Sendable, Equatable {
         case savedAt = "saved_at"
         case author
         case text
+    }
+}
+
+/// One more text of a skill, which its instructions can name.
+public struct SkillFile: Codable, Sendable, Equatable {
+    /// Its name.
+    public let name: String
+
+    /// Its text, whole.
+    public let text: MarkedText
+
+    /// Makes the record from its fields.
+    public init(name: String, text: MarkedText) {
+        self.name = name
+        self.text = text
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case text
+    }
+}
+
+/// A skill someone else wrote, read and kept but not added yet.
+public struct FoundSkill: Codable, Sendable, Equatable {
+    /// The mark of exactly what was read. `skill.add` takes it, so what is added is what was shown.
+    public let found: Rev
+
+    /// The name it will have.
+    public let name: SkillName
+
+    /// Its one line, which every chat is given once it is added.
+    public let description: MarkedText
+
+    /// The link or the file it was read from.
+    public let cameFrom: MarkedText
+
+    /// The author its own text names. Nothing has checked it.
+    public let writtenBy: MarkedText?
+
+    /// Its instructions, whole.
+    public let text: MarkedText
+
+    /// Its other texts.
+    public let files: [SkillFile]
+
+    /// The sites its texts name, by their host.
+    public let websites: [MarkedText]
+
+    /// The files that are not added, by name: programs, pictures and any other file that is no
+    /// text.
+    public let leftOut: [MarkedText]
+
+    /// Makes the record from its fields.
+    public init(found: Rev, name: SkillName, description: MarkedText, cameFrom: MarkedText, writtenBy: MarkedText? = nil, text: MarkedText, files: [SkillFile], websites: [MarkedText], leftOut: [MarkedText]) {
+        self.found = found
+        self.name = name
+        self.description = description
+        self.cameFrom = cameFrom
+        self.writtenBy = writtenBy
+        self.text = text
+        self.files = files
+        self.websites = websites
+        self.leftOut = leftOut
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case found
+        case name
+        case description
+        case cameFrom = "came_from"
+        case writtenBy = "written_by"
+        case text
+        case files
+        case websites
+        case leftOut = "left_out"
+    }
+}
+
+/// A skill someone else wrote that is refused whole. Nothing of it was kept.
+public struct RefusedSkill: Codable, Sendable, Equatable {
+    /// What it asks for.
+    public let why: UnsafeSkill
+
+    /// The file the line stands in.
+    public let file: MarkedText
+
+    /// The line.
+    public let line: MarkedText
+
+    /// Makes the record from its fields.
+    public init(why: UnsafeSkill, file: MarkedText, line: MarkedText) {
+        self.why = why
+        self.file = file
+        self.line = line
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case why
+        case file
+        case line
     }
 }
 

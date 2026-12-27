@@ -1892,8 +1892,12 @@ public struct SkillAuthor: RawRepresentable, Codable, Sendable, Hashable {
     /// Lamplighter wrote it. It is a suggestion, and goes through a trial.
     public static let lamplighter = SkillAuthor(rawValue: "lamplighter")
 
+    /// Someone else wrote it, and the owner added it from a link or a file. A chat that uses it
+    /// asks before each call that leaves this Mac, in every mode.
+    public static let someoneElse = SkillAuthor(rawValue: "someone_else")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [SkillAuthor] = [SkillAuthor.you, SkillAuthor.lamplighter]
+    public static let known: [SkillAuthor] = [SkillAuthor.you, SkillAuthor.lamplighter, SkillAuthor.someoneElse]
 }
 
 /// Where a skill stands.
@@ -1923,4 +1927,28 @@ public struct SkillState: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [SkillState] = [SkillState.inUse, SkillState.suggested, SkillState.onTrial, SkillState.waiting, SkillState.leftOut]
+}
+
+/// Why a skill someone else wrote is refused whole.
+public struct UnsafeSkill: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It asks for another program to be downloaded or installed.
+    public static let installs = UnsafeSkill(rawValue: "installs")
+
+    /// It tells Lamplighter to read more instructions from the web when it is used, which the owner
+    /// could not read before adding it.
+    public static let loadsLater = UnsafeSkill(rawValue: "loads_later")
+
+    /// It holds a character that shows nothing on a screen, so words can hide behind it.
+    public static let hidesText = UnsafeSkill(rawValue: "hides_text")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [UnsafeSkill] = [UnsafeSkill.installs, UnsafeSkill.loadsLater, UnsafeSkill.hidesText]
 }

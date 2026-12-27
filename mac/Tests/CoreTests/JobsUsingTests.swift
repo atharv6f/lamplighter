@@ -160,7 +160,7 @@ private func mailJob(_ id: String) -> Job {
 @Test func theFormOffersTheSkillsInUseAndNone() {
     let read = skills([
         madeUpSkill("release-notes"), madeUpSkill("mail-rules", state: .suggested),
-        madeUpSkill("trip-plans"),
+        madeUpSkill("trip-plans"), madeUpSkill("tax-notes", on: false),
     ])
     let choices = jobsSkillChoices(read, holding: "trip-plans")
     #expect(choices.map(\.id) == ["", "release-notes", "trip-plans"])

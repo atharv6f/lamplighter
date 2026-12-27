@@ -91,6 +91,7 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .copyChanges: return .copyChanges(WorkspaceId(rawValue: try field["workspace"]))
         case .skills: return .skills
         case .skill: return .skill(SkillName(rawValue: try field["skill"]))
+        case .addSkill: return .addSkill
         case .newSkill: return .newSkill
         case .candidate: return .candidate(ConfigId(rawValue: try field["candidate"]))
         case .improvement: return .improvement

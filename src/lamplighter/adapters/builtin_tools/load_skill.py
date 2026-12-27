@@ -34,13 +34,15 @@ class LoadableSkill:
 
     `references` are pairs of a file name and its text, sorted by name.
     `outside` says some of its words were written after a chat had read text
-    from outside, so loading it marks the session that does.
+    from outside, so loading it marks the session that does. `by_others` says
+    someone else wrote it, which marks the session too.
     """
 
     name: str
     body: str
     references: tuple[tuple[str, str], ...]
     outside: bool = False
+    by_others: bool = False
 
 
 def load_skill(skills: Sequence[LoadableSkill], arguments: JsonObject) -> ToolResult:
@@ -58,7 +60,11 @@ def load_skill(skills: Sequence[LoadableSkill], arguments: JsonObject) -> ToolRe
         )
     text, found = _asked_for(skill, file)
     return ToolResult(
-        text, is_error=not found, effect="none", clean=not (found and skill.outside)
+        text,
+        is_error=not found,
+        effect="none",
+        clean=not (found and skill.outside),
+        others_skill=found and skill.by_others,
     )
 
 
