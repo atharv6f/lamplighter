@@ -187,25 +187,43 @@ struct BoardRows {
                         ? across[node]
                         : near[node].reduce(0) { $0 + across[$1] } / Double(near[node].count)
                 }
-                func apart(_ at: Int) -> Double { (wide[each[at - 1]] + wide[each[at]]) / 2 + gap }
-                // Once pushed only to the right and once only to the left:
-                // the middle of the two keeps every gap.
-                var low = aim
-                for at in each.indices.dropFirst() {
-                    low[at] = max(aim[at], low[at - 1] + apart(at))
-                }
-                var high = aim
-                for at in each.indices.dropFirst().reversed() {
-                    high[at - 1] = min(aim[at - 1], high[at] - apart(at))
-                }
+                let new = settled(
+                    aim, weights: each.map { Double(near[$0].count) }, wide: each.map { wide[$0] },
+                    gap: gap)
                 for (at, node) in each.enumerated() {
-                    let new = (low[at] + high[at]) / 2
-                    moved = max(moved, abs(new - across[node]))
-                    across[node] = new
+                    moved = max(moved, abs(new[at] - across[node]))
+                    across[node] = new[at]
                 }
             }
             if moved < 0.05 { break }
         }
         return across
+    }
+
+    /// The places nearest to where each node of a row aims, with every gap
+    /// kept. A node joined to more others counts for more, or else a branch
+    /// would pull the rows above it aside without end.
+    private static func settled(
+        _ aim: [Double], weights: [Double], wide: [Double], gap: Double
+    ) -> [Double] {
+        // Nodes that would lie on each other stand side by side as one block,
+        // whose place is the weighted middle of what they aim at.
+        var blocks: [(place: Double, weight: Double, count: Int)] = []
+        var offsets: [Double] = []
+        for at in aim.indices {
+            offsets.append(
+                at == 0 ? 0 : offsets[at - 1] + (wide[at - 1] + wide[at]) / 2 + gap)
+            var block = (place: aim[at] - offsets[at], weight: max(weights[at], 0.1), count: 1)
+            while let last = blocks.last, last.place > block.place {
+                blocks.removeLast()
+                let weight = last.weight + block.weight
+                block.place = (last.place * last.weight + block.place * block.weight) / weight
+                block.weight = weight
+                block.count += last.count
+            }
+            blocks.append(block)
+        }
+        let places = blocks.flatMap { Array(repeating: $0.place, count: $0.count) }
+        return zip(places, offsets).map { $0 + $1 }
     }
 }

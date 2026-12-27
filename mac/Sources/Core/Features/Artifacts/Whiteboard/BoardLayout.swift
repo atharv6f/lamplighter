@@ -330,10 +330,13 @@ struct BoardLayout: Sendable {
         var taken = boxes.map(\.rect) + groups.map(\.name)
         for at in arrows.indices where !arrows[at].lines.isEmpty {
             // Between two boxes in one place there is no line to stand on.
-            guard arrows[at].points.count > 1 else { continue }
+            let points = arrows[at].points
+            guard zip(points, points.dropFirst()).contains(where: { ($0 - $1).length > 1 }) else {
+                continue
+            }
             let others = arrows.indices.filter { $0 != at }.map { arrows[$0].points }
             let (place, isFree) = place(
-                for: arrows[at].lines, along: arrows[at].points, past: taken, others)
+                for: arrows[at].lines, along: points, past: taken, others)
             arrows[at].words = place
             taken.append(place)
             if !isFree { faults += 1 }
