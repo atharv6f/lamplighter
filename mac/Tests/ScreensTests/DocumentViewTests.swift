@@ -61,6 +61,8 @@ private func answers() -> [HeldAnswer] {
             getSelection().selectAllChildren(document.querySelector('p[data-part]'))
             getSelection().collapseToEnd()
             document.execCommand('insertText', false, ' And a map.')
+            // It is saved when the caret leaves the document.
+            document.querySelector('main').dispatchEvent(new Event('blur'))
             """)
         // The made-up service takes no act, and what was typed stays.
         #expect(

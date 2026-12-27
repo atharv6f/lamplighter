@@ -128,17 +128,21 @@ import WebKit
         }
     }
 
-    @objc private func printingDidEnd(
+    /// The Mac calls this from the thread it prints on, not from the main one.
+    @objc nonisolated private func printingDidEnd(
         _ printing: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?
     ) {
-        ended?.resume(returning: success)
+        Task { @MainActor in answerPrint(success) }
+    }
+
+    private func answerPrint(_ isPrinted: Bool) {
+        ended?.resume(returning: isPrinted)
         ended = nil
     }
 
     private func giveUp() {
         answerLoad(false)
-        ended?.resume(returning: false)
-        ended = nil
+        answerPrint(false)
     }
 
     private func answerLoad(_ isThere: Bool) {
