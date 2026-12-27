@@ -24,6 +24,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
+from lamplighter.adapters.job_proposal import PROPOSE_JOB
 from lamplighter.app.code_settings import CodeRepo, CodeSettings
 from lamplighter.app.config import Config
 from lamplighter.core.harness_texts import (
@@ -33,6 +34,7 @@ from lamplighter.core.harness_texts import (
 )
 from lamplighter.core.policy import Rule
 from lamplighter.ports import (
+    WEEKDAYS,
     ActionClass,
     CheckOutcome,
     Failure,
@@ -186,6 +188,7 @@ class ServiceScenario:
     step of your chat's run once it has ended. With `re_runs_from` you run
     your chat's run again from that step, in the app, once it has ended.
     `app_jobs` are your jobs changed in the app, at the owner link, if any.
+    `asks_for_job` is the id of the job you ask your chat for, if any.
     """
 
     name: str
@@ -221,6 +224,7 @@ class ServiceScenario:
     check_file: CheckFile | None = None
     pages: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
     app_jobs: AppJobs | None = None
+    asks_for_job: str | None = None
     in_share: InShare | None = None
     signs: bool = False
     asks_again: bool = False
@@ -730,7 +734,7 @@ PAUSED_IN_THE_APP = ServiceScenario(
     choose=_job_or_hi,
     jobs=LATE_JOB,
     app_jobs=PAUSED_AND_RESUMED,
-    reaches=frozenset({"acts.note"}),
+    reaches=frozenset({"acts.save"}),
 )
 
 # You skip the job's next time and press Run now, which the app sends
@@ -752,7 +756,40 @@ SAVED_FROM_A_DRAFT = ServiceScenario(
     said=(),
     choose=answers({}),
     app_jobs=DRAFT_SAVED,
-    reaches=frozenset({"acts.note"}),
+    reaches=frozenset({"acts.save"}),
+)
+
+# You ask for a job in a chat and say yes to it on the phone. Its time is
+# late in the day, so no run of it comes meanwhile.
+ASKED_FOR_A_JOB = "Read my made-up notes every night at 23:00."
+SET_UP_IN_A_CHAT = ServiceScenario(
+    name="a job set up in a chat, with your yes",
+    action_class=None,
+    said=(Said(ASKED_FOR_A_JOB),),
+    choose=_code_as_yes(
+        {
+            ASKED_FOR_A_JOB: (
+                calls(
+                    ToolCallPart(
+                        id="c1",
+                        name=PROPOSE_JOB,
+                        arguments={
+                            "id": "night-notes",
+                            "brief": "Read my made-up notes.",
+                            "times": ["23:00"],
+                            "days": list(WEEKDAYS),
+                            "accounts": [],
+                        },
+                    )
+                ),
+                text("It is set up."),
+            ),
+            "yes": (text("There was nothing to say yes to."),),
+        }
+    ),
+    answer="yes",
+    asks_for_job="night-notes",
+    reaches=frozenset({"saved_jobs.put"}),
 )
 
 # A candidate in share whose wait may promote it: the service tells you,
@@ -927,6 +964,7 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     PAUSED_IN_THE_APP,
     SKIPPED_IN_THE_APP,
     SAVED_FROM_A_DRAFT,
+    SET_UP_IN_A_CHAT,
     WAIT_SEEN,
     PROMOTED_IN_THE_APP,
     RULE_PUT,

@@ -161,6 +161,7 @@ from lamplighter.ports import (
     JobLedger,
     JobResult,
     JobSkip,
+    JsonObject,
     ModelClient,
     ModelEvent,
     ModelProfile,
@@ -168,13 +169,16 @@ from lamplighter.ports import (
     OccurrenceRow,
     OccurrenceState,
     Outbound,
+    Plan,
     RolloutLedger,
     RowsQuery,
     Secret,
     TestReport,
+    ToolResult,
     WakeAnswer,
     WorkspaceHandle,
     approval_code,
+    canonical_json,
     inbound_event_id,
     service_session_id,
     utc_text,
@@ -194,7 +198,7 @@ from tests.invariants import (
     SeenTick,
     open_jobs,
 )
-from tests.kill_kit import Killed
+from tests.kill_kit import Killed, as_the_model_gave
 from tests.lying_tools import Lie, LyingTools
 from tests.made_up_keys import KEY
 from tests.model_by_request import ModelByRequest, model_set
@@ -231,6 +235,7 @@ from tests.port_counter import (
 )
 from tests.real_folder import RealFolder, new_folder
 from tests.redaction_kit import NO_SECRETS, keychain_with_key
+from tests.saved_jobs_kit import jobs_saved
 from tests.service_kit import (
     PID,
     REVISION,
@@ -394,6 +399,7 @@ class ServiceWorld:
     spun: str | None = None
     copies: InMemoryWorkspace | None = None
     jobs_app: JobsInApp | None = None
+    job_asked: tuple[str, str] | None = None
     configs: ConfigStore = field(
         default_factory=lambda: InMemoryConfigStore(refused_config)
     )
@@ -436,13 +442,23 @@ class ServiceWorld:
             ),
             shown=tuple(self.shown),
             starts=(*self.made.started, *(folder.started if folder else ())),
-            changes=(*self.made.changed, *(folder.changed if folder else ())),
+            changes=(
+                *self.made.changed,
+                *(folder.changed if folder else ()),
+                *self._jobs_set_up(),
+            ),
             requests=tuple(
                 SeenRequest(session_of[_first_said(r)], stays, r) for r in self.requests
             ),
             ticks=tuple(self.ticks),
             quiet_at=self.quiet_at,
         )
+
+    def _jobs_set_up(self) -> tuple[tuple[str, str], ...]:
+        # The call that set your job up, once for each time it is in the store.
+        if self.job_asked is None:
+            return ()
+        return (self.job_asked,) * len(jobs_saved(self.store))
 
     def expected(self) -> Expected:
         """Give the jobs there are through the run, from the scenario's text."""
@@ -1158,6 +1174,21 @@ class _ThreadsInPlace(ThreadPoolExecutor):
         return done
 
 
+class _JobsAsked(JobProposals):
+    # The tool that sets up a job, telling the world which call it carries
+    # out, before it saves anything.
+
+    def __init__(self, world: ServiceWorld, *parts: Any) -> None:
+        super().__init__(world.store, *parts)
+        self._world = world
+
+    async def apply(
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
+    ) -> ToolResult | Failure:
+        self._world.job_asked = (name, canonical_json(as_the_model_gave(arguments)))
+        return await super().apply(name, arguments, plan, confirmed)
+
+
 class _Asked:
     # The model, telling the world of each request as its call starts and
     # before its wait, so a stop typed then, or a polite stop, comes while
@@ -1318,8 +1349,8 @@ def _parts(
     return ServiceParts(
         models=lambda each: model_set(each, counted_model),
         tooling=lambda _, blobs: tooling(blobs),
-        job_tools=lambda saved, zone, phone, accounts, skill_problem: JobProposals(
-            world.store, saved, zone, phone, accounts, skill_problem, clock
+        job_tools=lambda saved, zone, phone, accounts, skill_problem: _JobsAsked(
+            world, saved, zone, phone, accounts, skill_problem, clock
         ),
         skill_tools=SkillProposals(
             rollout, configs, clock, world.ids, REVISION, str(world.store)

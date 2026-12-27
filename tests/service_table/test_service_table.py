@@ -40,6 +40,7 @@ from lamplighter.ports import (
     service_session_id,
     session_id_for,
     side_log_id,
+    told_text,
 )
 from tests.config_kit import SKILL
 from tests.crash_points import PATH_POINTS, SERVICE_POINTS
@@ -47,6 +48,7 @@ from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
 from tests.invariants import Saved, deleted_gone, of, problems
 from tests.real_folder import snapshot
+from tests.saved_jobs_kit import jobs_saved
 from tests.service_kit import ZONE
 from tests.service_table.jobs_by_link import JobsAtEnd
 from tests.service_table.owed_skill import SKILL_NAME
@@ -146,7 +148,8 @@ def _apps_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
         apps += world.phone.wrong + phone_wrong(world, saved)
     if world.signer is not None:
         apps += signed_wrong(world.signer, world.store)
-    return apps + _rerun_wrong(world, saved) + _jobs_wrong(world, saved)
+    apps += _rerun_wrong(world, saved) + _jobs_wrong(world, saved)
+    return apps + _asked_job_wrong(world)
 
 
 def _still_traced(world: ServiceWorld, chat: str | None) -> list[str]:
@@ -180,6 +183,16 @@ def _jobs_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
         return []
     end = JobsAtEnd(world.store, jobs_app, saved.occurrences)
     return jobs_app.wrong + app_jobs.wrong(end)
+
+
+def _asked_job_wrong(world: ServiceWorld) -> list[str]:
+    # Whether the job you said yes to in your chat is saved, once and whole.
+    asked = world.scenario.asks_for_job
+    if asked is None:
+        return []
+    jobs = [(job.id, told_text(job)) for job in jobs_saved(world.store)]
+    wanted = [(asked, "Read my made-up notes.")]
+    return [] if jobs == wanted else [f"the jobs are {jobs}"]
 
 
 def placed_wrong(you: PlaceChanger, saved: Saved) -> list[str]:
