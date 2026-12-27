@@ -117,10 +117,36 @@ private func jobsIsDue(_ job: Job, on day: Date, now: Date, zone: DrawingZone) -
     // A time that passed while the app waits for the job to start is today's.
     let first = jobsStartOfDay(max(next, now), in: zone)
     guard day > first else { return day == first }
+    if let starts = job.starts, starts.count > 1 {
+        return starts.contains { jobsStartFalls($0, on: day, zone: zone) }
+    }
     guard job.once == nil else { return false }
     guard job.everyMinutes == nil, let days = job.days, !days.isEmpty else { return true }
+    return days.contains(jobsWeekday(day, in: zone))
+}
+
+/// Whether one of a job's several starts comes on a day. Nobody knows on which
+/// day new email comes, so that start marks none.
+private func jobsStartFalls(_ start: JobStart, on day: Date, zone: DrawingZone) -> Bool {
+    switch start {
+    case .times(let at): at.days.contains(jobsWeekday(day, in: zone))
+    case .every: true
+    case .once(let once): once.at.hasPrefix(jobsDate(day, in: zone))
+    case .email, .unknown: false
+    }
+}
+
+private func jobsWeekday(_ day: Date, in zone: DrawingZone) -> Weekday {
     let week: [Weekday] = [.sun, .mon, .tue, .wed, .thu, .fri, .sat]
-    return days.contains(week[jobsWeekdayIndex(day, in: zone)])
+    return week[jobsWeekdayIndex(day, in: zone)]
+}
+
+/// "2026-12-07", as a job's one time begins.
+private func jobsDate(_ day: Date, in zone: DrawingZone) -> String {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = zone.zone
+    let parts = calendar.dateComponents([.year, .month, .day], from: day)
+    return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
 }
 
 /// The starts of the seven days of the week that holds the moment, from
