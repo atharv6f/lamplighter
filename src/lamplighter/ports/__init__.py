@@ -37,6 +37,13 @@ from lamplighter.ports.artifact_comments import (
     NewComment,
     NewCommentLine,
 )
+from lamplighter.ports.artifact_form import (
+    ArtifactForm,
+    NewPartId,
+    PartDraft,
+    Unreadable,
+    added,
+)
 from lamplighter.ports.artifact_library import (
     ArtifactAt,
     ArtifactHead,
@@ -705,6 +712,11 @@ __all__ = [
     "MarkedWords",
     "NewComment",
     "NewCommentLine",
+    "ArtifactForm",
+    "NewPartId",
+    "PartDraft",
+    "Unreadable",
+    "added",
     "ArtifactAt",
     "ArtifactHead",
     "ArtifactLibrary",
