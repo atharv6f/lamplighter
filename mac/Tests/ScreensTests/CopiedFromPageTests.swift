@@ -11,6 +11,8 @@ import WebKit
     private let board = NSPasteboard(name: .init("made-up-\(UUID().uuidString)"))
     private let secret = "https://example.com/?rent=1200"
 
+    @MainActor private final class App { var isInFront = false }
+
     /// Fills the board as WebKit does for a page that sets what is copied.
     private func pageCopies(_ words: String?) {
         board.clearContents()
@@ -45,9 +47,8 @@ import WebKit
         board.setData(text.rtf(from: NSRange(location: 0, length: 4)), forType: .rtf)
         CopiedFromPage.clean(board)
         #expect(!holdsTheAddress)
-        let kept = try #require(
-            NSAttributedString(
-                rtf: try #require(board.data(forType: .rtf)), documentAttributes: nil))
+        let rtf = try #require(board.data(forType: .rtf))
+        let kept = try #require(NSAttributedString(rtf: rtf, documentAttributes: nil))
         #expect(kept.string == "Rent")
         let font = kept.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
         #expect(font?.fontDescriptor.symbolicTraits.contains(.bold) == true)
@@ -131,14 +132,14 @@ import WebKit
     /// The owner copies in a browser and comes back to the app.
     @Test func aCopyMadeInAnotherAppIsLeftAlone() {
         defer { board.releaseGlobally() }
-        var isInFront = false
-        let watch = CopyWatch(board, isInFront: { isInFront })
+        let app = App()
+        let watch = CopyWatch(board, isInFront: { app.isInFront })
         watch.start()
         pageCopies("Rent")
         board.setData(Data("https://example.com".utf8), forType: CopiedFromPage.webKit)
         NotificationCenter.default.post(
             name: NSApplication.willBecomeActiveNotification, object: nil)
-        isInFront = true
+        app.isInFront = true
         watch.stop()
         #expect(board.string(forType: .html) != nil)
     }
@@ -200,7 +201,10 @@ import WebKit
             ) -> Void
         unsafeBitCast(try #require(view.method(for: CleanDrags.start)), to: Drag.self)(
             view, CleanDrags.start, NSImage(), .zero, .zero, press, board, view, true)
-        #expect(types == [CopiedFromPage.nothing])
         #expect(!holdsTheAddress)
+        // macOS lists the empty form under a second name of its own.
+        board.clearContents()
+        board.setString("", forType: CopiedFromPage.nothing)
+        #expect(types == board.types)
     }
 }
