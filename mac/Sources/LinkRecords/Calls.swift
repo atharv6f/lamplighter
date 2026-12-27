@@ -1605,6 +1605,32 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// Pause all work but the chats: jobs, checks and coding work stop before their next step and
+    /// start nothing new. A request to a hosted model, a command or a message already sent is let
+    /// finish. Chats, a stop, an undo and an answer still work. It is saved, so it survives a
+    /// restart, and lasts until `work.resume`.
+    public static let workPause =
+        Call<WorkPauseParams, WorkPauseReturns>(
+        row: CallRow(
+            name: "work.pause",
+            kind: CallKind.act,
+            capability: "pause_work",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Let the paused work go on, each run from where it stopped. It allows nothing the owner had
+    /// not allowed before.
+    public static let workResume =
+        Call<WorkResumeParams, WorkResumeReturns>(
+        row: CallRow(
+            name: "work.resume",
+            kind: CallKind.act,
+            capability: "pause_work",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
     /// The phone's pairing.
     public static let phoneGet =
         Call<PhoneGetParams, PhoneGetReturns>(
@@ -2201,6 +2227,8 @@ public enum Calls {
         modelTests.row,
         modelTest.row,
         modelStopTest.row,
+        workPause.row,
+        workResume.row,
         phoneGet.row,
         phonePair.row,
         phoneUnpair.row,

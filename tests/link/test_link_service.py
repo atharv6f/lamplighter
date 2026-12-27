@@ -140,6 +140,7 @@ OFFERED = (
     "protections",
     "signed_confirmation",
     "secrets",
+    "pause_work",
     "phone",
     "developer",
     "reruns",

@@ -1,7 +1,7 @@
 // The status page: the heading and since when, the programs the service
 // needs with whether each answers, the heartbeat, a row with the day's use
 // that opens the usage settings, the latest notices with the link to all of
-// them, and the keep-here switch. It is drawn from the store's status, which
+// them, and the switches that pause everything and keep all work here. It is drawn from the store's status, which
 // the watch keeps current; the page also holds `status.get`, and the
 // notices' first page while the service lists them.
 
@@ -15,6 +15,7 @@ import Words
 struct StatusPage: View {
     let context: ScreenContext
     @State private var keepSwitch: KeepHereSwitch
+    @State private var pauseSwitch: PauseSwitch
     @State private var presses = ServicePresses()
 
     /// The route's view line. A new source gets a page of its own, since its
@@ -31,6 +32,7 @@ struct StatusPage: View {
         _keepSwitch = State(
             initialValue: context.keepHere
                 ?? KeepHereSwitch(acts: context.acts, loader: context.source.loader))
+        _pauseSwitch = State(initialValue: PauseSwitch(acts: context.acts))
     }
 
     var body: some View {
@@ -42,7 +44,11 @@ struct StatusPage: View {
                     state: statusState(
                         status, notices: noticesNewestFirst(source.store), reads: reads,
                         now: context.now(), zone: context.zone),
-                    keepSwitch: keepSwitch, presses: presses, context: context)
+                    pause: pauseShown(
+                        context.state, status: status, facts: source.store.facts,
+                        now: context.now(), zone: context.zone),
+                    keepSwitch: keepSwitch, pauseSwitch: pauseSwitch, presses: presses,
+                    context: context)
             } else {
                 StatusNotHeld(read: source.loader.state(Calls.statusGet, StatusGetParams())) {
                     Task { await source.loader.tryAgain(Calls.statusGet, StatusGetParams()) }
@@ -56,7 +62,9 @@ struct StatusPage: View {
 /// The page once a status is held.
 private struct StatusContent: View {
     let state: StatusState
+    let pause: PauseShown
     let keepSwitch: KeepHereSwitch
+    let pauseSwitch: PauseSwitch
     let presses: ServicePresses
     let context: ScreenContext
 
@@ -89,6 +97,9 @@ private struct StatusContent: View {
             }
             if let notices = state.notices {
                 LatestNotices(notices: notices, context: context)
+            }
+            if pause.press.drawn {
+                PauseRow(shown: pause, pauseSwitch: pauseSwitch, zone: context.zone)
             }
             // Only where its page opens: switching off is done there.
             if context.opens(.keepHere) {
@@ -147,6 +158,30 @@ private struct ServicePressRow: View {
                     RecordTextView(text, role: .note)
                 }
             }
+        }
+    }
+}
+
+/// "Pause everything", and what its last press said when it did not go through.
+private struct PauseRow: View {
+    let shown: PauseShown
+    let pauseSwitch: PauseSwitch
+    let zone: DrawingZone
+
+    var body: some View {
+        SettingsCard {
+            SettingsRow(
+                title: { Phrase(PauseWords.title, .itemTitle) },
+                detail: { Phrase(shown.line, .itemDetail) },
+                control: { PauseToggle(shown: shown, pauseSwitch: pauseSwitch) })
+        }
+        if let pause = pauseSwitch.pause, let resume = pauseSwitch.resume {
+            SettingsActAfter(
+                control: pause, zone: zone, confirm: { await pause.pressConfirming() },
+                pressAgain: { await pauseSwitch.flipped(to: true) })
+            SettingsActAfter(
+                control: resume, zone: zone, confirm: { await resume.pressConfirming() },
+                pressAgain: { await pauseSwitch.flipped(to: false) })
         }
     }
 }

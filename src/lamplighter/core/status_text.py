@@ -106,7 +106,8 @@ class StatusFacts:
     starts it: the clock may pass midnight while the rest is read. The
     text leaves the unpriced calls out, since a sum in dollars cannot hold
     them. `kept_messages` counts the messages taken and kept for later,
-    which only safe mode counts.
+    which only safe mode counts. `paused_since` is when you paused all work
+    but the chats, in the saved time form, or None while it is not paused.
     """
 
     now: datetime
@@ -133,6 +134,7 @@ class StatusFacts:
     leaves_mac: bool = False
     unused_copies: int | None = 0
     kept_messages: int = 0
+    paused_since: str | None = None
 
 
 def status_text(facts: StatusFacts) -> str:
@@ -140,6 +142,9 @@ def status_text(facts: StatusFacts) -> str:
     lines = [SAFE_LINE] if facts.safe_mode else []
     up = day_and_time(facts.up_since, facts.zone)
     lines.append(f"Up since {up} ({_duration(facts.up_since, facts.now)}).")
+    if facts.paused_since is not None:
+        paused = day_and_time(datetime.fromisoformat(facts.paused_since), facts.zone)
+        lines.append(f"You paused all work but your chats, since {paused}.")
     if not facts.working:
         lines.append(IDLE_LINE)
     for working in facts.working:

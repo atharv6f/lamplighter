@@ -16,7 +16,8 @@
       "jobs",
       "models",
       "notices",
-      "privacy"
+      "privacy",
+      "pause_work"
     ],
     "limits": {
       "frame_bytes": 1048576,

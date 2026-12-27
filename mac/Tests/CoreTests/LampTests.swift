@@ -74,6 +74,15 @@ private let partDown: Json = .array([
             == Lamp(light: .held, line: "Running. Kept on this Mac", tone: .second))
 }
 
+@Test func everythingPausedComesBeforeWorkKeptOnThisMac() {
+    let status = MadeUp.status(with: [
+        "state": .string("serving"), "keep_here": .bool(true),
+        "paused_since": .string("2026-12-09T14:00:00Z"),
+    ])
+    #expect(
+        lamp(.serving, facts(status)) == Lamp(light: .held, line: "Paused", tone: .second))
+}
+
 @Test func aPartDownComesFirst() {
     let status = MadeUp.status(with: [
         "state": .string("serving"), "keep_here": .bool(true), "programs": partDown,
