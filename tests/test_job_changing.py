@@ -21,7 +21,6 @@ from lamplighter.app.job_changing import (
     TIME_PASSED,
     JobChanges,
 )
-from lamplighter.app.job_tools_parts import any_job
 from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import run_turn
@@ -224,7 +223,9 @@ def test_an_ordinary_chat_cannot_change_a_private_job(tmp_path: Path) -> None:
     found = planned(ordinary, "old-letters", paused=True)
     assert str(found).startswith("No job has the id old-letters.")
     private: JsonObject = {"private": True}
-    changed(JobChanges(bench.parts(any_job)), "old-letters", paused=True, **private)
+    changed(
+        JobChanges(bench.parts("private_run")), "old-letters", paused=True, **private
+    )
     assert not bench.job("old-letters").enabled
 
 
@@ -232,7 +233,7 @@ def test_a_private_chat_s_words_never_reach_a_job_that_is_not_private(
     tmp_path: Path,
 ) -> None:
     bench = JobsBench(tmp_path)
-    tool = JobChanges(bench.parts(any_job))
+    tool = JobChanges(bench.parts("private_run"))
     found = planned(tool, "tide-watch", brief="Hers is 14.", private=True)
     assert found == BRIEF_STAYS_PRIVATE
     # When it runs says nothing of the chat.

@@ -1,7 +1,7 @@
 """The folders' parts, built from the store's database."""
 
 from lamplighter.adapters import SystemIds
-from lamplighter.adapters.sqlite import SqliteFolderStore
+from lamplighter.adapters.sqlite import SqliteFolderStore, SqliteLinkStore
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.own_parts import WireSources
 
@@ -15,4 +15,5 @@ def wire_folders(sources: WireSources) -> FolderParts:
     """
     service = sources.service
     ids = SystemIds() if service is None else service.parts.ids
-    return FolderParts(store=SqliteFolderStore(sources.stores.connection), ids=ids)
+    connection = sources.stores.connection
+    return FolderParts(SqliteFolderStore(connection), SqliteLinkStore(connection), ids)

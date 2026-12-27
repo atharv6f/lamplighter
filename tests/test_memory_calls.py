@@ -22,6 +22,8 @@ from lamplighter.core.action import action_hash
 from lamplighter.core.memory_gate import item_id as gate_item_id
 from lamplighter.core.policy import Rule
 from lamplighter.ports import (
+    ByRun,
+    ChangedBy,
     Event,
     Failure,
     FailureEffect,
@@ -38,7 +40,7 @@ from lamplighter.ports import (
 from tests.kill_kit import Killed
 from tests.ladder_kit import on_this_mac
 from tests.loop_kit import Loop, in_memory, in_order, note_tools, stop_now
-from tests.memory_kit import item
+from tests.memory_kit import YOU, changes_of, item
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import (
     Scene,
@@ -105,7 +107,7 @@ async def loop_of(
     if memory is not None:
         loop.memory = memory
     for each in saved:
-        assert await loop.memory.put(each) is None
+        assert await loop.memory.put(each, YOU) is None
     return loop
 
 
@@ -465,6 +467,30 @@ def test_forget_moves_an_item_in_use_to_forgotten() -> None:
     assert gone.changed_at == reply_of(events).at
 
 
+def test_each_change_a_run_makes_names_the_run() -> None:
+    # A new fact, one that retires, and one that is forgotten.
+    old = item("m-1a1a1a1a1a1a", "Sam's dentist is Dr Lee.")
+    correction = remember(text="Sam's dentist is Dr Ahn.", replaces=old.id)
+
+    async def scene() -> tuple[tuple[Event, ...], set[object]]:
+        replies = (
+            calling(correction),
+            calling(forget(FISH.id, "it moved", "c2")),
+            DONE,
+        )
+        loop = await loop_of(replies, (old, FISH))
+        await turn(loop)
+        by: set[object] = set()
+        for item_id in await stored(loop):
+            changes = changes_of(await loop.memory.changes(item_id))
+            by.add(changes[-1].by)
+        return await loop.events(SESSION), by
+
+    events, by = asyncio.run(scene())
+    assert [result["is_error"] for result in results(events)] == [False, False]
+    assert by == {ByRun(SESSION, str(reply_of(events).run_id))}
+
+
 def test_forget_of_a_held_item_moves_it_to_forgotten() -> None:
     held = item(
         "m-0000000000cc", FACT, "quarantined", source="agent", reason="inferred"
@@ -581,16 +607,18 @@ class FailingWrites(InMemoryMemoryStore):
         self.put_effect: FailureEffect = put_effect
         self.change_on = change_on
 
-    async def put(self, item: MemoryItem) -> None | Failure:
+    async def put(self, item: MemoryItem, by: ChangedBy) -> None | Failure:
         if self.put_fails is not None:
             return Failure(self.put_fails, self.put_effect, "Made up.", "test")
-        return await super().put(item)
+        return await super().put(item, YOU)
 
-    async def change(self, before: MemoryItem, after: MemoryItem) -> None | Failure:
+    async def change(
+        self, before: MemoryItem, after: MemoryItem, by: ChangedBy
+    ) -> None | Failure:
         chosen = self.change_on is None or self.change_on == before.id
         if self.change_fails is not None and chosen:
             return Failure(self.change_fails, "none", "Made up.", "test")
-        return await super().change(before, after)
+        return await super().change(before, after, YOU)
 
 
 def failing_writes(
@@ -598,7 +626,7 @@ def failing_writes(
 ) -> tuple[tuple[Event, ...], dict[str, MemoryItem]]:
     async def scene() -> tuple[tuple[Event, ...], dict[str, MemoryItem]]:
         for each in saved:
-            assert await InMemoryMemoryStore.put(store, each) is None
+            assert await InMemoryMemoryStore.put(store, each, YOU) is None
         loop = await loop_of((calling(call), DONE), memory=store)
         assert (await turn(loop)).reason == "done"
         return await loop.events(SESSION), await stored(loop)
@@ -750,15 +778,17 @@ class Watched(InMemoryMemoryStore):
         self.calls += 1
         return await super().items()
 
-    async def put(self, item: MemoryItem) -> None | Failure:
+    async def put(self, item: MemoryItem, by: ChangedBy) -> None | Failure:
         await self._before_write()
-        done = await super().put(item)
+        done = await super().put(item, YOU)
         self._after_write()
         return done
 
-    async def change(self, before: MemoryItem, after: MemoryItem) -> None | Failure:
+    async def change(
+        self, before: MemoryItem, after: MemoryItem, by: ChangedBy
+    ) -> None | Failure:
         await self._before_write()
-        done = await super().change(before, after)
+        done = await super().change(before, after, YOU)
         self._after_write()
         return done
 

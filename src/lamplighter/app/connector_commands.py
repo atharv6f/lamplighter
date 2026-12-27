@@ -22,7 +22,6 @@ from lamplighter.adapters.mcp_wire import SessionFailure
 from lamplighter.app.connector_approval import copy_path, read_connector
 from lamplighter.app.connector_changed import changed_line
 from lamplighter.app.connector_file import (
-    SERVER_NAME,
     FileLimits,
     MappingFile,
     mapping_bytes,
@@ -40,6 +39,7 @@ from lamplighter.ports import (
     Secret,
     ServerTransport,
     StaticSignIn,
+    is_account_id,
 )
 
 # `connectors check` asks each sign-in to hold this long, the day a job
@@ -91,7 +91,7 @@ def folder_servers(own_dir: str, limits: FileLimits) -> FolderServers:
     for server in server_names(own_dir):
         # A file not named as a server is never read, and no sign-in of it
         # can be saved.
-        if SERVER_NAME.fullmatch(server) is None:
+        if not is_account_id(server):
             continue
         mapping = _read(own_dir, server, limits)
         if isinstance(mapping, str):
@@ -130,7 +130,7 @@ async def sign_out_command(server: str, parts: ConnectorParts) -> int:
     A server whose file is gone or does not read is signed out too, so a
     removed connector's sign-in can still leave the Keychain.
     """
-    if SERVER_NAME.fullmatch(server) is None:
+    if not is_account_id(server):
         parts.say(f"{escaped(server)} is not a server's name.")
         return 1
     mapping = _read(parts.own_dir, server, parts.limits)
@@ -285,7 +285,7 @@ async def _refused_without(mapping: MappingFile, parts: ConnectorParts) -> bool:
 
 
 async def _listed_line(server: str, parts: ConnectorParts) -> str:
-    if SERVER_NAME.fullmatch(server) is None:
+    if not is_account_id(server):
         return f"{escaped(server)}: not a server's name, so the file is never read"
     mapping = _read(parts.own_dir, server, parts.limits)
     if isinstance(mapping, str):
@@ -315,7 +315,7 @@ async def _listed_line(server: str, parts: ConnectorParts) -> str:
 
 
 async def _checked_line(server: str, parts: ConnectorParts) -> tuple[bool, str]:
-    if SERVER_NAME.fullmatch(server) is None:
+    if not is_account_id(server):
         return False, f"{escaped(server)}: not a server's name"
     record = read_connector(parts.own_dir, parts.store_dir, server, parts.limits)
     if isinstance(record, str):

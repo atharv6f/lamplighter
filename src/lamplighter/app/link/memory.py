@@ -10,11 +10,8 @@ from lamplighter.app.link.act_runner import ActRow, Plan, Written
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.app.memory_writes import (
-    FactWrites,
-    change_fact,
     decided_moves,
     new_item,
-    record_line,
     retired_by_yes,
     your_fact,
 )
@@ -40,7 +37,7 @@ from lamplighter.core.link import (
     marked,
     memory_mark,
 )
-from lamplighter.ports import MOST_TEXT_CHARS, Failure, MemoryItem, utc_text
+from lamplighter.ports import MOST_TEXT_CHARS, ByYou, Failure, MemoryItem, utc_text
 from lamplighter.ports.owner_link import PAGE, TEXT_CHARS, Refusal, refusal
 from lamplighter.ports.owner_records import (
     AttentionEntry,
@@ -62,8 +59,6 @@ from lamplighter.ports.owner_records import (
 )
 
 _NO_SUCH = "No fact has that id."
-_DECIDE = "memory.decide"
-_FORGET = "memory.forget"
 _NOT_SAVED = "The fact is not saved."
 _FACT_CHANGED = "The fact changed. Look again."
 _BAD_FACT = {
@@ -160,7 +155,7 @@ async def memory_add(
     One that names a fact in `replaces` is that fact's new words: it goes out
     of use in the same act, so a change leaves one fact, never both or none.
     """
-    del client
+    by = ByYou(client)
     parts = context.own.get(MemoryParts)
 
     async def write() -> MemoryAddReturns | Refusal | Failure:
@@ -175,17 +170,13 @@ async def memory_add(
         refused = _bad_fact(decision)
         if refused is not None:
             return refused
-        writes = _writes(parts)
         item = new_item(decision)
         if item is not None:
-            put = await parts.store.put(item)
+            put = await parts.store.put(item, by)
             if isinstance(put, Failure):
                 return put
-            recorded = record_line(writes, None, item, item.reason, at, "memory.add")
-            if isinstance(recorded, Failure):
-                return recorded
         for before, after in decided_moves(decision, stored.items, at):
-            moved = await change_fact(writes, before, after, at, "memory.add")
+            moved = await parts.store.change(before, after, by)
             if isinstance(moved, Failure):
                 return moved
         saved = await parts.store.get(_decided(decision).id)
@@ -205,7 +196,7 @@ async def memory_decide(
     retires the fact it names. A fact already as you decided, as a repeat
     after a kill finds it, is given back as it is.
     """
-    del client
+    by = ByYou(client)
     parts = context.own.get(MemoryParts)
     item = await _item(parts, params.memory)
     if isinstance(item, Refusal | Failure):
@@ -219,12 +210,12 @@ async def memory_decide(
         now = item
         if not done:
             after = approved(item, at) if params.keep else refused(item, at)
-            changed = await change_fact(_writes(parts), item, after, at, _DECIDE)
+            changed = await parts.store.change(item, after, by)
             if isinstance(changed, Failure):
                 return _changed_or(changed)
             now = after
         if now.status == "active":
-            retiring = await _retire_named(parts, now, at)
+            retiring = await _retire_named(parts, now, at, by)
             if retiring is not None:
                 return _changed_or(retiring)
         return MemoryDecideReturns(fact=fact_of(now), at_pos=0)
@@ -238,7 +229,7 @@ async def memory_confirm(
     context: LinkContext, params: MemoryConfirmParams, client: str
 ) -> Plan | Refusal | Failure:
     """Plan to mark a fact as confirmed now, as `memory upkeep` does with a yes."""
-    del client
+    by = ByYou(client)
     parts = context.own.get(MemoryParts)
     item = await _item(parts, params.memory)
     if isinstance(item, Refusal | Failure):
@@ -247,7 +238,7 @@ async def memory_confirm(
     async def write() -> MemoryConfirmReturns | Refusal | Failure:
         at = _now(context)
         after = confirmed(item, at)
-        changed = await change_fact(_writes(parts), item, after, at, "memory.confirm")
+        changed = await parts.store.change(item, after, by)
         if isinstance(changed, Failure):
             return _changed_or(changed)
         return MemoryConfirmReturns(at_pos=0)
@@ -263,7 +254,7 @@ async def memory_forget(
     A forgotten fact's row stays, marked forgotten. Facts forgotten already
     for the same ask are named again, so a repeat after a kill names them.
     """
-    del client
+    by = ByYou(client)
     if (params.memory is None) == (params.session is None):
         return refusal("bad_request", "memory or session: give exactly one.")
     parts = context.own.get(MemoryParts)
@@ -281,7 +272,7 @@ async def memory_forget(
         for item in chosen:
             if item.status != "forgotten":
                 after = forgotten(item, why, at)
-                changed = await change_fact(_writes(parts), item, after, at, _FORGET)
+                changed = await parts.store.change(item, after, by)
                 if isinstance(changed, Failure):
                     return _changed_or(changed)
             named.append(item.id)
@@ -334,10 +325,6 @@ def _now(context: LinkContext) -> str:
     return utc_text(context.clock.now())
 
 
-def _writes(parts: MemoryParts) -> FactWrites:
-    return FactWrites(parts.store, parts.record, parts.looks_secret)
-
-
 async def _item(parts: MemoryParts, memory_id: str) -> MemoryItem | Refusal | Failure:
     item = await parts.store.get(memory_id)
     if isinstance(item, Failure):
@@ -371,7 +358,7 @@ def _decided_already(item: MemoryItem, keep: bool) -> bool:
 
 
 async def _retire_named(
-    parts: MemoryParts, kept: MemoryItem, at: str
+    parts: MemoryParts, kept: MemoryItem, at: str, by: ByYou
 ) -> None | Failure:
     # The second write of a yes, as at the terminal. A kill before it
     # leaves a move that `memory check` or a repeat of this act finishes,
@@ -383,7 +370,7 @@ async def _retire_named(
     if named is None:
         return None
     after = retired(named, kept.id, at)
-    return await change_fact(_writes(parts), named, after, at, _DECIDE)
+    return await parts.store.change(named, after, by)
 
 
 def _changed_or(failure: Failure) -> Refusal | Failure:

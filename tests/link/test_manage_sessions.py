@@ -26,6 +26,7 @@ from lamplighter.adapters.sqlite import (
     SqliteEventLog,
     SqliteFolderStore,
     SqliteInbox,
+    SqliteLinkStore,
     SqliteOutbox,
     export_folder_name,
 )
@@ -256,7 +257,9 @@ def bench(tmp_path: Path) -> Bench:
     log = SqliteEventLog(connection, {}, LIMIT)
     inbox = SqliteInbox(connection, LIMIT)
     hub = SignalHub()
-    folders = FolderParts(store=SqliteFolderStore(connection), ids=CountingIds("f"))
+    folders = FolderParts(
+        SqliteFolderStore(connection), SqliteLinkStore(connection), CountingIds("f")
+    )
     blobs = FileBlobStore(tmp_path / "blobs", clock, LIMIT)
     # The service's own wire, given only what it reads of the service.
     running = SimpleNamespace(

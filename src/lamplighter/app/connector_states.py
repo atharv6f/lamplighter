@@ -12,9 +12,9 @@ from datetime import datetime, timedelta
 from lamplighter.adapters.broker import OAuthBroker, SavedSignIn, last_day
 from lamplighter.app.connector_approval import held_back_line, read_connector
 from lamplighter.app.connector_changed import changed_line
-from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
+from lamplighter.app.connector_file import FileLimits, server_names
 from lamplighter.core import escaped
-from lamplighter.ports import Failure
+from lamplighter.ports import Failure, is_account_id
 
 # A sign-in that ends within this long is said, so there is time to sign
 # in again before a job needs it.
@@ -29,7 +29,7 @@ async def states_needing_you(
     for server in server_names(own_dir):
         # A file not named as a server is never read, and `connectors list`
         # says so.
-        if SERVER_NAME.fullmatch(server) is None:
+        if not is_account_id(server):
             continue
         record = read_connector(own_dir, store_dir, server, limits)
         if isinstance(record, str):

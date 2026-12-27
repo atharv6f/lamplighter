@@ -30,7 +30,6 @@ from lamplighter.app.connector_approval import (
     read_copy,
 )
 from lamplighter.app.connector_file import (
-    SERVER_NAME,
     FileLimits,
     MappedRow,
     MappingFile,
@@ -42,7 +41,13 @@ from lamplighter.app.connector_save import rows_before
 from lamplighter.app.connector_switches import read_switched_off
 from lamplighter.core import CLASS_WORDS, escaped
 from lamplighter.core.link import marked, marked_up_to_limit
-from lamplighter.ports import Failure, JsonObject, canonical_json, utc_text
+from lamplighter.ports import (
+    Failure,
+    JsonObject,
+    canonical_json,
+    is_account_id,
+    utc_text,
+)
 from lamplighter.ports import definition_hash as tool_hash
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
@@ -94,7 +99,7 @@ def named_files(
     own_dir: str, store_dir: str, server: str, limits: FileLimits
 ) -> ServerFiles | Refusal:
     """Read the files of the server a call names, or refuse a name no file has."""
-    if SERVER_NAME.fullmatch(server) is None or server not in server_names(own_dir):
+    if not is_account_id(server) or server not in server_names(own_dir):
         return refusal("no_such", f"No connector is named {escaped(server)}.")
     return server_files(own_dir, store_dir, server, limits)
 

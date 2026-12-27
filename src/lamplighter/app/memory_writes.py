@@ -1,12 +1,6 @@
-"""The writes of your own changes to memory, shared by the commands and the owner link.
+"""What your own change to memory writes, shared by the commands and the owner link."""
 
-Each change is a compare-and-set on the item as it was read, then one
-line in `changes.jsonl`. A change the service made in between is refused
-as a conflict, never overwritten.
-"""
-
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Sequence
 
 from lamplighter.core import (
     Candidate,
@@ -15,72 +9,10 @@ from lamplighter.core import (
     reaches_as_far,
     retired,
 )
-from lamplighter.ports import (
-    Failure,
-    JsonObject,
-    MemoryItem,
-    MemoryStatus,
-    MemoryStore,
-)
+from lamplighter.ports import MemoryItem
 
 # `add` is one fact at a time, so no limit of a run applies to it.
 _ONE_FACT = 1
-
-
-@dataclass(frozen=True)
-class FactWrites:
-    """The store, the record of your changes, and the secret rule.
-
-    `record` adds one line to `changes.jsonl`. Each write is told the
-    `command` that made it, which its line names, such as `add` at the
-    terminal or `memory.add` in the app.
-    """
-
-    store: MemoryStore
-    record: Callable[[JsonObject], None | Failure]
-    looks_secret: Callable[[str], str | None]
-
-
-async def change_fact(
-    writes: FactWrites,
-    before: MemoryItem,
-    after: MemoryItem,
-    at: str,
-    command: str,
-) -> None | Failure:
-    """Change one item, then record it.
-
-    A `conflict` means the item changed since it was read: nothing is
-    changed. A failed record comes back after the change was made.
-    """
-    changed = await writes.store.change(before, after)
-    if isinstance(changed, Failure):
-        return changed
-    reason = "confirmed" if before.status == after.status else after.reason
-    return record_line(writes, before.status, after, reason, at, command)
-
-
-def record_line(
-    writes: FactWrites,
-    was: MemoryStatus | None,
-    after: MemoryItem,
-    reason: str,
-    at: str,
-    command: str,
-) -> None | Failure:
-    """Add the line for one change to `changes.jsonl`."""
-    return writes.record(
-        {
-            "v": 1,
-            "at": at,
-            "id": after.id,
-            "from": was,
-            "to": after.status,
-            "by": "you",
-            "reason": reason,
-            "command": command,
-        }
-    )
 
 
 def your_fact(
