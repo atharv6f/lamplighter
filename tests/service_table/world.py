@@ -95,6 +95,7 @@ from lamplighter.app.link.bench_book import BenchBook
 from lamplighter.app.link.own_parts import LinkWiring
 from lamplighter.app.link.wire_checks import wire_checks
 from lamplighter.app.link.wire_coding import wire_coding
+from lamplighter.app.link.wire_deleted import wire_deleted
 from lamplighter.app.link.wire_folders import wire_folders
 from lamplighter.app.link.wire_improvement import (
     LoopBuilt,
@@ -343,7 +344,8 @@ class ServiceWorld:
     running process's owner link, `reads` counts its reads of the inbox,
     `racing` says a late take back is being sent from inside one, and
     `resumed_before` says the process started after your resume. `said_before_delete`
-    says your message from the phone in the delete's moment was sent.
+    says your message from the phone in the delete's moment was sent, and
+    `before_empty` is what the store held before you emptied your chat.
     `configs` and `rollout` are the stored configs and the rollout's rows,
     which outlive every process as the disk would, and `owed` your draft
     and what the rollout's rows left owed, when the scenario puts a rule.
@@ -374,6 +376,7 @@ class ServiceWorld:
     owed: SkillOwed | None = None
     placer: PlaceChanger | None = None
     deleter: ChatDeleter | None = None
+    before_empty: Saved | None = None
     resumer: Resumer | None = None
     promoter: Promoter | None = None
     phone: PhoneChanger | None = None
@@ -455,8 +458,11 @@ class ServiceWorld:
     def kept(self) -> Saved:
         """Give what the store would hold with the chat you deleted brought back.
 
-        So the rules about messages and replies hold it too.
+        So the rules about messages and replies hold it too. Once you empty
+        it, it is what the store held just before.
         """
+        if self.before_empty is not None:
+            return self.before_empty
         saved = self.saved()
         deleter = self.deleter
         if deleter is None or deleter.deleted is None or deleter.chat is None:
@@ -542,7 +548,7 @@ def is_done(world: ServiceWorld) -> bool:
     put = world.putter is None or world.putter.done
     placed = world.placer is None or world.placer.done
     deleter = world.deleter
-    deleted = deleter is None or deleter.deleted is not None
+    deleted = deleter is None or deleter.done
     resumer = world.resumer
     resumed = resumer is None or (resumer.done and (not resumer.late or resumer.raced))
     phoned = world.phone is None or world.phone.done
@@ -635,7 +641,10 @@ def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
     if scenario.moves_chat:
         world.placer = PlaceChanger()
     if scenario.deletes_chat:
-        world.deleter = ChatDeleter(partial(_said_before_delete, world))
+        world.deleter = ChatDeleter(
+            partial(_said_before_delete, world),
+            partial(_kept_before_empty, world) if scenario.empties_deleted else None,
+        )
     if scenario.resumes:
         late = scenario.takes_back_at is not None
         world.resumer = Resumer(kept=len(scenario.said), late=late)
@@ -908,7 +917,7 @@ def _capabilities_used(world: ServiceWorld) -> tuple[str, ...]:
         (world.promoter, ("improvement",)),
         (world.putter, ("rules",)),
         (world.placer, ("reply_place", "manage_sessions")),
-        (world.deleter, ("manage_sessions",)),
+        (world.deleter, ("manage_sessions", "deleted")),
         (world.resumer, ("safe_mode_messages",)),
         (world.phone, ("phone",)),
         (world.signer, ("signed_confirmation",)),
@@ -1381,7 +1390,7 @@ def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring:
         *_CHAT_WIRES,
         *(() if owed is None else (wire_version,)),
         *(() if world.placer is None else (wire_reply_place,)),
-        *(() if world.deleter is None else (wire_manage_sessions,)),
+        *(() if world.deleter is None else (wire_manage_sessions, wire_deleted)),
         *(() if world.resumer is None else (wire_safe_mode_messages,)),
         *(() if promoter is None else (wire_improvement,)),
         *(() if world.phone is None else (wire_phone, wire_secrets)),
@@ -1434,6 +1443,13 @@ async def _said_before_delete(world: ServiceWorld) -> None:
     world.said_before_delete = True
     world.api.message(text, world.now())
     await _until_taken(world, text)
+
+
+def _kept_before_empty(world: ServiceWorld) -> None:
+    # Nothing can bring your chat back once it is emptied, so the store is
+    # read just before.
+    world.before_empty = None
+    world.before_empty = world.kept()
 
 
 async def _until_taken(world: ServiceWorld, text: str) -> None:

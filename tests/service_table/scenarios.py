@@ -161,7 +161,8 @@ class ServiceScenario:
     the phone, and answer only then. With `deletes_chat` you
     delete your chat in the app once it is idle, and later messages start
     a new one; `said_before_delete`, if given, you send from the phone just
-    before the first delete is sent.
+    before the first delete is sent. With `empties_deleted` you then empty
+    what you deleted, in the app.
     With `resumes` you take the oldest kept message back in the app once
     safe mode keeps them all, then leave safe mode; with `takes_back_at`
     you leave safe mode first, and take the message back at that read of
@@ -210,6 +211,7 @@ class ServiceScenario:
     puts_rule: bool = False
     moves_chat: bool = False
     deletes_chat: bool = False
+    empties_deleted: bool = False
     said_before_delete: str | None = None
     resumes: bool = False
     takes_back_at: int | None = None
@@ -822,6 +824,17 @@ DELETED = ServiceScenario(
     reaches=frozenset({"acts.save"}),
 )
 
+# A chat deleted in the app, then emptied there, so its trace goes too.
+EMPTIED = ServiceScenario(
+    name="a chat deleted in the app, then emptied",
+    action_class=None,
+    said=(Said("Hi."),),
+    choose=answers({"Hi.": (text("Hello."),)}),
+    deletes_chat=True,
+    empties_deleted=True,
+    reaches=frozenset({"acts.save", "trace.forget"}),
+)
+
 # Two messages kept in safe mode: you take the first back in the app, then
 # leave safe mode, and only the second runs. A kill may end safe mode on
 # its own before the take back, and then both run.
@@ -935,6 +948,7 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     RULE_PUT,
     MOVED,
     DELETED,
+    EMPTIED,
     RESUMED,
     *RACED,
     PHONE_CHANGED,

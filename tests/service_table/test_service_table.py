@@ -56,6 +56,7 @@ from tests.service_table.scenarios import (
     ASKED_AGAIN,
     CODING,
     DELETED,
+    EMPTIED,
     JOB_ON_TIME,
     LONG_RUN,
     MOVED,
@@ -82,6 +83,7 @@ from tests.service_table.scenarios import (
     WOKEN_BY_A_PAGE,
     ServiceScenario,
 )
+from tests.service_table.scripted_delete import ChatDeleter
 from tests.service_table.scripted_place import NAME, PLACES, PlaceChanger
 from tests.service_table.scripted_promote import promote_wrong
 from tests.service_table.scripted_rerun import (
@@ -139,7 +141,7 @@ def _apps_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
     if world.placer is not None:
         apps += world.placer.wrong + placed_wrong(world.placer, saved)
     if world.deleter is not None:
-        apps += world.deleter.wrong + _still_traced(world, world.deleter.chat)
+        apps += world.deleter.wrong + _still_traced(world, world.deleter)
     if world.resumer is not None:
         apps += world.resumer.wrong + taken_back_ran(world.resumer.taken, saved)
     if world.phone is not None:
@@ -149,14 +151,17 @@ def _apps_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
     return apps + _rerun_wrong(world, saved) + _jobs_wrong(world, saved)
 
 
-def _still_traced(world: ServiceWorld, chat: str | None) -> list[str]:
-    # The chat you deleted must be gone from the trace store too.
+def _still_traced(world: ServiceWorld, deleter: ChatDeleter) -> list[str]:
+    # A chat you deleted keeps its trace, as it can come back. Once you empty
+    # it, it must be gone from the trace store too.
+    if deleter.emptied is None:
+        return []
     held = [
         span.name
         for span in world.sink.held
-        if span.attributes[SESSION_ATTRIBUTE] == chat
+        if span.attributes[SESSION_ATTRIBUTE] == deleter.chat
     ]
-    return [f"the deleted chat is still traced: {held}"] if held else []
+    return [f"the emptied chat is still traced: {held}"] if held else []
 
 
 def _rerun_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
@@ -464,6 +469,19 @@ def test_after_new_the_next_message_starts_a_session_of_its_own() -> None:
     assert set(session_of) == {native_id(first), native_id(then)}
     assert session_of[native_id(then)] == session_id_for("telegram", native_id(new))
     assert session_of[native_id(first)] != session_of[native_id(then)]
+
+
+def test_an_emptied_chat_leaves_nothing_but_its_id() -> None:
+    world = calm(EMPTIED)
+    deleter = world.deleter
+    assert deleter is not None and deleter.emptied is not None
+    assert deleter.emptied.emptied == 1
+    saved = world.saved()
+    assert deleter.chat not in saved.events
+    assert [row for row in saved.inbox if row.routed] == []
+    service = saved.events[service_session_id()]
+    [emptied] = of(service, "session_emptied")
+    assert emptied.payload["session"] == deleter.chat
 
 
 def test_a_deleted_chat_is_kept_whole_and_the_next_message_starts_a_new_one() -> None:

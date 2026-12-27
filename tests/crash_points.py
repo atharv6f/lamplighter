@@ -161,6 +161,7 @@ READS: Mapping[str, frozenset[str]] = {
     "KeyCheck": frozenset({"check"}),
     "ActStore": frozenset({"find"}),
     "FolderStore": frozenset({"all", "filed"}),
+    "DeletedStore": frozenset({"get", "kept", "blobs_of"}),
     "LinkStore": frozenset({"linked_to"}),
     "ChangeStore": frozenset({"of"}),
     "PutOffStore": frozenset({"after"}),
@@ -330,6 +331,7 @@ _POINTS = {f"{write.short}.{write.method}" for write in WRITES}
 _SHORTS = {write.port: write.short for write in WRITES} | {
     "Check": "check",
     "FolderStore": "folders",
+    "DeletedStore": "deleted",
     "LinkStore": "links",
     "ChangeStore": "changes",
     "PutOffStore": "put_off",
