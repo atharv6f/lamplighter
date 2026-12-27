@@ -12,6 +12,7 @@ from lamplighter.core.run_config import RunFrom, RunOrigin, config_for_run
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import view_of
+from lamplighter.core.session_model import starts_on_this_mac
 from lamplighter.ports import (
     RUN_STARTED,
     Event,
@@ -57,6 +58,25 @@ class TurnParts:
     spec: RunSpec
     deps: Deps
     copies: CopyParts | None
+
+
+async def kept_if_it_starts_here(
+    parts_when: Callable[[bool], Awaitable[TurnParts | Failure]],
+    private: bool,
+    is_open: bool,
+) -> TurnParts | Failure:
+    """Give a turn's parts, private when its new run is set to start on this Mac.
+
+    This is the one place that says so for every way a run starts: your
+    message, a job, a run done again. `parts_when(private)` gives the parts
+    either way, and `private` says that something the run works on is kept
+    already. An open run, `is_open`, stays what it began as, so choosing
+    another main model while it waits for you changes nothing in it.
+    """
+    turn = await parts_when(private)
+    if isinstance(turn, Failure) or private or is_open:
+        return turn
+    return await parts_when(True) if starts_on_this_mac(turn.spec) else turn
 
 
 class RunConfigs:

@@ -47,7 +47,11 @@ from lamplighter.core.right_of_way import (
     is_paused,
 )
 from lamplighter.core.routing import use_up_unstarted
-from lamplighter.core.run_configs import TurnParts, is_no_config
+from lamplighter.core.run_configs import (
+    TurnParts,
+    is_no_config,
+    kept_if_it_starts_here,
+)
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spec import RunSpec
@@ -56,7 +60,7 @@ from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
 from lamplighter.core.session_lanes import CHAT_LANE, Lane, SessionLanes
 from lamplighter.core.session_model import model_now, with_chat_model
-from lamplighter.core.session_privacy import private_now
+from lamplighter.core.session_privacy import open_run_is_private, private_now
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.sign_in_wait import AwaitingSignIn
 from lamplighter.core.turned import Paused, Turned
@@ -651,23 +655,33 @@ class Worker:
         own: Sequence[InboxEntry],
         rows: Sequence[Inbound],
     ) -> TurnParts | Failure:
-        private = await private_now(session_id, events, self._parts.deps.log)
+        log = self._parts.deps.log
+        open_one = open_run_is_private(events)
+        private = (
+            await private_now(session_id, events, log) if open_one is None else open_one
+        )
         if isinstance(private, Failure):
             return private
         private = private or any(row.private for row in rows)
         yours = job is not None and is_your_run(events, [row.inbound for row in own])
         if isinstance(yours, Failure):
             return yours
-        if job is None or not yours:
-            turn = await self._parts.run_parts(events, job, private)
-        else:
-            turn = await self._your_run_after(events, job, private)
-        if isinstance(turn, Failure):
-            return turn
-        name = await model_now(session_id, self._parts.deps.log)
+        name = await model_now(session_id, log)
         if isinstance(name, Failure):
             return name
-        return replace(turn, spec=with_chat_model(turn.spec, name))
+
+        async def parts_when(private: bool) -> TurnParts | Failure:
+            if job is None or not yours:
+                turn = await self._parts.run_parts(events, job, private)
+            else:
+                turn = await self._your_run_after(events, job, private)
+            if isinstance(turn, Failure):
+                return turn
+            return replace(turn, spec=with_chat_model(turn.spec, name))
+
+        return await kept_if_it_starts_here(
+            parts_when, private, is_open=open_one is not None
+        )
 
     async def _your_run_after(
         self, events: Sequence[Event], job: OccurrenceRow, private: bool
@@ -754,7 +768,7 @@ class Worker:
         name = await self._channel_name(session_id, rows)
         if isinstance(name, Failure):
             return name
-        progress = None if spec.private else self._progress_channel(session_id, name)
+        progress = self._progress_channel(session_id, name)
         turned = await self._turn_shown(session_id, spec, deps, name, progress)
         if coding is not None:
             await self._coding.end_processes(coding)
