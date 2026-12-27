@@ -9,6 +9,7 @@ with the call's intent.
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime
 
 from lamplighter.core import artifact_replies as replies
 from lamplighter.core.artifact_changes import (
@@ -446,6 +447,9 @@ def _read_again(
     if replies.was_read_again(view.calls, head.artifact_id):
         return ""
     given = [words for _, words in view.your_words]
+    if view.stamp is not None:
+        # The model is told the day, and a report often names its year.
+        given.append(str(datetime.fromisoformat(view.stamp.sent_at).year))
     # How to write one is told by the first call, with made-up numbers in it.
     given += [
         call.result

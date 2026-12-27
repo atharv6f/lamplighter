@@ -257,7 +257,9 @@ def test_text_from_outside_marks_what_is_made_and_what_reads_it(
 
 
 def test_a_long_text_is_read_again_once_in_a_run(chat: ArtifactChat) -> None:
-    long = "# Picnic\n\nWe are 14, and 52 came last year. " + "We eat outside. " * 50
+    long = (
+        "# Picnic 2026\n\nWe are 14, and 52 came last year. " + "We eat outside. " * 50
+    )
 
     def rewritten(told: str) -> Any:
         found = re.search(r"a-[0-9a-f]{12}", told)
