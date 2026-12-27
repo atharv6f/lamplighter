@@ -12,6 +12,7 @@ from lamplighter.core.screen_settings import ScreenSettings
 from lamplighter.ports import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
+    ArtifactType,
     CheckRef,
     FrozenPath,
     JsonObject,
@@ -136,6 +137,10 @@ class RunSpec:
     job's. That one is not in the config id, as it says nothing of how a run
     behaves.
 
+    `artifact_types` are the types of artifact the run can make, read and
+    change, each written in its form, and none for a run without those tools.
+    A child has none: what it finds goes to the run that asked.
+
     `sub_runs` are the kinds of sub-run this run may start, each through
     its tool, and a sub-run's report is cut to `sub_run_output_cap`
     characters. `sub_run_kind` is the kind of a child's run, and None for a
@@ -222,6 +227,7 @@ class RunSpec:
     shows_reply: bool = False
     for_job: bool = False
     leaves_job_briefs: bool = False
+    artifact_types: tuple[ArtifactType, ...] = ()
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
     screen: ScreenSettings | None = None

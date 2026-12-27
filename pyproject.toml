@@ -9,6 +9,7 @@ requires-python = ">=3.13"
 dependencies = [
     "cryptography>=50.0.2,<51",
     "httpx>=0.28.1,<1",
+    "markdown-it-py>=4.0.0,<5",
     "opentelemetry-proto==1.45.2",
     "pillow>=13.0.0,<14",
     "pypdf>=7.4.2,<8",
@@ -106,6 +107,7 @@ modules = [
     "lamplighter.adapters.git_workspace",
     "lamplighter.adapters.harbor_jobs",
     "lamplighter.adapters.in_memory",
+    "lamplighter.adapters.markdown_documents",
     "lamplighter.adapters.mcp",
     "lamplighter.adapters.mlx_screen",
     "lamplighter.adapters.model_files",

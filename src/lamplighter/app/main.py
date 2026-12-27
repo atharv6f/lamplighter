@@ -106,6 +106,7 @@ from lamplighter.adapters.github_token_end import github_token_end
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
+from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.adapters.mcp import (
     Launcher,
     McpCompensator,
@@ -507,6 +508,7 @@ from lamplighter.core import (
     SPAN_LAYOUT,
     UPCASTERS,
     Around,
+    ArtifactParts,
     Held,
     NoCoding,
     ReviewStartParts,
@@ -2259,6 +2261,7 @@ def service_parts(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
+            artifact_parts(artifact_stores_on(connection, config, clock, redaction)),
         )
 
     def telegram(
@@ -3580,6 +3583,12 @@ def artifact_stores_on(
     )
 
 
+def artifact_parts(stores: ArtifactStores) -> ArtifactParts:
+    """Give what a run makes artifacts with: the stores, and a form for each type."""
+    documents = MarkdownDocuments()
+    return ArtifactParts(stores.store, stores.library, {documents.type: documents})
+
+
 def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:
     """Give the rule that keeps a secret out of memory: one in use, or its shape.
 
@@ -4236,7 +4245,8 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
     to be listed and hashed. A chat granted connector sets saves another
     id, so the bake-off passes over its runs, counted in
     `runs_passed_over`: `rebuild_of` lists none of their tools, and those
-    tools change with each review. The tools' folders are made first, as
+    tools change with each review. It passes over a run that can make
+    artifacts in the same way. The tools' folders are made first, as
     `chat` makes them, because the tools open the work folder when they
     are built.
     """

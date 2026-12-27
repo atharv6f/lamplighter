@@ -13,14 +13,16 @@ says nothing about was not shown to be right.
 import re
 from collections.abc import Iterator, Sequence
 
+from lamplighter.core.artifact_tools import SAVING_ARTIFACT_TOOLS
 from lamplighter.core.memory_tools import FORGET, REMEMBER
 from lamplighter.core.run_view import RunView
 from lamplighter.core.sub_run_kinds import READ_PAGES
 from lamplighter.ports import Effect
 
 # Tools that can change something and write no row for it: the memory tools
-# save facts, and a page reader may fill in a form on a site.
-_CHANGE_OUTSIDE_THE_LEDGER = frozenset({REMEMBER, FORGET, READ_PAGES})
+# save facts, an artifact keeps its own versions, and a page reader may fill in
+# a form on a site.
+_CHANGE_OUTSIDE_THE_LEDGER = SAVING_ARTIFACT_TOOLS | {REMEMBER, FORGET, READ_PAGES}
 
 # What is not the model speaking of its own work: code, a quoted line, and
 # words between quotation marks. No pattern here may start a match at every
