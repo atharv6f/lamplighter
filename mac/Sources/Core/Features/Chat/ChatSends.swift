@@ -308,7 +308,7 @@ struct HeldMessage: Equatable {
 /// drew it, or the send ended with nothing to show.
 @MainActor private func sendMoment(_ send: ChatSend, heldIds: Set<String>) -> MessageMoment? {
     switch send.control.state {
-    case .ready, .sending, .confirming, .proving:
+    case .ready, .sending, .confirming, .proving, .held:
         return .sending
     case .done:
         guard let result = send.control.result, !heldIds.contains(result.message.rawValue) else {

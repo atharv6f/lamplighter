@@ -44,6 +44,12 @@ public enum Limits {
     public static let tryAgainSeconds = 12.0 * 60 * 60
     /// How long a proof of presence is held after it arrived.
     public static let proofHeldSeconds = 10.0
+    /// How long a yes to something that can't be taken back waits, with Undo in
+    /// view, before it is sent.
+    public static let sendWaitsSeconds = 5.0
+    /// A yes whose wait ended this much later, as when the Mac slept, is not
+    /// sent: the owner has long looked away.
+    public static let sendTooLateSeconds = 15.0
     /// How long after an ask card, or a control in a row, last changed or moved
     /// it takes a press.
     public static let armedAfterSeconds = 1.0

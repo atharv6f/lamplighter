@@ -178,7 +178,7 @@ func memoryHeld(_ facts: [Fact]) -> [MemoryHeldCard] {
 /// under the control say so and offer to try again, so the control rests.
 public func memoryActIsOnItsWay(_ state: ActState?) -> Bool {
     switch state {
-    case .sending, .confirming, .proving: true
+    case .sending, .confirming, .proving, .held: true
     default: false
     }
 }

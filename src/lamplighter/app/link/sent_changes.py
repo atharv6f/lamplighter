@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import session_events
+from lamplighter.app.link.row_cursor import row_before
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.core.accounts import is_connector_name, server_of
 from lamplighter.core.link import marked, timeline_of
@@ -30,12 +31,15 @@ async def sent_list(
     limit = PAGE if params.limit is None else min(params.limit, PAGE)
     if limit < 1:
         return refusal("bad_request", BAD_LIMIT)
+    before = row_before(params.cursor)
+    if isinstance(before, Refusal):
+        return before
     head = await context.log.head()
     if isinstance(head, Failure):
         return head
     ledger = context.own.get(RunRecordParts).effects
     # One past the page says whether there is more.
-    found = await ledger.went_out(params.cursor, limit + 1)
+    found = await ledger.went_out(before, limit + 1)
     if isinstance(found, Failure):
         return found
     page = found[:limit]
@@ -44,7 +48,7 @@ async def sent_list(
         return changes
     return records.SentListReturns(
         changes=tuple(changes),
-        next=page[-1].effect_id if len(found) > limit else None,
+        next=str(page[-1].effect_id) if len(found) > limit else None,
         at_pos=head,
     )
 

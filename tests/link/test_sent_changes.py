@@ -128,7 +128,7 @@ class Made:
 
 
 def _listed(
-    context: LinkContext, cursor: int | None = None, limit: int | None = None
+    context: LinkContext, cursor: str | None = None, limit: int | None = None
 ) -> records.SentListReturns:
     params = records.SentListParams(cursor=cursor, limit=limit)
     found = run(sent_list(context, params))

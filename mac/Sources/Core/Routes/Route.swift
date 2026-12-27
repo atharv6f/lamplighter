@@ -55,6 +55,9 @@ public enum Route: Sendable, Hashable {
     /// pick.
     case addAccount(service: String?)
     case copyChanges(WorkspaceId)
+    /// What was sent and changed, and one thing of it.
+    case sentAndChanged
+    case sentOne(EffectId)
     // Skills and improvement.
     case skills
     case skill(SkillName)
@@ -129,6 +132,7 @@ public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case activity, questionHistory, audit, dashboard
     case jobs, job, jobEdit, jobCheck, jobRehearse, jobForm
     case memory, memoryFact, memoryTest, connections, connector, addAccount, copyChanges
+    case sentAndChanged, sentOne
     case skills, skill, addSkill, newSkill, candidate, improvement, configs, experiments
     case status, notices, keepHere
     // Each settings page has a name of its own, so one page can have its own
@@ -201,6 +205,8 @@ extension Route {
         case .connector: .connector
         case .addAccount: .addAccount
         case .copyChanges: .copyChanges
+        case .sentAndChanged: .sentAndChanged
+        case .sentOne: .sentOne
         case .skills: .skills
         case .skill: .skill
         case .addSkill: .addSkill

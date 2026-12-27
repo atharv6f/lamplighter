@@ -10401,7 +10401,7 @@ class SentListParams:
     nothing, is left out. One that was put back stays."""
 
     # Where to go on: the `next` of the page before.
-    cursor: EffectId | None = None
+    cursor: Cursor | None = None
 
     # How many at most. The service gives no more than its own page.
     limit: int | None = None
@@ -10417,7 +10417,7 @@ class SentListReturns:
     changes: tuple[SentChange, ...]
 
     # Where the next page starts. Null at the end.
-    next: EffectId | None = None
+    next: Cursor | None = None
 
     # The place in the event log this answer was read at.
     at_pos: Pos

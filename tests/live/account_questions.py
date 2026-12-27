@@ -82,7 +82,7 @@ def with_app_tools(tools: list[JsonObject], server: str) -> list[JsonObject]:
     added = (
         EXTRA_TOOLS.get(transport.url) if isinstance(transport, HttpServer) else None
     )
-    named = {tool["name"] for tool in tools}
+    named = [tool["name"] for tool in tools]
     listed = [] if added is None else added.listed()
     return [*tools, *(tool for tool in listed if tool["name"] not in named)]
 

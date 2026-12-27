@@ -1215,7 +1215,7 @@
    "params": [
     [
      "cursor",
-     "EffectId?",
+     "Cursor?",
      "Where to go on: the `next` of the page before."
     ],
     [
@@ -1232,7 +1232,7 @@
     ],
     [
      "next",
-     "EffectId?",
+     "Cursor?",
      "Where the next page starts. Null at the end."
     ]
    ]

@@ -10111,7 +10111,7 @@
   }
  },
  "SentListParams": {
-  "cursor": 7,
+  "cursor": "made-up Cursor",
   "limit": 7
  },
  "SentListReturns": {
@@ -10160,7 +10160,7 @@
     "yes_at": "2026-12-09T22:15:04Z"
    }
   ],
-  "next": 7
+  "next": "made-up Cursor"
  },
  "SentPart": {
   "cached": true,

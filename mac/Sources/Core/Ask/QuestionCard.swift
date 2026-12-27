@@ -7,6 +7,7 @@ import Foundation
 import LinkRecords
 import Observation
 import Ports
+import Words
 
 /// A field a question may carry, whose body a thread plugs in.
 public enum CardField: Sendable, Hashable, CaseIterable {
@@ -102,6 +103,12 @@ public struct AskedChange: Sendable, Equatable {
     /// Whether part of what it asks for is still below the box it scrolls in,
     /// never brought into sight.
     public private(set) var hasMoreBelow = false
+    /// What the owner wrote in place of the question's words.
+    public let edits = QuestionEdits()
+    /// Why the service would not take what the owner wrote. Nil until it says so.
+    public private(set) var changesTrouble: AppWords?
+    /// Whether what the owner wrote is being checked, before the yes to it.
+    public private(set) var isChecking = false
     /// Whether the card's answers take a press now.
     public let armed: Armed
     /// The act that sends the answer. None on the reader, which takes no
@@ -117,6 +124,8 @@ public struct AskedChange: Sendable, Equatable {
     @ObservationIgnored private let client: LinkClient
     @ObservationIgnored private let clock: any Clock
     @ObservationIgnored private let parts: [CardField: any CardPart]
+    /// Where a yes that can't be taken back waits before it is sent.
+    @ObservationIgnored private let held: HeldSends?
 
     /// Makes the card for the question, with the parts the threads plugged in.
     public convenience init(
@@ -125,7 +134,8 @@ public struct AskedChange: Sendable, Equatable {
     ) {
         self.init(
             question: question, client: runner.client,
-            answer: runner.control(for: Calls.questionAnswer), clock: clock, parts: parts)
+            answer: runner.control(for: Calls.questionAnswer), held: runner.held, clock: clock,
+            parts: parts)
     }
 
     /// Makes the card for a question the reader draws: it shows the question
@@ -135,18 +145,20 @@ public struct AskedChange: Sendable, Equatable {
         question: Question, readingThrough client: LinkClient, clock: any Clock,
         parts: [CardField: any CardPart] = [:]
     ) {
-        self.init(question: question, client: client, answer: nil, clock: clock, parts: parts)
+        self.init(
+            question: question, client: client, answer: nil, held: nil, clock: clock, parts: parts)
     }
 
     private init(
         question: Question, client: LinkClient,
-        answer: ActControl<QuestionAnswerParams, QuestionAnswerReturns>?, clock: any Clock,
-        parts: [CardField: any CardPart]
+        answer: ActControl<QuestionAnswerParams, QuestionAnswerReturns>?, held: HeldSends?,
+        clock: any Clock, parts: [CardField: any CardPart]
     ) {
         self.question = question
         changes = question.changes
         armed = Armed(clock: clock)
         self.answer = answer
+        self.held = held
         self.client = client
         self.clock = clock
         self.parts = parts
@@ -189,6 +201,9 @@ public struct AskedChange: Sendable, Equatable {
         if newer.shown != question.shown {
             changes = newer.changes
             cannotReadWhole = false
+            // What was written was written over words that are gone.
+            edits.drop()
+            changesTrouble = nil
             for part in parts.values { part.recordChanged(to: newer) }
             // The new record may be as tall as the old, and the box then tells nothing.
             inBox.map { startReading($0) }
@@ -275,20 +290,36 @@ public struct AskedChange: Sendable, Equatable {
 
     /// The owner pressed yes on a `press` question.
     public func pressYes() async {
-        guard question.level == .press else { return }
-        await press(.yes)
+        guard question.level == .press, armed.isArmed, let answer,
+            let version = await version()
+        else { return }
+        let params = QuestionAnswerParams(
+            question: question.id, answer: .yes, shown: version.shown, changes: version.changes)
+        await answer.press(params, stillAsShown: stillAsShown)
+        noteNotOpen()
     }
 
     /// The owner pressed yes on a `strong` question: the proof first, then
-    /// the answer with the proof in it.
+    /// the answer with the proof in it. What can't be taken back waits a few
+    /// seconds in between, with Undo in view.
     public func pressYes(proving ask: ProofAsk) async {
-        guard question.level == .strong, armed.isArmed, let answer else { return }
+        guard question.level == .strong, armed.isArmed, let answer,
+            let version = await version()
+        else { return }
         let drawn = question
         let withProof: @MainActor (Proof) -> QuestionAnswerParams = {
-            QuestionAnswerParams(question: drawn.id, answer: .yes, shown: drawn.shown, proof: $0)
+            QuestionAnswerParams(
+                question: drawn.id, answer: .yes, shown: version.shown, changes: version.changes,
+                proof: $0)
+        }
+        var holding: (@MainActor () async -> Bool)?
+        if let held, let words = heldWords(for: drawn) {
+            holding = { await held.wait(for: drawn.id, words: words) }
         }
         await answer.press(
-            proving: ask, until: drawn.expiresAt, withProof, stillAsShown: stillAsShown)
+            proving: ProofAsk(pick: ask.pick, signing: version.sign, reason: ask.reason),
+            until: drawn.expiresAt, holding: holding, withProof, stillAsShown: stillAsShown)
+        held?.ended(drawn.id, answer.state)
         noteNotOpen()
     }
 
@@ -298,6 +329,75 @@ public struct AskedChange: Sendable, Equatable {
             question: question.id, answer: given, shown: question.shown)
         await answer.press(params, stillAsShown: stillAsShown)
         noteNotOpen()
+    }
+
+    /// The fields the owner may write in for one change.
+    public func fields(of change: AskedChange) -> [EditField] {
+        change.fields(question.changeable(change.step))
+    }
+
+    /// The other accounts a change could be made in.
+    public func otherAccounts(for change: AskedChange) -> [AskedAccount] {
+        question.changeable(change.step)?.accounts ?? []
+    }
+
+    /// Whether the owner can open fields to write in: some change has one, and
+    /// all of it is on the card.
+    public var canChangeWords: Bool {
+        answer != nil && isOpen && !edits.isOpen && changes.contains { !fields(of: $0).isEmpty }
+    }
+
+    /// Opens the fields for the owner's own words.
+    public func changeWords() {
+        guard canChangeWords else { return }
+        edits.open()
+        armed.moved()
+    }
+
+    /// The owner picked an account for a change. Nil goes back to the one asked
+    /// about. The card says something else now, so it is armed again from zero.
+    public func pick(_ account: AskedAccount?, for step: ItemId) {
+        edits.pick(account, for: step)
+        changesTrouble = nil
+        armed.moved()
+    }
+
+    /// Drops what the owner wrote and picked: the question stands as it was asked.
+    public func cancelChanges() {
+        edits.drop()
+        changesTrouble = nil
+        armed.moved()
+    }
+
+    /// What a yes now is a yes to: the question as asked, or what the owner
+    /// made of it, which the service checks first and gives a mark of its
+    /// own. Nil when it would not take it, or the question changed meanwhile.
+    private func version() async -> AskedVersion? {
+        let asked = question
+        let changes = edits.changes(of: self.changes.map(\.step))
+        guard !changes.isEmpty else {
+            return AskedVersion(shown: asked.shown, sign: asked.sign, changes: nil)
+        }
+        guard !isChecking else { return nil }
+        isChecking = true
+        changesTrouble = nil
+        defer { isChecking = false }
+        let answer = await client.read(
+            Calls.questionWithChanges,
+            QuestionWithChangesParams(question: asked.id, shown: asked.shown, changes: changes)
+        ) { _ in }
+        guard question.shown == asked.shown,
+            edits.changes(of: self.changes.map(\.step)) == changes
+        else { return nil }
+        switch answer {
+        case .answered(let made):
+            return AskedVersion(shown: made.shown, sign: made.sign, changes: changes)
+        case .refused:
+            changesTrouble = QuestionWords.changeDoesNotFit
+        default:
+            changesTrouble = QuestionWords.changeNotChecked
+        }
+        return nil
     }
 
     private func noteNotOpen() {
@@ -348,6 +448,14 @@ public struct AskedChange: Sendable, Equatable {
             return .needsNewerApp
         }
     }
+}
+
+/// What a yes is a yes to: its mark, the text a signature of it signs, and
+/// what the owner changed.
+private struct AskedVersion {
+    let shown: Hash
+    let sign: String?
+    let changes: [CallChanges]?
 }
 
 extension Question {

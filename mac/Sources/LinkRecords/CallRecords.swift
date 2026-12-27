@@ -7142,13 +7142,13 @@ public struct RecordBlobReturns: Codable, Sendable, Equatable {
 /// put back stays.
 public struct SentListParams: Codable, Sendable, Equatable {
     /// Where to go on: the `next` of the page before.
-    public let cursor: EffectId?
+    public let cursor: Cursor?
 
     /// How many at most. The service gives no more than its own page.
     public let limit: Int?
 
     /// Makes the record from its fields.
-    public init(cursor: EffectId? = nil, limit: Int? = nil) {
+    public init(cursor: Cursor? = nil, limit: Int? = nil) {
         self.cursor = cursor
         self.limit = limit
     }
@@ -7167,13 +7167,13 @@ public struct SentListReturns: Codable, Sendable, Equatable {
     public let changes: [SentChange]
 
     /// Where the next page starts. Null at the end.
-    public let next: EffectId?
+    public let next: Cursor?
 
     /// The place in the event log this answer was read at.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(changes: [SentChange], next: EffectId? = nil, atPos: Pos) {
+    public init(changes: [SentChange], next: Cursor? = nil, atPos: Pos) {
         self.changes = changes
         self.next = next
         self.atPos = atPos
