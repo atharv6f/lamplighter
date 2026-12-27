@@ -153,7 +153,11 @@ private let escape = (code: UInt16(53), character: 27)
             over: CGRect(x: -9000, y: -9000, width: 960, height: 540)
         ) { last = $0 }
         #expect(try await comesTrue { presenting.window.isVisible })
-        presenting.slides.page.view?.evaluateJavaScript("for (;;) {}", completionHandler: nil)
+        // It never ends, so nothing here waits for it.
+        let keepBusy: () -> Void = {
+            presenting.slides.page.view?.evaluateJavaScript("for (;;) {}", completionHandler: nil)
+        }
+        keepBusy()
         try key(right.code, right.character, in: presenting.window)
         try await Task.sleep(for: .milliseconds(200))
         try key(escape.code, escape.character, in: presenting.window)
