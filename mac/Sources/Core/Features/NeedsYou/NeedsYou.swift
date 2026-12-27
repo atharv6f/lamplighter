@@ -46,7 +46,8 @@ public struct NeedsYouRow: Sendable, Equatable {
         let place = needsYouPlace(of: entry, in: store)
         guard listed.insert(place).inserted else { return nil }
         return NeedsYouRow(
-            place: place, name: name(of: place, entry: entry, in: store), need: needsYouText(entry, in: store),
+            place: place, name: name(of: place, entry: entry, in: store),
+            need: needsYouText(entry, in: store),
             entry: entry)
     }
 }
