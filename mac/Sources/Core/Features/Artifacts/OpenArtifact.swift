@@ -75,7 +75,7 @@ import Observation
         // A version never changes, so one that is shown is not read again.
         guard first.version != whole?.version else { return }
         couldNotJoin = false
-        let pieces = await ArtifactPieces(startingWith: first, client: loader.client)
+        let pieces = await ArtifactPieces.all(startingWith: first, loader: loader)
         // The screen went, or asks anew for a later answer.
         guard !Task.isCancelled else { return }
         switch pieces {

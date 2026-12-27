@@ -7,10 +7,14 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 from lamplighter.adapters.counting_ids import CountingIds
+from lamplighter.adapters.powerpoint import PowerPointFile
+from lamplighter.adapters.slides import AppSlidesLayout
 from lamplighter.app.config import load_config
 from lamplighter.app.link.own_parts import OwnParts, WireSources
 from lamplighter.app.link.wire_page_layouts import wire_page_layouts
+from lamplighter.app.link.wire_sheets import wire_artifact_files
 from lamplighter.app.service import RunningService
+from lamplighter.app.slides_files import SlidesFiles
 from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import Failure
 from tests.fake_clock import FakeClock
@@ -72,3 +76,13 @@ def test_the_reader_has_no_page_to_wait_for() -> None:
         wire_page_layouts(dataclasses.replace(of_the_service, built=OwnParts([])))
         is None
     )
+
+
+def test_slides_become_a_powerpoint_file_only_where_the_app_can_be_asked() -> None:
+    waits = PageLayouts(CountingIds("w"), wait_s=0.01)
+    files = SlidesFiles(AppSlidesLayout(waits.measured), PowerPointFile())
+    with_slides = dataclasses.replace(sources(Hub(), waits), built=OwnParts([files]))
+    makers = wire_artifact_files(with_slides)
+    assert makers is not None
+    assert list(makers.by_type) == [("slides", "powerpoint")]
+    assert wire_artifact_files(sources(Hub(), waits)) is None

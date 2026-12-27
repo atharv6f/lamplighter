@@ -60,6 +60,7 @@ from lamplighter.adapters import (
     SystemClock,
     SystemIds,
     TerminalChannel,
+    XlsxWorkbooks,
     local_address,
 )
 from lamplighter.adapters.anthropic import ADAPTER as ANTHROPIC
@@ -107,6 +108,8 @@ from lamplighter.adapters.github_token_end import github_token_end
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
+from lamplighter.adapters.ironcalc_calculator import CHILD as SHEET_CHILD
+from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.adapters.mcp import (
     Launcher,
@@ -152,6 +155,7 @@ from lamplighter.adapters.pdfium_reader import CHILD as PDF_CHILD
 from lamplighter.adapters.pdfium_reader import PdfiumReader
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink, PhoenixViewer
 from lamplighter.adapters.pillow_images import CHILD, PillowImagePreparer
+from lamplighter.adapters.powerpoint import PowerPointFile
 from lamplighter.adapters.redacting import (
     RedactingActStore,
     RedactingArtifactComments,
@@ -182,6 +186,7 @@ from lamplighter.adapters.seatbelt import (
     opener_wall,
     server_wall,
 )
+from lamplighter.adapters.sheet_form import SheetForm
 from lamplighter.adapters.slides import AppSlidesLayout, SlidesForm
 from lamplighter.adapters.sqlite import (
     DeletedNotice,
@@ -359,6 +364,7 @@ from lamplighter.app.link.wire_images import ImageSource
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
 from lamplighter.app.link.wire_model_tests import FreeMemory
 from lamplighter.app.link.wire_self_tests import SelfTestPlace
+from lamplighter.app.link.wire_sheets import SheetSource
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.link_status import ask_status, is_working
@@ -410,7 +416,7 @@ from lamplighter.app.offers import (
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
 from lamplighter.app.other_version import other_version
-from lamplighter.app.owner import Owner, read_owner, told_zone
+from lamplighter.app.owner import Owner, read_owner, today_for_you, told_zone
 from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.prompt_stop import stops_at_ctrl_c
 from lamplighter.app.protected import env_notice
@@ -487,6 +493,7 @@ from lamplighter.app.sign_in_window import Window
 from lamplighter.app.signing_keys import KeySources
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
+from lamplighter.app.slides_files import SlidesFiles
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
 from lamplighter.app.tool_folders import make_tool_folders
@@ -1939,6 +1946,20 @@ def pdf_reader(config: Config) -> PdfiumReader:
     return PdfiumReader(opener_wall(str(PDF_CHILD), config.store.dir, config.protected))
 
 
+def sheet_source(config: Config) -> SheetSource:
+    """Give what works out a sheet, in a walled program, and what writes Excel files."""
+    wall = opener_wall(str(SHEET_CHILD), config.store.dir, config.protected)
+    return SheetSource(IronCalcCalculator(wall), XlsxWorkbooks())
+
+
+def _slides_parts(pages: PageLayouts | None) -> tuple[object, ...]:
+    # Only the app can lay slides out, so without its waits there is no file.
+    if pages is None:
+        return ()
+    layout = AppSlidesLayout(pages.measured)
+    return pages, SlidesFiles(layout, PowerPointFile())
+
+
 def link_wired(
     parts: ServiceParts,
     config: Config,
@@ -1982,6 +2003,7 @@ def link_wired(
             hosted_clients(clock, config.store),
             ImageSource(image_preparer(config)),
             FileSource(pdf_reader(config)),
+            sheet_source(config),
             _link_reader(),
             _app_models(hub),
             *(() if hub is None else (hub,)),
@@ -1994,7 +2016,7 @@ def link_wired(
                 config,
             ),
             files,
-            *(() if parts.page_layouts is None else (parts.page_layouts,)),
+            *_slides_parts(parts.page_layouts),
         ]
     )
     wiring = LinkWiring(
@@ -2271,7 +2293,12 @@ def service_parts(
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
             artifact_parts(
-                artifact_stores_on(connection, config, clock, redaction), pages
+                artifact_stores_on(connection, config, clock, redaction),
+                SheetForm(
+                    sheet_source(config).calculator,
+                    lambda: today_for_you(folder, clock),
+                ),
+                pages,
             ),
         )
 
@@ -3599,13 +3626,16 @@ def artifact_stores_on(
     )
 
 
-def artifact_parts(stores: ArtifactStores, pages: PageLayouts) -> ArtifactParts:
+def artifact_parts(
+    stores: ArtifactStores, sheets: SheetForm, pages: PageLayouts
+) -> ArtifactParts:
     """Give what a run makes artifacts with: the stores, and a form for each type.
 
     A deck is checked as it is seen, so its form waits in `pages` for the app.
     """
     forms: tuple[ArtifactForm, ...] = (
         MarkdownDocuments(),
+        sheets,
         SlidesForm(AppSlidesLayout(pages.measured)),
     )
     return ArtifactParts(
@@ -4537,7 +4567,17 @@ async def _read_until_closed(
     place = _self_test_place()
     # It reads the audit's labels from the bench's book, as the service does.
     built = OwnParts(
-        [loop, SiteSecrets(keychain), connectors, traces, agents, place, book]
+        [
+            loop,
+            SiteSecrets(keychain),
+            connectors,
+            traces,
+            agents,
+            place,
+            book,
+            # A sheet can be read while the service is down too.
+            sheet_source(config),
+        ]
     )
     sources = WireSources(
         config,

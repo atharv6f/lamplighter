@@ -73,8 +73,7 @@ import Observation
         let params = ArtifactGetParams(artifact: wanted.artifact, version: wanted.version)
         let answer = await loader.client.read(Calls.artifactGet, params) { _ in }
         guard case .answered(let first) = answer,
-            case .joined(let shown) = await ArtifactPieces(
-                startingWith: first, client: loader.client)
+            case .joined(let shown) = await ArtifactPieces.all(startingWith: first, loader: loader)
         else { return nil }
         return shown
     }

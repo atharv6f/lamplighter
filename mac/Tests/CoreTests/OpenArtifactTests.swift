@@ -253,3 +253,33 @@ private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifac
     navigation.closeChatPanel(of: chat)
     #expect(navigation.trail == [.chat(chat)])
 }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aSheetsTablesAreReadAndJoinedInPlaceOfItsParts()
+    async
+{
+    let opened = await Opened()
+    await opened.answerFirst(
+        ArtifactGetReturns(
+            artifact: artifact(.sheet, version: 3), version: 3, look: look, parts: "[",
+            nextOffset: 1, atPos: 1))
+    async let rest: Void = opened.open.follow()
+    for (start, text, next) in [
+        (0, String(tripJSON.prefix(40)), 40), (40, String(tripJSON.dropFirst(40)), nil as Int?),
+    ] {
+        let call = await sentCall(opened.farEnd)
+        #expect(call["method"] == .string("sheet.values"))
+        #expect(params(call)["version"] == .int(3))
+        #expect(params(call)["offset"] == .int(start))
+        await opened.farEnd.write(
+            resultLine(
+                callNumber(call),
+                SheetValuesReturns(version: 3, tables: text, nextOffset: next, atPos: 1)))
+    }
+    await rest
+    guard case .shown(let shown) = opened.open.state else {
+        Issue.record("The sheet is not shown.")
+        return
+    }
+    #expect(shown.tables == shownTrip)
+    #expect(shown.parts.isEmpty)
+}

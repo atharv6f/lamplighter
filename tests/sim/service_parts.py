@@ -99,6 +99,7 @@ from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import REVISION, in_use, place_of
 from tests.service_table.counted_telegram import CountedTelegram
 from tests.service_table.world import TicksSeen, open_now
+from tests.sheet_kit import NO_SHEETS
 from tests.sim.faulty_parts import (
     FailingCheck,
     LocalHealth,
@@ -191,6 +192,7 @@ def service_parts(
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
             artifact_parts(
                 artifact_stores_on(connection, config, clock, NO_SECRETS),
+                NO_SHEETS,
                 PageLayouts(HexIds()),
             ),
         )

@@ -16,16 +16,19 @@ struct ArtifactPanel: View {
     @State private var open: OpenArtifact
     @State private var slides = SlidesShown()
     private let loader: ReadLoader
+    private let acts: ActRunner?
 
     init(artifact: ArtifactId, context: ScreenContext, close: @escaping () -> Void) {
         self.close = close
         loader = context.source.loader
+        acts = context.acts
         _open = State(initialValue: OpenArtifact(artifact, loader: context.source.loader))
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            head
+            // Its menu opens over the page.
+            head.zIndex(1)
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Palette.bg)
@@ -50,6 +53,9 @@ struct ArtifactPanel: View {
             }
             Spacer(minLength: 0)
             if let html = slidesText { SlidesHead(html: html, shown: slides) }
+            if case .shown(let shown) = open.state {
+                SaveAsMenu(files: ArtifactFileKind.fromService(shown, loader: loader))
+            }
             IconButton(.close, ChatWords.closePanel, tip: ChatWords.closePanelTip, action: close)
         }
         .frame(height: 56)
@@ -68,7 +74,13 @@ struct ArtifactPanel: View {
                 TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await open.tryAgain() } }
             }
         case .shown(let shown):
-            if let html = slidesText {
+            if shown.artifact.type == .sheet {
+                SheetView(
+                    shown: shown,
+                    sheet: SheetOnPage(shown, loader: loader, acts: acts) { [open] in
+                        await open.tryAgain()
+                    })
+            } else if let html = slidesText {
                 SlidesView(html: html, shown: slides)
             } else if let html = ArtifactPages.text(of: shown) {
                 WalledPageView(html: html)

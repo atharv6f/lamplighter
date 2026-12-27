@@ -25,8 +25,10 @@ from lamplighter.adapters import (
     FakePdfReader,
     FakeSecrets,
     FakeSkillSource,
+    XlsxWorkbooks,
 )
 from lamplighter.adapters.in_memory import InMemoryLedger
+from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app.account_models import HostedClients
 from lamplighter.app.bench_settings import ROLLOUT_RULE
@@ -38,6 +40,7 @@ from lamplighter.app.link.bench_book import BenchBook
 from lamplighter.app.link.skill_adding import LinkReader
 from lamplighter.app.link.wire_files import FileSource
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
+from lamplighter.app.link.wire_sheets import SheetSource
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.service import run_service
@@ -101,6 +104,7 @@ def _wired_as_main(made: Served) -> Served:
             no_connector_sources(),
             BenchBook(bench),
             FileSource(FakePdfReader()),
+            SheetSource(IronCalcCalculator(()), XlsxWorkbooks()),
             LinkReader(FakeSkillSource({}, otherwise=MADE_UP_SKILL)),
         ]
     )

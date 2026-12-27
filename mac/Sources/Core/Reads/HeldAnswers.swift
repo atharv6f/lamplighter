@@ -43,6 +43,21 @@ extension ReadLoader {
         heldAnswers = answers
     }
 
+    /// Sends a read once, whose answer no screen holds: a later piece of a
+    /// long one, or what is behind a number that was pressed.
+    func readOnce<Params, Returns>(_ call: Call<Params, Returns>, _ params: Params) async
+        -> CallAnswer<Returns>
+    {
+        guard let held = heldAnswer(call, params) else {
+            return await client.read(call, params) { _ in }
+        }
+        return switch held.state(as: Returns.self) {
+        case .loaded(let answer): .answered(answer)
+        case .failed(.refused(let error)): .refused(error)
+        default: .noAnswer
+        }
+    }
+
     /// The held answer that fits the read, if it keeps its answer.
     func heldAnswer<Params: Encodable, Returns>(
         _ call: Call<Params, Returns>, _ params: Params

@@ -131,6 +131,20 @@ def test_a_document_is_made_by_the_run_and_its_answer_names_every_part(
     assert isinstance(by, ByRun) and by.session_id == SESSION
 
 
+def test_a_sheet_s_numbers_are_told_after_each_save(chat: ArtifactChat) -> None:
+    text = """{"name": "Bills",
+        "columns": [{"name": "Where"},
+            {"name": "Cost", "type": "number", "total": "=SUM([Cost])"}],
+        "rows": [{"Where": "Alma", "Cost": 30}, {"Where": "Taxi", "Cost": 22}]}"""
+    made = chat.one(call("make_artifact", type="sheet", title="Bills", text=text))
+    assert "- the total of Cost: 52" in made
+    at = made.split()[1].strip(",")
+    row = next(line.split()[1] for line in made.splitlines() if "Taxi" in line)
+    change = {"do": "write", "part": row, "text": '{"Cost": 24}'}
+    saved = chat.one(call("change_artifact", id=at, version=1, changes=[change]))
+    assert "- the total of Cost: 54" in saved
+
+
 @pytest.mark.parametrize(
     "asked",
     [

@@ -557,6 +557,17 @@ from lamplighter.ports.session_search import (
     FoundText,
     SessionSearch,
 )
+from lamplighter.ports.sheet_calculator import (
+    MOST_CELL_CHARS,
+    MOST_GRID_COLUMNS,
+    MOST_GRID_ROWS,
+    CellError,
+    CellValue,
+    Formula,
+    Grid,
+    SheetCalculator,
+    WorkedOut,
+)
 from lamplighter.ports.skill_source import SkillFolder, SkillSource, SourceFile
 from lamplighter.ports.slides_file import SlidesFile
 from lamplighter.ports.slides_layout import (
@@ -686,6 +697,14 @@ from lamplighter.ports.verdict import (
 from lamplighter.ports.visible_text import visible_text, visible_within
 from lamplighter.ports.wall_processes import END_WITHIN_S, WallProcesses
 from lamplighter.ports.web_search import WebHit, WebHits, WebSearch
+from lamplighter.ports.workbook_writer import (
+    BookCell,
+    BookColumn,
+    BookStyle,
+    BookTab,
+    Workbook,
+    WorkbookWriter,
+)
 from lamplighter.ports.workspace import (
     ChangedFile,
     ChangeStatus,
@@ -1383,4 +1402,19 @@ __all__ = [
     "TableSpot",
     "TextRun",
     "TextSpot",
+    "MOST_CELL_CHARS",
+    "MOST_GRID_COLUMNS",
+    "MOST_GRID_ROWS",
+    "CellError",
+    "CellValue",
+    "Formula",
+    "Grid",
+    "SheetCalculator",
+    "WorkedOut",
+    "BookCell",
+    "BookColumn",
+    "BookStyle",
+    "BookTab",
+    "Workbook",
+    "WorkbookWriter",
 ]

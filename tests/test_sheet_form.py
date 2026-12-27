@@ -1,0 +1,683 @@
+"""What a model writes a sheet as: reading it, showing it, and changing it."""
+
+import json
+from collections.abc import Sequence
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
+from lamplighter.adapters.sheet_form import SheetForm
+from lamplighter.core.artifact_changes import Edited, edits_for, since
+from lamplighter.core.artifact_edits import with_edits
+from lamplighter.core.sheet import SheetTable, read_sheet
+from lamplighter.ports import (
+    FIRST,
+    LAST,
+    AddPart,
+    ArtifactAt,
+    ArtifactEdit,
+    ArtifactForm,
+    ArtifactHead,
+    Failure,
+    JsonObject,
+    JsonValue,
+    MovePart,
+    NewPartId,
+    Place,
+    ShapePart,
+    TakeOutPart,
+    Unreadable,
+    WriteCells,
+)
+from tests.artifact_kit import ARTIFACT, PLAIN, open_world, part_id
+from tests.sheet_kit import TODAY
+from tests.sqlite.helpers import run
+
+FORM: ArtifactForm = SheetForm(IronCalcCalculator(()), lambda: TODAY)
+
+RECEIPTS = """
+{"name": "Receipts", "note": "January",
+ "columns": [
+  {"name": "Date", "type": "date"},
+  {"name": "Where", "type": "text", "key": true},
+  {"name": "Amount", "type": "money", "currency": "$", "total": "=SUM([Amount])"},
+  {"name": "Share", "type": "percent", "decimals": 0,
+   "formula": "=[Amount]/SUM([Amount])"}],
+ "numbers": [{"name": "Most", "type": "money", "currency": "$",
+              "formula": "=MAX([Amount])"}],
+ "rows": [
+  {"Date": "2026-01-11", "Where": "Alma", "Amount": 30, "_from": {"email": "Bill"}},
+  {"Date": "2026-01-09", "Where": "City Taxi", "Amount": "$1,022.50"},
+  {"Date": "2025-12-30", "Where": "Rail", "Amount": 64}]}
+"""
+
+
+def ids_from(first: int) -> NewPartId:
+    numbers = iter(range(first, first + 10_000))
+    return lambda: part_id(next(numbers))
+
+
+def made(text: str) -> ArtifactAt:
+    """Give the sheet that a text makes, as it is once saved."""
+    parts = FORM.read(text, ids_from(1))
+    assert not isinstance(parts, Unreadable), parts
+    head = ArtifactHead(ARTIFACT, "sheet", "Receipts", False, False, 3, "", "", None)
+    return with_edits(ArtifactAt(head, 3, PLAIN, ()), parts)
+
+
+def tables(at: ArtifactAt) -> tuple[SheetTable, ...]:
+    return read_sheet(at.parts)
+
+
+def the(at: ArtifactAt, name: str) -> str:
+    """Give the id of a column, a number or a table by its name."""
+    return next(part.part_id for part in at.parts if part.name == name)
+
+
+def row(at: ArtifactAt, number: int) -> str:
+    return tables(at)[0].rows[number].part_id
+
+
+def rewritten(
+    at: ArtifactAt, part: str | None, text: object
+) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
+    said = text if isinstance(text, str) else json.dumps(text)
+    return run(FORM.rewrite(at, FORM.scope(at, part), said, ids_from(500)))
+
+
+def inserted(
+    at: ArtifactAt, place: Place, text: object
+) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
+    return run(FORM.insert(at, place, json.dumps(text), ids_from(500)))
+
+
+def after(
+    at: ArtifactAt, edits: Sequence[ArtifactEdit] | Unreadable | Failure
+) -> ArtifactAt:
+    """Give the sheet with edits saved, which must be edits."""
+    assert isinstance(edits, tuple), edits
+    return with_edits(at, edits)
+
+
+def problems(result: object) -> str:
+    assert isinstance(result, Unreadable), result
+    return "\n".join(result.problems)
+
+
+def cells(at: ArtifactAt) -> list[list[object]]:
+    """Give the first table's cells, None where one is empty or worked out."""
+    table = tables(at)[0]
+    return [
+        [each.cells.get(column.part_id) for column in table.columns]
+        for each in table.rows
+    ]
+
+
+def test_a_text_becomes_a_table_with_columns_numbers_and_rows() -> None:
+    at = made(RECEIPTS)
+    (table,) = tables(at)
+    amount = the(at, "Amount")
+    assert [column.name for column in table.columns] == [
+        "Date",
+        "Where",
+        "Amount",
+        "Share",
+    ]
+    assert table.columns[2].total == f"=SUM([{amount}])"
+    assert table.columns[3].formula == f"=[{amount}]/SUM([{amount}])"
+    assert table.numbers[0].formula == f"=MAX([{amount}])"
+    assert cells(at)[1] == ["2026-01-09", "City Taxi", 1022.5, None]
+    source = table.rows[0].source
+    assert source is not None and (source.kind, source.title) == ("email", "Bill")
+
+
+def test_the_example_in_the_words_is_a_sheet_with_no_faults() -> None:
+    example = FORM.how_to.partition("\n\n")[2].partition("\n\nFor more")[0]
+    at = made(example)
+    assert run(FORM.faults(at)) == ()
+    assert len(tables(at)[0].rows) == 2
+
+
+def test_what_is_written_can_be_read_again_and_makes_no_edits() -> None:
+    at = made(RECEIPTS)
+    text = FORM.written(at, FORM.scope(at, None))
+    assert "p-" not in text
+    assert made(text).parts == at.parts
+    assert rewritten(at, None, text) == ()
+    for part in at.parts:
+        scope = FORM.scope(at, part.part_id)
+        assert rewritten(at, part.part_id, FORM.written(at, scope)) == ()
+
+
+def test_two_tables_are_written_and_read_again() -> None:
+    one = json.loads(RECEIPTS)
+    two = {"name": "Notes", "columns": ["Note"], "rows": [{"Note": "Pay on Friday"}]}
+    at = made(json.dumps({"tables": [one, two]}))
+    assert made(FORM.written(at, FORM.scope(at, None))).parts == at.parts
+    edits = rewritten(at, None, {"tables": [{"name": "Notes"}, {"name": "Receipts"}]})
+    assert isinstance(edits, tuple)
+    assert [type(edit) for edit in edits] == [MovePart]
+    assert [table.name for table in tables(after(at, edits))] == ["Notes", "Receipts"]
+
+
+def test_a_block_of_code_round_the_text_is_taken_off() -> None:
+    assert made(f"```json{RECEIPTS}```").parts == made(RECEIPTS).parts
+
+
+def test_a_model_sees_ids_cells_and_what_formulas_come_to() -> None:
+    at = made(RECEIPTS)
+    text = run(FORM.shown(at, None))
+    assert isinstance(text, str)
+    assert f"{the(at, 'Amount')} " in text and "comes to $1,116.50" in text
+    assert "comes to $1,022.50" in text
+    first = f'{row(at, 0)} ["2026-01-11", "Alma", 30, "3%"] from {{"email": "Bill"}}'
+    assert first in text
+    assert "Rows 1 to 3 of 3" in text
+
+
+def test_a_long_table_is_shown_in_pieces_and_never_cut_by_a_rewrite() -> None:
+    many = {"name": "Long", "columns": ["N"], "rows": [{"N": n} for n in range(250)]}
+    at = made(json.dumps(many))
+    text = run(FORM.shown(at, None))
+    assert isinstance(text, str)
+    assert "Rows 1 to 100 of 250" in text
+    assert f"Read the part {row(at, 100)}" in text
+    more = run(FORM.shown(at, row(at, 100)))
+    assert isinstance(more, str)
+    assert "Rows 101 to 200 of 250" in more and f"{row(at, 100)} [100]" in more
+    few = {**many, "rows": [{"N": n} for n in range(100)]}
+    assert "leaves out 150" in problems(rewritten(at, None, few))
+    renamed = after(at, rewritten(at, None, {"name": "Longer"}))
+    assert tables(renamed)[0].name == "Longer" and len(cells(renamed)) == 250
+
+
+def test_a_row_takes_the_cells_that_are_written_and_keeps_the_rest() -> None:
+    at = made(RECEIPTS)
+    edits = rewritten(at, row(at, 0), {"amount": 31})
+    assert edits == (WriteCells(row(at, 0), 3, {the(at, "Amount"): 31}),)
+    emptied = after(at, rewritten(at, row(at, 0), {"Date": None}))
+    assert cells(emptied)[0] == [None, "Alma", 30, None]
+
+
+def test_a_cell_s_scope_is_its_row() -> None:
+    at = made(RECEIPTS)
+    cell = f"{row(at, 1)}.{the(at, 'Amount')}"
+    assert FORM.scope(at, cell) == (row(at, 1),)
+    assert FORM.label(at, cell) == "Amount of City Taxi"
+    assert FORM.label(at, the(at, "Share")) == "Share"
+    assert FORM.scope(at, "p-ffffffffffff") == ()
+    assert FORM.label(at, "p-ffffffffffff") == ""
+
+
+def test_a_row_is_found_again_by_its_key() -> None:
+    at = made(RECEIPTS)
+    text = json.loads(RECEIPTS)
+    text["rows"] = [
+        {"Where": "Post office", "Amount": 9.2},
+        {"Where": "rail", "Amount": 70},
+        {"Where": "Alma", "Amount": 30},
+    ]
+    now = after(at, rewritten(at, None, text))
+    assert [each.part_id for each in tables(now)[0].rows] == [
+        part_id(500),
+        row(at, 2),
+        row(at, 0),
+    ]
+    assert cells(now)[1] == ["2025-12-30", "rail", 70, None]
+
+
+def test_rows_with_no_key_keep_their_ids_where_nothing_changed() -> None:
+    columns = ["Task", "Who"]
+    first = [{"Task": "Bake", "Who": "Ada"}, {"Task": "Cook"}, {"Task": "Wash"}]
+    at = made(json.dumps({"name": "To do", "columns": columns, "rows": first}))
+    rows = [{"Task": "Shop"}, {"Task": "Cook"}, {"Task": "Wash"}, {"Task": "Rest"}]
+    now = after(at, rewritten(at, None, {"rows": rows}))
+    ids = [each.part_id for each in tables(now)[0].rows]
+    assert ids == [row(at, 0), row(at, 1), row(at, 2), part_id(500)]
+    # The first row is another task now, so it doesn't keep who did the old one.
+    assert cells(now)[0] == ["Shop", None]
+
+
+def test_a_new_name_of_a_column_holds_in_every_formula() -> None:
+    at = made(RECEIPTS)
+    amount = the(at, "Amount")
+    text = {"name": "Cost", "type": "money", "total": "=AVERAGE([Cost])"}
+    edits = rewritten(at, amount, text)
+    assert isinstance(edits, tuple) and len(edits) == 1
+    assert isinstance(edits[0], ShapePart)
+    now = after(at, edits)
+    assert "=[Cost]/SUM([Cost])" in FORM.written(now, FORM.scope(now, None))
+    assert cells(now) == cells(at)
+
+
+def test_a_column_of_a_new_type_takes_the_cells_that_fit() -> None:
+    text = {"name": "T", "columns": ["Cost"], "rows": [{"Cost": "$12"}, {"Cost": "?"}]}
+    at = made(json.dumps(text))
+    now = after(at, rewritten(at, the(at, "Cost"), {"name": "Cost", "type": "number"}))
+    assert cells(now) == [[12], ["?"]]
+    found = run(FORM.faults(now))
+    assert found == (
+        f"{row(at, 1)}: its cell in Cost is no number. Write it as 1234.5.",
+    )
+
+
+def test_a_whole_table_written_anew_makes_its_cells_fit_too() -> None:
+    text = {"name": "T", "columns": ["Cost"], "rows": [{"Cost": "$12"}]}
+    at = made(json.dumps(text))
+    again = {"name": "T", "columns": [{"name": "Cost", "type": "number"}]}
+    assert cells(after(at, rewritten(at, None, again))) == [[12]]
+
+
+def test_a_currency_that_was_saved_damaged_stays_out_of_every_format() -> None:
+    at = made(RECEIPTS)
+    parts = tuple(
+        replace(part, settings={**part.settings, "currency": '"x'}) for part in at.parts
+    )
+    (table,) = read_sheet(parts)
+    assert {column.form.currency for column in table.columns} == {""}
+
+
+def test_the_results_are_the_numbers_and_the_totals_as_you_read_them() -> None:
+    at = made(RECEIPTS)
+    assert run(FORM.results(at)) == (
+        "Most: $1,022.50",
+        "the total of Amount: $1,116.50",
+    )
+    two = {"tables": [json.loads(RECEIPTS), {**json.loads(RECEIPTS), "name": "B"}]}
+    found = run(FORM.results(made(json.dumps(two))))
+    assert isinstance(found, tuple) and found[2] == "B, Most: $1,022.50"
+
+
+def test_one_rule_changes_every_row_it_is_for() -> None:
+    at = made(RECEIPTS)
+    amount = the(at, "Amount")
+    now = after(at, rewritten(at, amount, {"set": "=[Amount]*2"}))
+    assert [each[2] for each in cells(now)] == [60, 2045, 128]
+    some = {"set": "=ROUND([Amount]*1.05,2)", "where": "=[Date]<DATE(2026,1,10)"}
+    now = after(at, rewritten(at, amount, some))
+    assert [each[2] for each in cells(now)] == [30, 1073.63, 67.2]
+    days = after(at, rewritten(at, the(at, "Date"), {"set": "=[Date]+1"}))
+    assert cells(days)[2][0] == "2025-12-31"
+
+
+def test_a_rule_writes_money_that_can_be_paid() -> None:
+    at = made(RECEIPTS)
+    at = after(at, rewritten(at, row(at, 0), {"Amount": 46.5}))
+    now = after(at, rewritten(at, the(at, "Amount"), {"set": "=[Amount]*1.05"}))
+    assert [each[2] for each in cells(now)] == [48.83, 1073.63, 67.2]
+
+
+def test_a_rule_leaves_an_empty_cell_empty_and_a_wrong_answer_out() -> None:
+    at = made(RECEIPTS)
+    amount = the(at, "Amount")
+    at = after(at, rewritten(at, row(at, 0), {"Amount": None}))
+    now = after(at, rewritten(at, amount, {"set": "=[Amount]+1"}))
+    assert [each[2] for each in cells(now)] == [None, 1023.5, 65]
+    wrong = problems(rewritten(at, amount, {"set": "=1/0"}))
+    assert row(at, 0) in wrong and "divides by zero" in wrong
+    huge = problems(rewritten(at, amount, {"set": "=10^300"}))
+    assert "too large a number" in huge
+    share = problems(rewritten(at, the(at, "Share"), {"set": "=1"}))
+    assert "change its formula" in share
+    assert "there is none" in problems(rewritten(at, amount, {"where": "=TRUE"}))
+
+
+def test_rows_are_added_and_one_with_a_key_that_is_there_is_written_over() -> None:
+    at = made(RECEIPTS)
+    table = the(at, "Receipts")
+    text = {"rows": [{"Where": "Alma", "Amount": 5}, {"Where": "Café", "Amount": 3}]}
+    now = after(at, inserted(at, Place(table, row(at, 0)), text))
+    assert [each[1:3] for each in cells(now)] == [
+        ["Alma", 5],
+        ["Café", 3],
+        ["City Taxi", 1022.5],
+        ["Rail", 64],
+    ]
+    assert inserted(now, Place(table, LAST), text) == ()
+    alone = after(at, inserted(at, Place(table, LAST), {"Where": "Bar"}))
+    assert cells(alone)[3][1] == "Bar"
+
+
+def test_columns_and_numbers_are_added_to_a_table() -> None:
+    at = made(RECEIPTS)
+    table, amount = the(at, "Receipts"), the(at, "Amount")
+    text = {
+        "columns": [
+            {"name": "Tax", "type": "number", "formula": "=[Amount]*0.2"},
+            {"name": "Paid", "type": "tick"},
+        ],
+        "numbers": [{"name": "Paid", "formula": "=COUNTIF([Paid],TRUE)"}],
+        "rows": [{"Where": "Rail", "Paid": True}],
+    }
+    now = after(at, inserted(at, Place(table, amount), text))
+    (changed,) = tables(now)
+    assert [column.name for column in changed.columns] == [
+        "Date",
+        "Where",
+        "Amount",
+        "Tax",
+        "Paid",
+        "Share",
+    ]
+    assert [number.name for number in changed.numbers] == ["Paid", "Most"]
+    assert cells(now)[2][4] is True
+    assert run(FORM.faults(now)) == ()
+
+
+def test_a_table_is_added_beside_another() -> None:
+    at = made(RECEIPTS)
+    text = {"name": "Notes", "columns": ["Note"]}
+    now = after(at, inserted(at, Place(None, the(at, "Receipts")), text))
+    assert [table.name for table in tables(now)] == ["Receipts", "Notes"]
+    assert "Only a table" in problems(inserted(at, Place(row(at, 0), LAST), {"a": 1}))
+
+
+def test_what_a_table_leaves_out_of_its_lists_is_taken_out() -> None:
+    at = made(RECEIPTS)
+    text = json.loads(RECEIPTS)
+    text["numbers"] = []
+    del text["columns"][3], text["rows"][1]
+    edits = rewritten(at, None, text)
+    assert isinstance(edits, tuple)
+    assert set(edits) == {
+        TakeOutPart(the(at, "Share"), 3),
+        TakeOutPart(the(at, "Most"), 3),
+        TakeOutPart(row(at, 1), 3),
+    }
+
+
+def test_sorting_moves_as_few_rows_as_it_can() -> None:
+    at = made(RECEIPTS)
+    text = json.loads(RECEIPTS)
+    text["rows"] = [*text["rows"][1:], text["rows"][0]]
+    edits = rewritten(at, None, text)
+    assert edits == (MovePart(row(at, 0), 3, the(at, "Receipts"), row(at, 2)),)
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        ({"columns": []}, "needs `columns`"),
+        ({"columns": "Date"}, "`columns` is written as a list"),
+        ({"columns": ["A", "a"]}, "Two columns are called a"),
+        ({"columns": ["A[1]"]}, "can't have [ or ]"),
+        ({"columns": [{"name": "A", "type": "sum"}]}, "no type of text"),
+        ({"columns": [{"name": "A", "width": 3}]}, "no `width`"),
+        ({"columns": [{"name": "A", "type": "choice"}]}, "needs `choices`"),
+        (
+            {"columns": [{"name": "A", "type": "money", "currency": '"$'}]},
+            "`currency` is a sign",
+        ),
+        ({"columns": [{"name": "A", "type": "number", "decimals": 99}]}, "0 to 10"),
+        (
+            {"columns": [{"name": "A", "formula": "=[B]"}]},
+            "The formula of the col",
+        ),
+        ({"columns": [{"name": "A", "formula": "=B2"}]}, "goes in [ ]"),
+        ({"numbers": [{"name": "All"}]}, "needs a `formula`"),
+        ({"rows": [{"Price": 3}]}, "there is no such column"),
+        ({"rows": [{"Amount": "about 3"}]}, "Row 1: about 3 in Amount is no number"),
+        ({"rows": [{"Amount": "12%"}]}, "is a percent"),
+        ({"rows": [{"Amount": True}]}, "is no number"),
+        ({"rows": [{"Amount": 1e300}]}, "too large"),
+        ({"rows": [{"Date": "11 January"}]}, "is no day"),
+        ({"rows": [{"Where": "=1+1"}]}, "is a formula"),
+        ({"rows": [{"Where": ["a"]}]}, "holds one value"),
+        ({"rows": [{"Where": "x", "_from": {"fax": "a"}}]}, "is one of email"),
+        ({"rows": ["Alma"]}, "A row is written as an object"),
+        ({"name": ""}, "name is missing"),
+        ({"colour": "red"}, "A table has no `colour`"),
+    ],
+)
+def test_what_is_wrong_is_said_in_words(change: dict[str, object], said: str) -> None:
+    text = json.dumps({**json.loads(RECEIPTS), **change})
+    assert said in problems(FORM.read(text, ids_from(1)))
+
+
+@pytest.mark.parametrize("text", ["", "[]", "{", '{"a": NaN}', "[" * 100_000, "null"])
+def test_a_text_that_is_no_sheet_is_never_an_exception(text: str) -> None:
+    assert isinstance(FORM.read(text, ids_from(1)), Unreadable)
+    at = made(RECEIPTS)
+    assert isinstance(rewritten(at, row(at, 0), text), Unreadable)
+
+
+def test_only_the_first_problems_are_told() -> None:
+    text = {**json.loads(RECEIPTS), "rows": [{"Amount": "?"}] * 40}
+    found = FORM.read(json.dumps(text), ids_from(1))
+    assert isinstance(found, Unreadable)
+    assert len(found.problems) == 14 and found.problems[12].startswith("28 more")
+
+
+@pytest.mark.parametrize(
+    ("kind", "written", "kept"),
+    [
+        ("percent", "15%", 0.15),
+        ("percent", 0.07, 0.07),
+        ("percent", "7%", 0.07),
+        ("number", "-1,234.50", -1234.5),
+        ("number", "−3", -3),
+        ("money", "€ 12", 12),
+        ("money", "-$4.20", -4.2),
+        ("money", "12 kr", 12),
+        ("tick", "yes", True),
+        ("tick", False, False),
+        ("date", "2026-01-11T09:30", "2026-01-11"),
+        ("text", 47, "47"),
+        ("text", True, "Yes"),
+        ("choice", "meals", "Meals"),
+        ("number", "", None),
+    ],
+)
+def test_a_cell_is_kept_in_the_form_of_its_column(
+    kind: str, written: object, kept: object
+) -> None:
+    column = {"name": "A", "type": kind}
+    if kind == "choice":
+        column = {"name": "A", "type": kind, "choices": ["Meals", "Travel"]}
+    at = made(
+        json.dumps({"name": "T", "columns": [column, "B"], "rows": [{"A": written}]})
+    )
+    assert cells(at) == [[kept, None]]
+
+
+def test_faults_name_the_part_and_say_what_is_wrong() -> None:
+    text = json.loads(RECEIPTS)
+    text["rows"] = [{"Where": "Alma"}, {"Where": "alma"}]
+    text["numbers"] = [{"name": "Rate", "formula": "=1/SUM([Amount])"}]
+    text["columns"][2]["total"] = "=AVERAGE([Amount])"
+    at = made(json.dumps(text))
+    assert run(FORM.faults(at)) == (
+        f"{the(at, 'Amount')}: the total of Amount has no answer. Divides by zero.",
+        f"{the(at, 'Share')}: the formula of Share has no answer in 2 rows. "
+        f"Divides by zero. The first is {row(at, 0)}.",
+        f"{the(at, 'Rate')}: the number Rate has no answer. Divides by zero.",
+        f"{the(at, 'Receipts')}: 2 rows have the same key, alma. A key finds one row.",
+    )
+
+
+def test_a_calculator_that_can_t_run_is_a_failure() -> None:
+    form = SheetForm(IronCalcCalculator(("/no/such/wall",)), lambda: TODAY)
+    at = made(RECEIPTS)
+    assert isinstance(run(form.faults(at)), Failure)
+    assert isinstance(run(form.shown(at, None)), Failure)
+    scope = form.scope(at, the(at, "Amount"))
+    rule = '{"set": "=1"}'
+    assert isinstance(run(form.rewrite(at, scope, rule, ids_from(500))), Failure)
+
+
+def test_every_added_part_goes_after_one_that_is_there() -> None:
+    parts = FORM.read(RECEIPTS, ids_from(1))
+    assert isinstance(parts, tuple)
+    there = {None, LAST}
+    for part in parts:
+        assert isinstance(part, AddPart)
+        assert part.parent in there and part.after in there
+        there.add(part.part_id)
+
+
+def test_the_store_takes_a_sheet_and_every_kind_of_change(tmp_path: Path) -> None:
+    world = open_world(tmp_path)
+    parts = FORM.read(RECEIPTS, ids_from(1))
+    assert isinstance(parts, tuple)
+    world.make(*parts)
+    text = json.loads(RECEIPTS)
+    del text["columns"][3]
+    text["columns"].insert(0, {"name": "Paid", "type": "tick"})
+    text["rows"] = [
+        {"Where": "Rail", "Paid": True},
+        {"Where": "Bar", "Amount": 3, "_from": {"web": "Menu"}},
+        {"Where": "Alma", "Date": None},
+    ]
+    at = world.now()
+    edits = rewritten(at, None, text)
+    assert isinstance(edits, tuple)
+    world.saved(*edits)
+    now = world.now()
+    assert cells(now) == [
+        [True, "2025-12-30", "Rail", 64],
+        [None, None, "Bar", 3],
+        [None, None, "Alma", 30],
+    ]
+    assert [part.part_id for part in now.parts] == [
+        part.part_id for part in with_edits(at, edits).parts
+    ]
+
+
+def test_a_bare_list_of_cells_goes_by_the_order_of_the_columns() -> None:
+    at = made(RECEIPTS)
+    written: list[JsonValue] = ["2026-01-08", "City Taxi", 24]
+    assert cells(after(at, rewritten(at, row(at, 1), written)))[1][:3] == written
+    # With a place for the column that is worked out, which is left aside.
+    assert rewritten(at, row(at, 1), [*written, 0.5]) == rewritten(
+        at, row(at, 1), written
+    )
+    assert "The row has 2 cells, and the table has 4 columns" in problems(
+        rewritten(at, row(at, 1), ["City Taxi", 24])
+    )
+
+
+def test_a_column_of_numbers_with_no_type_is_one_of_numbers() -> None:
+    at = made(
+        """{"name": "Runs", "columns": ["Day", "Km", {"name": "Code"}, "Empty"],
+        "rows": [["Monday", 5, "7", null], {"Day": "Tuesday", "Km": 6.5, "Code": 8}]}"""
+    )
+    types = [column.form.type for column in tables(at)[0].columns]
+    assert types == ["text", "number", "text", "text"]
+
+
+@pytest.mark.parametrize(
+    "formula",
+    [
+        "=SUM([Amount])",
+        "=1+AVERAGE([Amount])",
+        '=SUMIF([Where],"Alma",[Amount])',
+        '=SUMIF([Amount],">2")',
+        '=SUMIFS([Amount],[Where],"Alma")',
+        "=SUMPRODUCT([Tip],[Amount])",
+    ],
+)
+def test_a_sum_of_a_column_of_texts_is_refused(formula: str) -> None:
+    # Excel gives 0 for it, and nobody would be told.
+    sheet = {
+        "name": "Bills",
+        "columns": [
+            {"name": "Where", "type": "text"},
+            {"name": "Tip", "type": "number"},
+            {"name": "Amount", "type": "text"},
+        ],
+        "numbers": [{"name": "All", "formula": formula}],
+    }
+    said = FORM.read(json.dumps(sheet), ids_from(1))
+    assert "adds up Amount, whose type is text" in problems(said)
+    sheet["numbers"] = [{"name": "All", "formula": '=COUNTIF([Amount],"4")'}]
+    assert isinstance(FORM.read(json.dumps(sheet), ids_from(1)), tuple)
+
+
+def test_what_is_wrong_in_a_new_sheet_comes_with_how_to_write_one() -> None:
+    said = FORM.read("| Item | Cost |", ids_from(1))
+    assert isinstance(said, Unreadable)
+    assert said.problems[0].startswith("The text is not JSON.")
+    assert said.problems[-1] == FORM.how_to
+
+
+def test_one_thing_alone_is_added_as_what_it_is() -> None:
+    at = made(RECEIPTS)
+    table = tables(at)[0].part_id
+    number = {"name": "Least", "type": "money", "formula": "=MIN([Amount])"}
+    column = {"name": "Double", "type": "money", "formula": "=[Amount]*2"}
+    plain = {"name": "Paid", "type": "tick"}
+    for thing, among in ((number, "numbers"), (column, "columns"), (plain, "columns")):
+        now = after(at, inserted(at, Place(table, LAST), thing))
+        names = [each.name for each in getattr(tables(now)[0], among)]
+        assert names[-1] == thing["name"]
+        assert len(tables(now)[0].rows) == 3
+    # A row says the table's own columns.
+    now = after(at, inserted(at, Place(table, LAST), {"Where": "Bar", "Amount": 4}))
+    assert len(tables(now)[0].rows) == 4
+
+
+def test_a_number_goes_where_it_is_put() -> None:
+    at = made(RECEIPTS)
+    table = tables(at)[0].part_id
+    more = {"numbers": [{"name": "Least", "formula": "=MIN([Amount])"}]}
+    for place, order in ((FIRST, ["Least", "Most"]), (the(at, "Most"), None)):
+        now = after(at, inserted(at, Place(table, place), more))
+        names = [number.name for number in tables(now)[0].numbers]
+        assert names == (order or ["Most", "Least"])
+
+
+def test_what_is_no_table_and_goes_beside_one_goes_into_it() -> None:
+    # A change names a part to put things after, and none to put them in.
+    at = made(RECEIPTS)
+    table = tables(at)[0].part_id
+    for place, order in (
+        (table, [0, 1, 2, 3]),
+        (LAST, [0, 1, 2, 3]),
+        (FIRST, [3, 0, 1, 2]),
+    ):
+        now = after(at, inserted(at, Place(None, place), {"rows": [["", "Bar", 4]]}))
+        assert len(tables(now)) == 1
+        places = ["Alma", "City Taxi", "Rail", "Bar"]
+        assert [line[1] for line in cells(now)] == [places[each] for each in order]
+    second = {"name": "Plan", "columns": ["Shop"]}
+    assert len(tables(after(at, inserted(at, Place(None, table), second)))) == 2
+
+
+def test_a_chat_adds_to_a_table_by_the_shared_changes() -> None:
+    at = made(RECEIPTS)
+    table = tables(at)[0].part_id
+    changes: list[JsonObject] = [
+        {"do": "add", "after": table, "text": '{"rows": [["2026-01-12", "Bar", 4]]}'},
+        {
+            "do": "add",
+            "before": the(at, "Most"),
+            "text": """{"numbers": [
+            {"name": "All", "formula": "=SUM([Amount])"}]}""",
+        },
+        {"do": "remove", "part": row(at, 0)},
+        {"do": "write", "part": row(at, 1), "text": '{"Amount": 5}'},
+    ]
+    done = run(edits_for(FORM, at, since(at, at), changes, ids_from(500)))
+    assert isinstance(done, Edited), done
+    assert [line[1:3] for line in cells(done.at)] == [
+        ["City Taxi", 5],
+        ["Rail", 64],
+        ["Bar", 4],
+    ]
+    assert [number.name for number in tables(done.at)[0].numbers] == ["All", "Most"]
+
+
+def test_what_stands_beside_the_tables_is_not_dropped_without_a_word() -> None:
+    text = {"tables": [json.loads(RECEIPTS)], "numbers": [{"name": "All"}]}
+    said = problems(FORM.read(json.dumps(text), ids_from(1)))
+    assert "`numbers` can't stand beside `tables`" in said
+
+
+def test_a_number_that_uses_another_is_told_how_to_do_without() -> None:
+    text = json.loads(RECEIPTS)
+    text["numbers"].append({"name": "Tax", "formula": "=[Most]*0.2"})
+    said = problems(FORM.read(json.dumps(text), ids_from(1)))
+    assert "The number Tax can't use the number Most." in said
+    assert "no column" not in said and "needs a `formula`" not in said

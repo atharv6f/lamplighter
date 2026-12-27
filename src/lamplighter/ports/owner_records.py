@@ -164,6 +164,16 @@ SPACING_VALUES: tuple[Spacing, ...] = (
     "airy",
 )
 
+# What a change does to an artifact.
+type ArtifactChangeKind = Literal["replace", "write", "add", "remove", "move"]
+ARTIFACT_CHANGE_KIND_VALUES: tuple[ArtifactChangeKind, ...] = (
+    "replace",
+    "write",
+    "add",
+    "remove",
+    "move",
+)
+
 # Why something needs the owner.
 type AttentionKind = Literal[
     "question",
@@ -883,6 +893,24 @@ PROOF_KIND_VALUES: tuple[ProofKind, ...] = (
     "code",
 )
 
+# What a file made from an artifact is.
+type ArtifactFile = Literal["excel", "csv", "powerpoint"]
+ARTIFACT_FILE_VALUES: tuple[ArtifactFile, ...] = (
+    "excel",
+    "csv",
+    "powerpoint",
+)
+
+# What a row of a sheet came from.
+type RowSourceKind = Literal["email", "file", "web", "event", "chat"]
+ROW_SOURCE_KIND_VALUES: tuple[RowSourceKind, ...] = (
+    "email",
+    "file",
+    "web",
+    "event",
+    "chat",
+)
+
 # Who wrote a skill. It decides what putting it in use takes.
 type SkillAuthor = Literal["you", "lamplighter", "someone_else"]
 SKILL_AUTHOR_VALUES: tuple[SkillAuthor, ...] = (
@@ -971,6 +999,34 @@ class Artifact:
 
     # Its newest version.
     version: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactChangeAsked:
+    """One change to an artifact. A part's text is written as its type is written in
+    a chat: a row of a sheet is a JSON object of its cells by their columns' names,
+    with only the cells that change."""
+
+    # What it does.
+    kind: ArtifactChangeKind
+
+    # The id of the part to change.
+    part: str | None = None
+
+    # For `replace`: the words now.
+    old: str | None = None
+
+    # For `replace`: the words in their place. Empty takes them out.
+    new: str | None = None
+
+    # For `write` and `add`: the text.
+    text: str | None = None
+
+    # For `add` and `move`: the id of the part to go after, or `first` or `last`.
+    after: str | None = None
+
+    # For `add` and `move`: the id of the part to go before.
+    before: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4509,6 +4565,48 @@ class Argument:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class RowBehind:
+    """A row that a number counts."""
+
+    # The row's id.
+    part: str
+
+    # A few of its cells, as the sheet shows them. The one that was counted comes last.
+    cells: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PartOfNumber:
+    """One thing a number is worked out from: a cell beside it, or rows."""
+
+    # What it is, such as `Total of Amount, What for is Meals`.
+    words: str
+
+    # What it comes to.
+    shown: str
+
+    # The first rows it counts, 50 at most. Empty for a cell.
+    rows: tuple[RowBehind, ...]
+
+    # How many rows it counts.
+    count: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RowsCameFrom:
+    """The different things of one kind that rows came from."""
+
+    # What they are.
+    kind: RowSourceKind
+
+    # How many.
+    count: int
+
+    # The titles of the first ones, 50 at most. An email's is its subject.
+    titles: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Skill:
     """One skill."""
 
@@ -4850,6 +4948,41 @@ class ArtifactGetReturns:
     next_offset: int | None = None
 
     # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactChangeParams:
+    """Save changes made in the app as the artifact's next version, all of them or
+    none. Two cells of one row can be written at once from two places."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The version the owner was shown. Changes to other parts since then don't matter.
+    version: int
+
+    # The changes, made one after another.
+    changes: tuple[ArtifactChangeAsked, ...]
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactChangeReturns:
+    """Save changes made in the app as the artifact's next version, all of them or
+    none. Two cells of one row can be written at once from two places."""
+
+    # The version that holds the changes. The one shown, when they change nothing.
+    version: int
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
     at_pos: Pos
 
 
@@ -9752,6 +9885,131 @@ class InstructionsSaveReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SheetValuesParams:
+    """What each cell, total and number of a sheet shows, worked out now. It comes in
+    pieces as `artifact.get` does. `no_such` when the artifact is no sheet."""
+
+    # Which sheet.
+    artifact: ArtifactId
+
+    # The version to show. Left out, the newest.
+    version: int | None = None
+
+    # Where to start in the text of the tables, in Unicode code points. Left out, at its
+    # start.
+    offset: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SheetValuesReturns:
+    """What each cell, total and number of a sheet shows, worked out now. It comes in
+    pieces as `artifact.get` does. `no_such` when the artifact is no sheet."""
+
+    # The version shown.
+    version: int
+
+    # A piece of the tables as JSON text. Whole, it is a list. A table has `id`, `name`,
+    # `note`, `columns`, `numbers`, `rows` and `rows_left`, how many rows are not in it.
+    # A column has `id`, `name`, `type`, `choices`, `right` (whether it stands on the
+    # right), `worked` (whether a formula fills it) and `total` (null, or a value). A
+    # number has `id`, `name` and `value`, which is a value too. A row has `id` and
+    # `cells`, a value for each column. A value has `text`, `wrong` when its formula has
+    # no answer, and `day` when it is one, as 2026-01-31.
+    tables: str
+
+    # Where the next piece starts. Null at the end.
+    next_offset: int | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SheetBehindParams:
+    """What is behind a number of a sheet: the rows it counts, what it is worked out
+    from, and where the rows came from. `no_such` when the artifact is no sheet, or
+    has no such number."""
+
+    # Which sheet.
+    artifact: ArtifactId
+
+    # The version that is shown. Left out, the newest.
+    version: int | None = None
+
+    # The number's id, a column's id for its total, or a cell: its row's id, a dot and
+    # its column's id.
+    part: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SheetBehindReturns:
+    """What is behind a number of a sheet: the rows it counts, what it is worked out
+    from, and where the rows came from. `no_such` when the artifact is no sheet, or
+    has no such number."""
+
+    # What the number is called.
+    name: str
+
+    # What it comes to.
+    shown: str
+
+    # What it is worked out from. Empty for a cell that was written.
+    parts: tuple[PartOfNumber, ...]
+
+    # Where its rows came from. Empty when nothing says so.
+    came_from: tuple[RowsCameFrom, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactFileParams:
+    """An artifact as a file, in pieces small enough for one line each. Nothing is
+    saved on this Mac. Ask again with the `version` of the first answer and its
+    `next_offset`, and join the bytes. `no_such` when an artifact of its type can't
+    be made into such a file."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The version to make the file from. Left out, the newest.
+    version: int | None = None
+
+    # What file.
+    as_: ArtifactFile
+
+    # Where the piece starts, in bytes. Left out, at the file's start.
+    offset: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactFileReturns:
+    """An artifact as a file, in pieces small enough for one line each. Nothing is
+    saved on this Mac. Ask again with the `version` of the first answer and its
+    `next_offset`, and join the bytes. `no_such` when an artifact of its type can't
+    be made into such a file."""
+
+    # The version it was made from.
+    version: int
+
+    # A name for the file, made from the title.
+    name: str
+
+    # The size of the whole file, in bytes.
+    size: int
+
+    # The piece.
+    base64: str
+
+    # Where the next piece starts, in bytes. Null at the end.
+    next_offset: int | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SkillListParams:
     """Every skill: in use, suggested, on trial, waiting, and left out."""
 
@@ -10130,6 +10388,19 @@ CALLS = {
         confirm=None,
         safe_mode=None,
         reasons=(),
+    ),
+    "artifact.change": CallRow(
+        name="artifact.change",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactChangeParams,
+        returns=ArtifactChangeReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(
+            "bad_change",
+            "changed_since_shown",
+        ),
     ),
     "delivery.shown": CallRow(
         name="delivery.shown",
@@ -11902,6 +12173,36 @@ CALLS = {
             "bad_setting",
         ),
     ),
+    "sheet.values": CallRow(
+        name="sheet.values",
+        kind="read",
+        capability="artifacts",
+        params=SheetValuesParams,
+        returns=SheetValuesReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "sheet.behind": CallRow(
+        name="sheet.behind",
+        kind="read",
+        capability="artifacts",
+        params=SheetBehindParams,
+        returns=SheetBehindReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "artifact.file": CallRow(
+        name="artifact.file",
+        kind="read",
+        capability="artifacts",
+        params=ArtifactFileParams,
+        returns=ArtifactFileReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "skill.list": CallRow(
         name="skill.list",
         kind="read",
@@ -12036,7 +12337,17 @@ MESSAGES = {
 
 # Every capability, by name.
 CAPABILITIES = {
-    "artifacts": CapabilityRow("artifacts", ("artifact.get",), ("sessions",)),
+    "artifacts": CapabilityRow(
+        "artifacts",
+        (
+            "artifact.get",
+            "artifact.change",
+            "sheet.values",
+            "sheet.behind",
+            "artifact.file",
+        ),
+        ("sessions",),
+    ),
     "notices": CapabilityRow("notices", ("notice.list",), ("watch",)),
     "sessions": CapabilityRow(
         "sessions",
@@ -12491,6 +12802,7 @@ CAPABILITIES = {
 
 # Every reason a call is refused, by name.
 REASONS = {
+    "bad_change": ReasonRow("bad_change", "invalid_input", False),
     "bad_image": ReasonRow("bad_image", "invalid_input", False),
     "bad_file": ReasonRow("bad_file", "invalid_input", False),
     "not_settled": ReasonRow("not_settled", "conflict", False),

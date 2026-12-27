@@ -164,6 +164,8 @@ READS: Mapping[str, frozenset[str]] = {
     # Each opens a file in a program that ends with the call, and saves nothing.
     "ImagePreparer": frozenset({"prepare", "prepare_part"}),
     "PdfReader": frozenset({"read", "draw"}),
+    "SheetCalculator": frozenset({"work_out"}),
+    "WorkbookWriter": frozenset({"write"}),
     "Anchor": frozenset({"kind", "read"}),
     "KeyFile": frozenset({"read"}),
     # Asks the provider for a page that costs nothing.
@@ -173,6 +175,7 @@ READS: Mapping[str, frozenset[str]] = {
     "ArtifactForm": frozenset(
         {
             "type",
+            "results",
             "how_to",
             "read",
             "scope",

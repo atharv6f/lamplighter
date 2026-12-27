@@ -25,11 +25,12 @@ from tests.artifact_kit import World, open_world
 from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import ModelByRequest
 from tests.run_history import SESSION, SPEC, inbound
+from tests.sheet_kit import NO_SHEETS
 
 type Say = Callable[[str], ToolCallPart]
 
 DOCUMENTS = MarkdownDocuments()
-FORMS: dict[ArtifactType, ArtifactForm] = {"document": DOCUMENTS}
+FORMS: dict[ArtifactType, ArtifactForm] = {"document": DOCUMENTS, "sheet": NO_SHEETS}
 PAGE = ToolSpec("page", "Read a page.", {"type": "object", "properties": {}})
 
 
