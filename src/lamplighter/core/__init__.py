@@ -4,7 +4,11 @@ from lamplighter.core import harness_texts
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.arguments_check import problems, unsupported
 from lamplighter.core.artifact_parts import ArtifactParts
-from lamplighter.core.artifact_tools import artifact_run_spec
+from lamplighter.core.artifact_tools import (
+    ARTIFACT_KINDS,
+    artifact_run_spec,
+    with_artifacts,
+)
 from lamplighter.core.audit_due import audit_due
 from lamplighter.core.audit_packet import packet_text
 from lamplighter.core.audit_report import audit_lines, iso_week
@@ -470,7 +474,9 @@ __all__ = [
     "ArtifactParts",
     "CommentDesk",
     "CommentParts",
+    "ARTIFACT_KINDS",
     "artifact_run_spec",
+    "with_artifacts",
     "NO_LIMITS",
     "RunLimits",
     "held_to",

@@ -11,6 +11,7 @@ from lamplighter.ports import (
     ArtifactEdit,
     NewArtifact,
     Place,
+    Unreadable,
     check_new_artifact,
 )
 from lamplighter.ports.artifact_check import check_artifact_change
@@ -77,13 +78,20 @@ def test_a_small_change_touches_one_part_and_keeps_every_id(case: FormCase) -> N
 def test_a_part_put_in_leaves_every_other_as_it_is(case: FormCase) -> None:
     at = made(case.form, case.text)
     first = at.parts[0]
-    place = Place(first.parent, first.part_id)
+    place = Place(first.parent, first.part_id, first.part_id)
     edits = asyncio.run(case.form.insert(at, place, case.more, ids_from(1000)))
     assert isinstance(edits, tuple) and edits
     assert all(isinstance(edit, AddPart) for edit in edits)
     after = with_edits(at, edits)
     old = {part.part_id for part in at.parts}
     assert [p for p in after.parts if p.part_id in old] == list(at.parts)
+
+
+def test_text_that_says_nothing_is_not_put_in(case: FormCase) -> None:
+    at = made(case.form, case.text)
+    place = Place(None, "last")
+    done = asyncio.run(case.form.insert(at, place, " \n", ids_from(1000)))
+    assert isinstance(done, Unreadable) and all(done.problems)
 
 
 def test_every_part_is_in_its_own_scope_and_one_that_is_not_there_in_none(
