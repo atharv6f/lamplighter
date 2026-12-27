@@ -55,8 +55,9 @@ class AskingRead:
 class WithAsking:
     """A provider's tools, with the two answered here. A ToolProvider.
 
-    A question is turned back once in a run at most. An address that nobody
-    gave is turned back each time: a wrong page is worse than none.
+    A question is turned back once in a run at most for the same thing. An
+    address that nobody gave is turned back each time: a wrong page is worse
+    than none.
     """
 
     def __init__(self, tools: ToolProvider, read: AskingRead) -> None:
@@ -83,10 +84,8 @@ class WithAsking:
         return self._hand_over(arguments)
 
     def _ask(self, arguments: JsonObject) -> ToolResult:
-        wrong = None
-        if not _turned_back(self._read.calls):
-            wrong = why_not_asked(asked_of(arguments), self._read.heard)
-        if wrong is None:
+        wrong = why_not_asked(asked_of(arguments), self._read.heard)
+        if wrong is None or _was_told(self._read.calls, wrong):
             return _said(ASKED_NOTED)
         return _refused(f"{NOT_ASKED} {wrong}")
 
@@ -115,11 +114,9 @@ class WithAsking:
         return await self._tools.check(probe)
 
 
-def _turned_back(calls: Sequence[CallRecord]) -> bool:
-    return any(
-        call.key[0] == ASK_YOU and (call.result or "").startswith(NOT_ASKED)
-        for call in calls
-    )
+def _was_told(calls: Sequence[CallRecord], wrong: str) -> bool:
+    told = f"{NOT_ASKED} {wrong}"
+    return any(call.key[0] == ASK_YOU and call.result == told for call in calls)
 
 
 def _said(text: str) -> ToolResult:

@@ -30,7 +30,7 @@ private func plan(_ lines: [String]) throws -> UndoPlanReturns {
 }
 
 /// The undo of a run, its plan read with these lines.
-@MainActor private func opened(_ lines: [String]) async throws -> (RunUndo, ScriptedFarEnd) {
+@MainActor private func opened(_ lines: [String]) async throws -> (RunUndo, PipeFarEnd) {
     let rig = ActRig(capabilities: ["link", "sessions", "undo"])
     let farEnd = await rig.link.connect()
     let undo = RunUndo(

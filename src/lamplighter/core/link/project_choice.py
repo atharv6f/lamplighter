@@ -95,7 +95,7 @@ def _asked(folded: Folded, call: ToolCallPart, item_id: str, event: Event) -> Fo
         question=marked(asked.question, "model"),
         answers=tuple(marked(answer, "model") for answer in asked.answers),
     )
-    session = replace(session, choice=choice.id)
+    session = replace(session, choice=choice)
     fold = replace(fold, session=session, choice=choice, after_choice=())
     changes = (
         *folded.changes,

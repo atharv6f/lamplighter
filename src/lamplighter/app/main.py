@@ -556,6 +556,7 @@ from lamplighter.ports import (
     ToolCallPart,
     ToolEntry,
     ToolProvider,
+    ToolSpec,
     TraceCursor,
     TraceSink,
     Undoer,
@@ -4198,7 +4199,8 @@ def measure_parts(
         bench=bench_parts(settings, version, secrets),
         models=lambda config: build_models(config, None, clock),
         chat_ids=lambda config: chat_config_ids(config, clock),
-        rebuild=rebuild_of,
+        chat_rebuild=chat_rebuild,
+        trial_rebuild=trial_rebuild,
         open_log=open_log,
     )
     return MeasureParts(
@@ -4216,7 +4218,7 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
     The tools are built as `chat` builds them, with blobs in memory, only
     to be listed and hashed. A chat granted connector sets saves another
     id, so the bake-off passes over its runs, counted in
-    `runs_passed_over`: `rebuild_of` lists none of their tools, and those
+    `runs_passed_over`: `chat_rebuild` lists none of their tools, and those
     tools change with each review. The tools' folders are made first, as
     `chat` makes them, because the tools open the work folder when they
     are built.
@@ -4236,31 +4238,41 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
     return frozenset(found)
 
 
-def rebuild_of(config: Config) -> Rebuild:
-    """Give what a request takes from the settings beside its messages."""
-    run = config.run
+def chat_rebuild(config: Config) -> Rebuild:
+    """Give what a chat's request takes from the settings beside its messages."""
+    trial = trial_rebuild(config)
+    entries = with_asking(_listed_entries(config))
+    return dataclasses.replace(
+        trial,
+        system_texts=with_asking_rule(trial.system_texts),
+        tools=_specs(config, entries),
+    )
+
+
+def _listed_entries(config: Config) -> tuple[ToolEntry, ...]:
     offers = offers_of(config.sub_runs, config.browser, config.models)
+    return run_tools(
+        tool_entries(config),
+        config.memory,
+        offers.kinds,
+        config.tools.output_cap_chars,
+        offers.site_names,
+    )
+
+
+def _specs(config: Config, entries: tuple[ToolEntry, ...]) -> tuple[ToolSpec, ...]:
+    own = dict(config.own.tool_descriptions)
+    return tuple(entry.spec for entry in described(entries, own))
+
+
+def trial_rebuild(config: Config) -> Rebuild:
+    """Give the same for a trial of the bench, which has nobody to ask."""
+    run = config.run
     return Rebuild(
         system_texts=texts_for_any_model(
-            with_asking_rule(
-                front_texts(run.system, config.own.instructions, config.own.index())
-            )
+            front_texts(run.system, config.own.instructions, config.own.index())
         ),
-        tools=tuple(
-            entry.spec
-            for entry in described(
-                with_asking(
-                    run_tools(
-                        tool_entries(config),
-                        config.memory,
-                        offers.kinds,
-                        config.tools.output_cap_chars,
-                        offers.site_names,
-                    )
-                ),
-                dict(config.own.tool_descriptions),
-            )
-        ),
+        tools=_specs(config, _listed_entries(config)),
         max_output=run.model_max_output,
         deadline_ms=run.model_deadline_ms,
         retries=run.model_retries,

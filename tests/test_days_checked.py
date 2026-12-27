@@ -75,6 +75,12 @@ def test_the_same_message_sent_again_goes_on() -> None:
     assert asked.payload["call_id"] == "p2"
 
 
+def test_a_wrong_day_in_another_message_is_refused_too() -> None:
+    two = asks(post("Lunch is on Monday."), post("Lunch is on Sunday.", "p2"))
+    events = ran(scene_of(two, says("Told nobody.")))
+    assert [each["rule_id"] for each in results(events)] == ["wrong_day"] * 2
+
+
 @pytest.mark.parametrize(
     "text",
     [

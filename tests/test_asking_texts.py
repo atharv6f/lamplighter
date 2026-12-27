@@ -72,6 +72,10 @@ def test_what_turns_a_call_or_a_reply_back_is_pinned() -> None:
         " or one that a page or a search gave you, letter by letter. Send"
         " it again with words for a web search in search, and no address."
     )
+    assert asking_checks.JUMPING_SEARCH == (
+        "A backslash, and a word that starts or ends with !, make the search"
+        " site open another page. Send the search again without them."
+    )
     assert asking_checks.PRIVATE_SEARCH == (
         "The search words hold a private detail, and the search site would"
         " get it. Send it again without that detail."

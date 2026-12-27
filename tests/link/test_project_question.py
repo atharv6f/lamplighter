@@ -166,6 +166,8 @@ def test_a_question_for_two_calls_shows_both_and_both_steps_ask() -> None:
             "action_class": "irreversible",
             "outward": True,
             "target": "one second",
+            "rule_id": "ask_wait",
+            "reason": "It waits.",
         }
     ]
     folded = _asked(Log(), also=also, card_hash="c" * 64)
@@ -186,6 +188,10 @@ def test_a_question_for_two_calls_shows_both_and_both_steps_ask() -> None:
         (f"{SESSION}/4/0", "asking"),
         (f"{SESSION}/4/1", "asking"),
     ]
+    # Each says the rule that asked about it, and not the first one's.
+    first, second = steps
+    assert (second.rule, second.rule_reason.text) == ("ask_wait", "It waits.")
+    assert first.rule == question.rule != second.rule
 
 
 @pytest.mark.parametrize(

@@ -1013,7 +1013,7 @@ def _for_asked_call(
     # nothing that arrives later can run the call.
     now, proofs = read
     if request.answer == "yes":
-        if request.shared and any(row.inbound.kind == "message" for row in rows):
+        if request.shared and any(_stops_the_rest(row) for row in rows):
             # "Wait, not the second one" still stops those not started.
             return MakeWay()
         return RunCall(first, request, messages_waiting=bool(rows))
@@ -1024,6 +1024,12 @@ def _for_asked_call(
     if rows:
         return _for_waiting_row(view, first, request, rows[0], proofs)
     return Wait(first, request.expires_at)
+
+
+def _stops_the_rest(row: InboxEntry) -> bool:
+    # A yes typed twice still means yes.
+    said = row.inbound.text.strip().lower()
+    return row.inbound.kind == "message" and (row.inbound.outside or said != "yes")
 
 
 def _for_waiting_row(

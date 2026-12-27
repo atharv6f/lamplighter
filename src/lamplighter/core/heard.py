@@ -7,7 +7,7 @@ from lamplighter.core.asking_checks import Heard, wrong_days
 from lamplighter.core.harness_texts import WRONG_DAY_AGAIN
 from lamplighter.core.policy import WRONG_DAY, Decision
 from lamplighter.core.run_spec import RunSpec
-from lamplighter.core.run_view import RunView
+from lamplighter.core.run_view import CallRecord, RunView
 from lamplighter.core.shared_words import words_of
 from lamplighter.ports import Event, JsonObject, JsonValue, ToolEntry
 
@@ -38,16 +38,21 @@ def wrong_day_refusal(
 ) -> Decision | None:
     """Refuse a change others will see that names a day that looks wrong.
 
-    Once in a run: the check may be wrong, and you are asked before others
-    see anything, so the same call made again goes on to you. `heard` is
+    Once in a run for the same day: the check may be wrong, and you are asked
+    before others see anything, so the day given again goes on to you. `heard` is
     called only for such a change, as it reads the whole session.
     """
     if entry.action_class == "read" or not entry.seen_by_others:
         return None
-    if any((call.result or "").endswith(WRONG_DAY_AGAIN) for call in view.calls):
-        return None
     wrong = wrong_days("\n".join(_texts(arguments)), heard())
-    return None if wrong is None else Decision("deny", WRONG_DAY, wrong)
+    if wrong is None or any(_says(call, wrong) for call in view.calls):
+        return None
+    return Decision("deny", WRONG_DAY, wrong)
+
+
+def _says(call: CallRecord, wrong: str) -> bool:
+    told = call.result or ""
+    return told.endswith(WRONG_DAY_AGAIN) and wrong in told
 
 
 def _texts(value: JsonValue) -> Iterator[str]:

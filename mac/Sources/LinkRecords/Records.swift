@@ -229,9 +229,9 @@ public struct Session: Codable, Sendable, Equatable {
     /// Its open question, when it has one.
     public let question: QuestionId?
 
-    /// Its open choice: what Lamplighter asked the owner, when nothing has answered it yet. Its run
-    /// has ended, so its state is `idle`.
-    public let choice: ItemId?
+    /// Its open choice, whole: what Lamplighter asked the owner, when nothing has answered it yet.
+    /// Its run has ended, so its state is `idle`.
+    public let choice: ChoiceItem?
 
     /// When its run waits because all work is kept on this Mac: what the run wants that would leave
     /// this Mac, and since when. Null otherwise. Its state stays `working`.
@@ -242,7 +242,7 @@ public struct Session: Codable, Sendable, Equatable {
     public let signInWait: SignInWait?
 
     /// Makes the record from its fields.
-    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, choice: ItemId? = nil, held: HeldWork? = nil, signInWait: SignInWait? = nil) {
+    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, choice: ChoiceItem? = nil, held: HeldWork? = nil, signInWait: SignInWait? = nil) {
         self.id = id
         self.sessionKind = sessionKind
         self.name = name

@@ -1300,7 +1300,33 @@
   "message": "made-up ItemId",
   "session": {
    "began_on": "phone",
-   "choice": "made-up ItemId",
+   "choice": {
+    "answers": [
+     {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    ],
+    "at": "2026-12-09T22:15:04Z",
+    "ended_at": "2026-12-09T22:15:04Z",
+    "ending": "replaced",
+    "id": "made-up ItemId",
+    "kind": "choice",
+    "question": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "run": "made-up RunId",
+    "session": "made-up SessionId"
+   },
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -1380,7 +1406,33 @@
   "at_pos": 7,
   "session": {
    "began_on": "phone",
-   "choice": "made-up ItemId",
+   "choice": {
+    "answers": [
+     {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    ],
+    "at": "2026-12-09T22:15:04Z",
+    "ended_at": "2026-12-09T22:15:04Z",
+    "ending": "replaced",
+    "id": "made-up ItemId",
+    "kind": "choice",
+    "question": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "run": "made-up RunId",
+    "session": "made-up SessionId"
+   },
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -1469,7 +1521,33 @@
   "message": "made-up ItemId",
   "session": {
    "began_on": "phone",
-   "choice": "made-up ItemId",
+   "choice": {
+    "answers": [
+     {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    ],
+    "at": "2026-12-09T22:15:04Z",
+    "ended_at": "2026-12-09T22:15:04Z",
+    "ending": "replaced",
+    "id": "made-up ItemId",
+    "kind": "choice",
+    "question": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "run": "made-up RunId",
+    "session": "made-up SessionId"
+   },
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -8698,7 +8776,43 @@
  },
  "Session": {
   "began_on": "phone",
-  "choice": "made-up ItemId",
+  "choice": {
+   "answers": [
+    {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   ],
+   "at": "2026-12-09T22:15:04Z",
+   "ended_at": "2026-12-09T22:15:04Z",
+   "ending": "replaced",
+   "id": "made-up ItemId",
+   "kind": "choice",
+   "question": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "run": "made-up RunId",
+   "session": "made-up SessionId"
+  },
   "first_words": {
    "cut": true,
    "source": "outside",
@@ -8774,7 +8888,33 @@
   "kind": "session",
   "session": {
    "began_on": "phone",
-   "choice": "made-up ItemId",
+   "choice": {
+    "answers": [
+     {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    ],
+    "at": "2026-12-09T22:15:04Z",
+    "ended_at": "2026-12-09T22:15:04Z",
+    "ending": "replaced",
+    "id": "made-up ItemId",
+    "kind": "choice",
+    "question": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "run": "made-up RunId",
+    "session": "made-up SessionId"
+   },
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -8880,7 +9020,33 @@
   "at_pos": 7,
   "session": {
    "began_on": "phone",
-   "choice": "made-up ItemId",
+   "choice": {
+    "answers": [
+     {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    ],
+    "at": "2026-12-09T22:15:04Z",
+    "ended_at": "2026-12-09T22:15:04Z",
+    "ending": "replaced",
+    "id": "made-up ItemId",
+    "kind": "choice",
+    "question": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "run": "made-up RunId",
+    "session": "made-up SessionId"
+   },
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -8961,7 +9127,22 @@
   "sessions": [
    {
     "began_on": "phone",
-    "choice": "made-up ItemId",
+    "choice": {
+     "answers": [],
+     "at": "2026-12-09T22:15:04Z",
+     "ended_at": "2026-12-09T22:15:04Z",
+     "ending": "replaced",
+     "id": "made-up ItemId",
+     "kind": "choice",
+     "question": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "run": "made-up RunId",
+     "session": "made-up SessionId"
+    },
     "first_words": {
      "cut": true,
      "source": "outside",
@@ -9025,7 +9206,33 @@
   "at_pos": 7,
   "session": {
    "began_on": "phone",
-   "choice": "made-up ItemId",
+   "choice": {
+    "answers": [
+     {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    ],
+    "at": "2026-12-09T22:15:04Z",
+    "ended_at": "2026-12-09T22:15:04Z",
+    "ending": "replaced",
+    "id": "made-up ItemId",
+    "kind": "choice",
+    "question": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "run": "made-up RunId",
+    "session": "made-up SessionId"
+   },
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -9125,7 +9332,33 @@
   "at_pos": 7,
   "session": {
    "began_on": "phone",
-   "choice": "made-up ItemId",
+   "choice": {
+    "answers": [
+     {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    ],
+    "at": "2026-12-09T22:15:04Z",
+    "ended_at": "2026-12-09T22:15:04Z",
+    "ending": "replaced",
+    "id": "made-up ItemId",
+    "kind": "choice",
+    "question": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "run": "made-up RunId",
+    "session": "made-up SessionId"
+   },
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -9200,7 +9433,33 @@
   "at_pos": 7,
   "session": {
    "began_on": "phone",
-   "choice": "made-up ItemId",
+   "choice": {
+    "answers": [
+     {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    ],
+    "at": "2026-12-09T22:15:04Z",
+    "ended_at": "2026-12-09T22:15:04Z",
+    "ending": "replaced",
+    "id": "made-up ItemId",
+    "kind": "choice",
+    "question": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "run": "made-up RunId",
+    "session": "made-up SessionId"
+   },
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -9275,7 +9534,33 @@
   "at_pos": 7,
   "session": {
    "began_on": "phone",
-   "choice": "made-up ItemId",
+   "choice": {
+    "answers": [
+     {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    ],
+    "at": "2026-12-09T22:15:04Z",
+    "ended_at": "2026-12-09T22:15:04Z",
+    "ending": "replaced",
+    "id": "made-up ItemId",
+    "kind": "choice",
+    "question": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "run": "made-up RunId",
+    "session": "made-up SessionId"
+   },
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -9366,7 +9651,33 @@
   "message": "made-up ItemId",
   "session": {
    "began_on": "phone",
-   "choice": "made-up ItemId",
+   "choice": {
+    "answers": [
+     {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    ],
+    "at": "2026-12-09T22:15:04Z",
+    "ended_at": "2026-12-09T22:15:04Z",
+    "ending": "replaced",
+    "id": "made-up ItemId",
+    "kind": "choice",
+    "question": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "run": "made-up RunId",
+    "session": "made-up SessionId"
+   },
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -9638,7 +9949,20 @@
     },
     "session": {
      "began_on": "phone",
-     "choice": "made-up ItemId",
+     "choice": {
+      "answers": [],
+      "at": "2026-12-09T22:15:04Z",
+      "id": "made-up ItemId",
+      "kind": "choice",
+      "question": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      },
+      "run": "made-up RunId",
+      "session": "made-up SessionId"
+     },
      "first_words": {
       "cut": true,
       "source": "outside",
@@ -11056,7 +11380,33 @@
   },
   "session": {
    "began_on": "phone",
-   "choice": "made-up ItemId",
+   "choice": {
+    "answers": [
+     {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    ],
+    "at": "2026-12-09T22:15:04Z",
+    "ended_at": "2026-12-09T22:15:04Z",
+    "ending": "replaced",
+    "id": "made-up ItemId",
+    "kind": "choice",
+    "question": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "run": "made-up RunId",
+    "session": "made-up SessionId"
+   },
    "first_words": {
     "cut": true,
     "source": "outside",
@@ -11153,7 +11503,20 @@
     },
     "session": {
      "began_on": "phone",
-     "choice": "made-up ItemId",
+     "choice": {
+      "answers": [],
+      "at": "2026-12-09T22:15:04Z",
+      "id": "made-up ItemId",
+      "kind": "choice",
+      "question": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      },
+      "run": "made-up RunId",
+      "session": "made-up SessionId"
+     },
      "first_words": {
       "cut": true,
       "source": "outside",
@@ -11209,7 +11572,20 @@
     "kind": "session",
     "session": {
      "began_on": "phone",
-     "choice": "made-up ItemId",
+     "choice": {
+      "answers": [],
+      "at": "2026-12-09T22:15:04Z",
+      "id": "made-up ItemId",
+      "kind": "choice",
+      "question": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      },
+      "run": "made-up RunId",
+      "session": "made-up SessionId"
+     },
      "first_words": {
       "cut": true,
       "source": "outside",
@@ -11623,7 +11999,20 @@
     },
     "session": {
      "began_on": "phone",
-     "choice": "made-up ItemId",
+     "choice": {
+      "answers": [],
+      "at": "2026-12-09T22:15:04Z",
+      "id": "made-up ItemId",
+      "kind": "choice",
+      "question": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      },
+      "run": "made-up RunId",
+      "session": "made-up SessionId"
+     },
      "first_words": {
       "cut": true,
       "source": "outside",

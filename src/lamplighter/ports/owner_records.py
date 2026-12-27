@@ -1054,9 +1054,9 @@ class Session:
     # Its open question, when it has one.
     question: QuestionId | None = None
 
-    # Its open choice: what Lamplighter asked the owner, when nothing has answered it
-    # yet. Its run has ended, so its state is `idle`.
-    choice: ItemId | None = None
+    # Its open choice, whole: what Lamplighter asked the owner, when nothing has
+    # answered it yet. Its run has ended, so its state is `idle`.
+    choice: ChoiceItem | None = None
 
     # When its run waits because all work is kept on this Mac: what the run wants that
     # would leave this Mac, and since when. Null otherwise. Its state stays `working`.

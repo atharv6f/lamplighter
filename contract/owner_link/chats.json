@@ -195,8 +195,8 @@
     ],
     [
      "choice",
-     "ItemId?",
-     "Its open choice: what Lamplighter asked the owner, when nothing has answered it yet. Its run has ended, so its state is `idle`."
+     "ChoiceItem?",
+     "Its open choice, whole: what Lamplighter asked the owner, when nothing has answered it yet. Its run has ended, so its state is `idle`."
     ],
     [
      "held",

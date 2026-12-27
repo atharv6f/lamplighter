@@ -25,6 +25,7 @@ from lamplighter.core.context_step import context_step
 from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.decision_mode import decision_mode
 from lamplighter.core.effect_step import settle_effect
+from lamplighter.core.given_addresses import SEARCH_THE_WEB, texts_that_give
 from lamplighter.core.harness_texts import (
     kept_here_no_model_notice,
     no_key_notice,
@@ -95,7 +96,7 @@ from lamplighter.core.save_step import mark_workspace, save_workspace
 from lamplighter.core.screen_move import screen_results
 from lamplighter.core.send_back_step import send_back
 from lamplighter.core.shared_card import NextCall
-from lamplighter.core.shared_words import leaving, words_of
+from lamplighter.core.shared_words import leaving
 from lamplighter.core.sign_in_step import (
     await_sign_in,
     save_signed_in,
@@ -121,8 +122,6 @@ from lamplighter.ports import (
 )
 
 _SOURCE = "run_turn"
-# The tool whose words are checked for a private detail before they leave.
-SEARCH_THE_WEB = "web_search"
 # Room in a record for what `reply_ready` holds besides the reply: the
 # footer and the run's detail. The same room a tool's result is given.
 _REPLY_ROOM = 65_536
@@ -685,7 +684,7 @@ async def _asking_read(
     return AskingRead(
         calls=view.calls,
         heard=heard_in(events, view, spec, deps.clock.now(), deps.zone()),
-        may_be_opened=tuple(words_of(events, view, spec).shared),
+        may_be_opened=texts_that_give(events),
         private_search=private,
     )
 

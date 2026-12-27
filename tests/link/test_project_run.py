@@ -5,6 +5,7 @@ from dataclasses import replace
 import pytest
 
 from lamplighter.core import harness_texts
+from lamplighter.core.asking import ASKED
 from lamplighter.core.check_step import verdict_payload
 from lamplighter.core.event_types import (
     CANCELLED,
@@ -336,6 +337,15 @@ def test_the_verdict_marks_the_checks_note_and_what_it_read() -> None:
     assert (note.evidence_kind, note.text.source) == ("note", "harness")
     assert (output.evidence_kind, output.text.source) == ("output", "outside")
     assert [unseen.start for unseen in output.text.unseen] == [12]
+
+
+def test_a_run_that_ended_to_ask_you_has_no_verdict() -> None:
+    # There was no work to check yet, so nothing may read as not confirmed.
+    log = Log()
+    state = _fold_all([log.started(), log.run(), _verdict(log)]).fold
+    asked = _run(fold(state, _end(log, "done", ASKED)))
+    assert asked.state == "ended" and asked.verdict is None
+    assert _run(fold(state, _end(log, "done", ""))).verdict is not None
 
 
 def test_a_verdict_that_does_not_fit_is_not_placed() -> None:

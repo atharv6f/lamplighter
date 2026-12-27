@@ -9,10 +9,11 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
-from urllib.parse import urlsplit
+from unicodedata import normalize
 
 from lamplighter.core.asking import Asked, HandedOver
 from lamplighter.core.day_words import days_from_nowhere, wrong_weekdays
+from lamplighter.core.given_addresses import is_given
 
 _ASKS_LEAVE = re.compile(
     r"\b(?:should|shall|may|can) i\b|\b(?:want|like) me to\b|\bready to\b"
@@ -24,6 +25,9 @@ _ASKS_MORE = re.compile(
 )
 # Shorter words, such as "the" or "at", stand in most messages by chance.
 _LEAST_LETTERS = 4
+# The search site takes these for "go straight to the first result" and "send me
+# to that site", so a press would open a page whose address you never saw.
+_JUMPS = re.compile(r"\\|(?<!\S)!|!(?!\S)")
 ASKS_LEAVE = (
     "It asks for leave. Do what the user asked with your tools: a change that needs"
     " their yes asks for it by itself."
@@ -37,6 +41,10 @@ NOT_A_GIVEN_ADDRESS = (
     "The address must start with https:// and be one the user typed, or one that a"
     " page or a search gave you, letter by letter. Send it again with words for a"
     " web search in search, and no address."
+)
+JUMPING_SEARCH = (
+    "A backslash, and a word that starts or ends with !, make the search site open"
+    " another page. Send the search again without them."
 )
 PRIVATE_SEARCH = (
     "The search words hold a private detail, and the search site would get it. Send"
@@ -78,8 +86,10 @@ def why_not_handed(handed: HandedOver, may_be_opened: Sequence[str]) -> str | No
     """
     if (handed.address is None) == (handed.search is None):
         return NO_ADDRESS
-    if handed.address is not None and not _is_given(handed.address, may_be_opened):
+    if handed.address is not None and not is_given(handed.address, may_be_opened):
         return NOT_A_GIVEN_ADDRESS
+    if handed.search is not None and _JUMPS.search(normalize("NFKC", handed.search)):
+        return JUMPING_SEARCH
     return None
 
 
@@ -113,20 +123,3 @@ def _said_already(answers: Sequence[str], newest: str) -> str | None:
 def _words(text: str) -> set[str]:
     words = re.findall(r"[^\W_]+", text.casefold())
     return {word for word in words if len(word) >= _LEAST_LETTERS}
-
-
-def _is_given(address: str, texts: Sequence[str]) -> bool:
-    try:
-        parts = urlsplit(address)
-    except ValueError:
-        return False
-    # Anything before an `@` is a sign-in, which also hides the real site.
-    if parts.scheme != "https" or "@" in parts.netloc or not parts.hostname:
-        return False
-    if not address.isprintable() or " " in address:
-        return False
-    # You may have typed it without its "https://".
-    bare = re.escape(address.removeprefix("https://").removesuffix("/"))
-    # Whole: not the end of a longer name, nor the start of one.
-    whole = re.compile(rf"(?<![\w.@-]){bare}(?![\w-]|\.\w|@)")
-    return any(whole.search(text) for text in texts)

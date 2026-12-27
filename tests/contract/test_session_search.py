@@ -164,6 +164,23 @@ def test_each_hit_says_who_wrote_it(world: World) -> None:
     }
 
 
+def test_an_answer_you_pressed_is_the_models_and_may_hold_outside_text(
+    world: World,
+) -> None:
+    def pressed(session: str, text: str) -> None:
+        own_id = inbound_event_id("mac", f"{session}-{text}")
+        payload: JsonObject = {"text": text, "outside": False, "answers": "s/1/0/asked"}
+        world.save(session, USER_MESSAGE, payload, event_id=own_id)
+
+    pressed("sess-a", "note before")
+    world.save("sess-a", TOOL_RESULT, {"text": "A page.", "tainted": True})
+    pressed("sess-a", "note after")
+    found = {
+        hit.text: (hit.source, hit.may_hold_outside) for hit in world.texts("note")
+    }
+    assert found == {"note before": ("model", False), "note after": ("model", True)}
+
+
 def test_a_hit_carries_its_session_time_and_whole_text(world: World) -> None:
     said = world.said("sess-a", "Water the plants")
     assert world.texts("plants") == (

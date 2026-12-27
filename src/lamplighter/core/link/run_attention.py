@@ -40,9 +40,6 @@ def run_entries(
             entries.append(_choice_entry(choice))
         if session is None or run is None or run.seen or run.ended_at is None:
             continue
-        if choice is not None and choice.run == run.id:
-            # It ended with the question, so there was nothing to check yet.
-            continue
         job = session.job
         if session.session_kind not in _WHERE or (job is not None and job.rehearsal):
             continue

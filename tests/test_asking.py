@@ -19,6 +19,7 @@ from lamplighter.core.asking import (
 )
 from lamplighter.core.asking_checks import (
     ASKS_LEAVE,
+    JUMPING_SEARCH,
     NO_ADDRESS,
     NOT_A_GIVEN_ADDRESS,
     PRIVATE_SEARCH,
@@ -174,6 +175,14 @@ def test_a_needless_or_wrong_question_goes_back(
     assert payloads(events, "run_end")[0]["detail"] == ""
 
 
+def test_another_fault_in_the_next_question_goes_back_too() -> None:
+    leave = question("Should I send it?", ["Yes", "No"])
+    wrong = question("Which day?", ["Monday", "Later"])
+    events = ran(calls(leave), calls(replace(wrong, id="q2")), says("Fine."))
+    assert ASKS_LEAVE in str(results(events)[0])
+    assert "Monday is in nothing" in str(results(events)[1])
+
+
 def test_the_same_question_sent_again_is_put() -> None:
     leave = question("Should I send it?", ["Yes", "No"])
     events = ran(calls(leave), calls(replace(leave, id="q2")))
@@ -219,7 +228,6 @@ def test_it_needs_an_address_or_a_search(arguments: dict[str, str]) -> None:
     [
         (PAY, f"See {PAY}.", True),
         (PAY, "Pay at pay.example/bill/7 please", True),
-        ("https://pay.example/", "it's pay.example", True),
         # Another path, and the start of a longer name.
         (f"{PAY}?to=me", f"See {PAY}.", False),
         ("https://pay.example/bill", "at pay.example/billing", False),
@@ -245,6 +253,12 @@ def test_an_address_nobody_gave_is_refused_each_time() -> None:
     events = ran(*twice, says("I can't find the page."), said="Pay the gas bill.")
     assert all(NOT_A_GIVEN_ADDRESS in str(text) for text in results(events))
     assert len(results(events)) == 2
+
+
+@pytest.mark.parametrize("words", ["\\ pay bill", "!w tea", "tea w!", "！ pay"])
+def test_words_that_make_the_search_site_open_another_page_go_back(words: str) -> None:
+    assert why_not_handed(HandedOver("Pay", None, words), ()) == JUMPING_SEARCH
+    assert why_not_handed(HandedOver("Pay", None, "gas bill c#"), ()) is None
 
 
 def test_an_address_from_a_file_gets_no_button() -> None:

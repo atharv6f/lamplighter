@@ -55,13 +55,15 @@ class YesNeeded:
 def yes_needed(call: AskedCall) -> YesNeeded:
     """Give the yes this call takes. Pure.
 
-    What gives Lamplighter more power is said yes to on the Mac. Outside
+    What gives Lamplighter more power is said yes to on the Mac, and so is a
+    thing of the Mac's own pages once a press is not enough for it. Outside
     text is named first, since it is the graver reason: a page may have
     chosen what the call does. The tool's word that a press is enough
     counts for nothing then.
     """
     reason = _reason(call)
-    return YesNeeded(reason, only_on_mac=call.standing and reason is not None)
+    here = call.standing or call.press_is_enough
+    return YesNeeded(reason, only_on_mac=here and reason is not None)
 
 
 def strictest(reasons: Sequence[CodeReason | None]) -> CodeReason | None:
@@ -70,11 +72,11 @@ def strictest(reasons: Sequence[CodeReason | None]) -> CodeReason | None:
 
 
 def _reason(call: AskedCall) -> CodeReason | None:
-    if call.tainted and (call.standing or call.seen_by_others):
+    if call.tainted and (call.standing or call.seen_by_others or call.press_is_enough):
         return "outside_text"
     if call.action_class != "read" and call.seen_by_others:
         return "others_see"
-    if call.press_is_enough and not call.tainted:
+    if call.press_is_enough:
         return None
     if call.standing:
         return "standing_change"

@@ -94,7 +94,7 @@ private func question(_ more: [Json], level: String = "press", why: String? = ni
 }
 
 @Test func theWordsOfTheCardSpeakOfAllTheChanges() {
-    func said(_ asked: Question) -> AskWords { askWords(for: asked, now: now, in: .utc) }
+    func said(_ asked: Question) -> AskWords { askWords(for: asked, now: now, in: DrawingZone(ownerZone: nil, orThisMacs: "UTC")) }
     let plain = said(question([also("t2", label: "wrote_file", target: "plan.md")]))
     #expect(plain.yes == "Do them all" && plain.no == "Do none")
     #expect(plain.sentence.text.contains("An undo can put them all back"))

@@ -140,6 +140,20 @@ def test_the_run_s_newest_message_is_sent_again_in_its_session(
     assert bench.hub.waiting_told == 1
 
 
+def test_an_answer_you_pressed_is_sent_again_as_pressed(tmp_path: Path) -> None:
+    made, log = chat_bench(tmp_path), Log()
+    started = [log.started("mac"), log.run("run-1")]
+    said = _said(log, "Sam Ortiz", "run-1")
+    pressed = dataclasses.replace(
+        said, payload={**said.payload, "answers": "s/1/0/asked"}
+    )
+    run(save_made(made.log, *started, pressed, log.in_run(RUN_END, DONE, "run-1")))
+    assert isinstance(_again(made), dict)
+    (row,) = _waiting(made)
+    # Its words are the model's, so they never count as typed.
+    assert row.answers == "s/1/0/asked"
+
+
 def test_a_repeat_saves_one_row(bench: ChatBench) -> None:
     first = _again(bench)
     assert _again(bench) == first

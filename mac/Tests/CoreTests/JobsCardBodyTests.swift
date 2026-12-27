@@ -199,7 +199,8 @@ private func text(_ words: String) -> Json {
     await rig.arm(card)
     #expect(card.controls(.yes, pick: nil, now: beforeItCloses).yes == .enabled)
     // With no part to draw the job, the card lists all the call gives.
-    #expect(rig.card(question).named.count == 7)
+    let bare = rig.card(question)
+    #expect(bare.named(in: bare.changes[0]).count == 7)
 }
 
 /// A question that changes the made-up job from what `before` gives to what
@@ -273,7 +274,8 @@ private func yes(_ question: Question) -> String {
     // The lines say all the call gives, so none of it is listed again.
     let rig = ActRig()
     let body = JobsCardBody(question: question, client: rig.link.client)
-    #expect(rig.card(question, parts: [.job: body]).named.isEmpty)
+    let card = rig.card(question, parts: [.job: body])
+    #expect(card.named(in: card.changes[0]).isEmpty)
 }
 
 @MainActor @Test func aChangeOfAccountsNamesEachAccountOrSaysNone() {

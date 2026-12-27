@@ -32,7 +32,7 @@ private func handed(_ address: String, search: String? = nil) throws -> HandedIt
         """#)
 }
 
-private func store(_ items: [String], asking: [Question] = []) throws -> Store {
+@MainActor private func store(_ items: [String], asking: [Question] = []) throws -> Store {
     let store = Store()
     store.applySnapshot(MadeUp.snapshot(head: 100, questions: asking))
     store.applyRead(SessionGetReturns(session: try chatRecord(sessionJSON()), atPos: 100))

@@ -175,6 +175,12 @@ def test_a_message_after_the_yes_stops_the_changes_not_started() -> None:
     assert said == "Wait, not those."
 
 
+def test_a_yes_typed_twice_still_runs_them_all() -> None:
+    scene = scene_of(asks(*THREE))
+    acted(scene, asked_then("yes", "Yes"))
+    assert scene.world.texts == {"a": "1", "b": "2", "c": "3"}
+
+
 @pytest.mark.parametrize(
     "second",
     [page("c2"), put("a", "1", "c2"), put("b", "2", "c1")],
@@ -202,6 +208,23 @@ def test_a_trial_a_rehearsal_and_a_helper_get_no_shared_card() -> None:
     asked = of_type(events, "approval_asked")
     assert len(asked) == 3
     assert all("also" not in each.payload for each in asked)
+
+
+def test_a_helper_that_may_not_ask_is_not_asked_for() -> None:
+    helper = replace(ASKS_PUT, sub_run_kind="explore")
+
+    async def body(scene: Scene) -> None:
+        await scene.say(typed("m1", "Change them.", AT))
+        await scene.turn(helper)
+
+    events = acted(scene_of(asks(*THREE)), body)
+    assert all("also" not in each.payload for each in of_type(events, "approval_asked"))
+
+
+def test_a_message_with_a_wrong_day_joins_no_card() -> None:
+    late = ToolCallPart("c2", "post", {"to": "tom", "text": "Lunch is on Monday."})
+    asked = only_asked(scene_of(asks(THREE[0], late, THREE[2])))
+    assert "also" not in asked
 
 
 def test_a_card_holds_only_so_many_and_the_rest_come_in_the_next() -> None:

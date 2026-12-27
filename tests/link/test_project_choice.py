@@ -96,7 +96,7 @@ def test_an_open_choice_is_the_sessions_and_its_reply_does_not_repeat_it() -> No
     assert choice.ending is None and choice.question.text == "Which Sam?"
     assert tuple(answer.text for answer in choice.answers) == ANSWERS
     session = timeline.fold.session
-    assert session is not None and session.choice == choice.id
+    assert session is not None and session.choice == choice
     (reply,) = [each for each in timeline.items if isinstance(each, records.ReplyItem)]
     assert reply.text.text == "I found two."
 

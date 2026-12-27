@@ -68,9 +68,8 @@ def approval_asked(fold: SessionFold, event: Event) -> Folded | None:
     question = replace(question, also=also or None)
     session = replace(session, question=question.id)
     run = replace(run, state="asking")
-    asked, steps = steps_asked(
-        replace(fold, session=session, run=run, question=question), question
-    )
+    fold = replace(fold, session=session, run=run, question=question)
+    asked, steps = steps_asked(fold, question, _rules(payload))
     changes = (
         records.ItemChange(session=session.id, item=question),
         *(records.ItemChange(session=session.id, item=step) for step in steps),
@@ -168,6 +167,17 @@ def _also(
             )
         )
     return tuple(also)
+
+
+def _rules(payload: JsonObject) -> tuple[tuple[str, str], ...]:
+    # The rule that asked about each change, with its reason, in their order.
+    also = payload.get("also")
+    each = (payload, *(also if isinstance(also, list) else ()))
+    return tuple(
+        (str(own.get("rule_id")), str(own.get("reason")))
+        for own in each
+        if isinstance(own, dict)
+    )
 
 
 def _call_of(

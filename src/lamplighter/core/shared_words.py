@@ -159,7 +159,7 @@ class SessionWords:
         return named[0] in self._web_outputs
 
     def _put(self, may_go_out: bool, payload: JsonObject) -> None:
-        (self.shared if may_go_out else self.private).append(_text(payload))
+        (self.shared if may_go_out else self.private).append(shown_words(payload))
 
 
 def words_of(events: Sequence[Event], view: RunView, spec: RunSpec) -> SessionWords:
@@ -184,7 +184,8 @@ def _details(payload: JsonObject) -> list[str]:
     return cast(list[str], saved) if isinstance(saved, list) else []
 
 
-def _text(payload: JsonObject) -> str:
+def shown_words(payload: JsonObject) -> str:
+    """Give a message's or a result's text, without the wrapper outside text has."""
     text = payload.get("text")
     if not isinstance(text, str):
         return ""

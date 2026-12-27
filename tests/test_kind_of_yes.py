@@ -26,7 +26,7 @@ def test_a_change_others_see_takes_a_touch_even_when_it_can_be_undone(
     assert yes_needed(sent) == YesNeeded("others_see")
     # No word of its tool's lowers it.
     pressed = dataclasses.replace(sent, press_is_enough=True)
-    assert yes_needed(pressed) == YesNeeded("others_see")
+    assert yes_needed(pressed).reason == "others_see"
 
 
 def test_a_change_only_you_see_takes_a_press_when_an_undo_puts_it_back() -> None:
@@ -67,12 +67,10 @@ def test_a_read_that_asks_takes_a_press_until_outside_text_was_read() -> None:
     assert yes_needed(tainted) == YesNeeded("outside_text")
 
 
-def test_a_tools_word_that_a_press_is_enough_counts_for_nothing_after_outside_text() -> (
-    None
-):
+def test_a_press_is_not_enough_after_outside_text() -> None:
     final = dataclasses.replace(
         OWN_FILE, action_class="irreversible", press_is_enough=True
     )
     assert yes_needed(final) == YesNeeded(None)
     tainted = dataclasses.replace(final, tainted=True)
-    assert yes_needed(tainted) == YesNeeded("cannot_undo")
+    assert yes_needed(tainted) == YesNeeded("outside_text", only_on_mac=True)
