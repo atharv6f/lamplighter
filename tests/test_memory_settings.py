@@ -58,7 +58,7 @@ def test_a_memory_setting_that_does_not_fit_is_refused(
     ("name", "edge"),
     [
         ("max_index_tokens", 500),
-        ("max_index_tokens", 8_750),
+        ("max_index_tokens", 8_000),
         ("recall_max", 1),
         ("recall_max", 20),
         ("max_per_run", 1),
