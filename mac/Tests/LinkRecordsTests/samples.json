@@ -2629,15 +2629,6 @@
   "run": "made-up RunId",
   "workspace": "made-up WorkspaceId"
  },
- "DayCost": {
-  "by_model": {
-   "made_up_key": 7
-  },
-  "cost": 7,
-  "day": "2026-12-09",
-  "runs": 7,
-  "unpriced_calls": 7
- },
  "DayUse": {
   "cap": 7,
   "cap_runs": 7,
@@ -13736,48 +13727,23 @@
    "work_ms": 7
   }
  },
- "UsageGetParams": {
-  "days": 7
- },
- "UsageGetReturns": {
-  "at_pos": 7,
-  "days": [
-   {
-    "by_model": {
-     "made_up_key": 7
-    },
-    "cost": 7,
-    "day": "2026-12-09",
-    "runs": 7,
-    "unpriced_calls": 7
-   }
-  ],
-  "limits": {
-   "day_cost": 7,
-   "day_runs": 7,
-   "run_cost": 7,
-   "run_seconds": 7,
-   "run_steps": 7
-  },
-  "move_ups": {
-   "made_up_key": 7
-  },
-  "today": {
-   "cap": 7,
-   "cap_runs": 7,
-   "day": "2026-12-09",
-   "resets_at": "2026-12-09T22:15:04Z",
-   "runs": 7,
-   "spent": 7,
-   "unpriced_calls": 7
-  }
- },
  "UsageLimits": {
   "day_cost": 7,
   "day_runs": 7,
   "run_cost": 7,
   "run_seconds": 7,
   "run_steps": 7
+ },
+ "UsageLimitsParams": {},
+ "UsageLimitsReturns": {
+  "at_pos": 7,
+  "limits": {
+   "day_cost": 7,
+   "day_runs": 7,
+   "run_cost": 7,
+   "run_seconds": 7,
+   "run_steps": 7
+  }
  },
  "UsageSetLimitsParams": {
   "limits": {
@@ -13790,6 +13756,111 @@
  },
  "UsageSetLimitsReturns": {
   "at_pos": 7
+ },
+ "UsageViewParams": {
+  "first": "2026-12-09",
+  "keep": [
+   {
+    "id": "made-up text",
+    "kind": "other"
+   }
+  ],
+  "last": "2026-12-09"
+ },
+ "UsageViewReturns": {
+  "at_pos": 7,
+  "days": [
+   {
+    "day": "2026-12-09",
+    "took": {
+     "cost": 7,
+     "unpriced_calls": 7,
+     "work_ms": 7
+    }
+   }
+  ],
+  "first": "2026-12-09",
+  "folders": [
+   {
+    "key": {
+     "id": "made-up text",
+     "kind": "other"
+    },
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "took": {
+     "cost": 7,
+     "unpriced_calls": 7,
+     "work_ms": 7
+    }
+   }
+  ],
+  "last": "2026-12-09",
+  "models": [
+   {
+    "key": {
+     "id": "made-up text",
+     "kind": "other"
+    },
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "took": {
+     "cost": 7,
+     "unpriced_calls": 7,
+     "work_ms": 7
+    }
+   }
+  ],
+  "things": [
+   {
+    "key": {
+     "id": "made-up text",
+     "kind": "other"
+    },
+    "name": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "took": {
+     "cost": 7,
+     "unpriced_calls": 7,
+     "work_ms": 7
+    }
+   }
+  ],
+  "today": "2026-12-09",
+  "total": {
+   "cost": 7,
+   "unpriced_calls": 7,
+   "work_ms": 7
+  }
+ },
+ "UseAmount": {
+  "cost": 7,
+  "unpriced_calls": 7,
+  "work_ms": 7
  },
  "UseCreated": {
   "artifact": "made-up ArtifactId",
@@ -13808,6 +13879,14 @@
     "bytes": 7,
     "id": "made-up text"
    }
+  }
+ },
+ "UseDay": {
+  "day": "2026-12-09",
+  "took": {
+   "cost": 7,
+   "unpriced_calls": 7,
+   "work_ms": 7
   }
  },
  "UseItem": {
@@ -13856,6 +13935,37 @@
    }
   },
   "opens": "made-up text"
+ },
+ "UseKey": {
+  "id": "made-up text",
+  "kind": "other"
+ },
+ "UseRow": {
+  "key": {
+   "id": "made-up text",
+   "kind": "other"
+  },
+  "name": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "took": {
+   "cost": 7,
+   "unpriced_calls": 7,
+   "work_ms": 7
+  }
  },
  "UseSource": {
   "count": 7,

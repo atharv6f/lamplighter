@@ -57,7 +57,7 @@ let searchPages: [SearchPage] = [
         name: "Permissions", line: "The mode a new chat starts in, and your rules",
         place: inSettings, route: .settings(.permissions)),
     SearchPage(
-        name: "Usage", line: "What was spent today, and your limits",
+        name: "Usage", line: "What you spent, what took the time, and your limits",
         place: inSettings, route: .settings(.usage)),
     SearchPage(
         name: "Privacy", line: "What leaves this Mac, your saved data and your secrets",

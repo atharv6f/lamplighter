@@ -35,14 +35,21 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     return (listed, frame)
 }
 
-@MainActor private func usage(_ screen: String) throws -> SetUsageState {
+/// The usage page a screen draws, with its models' list left at five rows.
+@MainActor private func usage(_ screen: String) throws -> SetUsageRead {
     let frame = try frame(screen)
     let loader = frame.source.loader
-    return setUsageState(
+    let choice = SettingsWindow.of(frame.navigation, local: frame.local).usage
+    let state = setUsageState(
         SetUsageInputs(
-            state: frame.state, usage: loader.state(Calls.usageGet, .init()),
-            models: loader.state(Calls.modelList, .init()), facts: frame.source.store.facts,
-            zone: frame.zone))
+            choice: choice, bars: loader.state(Calls.usageView, choice.barsRead),
+            list: loader.state(Calls.usageView, choice.listRead),
+            models: loader.state(Calls.modelList, .init())))
+    guard case .read(let read) = state else {
+        Issue.record("\(screen) drew \(state)")
+        throw CocoaError(.fileReadCorruptFile)
+    }
+    return read
 }
 
 @MainActor @Test func theModelsPageHasItsAccountsAndTheModelsOnThisMac() throws {
@@ -139,29 +146,39 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(state.shown == .tool(.named(RecordText("Calendar add private event"))))
 }
 
-@MainActor @Test func usageShowsMoneyOnlyWithAPaidModel() throws {
-    guard case .read(let paid) = try usage("SetUsage").shown else {
-        Issue.record("SetUsage was not read")
-        return
-    }
-    #expect(paid.spend?.count == "$0.40")
-    #expect(paid.spend?.of == "of $3.00 today")
-    #expect(paid.runs.of == "runs today")
-    #expect(paid.week.count == 7)
-    #expect(paid.week.last?.isToday == true)
-    let costs: [AppWords] = paid.byModel.map(\.cost)
-    #expect(costs == ["$0.40"])
-    #expect(paid.byModel.map(\.model) == [RecordText("Claude Opus 5.5")])
+@MainActor @Test func usageShowsWhatIsPickedAndMoneyOnlyWithAPaidModel() throws {
+    let week = try usage("SetUsage")
+    #expect(week.total == "$1.73")
+    #expect(week.totalNote == "5 h 49 min of work")
+    #expect(week.bars.count == 7)
+    #expect(week.showEveryRow == "Show all 10")
+    let day = try usage("SetUsage.oneDay")
+    #expect(day.daysName == "Today")
+    #expect(day.total == "$0.18")
+    #expect(day.bars.filter { !$0.isPale }.map(\.name) == ["Today"])
+    let folders = try usage("SetUsage.byFolder")
+    #expect(folders.rows.count == 4)
+    let long = try usage("SetUsage.sixMonths")
+    #expect(long.daysName == "Aug 1 to Jan 11")
+    #expect(long.bars.map(\.name) == ["Aug", "Sep", "Oct", "Nov", "Dec", "Jan"])
+    #expect(try usage("SetUsage.filter").total == "$0.31")
+    #expect(try usage("SetUsage.calendar") == week)
     let local = try usage("SetUsageLocal")
-    #expect(local.local)
-    guard case .read(let alone) = local.shown else {
-        Issue.record("SetUsageLocal was not read")
+    #expect(!local.showsMoney)
+    #expect(local.total == "5 h 49 min")
+}
+
+@MainActor @Test func theLimitsPageHasTwoOfFiveSet() throws {
+    let loader = try frame("SetUsageLimits").source.loader
+    let state = usageLimitsState(
+        loader.state(Calls.usageLimits, .init()), models: loader.state(Calls.modelList, .init()),
+        change: .yes)
+    guard case .read(let read) = state else {
+        Issue.record("SetUsageLimits drew \(state)")
         return
     }
-    #expect(alone.spend == nil)
-    #expect(alone.week.isEmpty)
-    #expect(alone.runs.count == "14")
-    #expect(alone.limits.saved == UsageLimits())
+    #expect(read.day.map(\.words) == ["$3.00", "No limit"])
+    #expect(read.run.map(\.words) == ["No limit", "20 min", "No limit"])
 }
 
 @MainActor @Test func protectionsAndItsLimitsReadOneList() throws {

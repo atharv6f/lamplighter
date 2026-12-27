@@ -1,4 +1,21 @@
 {
+ "enum": {
+  "UseKind": {
+   "doc": "What a row of the usage page is of.",
+   "values": {
+    "chat": "A chat.",
+    "job": "A job.",
+    "folder": "The chats in a folder.",
+    "no_folder": "The chats in no folder.",
+    "jobs": "All jobs.",
+    "comments": "Work on comments on artifacts.",
+    "deleted_chats": "All chats and comments deleted since. Their names are gone.",
+    "deleted_jobs": "All jobs deleted since.",
+    "model": "A model.",
+    "other": "Work of no chat or job, or money the service spent on no named model."
+   }
+  }
+ },
  "record": {
   "DayUse": {
    "doc": "One day's use against the day's limits, when any are set. The day is the UTC day, or the owner's when `day_follows_zone` is on and a zone is set.",
@@ -37,36 +54,6 @@
      "cap_runs",
      "int?",
      "The most runs in a day. Left out when there is no limit."
-    ]
-   ]
-  },
-  "DayCost": {
-   "doc": "One day's cost and runs.",
-   "fields": [
-    [
-     "day",
-     "Day",
-     "The day, as the service counts it."
-    ],
-    [
-     "cost",
-     "Money",
-     "The sum of the priced calls."
-    ],
-    [
-     "unpriced_calls",
-     "int",
-     "Calls with no price. They are in no sum, and never counted as zero."
-    ],
-    [
-     "runs",
-     "int",
-     "Runs started."
-    ],
-    [
-     "by_model",
-     "{Money}",
-     "The cost of each model's priced calls, by model name."
     ]
    ]
   },
@@ -224,48 +211,161 @@
      "How long the models and tools worked, in milliseconds."
     ]
    ]
+  },
+  "UseAmount": {
+   "doc": "What something took on the days counted.",
+   "fields": [
+    [
+     "cost",
+     "Money",
+     "The sum of the priced model calls."
+    ],
+    [
+     "unpriced_calls",
+     "int",
+     "Calls with no price of models that aren't on this Mac. They are in no sum, and never counted as zero."
+    ],
+    [
+     "work_ms",
+     "int",
+     "How long the models and tools worked, in milliseconds, with what was done side by side counted once. Waiting for the owner is in none of it."
+    ]
+   ]
+  },
+  "UseKey": {
+   "doc": "Which row of the usage page. A client keeps to it by giving it back.",
+   "fields": [
+    [
+     "kind",
+     "UseKind",
+     "What it is of."
+    ],
+    [
+     "id",
+     "string?",
+     "Which chat, job, folder or model, by its id or its name in the settings. Null for a kind that is one row."
+    ]
+   ]
+  },
+  "UseRow": {
+   "doc": "What one chat, job, folder or model took.",
+   "fields": [
+    [
+     "key",
+     "UseKey",
+     "Which."
+    ],
+    [
+     "name",
+     "MarkedText?",
+     "What it is called now. Null for a kind that is one row, and for a chat with no name."
+    ],
+    [
+     "took",
+     "UseAmount",
+     "What it took."
+    ]
+   ]
+  },
+  "UseDay": {
+   "doc": "What one day took.",
+   "fields": [
+    [
+     "day",
+     "Day",
+     "The day, in the zone the owner's times are shown in."
+    ],
+    [
+     "took",
+     "UseAmount",
+     "What it took."
+    ]
+   ]
   }
  },
  "capability": {
   "usage": {
-   "doc": "Cost and runs by day, and the owner's limits.",
+   "doc": "What Lamplighter's work took, and the owner's limits.",
    "after": [
     "settings"
    ]
   }
  },
  "method": {
-  "usage.get": {
+  "usage.limits": {
    "kind": "read",
    "needs": "usage",
-   "doc": "Cost and runs by day, and the owner's limits.",
-   "params": [
-    [
-     "days",
-     "int?",
-     "How many days back. Left out: 7."
-    ]
-   ],
+   "doc": "The owner's limits.",
+   "params": [],
    "result": [
-    [
-     "today",
-     "DayUse",
-     "Today against the day's limits."
-    ],
-    [
-     "days",
-     "[DayCost]",
-     "Newest first."
-    ],
     [
      "limits",
      "UsageLimits",
      "The limits in force now."
+    ]
+   ]
+  },
+  "usage.view": {
+   "kind": "read",
+   "needs": "usage",
+   "doc": "What the days asked for took: the sum, each day, and each chat, job, folder and model.",
+   "params": [
+    [
+     "first",
+     "Day?",
+     "The first day. Left out: six days before the last."
     ],
     [
-     "move_ups",
-     "{int}",
-     "Runs that moved up to a paid model in the period, by the code's reason for the move."
+     "last",
+     "Day?",
+     "The last day. Left out: today."
+    ],
+    [
+     "keep",
+     "[UseKey]?",
+     "Only what these rows are of: any of the chats, jobs and folders, and any of the models. Left out: everything."
+    ]
+   ],
+   "result": [
+    [
+     "first",
+     "Day",
+     "The first day counted."
+    ],
+    [
+     "last",
+     "Day",
+     "The last day counted."
+    ],
+    [
+     "today",
+     "Day",
+     "Today."
+    ],
+    [
+     "total",
+     "UseAmount",
+     "What was kept took together."
+    ],
+    [
+     "days",
+     "[UseDay]",
+     "Each day that took anything, oldest first."
+    ],
+    [
+     "things",
+     "[UseRow]",
+     "By chat and job, the one that cost most first, 500 at most."
+    ],
+    [
+     "folders",
+     "[UseRow]",
+     "By folder, likewise."
+    ],
+    [
+     "models",
+     "[UseRow]",
+     "By model, likewise."
     ]
    ]
   },

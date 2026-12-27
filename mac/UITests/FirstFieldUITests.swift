@@ -110,9 +110,12 @@ final class FirstFieldUITests: XCTestCase {
         found.allElementsBoundByIndex.max { $0.frame.maxX < $1.frame.maxX }?.click()
     }
 
-    @MainActor func testTheDaysSpendLimitTakesTheKeysAsUsageOpens() throws {
-        let app = launched(on: "SetUsage")
-        // By the name VoiceOver says, as the page has a field for each limit.
+    @MainActor func testALimitsFieldTakesTheKeysAsItOpens() throws {
+        let app = launched(on: "SetUsageLimits")
+        // By the name VoiceOver says, as two of the limits are called "Spend".
+        let limit = app.buttons["Spend in a day"]
+        XCTAssertTrue(limit.waitForExistence(timeout: drawn))
+        limit.click()
         let field = app.textFields["Spend in a day"]
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
         typeIntoTheFocus("7", of: app, reaching: field)

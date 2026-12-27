@@ -1126,6 +1126,32 @@ UNSAFE_SKILL_VALUES: tuple[UnsafeSkill, ...] = (
     "hides_text",
 )
 
+# What a row of the usage page is of.
+type UseKind = Literal[
+    "chat",
+    "job",
+    "folder",
+    "no_folder",
+    "jobs",
+    "comments",
+    "deleted_chats",
+    "deleted_jobs",
+    "model",
+    "other",
+]
+USE_KIND_VALUES: tuple[UseKind, ...] = (
+    "chat",
+    "job",
+    "folder",
+    "no_folder",
+    "jobs",
+    "comments",
+    "deleted_chats",
+    "deleted_jobs",
+    "model",
+    "other",
+)
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ArtifactLook:
@@ -5552,26 +5578,6 @@ class DayUse:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class DayCost:
-    """One day's cost and runs."""
-
-    # The day, as the service counts it.
-    day: Day
-
-    # The sum of the priced calls.
-    cost: Money
-
-    # Calls with no price. They are in no sum, and never counted as zero.
-    unpriced_calls: int
-
-    # Runs started.
-    runs: int
-
-    # The cost of each model's priced calls, by model name.
-    by_model: Mapping[str, Money]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class UsageLimits:
     """The limits the owner has set. One left out is no limit, which is how
     Lamplighter comes."""
@@ -5679,6 +5685,60 @@ class AnswerUse:
 
     # How long the models and tools worked, in milliseconds.
     work_ms: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UseAmount:
+    """What something took on the days counted."""
+
+    # The sum of the priced model calls.
+    cost: Money
+
+    # Calls with no price of models that aren't on this Mac. They are in no sum, and
+    # never counted as zero.
+    unpriced_calls: int
+
+    # How long the models and tools worked, in milliseconds, with what was done side by
+    # side counted once. Waiting for the owner is in none of it.
+    work_ms: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UseKey:
+    """Which row of the usage page. A client keeps to it by giving it back."""
+
+    # What it is of.
+    kind: UseKind
+
+    # Which chat, job, folder or model, by its id or its name in the settings. Null for
+    # a kind that is one row.
+    id: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UseRow:
+    """What one chat, job, folder or model took."""
+
+    # Which.
+    key: UseKey
+
+    # What it is called now. Null for a kind that is one row, and for a chat with no
+    # name.
+    name: MarkedText | None = None
+
+    # What it took.
+    took: UseAmount
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UseDay:
+    """What one day took."""
+
+    # The day, in the zone the owner's times are shown in.
+    day: Day
+
+    # What it took.
+    took: UseAmount
 
 
 # Tagged records. A reader of results skips a case it does not know.
@@ -11872,29 +11932,67 @@ class SkillAddReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UsageGetParams:
-    """Cost and runs by day, and the owner's limits."""
+class UsageLimitsParams:
+    """The owner's limits."""
 
-    # How many days back. Left out: 7.
-    days: int | None = None
+    # The call takes nothing, or gives nothing, but its common fields.
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UsageGetReturns:
-    """Cost and runs by day, and the owner's limits."""
-
-    # Today against the day's limits.
-    today: DayUse
-
-    # Newest first.
-    days: tuple[DayCost, ...]
+class UsageLimitsReturns:
+    """The owner's limits."""
 
     # The limits in force now.
     limits: UsageLimits
 
-    # Runs that moved up to a paid model in the period, by the code's reason for the
-    # move.
-    move_ups: Mapping[str, int]
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UsageViewParams:
+    """What the days asked for took: the sum, each day, and each chat, job, folder
+    and model."""
+
+    # The first day. Left out: six days before the last.
+    first: Day | None = None
+
+    # The last day. Left out: today.
+    last: Day | None = None
+
+    # Only what these rows are of: any of the chats, jobs and folders, and any of the
+    # models. Left out: everything.
+    keep: tuple[UseKey, ...] | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UsageViewReturns:
+    """What the days asked for took: the sum, each day, and each chat, job, folder
+    and model."""
+
+    # The first day counted.
+    first: Day
+
+    # The last day counted.
+    last: Day
+
+    # Today.
+    today: Day
+
+    # What was kept took together.
+    total: UseAmount
+
+    # Each day that took anything, oldest first.
+    days: tuple[UseDay, ...]
+
+    # By chat and job, the one that cost most first, 500 at most.
+    things: tuple[UseRow, ...]
+
+    # By folder, likewise.
+    folders: tuple[UseRow, ...]
+
+    # By model, likewise.
+    models: tuple[UseRow, ...]
 
     # The place in the event log this answer was read at.
     at_pos: Pos
@@ -14180,12 +14278,22 @@ CALLS = {
             "no_such",
         ),
     ),
-    "usage.get": CallRow(
-        name="usage.get",
+    "usage.limits": CallRow(
+        name="usage.limits",
         kind="read",
         capability="usage",
-        params=UsageGetParams,
-        returns=UsageGetReturns,
+        params=UsageLimitsParams,
+        returns=UsageLimitsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "usage.view": CallRow(
+        name="usage.view",
+        kind="read",
+        capability="usage",
+        params=UsageViewParams,
+        returns=UsageViewReturns,
         confirm=None,
         safe_mode=None,
         reasons=(),
@@ -14731,7 +14839,8 @@ CAPABILITIES = {
     "usage": CapabilityRow(
         "usage",
         (
-            "usage.get",
+            "usage.limits",
+            "usage.view",
             "usage.set_limits",
             "usage.chat",
             "usage.answer",

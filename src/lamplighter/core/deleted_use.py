@@ -10,7 +10,6 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import cast
 
-from lamplighter.core.event_types import SESSION_BROUGHT_BACK, SESSION_DELETED
 from lamplighter.core.use_record import (
     UNNAMED_MODEL,
     ModelName,
@@ -96,18 +95,3 @@ def spent_before_delete(deleted: Event) -> tuple[Spent, ...]:
         )
         for row in rows
     )
-
-
-def deletes_in_force(events: Sequence[Event]) -> list[Event]:
-    """Give the deletes of the service's own events that were not taken back."""
-    back = {
-        str(each.payload["session"]): each.pos
-        for each in events
-        if each.type == SESSION_BROUGHT_BACK
-    }
-    return [
-        each
-        for each in events
-        if each.type == SESSION_DELETED
-        and each.pos > back.get(str(each.payload["session"]), 0)
-    ]
