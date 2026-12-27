@@ -13,7 +13,8 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
 
     /// Reads the route's name, and what it shows from the fields that name
     /// it: `session`, `run`, `item`, `artifact`, `folder`, `job`, `draft`, `memory`,
-    /// `server`, `workspace`, `name`, `skill`, `candidate`, `first`, `second`,
+    /// `server`, `service`, `workspace`, `name`, `skill`, `candidate`, `first`,
+    /// `second`,
     /// `step` (its number, written as a string of digits) and `page`. The page
     /// that tries a rule takes the rule as an object, under `rule`.
     public init(from decoder: any Decoder) throws {
@@ -86,6 +87,7 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .memoryTest: return .memoryTest
         case .connections: return .connections
         case .connector: return .connector(server: try field["server"])
+        case .addAccount: return .addAccount(service: field.fields["service"])
         case .copyChanges: return .copyChanges(WorkspaceId(rawValue: try field["workspace"]))
         case .skills: return .skills
         case .skill: return .skill(SkillName(rawValue: try field["skill"]))

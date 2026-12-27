@@ -321,7 +321,8 @@
           "cut": false,
           "unseen": []
         },
-        "connector": "made-up-connector"
+        "connector": "made-up-connector",
+        "account": "Made up connector"
       },
       {
         "id": "att_made_up_20",
@@ -360,7 +361,8 @@
           "cut": false
         },
         "due": "2026-12-09T07:00:00Z",
-        "connector": "gmail"
+        "connector": "gmail",
+        "account": "Gmail"
       }
     ]
   },

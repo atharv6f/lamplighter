@@ -117,13 +117,15 @@ private let notes = NeedsYouPlace.job(JobId(rawValue: "morning-notes"))
 }
 
 @MainActor @Test func eachRowStandsUnderItsOwnName() {
-    let gmail = entry("c", .connectorHeldBack, ["connector": .string("gmail")])
+    let gmail = entry(
+        "c", .connectorHeldBack,
+        ["connector": .string("gmail"), "account": .string("Gmail: Work")])
     let named = needsYouRows(
         store([entry("a", .question, inTrip), entry("b", .failedRun, ofNotes), gmail]), now: now)
     #expect(named.map(\.place) == [trip, .account("gmail"), notes])
     #expect(
         named.map(\.name) == [
-            .named(RecordText("Trip")), .named(RecordText("Gmail")),
+            .named(RecordText("Trip")), .named(RecordText("Gmail: Work")),
             .named(RecordText("Morning notes")),
         ])
     #expect(

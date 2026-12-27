@@ -4,6 +4,7 @@
 // line.
 
 import AppKit
+import SwiftUI
 import Testing
 
 @testable import Design
@@ -101,7 +102,7 @@ import Testing
     view.copied.clearContents()
     view.copied.setString("lamplighter://chat/made-up", forType: .string)
     var asked: [String] = []
-    view.takesPastedText = {
+    view.textPaste = ComposerTextPaste {
         asked.append($0)
         return true
     }
@@ -111,23 +112,81 @@ import Testing
     #expect(view.string == "made-up draft")
 }
 
-@Test @MainActor func theEndOfTheDraftIsMarkedAndTheWordsStayPlain() throws {
+@Test @MainActor func whatIsTypedAtTheCursorIsMarkedAndTheWordsStayPlain() throws {
     let view = composerField()
-    view.string = "Pay \u{1F4B7} in @bri"
-    view.marksEnd(4)
+    view.string = "Pay \u{1F4B7} in @bri now \u{1F4B7}"
+    view.marks(4, leaving: 6)
     let layout = try #require(view.layoutManager)
     func isMarked(_ place: Int) -> Bool {
         layout.temporaryAttribute(.backgroundColor, atCharacterIndex: place, effectiveRange: nil)
             != nil
     }
-    let length = (view.string as NSString).length
+    let length = ("Pay \u{1F4B7} in @bri" as NSString).length
     #expect(!isMarked(length - 5))
     #expect(isMarked(length - 4))
     #expect(isMarked(length - 1))
+    #expect(!isMarked(length))
     let words = try #require(view.textStorage)
     #expect(words.attribute(.backgroundColor, at: length - 1, effectiveRange: nil) == nil)
-    view.marksEnd(0)
+    view.marks(0, leaving: 0)
     #expect(!isMarked(length - 1))
+}
+
+/// What a field told its screen of the cursor.
+@MainActor private final class ToldOfTheCursor {
+    var typed: [Int] = []
+    var moved: [Int] = []
+
+    func cursor(after: Int = 0) -> ComposerCursor {
+        ComposerCursor(
+            after: after, marked: 0, typed: { self.typed.append($0) },
+            moved: { self.moved.append($0) })
+    }
+}
+
+@Test @MainActor func theFieldTellsWhereTheOwnerTypesAndMoves() {
+    let view = composerField()
+    var draft = ""
+    let teller = ComposerField.Coordinator(text: Binding(get: { draft }, set: { draft = $0 }))
+    let told = ToldOfTheCursor()
+    teller.cursor = told.cursor()
+    view.string = "Pay now \u{1F4B7}"
+    view.delegate = teller
+    view.setSelectedRange(NSRange(location: 4, length: 0))
+    #expect(told.moved.last == 5)
+    #expect(told.typed.isEmpty)
+    view.insertText("@", replacementRange: view.selectedRange())
+    #expect(draft == "Pay @now \u{1F4B7}")
+    #expect(told.typed == [5])
+    #expect(told.moved.allSatisfy { $0 == 5 })
+}
+
+@Test @MainActor func aDraftTheScreenWritesKeepsTheCursorAndTellsNothing() {
+    let view = composerField()
+    let teller = ComposerField.Coordinator(text: .constant(""))
+    let told = ToldOfTheCursor()
+    teller.cursor = told.cursor(after: 5)
+    view.delegate = teller
+    teller.write("Pay \u{1F4B7} now \u{1F4B7}", in: view)
+    #expect(view.string == "Pay \u{1F4B7} now \u{1F4B7}")
+    #expect(view.selectedRange() == NSRange(location: 7, length: 0))
+    #expect(view.afterCursor == 5)
+    #expect(told.typed.isEmpty)
+    #expect(told.moved.isEmpty)
+}
+
+@Test @MainActor func undoLeavesADraftTheScreenWroteAlone() throws {
+    let view = composerField()
+    let teller = ComposerField.Coordinator(text: .constant(""))
+    view.delegate = teller
+    let undo = try #require(view.undoManager)
+    view.insertText("Ask @tr now please", replacementRange: NSRange(location: 0, length: 0))
+    #expect(undo.canUndo)
+    teller.write("Ask now please", in: view)
+    #expect(!undo.canUndo)
+    view.insertText("Do ", replacementRange: NSRange(location: 0, length: 0))
+    undo.undo()
+    #expect(view.string == "Ask now please")
 }
 
 @Test @MainActor func pastedWordsAreNotTakenForAFile() {

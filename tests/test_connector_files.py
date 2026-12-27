@@ -246,7 +246,7 @@ def test_the_google_files_ask_for_a_refresh_token(tmp_path: Path) -> None:
         assert isinstance(sign_in, OAuthSignIn)
         assert sign_in.extra_authorization == {
             "access_type": "offline",
-            "prompt": "consent",
+            "prompt": "select_account consent",
         }
 
 

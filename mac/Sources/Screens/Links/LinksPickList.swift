@@ -32,7 +32,7 @@ struct LinksHomePickList: View {
     }
 }
 
-/// The list over a composer while its draft ends in an "@" and part of a name.
+/// The list over a composer while an "@" and part of a name are typed in it.
 private struct LinksPickOver: View {
     let picking: any LinkPicking
     let context: ScreenContext

@@ -326,7 +326,8 @@
           "cut": false,
           "unseen": []
         },
-        "connector": "made-up-connector"
+        "connector": "made-up-connector",
+        "account": "Made up connector"
       },
       {
         "id": "att_made_up_9",
@@ -339,7 +340,8 @@
           "cut": false
         },
         "due": "2026-12-09T09:00:00Z",
-        "connector": "github"
+        "connector": "github",
+        "account": "GitHub"
       }
     ]
   },
@@ -355,6 +357,12 @@
           "connectors": [
             {
               "server": "github",
+              "service": "github",
+              "title": "GitHub",
+              "name": "Personal",
+              "address": "jo-larkspur",
+              "use": "fits",
+              "main": true,
               "state": "sign_in_needed",
               "tools": 16,
               "tools_hash": "hash-github-1",
@@ -365,9 +373,9 @@
           ],
           "offered": [
             {
-              "server": "gmail",
+              "service": "gmail",
               "title": "Gmail",
-              "added": false,
+              "keys_of": [],
               "needs": "client_id_and_secret",
               "steps": [
                 {
@@ -383,12 +391,18 @@
                   "title": "Sign in",
                   "say": "Tick every box Google shows."
                 }
+              ],
+              "again": [
+                {
+                  "title": "Sign in",
+                  "say": "Use the Google account you created the key with, and tick every box."
+                }
               ]
             },
             {
-              "server": "calendar",
+              "service": "calendar",
               "title": "Google Calendar",
-              "added": false,
+              "keys_of": [],
               "needs": "client_id_and_secret",
               "steps": [
                 {
@@ -404,14 +418,26 @@
                   "title": "Sign in",
                   "say": "Tick every box Google shows."
                 }
+              ],
+              "again": [
+                {
+                  "title": "Sign in",
+                  "say": "Use the Google account you created the key with, and tick every box."
+                }
               ]
             },
             {
-              "server": "notion",
+              "service": "notion",
               "title": "Notion",
-              "added": false,
+              "keys_of": [],
               "needs": "nothing",
               "steps": [
+                {
+                  "title": "Sign in",
+                  "say": "You can't connect a workspace where you're a guest."
+                }
+              ],
+              "again": [
                 {
                   "title": "Sign in",
                   "say": "You can't connect a workspace where you're a guest."
@@ -419,9 +445,9 @@
               ]
             },
             {
-              "server": "slack",
+              "service": "slack",
               "title": "Slack",
-              "added": false,
+              "keys_of": [],
               "needs": "client_id",
               "steps": [
                 {
@@ -437,14 +463,33 @@
                   "title": "Sign in",
                   "say": "Some workspaces need an admin to approve your app first."
                 }
+              ],
+              "again": [
+                {
+                  "title": "Sign in"
+                }
               ]
             },
             {
-              "server": "github",
+              "service": "github",
               "title": "GitHub",
-              "added": true,
+              "keys_of": [],
               "needs": "token",
               "steps": [
+                {
+                  "title": "Create a token at GitHub",
+                  "say": "The form is filled in. Pick your repositories, then click Generate token.",
+                  "page": "https://github.com/settings/personal-access-tokens/new?name=Lamplighter&description=Lets%20Lamplighter%20read%20and%20change%20the%20repositories%20you%20pick.&expires_in=90&contents=write&pull_requests=write&issues=read&metadata=read"
+                },
+                {
+                  "title": "Paste the token here",
+                  "say": "GitHub shows it only once."
+                },
+                {
+                  "title": "Connect"
+                }
+              ],
+              "again": [
                 {
                   "title": "Create a token at GitHub",
                   "say": "The form is filled in. Pick your repositories, then click Generate token.",
@@ -474,6 +519,12 @@
         "result": {
           "connector": {
             "server": "github",
+            "service": "github",
+            "title": "GitHub",
+            "name": "Personal",
+            "address": "jo-larkspur",
+            "use": "fits",
+            "main": true,
             "state": "sign_in_needed",
             "tools": 16,
             "tools_hash": "hash-github-1",
@@ -488,7 +539,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -509,7 +561,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -530,7 +583,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -551,7 +605,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -572,7 +627,8 @@
               "action_class": "compensable",
               "seen_by_others": false,
               "can_undo": true,
-              "on": true,
+              "answer": "ask",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -593,7 +649,8 @@
               "action_class": "irreversible",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "ask",
+              "may_allow": false,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -614,7 +671,8 @@
               "action_class": "external_message",
               "seen_by_others": true,
               "can_undo": false,
-              "on": true,
+              "answer": "ask",
+              "may_allow": false,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -635,7 +693,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -656,7 +715,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -677,7 +737,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -698,7 +759,8 @@
               "action_class": "irreversible",
               "seen_by_others": true,
               "can_undo": false,
-              "on": true,
+              "answer": "ask",
+              "may_allow": false,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -719,7 +781,8 @@
               "action_class": "irreversible",
               "seen_by_others": true,
               "can_undo": false,
-              "on": true,
+              "answer": "ask",
+              "may_allow": false,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -740,7 +803,8 @@
               "action_class": "external_message",
               "seen_by_others": true,
               "can_undo": false,
-              "on": true,
+              "answer": "ask",
+              "may_allow": false,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -761,7 +825,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -782,7 +847,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",
@@ -803,7 +869,8 @@
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
-              "on": true,
+              "answer": "allow",
+              "may_allow": true,
               "change": "same",
               "allows": {
                 "source": "harness",

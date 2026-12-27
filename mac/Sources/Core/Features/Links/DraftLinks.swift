@@ -60,8 +60,13 @@ func linkIds(of links: [DraftLink]) -> [String]? {
     public private(set) var highlighted = 0
     /// What the list offers, once the service answered for what is typed.
     private var offer: Offer?
-    /// What was typed when the owner closed the list. It opens again once
-    /// they type on.
+    /// How many characters of the draft stand after the cursor. Typing leaves
+    /// it as it is, so it holds wherever in the draft the owner types.
+    public private(set) var afterCursor = 0
+    /// Whether the cursor was moved since something was typed.
+    private(set) var cursorMoved = false
+    /// The draft up to the cursor when the owner closed the list. It opens
+    /// again once they type on, or type an "@" somewhere else.
     private var closedAt: String?
 
     init() {}
@@ -86,9 +91,14 @@ func linkIds(of links: [DraftLink]) -> [String]? {
         tooMany = false
     }
 
-    /// Gives what it holds to a message on its way, and holds none.
+    /// Gives what it holds to a message on its way, and starts afresh for the
+    /// next one.
     func take() -> [DraftLink] {
-        defer { putBack([]) }
+        defer {
+            putBack([])
+            typed(leaving: 0)
+            closedAt = nil
+        }
         return all
     }
 
@@ -125,11 +135,26 @@ func linkIds(of links: [DraftLink]) -> [String]? {
         highlighted = min(max(highlighted + step, 0), max(shown.count - 1, 0))
     }
 
-    /// Whether the list is closed for what is typed.
-    func isClosed(at typed: String) -> Bool { closedAt == typed }
+    /// The owner typed, or the app wrote for them, and this many characters
+    /// stand after the cursor now.
+    public func typed(leaving afterCursor: Int) {
+        self.afterCursor = afterCursor
+        cursorMoved = false
+    }
+
+    /// The owner moved the cursor and typed nothing. An "@" the cursor only
+    /// passes opens no list, which would take the arrow keys and Return.
+    public func moved(leaving afterCursor: Int) {
+        guard afterCursor != self.afterCursor else { return }
+        self.afterCursor = afterCursor
+        cursorMoved = true
+    }
+
+    /// Whether the list is closed for a draft up to the cursor.
+    func isClosed(at beforeCursor: String) -> Bool { closedAt == beforeCursor }
 
     /// The owner closed the list.
-    func close(at typed: String) { closedAt = typed }
+    func close(at beforeCursor: String) { closedAt = beforeCursor }
 
     private struct Offer {
         let typed: String

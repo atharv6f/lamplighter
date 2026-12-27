@@ -46,7 +46,7 @@ public struct NeedsYouRow: Sendable, Equatable {
         let place = needsYouPlace(of: entry, in: store)
         guard listed.insert(place).inserted else { return nil }
         return NeedsYouRow(
-            place: place, name: name(of: place, in: store), need: needsYouText(entry, in: store),
+            place: place, name: name(of: place, entry: entry, in: store), need: needsYouText(entry, in: store),
             entry: entry)
     }
 }
@@ -99,11 +99,13 @@ private func isLeftByARun(_ entry: AttentionEntry) -> Bool {
     return .chat(chat)
 }
 
-@MainActor private func name(of place: NeedsYouPlace, in store: Store) -> SideChatName {
+@MainActor private func name(
+    of place: NeedsYouPlace, entry: AttentionEntry, in store: Store
+) -> SideChatName {
     switch place {
     case .chat(let session): store.sessions[session].map(chatName) ?? .unnamed
     case .job(let job): .named(jobsName(job))
-    case .account(let server): .named(RecordText(ToolNames.readable(server)))
+    case .account(let server): .named(RecordText(entry.account ?? ToolNames.readable(server)))
     case .status: .named(RecordText(NeedsYouWords.lamplighter.text))
     }
 }

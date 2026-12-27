@@ -111,9 +111,9 @@ struct AskCardView: View {
         }
     }
 
-    /// The tool by its plain name, then each argument's name and its value
-    /// whole or to its cut, then an edit's lines. Names from the code are for
-    /// Developer pages only.
+    /// The tool by its plain name and the account it would use, then each
+    /// argument's name and its value whole or to its cut, then an edit's lines.
+    /// Names from the code are for Developer pages only.
     private func changeBox(_ change: AskedChange, at place: Int) -> some View {
         ExactBox {
             if card.changes.count > 1 {
@@ -123,6 +123,7 @@ struct AskCardView: View {
             case .words(let words): Phrase(words, .exactName)
             case .named(let name): RecordTextView(name, role: .exactName)
             }
+            if let account = change.account { AskedAccountLine(head: AskedAccountHead(account)) }
             ForEach(card.named(in: change), id: \.index) { index, argument in
                 RecordTextView(ToolNames.argument(argument.name), role: .exactName)
                 MarkedTextView(argument.value, role: .exact, outsideLabel: ShellWords.fromOutside)
@@ -239,4 +240,22 @@ struct AskCardView: View {
 /// or was refused as not open, and not on the reader.
 private func drawsAnswers(_ control: AnswerControl) -> Bool {
     control != .notOpen && control != .leftOut
+}
+
+/// The account a question's action would be made in, and why that one.
+private struct AskedAccountLine: View {
+    let head: AskedAccountHead
+
+    var body: some View {
+        HStack(spacing: Space.related) {
+            AccountStampView(head.stamp, size: .chip)
+            VStack(alignment: .leading, spacing: 0) {
+                RecordTextView(head.line, role: .itemTitle)
+                if let person = head.person {
+                    RecordTextView(person, role: .itemDetail).lineLimit(1)
+                }
+                if let why = head.why { ShownValueView(why, role: .itemDetail) }
+            }
+        }
+    }
 }

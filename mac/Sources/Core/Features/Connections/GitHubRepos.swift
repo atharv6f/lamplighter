@@ -1,4 +1,4 @@
-// The repositories of the owner's GitHub account, as every page that shows
+// The repositories of the owner's GitHub accounts, as every page that shows
 // them draws them: the list a new chat picks from, the one a review picks
 // from, and GitHub's own page. GitHub says which there are (`repo.list`), so
 // there is none to add or set up here.
@@ -6,8 +6,8 @@
 import LinkRecords
 import Words
 
-/// The GitHub account, by the name its connector has.
-public let gitHubServer = "github"
+/// GitHub, by the name the service has for it.
+public let gitHubService = "github"
 
 /// What a page has of the repositories.
 public enum GitHubRepos: Sendable, Equatable {

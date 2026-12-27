@@ -14,7 +14,7 @@ public func pageBoxPrompt(_ route: Route) -> AppWords? {
         nil
     case .menuBar, .setUp, .search: nil
     case .jobEdit, .jobCheck, .jobRehearse, .jobForm, .addSkill, .newSkill, .candidate,
-        .copyChanges, .keepHere, .leaveSafeMode, .audit, .rerun, .words:
+        .addAccount, .copyChanges, .keepHere, .leaveSafeMode, .audit, .rerun, .words:
         nil
     case .settings(let page): isForm(page) ? nil : PageBoxWords.anything
     case .folder: PageBoxWords.folder

@@ -48,6 +48,9 @@ public enum Route: Sendable, Hashable {
     case memoryTest
     case connections
     case connector(server: String)
+    /// Adding an account: of this app, as the service names it, or of one to
+    /// pick.
+    case addAccount(service: String?)
     case copyChanges(WorkspaceId)
     // Skills and improvement.
     case skills
@@ -117,7 +120,7 @@ public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case folder, leaveSafeMode
     case questionHistory, audit
     case jobs, job, jobEdit, jobCheck, jobRehearse, jobForm
-    case memory, memoryFact, memoryTest, connections, connector, copyChanges
+    case memory, memoryFact, memoryTest, connections, connector, addAccount, copyChanges
     case skills, skill, addSkill, newSkill, candidate, improvement, configs, experiments
     case status, notices, keepHere
     // Each settings page has a name of its own, so one page can have its own
@@ -185,6 +188,7 @@ extension Route {
         case .memoryTest: .memoryTest
         case .connections: .connections
         case .connector: .connector
+        case .addAccount: .addAccount
         case .copyChanges: .copyChanges
         case .skills: .skills
         case .skill: .skill

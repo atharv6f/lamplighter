@@ -480,7 +480,7 @@ def test_a_chat_s_job_tools_know_the_skills_of_the_config_in_use(
         saved: JobStore,
         zone: Callable[[], str | None],
         phone: Callable[[], bool],
-        accounts: Callable[[], Mapping[str, Sequence[str]]],
+        accounts: Callable[[bool], Mapping[str, Sequence[str]]],
         skill_problem: Callable[[str], Awaitable[str | Failure | None]],
     ) -> ToolProvider:
         checks.append(skill_problem)
