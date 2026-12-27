@@ -341,6 +341,14 @@ def test_a_coding_run_keeps_the_chat_s_reader_and_its_sites() -> None:
     assert none.sub_runs == ()
 
 
+def test_no_run_in_a_copy_can_read_or_make_an_artifact() -> None:
+    # A review reads what a stranger wrote, and would hand it your documents.
+    chat = dataclasses.replace(SPEC, artifact_types=("document",))
+    assert coding_spec(chat, HANDLE, CODE_RULES, WALL).artifact_types == ()
+    assert job_coding_spec(chat, HANDLE, CODE_RULES, WALL).artifact_types == ()
+    assert review_spec(chat, REVIEW_HANDLE, REVIEW, WALL).artifact_types == ()
+
+
 def test_a_job_is_told_when_to_call_its_reviewer_if_it_is_offered_one() -> None:
     copy_text = job_coding_text(HANDLE, CODE_RULES)
     job = job_coding_spec(OFFERS_READER, HANDLE, CODE_RULES, WALL)

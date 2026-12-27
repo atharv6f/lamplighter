@@ -175,6 +175,22 @@ READS: Mapping[str, frozenset[str]] = {
     # Asks the provider for a page that costs nothing.
     "KeyCheck": frozenset({"check"}),
     "ActStore": frozenset({"find"}),
+    # Each works on text and parts in memory. The saving is the store's.
+    "ArtifactForm": frozenset(
+        {
+            "type",
+            "how_to",
+            "read",
+            "scope",
+            "written",
+            "shown",
+            "rewrite",
+            "insert",
+            "word",
+            "label",
+            "faults",
+        }
+    ),
     "ArtifactLibrary": frozenset(
         {"head", "get", "get_at", "part_at", "versions", "all", "deleted", "find"}
     ),

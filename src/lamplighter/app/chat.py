@@ -36,6 +36,7 @@ from lamplighter.app.session_kind import SessionKind, session_kind
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
+    ARTIFACT_KINDS,
     CLAIMS_REF,
     FIXED_TEXTS,
     DailyCaps,
@@ -65,6 +66,7 @@ from lamplighter.core import (
     take,
     unfinished_work,
     unsupported,
+    with_artifacts,
 )
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -830,8 +832,10 @@ async def _wall_is_down(config: Config, executor: Executor) -> Failure | None:
 def listed(tools: ToolProvider, config: Config) -> dict[str, ToolEntry]:
     """Give the entry of each tool a run on these settings lists, by its name.
 
-    Memory's tools and each offered sub-run's are with them. Raises
-    ValueError when two of them share a name.
+    Memory's tools, each offered sub-run's and the artifacts' are with them.
+    Only the service's runs have the last, but the same settings hold for all,
+    so a rule may name one everywhere. Raises ValueError when two of them
+    share a name.
     """
     offers = offers_of(config.sub_runs, config.browser, config.models)
     entries = run_tools(
@@ -841,6 +845,7 @@ def listed(tools: ToolProvider, config: Config) -> dict[str, ToolEntry]:
         config.tools.output_cap_chars,
         offers.site_names,
     )
+    entries = with_artifacts(entries, ARTIFACT_KINDS)
     return {entry.spec.name: entry for entry in entries}
 
 

@@ -23,6 +23,11 @@ _ASKS_LEAVE = re.compile(
 _ASKS_MORE = re.compile(
     r"\b(?:what|which|when|who|whom|whose|where|how|or)\b", re.IGNORECASE
 )
+# A message that starts so asks for what only you can finish: "Buy two tickets".
+_ONLY_YOU = re.compile(
+    r"\W*(?:(?:please|can you|could you)[\s,]+)*(?:buy|order|pay|purchase|sign)\b",
+    re.IGNORECASE,
+)
 # Shorter words, such as "the" or "at", stand in most messages by chance.
 _LEAST_LETTERS = 4
 # The search site takes these for "go straight to the first result" and "send me
@@ -65,16 +70,19 @@ class Heard:
     today: date
 
 
-def why_not_asked(asked: Asked, heard: Heard) -> str | None:
-    """Give what is wrong with the question, for the model, or None."""
-    if asked.after_the_answer == "user_pays_signs_or_signs_in":
-        return THEY_FINISH_IT
+def why_not_asked(asked: Asked, heard: Heard) -> tuple[str, ...]:
+    """Give each thing that is wrong with the question, for the model."""
+    found: list[str] = []
+    theirs = asked.after_the_answer == "user_pays_signs_or_signs_in"
+    if theirs or _ONLY_YOU.match(heard.newest):
+        found.append(THEY_FINISH_IT)
     if _ASKS_LEAVE.search(asked.question) and not _ASKS_MORE.search(asked.question):
-        return ASKS_LEAVE
+        found.append(ASKS_LEAVE)
     said = _said_already(asked.answers, heard.newest)
     if said is not None:
-        return f'The user said it already: "{said}". Go on with that.'
-    return wrong_days("\n".join((asked.question, *asked.answers)), heard)
+        found.append(f'The user said it already: "{said}". Go on with that.')
+    days = wrong_days("\n".join((asked.question, *asked.answers)), heard)
+    return (*found, days) if days is not None else tuple(found)
 
 
 def why_not_handed(handed: HandedOver, may_be_opened: Sequence[str]) -> str | None:
@@ -95,9 +103,9 @@ def why_not_handed(handed: HandedOver, may_be_opened: Sequence[str]) -> str | No
 
 def wrong_days(text: str, heard: Heard) -> str | None:
     """Give what is wrong with the days the text names, for the model, or None."""
-    wrong = wrong_weekdays(text, heard.today) + wrong_soon(text, heard.today)
-    if wrong:
-        return f"{'. '.join(wrong)}. Put the day right."
+    wrong = wrong_dates(text, heard.today)
+    if wrong is not None:
+        return wrong
     nowhere = days_from_nowhere(text, heard.texts, heard.today)
     if nowhere:
         named = " and ".join(nowhere)
@@ -108,16 +116,29 @@ def wrong_days(text: str, heard: Heard) -> str | None:
     return None
 
 
+def wrong_dates(text: str, today: date) -> str | None:
+    """Give the dates the text sets beside another day's name, or None.
+
+    The calendar alone says so, whatever was said or read in the chat.
+    """
+    wrong = wrong_weekdays(text, today) + wrong_soon(text, today)
+    return f"{'. '.join(wrong)}. Put the day right." if wrong else None
+
+
 def _said_already(answers: Sequence[str], newest: str) -> str | None:
-    # The one answer with a word of its own that stands in your message. When
-    # two have one, you named both and the question is a real one.
+    # The one answer whose own words, those no other answer has, all stand in your
+    # message. One of them alone may stand there by chance. When another answer has
+    # even one, you may have named both and the question is a real one.
     said = _words(newest)
-    found: list[str] = []
+    touched: list[tuple[str, bool]] = []
     for answer in answers:
         others = {word for each in answers if each != answer for word in _words(each)}
-        if (_words(answer) - others) & said:
-            found.append(answer)
-    return found[0] if len(found) == 1 else None
+        own = _words(answer) - others
+        if own & said:
+            touched.append((answer, own <= said))
+    if len(touched) != 1 or not touched[0][1]:
+        return None
+    return touched[0][0]
 
 
 def _words(text: str) -> set[str]:
