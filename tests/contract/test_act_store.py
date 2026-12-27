@@ -14,7 +14,6 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters import FileBlobStore
 from lamplighter.adapters.redacting import RedactingActStore, Redaction
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
@@ -23,7 +22,6 @@ from lamplighter.adapters.sqlite import (
     SqliteInbox,
     SqliteJobLedger,
     SqliteOutbox,
-    export_session,
 )
 from lamplighter.ports import (
     RUN_END,
@@ -55,12 +53,14 @@ from lamplighter.ports import (
     ServiceEvents,
     SessionDelete,
     SideLogEvents,
+    ThingName,
     event_id_for,
     out_id_for,
     service_session_id,
     side_log_id,
 )
 from tests.contract.test_job_ledger import row as ledger_row
+from tests.deleted_kit import deleted_chat, session_delete
 from tests.fake_clock import FakeClock
 from tests.sqlite.helpers import AT, failure_of, opened, run
 from tests.store_samples import inbound
@@ -454,21 +454,14 @@ def test_a_part_that_fails_late_leaves_nothing_of_the_change(world: World) -> No
 # --- deleting a session
 
 
-def _session_to_delete(world: World, tmp: Path) -> SessionDelete:
+def _session_to_delete(world: World) -> SessionDelete:
     run(world.log.append(SESSION, [NewEvent("note", 1, {"text": "hi"}, AT)], 0))
     saved(world, act("named"), side("Plans"))
-    blobs = FileBlobStore(tmp / "blobs", world.clock, LIMIT)
-    report = run(
-        export_session(world.connection, blobs, SESSION, tmp / "out", world.clock)
-    )
-    assert not isinstance(report, Failure), report
-    return SessionDelete(SESSION, report.files_sha256)
+    return session_delete(SESSION)
 
 
-def test_a_delete_removes_the_session_and_saves_the_record(
-    world: World, tmp_path: Path
-) -> None:
-    delete = _session_to_delete(world, tmp_path)
+def test_a_delete_removes_the_session_and_saves_the_record(world: World) -> None:
+    delete = _session_to_delete(world)
     service = ServiceEvents(started=started(), events=(told("deleted"),))
     change = ActChange(delete=delete, service=service, enqueue=(notice(2),))
     saved(world, act("delete", call="session.delete"), change)
@@ -483,22 +476,26 @@ def test_a_delete_removes_the_session_and_saves_the_record(
     assert run(world.acts.find("delete")) is not None
 
 
-def test_a_session_changed_after_its_export_is_not_deleted(
-    world: World, tmp_path: Path
-) -> None:
-    delete = _session_to_delete(world, tmp_path)
-    saved(world, act("later", HASH_B), side("Trips"))
-    refused = failure_of(run(world.acts.save(act("delete"), ActChange(delete=delete))))
-    assert refused.detail == {"check": "changed_since_export"}
-    assert side_names(world) == ["Plans", "Trips"]
+def test_a_deleted_session_takes_no_event_until_it_is_back(world: World) -> None:
+    saved(world, act("delete"), ActChange(delete=_session_to_delete(world)))
+    late = [NewEvent("note", 1, {"text": "late"}, AT)]
+    for refused in (
+        run(world.log.append(SESSION, late, 0)),
+        run(world.acts.save(act("late", HASH_B), side("Trips"))),
+    ):
+        assert failure_of(refused).detail == {"check": "deleted"}
+    back = ActChange(restore=(ThingName("chat", SESSION),))
+    saved(world, act("back"), back)
+    assert run(world.log.append(SESSION, late, 1)) == 2
+    assert side_names(world) == ["Plans"]
 
 
 def test_only_a_pending_message_the_delete_names_goes_with_its_session(
-    world: World, tmp_path: Path
+    world: World,
 ) -> None:
     waiting = dataclasses.replace(notice(3), session_id=SESSION)
     assert run(world.outbox.enqueue(waiting)) is None
-    delete = _session_to_delete(world, tmp_path)
+    delete = _session_to_delete(world)
     refused = failure_of(run(world.acts.save(act("one"), ActChange(delete=delete))))
     assert refused.detail == {"check": "unsent"}
     named_too = dataclasses.replace(delete, unshown=frozenset({waiting.out_id}))
@@ -507,20 +504,20 @@ def test_only_a_pending_message_the_delete_names_goes_with_its_session(
 
 
 def test_a_message_being_sent_holds_its_session_though_the_delete_names_it(
-    world: World, tmp_path: Path
+    world: World,
 ) -> None:
     waiting = dataclasses.replace(notice(3), session_id=SESSION)
     assert run(world.outbox.enqueue(waiting)) is None
     assert run(world.outbox.start_send(waiting.out_id)) is None
     delete = dataclasses.replace(
-        _session_to_delete(world, tmp_path), unshown=frozenset({waiting.out_id})
+        _session_to_delete(world), unshown=frozenset({waiting.out_id})
     )
     refused = failure_of(run(world.acts.save(act("one"), ActChange(delete=delete))))
     assert refused.detail == {"check": "unsent"}
 
 
-def test_a_session_with_a_run_open_is_not_deleted(world: World, tmp_path: Path) -> None:
-    delete = _session_to_delete(world, tmp_path)
+def test_a_session_with_a_run_open_is_not_deleted(world: World) -> None:
+    delete = _session_to_delete(world)
     run(world.log.append(SESSION, [NewEvent(RUN_STARTED, 1, {}, AT, run_id="r1")], 1))
     refused = failure_of(run(world.acts.save(act("delete"), ActChange(delete=delete))))
     assert refused.detail == {"check": "open_run"}
@@ -573,8 +570,14 @@ BROKEN_CHANGES = {
     "service events with none but the start": ActChange(
         service=ServiceEvents(started=started(), events=())
     ),
-    "an export hash that is no hash": ActChange(
-        delete=SessionDelete(SESSION, {"events.jsonl": "x"})
+    "a chat to delete with no saved time": ActChange(
+        delete=SessionDelete(deleted_chat(SESSION, at="today"))
+    ),
+    "a chat to delete whose title is not UTF-8": ActChange(
+        delete=SessionDelete(deleted_chat(SESSION, title="\ud800"))
+    ),
+    "a chat set aside with no check of it": ActChange(
+        set_aside=(deleted_chat(SESSION),)
     ),
     "a message that breaks the inbox's rules": ActChange(
         accept=(dataclasses.replace(inbound(), native_id=""),)
@@ -593,7 +596,6 @@ BROKEN_CHANGES = {
     "a folder whose time is not saved form": ActChange(
         folders=(FolderRow("fold-a", "Plans", "today"),)
     ),
-    "a folder to remove with a bad id": ActChange(remove_folders=("has space",)),
     "a thing brought back with no id": ActChange(bring_back=("",)),
     "a thing put off with no id": ActChange(put_off=(PutOffRow("", AT, AT),)),
     "a thing put off since no saved time": ActChange(

@@ -331,6 +331,7 @@ def test_the_scan_names_each_place_and_never_the_value(tmp_path: Path) -> None:
         "inbox",
         "effect ledger",
         "changes",
+        "deleted things",
         "blobs",
         "memory",
     )

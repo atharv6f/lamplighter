@@ -11,14 +11,12 @@ from lamplighter.app.link import ActRunner
 from lamplighter.app.link.mac_rows import CAP_REACHED, LOCAL_MODEL_DOWN
 from lamplighter.app.link.sessions import ACTS
 from lamplighter.app.link.wire_sessions import wire_sessions
-from lamplighter.core.deleted_session import deleted_event
 from lamplighter.core.event_types import CHAT_MODEL_SET, RUN_STARTED, SESSION_STARTED
 from lamplighter.ports import (
     RUN_END,
     Failure,
     Inbound,
     inbound_event_id,
-    service_session_id,
     side_log_id,
 )
 from lamplighter.ports.json_value import JsonObject
@@ -146,9 +144,8 @@ def test_a_session_that_never_was_is_refused_with_nothing_saved(
 def test_a_deleted_session_is_gone_and_its_id_never_comes_back(
     bench: ChatBench,
 ) -> None:
-    event = deleted_event(CHAT, 4, "/made/up/export", "2026-11-26T07:00:00.000Z")
-    bench.save(service_session_id(), SESSION_STARTED, {"channel": "service"})
-    bench.save(service_session_id(), event.type, event.payload)
+    bench.started(CHAT)
+    bench.deleted(CHAT)
     _refused(_send(bench), "session_gone")
     assert bench.rows() == []
 

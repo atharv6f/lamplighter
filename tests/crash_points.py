@@ -267,15 +267,17 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "answer_saved",
         "notice_saved",
         "session_deleted",
+        "session_brought_back",
+        "session_emptied",
         "spend_noted",
         "sign_in_awaited",
         "signed_in_again",
     }
 )
 
-# The types only the act store saves, in one transaction with your act, or
-# a delete saves with its rows' removal: never by `EventLog.append`. A kill
-# there lands at that save's own point, so the log has no point for them.
+# The types only the act store saves, in one transaction with your act, or for a
+# deleted session with what happens to its rows: never by `EventLog.append`. A
+# kill there lands at that save's own point, so the log has no point for them.
 SAVED_BY_ACTS: frozenset[str] = frozenset(
     {
         "session_named",
@@ -288,6 +290,8 @@ SAVED_BY_ACTS: frozenset[str] = frozenset(
         "answer_saved",
         "notice_saved",
         "session_deleted",
+        "session_brought_back",
+        "session_emptied",
     }
 )
 

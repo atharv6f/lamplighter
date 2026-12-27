@@ -102,7 +102,6 @@ from tests.service_table.world import (
     sessions_by_text,
     undo_line,
 )
-from tests.store_reading import read_exported
 
 NAMES = [scenario.name for scenario in SCENARIOS]
 
@@ -220,8 +219,8 @@ def taken_back_ran(taken: str | None, saved: Saved) -> list[str]:
 
 
 def _checked(world: ServiceWorld, saved: Saved) -> list[str]:
-    # A deleted chat is held to the rules about messages and replies by
-    # its export, read back as if kept. Only the rule that nothing of it
+    # A deleted chat is held to the rules about messages and replies as it
+    # would be brought back. Only the rule that nothing of it
     # is left reads the store as it is.
     kept = world.kept()
     if kept is saved:
@@ -467,27 +466,28 @@ def test_after_new_the_next_message_starts_a_session_of_its_own() -> None:
     assert session_of[native_id(first)] != session_of[native_id(then)]
 
 
-def test_a_deleted_chat_leaves_its_export_and_the_next_message_starts_a_new_one() -> (
-    None
-):
+def test_a_deleted_chat_is_kept_whole_and_the_next_message_starts_a_new_one() -> None:
     world = calm(DELETED)
     deleter = world.deleter
     assert deleter is not None and deleter.deleted is not None
-    folder = Path(deleter.deleted.path)
-    assert (folder / "manifest.json").is_file()
     saved = world.saved()
     assert deleter.chat not in saved.events
     [(text, routed)] = [
         (row.inbound.text, row.routed) for row in saved.inbox if row.routed
     ]
     assert text == "Hi again." and routed[0] != deleter.chat
-    # The message from the phone in the delete's moment refused that
-    # delete, and the next one took it into the export.
-    assert world.said_in_delete and deleter.tries >= 1
-    exported = [row.inbound.text for row in read_exported(folder).inbox]
-    assert exported == ["Hi.", "One more thing."]
+    # The message from the phone just before the delete refused it, and the
+    # next one put it aside with the chat.
+    assert world.said_before_delete and deleter.tries >= 1
+    kept = world.kept()
+    took = [
+        row.inbound.text
+        for row in kept.inbox
+        if row.routed and row.routed[0] == deleter.chat
+    ]
+    assert took == ["Hi.", "One more thing."]
     [deleted] = of(saved.events[service_session_id()], "session_deleted")
-    assert deleted.payload["exported_to"] == str(folder)
+    assert deleted.payload["session"] == deleter.chat
 
 
 def test_a_chat_named_and_moved_while_it_asks_keeps_both_and_its_yes_runs() -> None:

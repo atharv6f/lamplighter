@@ -254,18 +254,13 @@ def test_a_pass_gives_back_last_after_a_move_and_after_otherwise() -> None:
     assert made.run_pass() == PassDone(events=4, spans=3, pos=4)
 
 
-def delete_session(made: Setup, run_of: MadeUpRun) -> None:
-    """Take the run's session out of the log and save that it was deleted."""
+def empty_session(made: Setup, run_of: MadeUpRun) -> None:
+    """Take the run's session out of the log and save that it was emptied."""
     run_of.log.add(
         service_session_id(),
         None,
-        "session_deleted",
-        {
-            "session": run_of.session,
-            "events": 11,
-            "exported_to": "/made/up",
-            "out_id": "out-1",
-        },
+        "session_emptied",
+        {"session": run_of.session},
     )
     made.log.events = [e for e in run_of.log.events if e.session_id != run_of.session]
     made.log.shown = len(made.log.events)
@@ -275,13 +270,13 @@ def held_of(made: Setup, attribute: str) -> set[str]:
     return {str(span.attributes[attribute]) for span in made.sink.store.held}
 
 
-def test_a_deleted_session_is_forgotten_before_the_cursor_moves_past_it() -> None:
+def test_an_emptied_session_is_forgotten_before_the_cursor_moves_past_it() -> None:
     run_of = open_run()
     made = Setup(run_of)
     made.run_pass()
     assert held_of(made, SESSION_ATTRIBUTE) == {"sess-a", "sess-b"}
     last = made.mark().pos
-    delete_session(made, run_of)
+    empty_session(made, run_of)
     made.calls.clear()
 
     assert made.run_pass() == PassDone(events=1, spans=0, pos=last + 1)
@@ -299,7 +294,7 @@ def test_a_session_the_store_did_not_forget_is_asked_for_again() -> None:
     made = Setup(run_of)
     made.run_pass()
     before = made.mark()
-    delete_session(made, run_of)
+    empty_session(made, run_of)
 
     made.sink.down = True
     assert made.run_pass() == DOWN
@@ -311,18 +306,13 @@ def test_a_session_the_store_did_not_forget_is_asked_for_again() -> None:
     assert held_of(made, SESSION_ATTRIBUTE) == {"sess-b"}
 
 
-def test_a_new_session_with_a_deleted_ones_id_keeps_its_spans() -> None:
-    # The delete and the whole new session come in one pass.
+def test_a_deleted_session_keeps_its_spans_while_it_can_come_back() -> None:
     run_of = open_run()
     made = Setup(run_of)
-    delete_session(made, run_of)
-    again = run_of.log.run(run_id="run-2")
-    again.start()
-    again.answered()
-    again.end()
-    made.log.events += again.events
+    made.run_pass()
+    gone = {"session": run_of.session, "events": 11}
+    run_of.log.add(service_session_id(), None, "session_deleted", gone)
+    made.log.events = list(run_of.log.events)
     made.log.shown = len(made.log.events)
-
     made.run_pass()
     assert held_of(made, SESSION_ATTRIBUTE) == {"sess-a", "sess-b"}
-    assert "run-2" in held_of(made, "lamp.run_id")

@@ -16,7 +16,11 @@ from typing import Any
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.fake_images import FakeImagePreparer
 from lamplighter.adapters.fake_pdf_reader import FakePdfReader
-from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryJobLedger
+from lamplighter.adapters.in_memory import (
+    InMemoryBlobStore,
+    InMemoryJobLedger,
+    InMemoryMemoryStore,
+)
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteEventLog,
@@ -37,6 +41,7 @@ from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.images import ImageParts
+from lamplighter.app.link.wire_deleted import kept_things
 from lamplighter.core import NO_KEY, JobSessions, ProofsNow, ReplyPlaces, Wake
 from lamplighter.core.day_tally import DayCaps, DayCount
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
@@ -52,14 +57,17 @@ from lamplighter.core.link import (
 from lamplighter.ports import (
     MOST_FILE_BYTES,
     MOST_PREPARED_BYTES,
+    ActChange,
     Event,
     Failure,
     FolderRow,
     NewEvent,
+    SessionDelete,
     utc_text,
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import Program, Status
+from tests.deleted_kit import deleted_chat
 from tests.fake_clock import FakeClock
 from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
@@ -217,6 +225,12 @@ class ChatBench:
         }
         self.save(session_id, SESSION_STARTED, payload)
 
+    def deleted(self, session_id: str, private: bool = False) -> None:
+        """Delete a chat, which is then kept."""
+        delete = SessionDelete(deleted_chat(session_id, private=private))
+        saved = run(self.acts.save(None, ActChange(delete=delete)))
+        assert not isinstance(saved, Failure), saved
+
     def events(self, stream: str) -> Sequence[Event]:
         """Give every event of a stream."""
         found = run(self.log.read(stream, 0))
@@ -314,6 +328,7 @@ def chat_bench(tmp_path: Path) -> ChatBench:
                 ImageParts(FakeImagePreparer(), InMemoryBlobStore(MOST_PREPARED_BYTES)),
                 FileParts(FakePdfReader(), InMemoryBlobStore(MOST_FILE_BYTES)),
                 version_stores(tmp_path / "version"),
+                kept_things(connection, InMemoryMemoryStore(), None),
             ]
         ),
         proofs=lambda: service.proofs,

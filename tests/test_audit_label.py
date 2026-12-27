@@ -533,11 +533,7 @@ def test_deleting_a_session_removes_its_packets_and_keeps_its_labels(
     path = settings(tmp_path)
     assert main(["--config", path, "audit"]) == 0
     assert (tmp_path / "store" / "audit" / SESSION).is_dir()
-    out = tmp_path_factory.mktemp("export") / "sess"
-    assert (
-        main(["--config", path, "store", "delete", SESSION, "--export-to", str(out)])
-        == 0
-    )
+    assert main(["--config", path, "store", "delete", SESSION]) == 0
     assert f"Deleted session {SESSION}" in capsys.readouterr().out
     assert not (tmp_path / "store" / "audit" / SESSION).exists()
     assert main(["--config", path, "audit", "report"]) == 0

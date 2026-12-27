@@ -193,7 +193,8 @@ def test_get_of_an_id_with_no_item_is_invalid_input(memory: MemoryStore) -> None
 def test_get_gives_an_item_whatever_its_status(memory: MemoryStore) -> None:
     for place, status in enumerate(MEMORY_STATUSES):
         extra = {"replaced_by": FISH.id} if status == "replaced" else {}
-        each = item(f"m-00000000000{place}", f"Fact number {place}.", status, **extra)
+        text = "" if status == "emptied" else f"Fact number {place}."
+        each = item(f"m-00000000000{place}", text, status, **extra)
         put_all(memory, each)
         assert got(run(memory.get(each.id))) == each
 

@@ -495,12 +495,7 @@ def test_a_deleted_session_s_fold_is_dropped_and_built_again_if_asked_for() -> N
         await world.save(log.started())
         await feed.step()
         assert not isinstance(await feed.fold_of(SESSION), Failure)
-        deleted = {
-            "session": SESSION,
-            "events": 1,
-            "exported_to": "/made/up/export",
-            "out_id": "o" * 64,
-        }
+        deleted = {"session": SESSION, "events": 1}
         await world.save(
             service.started(channel="service"), service.own(SESSION_DELETED, deleted)
         )
@@ -512,7 +507,7 @@ def test_a_deleted_session_s_fold_is_dropped_and_built_again_if_asked_for() -> N
     # events were read in one batch, and once more for the deleted
     # session's fold.
     assert world.looked_up == [1, 2, 1]
-    assert kinds(world.heard[-1]) == ["session_deleted", "notice"]
+    assert kinds(world.heard[-1]) == ["session_deleted"]
 
 
 def _asking(log: Log, session: str, approval_id: str, **more: Any) -> list[Event]:

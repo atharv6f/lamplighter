@@ -1,24 +1,23 @@
 """You deleting your chat in the app once it is idle, as the service table plays it.
 
-At each start of the service the app connects, says hello, and opens its
-watch after the newest place it applied, which it keeps across the
-service's kills, as the app keeps it on disk, or from the log's start
-before it applied any, so it never misses the chat. The first chat it sees is
-yours. Once that chat is idle and has its newest place, the app deletes
-it, exporting it into the folder given, with the place it saw as the one
-the chat must still be at. A delete whose answer a kill cut off is sent
-again with the same request id at the next start. One the service
-refuses, because the chat moved on or still had work open, such as its
-reply not yet sent to the phone, is sent again under a new request id a
-few seconds later, as you would press it again.
+At each start of the service the app connects, says hello, and opens its watch
+after the newest place it applied, which it keeps across the service's kills,
+as the app keeps it on disk, or from the log's start before it applied any, so
+it never misses the chat. The first chat it sees is yours. Once that chat is
+idle and has its newest place, the app deletes it, with the place it saw as the
+one the chat must still be at. A delete whose answer a kill cut off is sent
+again with the same request id at the next start. One the service refuses,
+because the chat moved on or still had work open, such as its reply not yet
+sent to the phone, is sent again under a new request id a few seconds later, as
+you would press it again.
 
 It reaches the service through the link's own connections in memory, so
 it needs no socket.
 """
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from lamplighter.ports import Clock, owner_wire
 from lamplighter.ports.owner_link import NewConnection, OwnerLink, Refusal, Watch
@@ -45,15 +44,15 @@ AGAIN_S = 5.0
 class ChatDeleter:
     """You in the app, through every process of a run.
 
-    `export_to` is the folder you export into. `chat` is the chat you
-    delete, once seen, `shown` it as you last saw it, and `pos` the newest
-    place applied. `tries` counts the deletes the service refused, so each
-    new try has a request id of its own. `deleted` is the delete's answer
-    once the service gave it, and `wrong` each way the service did what
-    the contract does not say.
+    `before` is awaited once the chat is due to be deleted and before the delete
+    is sent. `chat` is the chat you delete, once seen, `shown` it as you last
+    saw it, and `pos` the newest place applied. `tries` counts the deletes the
+    service refused, so each new try has a request id of its own. `deleted` is
+    the delete's answer once the service gave it, and `wrong` each way the
+    service did what the contract does not say.
     """
 
-    export_to: Path
+    before: Callable[[], Awaitable[None]]
     chat: str | None = None
     shown: Session | None = None
     pos: int | None = None
@@ -121,11 +120,11 @@ async def _deleted_when_due(connection: OwnerLink, you: ChatDeleter) -> bool:
         return True
     if shown.newest_pos is None:
         return True
+    await you.before()
     found = await connection.act(
         "session.delete",
         {
             "session": shown.id,
-            "export_to": str(you.export_to),
             "expect": shown.newest_pos,
             "request_id": you.request_id(),
         },

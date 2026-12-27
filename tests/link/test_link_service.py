@@ -124,6 +124,7 @@ OFFERED = (
     "rehearsal",
     "memory",
     "memory_test",
+    "deleted",
     "skills",
     "improvement",
     "configs",

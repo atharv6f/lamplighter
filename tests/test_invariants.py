@@ -11,7 +11,6 @@ from typing import Any
 
 import pytest
 
-from lamplighter.core import deleted_notice
 from lamplighter.ports import (
     CLAIMS_CHECK_HASH,
     Action,
@@ -245,7 +244,7 @@ def _service_log() -> tuple[Event, ...]:
             ("session_started", {"channel": "service"}),
             (
                 "session_deleted",
-                {"session": GONE, "events": 3, "out_id": DELETED_NOTICE.out_id},
+                {"session": GONE, "events": 3},
             ),
             (
                 "notice_saved",
@@ -256,9 +255,8 @@ def _service_log() -> tuple[Event, ...]:
     return tuple(dataclasses.replace(e, pos=SERVICE_POS + e.seq) for e in events)
 
 
-# The Mac's rows of the deleted session's notice and of a notice told,
-# and the phone's copy of that one, all sent as in a run that ended well.
-DELETED_NOTICE = deleted_notice(GONE, "/made/up/export")
+# The Mac's row of a notice told, and the phone's copy of it, both sent as
+# in a run that ended well.
 DOWN_NOTICE = Outbound(
     notice_out_id("made-up-notice"),
     service_session_id(),
@@ -269,9 +267,7 @@ DOWN_NOTICE = Outbound(
 DOWN_COPY = dataclasses.replace(
     DOWN_NOTICE, out_id=phone_copy_out_id(DOWN_NOTICE.out_id), place="phone"
 )
-SERVICE_ROWS = tuple(
-    OutboxRow(out, "sent") for out in (DELETED_NOTICE, DOWN_NOTICE, DOWN_COPY)
-)
+SERVICE_ROWS = tuple(OutboxRow(out, "sent") for out in (DOWN_NOTICE, DOWN_COPY))
 
 
 def clean() -> tuple[Saved, Seen]:
@@ -737,10 +733,6 @@ BREAKS: dict[str, tuple[str, Break]] = {
     "a notice's row with no notice": (
         "notices_whole",
         lambda saved, seen: (_with_row(saved, _unnamed_notice()), seen),
-    ),
-    "a deleted session's notice without its row": (
-        "notices_whole",
-        lambda saved, seen: (_without_row(saved, DELETED_NOTICE), seen),
     ),
     "a row of a deleted session left in the outbox": (
         "deleted_gone",

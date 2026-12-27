@@ -86,7 +86,6 @@ class ExportReport:
     outbox: int
     side_log: int
     blobs: tuple[str, ...]
-    files_sha256: Mapping[str, str]
     blobs_gone: tuple[str, ...] = ()
 
 
@@ -166,7 +165,6 @@ async def export_session(
     if isinstance(written, Failure):
         return written
     copied, gone = written
-    files_sha256 = {name: _sha256(text) for name, text in rows.texts.items()}
     manifest = {
         "format": EXPORT_FORMAT,
         "session_id": session_id,
@@ -179,7 +177,7 @@ async def export_session(
         "side_log": rows.counts["side_log.jsonl"],
         "blobs": list(copied),
         "blobs_gone": list(gone),
-        "sha256": files_sha256,
+        "sha256": {name: _sha256(text) for name, text in rows.texts.items()},
     }
     try:
         write_flushed(folder / MANIFEST, (saved_json(manifest) + "\n").encode())
@@ -248,7 +246,6 @@ def _report_of(folder: Path, manifest: Mapping[str, Any]) -> ExportReport:
         outbox=manifest["outbox"],
         side_log=manifest["side_log"],
         blobs=tuple(manifest["blobs"]),
-        files_sha256=dict(manifest["sha256"]),
         blobs_gone=tuple(manifest["blobs_gone"]),
     )
 

@@ -1046,7 +1046,7 @@ def test_the_move_s_wire_reads_the_paired_phone_at_each_move(
     exports = context.own.get(ManageSessionsParts)
     packets = Path(made.config.store.dir) / AUDIT_FOLDER / "sess-gone"
     packets.mkdir(parents=True)
-    assert exports.clear_after_delete("sess-gone")
+    assert exports.remove_packets("sess-gone")
     assert not packets.exists()
 
 
