@@ -9,7 +9,7 @@ from typing import Protocol
 
 from lamplighter.adapters.broker import SavedSignIn, SignInWritten
 from lamplighter.app.connector_changed import LiveRead, keep_changed, read_changed
-from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
+from lamplighter.app.connector_file import FileLimits, server_names
 from lamplighter.app.connector_review import LinkFor, NotListed
 from lamplighter.app.link.connector_shown import (
     ServerFiles,
@@ -17,7 +17,7 @@ from lamplighter.app.link.connector_shown import (
     same_as_approved,
 )
 from lamplighter.app.link.own_parts import WireSources
-from lamplighter.ports import CredentialBroker, Failure, JsonObject
+from lamplighter.ports import CredentialBroker, Failure, JsonObject, is_account_id
 from lamplighter.ports.owner_records import ConnectorState
 
 
@@ -205,7 +205,7 @@ def wire_connectors(sources: WireSources) -> ConnectorParts | None:
 
 def changed_before(own_dir: str, store_dir: str) -> dict[str, LiveRead]:
     """Give each server's tools found changed before this start, by its name."""
-    names = [name for name in server_names(own_dir) if SERVER_NAME.fullmatch(name)]
+    names = [name for name in server_names(own_dir) if is_account_id(name)]
     kept = {name: read_changed(store_dir, name) for name in names}
     return {name: read for name, read in kept.items() if read is not None}
 

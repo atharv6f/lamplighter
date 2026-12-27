@@ -33,11 +33,11 @@ from lamplighter.ports import (
     StaticSignIn,
     StdioServer,
     UndoRule,
+    is_account_id,
     is_hash,
 )
 
-SERVER_NAME = re.compile(r"[a-z][a-z0-9]{0,15}")
-_SET_NAME = SERVER_NAME
+_SET_NAME = re.compile(r"[a-z][a-z0-9]{0,15}")
 # A row's name joins the server's after `__`, so it holds no `__` itself,
 # and a model name splits at its first `__` into the server and the row.
 _ROW_NAME = re.compile(r"[a-z][a-z0-9_]{0,46}")
@@ -215,7 +215,7 @@ def mapping_bytes(own_dir: str, server: str) -> bytes | str:
 
     A name that is not a server's is refused before any path is made of it.
     """
-    if SERVER_NAME.fullmatch(server) is None:
+    if not is_account_id(server):
         return f"{escaped(server)} is not a server's name."
     path = mapping_path(own_dir, server)
     if not path.is_file():
@@ -238,7 +238,7 @@ def read_mapping(server: str, text: bytes, limits: FileLimits) -> MappingFile | 
 
 
 def _mapping(server: str, text: bytes, limits: FileLimits) -> MappingFile:
-    if SERVER_NAME.fullmatch(server) is None:
+    if not is_account_id(server):
         raise _Refused("the file's name", "a server's name is a-z and 0-9, up to 16")
     top = _parsed(text)
     _known_keys(top)

@@ -301,7 +301,7 @@ from lamplighter.app.connector_commands import (
     sign_in_command,
     sign_out_command,
 )
-from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
+from lamplighter.app.connector_file import FileLimits, server_names
 from lamplighter.app.connector_offers import FILES as CONNECTOR_FILES
 from lamplighter.app.connector_offers import REACHES, TITLES
 from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
@@ -561,6 +561,7 @@ from lamplighter.ports import (
     WorkspaceHandle,
     canonical_json,
     config_record_id,
+    is_account_id,
     repos_in,
     utc_text,
 )
@@ -4948,7 +4949,7 @@ async def _connector_states(
     # None when no server is set up, so the Keychain is not read for nothing.
     # A file not named as a server is never read, so it sets none up.
     names = server_names(config.context.own_dir)
-    if not any(SERVER_NAME.fullmatch(name) for name in names):
+    if not any(is_account_id(name) for name in names):
         return None
     store = KeychainSecrets() if secrets is None else secrets
     # The report only reads each sign-in's end, and sends nothing, but the

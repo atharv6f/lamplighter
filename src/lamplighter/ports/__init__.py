@@ -512,6 +512,13 @@ from lamplighter.ports.tests_verdict import (
     verdict_before_tests,
     verdict_on_tests,
 )
+from lamplighter.ports.thing_name import (
+    THING_KINDS,
+    ThingKind,
+    ThingName,
+    read_thing_link,
+    thing_link,
+)
 from lamplighter.ports.toml_text import toml_string, toml_value
 from lamplighter.ports.tool_provider import (
     Plan,
@@ -550,6 +557,7 @@ from lamplighter.ports.undoer import (
 )
 from lamplighter.ports.upcast import upcast
 from lamplighter.ports.value_rules import (
+    is_account_id,
     is_branch_name,
     is_hash,
     is_id,
@@ -823,7 +831,13 @@ __all__ = [
     "Measured",
     "Strength",
     "is_check_name",
+    "is_account_id",
     "is_job_id",
+    "THING_KINDS",
+    "ThingKind",
+    "ThingName",
+    "read_thing_link",
+    "thing_link",
     "is_skill_name",
     "is_branch_name",
     "verdict_problems",

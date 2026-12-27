@@ -1,0 +1,148 @@
+"""Every table of the store: which columns hold JSON, and which rows are a chat's.
+
+The delete of a chat, the sweep of unused blobs and the reading of a row's
+JSON all go by this one list, so a new table can't be missed by one of them.
+A test holds the list to the layout: a table or a text column that isn't
+here fails it.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, slots=True)
+class Table:
+    """One table: what each text column holds, and which of its rows are a chat's.
+
+    `json` names the columns that hold saved JSON, which may name a blob by
+    its hash. `plain` names every other text column, and none of them names
+    a blob. `of_chat` is the condition that finds the rows a chat's delete
+    removes, with `:chat` for its id and `:side_log` for its side log's. It
+    is None for a table whose rows a delete leaves.
+    """
+
+    name: str
+    json: tuple[str, ...]
+    plain: tuple[str, ...]
+    of_chat: str | None
+
+
+# An inbox row not yet routed that is for a chat: its conversation is the
+# chat, as a terminal's message names it, or a conversation whose current
+# session the chat is.
+UNROUTED_FOR = (
+    "routed_session_id IS NULL AND (json_extract(inbound, '$.conversation') = :chat"
+    " OR EXISTS (SELECT 1 FROM conversations AS c WHERE c.session_id = :chat"
+    " AND c.channel = inbox.channel"
+    " AND c.conversation = json_extract(inbox.inbound, '$.conversation')))"
+)
+# A chat's inbox rows: those routed to it, and those taken back that no run
+# has used up yet, which hold its words too.
+INBOX_OF = f"routed_session_id = :chat OR (taken_back = 1 AND {UNROUTED_FOR})"
+_BY_SESSION = "session_id = :chat"
+
+# In the order a chat's delete goes through them.
+TABLES = (
+    Table(
+        "events",
+        json=("payload",),
+        plain=("session_id", "type", "event_id", "run_id", "at", "cause"),
+        of_chat="session_id IN (:chat, :side_log)",
+    ),
+    Table(
+        "effects",
+        json=("action", "probe", "undo", "result", "resolution"),
+        plain=(
+            "effect_key",
+            "session_id",
+            "state",
+            "begun_at",
+            "finished_at",
+            "resolved_at",
+            "undone_at",
+        ),
+        of_chat=_BY_SESSION,
+    ),
+    # Before the conversations, since a taken-back row is found by them.
+    Table(
+        "inbox",
+        json=("inbound",),
+        plain=("channel", "native_id", "routed_session_id"),
+        of_chat=INBOX_OF,
+    ),
+    Table(
+        "outbox",
+        json=("outbound", "receipt", "last_failure"),
+        plain=(
+            "out_id",
+            "session_id",
+            "state",
+            "enqueued_at",
+            "sent_at",
+            "reason",
+            "approval_id",
+        ),
+        of_chat=_BY_SESSION,
+    ),
+    # A copy of the native ids the outbox's receipts hold.
+    Table(
+        "sent_native_ids",
+        json=(),
+        plain=("channel", "native_id", "out_id", "session_id"),
+        of_chat=_BY_SESSION,
+    ),
+    # A conversation whose current session goes starts a new one. The
+    # phone's current session is one of these rows.
+    Table(
+        "conversations",
+        json=(),
+        plain=("channel", "conversation", "session_id"),
+        of_chat=_BY_SESSION,
+    ),
+    Table(
+        "act_requests",
+        json=("result", "proof"),
+        plain=("request_id", "call", "args_hash", "session_id", "saved_at"),
+        of_chat=_BY_SESSION,
+    ),
+    Table(
+        "operations",
+        json=("failure", "result", "params"),
+        plain=(
+            "operation_id",
+            "started_by",
+            "state",
+            "started_at",
+            "ended_at",
+            "line",
+            "session_id",
+        ),
+        of_chat=_BY_SESSION,
+    ),
+    # A job's row outlives its run's chat: without it the ticker would find
+    # the due time never run, and run it again.
+    Table(
+        "occurrences",
+        json=("job_json",),
+        plain=(
+            "key",
+            "job_id",
+            "due_at",
+            "state",
+            "reason",
+            "mode",
+            "session_id",
+            "deliver_to",
+            "jobs_hash",
+            "job_hash",
+            "claimed_at",
+            "ended_at",
+            "check_hash",
+            "wake_hash",
+        ),
+        of_chat=None,
+    ),
+    Table("horizons", json=(), plain=("job_id", "at"), of_chat=None),
+    Table("folders", json=(), plain=("folder_id", "name", "created_at"), of_chat=None),
+    Table("job_skips", json=(), plain=("job_id", "due_at", "saved_at"), of_chat=None),
+    Table("put_off", json=(), plain=("entry_id", "since", "until"), of_chat=None),
+)
