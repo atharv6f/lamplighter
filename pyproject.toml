@@ -9,10 +9,12 @@ requires-python = ">=3.13"
 dependencies = [
     "cryptography>=50.0.2,<51",
     "httpx>=0.28.1,<1",
+    "ironcalc>=0.9.1,<0.10",
     "opentelemetry-proto==1.45.2",
     "pillow>=13.0.0,<14",
     "pypdf>=7.4.2,<8",
     "pypdfium2>=5.16.0,<6",
+    "xlsxwriter>=3.3.7,<4",
 ]
 
 [project.scripts]
@@ -25,6 +27,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "import-linter>=2.17",
+    "openpyxl>=3.1.5",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
     "pytest-xdist>=3.8.0",
@@ -105,6 +108,7 @@ modules = [
     "lamplighter.adapters.git_workspace",
     "lamplighter.adapters.harbor_jobs",
     "lamplighter.adapters.in_memory",
+    "lamplighter.adapters.ironcalc_calculator",
     "lamplighter.adapters.mcp",
     "lamplighter.adapters.mlx_screen",
     "lamplighter.adapters.model_files",
@@ -163,11 +167,22 @@ ignore_imports = [
     "lamplighter.adapters.pillow_images.child -> PIL",
 ]
 
+# A formula that nests too deep ends the whole process IronCalc runs in.
+[[tool.importlinter.contracts]]
+name = "only the formula program uses IronCalc"
+type = "forbidden"
+source_modules = ["lamplighter"]
+forbidden_modules = ["ironcalc"]
+ignore_imports = [
+    "lamplighter.adapters.ironcalc_calculator.child -> ironcalc",
+]
+
 [[tool.importlinter.contracts]]
 name = "nothing in the harness imports the walled programs"
 type = "forbidden"
 source_modules = ["lamplighter"]
 forbidden_modules = [
+    "lamplighter.adapters.ironcalc_calculator.child",
     "lamplighter.adapters.pdfium_reader.child",
     "lamplighter.adapters.pillow_images.child",
 ]
