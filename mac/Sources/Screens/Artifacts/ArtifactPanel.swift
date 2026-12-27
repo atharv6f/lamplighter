@@ -104,8 +104,6 @@ struct ArtifactPanel: View {
                 SlidesView(html: html, shown: slides)
             } else if shown.artifact.type == .page, ArtifactPages.text(of: shown) != nil {
                 PageView(artifact: shown, shown: page, ask: ask)
-            } else if let html = ArtifactPages.text(of: shown) {
-                WalledPageView(html: html)
             } else {
                 Phrase(ArtifactWords.cannotShowYet, .chatDetailText)
             }
