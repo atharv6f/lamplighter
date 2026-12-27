@@ -308,7 +308,9 @@ class TableReader:
     def with_row(self, row: SheetRow, value: JsonValue) -> SheetTable:
         """Give the known table with one row written anew."""
         columns = {plain_name(column.name): column for column in self.known.columns}
-        said = self.row(columns, value, "The row")
+        # What is wrong in one row is said without naming it: its reader has it
+        # before them, and may be you with a cell you typed.
+        said = self.row(columns, value)
         rows = tuple(
             _joined(row, said) if each.part_id == row.part_id else each
             for each in self.known.rows
@@ -347,40 +349,44 @@ class TableReader:
         return replace(table, rows=tuple(ordered))
 
     def row(
-        self, columns: Mapping[str, SheetColumn], value: JsonValue, what: str
+        self, columns: Mapping[str, SheetColumn], value: JsonValue, what: str = ""
     ) -> SheetRow:
-        """Read one row. An empty cell is None, and one not named is not there."""
+        """Read one row. An empty cell is None, and one not named is not there.
+
+        `what` names the row among others.
+        """
+        where = f"{what}: " if what else ""
         cells: dict[str, JsonValue] = {}
         source = None
         if isinstance(value, list | tuple):
-            value = _by_name(value, columns.values(), what)
+            value = _by_name(value, columns.values(), what or "The row")
         for name, cell in as_object(value, "A row").items():
             if name == SOURCE:
-                source = self._source(cell, what)
+                source = self._source(cell, where)
                 continue
             column = columns.get(plain_name(name))
             if column is None:
                 named = ", ".join(each.name for each in columns.values())
                 self.problems.add(
-                    f"{what} has a cell {name[:40]}, and there is no such column. "
-                    f"The columns are {named}."
+                    f"{what or 'The row'} has a cell {name[:40]}, and there is no "
+                    f"such column. The columns are {named}."
                 )
             elif column.formula is None:
                 # A cell that is worked out is left aside: its formula says it.
                 try:
                     cells[column.part_id] = read_cell(cell, column.form)
                 except WrongCell as wrong:
-                    self.problems.add(f"{what}: {str(cell)[:40]} in {name} {wrong}")
+                    self.problems.add(f"{where}{str(cell)[:40]} in {name} {wrong}")
         return SheetRow("", cells, source)
 
-    def _source(self, value: JsonValue, what: str) -> RowSource | None:
+    def _source(self, value: JsonValue, where: str) -> RowSource | None:
         if value is None:
             return None
         given = list(value.items()) if isinstance(value, Mapping) else []
         if len(given) != 1 or given[0][0] not in SOURCE_KINDS:
             kinds = ", ".join(SOURCE_KINDS)
             self.problems.add(
-                f"{what}: `{SOURCE}` is one of {kinds} with its title, such as "
+                f"{where}`{SOURCE}` is one of {kinds} with its title, such as "
                 '{"email": "Your receipt"}.'
             )
             return None

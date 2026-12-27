@@ -56,6 +56,35 @@ public struct Spacing: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [Spacing] = [Spacing.tight, Spacing.normal, Spacing.airy]
 }
 
+/// What a change does to an artifact.
+public struct ArtifactChangeKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Puts `new` in place of `old`, words that are in the part exactly once.
+    public static let replace = ArtifactChangeKind(rawValue: "replace")
+
+    /// Writes the part anew as `text`.
+    public static let write = ArtifactChangeKind(rawValue: "write")
+
+    /// Puts `text` after or before a part.
+    public static let add = ArtifactChangeKind(rawValue: "add")
+
+    /// Takes the part out, with what is under it.
+    public static let remove = ArtifactChangeKind(rawValue: "remove")
+
+    /// Puts the part after or before another.
+    public static let move = ArtifactChangeKind(rawValue: "move")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ArtifactChangeKind] = [ArtifactChangeKind.replace, ArtifactChangeKind.write, ArtifactChangeKind.add, ArtifactChangeKind.remove, ArtifactChangeKind.move]
+}
+
 /// Why something needs the owner.
 public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

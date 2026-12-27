@@ -23,6 +23,16 @@
     "normal": "The usual.",
     "airy": "A lot."
    }
+  },
+  "ArtifactChangeKind": {
+   "doc": "What a change does to an artifact.",
+   "values": {
+    "replace": "Puts `new` in place of `old`, words that are in the part exactly once.",
+    "write": "Writes the part anew as `text`.",
+    "add": "Puts `text` after or before a part.",
+    "remove": "Takes the part out, with what is under it.",
+    "move": "Puts the part after or before another."
+   }
   }
  },
  "record": {
@@ -120,6 +130,46 @@
      "Its newest version."
     ]
    ]
+  },
+  "ArtifactChangeAsked": {
+   "doc": "One change to an artifact. A part's text is written as its type is written in a chat: a row of a sheet is a JSON object of its cells by their columns' names, with only the cells that change.",
+   "fields": [
+    [
+     "kind",
+     "ArtifactChangeKind",
+     "What it does."
+    ],
+    [
+     "part",
+     "string?",
+     "The id of the part to change."
+    ],
+    [
+     "old",
+     "string?",
+     "For `replace`: the words now."
+    ],
+    [
+     "new",
+     "string?",
+     "For `replace`: the words in their place. Empty takes them out."
+    ],
+    [
+     "text",
+     "string?",
+     "For `write` and `add`: the text."
+    ],
+    [
+     "after",
+     "string?",
+     "For `add` and `move`: the id of the part to go after, or `first` or `last`."
+    ],
+    [
+     "before",
+     "string?",
+     "For `add` and `move`: the id of the part to go before."
+    ]
+   ]
   }
  },
  "capability": {
@@ -128,6 +178,12 @@
    "after": [
     "sessions"
    ]
+  }
+ },
+ "reason": {
+  "bad_change": {
+   "kind": "invalid_input",
+   "doc": "The change can't be made. The message says why, in words for the owner."
   }
  },
  "method": {
@@ -178,6 +234,41 @@
      "int?",
      "Where the next piece starts. Null at the end."
     ]
+   ]
+  },
+  "artifact.change": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Save changes made in the app as the artifact's next version, all of them or none. Two cells of one row can be written at once from two places.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ],
+    [
+     "version",
+     "int",
+     "The version the owner was shown. Changes to other parts since then don't matter."
+    ],
+    [
+     "changes",
+     "[ArtifactChangeAsked]",
+     "The changes, made one after another."
+    ]
+   ],
+   "result": [
+    [
+     "version",
+     "int",
+     "The version that holds the changes. The one shown, when they change nothing."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "bad_change",
+    "changed_since_shown"
    ]
   }
  }

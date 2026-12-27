@@ -55,6 +55,18 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// Save changes made in the app as the artifact's next version, all of them or none. Two cells
+    /// of one row can be written at once from two places.
+    public static let artifactChange =
+        Call<ArtifactChangeParams, ArtifactChangeReturns>(
+        row: CallRow(
+            name: "artifact.change",
+            kind: CallKind.act,
+            capability: "artifacts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_change", "changed_since_shown"]))
+
     /// Say that a message to the owner has been shown on this Mac. A client sends it for every
     /// message it draws that carries an `out_id`. The first receipt marks the outbox row sent when
     /// the row's place is the Mac. A later one, or one for a row whose place is the phone, changes
@@ -2059,6 +2071,7 @@ public enum Calls {
     /// Every call's row, in the contract's order.
     public static let all: [CallRow] = [
         artifactGet.row,
+        artifactChange.row,
         deliveryShown.row,
         attentionList.row,
         attentionPutOff.row,

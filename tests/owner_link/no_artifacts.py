@@ -3,11 +3,13 @@
 import sqlite3
 
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
-from lamplighter.adapters.sqlite import SqliteArtifactLibrary
+from lamplighter.adapters.sqlite import SqliteArtifactLibrary, SqliteArtifactStore
+from lamplighter.app.link.artifact_change import ChangeParts
 from lamplighter.app.link.artifact_files import FileMakers
 from lamplighter.app.link.artifacts import ArtifactParts
 from lamplighter.app.link.sheets import SheetParts
 from lamplighter.core import Deleted, Thing, Things
+from lamplighter.core import artifact_parts as core
 from lamplighter.ports import ThingName
 from tests.loop_kit import Loop
 from tests.things_kit import things_with
@@ -28,6 +30,13 @@ def sheet_parts(loop: Loop) -> SheetParts:
     """Give the calculator of a sheet's reads, which finds no sheet to work out."""
     del loop
     return SheetParts(IronCalcCalculator(()))
+
+
+def change_parts(loop: Loop) -> ChangeParts:
+    """Give what changes an artifact, on a database with none in it."""
+    connection = sqlite3.connect(":memory:")
+    store = SqliteArtifactStore(connection, loop.deps.clock, 1_000)
+    return ChangeParts(core.ArtifactParts(store, SqliteArtifactLibrary(connection), {}))
 
 
 def file_makers(loop: Loop) -> FileMakers:

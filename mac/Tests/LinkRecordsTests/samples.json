@@ -285,6 +285,34 @@
   "type": "whiteboard",
   "version": 7
  },
+ "ArtifactChangeAsked": {
+  "after": "made-up text",
+  "before": "made-up text",
+  "kind": "move",
+  "new": "made-up text",
+  "old": "made-up text",
+  "part": "made-up text",
+  "text": "made-up text"
+ },
+ "ArtifactChangeParams": {
+  "artifact": "made-up ArtifactId",
+  "changes": [
+   {
+    "after": "made-up text",
+    "before": "made-up text",
+    "kind": "move",
+    "new": "made-up text",
+    "old": "made-up text",
+    "part": "made-up text",
+    "text": "made-up text"
+   }
+  ],
+  "version": 7
+ },
+ "ArtifactChangeReturns": {
+  "at_pos": 7,
+  "version": 7
+ },
  "ArtifactFileParams": {
   "artifact": "made-up ArtifactId",
   "as": "csv",

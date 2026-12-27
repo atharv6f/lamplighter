@@ -111,6 +111,52 @@ public struct Artifact: Codable, Sendable, Equatable {
     }
 }
 
+/// One change to an artifact. A part's text is written as its type is written in a chat: a row of a
+/// sheet is a JSON object of its cells by their columns' names, with only the cells that change.
+public struct ArtifactChangeAsked: Codable, Sendable, Equatable {
+    /// What it does.
+    public let kind: ArtifactChangeKind
+
+    /// The id of the part to change.
+    public let part: String?
+
+    /// For `replace`: the words now.
+    public let old: String?
+
+    /// For `replace`: the words in their place. Empty takes them out.
+    public let new: String?
+
+    /// For `write` and `add`: the text.
+    public let text: String?
+
+    /// For `add` and `move`: the id of the part to go after, or `first` or `last`.
+    public let after: String?
+
+    /// For `add` and `move`: the id of the part to go before.
+    public let before: String?
+
+    /// Makes the record from its fields.
+    public init(kind: ArtifactChangeKind, part: String? = nil, old: String? = nil, new: String? = nil, text: String? = nil, after: String? = nil, before: String? = nil) {
+        self.kind = kind
+        self.part = part
+        self.old = old
+        self.new = new
+        self.text = text
+        self.after = after
+        self.before = before
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case part
+        case old
+        case new
+        case text
+        case after
+        case before
+    }
+}
+
 /// One thing that needs the owner, with the ids to open it.
 public struct AttentionEntry: Codable, Sendable, Equatable {
     /// Stays the same while the thing still needs the owner.

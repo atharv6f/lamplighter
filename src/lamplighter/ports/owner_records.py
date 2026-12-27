@@ -161,6 +161,16 @@ SPACING_VALUES: tuple[Spacing, ...] = (
     "airy",
 )
 
+# What a change does to an artifact.
+type ArtifactChangeKind = Literal["replace", "write", "add", "remove", "move"]
+ARTIFACT_CHANGE_KIND_VALUES: tuple[ArtifactChangeKind, ...] = (
+    "replace",
+    "write",
+    "add",
+    "remove",
+    "move",
+)
+
 # Why something needs the owner.
 type AttentionKind = Literal[
     "question",
@@ -974,6 +984,34 @@ class Artifact:
 
     # Its newest version.
     version: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactChangeAsked:
+    """One change to an artifact. A part's text is written as its type is written in
+    a chat: a row of a sheet is a JSON object of its cells by their columns' names,
+    with only the cells that change."""
+
+    # What it does.
+    kind: ArtifactChangeKind
+
+    # The id of the part to change.
+    part: str | None = None
+
+    # For `replace`: the words now.
+    old: str | None = None
+
+    # For `replace`: the words in their place. Empty takes them out.
+    new: str | None = None
+
+    # For `write` and `add`: the text.
+    text: str | None = None
+
+    # For `add` and `move`: the id of the part to go after, or `first` or `last`.
+    after: str | None = None
+
+    # For `add` and `move`: the id of the part to go before.
+    before: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4808,6 +4846,41 @@ class ArtifactGetReturns:
     next_offset: int | None = None
 
     # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactChangeParams:
+    """Save changes made in the app as the artifact's next version, all of them or
+    none. Two cells of one row can be written at once from two places."""
+
+    # Which.
+    artifact: ArtifactId
+
+    # The version the owner was shown. Changes to other parts since then don't matter.
+    version: int
+
+    # The changes, made one after another.
+    changes: tuple[ArtifactChangeAsked, ...]
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactChangeReturns:
+    """Save changes made in the app as the artifact's next version, all of them or
+    none. Two cells of one row can be written at once from two places."""
+
+    # The version that holds the changes. The one shown, when they change nothing.
+    version: int
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
     at_pos: Pos
 
 
@@ -10026,6 +10099,19 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "artifact.change": CallRow(
+        name="artifact.change",
+        kind="act",
+        capability="artifacts",
+        params=ArtifactChangeParams,
+        returns=ArtifactChangeReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(
+            "bad_change",
+            "changed_since_shown",
+        ),
+    ),
     "delivery.shown": CallRow(
         name="delivery.shown",
         kind="act",
@@ -11896,6 +11982,7 @@ CAPABILITIES = {
         "artifacts",
         (
             "artifact.get",
+            "artifact.change",
             "sheet.values",
             "sheet.behind",
             "artifact.file",
@@ -12335,6 +12422,7 @@ CAPABILITIES = {
 
 # Every reason a call is refused, by name.
 REASONS = {
+    "bad_change": ReasonRow("bad_change", "invalid_input", False),
     "bad_image": ReasonRow("bad_image", "invalid_input", False),
     "bad_file": ReasonRow("bad_file", "invalid_input", False),
     "not_settled": ReasonRow("not_settled", "conflict", False),

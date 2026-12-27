@@ -9,7 +9,7 @@ imports.
 
 from lamplighter.app.link.own_parts import Wire
 from lamplighter.app.link.wire_app_models import wire_app_models
-from lamplighter.app.link.wire_artifacts import wire_artifacts
+from lamplighter.app.link.wire_artifacts import wire_artifact_changes, wire_artifacts
 from lamplighter.app.link.wire_audit import wire_audit, wire_label_giving
 from lamplighter.app.link.wire_bench import wire_bench
 from lamplighter.app.link.wire_checks import wire_check_trying, wire_checks
@@ -99,6 +99,7 @@ WIRES: tuple[Wire, ...] = (
     wire_self_tests,
     wire_things,
     wire_artifacts,
+    wire_artifact_changes,
     wire_sheets,
     wire_artifact_files,
 )

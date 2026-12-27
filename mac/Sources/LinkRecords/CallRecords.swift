@@ -75,6 +75,54 @@ public struct ArtifactGetReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Save changes made in the app as the artifact's next version, all of them or none. Two cells of
+/// one row can be written at once from two places.
+public struct ArtifactChangeParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// The version the owner was shown. Changes to other parts since then don't matter.
+    public let version: Int
+
+    /// The changes, made one after another.
+    public let changes: [ArtifactChangeAsked]
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId, version: Int, changes: [ArtifactChangeAsked]) {
+        self.artifact = artifact
+        self.version = version
+        self.changes = changes
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+        case version
+        case changes
+    }
+}
+
+/// Save changes made in the app as the artifact's next version, all of them or none. Two cells of
+/// one row can be written at once from two places.
+public struct ArtifactChangeReturns: Codable, Sendable, Equatable {
+    /// The version that holds the changes. The one shown, when they change nothing.
+    public let version: Int
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(version: Int, atPos: Pos) {
+        self.version = version
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case atPos = "at_pos"
+    }
+}
+
 /// Say that a message to the owner has been shown on this Mac. A client sends it for every message
 /// it draws that carries an `out_id`. The first receipt marks the outbox row sent when the row's
 /// place is the Mac. A later one, or one for a row whose place is the phone, changes nothing.

@@ -8,6 +8,7 @@ from collections.abc import Mapping
 
 from lamplighter.app.link import (
     app_models,
+    artifact_change,
     artifact_files,
     artifacts,
     attention,
@@ -132,6 +133,7 @@ READS: Mapping[str, ReadHandler] = {
 }
 
 ACTS: Mapping[str, ActRow] = {
+    **artifact_change.ACTS,
     **attention.ACTS,
     **audit.ACTS,
     **chat_model.ACTS,

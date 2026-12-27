@@ -12,6 +12,7 @@ import Observation
 let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "ArtifactLook": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactLook.self, from: $0)) },
     "Artifact": { try JSONEncoder().encode(try JSONDecoder().decode(Artifact.self, from: $0)) },
+    "ArtifactChangeAsked": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactChangeAsked.self, from: $0)) },
     "AttentionEntry": { try JSONEncoder().encode(try JSONDecoder().decode(AttentionEntry.self, from: $0)) },
     "HeldUp": { try JSONEncoder().encode(try JSONDecoder().decode(HeldUp.self, from: $0)) },
     "Notice": { try JSONEncoder().encode(try JSONDecoder().decode(Notice.self, from: $0)) },
@@ -165,6 +166,8 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "UsageLimits": { try JSONEncoder().encode(try JSONDecoder().decode(UsageLimits.self, from: $0)) },
     "ArtifactGetParams": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactGetParams.self, from: $0)) },
     "ArtifactGetReturns": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactGetReturns.self, from: $0)) },
+    "ArtifactChangeParams": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactChangeParams.self, from: $0)) },
+    "ArtifactChangeReturns": { try JSONEncoder().encode(try JSONDecoder().decode(ArtifactChangeReturns.self, from: $0)) },
     "DeliveryShownParams": { try JSONEncoder().encode(try JSONDecoder().decode(DeliveryShownParams.self, from: $0)) },
     "DeliveryShownReturns": { try JSONEncoder().encode(try JSONDecoder().decode(DeliveryShownReturns.self, from: $0)) },
     "AttentionListParams": { try JSONEncoder().encode(try JSONDecoder().decode(AttentionListParams.self, from: $0)) },
@@ -514,6 +517,7 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
 let otherTypes: [Any.Type] = [
     ArtifactType.self,
     Spacing.self,
+    ArtifactChangeKind.self,
     AttentionKind.self,
     NoticeKind.self,
     PermissionMode.self,
