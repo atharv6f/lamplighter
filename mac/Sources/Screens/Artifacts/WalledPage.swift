@@ -74,6 +74,14 @@ import WebKit
         return try await scripts.call(function, of: script, with: text)
     }
 
+    /// Lets the page go, with whatever still runs in it.
+    func close() {
+        html = ""
+        view?.stopLoading()
+        view = nil
+        state = .stopped
+    }
+
     private func load(_ html: String, with configuration: WKWebViewConfiguration) {
         scripts.add(to: configuration)
         let view = WalledWebView(frame: .zero, configuration: configuration)

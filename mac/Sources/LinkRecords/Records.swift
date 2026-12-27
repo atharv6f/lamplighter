@@ -4593,13 +4593,13 @@ public struct PageLayoutWanted: Codable, Sendable, Equatable {
     public let id: PageLayoutId
 
     /// The artifact's id.
-    public let artifact: String
+    public let artifact: ArtifactId
 
     /// The version to lay out.
     public let version: Int
 
     /// Makes the record from its fields.
-    public init(id: PageLayoutId, artifact: String, version: Int) {
+    public init(id: PageLayoutId, artifact: ArtifactId, version: Int) {
         self.id = id
         self.artifact = artifact
         self.version = version

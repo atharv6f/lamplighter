@@ -1,0 +1,87 @@
+// Shows a deck: one slide as large as it fits, and a row of small ones to go
+// to another. The arrow keys turn the slides. When it presents, only the
+// slide is left, and a press goes on to the next one. It acts only on presses
+// and keys that are real, never on ones a page made up.
+const WIDTH = 1920, HEIGHT = 1080;
+const presents = () => document.documentElement.hasAttribute("data-presents");
+let host, deck, stage, row, slides = [], shown = 0;
+
+const fit = () => {
+  const room = stage.getBoundingClientRect();
+  const scale = Math.min(room.width / WIDTH, room.height / HEIGHT);
+  host.style.transform = `translate(-50%, -50%) scale(${scale})`;
+};
+
+const go = (to) => {
+  shown = Math.min(Math.max(to, 0), slides.length - 1);
+  slides.forEach((slide, place) => slide.toggleAttribute("data-shown", place === shown));
+  [...row.children].forEach((small, place) => small.setAttribute("aria-current", String(place === shown)));
+  row.children[shown]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  say(JSON.stringify({ slide: shown + 1, of: slides.length }));
+};
+
+// A small slide is a copy in a shadow of its own, so the deck's style draws it
+// as it draws the large one. The copy has no part ids: a part is there once.
+const smallOf = (slide, place, styles) => {
+  const button = document.createElement("button");
+  button.setAttribute("aria-label", `${place + 1}. ${slide.querySelector("h1, h2, h3")?.textContent.trim() ?? ""}`);
+  const holder = document.createElement("div");
+  const copy = slide.cloneNode(true);
+  for (const each of [copy, ...copy.querySelectorAll("[data-part]")]) each.removeAttribute("data-part");
+  const inside = holder.attachShadow({ mode: "open" });
+  inside.adoptedStyleSheets = styles;
+  inside.append(copy);
+  button.append(holder);
+  button.addEventListener("click", (event) => event.isTrusted && go(place));
+  return button;
+};
+
+const sheet = (css) => {
+  const made = new CSSStyleSheet();
+  made.replaceSync(css);
+  return made;
+};
+
+const set = () => {
+  host = document.querySelector("[data-slides]");
+  deck = host.shadowRoot;
+  slides = [...deck.querySelectorAll("section")];
+  lamplighter.charts.draw();
+  stage = document.createElement("main");
+  row = document.createElement("nav");
+  const styles = [...deck.querySelectorAll("style")].map((style) => sheet(style.textContent));
+  row.append(...slides.map((slide, place) => smallOf(slide, place, styles)));
+  host.before(stage);
+  stage.append(host);
+  stage.after(row);
+  deck.adoptedStyleSheets = [sheet("section:not([data-shown]) { display: none !important; }")];
+  new ResizeObserver(fit).observe(stage);
+  fit();
+  go(0);
+};
+
+const turns = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, " ": 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 };
+addEventListener("keydown", (event) => {
+  if (!event.isTrusted || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.key === "Escape" && presents()) say(JSON.stringify({ ends: true }));
+  else if (event.key === "Home") go(0);
+  else if (event.key === "End") go(slides.length - 1);
+  // A space on a small slide presses it.
+  else if (event.key in turns && !(event.key === " " && !presents())) go(shown + turns[event.key]);
+  else return;
+  event.preventDefault();
+}, true);
+addEventListener("click", (event) => {
+  if (event.isTrusted && presents()) go(shown + 1);
+}, true);
+addEventListener("DOMContentLoaded", set);
+
+return {
+  // Goes to a slide, counted from 1.
+  show: (number) => go(Number(number) - 1),
+  // Leaves only the slide on the page.
+  present: () => {
+    document.documentElement.setAttribute("data-presents", "");
+    fit();
+  },
+};

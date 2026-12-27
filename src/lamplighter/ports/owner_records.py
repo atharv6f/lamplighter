@@ -3485,7 +3485,7 @@ class PageLayoutWanted:
     id: PageLayoutId
 
     # The artifact's id.
-    artifact: str
+    artifact: ArtifactId
 
     # The version to lay out.
     version: int
@@ -12118,7 +12118,10 @@ CAPABILITIES = {
             "page_layout.wanted",
             "page_layout.answer",
         ),
-        ("watch",),
+        (
+            "artifacts",
+            "watch",
+        ),
     ),
     "phone": CapabilityRow(
         "phone",

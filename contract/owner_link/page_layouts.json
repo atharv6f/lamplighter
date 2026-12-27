@@ -16,7 +16,7 @@
     ],
     [
      "artifact",
-     "string",
+     "ArtifactId",
      "The artifact's id."
     ],
     [
@@ -31,6 +31,7 @@
   "page_layouts": {
    "doc": "Laying out an artifact's page for the service, off the screen, and telling it where everything stands.",
    "after": [
+    "artifacts",
     "watch"
    ]
   }

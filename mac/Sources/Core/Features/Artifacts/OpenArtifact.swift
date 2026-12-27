@@ -2,7 +2,6 @@
 // of it, as it holds every screen's read. The pieces after the first, which
 // only a long artifact has, are read here and joined to it.
 
-import Foundation
 import LinkRecords
 import Observation
 
@@ -57,41 +56,19 @@ import Observation
         // A version never changes, so one that is shown is not read again.
         guard let first = firstPiece, first.version != whole?.version else { return }
         couldNotJoin = false
-        let parts = await parts(startingWith: first)
+        let shown = await ShownArtifact(startingWith: first, client: loader.client)
         // A newer version came in meanwhile, and is being read.
         guard !Task.isCancelled, firstPiece?.version == first.version else { return }
-        guard let parts else {
+        guard let shown else {
             couldNotJoin = true
             return
         }
-        whole = ShownArtifact(
-            artifact: first.artifact, version: first.version, look: first.look, parts: parts)
+        whole = shown
     }
 
     /// The owner pressed "Try again".
     public func tryAgain() async {
         await loader.tryAgain(Calls.artifactGet, read)
         await readTheRest()
-    }
-
-    /// Every part, or nil when a piece couldn't be read. The later pieces are
-    /// asked for at the first one's version, since the artifact may be
-    /// changed meanwhile.
-    private func parts(startingWith first: ArtifactGetReturns) async -> [ArtifactPart]? {
-        var text = first.parts
-        var offset = 0
-        var next = first.nextOffset
-        while let start = next {
-            // A service that sends the same piece for ever is not followed.
-            guard start > offset else { return nil }
-            offset = start
-            let params = ArtifactGetParams(
-                artifact: read.artifact, version: first.version, offset: start)
-            let answer = await loader.client.read(Calls.artifactGet, params) { _ in }
-            guard case .answered(let piece) = answer else { return nil }
-            text += piece.parts
-            next = piece.nextOffset
-        }
-        return try? JSONDecoder().decode([ArtifactPart].self, from: Data(text.utf8))
     }
 }

@@ -5471,7 +5471,7 @@
   "at_pos": 7
  },
  "PageLayoutWanted": {
-  "artifact": "made-up text",
+  "artifact": "made-up ArtifactId",
   "id": "made-up PageLayoutId",
   "version": 7
  },
@@ -5481,7 +5481,7 @@
   "rev": "made-up Rev",
   "wanted": [
    {
-    "artifact": "made-up text",
+    "artifact": "made-up ArtifactId",
     "id": "made-up PageLayoutId",
     "version": 7
    }
