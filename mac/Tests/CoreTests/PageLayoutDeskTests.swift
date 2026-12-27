@@ -104,7 +104,7 @@ private let saved = PageLayoutAnswerReturns(atPos: 1)
 /// A longer line would end the app's connection to the service.
 @MainActor @Test(.timeLimit(.minutes(1))) func anAnswerTooLongForOneLineIsNotSent() async {
     // Each quote takes two bytes in the line.
-    let long = String(repeating: "\"", count: PageLayoutDesk.longest / 2)
+    let long = String(repeating: "\"", count: 500_000)
     let desk = await Desk { _ in long }
     defer { desk.work.cancel() }
     _ = await desk.answer("page_layout.wanted") { resultLine($0, wanted("one", rev: "r1")) }
