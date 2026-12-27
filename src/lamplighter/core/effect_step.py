@@ -82,13 +82,15 @@ async def run_change(
     it to the tool.
 
     A change in the work folder waits for its turn there first, before its
-    plan reads the folder, and keeps it until its result is saved. A stop
-    while it waits saves nothing: the next pass finds the stop.
+    plan reads the folder, and keeps it until its result is saved. One that
+    had to wait saves nothing and runs nothing: the next pass decides it
+    again, so a stop, a pause or a change of mode made meanwhile holds.
     """
     turns = deps.folder_turns if entry.in_work_folder else None
     if turns is None:
         return await _change(session_id, view, call, entry, spec, deps, decision)
-    if not await turns.take(deps.running.signal_for(session_id), deps.clock):
+    stop = deps.running.signal_for(session_id)
+    if await turns.take(session_id, stop, deps.clock) == "after_a_wait":
         return None
     try:
         return await _change(session_id, view, call, entry, spec, deps, decision)

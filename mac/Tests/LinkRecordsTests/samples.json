@@ -5620,6 +5620,7 @@
   "day_follows_zone": true,
   "default_mode": "auto",
   "notices_to_phone": true,
+  "stay_awake": true,
   "trace_port": 7,
   "trace_viewer_up": true,
   "zone": "made-up text"
@@ -9831,6 +9832,7 @@
    "day_follows_zone": true,
    "default_mode": "auto",
    "notices_to_phone": true,
+   "stay_awake": true,
    "trace_port": 7,
    "trace_viewer_up": true,
    "zone": "made-up text"
@@ -9841,6 +9843,7 @@
   "default_mode": "auto",
   "notices_to_phone": true,
   "rev": "made-up Rev",
+  "stay_awake": true,
   "trace_port": 7,
   "zone": "made-up text"
  },
@@ -9850,6 +9853,7 @@
    "day_follows_zone": true,
    "default_mode": "auto",
    "notices_to_phone": true,
+   "stay_awake": true,
    "trace_port": 7,
    "trace_viewer_up": true,
    "zone": "made-up text"
@@ -11022,6 +11026,7 @@
    }
   ],
   "now": "2026-12-09T22:15:04Z",
+  "paused_since": "2026-12-09T22:15:04Z",
   "phone": {
    "from_others": 7,
    "set_up": true,
@@ -11132,6 +11137,7 @@
     }
    ],
    "now": "2026-12-09T22:15:04Z",
+   "paused_since": "2026-12-09T22:15:04Z",
    "phone": {
     "from_others": 7,
     "set_up": true,
@@ -11233,6 +11239,7 @@
     }
    ],
    "now": "2026-12-09T22:15:04Z",
+   "paused_since": "2026-12-09T22:15:04Z",
    "phone": {
     "from_others": 7,
     "set_up": true,
@@ -12387,6 +12394,7 @@
     }
    ],
    "now": "2026-12-09T22:15:04Z",
+   "paused_since": "2026-12-09T22:15:04Z",
    "phone": {
     "from_others": 7,
     "set_up": true,
@@ -12549,6 +12557,7 @@
      }
     ],
     "now": "2026-12-09T22:15:04Z",
+    "paused_since": "2026-12-09T22:15:04Z",
     "phone": {
      "from_others": 7,
      "set_up": true,
@@ -12595,6 +12604,14 @@
  "WhoApproved": {
   "by": "made-up text",
   "rule": "made-up text"
+ },
+ "WorkPauseParams": {},
+ "WorkPauseReturns": {
+  "at_pos": 7
+ },
+ "WorkResumeParams": {},
+ "WorkResumeReturns": {
+  "at_pos": 7
  },
  "Working": {
   "job": {

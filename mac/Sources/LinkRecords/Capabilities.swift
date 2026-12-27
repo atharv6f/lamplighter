@@ -51,6 +51,7 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "memory_test", calls: ["memory.test", "memory.test_last"], after: ["memory", "operations"]),
     CapabilityRow(name: "models", calls: ["model.list", "model.choose", "model.assign", "model.on_apps", "model.assign_from_app", "model.providers", "model.other_providers", "model.assign_from_provider", "model.search", "model.downloads", "model.download", "model.cancel_download", "model.delete_file", "model.rename", "model.compare", "model.compared", "model.tests", "model.test", "model.stop_test"], after: ["settings"]),
     CapabilityRow(name: "page_layouts", calls: ["page_layout.wanted", "page_layout.answer"], after: ["artifacts", "watch"]),
+    CapabilityRow(name: "pause_work", calls: ["work.pause", "work.resume"], after: ["link"]),
     CapabilityRow(name: "phone", calls: ["phone.get", "phone.pair", "phone.unpair"], after: ["settings", "notices"]),
     CapabilityRow(name: "privacy", calls: ["privacy.left", "privacy.keep_here", "privacy.set_keep_here"], after: ["sessions"]),
     CapabilityRow(name: "protections", calls: ["protection.list", "protection.drill"], after: ["sessions", "operations"]),
