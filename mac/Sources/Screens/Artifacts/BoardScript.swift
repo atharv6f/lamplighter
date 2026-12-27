@@ -102,7 +102,9 @@ enum BoardScript {
         addEventListener('mousemove', event => {
             if (!event.isTrusted || !held) return
             // The button was let go where the page couldn't see it.
-            if (event.buttons & 1) move(event); else letGo()
+            // `which` is the button this event itself tells of. `buttons` is what
+            // the mouse holds by now, which may be later than the event.
+            if (event.which === 1) move(event); else letGo()
         }, true)
         addEventListener('mouseup', event => {
             if (event.isTrusted && event.button === 0 && held) letGo()

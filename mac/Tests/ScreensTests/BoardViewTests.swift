@@ -198,13 +198,18 @@ private func shownBoard() throws -> ShownArtifact {
         let image = try #require(NSBitmapImageRep(data: png))
         #expect(abs(Double(image.pixelsWide) - size.width * 2) <= 2)
         // The page's own color is behind it all, and the boxes are white.
-        let corner = try #require(image.colorAt(x: 4, y: 4)?.usingColorSpace(.sRGB))
-        #expect(abs(corner.redComponent - 224 / 255) < 0.02)
-        #expect(abs(corner.blueComponent - 208 / 255) < 0.02)
+        // The numbers as the file has them: a color made from them is moved to
+        // another color space on the way.
+        func pixel(_ x: Int, _ y: Int) -> [Int] {
+            var numbers = [Int](repeating: 0, count: 4)
+            image.getPixel(&numbers, atX: x, y: y)
+            return Array(numbers.prefix(3))
+        }
+        for (got, wanted) in zip(pixel(4, 4), [224, 240, 208]) { #expect(abs(got - wanted) <= 4) }
         var white = 0
         for x in stride(from: 0, to: image.pixelsWide, by: 8) {
             for y in stride(from: 0, to: image.pixelsHigh, by: 8)
-            where image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.redComponent ?? 0 > 0.99 {
+            where pixel(x, y).allSatisfy({ $0 > 252 }) {
                 white += 1
             }
         }
