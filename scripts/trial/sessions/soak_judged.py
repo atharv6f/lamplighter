@@ -26,7 +26,7 @@ from scripts.trial.soak_rules import (
 from tests.invariants import Saved
 from tests.job_oracle import due_times
 
-# The service reads the jobs file on its first tick, and a job first seen
+# The service reads the jobs on its first tick, and a job first seen
 # gets its times from then, so the times judged start two ticks after the
 # trial came up. A time past that is one the job must have.
 FIRST_TICKS = timedelta(seconds=2 * TICK_S)
@@ -64,7 +64,7 @@ def soak_rules(soaked: Soaked) -> list[Judged]:
     rows = saved.occurrences
     after = soaked.up_at + FIRST_TICKS
     upto = soaked.stopped_at - LAST_TICK
-    due = due_times(soaked.job, "UTC", after, upto)
+    due = due_times(soaked.job, after, upto)
     away = away_spans(soaked.power, played.restarts, soaked.stopped_at)
     return [
         *actions_twice(saved.effects, rows, JOB_ID, soaked.log),

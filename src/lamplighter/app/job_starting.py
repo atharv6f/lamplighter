@@ -13,14 +13,13 @@ from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.job_tools_parts import (
     JobToolsParts,
     job_named,
-    jobs_now,
     no_such_job,
     refused,
 )
+from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core import by_hand_row
 from lamplighter.ports import (
     Failure,
-    JobsFile,
     JsonObject,
     OccurrenceRow,
     Plan,
@@ -146,8 +145,8 @@ class JobStarts:
     async def _row(
         self, arguments: JsonObject, now: datetime
     ) -> OccurrenceRow | ToolResult | Failure:
-        jobs = jobs_now(self._parts)
-        if not isinstance(jobs, JobsFile):
+        jobs = await set_up_jobs(self._parts.saved)
+        if isinstance(jobs, Failure):
             return jobs
         job_id = str(arguments.get("job"))
         job = job_named(self._parts, jobs, job_id)
@@ -164,5 +163,5 @@ class JobStarts:
         )
         if isinstance(taken, Failure):
             return taken
-        hashes = check_hashes(self._parts.folder, jobs, file_bytes)
-        return by_hand_row(job, jobs, hashes, now, {row.key for row in taken})
+        hashes = check_hashes(self._parts.folder, (job,), file_bytes)
+        return by_hand_row(job, hashes, now, {row.key for row in taken})

@@ -4,13 +4,13 @@
 down is what keeps a wall clock that steps back from making a key twice.
 """
 
-from collections.abc import Mapping, Set
+from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from lamplighter.core.occurrence_facts import OccurrenceFacts, facts_of
 from lamplighter.core.schedule import occurrences
-from lamplighter.ports import JobsFile, OccurrenceRow, ScheduledJob, utc_text
+from lamplighter.ports import OccurrenceRow, ScheduledJob, utc_text
 
 # After a wake the service starts no job for this long. A wake may be one
 # of macOS's dark wakes, a few seconds with the network still down, or a
@@ -48,7 +48,7 @@ def catch_up_ends(due_at: str, catch_up_hours: int) -> str:
 
 
 def tick(
-    jobs: JobsFile | None,
+    jobs: Sequence[ScheduledJob],
     horizons: Mapping[str, str],
     newest_due: Mapping[str, str],
     now: datetime,
@@ -56,37 +56,34 @@ def tick(
     check_hashes: Mapping[str, str | None],
     skips: Set[tuple[str, str]],
 ) -> TickPlan:
-    """Give the plan of one tick at `now`, from the jobs in force and the ledger.
+    """Give the plan of one tick at `now`, from your jobs and the ledger.
 
-    `jobs` is None when no version of the jobs file has ever been valid.
     `horizons` and `newest_due` are the ledger's, and `open_jobs` the ids of
     the jobs with a run that has not ended. `check_hashes` holds the hash
-    of the file of each check and wake test a job in force names, or None
+    of the file of each check and wake test a job names, or None
     for a file that is not there, and each claimed row keeps the hashes of
     its own job's. `skips` holds each due time you asked to skip, as its
     job's id and the saved time: that time's row is `skipped`, with the
     reason `you`, whatever else would have been written. A job seen for
-    the first time, or again after it left the file, starts at the later
+    the first time, or again after it was gone, starts at the later
     of `now` and its newest row, and gets no rows on that tick.
     """
     at = utc_text(now)
     upto = datetime.fromisoformat(at)
-    in_file = jobs.jobs if jobs is not None else ()
     rows: list[OccurrenceRow] = []
     moved: dict[str, str] = {}
-    for job in in_file:
+    for job in jobs:
         horizon = horizons.get(job.id)
         if horizon is None:
             moved[job.id] = max(at, newest_due.get(job.id, at))
             continue
         moved[job.id] = max(horizon, at)
-        if job.enabled and jobs is not None:
-            after = datetime.fromisoformat(horizon)
-            due = occurrences(job, jobs.zone, after, upto)
-            facts = facts_of(job, jobs, check_hashes, upto)
+        due = occurrences(job, datetime.fromisoformat(horizon), upto)
+        if due:
+            facts = facts_of(job, check_hashes, upto)
             found = _rows_of(job, facts, due, upto, job.id in open_jobs)
             rows.extend(_yours_skipped(found, facts, skips))
-    listed = {job.id for job in in_file}
+    listed = {job.id for job in jobs}
     removed = tuple(sorted(job_id for job_id in horizons if job_id not in listed))
     rows.sort(key=lambda row: (row.due_at, row.job_id))
     return TickPlan(rows=tuple(rows), horizons=moved, removed=removed)
@@ -99,8 +96,6 @@ def _rows_of(
     now: datetime,
     run_open: bool,
 ) -> list[OccurrenceRow]:
-    if not due:
-        return []
     *older, newest = due
     rows = [facts.skipped(instant, "collapsed") for instant in older]
     late = now - newest

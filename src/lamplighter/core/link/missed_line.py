@@ -5,7 +5,8 @@ from lamplighter.ports import owner_records as records
 
 # Why a time did not run, after "did not run:", by the reason the ledger
 # saved. The first four are the tick's skips, then the wake test's skip,
-# then the refusals: those before a job starts, and the two its run's end
+# then the refusals: those before a job starts, one while it waited for a
+# sign-in, and the two its run's end
 # turns into a refusal.
 _WHY = {
     "collapsed": "several times came due together, and only the newest ran",
@@ -15,6 +16,9 @@ _WHY = {
     "nothing_new": "its wake test found nothing new",
     "check_missing": "its check could not be read",
     "skill_missing": "the skill it works by was not in use",
+    "repo_missing": "the repository it codes in was not in the settings",
+    "model_missing": "the model it runs on was not one it could use",
+    "called_off": "you paused, ended or removed it while it waited",
     "no_config": "no config was in use",
     "local_model_down": "the local model was not answering",
     "connector_missing": "a connector it names was not offered",

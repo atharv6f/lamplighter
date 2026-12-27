@@ -13,6 +13,8 @@ import random
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta, tzinfo
 
+from lamplighter.ports import Every, ScheduledJob, ToldLine
+
 SOAK = timedelta(hours=72)
 KILLS_FOR = timedelta(hours=48)
 KILL_EVERY = timedelta(hours=6)
@@ -48,16 +50,15 @@ _BRIEF = (
     " soak 2026-12-05 01:15. Add nothing else. Use only the file tools"
     " read_file, write_file and edit_file, never a shell command."
 )
-JOBS_FILE = f"""v = 1
-zone = "UTC"
-[[jobs]]
-id = "{JOB_ID}"
-brief = "{_BRIEF}"
-every_minutes = 15
-catch_up_hours = 1
-channel = "telegram"
-check = "{CHECK_NAME}"
-"""
+JOB = ScheduledJob(
+    id=JOB_ID,
+    name="Soak line",
+    zone="UTC",
+    starts=(Every(15),),
+    told=(ToldLine(_BRIEF),),
+    catch_up_hours=1,
+    check=CHECK_NAME,
+)
 # The job's check. It is not told the occurrence it judges, so it judges
 # the last line, which is what this run wrote: it fails when that line is
 # in the log twice, as a run done twice writes its line twice. A line twice

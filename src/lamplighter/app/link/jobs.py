@@ -1,12 +1,6 @@
-"""The capability `jobs`: your jobs as the service holds them, and their mark.
+"""The capability `jobs`: your jobs as they are saved, and their mark."""
 
-The jobs in force are the ones the service runs: the jobs file, or its
-last good copy while the file fails. The reader, with the service down,
-gives the ones a start of the service would take.
-"""
-
-import dataclasses
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import timedelta
 
 from lamplighter.app.link.checks_parts import ChecksParts
@@ -14,19 +8,18 @@ from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.drafts_shown import drafts_shown, job_shown
 from lamplighter.app.link.if_resumed import if_resumed
 from lamplighter.app.link.jobs_parts import JobsParts
-from lamplighter.core import JobsReading
-from lamplighter.core.link import due_times, jobs_mark, marked
-from lamplighter.ports import Failure, JobsFile
-from lamplighter.ports.owner_link import Refusal, refusal
+from lamplighter.app.link.saved_job import saved_job
+from lamplighter.core.job_state import job_state
+from lamplighter.core.link import due_times, jobs_mark
+from lamplighter.ports import Failure, SavedJob
+from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     CollectionName,
-    Job,
     JobDraft,
     JobGetParams,
     JobGetReturns,
     JobListParams,
     JobListReturns,
-    MarkedText,
 )
 
 # The next few due times a job shows: as many as a glance takes in, from
@@ -39,10 +32,7 @@ _UPCOMING_WITHIN = timedelta(days=31)
 async def job_list(
     context: LinkContext, params: JobListParams
 ) -> JobListReturns | Failure:
-    """Give the jobs in force in the file's order, and the drafts not yet saved.
-
-    A jobs file that fails comes with its problem.
-    """
+    """Give every job, the oldest first, and the drafts not yet saved."""
     del params
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
@@ -54,7 +44,7 @@ async def _jobs_rev(context: LinkContext) -> str | Failure:
     parts = context.own.find(JobsParts)
     if parts is None:
         # A link with no jobs wired, a test's, holds no jobs.
-        return jobs_mark((), (), None, ())
+        return jobs_mark((), (), ())
     answer = await _listed(context, parts, at_pos=0)
     if isinstance(answer, Failure):
         return answer
@@ -64,81 +54,64 @@ async def _jobs_rev(context: LinkContext) -> str | Failure:
 async def _listed(
     context: LinkContext, parts: JobsParts, at_pos: int
 ) -> JobListReturns | Failure:
-    reading = parts.reading()
-    jobs = _jobs_of(context, parts, reading.in_force)
-    problem = _problem_of(reading)
+    saved = await parts.saved.all()
+    if isinstance(saved, Failure):
+        return saved
+    now = context.clock.now()
+    jobs = tuple(job_shown(parts.folder, each, now) for each in saved)
     skips = await parts.ledger.skips()
     if isinstance(skips, Failure):
         return skips
-    drafts = await _drafts_of(context, parts, reading.in_force)
+    drafts = await _drafts_of(context, parts, saved)
     if isinstance(drafts, Failure):
         return drafts
     return JobListReturns(
         jobs=jobs,
         drafts=drafts,
-        problem=problem,
-        rev=jobs_mark(jobs, drafts, problem, skips),
+        rev=jobs_mark(jobs, drafts, skips),
         at_pos=at_pos,
     )
 
 
 async def _drafts_of(
-    context: LinkContext, parts: JobsParts, in_force: JobsFile | None
+    context: LinkContext, parts: JobsParts, saved: Sequence[SavedJob]
 ) -> tuple[JobDraft, ...] | Failure:
     checks = context.own.find(ChecksParts)
     if checks is None:
         # A link with no bench book wired, a test's, shows no drafts: a
         # draft's check is shown with what its try caught, kept in the book.
         return ()
-    return await drafts_shown(parts.folder, checks, in_force, context.clock.now())
-
-
-def _jobs_of(
-    context: LinkContext, parts: JobsParts, in_force: JobsFile | None
-) -> tuple[Job, ...]:
-    if in_force is None:
-        return ()
-    now = context.clock.now()
-    return tuple(
-        job_shown(parts.folder, job, in_force.zone, now) for job in in_force.jobs
-    )
-
-
-def _problem_of(reading: JobsReading) -> MarkedText | None:
-    # The line names the file and what is wrong in it, in the harness's words.
-    return None if reading.problem is None else marked(reading.problem, "harness")
+    return await drafts_shown(parts.folder, checks, saved, context.clock.now())
 
 
 async def job_get(
     context: LinkContext, params: JobGetParams
 ) -> JobGetReturns | Refusal | Failure:
-    """Give one job in force and its next few due times.
+    """Give one job and its next few due times.
 
-    A paused job comes with what turning it back on would do.
+    A job that is paused or over comes with what turning it back on would do.
     """
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
     parts = context.own.get(JobsParts)
-    in_force = parts.reading().in_force
-    jobs = () if in_force is None else in_force.jobs
-    job = next((one for one in jobs if one.id == params.job), None)
-    if in_force is None or job is None:
-        return refusal("no_such", "No job in force has that id.")
+    found = await saved_job(parts, params.job)
+    if not isinstance(found, SavedJob):
+        return found
+    job = found.job
     skips = await parts.ledger.skips()
     if isinstance(skips, Failure):
         return skips
     now = context.clock.now()
-    alone = dataclasses.replace(in_force, jobs=(job,))
     skipped = {(skip.job_id, skip.due_at) for skip in skips}
-    upcoming = due_times(alone, now, now + _UPCOMING_WITHIN, skipped)
+    upcoming = due_times((job,), now, now + _UPCOMING_WITHIN, skipped)
     resumed = None
-    if not job.enabled:
-        resumed = await if_resumed(context, parts, in_force, job)
+    if job_state(job, now) != "on":
+        resumed = await if_resumed(context, parts, job)
         if isinstance(resumed, Failure):
             return resumed
     return JobGetReturns(
-        job=job_shown(parts.folder, job, in_force.zone, now),
+        job=job_shown(parts.folder, found, now),
         upcoming=upcoming[:_UPCOMING],
         if_resumed=resumed,
         at_pos=at_pos,

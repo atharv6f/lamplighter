@@ -10,6 +10,7 @@ from lamplighter.adapters.sqlite.event_log import head_pos, insert_events, last_
 from lamplighter.adapters.sqlite.folder_store import save_folders
 from lamplighter.adapters.sqlite.inbox import insert_inbound
 from lamplighter.adapters.sqlite.job_ledger import insert_occurrences
+from lamplighter.adapters.sqlite.job_store import put_job, remove_job
 from lamplighter.adapters.sqlite.operation_store import ask_cancel, start_operations
 from lamplighter.adapters.sqlite.outbox import insert_outbound, mark_open_row_sent
 from lamplighter.adapters.sqlite.put_off_store import save_put_off
@@ -218,6 +219,9 @@ def _write_rows(c: sqlite3.Connection, change: ActChange, at: str) -> Failure | 
         " ON CONFLICT (job_id, due_at) DO NOTHING",
         [(skip.job_id, skip.due_at, at) for skip in change.skips],
     )
+    refused = _change_jobs(c, change, at)
+    if refused is not None:
+        return refused
     if change.ledger_row is not None:
         insert_occurrences(c, (change.ledger_row,))
     start_operations(c, change.operations)
@@ -226,6 +230,14 @@ def _write_rows(c: sqlite3.Connection, change: ActChange, at: str) -> Failure | 
         if refused is not None:
             return refused
     return None
+
+
+def _change_jobs(c: sqlite3.Connection, change: ActChange, at: str) -> Failure | None:
+    if change.put_job is not None:
+        refused = put_job(c, change.put_job, at)
+        if refused is not None:
+            return refused
+    return None if change.remove_job is None else remove_job(c, change.remove_job, at)
 
 
 def _seen_before(c: sqlite3.Connection, act: SavedAct) -> int | Failure | None:
