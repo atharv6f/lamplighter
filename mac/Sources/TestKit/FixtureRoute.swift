@@ -12,7 +12,7 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
     public let route: Route
 
     /// Reads the route's name, and what it shows from the fields that name
-    /// it: `session`, `run`, `item`, `folder`, `job`, `draft`, `memory`,
+    /// it: `session`, `run`, `item`, `artifact`, `folder`, `job`, `draft`, `memory`,
     /// `server`, `workspace`, `name`, `skill`, `candidate`, `first`, `second`,
     /// `step` (its number, written as a string of digits) and `page`. The page
     /// that tries a rule takes the rule as an object, under `rule`.
@@ -67,6 +67,10 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .undoPlan:
             return .undoPlan(
                 SessionId(rawValue: try field["session"]), RunId(rawValue: try field["run"]))
+        case .artifact:
+            return .artifact(
+                SessionId(rawValue: try field["session"]),
+                ArtifactId(rawValue: try field["artifact"]))
         case .folder: return .folder(FolderId(rawValue: try field["folder"]))
         case .leaveSafeMode: return .leaveSafeMode
         case .activity: return .activity

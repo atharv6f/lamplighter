@@ -277,6 +277,59 @@
    }
   }
  },
+ "Artifact": {
+  "id": "made-up ArtifactId",
+  "outside": true,
+  "private": true,
+  "title": "made-up text",
+  "type": "whiteboard",
+  "version": 7
+ },
+ "ArtifactGetParams": {
+  "artifact": "made-up ArtifactId",
+  "offset": 7,
+  "version": 7
+ },
+ "ArtifactGetReturns": {
+  "artifact": {
+   "id": "made-up ArtifactId",
+   "outside": true,
+   "private": true,
+   "title": "made-up text",
+   "type": "whiteboard",
+   "version": 7
+  },
+  "at_pos": 7,
+  "look": {
+   "accent_color": "made-up text",
+   "corners": 7,
+   "heading_font": "made-up text",
+   "heading_size": 7,
+   "name": "made-up text",
+   "page_color": "made-up text",
+   "quiet_color": "made-up text",
+   "spacing": "airy",
+   "text_color": "made-up text",
+   "text_font": "made-up text",
+   "text_size": 7
+  },
+  "next_offset": 7,
+  "parts": "made-up text",
+  "version": 7
+ },
+ "ArtifactLook": {
+  "accent_color": "made-up text",
+  "corners": 7,
+  "heading_font": "made-up text",
+  "heading_size": 7,
+  "name": "made-up text",
+  "page_color": "made-up text",
+  "quiet_color": "made-up text",
+  "spacing": "airy",
+  "text_color": "made-up text",
+  "text_font": "made-up text",
+  "text_size": 7
+ },
  "AskedAgain": {
   "calls": [
    "made-up text"

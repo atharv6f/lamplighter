@@ -1,0 +1,203 @@
+// An artifact open in the app: its pieces read and joined, what its place
+// shows while they come and when one fails, and the text of its page.
+
+import Foundation
+import LinkRecords
+import TestKit
+import Testing
+
+@testable import Core
+
+private let id = ArtifactId(rawValue: "a-00000000000a")
+private let look = ArtifactLook(
+    name: "Plain", pageColor: "#ffffff", textColor: "#111111", quietColor: "#777777",
+    accentColor: "#3355cc", headingFont: "Avenir Next", textFont: "Georgia", headingSize: 22,
+    textSize: 12, spacing: .normal, corners: 6)
+
+private func artifact(_ type: ArtifactType = .page, version: Int = 1) -> Artifact {
+    Artifact(
+        id: id, type: type, title: "Picnic plan", private: false, outside: false,
+        version: version)
+}
+
+/// The JSON of one page, as the service writes it.
+private func onePage(_ html: String) -> String {
+    #"[{"id":"p-000000000001","kind":"page","parent":null,"name":"","settings":{},"#
+        + #""body":{"html":\#(encodedJSON(html))}}]"#
+}
+
+private func piece(_ parts: String, version: Int = 1, next: Int? = nil) -> ArtifactGetReturns {
+    ArtifactGetReturns(
+        artifact: artifact(version: version), version: version, look: look, parts: parts,
+        nextOffset: next, atPos: 1)
+}
+
+/// The params of a line the client sent.
+private func params(_ line: [String: Json]) -> [String: Json] {
+    guard case .object(let params) = line["params"] else { return [:] }
+    return params
+}
+
+/// The text of the page the artifact shows, if it shows one.
+@MainActor private func shownText(_ open: OpenArtifact) -> String? {
+    guard case .shown(let shown) = open.state else { return nil }
+    return ArtifactPages.text(of: shown)
+}
+
+/// An artifact open on a link, with a service the test plays.
+@MainActor private struct Opened {
+    let rig = LoaderRig(capabilities: ["link", "sessions", "artifacts"])
+    let farEnd: PipeFarEnd
+    let open: OpenArtifact
+
+    init() async {
+        farEnd = await rig.connect()
+        open = OpenArtifact(id, loader: rig.loader)
+    }
+
+    /// Answers the read of the first piece, which the screen holds.
+    func answerFirst(_ answer: ArtifactGetReturns) async {
+        async let read: Void = rig.loader.open(Calls.artifactGet, open.read)
+        let call = await sentCall(farEnd)
+        await farEnd.write(resultLine(callNumber(call), answer))
+        await read
+    }
+
+    /// Answers the next call, and gives its params.
+    func answerNext(_ answer: ArtifactGetReturns) async -> [String: Json] {
+        let call = await sentCall(farEnd)
+        await farEnd.write(resultLine(callNumber(call), answer))
+        return params(call)
+    }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anArtifactInOnePieceIsShownOnceItIsRead() async {
+    let opened = await Opened()
+    #expect(opened.open.state == .reading)
+    await opened.answerFirst(piece(onePage("<p>Où?</p>")))
+    #expect(opened.open.state == .reading)
+    await opened.open.readTheRest()
+    #expect(shownText(opened.open) == "<p>Où?</p>")
+    // Nothing more was asked for.
+    #expect(await opened.rig.nextIsOnlyARead(opened.farEnd))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aLongArtifactsPiecesAreJoinedAtTheVersionOfTheFirst() async {
+    let opened = await Opened()
+    let whole = onePage("<p>Bring a rug 🧺</p>")
+    let cut = [whole.prefix(30), whole.dropFirst(30).prefix(50), whole.dropFirst(80)].map(
+        String.init)
+    await opened.answerFirst(piece(cut[0], version: 4, next: 30))
+    async let rest: Void = opened.open.readTheRest()
+    let second = await opened.answerNext(piece(cut[1], version: 4, next: 80))
+    #expect(second["artifact"] == .string(id.rawValue))
+    #expect(second["version"] == .int(4))
+    #expect(second["offset"] == .int(30))
+    #expect(opened.open.state == .reading)
+    let third = await opened.answerNext(piece(cut[2], version: 4))
+    #expect(third["offset"] == .int(80))
+    await rest
+    #expect(shownText(opened.open) == "<p>Bring a rug 🧺</p>")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPieceThatCannotBeReadIsSaidAndTriedAgain() async {
+    let opened = await Opened()
+    let whole = onePage("<p>Lunch</p>")
+    await opened.answerFirst(piece(String(whole.prefix(30)), next: 30))
+    async let rest: Void = opened.open.readTheRest()
+    let call = await sentCall(opened.farEnd)
+    await opened.farEnd.write(
+        refusalLine(callNumber(call), kind: "internal", reason: "made_up"))
+    await rest
+    #expect(opened.open.state == .couldNotRead)
+    async let again: Void = opened.open.tryAgain()
+    _ = await opened.answerNext(piece(String(whole.prefix(30)), next: 30))
+    _ = await opened.answerNext(piece(String(whole.dropFirst(30))))
+    await again
+    #expect(shownText(opened.open) == "<p>Lunch</p>")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPieceThatLeadsNowhereIsNotFollowed() async {
+    let opened = await Opened()
+    await opened.answerFirst(piece("[", next: 1))
+    async let rest: Void = opened.open.readTheRest()
+    _ = await opened.answerNext(piece("", next: 1))
+    await rest
+    #expect(opened.open.state == .couldNotRead)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func partsThatDoNotReadAreSaid() async {
+    let opened = await Opened()
+    await opened.answerFirst(piece("[{}]"))
+    await opened.open.readTheRest()
+    #expect(opened.open.state == .couldNotRead)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aDeletedArtifactIsGoneAlsoAfterItWasShown() async {
+    let opened = await Opened()
+    await opened.answerFirst(piece(onePage("<p>Lunch</p>")))
+    await opened.open.readTheRest()
+    async let again: Void = opened.rig.loader.tryAgain(Calls.artifactGet, opened.open.read)
+    let call = await sentCall(opened.farEnd)
+    await opened.farEnd.write(
+        refusalLine(callNumber(call), kind: "not_found", reason: "no_such"))
+    await again
+    #expect(opened.open.state == .gone)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aShownArtifactStaysWhenALaterReadFailsAndGivesWayToANewerVersion() async {
+    let opened = await Opened()
+    await opened.answerFirst(piece(onePage("<p>One</p>")))
+    await opened.open.readTheRest()
+    async let failing: Void = opened.rig.loader.tryAgain(Calls.artifactGet, opened.open.read)
+    let call = await sentCall(opened.farEnd)
+    await opened.farEnd.write(
+        refusalLine(callNumber(call), kind: "internal", reason: "made_up"))
+    await failing
+    await opened.open.readTheRest()
+    #expect(shownText(opened.open) == "<p>One</p>")
+    async let newer: Void = opened.open.tryAgain()
+    _ = await opened.answerNext(piece(onePage("<p>Two</p>"), version: 2))
+    await newer
+    #expect(shownText(opened.open) == "<p>Two</p>")
+}
+
+private func shown(_ type: ArtifactType, _ parts: String) throws -> ShownArtifact {
+    ShownArtifact(
+        artifact: artifact(type), version: 1, look: look,
+        parts: try JSONDecoder().decode([ArtifactPart].self, from: Data(parts.utf8)))
+}
+
+@Test func onlyAPageWithItsOneTextHasAPage() throws {
+    let page = onePage("<p>Lunch</p>")
+    #expect(ArtifactPages.text(of: try shown(.page, page)) == "<p>Lunch</p>")
+    let another = page.replacing("\"kind\":\"page\"", with: "\"kind\":\"text\"")
+    let noText = page.replacing("\"html\"", with: "\"md\"")
+    let two = "[" + page.dropFirst().dropLast() + "," + page.dropFirst()
+    for parts in ["[]", another, noText, two] {
+        #expect(ArtifactPages.text(of: try shown(.page, parts)) == nil, "\(parts)")
+    }
+    // What is no page has none yet, and neither has a type this app
+    // doesn't know.
+    for type in [ArtifactType.document, .sheet, ArtifactType(rawValue: "made_up")] {
+        #expect(ArtifactPages.text(of: try shown(type, page)) == nil, "\(type)")
+    }
+}
+
+@MainActor @Test func anArtifactOpensBesideItsChatAndClosesBackToIt() {
+    let chat = SessionId(rawValue: "s1")
+    let navigation = Navigation()
+    navigation.openTop(.chat(chat))
+    navigation.openChatPanel(.artifact(chat, id))
+    #expect(chatSession(of: navigation.current) == chat)
+    #expect(artifactShown(by: navigation.current) == id)
+    #expect(ChatPanelPlace(navigation.current) == nil)
+    // Another panel takes its place, and it takes that one's.
+    navigation.openChatPanel(.runDetails(chat, RunId(rawValue: "r1")))
+    #expect(artifactShown(by: navigation.current) == nil)
+    navigation.openChatPanel(.artifact(chat, id))
+    navigation.closeChatPanel(of: chat)
+    #expect(navigation.trail == [.chat(chat)])
+}
