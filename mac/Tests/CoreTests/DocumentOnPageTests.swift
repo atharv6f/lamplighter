@@ -25,7 +25,8 @@ private let soup = #"{"kind":"write","part":"p-000000000008","runs":[{"text":"St
     func plan(version: Int) -> ShownArtifact {
         ShownArtifact(
             artifact: Artifact(
-                id: ArtifactId(rawValue: "a-00000000000a"), type: .document, title: "Lunch", private: false,
+                id: ArtifactId(rawValue: "a-00000000000a"), type: .document, title: "Lunch",
+                private: false,
                 outside: false, version: version),
             version: version, look: sheetLook, parts: planParts)
     }
