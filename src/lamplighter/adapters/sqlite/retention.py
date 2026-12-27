@@ -19,6 +19,7 @@ from lamplighter.adapters.drive import flush_folder, is_full, write_flushed
 from lamplighter.adapters.sqlite.copied_blobs import listed_blobs
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.event_log import insert_events, last_seq
+from lamplighter.adapters.sqlite.file_log import clear_log
 from lamplighter.adapters.sqlite.outbox import insert_outbound
 from lamplighter.adapters.sqlite.saved_handle import handle_of
 from lamplighter.adapters.sqlite.tables import INBOX_OF, TABLES, UNROUTED_FOR
@@ -375,7 +376,7 @@ def clear_after_delete(
     """
     packets = audit_dir / session_id
     return ClearedAfterDelete(
-        log_cleared=_clear_log(connection),
+        log_cleared=clear_log(connection),
         packets=packets,
         packets_removed=_remove_folder(packets),
     )
@@ -485,18 +486,6 @@ def _remove_folder(folder: Path) -> bool:
     except OSError:
         return False
     return True
-
-
-def _clear_log(connection: sqlite3.Connection) -> bool:
-    # Folds the log back into the file and empties it, so deleted rows do not
-    # stay readable there. It answers busy, and does nothing, while another
-    # process is reading or writing. The delete has already happened, so an
-    # error here only means the log waits for the next open, which clears it.
-    try:
-        (busy, _, _) = connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-    except sqlite3.Error:
-        return False
-    return busy == 0
 
 
 def hashes_in_use(connection: sqlite3.Connection) -> frozenset[str] | Failure:

@@ -8,8 +8,9 @@ from lamplighter.ports.thing_name import ThingName
 
 # How one thing is linked to another, read from the first to the second. A
 # chat is `in` a folder. A message of a chat `used` what it links, and is
-# `about` what was open where you typed it.
-type HowLinked = Literal["in", "used", "about"]
+# `about` what was open where you typed it. An artifact is `made_in` a chat, and
+# `made_from` what its text was taken from.
+type HowLinked = Literal["in", "used", "about", "made_in", "made_from"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,8 +45,9 @@ class LinkStore(Protocol):
     - `linked_to` gives the links that lead to a thing, oldest first. A link
       that leads to a part of the thing, or to a version of it, leads to it
       too.
-    - A deleted chat has no links. A link to a deleted thing stays, for the
-      thing's own reader to say that it was deleted.
+    - A deleted chat and an emptied artifact have no links. A link to a
+      deleted thing stays, for the thing's own reader to say that it was
+      deleted.
     - No link says who may know of it. Before a run is told of one, each of
       its names passes the gate, and one that doesn't is left out before
       anything is counted.
