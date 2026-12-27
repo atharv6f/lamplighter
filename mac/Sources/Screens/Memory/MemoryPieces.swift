@@ -45,6 +45,14 @@ struct MemoryLineText: View {
     }
 }
 
+extension View {
+    /// Scrolls the page as this view appears, so that all of it is in view and
+    /// none of it under the fade above the page's box.
+    func comesClearOfTheFoot() -> some View {
+        padding(.bottom, Space.parts).comesIntoViewAsItOpens().padding(.bottom, -Space.parts)
+    }
+}
+
 /// A read that failed: the app's words, and "Try again".
 struct MemoryReadFailed: View {
     let tryAgain: () -> Void

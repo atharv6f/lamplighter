@@ -31,6 +31,7 @@ struct MemoryCorrectionForm: View {
         }
         // Escape does what Cancel does, as it does in a Mac form.
         .onExitCommand { acts.correcting.cancel() }
+        .comesClearOfTheFoot()
     }
 
     private func tell(_ fact: MemoryId?) {
@@ -98,6 +99,7 @@ private struct MemoryFormButtons: View {
                     case .openWorkingChat: break
                     }
                 }
+                .comesClearOfTheFoot()
             }
         }
     }

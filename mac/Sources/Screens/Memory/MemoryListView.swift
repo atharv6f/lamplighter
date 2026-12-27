@@ -109,7 +109,6 @@ private struct MemoryRowView: View {
                 }
             }
         }
-        .comesIntoView(if: page.openedAt == row.id)
     }
 
     private var line: some View {
@@ -154,14 +153,6 @@ private struct MemoryForgottenRow: View {
         }
         .padding(.vertical, Space.blocks)
         .padding(.horizontal, Space.inControl)
-    }
-}
-
-extension View {
-    /// Scrolls the page to this view as it appears, when the page was opened at
-    /// what it shows.
-    @ViewBuilder func comesIntoView(if openedHere: Bool) -> some View {
-        if openedHere { comesIntoViewAsItOpens() } else { self }
     }
 }
 

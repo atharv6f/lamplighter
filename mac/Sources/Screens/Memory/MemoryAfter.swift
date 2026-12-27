@@ -44,6 +44,7 @@ struct MemoryAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: Vie
                 case .pressAgain, .openWorkingChat: break
                 }
             }
+            .comesClearOfTheFoot()
         }
     }
 }

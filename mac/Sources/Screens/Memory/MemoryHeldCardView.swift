@@ -49,6 +49,5 @@ struct MemoryHeldCardView: View {
             MemoryAfter(control: control, zone: context.zone)
         }
         .onWhiteSheet(padding: Space.inCard)
-        .comesIntoView(if: page.openedAt == card.id)
     }
 }

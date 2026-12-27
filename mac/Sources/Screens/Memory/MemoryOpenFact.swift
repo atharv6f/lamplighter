@@ -83,7 +83,8 @@ private struct MemoryFactRead<Content: View>: View {
                     Task { await context.source.loader.tryAgain(Calls.memoryGet, acts.params) }
                 }
             case .fact(let shown):
-                content(shown, acts)
+                VStack(alignment: .leading, spacing: Space.blocks) { content(shown, acts) }
+                    .comesClearOfTheFoot()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
