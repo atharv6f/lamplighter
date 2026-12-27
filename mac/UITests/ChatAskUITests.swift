@@ -68,7 +68,7 @@ final class ChatAskUITests: XCTestCase {
         app.launchArguments = ["--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES"]
         app.launch()
 
-        let change = app.buttons["Change the words first"]
+        let change = app.links["Change the words first"]
         XCTAssertTrue(change.waitForExistence(timeout: drawn))
         change.click()
         let subject = app.textFields["Subject"]
