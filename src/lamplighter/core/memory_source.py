@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from lamplighter.core.event_types import TOOL_INTENT, USER_MESSAGE
 from lamplighter.core.memory_text import normal
 from lamplighter.core.taint import holds_outside_text
-from lamplighter.core.user_message import outside_words
+from lamplighter.core.user_message import is_typed, outside_words
 from lamplighter.ports import RUN_STARTED, Event, MemoryItem
 
 # How much of the outside text before a tainted fact is shown.
@@ -34,7 +34,7 @@ def _said_line(quote: str | None, before: Sequence[Event]) -> str:
     wanted = normal(quote)
     for event in reversed(before):
         text = event.payload.get("text")
-        own = event.type == USER_MESSAGE and event.payload.get("outside") is not True
+        own = event.type == USER_MESSAGE and is_typed(event.payload)
         if own and isinstance(text, str) and wanted in normal(text):
             return f"Said: {text}"
     return "Said: no message of theirs before the call holds the quote."

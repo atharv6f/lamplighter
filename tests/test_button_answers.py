@@ -8,8 +8,8 @@ import pytest
 from lamplighter.adapters import FakeProofs
 from lamplighter.core.button_answers import (
     NOT_OPEN_NOTICE,
+    ONLY_ON_MAC_NOTICE,
     TYPED_NOTICE,
-    code_reason_of,
     needs_code_text,
     not_taken_text,
     pressed_text,
@@ -120,6 +120,16 @@ def test_a_press_of_no_is_saved_and_of_yes_too_when_no_code_is_needed() -> None:
     no, yes = press("no"), press("yes")
     assert move(history, no) == save(history, no, "no")
     assert move(history, yes) == save(history, yes, "yes")
+
+
+def test_a_yes_that_only_the_mac_gives_is_not_taken_from_the_phone() -> None:
+    history = History().start()
+    reply = history.step_with(call("call_a"))
+    asked(history, reply.seq, code_reason="standing_change", only_on_mac=True)
+    for found in (press("yes"), on_phone("m2", CODE), on_phone("m3", "yes")):
+        assert move(history, found) == UseUp(found, "ap-1", "only_on_mac")
+    no = press("no")
+    assert move(history, no) == save(history, no, "no")
 
 
 def test_a_press_of_yes_where_the_code_is_needed_is_used_up() -> None:
@@ -260,6 +270,7 @@ def test_the_notice_of_each_reason() -> None:
     assert not_taken_text("needs_code", None, "ap-1", events) == (
         f"This one needs the code. Type {CODE} to run it once."
     )
+    assert not_taken_text("only_on_mac", None, "ap-1", events) == ONLY_ON_MAC_NOTICE
     assert not_taken_text("closed", "ap-9", "ap-1", events) == NOT_OPEN_NOTICE
 
 
@@ -267,25 +278,6 @@ def test_the_code_s_test_vector_and_its_notice() -> None:
     assert approval_code("0123456789abcdef") == "1126"
     assert needs_code_text("0123456789abcdef") == (
         "This one needs the code. Type 1126 to run it once."
-    )
-
-
-def test_only_what_cannot_be_undone_or_sends_outside_text_needs_the_code() -> None:
-    assert code_reason_of("irreversible", "ask_put", False, False) == "cannot_undo"
-    assert code_reason_of("external_message", "ask_put", False, False) == "cannot_undo"
-    assert code_reason_of("read", "ask_put", True, False) == "outside_text"
-    # Outside text is the graver reason, so it is the one named.
-    assert code_reason_of("external_message", "ask_put", True, False) == "outside_text"
-    assert code_reason_of("reversible_write", "ask_put", False, False) is None
-    assert code_reason_of("compensable", "ask_put", False, False) is None
-
-
-def test_every_job_needs_the_code_and_names_its_rule_s_reason() -> None:
-    assert code_reason_of("irreversible", "standing_change", False, False) == (
-        "standing_change"
-    )
-    assert code_reason_of("irreversible", "tainted_standing", False, False) == (
-        "outside_text"
     )
 
 

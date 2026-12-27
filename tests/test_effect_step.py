@@ -10,7 +10,7 @@ import pytest
 from lamplighter.adapters import MadeUpWorld, ScriptedReply, WorldTools
 from lamplighter.adapters.in_memory import InMemoryEffectLedger
 from lamplighter.adapters.made_up_world import text_hash
-from lamplighter.core import Turned, TurnEnd, harness_texts, run_turn
+from lamplighter.core import Turned, TurnEnd, Waiting, harness_texts, run_turn
 from lamplighter.core.action import action_hash
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
@@ -778,10 +778,21 @@ def outward_puts(
     )
 
 
+async def said_yes(scene: Scene) -> None:
+    # What others see always asks first.
+    assert isinstance(await scene.turn(), Waiting)
+    await scene.loop.inbox.accept(inbound("m2", "yes"))
+
+
 def test_an_outward_change_says_so_on_its_intent_and_its_row() -> None:
     scene = scene_of(asks(put("tea", "mint")))
     scene.tools.entries = outward_puts(scene.tools, True)
-    events = played(scene)
+
+    async def body(scene: Scene) -> None:
+        await said_yes(scene)
+        assert isinstance(await scene.turn(), TurnEnd)
+
+    events = played(scene, body)
     (intent,) = of(events, "tool_intent")
     assert intent.payload["outward"] is True
     assert scene.row.action.outward is True
@@ -794,6 +805,7 @@ def test_a_settled_change_is_outward_as_its_intent_says_whatever_the_entry_says(
     scene.tools.entries = outward_puts(scene.tools, True)
 
     async def body(scene: Scene) -> None:
+        await said_yes(scene)
         log = scene.loop.log
         scene.loop.log = LosesTheResult(log)  # type: ignore[assignment]
         assert isinstance(await scene.turn(), Failure)
@@ -844,6 +856,7 @@ def test_an_intent_saved_before_seen_by_others_settles_as_its_outward() -> None:
     scene.tools.entries = outward_puts(scene.tools, True)
 
     async def body(scene: Scene) -> None:
+        await said_yes(scene)
         log = scene.loop.log
         scene.loop.log = SavesOldIntents(log)  # type: ignore[assignment]
         assert isinstance(await scene.turn(), Failure)

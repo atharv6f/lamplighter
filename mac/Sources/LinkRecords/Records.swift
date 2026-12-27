@@ -382,6 +382,10 @@ public struct Session: Codable, Sendable, Equatable {
     /// Its open question, when it has one.
     public let question: QuestionId?
 
+    /// Its open choice, whole: what Lamplighter asked the owner, when nothing has answered it yet.
+    /// Its run has ended, so its state is `idle`.
+    public let choice: ChoiceItem?
+
     /// When its run waits because all work is kept on this Mac: what the run wants that would leave
     /// this Mac, and since when. Null otherwise. Its state stays `working`.
     public let held: HeldWork?
@@ -391,7 +395,7 @@ public struct Session: Codable, Sendable, Equatable {
     public let signInWait: SignInWait?
 
     /// Makes the record from its fields.
-    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, held: HeldWork? = nil, signInWait: SignInWait? = nil) {
+    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, choice: ChoiceItem? = nil, held: HeldWork? = nil, signInWait: SignInWait? = nil) {
         self.id = id
         self.sessionKind = sessionKind
         self.name = name
@@ -412,6 +416,7 @@ public struct Session: Codable, Sendable, Equatable {
         self.state = state
         self.run = run
         self.question = question
+        self.choice = choice
         self.held = held
         self.signInWait = signInWait
     }
@@ -437,6 +442,7 @@ public struct Session: Codable, Sendable, Equatable {
         case state
         case run
         case question
+        case choice
         case held
         case signInWait = "sign_in_wait"
     }
@@ -529,8 +535,12 @@ public struct MessageItem: Codable, Sendable, Equatable {
     /// longer reads it. A client shows it only when asked. Left out for any other message.
     public let replaces: ItemId?
 
+    /// The choice it answers, when the owner pressed an answer or Skip. The words are then
+    /// Lamplighter's own. Left out for a message the owner typed.
+    public let answers: ItemId?
+
     /// Makes the record from its fields.
-    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil, files: [MessageFile]? = nil, links: [MessageLink]? = nil, about: OpenThing? = nil, replaces: ItemId? = nil) {
+    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil, files: [MessageFile]? = nil, links: [MessageLink]? = nil, about: OpenThing? = nil, replaces: ItemId? = nil, answers: ItemId? = nil) {
         self.id = id
         self.at = at
         self.text = text
@@ -544,6 +554,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.links = links
         self.about = about
         self.replaces = replaces
+        self.answers = answers
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -561,6 +572,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         case links
         case about
         case replaces
+        case answers
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -579,6 +591,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.links = try container.decodeIfPresent([MessageLink].self, forKey: .links)
         self.about = try container.decodeIfPresent(OpenThing.self, forKey: .about)
         self.replaces = try container.decodeIfPresent(ItemId.self, forKey: .replaces)
+        self.answers = try container.decodeIfPresent(ItemId.self, forKey: .answers)
     }
 
     /// Writes the record with its fixed tag.
@@ -598,6 +611,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         try container.encodeIfPresent(links, forKey: .links)
         try container.encodeIfPresent(about, forKey: .about)
         try container.encodeIfPresent(replaces, forKey: .replaces)
+        try container.encodeIfPresent(answers, forKey: .answers)
     }
 }
 
@@ -983,6 +997,151 @@ public struct MarkerItem: Codable, Sendable, Equatable {
         try container.encode(at, forKey: .at)
         try container.encode(marker, forKey: .marker)
         try container.encode(line, forKey: .line)
+    }
+}
+
+/// One thing Lamplighter asked the owner because only they know it, with ready answers. Its run
+/// ended with it, and the answer starts the next.
+public struct ChoiceItem: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ItemId
+
+    /// Its session.
+    public let session: SessionId
+
+    /// The run that asked.
+    public let run: RunId
+
+    /// When it was asked.
+    public let at: Time
+
+    /// The question, in the model's words.
+    public let question: MarkedText
+
+    /// Two or three ready answers, in the model's words. A press sends one's text as a message.
+    public let answers: [MarkedText]
+
+    /// How it ended. Null while it is open.
+    public let ending: ChoiceEnding?
+
+    /// When it ended.
+    public let endedAt: Time?
+
+    /// Makes the record from its fields.
+    public init(id: ItemId, session: SessionId, run: RunId, at: Time, question: MarkedText, answers: [MarkedText], ending: ChoiceEnding? = nil, endedAt: Time? = nil) {
+        self.id = id
+        self.session = session
+        self.run = run
+        self.at = at
+        self.question = question
+        self.answers = answers
+        self.ending = ending
+        self.endedAt = endedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case session
+        case run
+        case at
+        case question
+        case answers
+        case ending
+        case endedAt = "ended_at"
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(ItemId.self, forKey: .id)
+        self.session = try container.decode(SessionId.self, forKey: .session)
+        self.run = try container.decode(RunId.self, forKey: .run)
+        self.at = try container.decode(Time.self, forKey: .at)
+        self.question = try container.decode(MarkedText.self, forKey: .question)
+        self.answers = try container.decode([MarkedText].self, forKey: .answers)
+        self.ending = try container.decodeIfPresent(ChoiceEnding.self, forKey: .ending)
+        self.endedAt = try container.decodeIfPresent(Time.self, forKey: .endedAt)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("choice", forKey: .kind)
+        try container.encode(id, forKey: .id)
+        try container.encode(session, forKey: .session)
+        try container.encode(run, forKey: .run)
+        try container.encode(at, forKey: .at)
+        try container.encode(question, forKey: .question)
+        try container.encode(answers, forKey: .answers)
+        try container.encodeIfPresent(ending, forKey: .ending)
+        try container.encodeIfPresent(endedAt, forKey: .endedAt)
+    }
+}
+
+/// Something only the owner can finish, such as a payment, with the page to open. Lamplighter never
+/// opens it by itself, and it is not done until the owner does it.
+public struct HandedItem: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ItemId
+
+    /// The run that handed it over.
+    public let run: RunId
+
+    /// When.
+    public let at: Time
+
+    /// What the owner finishes, in the model's words.
+    public let what: MarkedText
+
+    /// The whole `https` address the button opens. One the owner typed, or a page or a search gave,
+    /// or a web search.
+    public let opens: String
+
+    /// The words of the web search, when it opens one. Null for a page.
+    public let search: MarkedText?
+
+    /// Makes the record from its fields.
+    public init(id: ItemId, run: RunId, at: Time, what: MarkedText, opens: String, search: MarkedText? = nil) {
+        self.id = id
+        self.run = run
+        self.at = at
+        self.what = what
+        self.opens = opens
+        self.search = search
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case run
+        case at
+        case what
+        case opens
+        case search
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(ItemId.self, forKey: .id)
+        self.run = try container.decode(RunId.self, forKey: .run)
+        self.at = try container.decode(Time.self, forKey: .at)
+        self.what = try container.decode(MarkedText.self, forKey: .what)
+        self.opens = try container.decode(String.self, forKey: .opens)
+        self.search = try container.decodeIfPresent(MarkedText.self, forKey: .search)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("handed", forKey: .kind)
+        try container.encode(id, forKey: .id)
+        try container.encode(run, forKey: .run)
+        try container.encode(at, forKey: .at)
+        try container.encode(what, forKey: .what)
+        try container.encode(opens, forKey: .opens)
+        try container.encodeIfPresent(search, forKey: .search)
     }
 }
 
@@ -5330,6 +5489,10 @@ public struct Question: Codable, Sendable, Equatable {
     /// Why it needs the stronger confirmation, when it does.
     public let whyStrong: StrongReason?
 
+    /// Whether its yes is given on the Mac and nowhere else, because it gives Lamplighter more
+    /// power. A no is taken from anywhere. Null from a service older than this field.
+    public let onlyOnMac: Bool?
+
     /// The proofs the service takes for a yes, when it is strong.
     public let accepts: [ProofKind]
 
@@ -5356,6 +5519,11 @@ public struct Question: Codable, Sendable, Equatable {
 
     /// Every argument, each with its marks.
     public let arguments: [Argument]
+
+    /// The other changes the same question is put for, in the order they would run, after the one
+    /// the fields above name. One answer is for all of them, and `shown` covers them all. Null for
+    /// a question about one change.
+    public let also: [AlsoAsked]?
 
     /// Whether an undo would put it back.
     public let canUndo: Bool
@@ -5426,7 +5594,7 @@ public struct Question: Codable, Sendable, Equatable {
     public let endedOn: Place?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, onlyOnMac: Bool? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, actionClass: ActionClass, arguments: [Argument], also: [AlsoAsked]? = nil, canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -5435,6 +5603,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.expiresAt = expiresAt
         self.level = level
         self.whyStrong = whyStrong
+        self.onlyOnMac = onlyOnMac
         self.accepts = accepts
         self.summary = summary
         self.tool = tool
@@ -5442,6 +5611,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.target = target
         self.actionClass = actionClass
         self.arguments = arguments
+        self.also = also
         self.canUndo = canUndo
         self.outward = outward
         self.rule = rule
@@ -5474,6 +5644,7 @@ public struct Question: Codable, Sendable, Equatable {
         case expiresAt = "expires_at"
         case level
         case whyStrong = "why_strong"
+        case onlyOnMac = "only_on_mac"
         case accepts
         case summary
         case tool
@@ -5481,6 +5652,7 @@ public struct Question: Codable, Sendable, Equatable {
         case target
         case actionClass = "action_class"
         case arguments
+        case also
         case canUndo = "can_undo"
         case outward
         case rule
@@ -5514,6 +5686,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.expiresAt = try container.decode(Time.self, forKey: .expiresAt)
         self.level = try container.decode(ConfirmLevel.self, forKey: .level)
         self.whyStrong = try container.decodeIfPresent(StrongReason.self, forKey: .whyStrong)
+        self.onlyOnMac = try container.decodeIfPresent(Bool.self, forKey: .onlyOnMac)
         self.accepts = try container.decode([ProofKind].self, forKey: .accepts)
         self.summary = try container.decode(MarkedText.self, forKey: .summary)
         self.tool = try container.decode(String.self, forKey: .tool)
@@ -5521,6 +5694,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.target = try container.decodeIfPresent(MarkedText.self, forKey: .target)
         self.actionClass = try container.decode(ActionClass.self, forKey: .actionClass)
         self.arguments = try container.decode([Argument].self, forKey: .arguments)
+        self.also = try container.decodeIfPresent([AlsoAsked].self, forKey: .also)
         self.canUndo = try container.decode(Bool.self, forKey: .canUndo)
         self.outward = try container.decode(Bool.self, forKey: .outward)
         self.rule = try container.decode(String.self, forKey: .rule)
@@ -5555,6 +5729,7 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encode(expiresAt, forKey: .expiresAt)
         try container.encode(level, forKey: .level)
         try container.encodeIfPresent(whyStrong, forKey: .whyStrong)
+        try container.encodeIfPresent(onlyOnMac, forKey: .onlyOnMac)
         try container.encode(accepts, forKey: .accepts)
         try container.encode(summary, forKey: .summary)
         try container.encode(tool, forKey: .tool)
@@ -5562,6 +5737,7 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encodeIfPresent(target, forKey: .target)
         try container.encode(actionClass, forKey: .actionClass)
         try container.encode(arguments, forKey: .arguments)
+        try container.encodeIfPresent(also, forKey: .also)
         try container.encode(canUndo, forKey: .canUndo)
         try container.encode(outward, forKey: .outward)
         try container.encode(rule, forKey: .rule)
@@ -5582,6 +5758,56 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encodeIfPresent(answeredKey, forKey: .answeredKey)
         try container.encodeIfPresent(endedAt, forKey: .endedAt)
         try container.encodeIfPresent(endedOn, forKey: .endedOn)
+    }
+}
+
+/// One more change that a question is put for, beside its first.
+public struct AlsoAsked: Codable, Sendable, Equatable {
+    /// The step that asks.
+    public let step: ItemId
+
+    /// The tool.
+    public let tool: String
+
+    /// A fixed name for what the call would do, as in `Question`.
+    public let label: String?
+
+    /// What the call would touch, as in `Question`.
+    public let target: MarkedText?
+
+    /// What kind of change it is.
+    public let actionClass: ActionClass
+
+    /// Every argument, each with its marks.
+    public let arguments: [Argument]
+
+    /// Whether an undo would put it back.
+    public let canUndo: Bool
+
+    /// Whether it sends something off this Mac.
+    public let outward: Bool
+
+    /// Makes the record from its fields.
+    public init(step: ItemId, tool: String, label: String? = nil, target: MarkedText? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool) {
+        self.step = step
+        self.tool = tool
+        self.label = label
+        self.target = target
+        self.actionClass = actionClass
+        self.arguments = arguments
+        self.canUndo = canUndo
+        self.outward = outward
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case step
+        case tool
+        case label
+        case target
+        case actionClass = "action_class"
+        case arguments
+        case canUndo = "can_undo"
+        case outward
     }
 }
 

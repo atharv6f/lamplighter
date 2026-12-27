@@ -29,20 +29,58 @@ public enum QuestionHeading: Sendable, Equatable {
 extension Question {
     /// The heading: the app's question for the label, else the harness's
     /// title. The line the Mac's prompt shows never uses it, since its target
-    /// is the model's text.
+    /// is the model's text. A question for several changes says how many, and
+    /// the card lists them.
     public var heading: QuestionHeading {
+        if let also, !also.isEmpty {
+            return .asks(QuestionWords.asks(changes: also.count + 1), target: nil)
+        }
+        return ownHeading ?? .harness(title)
+    }
+
+    /// The heading of the call the question's own fields name. Nil for a label
+    /// this app has no question for.
+    private var ownHeading: QuestionHeading? {
         if let draft = proposesJob {
             guard draft.before == nil else { return .setsUp(jobsChangeHeading(draft)) }
             // As the form's review asks it, since both set up a job.
             let name = JobsLine([.record(RecordText(draft.job.id.rawValue))])
             return .setsUp(JobsLine("Set up the job ") + name + "?")
         }
-        guard let asks = QuestionWords.asks(label: label) else { return .harness(title) }
-        guard let label, let naming = questionsNamingArgument[label] else {
-            return .asks(asks, target: target)
-        }
-        return .asks(asks, target: arguments.first { $0.name == naming }?.value)
+        return calledFor(label: label, target: target, arguments: arguments)
     }
+
+    /// The changes the question asks for, the one its own fields name first.
+    public var changes: [AskedChange] {
+        let first = AskedChange(
+            step: step, tool: tool, heading: ownHeading ?? namedBy(target, tool: tool),
+            label: label, arguments: arguments)
+        return [first]
+            + (also ?? []).map { more in
+                let heading = calledFor(
+                    label: more.label, target: more.target, arguments: more.arguments)
+                return AskedChange(
+                    step: more.step, tool: more.tool,
+                    heading: heading ?? namedBy(more.target, tool: more.tool),
+                    label: more.label, arguments: more.arguments)
+            }
+    }
+}
+
+/// The app's question for a call of this label and what the call would touch.
+/// Nil for a label this app has no question for.
+private func calledFor(label: String?, target: MarkedText?, arguments: [Argument])
+    -> QuestionHeading?
+{
+    guard let label, let asks = QuestionWords.asks(label: label) else { return nil }
+    guard let naming = questionsNamingArgument[label] else { return .asks(asks, target: target) }
+    return .asks(asks, target: arguments.first { $0.name == naming }?.value)
+}
+
+/// What stands for one change of several that this app has no question for:
+/// what it would touch, or its tool. The harness's title is about them all.
+private func namedBy(_ target: MarkedText?, tool: String) -> QuestionHeading {
+    .harness(target ?? MarkedText(text: tool, source: .harness, unseen: [], cut: false))
 }
 
 /// The argument that names what the call is about, for a label whose target
@@ -59,6 +97,11 @@ let changedSkillLabel = "changed_skill"
 let questionsPressLabel = "pressed_on_page"
 
 extension QuestionWords {
+    /// The question for several changes, which the card then lists.
+    static func asks(changes count: Int) -> AppWords {
+        "Make these \(count) changes?"
+    }
+
     /// The question for a call of this label, the target left to follow it:
     /// "Read this web page?". Nil for a label this app has no question for,
     /// and for no label: a service older than the label sends none.
