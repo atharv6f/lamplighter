@@ -22,6 +22,7 @@ from lamplighter.core import (
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.aside_past import HELD_BACK, WAITS, came_of_it
 from lamplighter.core.harness_texts import FAIL_BEFORE_YOUR_YES
+from lamplighter.core.held_texts import held_back
 from lamplighter.core.late_yes import LATE_AFTER
 from lamplighter.core.policy import ALWAYS_ASKS, COMPANY_ACCOUNT, Rule
 from lamplighter.core.put_aside import follow_up_spec
@@ -34,6 +35,7 @@ from lamplighter.ports import (
     OccurrenceRow,
     ToldLine,
     ToolCallPart,
+    saved_json,
 )
 from tests.job_life_kit import says
 from tests.ladder_kit import on_this_mac
@@ -501,6 +503,43 @@ def test_while_all_work_is_kept_here_a_text_waits_unread(spec: RunSpec) -> None:
     club.loop.keep_here = lambda: False
     assert isinstance(club.follow(row, FINE, DONE), TurnEnd)
     assert club.posted == [(CLUB, TOLD)]
+
+
+def test_a_model_that_leaves_the_mac_reads_nothing_once_all_work_is_kept_here(
+    club: Club, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    row = club.writes(post())
+    real, kept_here = send_step.to_send, list[bool]()
+    club.loop.keep_here = lambda: bool(kept_here)
+
+    def then_kept_here(*args: Any) -> Any:
+        # You switch it on as the text is about to be read.
+        kept_here.append(True)
+        return real(*args)
+
+    monkeypatch.setattr(send_step, "to_send", then_kept_here)
+    club.follow(row)
+    assert club.posted == []
+    (read,) = club.reads(row)
+    assert "no model that may read it" in str(read["reasons"])
+
+
+def test_only_a_text_that_was_held_counts_as_held(club: Club) -> None:
+    row = club.writes(post(f"{TOLD} Paul took the money."))
+    club.follow(row, HELD, says("I left it."))
+    held = {
+        ("slack__send_message", "json", saved_json(post(text).arguments))
+        for text in (f"{TOLD} Paul took the money.",)
+    }
+    assert set(held_back(club.events(row), held)) == held
+    # The same refusal for another text is a rule's, and no reading's.
+    other = [
+        dataclasses.replace(e, payload={"read": {**e.payload["read"], "text": "Else"}})
+        if e.type == "send_read" and isinstance(e.payload["read"], dict)
+        else e
+        for e in club.events(row)
+    ]
+    assert held_back(other, held) == {}
 
 
 def test_a_reading_gives_way_to_a_chat_and_saves_nothing(

@@ -214,7 +214,7 @@ def test_a_whole_date_does_not_hold(day: str) -> None:
         "www.example.com",
         "example.com/join?a=1",
         "bit.example",
-        "[Dune](example.com/x)",
+        "[Dune](books/x)",
         "chat://open",
         "mailto:anna",
         "anna@example.com",
