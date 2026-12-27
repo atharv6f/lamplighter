@@ -410,6 +410,85 @@ def test_apps_a_commit_only_links_to_are_left_alone(tmp_path: Path) -> None:
     assert app.exists()
 
 
+def with_screen_test(queue: Queue, name: str) -> None:
+    screen_tests = queue.github / "mac" / "UITests"
+    screen_tests.mkdir(parents=True, exist_ok=True)
+    (screen_tests / f"{name}.swift").touch()
+
+
+def test_only_the_named_screen_tests_run_and_the_result_says_so(queue: Queue) -> None:
+    program(queue.home / "programs", "tart", TART)
+    with_screen_test(queue, "MemoryUITests")
+    with_screen_test(queue, "JobsUITests")
+    commit = queue.commit("mac-ui-test:\n\t@echo runs: $(SCREEN_TESTS).\n")
+    named = ("--screen-tests", "MemoryUITests", "JobsUITests")
+    queue.ask("add", commit, "screens", "--asked-by", "A thread", *named)
+    queue.ask("add", commit, "screens", "--asked-by", "Another thread")
+
+    said = queue.ask("run", "machine")
+
+    assert "screens (only MemoryUITests JobsUITests)  for A thread" in said
+    assert "screens  for Another thread" in said
+    output = queue.folder / "output" / "machine"
+    first, second = ((output / n / "screens.txt").read_text() for n in "12")
+    assert "runs: MemoryUITests JobsUITests." in first
+    assert "runs: ." in second
+
+
+# The second is a file of helpers, with no test in it.
+@pytest.mark.parametrize("name", ["MemroyUITests", "Showing", "../UITests"])
+def test_a_screen_test_the_commit_does_not_have_is_refused(
+    queue: Queue, name: str
+) -> None:
+    with_screen_test(queue, "MemoryUITests")
+    with_screen_test(queue, "Showing")
+    commit = queue.commit("")
+    named = ("--screen-tests", "MemoryUITests", name)
+    said = queue.ask("add", commit, "screens", "--asked-by", "A thread", *named)
+    assert f"That commit has no {name}." in said
+    assert queue.ask("show", "machine") == ""
+
+
+@pytest.mark.parametrize(
+    ("named", "options"),
+    [
+        ("", ""),
+        (
+            "AUITests BUITests",
+            " -only-testing:LamplighterUITests/AUITests"
+            " -only-testing:LamplighterUITests/BUITests",
+        ),
+    ],
+)
+def test_xcode_is_told_which_screen_tests_to_run(named: str, options: str) -> None:
+    done = subprocess.run(
+        ["make", "-n", "mac-ui-test", f"SCREEN_TESTS={named}"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    first = done.stdout.split("xcodebuild test ")[1].split("\n#")[0]
+    said = " ".join(first.replace("\\\n", " ").split())
+    assert said.endswith(f"-quiet{options}")
+
+
+@pytest.mark.parametrize(
+    ("named", "ends"),
+    [("", 0), ("MemoryUITests", 0), ("MemoryUITests MemroyUITests", 2)],
+)
+def test_make_refuses_a_screen_test_that_is_not_there(named: str, ends: int) -> None:
+    done = subprocess.run(
+        ["make", "named-screen-tests-exist", f"SCREEN_TESTS={named}"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == ends
+    assert ("There is no MemroyUITests." in done.stderr) == (ends != 0)
+
+
 # Stands in for Tart, with a folder as the machine's home. It writes down each
 # call, and runs what `exec` is given on this machine.
 TART = """
