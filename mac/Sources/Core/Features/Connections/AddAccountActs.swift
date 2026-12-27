@@ -14,6 +14,8 @@ import Observation
     public let signIn: AccountSignIn
     /// The account that was made, by id.
     public private(set) var server: String?
+    /// The owner pressed "Cancel" since the last sign-in was pressed.
+    @ObservationIgnored private var gaveUp = false
 
     /// The presses, through the act runner and the steps of the source that
     /// drew the page. The reader has neither.
@@ -26,7 +28,9 @@ import Observation
     public func connect(
         _ app: AppHead, _ way: NewAccountWay, typed: SecretHolder?, listed: [String]
     ) async {
-        guard signIn.mayStart(letGoOf: typed), let made = await makes(app) else {
+        gaveUp = false
+        // The browser must not open once the owner has given up on it.
+        guard signIn.mayStart(letGoOf: typed), let made = await makes(app), !gaveUp else {
             typed?.clear()
             return
         }
@@ -45,6 +49,7 @@ import Observation
     /// The owner pressed "Cancel": a sign-in that waits in the browser is given
     /// up, so one finished there later adds nothing.
     public func cancelled() async {
+        gaveUp = true
         await signIn.step.stopWaiting()
     }
 

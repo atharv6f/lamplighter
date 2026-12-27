@@ -226,6 +226,21 @@ private let connected = messageJSON("m2", "Slack is connected now. Go on with wh
     #expect(!shown.contains { if case .message = $0 { true } else { false } })
 }
 
+@MainActor @Test func anAppPutOffHasNoCardUntilItsTime() throws {
+    let later = MadeUp.attention(
+        "connect:c1",
+        with: [
+            "kind": .string("connect"), "session": .string("s1"),
+            "put_off_until": .string("2026-12-20T09:00:00Z"),
+        ])
+    let held = Store()
+    held.applySnapshot(MadeUp.snapshot(head: 1, attention: [later]))
+    held.applyRead(SessionGetReturns(session: try session(asks: appAsk()), atPos: 100))
+    let until = later.putOffUntil!.date
+    #expect(questionsNeed(of: chat, store: held, now: until.addingTimeInterval(-60)) == nil)
+    #expect(questionsNeed(of: chat, store: held, now: until) != nil)
+}
+
 @MainActor @Test func aConnectedLineWhoseAskIsFurtherBackSaysTheServicesWords() throws {
     let shown = rows(try store([connected]))
     let divider = shown.contains {

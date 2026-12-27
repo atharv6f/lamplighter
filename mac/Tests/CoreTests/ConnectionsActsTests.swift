@@ -336,6 +336,24 @@ func aSignInThatFailedSaysWhyAndOneTheOwnerStoppedSaysNothing() async throws {
     #expect(adding.signIn.standing == .asking)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func leavingBeforeTheAccountIsMadeOpensNoBrowser()
+    async
+{
+    let rig = ActRig(capabilities: capabilities)
+    let farEnd = await rig.link.connect()
+    let (steps, commands) = madeUpSteps(.hangs, clock: rig.clock)
+    let acts = addActs(rig, steps: steps)
+    async let added: Void = acts.connect(
+        notionApp, way(keyOf: nil), typed: nil, listed: ["Notion"])
+    let add = await sentCall(farEnd)
+    await acts.cancelled()
+    await farEnd.write(
+        resultLine(callNumber(add), ConnectorAddReturns(server: "notion2", atPos: 4)))
+    await added
+    #expect(await commands.starts.isEmpty)
+    #expect(acts.signIn.standing == .asking)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func anApprovalRefusedAsChangedReadsTheConnectorAgain()
     async
 {

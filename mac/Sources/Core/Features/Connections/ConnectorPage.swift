@@ -200,7 +200,8 @@ private func connectedPage(
         example: connector.state == .ready ? entry?.example : nil,
         tools: accountTools(answer.tools, of: head), limit: entry?.limit,
         signIn: signInRow(connector, zone: zone),
-        signInPage: signIn, renew: signIn.typed == .nothing ? nil : signIn.renewing, kept: entry?.kept)
+        signInPage: signIn, renew: signIn.typed == .nothing ? nil : signIn.renewing,
+        kept: entry?.kept)
 }
 
 private func mainAccount(_ connector: Connector, of app: AppHead) -> MainAccount {

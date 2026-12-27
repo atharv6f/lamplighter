@@ -361,7 +361,8 @@ private struct AccountSignInCard: View {
             AccountStandingNotice(standing: standing, signIn: acts.signIn)
             if standing == .waiting {
                 AccountWaitCard(
-                    standing: standing, page: page.signInPage, signIn: acts.signIn, now: context.now)
+                    standing: standing, page: page.signInPage, signIn: acts.signIn, now: context.now
+                )
             } else {
                 LinedCard {
                     TileRow {
@@ -548,7 +549,8 @@ struct AccountReviewPage: View {
             ) { context.navigation.back() }
         }
         .asksToDisconnect(
-            page.head, kept: page.kept, isAsked: $disconnecting, acts: acts, context: context)
+            page.head, kept: page.kept, isAsked: $disconnecting, acts: acts, context: context
+        )
         // The tools changed again while the page was open: what was picked
         // for the ones before does not hold for these.
         .onChange(of: page.shown) { picked = PickedAnswers() }
