@@ -521,6 +521,7 @@ def test_a_session_brought_back_is_sent_again_and_its_fold_is_kept(
 ) -> None:
     world, log = World(), Log()
     service = Log(session=service_session_id(), pos=10)
+    begun = service.started(channel="service")
     gone = service.own(SESSION_DELETED, {"session": SESSION, "events": 1})
     back = service.own(SESSION_BROUGHT_BACK, {"session": SESSION})
 
@@ -528,7 +529,9 @@ def test_a_session_brought_back_is_sent_again_and_its_fold_is_kept(
         feed = world.feed()
         await world.save(log.started())
         await feed.step()
-        for events in ((gone, back),) if batches == 1 else ((gone,), (back,)):
+        for events in (
+            ((begun, gone, back),) if batches == 1 else ((begun, gone), (back,))
+        ):
             await world.save(*events)
             await feed.step()
         looked_up = len(world.looked_up)
@@ -536,6 +539,7 @@ def test_a_session_brought_back_is_sent_again_and_its_fold_is_kept(
         assert len(world.looked_up) == looked_up
 
     run(steps())
+    assert kinds(world.heard[-2]) == ["session_deleted"]
     (sent,) = world.heard[-1].changes
     assert isinstance(sent, records.SessionChange)
     assert sent.session.id == SESSION

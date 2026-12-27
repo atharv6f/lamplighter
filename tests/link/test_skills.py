@@ -381,6 +381,8 @@ def test_a_new_skill_never_takes_the_name_of_a_deleted_one(tmp_path: Path) -> No
     link.act("deleted.empty", expect=empty)
     said = refused(save(link, OTHER_WORDS), "bad_skill").message.text
     assert said == "You had a skill named careful. Pick another name."
+    # Removed again, it was gone already, and nothing of it is kept anew.
+    assert link.act("skill.remove", name="careful") == {"at_pos": 0}
     refused(bring_back(link), "no_such")
 
 

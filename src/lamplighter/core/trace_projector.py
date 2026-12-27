@@ -13,7 +13,11 @@ the store drops.
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from lamplighter.core.event_types import SESSION_BROUGHT_BACK, SESSION_EMPTIED
+from lamplighter.core.event_types import (
+    SESSION_BROUGHT_BACK,
+    SESSION_DELETED,
+    SESSION_EMPTIED,
+)
 from lamplighter.core.run_spans import WholeSpan, spans_of_run
 from lamplighter.core.span_requests import with_requests
 from lamplighter.ports import (
@@ -108,10 +112,10 @@ class TraceProjector:
     async def _forget_emptied(self, events: Sequence[Event]) -> Failure | None:
         """Take each session gone for good in the batch out of the trace store.
 
-        A deleted session keeps its spans until then, as it keeps its rows.
+        Any other deleted session keeps its spans until then, as it keeps its rows.
         """
         for event in events:
-            if event.type != SESSION_EMPTIED:
+            if not _is_for_good(event):
                 continue
             session_id = event.payload["session"]
             assert isinstance(session_id, str)
@@ -198,6 +202,13 @@ class TraceProjector:
             else:
                 kept[key] = tuple(run)
         self._runs, self._right_at = kept, at
+
+
+def _is_for_good(event: Event) -> bool:
+    # A delete from before deleted sessions were kept says so itself.
+    if event.type == SESSION_DELETED:
+        return event.payload.get("for_good") is True
+    return event.type == SESSION_EMPTIED
 
 
 def _whole_in(

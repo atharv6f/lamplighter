@@ -13,6 +13,8 @@ from lamplighter.ports import (
     SESSION_ATTRIBUTE,
     CursorMark,
     Failure,
+    JsonObject,
+    JsonValue,
     Span,
     service_session_id,
 )
@@ -254,14 +256,12 @@ def test_a_pass_gives_back_last_after_a_move_and_after_otherwise() -> None:
     assert made.run_pass() == PassDone(events=4, spans=3, pos=4)
 
 
-def empty_session(made: Setup, run_of: MadeUpRun) -> None:
-    """Take the run's session out of the log and save that it was emptied."""
-    run_of.log.add(
-        service_session_id(),
-        None,
-        "session_emptied",
-        {"session": run_of.session},
-    )
+def empty_session(
+    made: Setup, run_of: MadeUpRun, kind: str = "session_emptied", **more: JsonValue
+) -> None:
+    """Take the run's session out of the log and save that it is gone for good."""
+    payload: JsonObject = {"session": run_of.session, **more}
+    run_of.log.add(service_session_id(), None, kind, payload)
     made.log.events = [e for e in run_of.log.events if e.session_id != run_of.session]
     made.log.shown = len(made.log.events)
 
@@ -270,13 +270,23 @@ def held_of(made: Setup, attribute: str) -> set[str]:
     return {str(span.attributes[attribute]) for span in made.sink.store.held}
 
 
-def test_an_emptied_session_is_forgotten_before_the_cursor_moves_past_it() -> None:
+@pytest.mark.parametrize(
+    ("kind", "more"),
+    [
+        ("session_emptied", {}),
+        # As a delete from before deleted sessions were kept is read.
+        ("session_deleted", {"events": 11, "for_good": True}),
+    ],
+)
+def test_an_emptied_session_is_forgotten_before_the_cursor_moves_past_it(
+    kind: str, more: JsonObject
+) -> None:
     run_of = open_run()
     made = Setup(run_of)
     made.run_pass()
     assert held_of(made, SESSION_ATTRIBUTE) == {"sess-a", "sess-b"}
     last = made.mark().pos
-    empty_session(made, run_of)
+    empty_session(made, run_of, kind, **more)
     made.calls.clear()
 
     assert made.run_pass() == PassDone(events=1, spans=0, pos=last + 1)

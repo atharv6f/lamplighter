@@ -165,9 +165,13 @@ def _reply_from_1(payload: JsonObject, at: str) -> JsonObject:
 
 def _session_deleted_from_1(payload: JsonObject, at: str) -> JsonObject:
     # Before a deleted session was kept for 30 days, it was exported first,
-    # and the event was its own notice of where.
+    # and the event was its own notice of where. Nothing of it was kept.
     del at
-    return {"session": payload["session"], "events": payload["events"]}
+    return {
+        "session": payload["session"],
+        "events": payload["events"],
+        "for_good": True,
+    }
 
 
 UPCASTERS: Upcasters = {
