@@ -57,8 +57,6 @@ from lamplighter.adapters import (
     NotifyingLog,
     StoreKeyFolder,
     WorldTools,
-    any_chat,
-    not_private,
 )
 from lamplighter.adapters.builtin_tools import BuiltinUndoer, open_work_folder
 from lamplighter.adapters.fake_images import FakeImagePreparer
@@ -1246,8 +1244,8 @@ def _parts(
             flag,
             signals,
             connection,
-            ChatSearch(SqliteSessionSearch(connection), not_private),
-            ChatSearch(SqliteSessionSearch(connection), any_chat),
+            ChatSearch(SqliteSessionSearch(connection), "run"),
+            ChatSearch(SqliteSessionSearch(connection), "private_run"),
         )
 
     def telegram(

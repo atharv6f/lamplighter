@@ -13,6 +13,7 @@ from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.operation_store import OperationStart
 from lamplighter.ports.outbound import DeliveryReceipt, Outbound
 from lamplighter.ports.put_off_store import PutOffRow
+from lamplighter.ports.thing_change import ThingChange
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,8 +168,9 @@ class ActChange:
     The parts are written in this order: the delete, the side logs' and the
     service's events, the inbox rows to accept, the rows to take back, the
     outbox rows to enqueue, the row to mark sent, the conversation's
-    current session, the folders to save and to remove, what is put off and
-    what is brought back by its entry id, the due times to skip, the job
+    current session, the folders to save and to remove, what the act changed
+    of saved things with who changed it, what is put off and what is brought
+    back by its entry id, the due times to skip, the job
     ledger's row, the long work to start, then the long work to cancel.
     `holds` are checked before any of it.
 
@@ -187,6 +189,7 @@ class ActChange:
     delete: SessionDelete | None = None
     folders: tuple[FolderRow, ...] = ()
     remove_folders: tuple[str, ...] = ()
+    changes: tuple[ThingChange, ...] = ()
     put_off: tuple[PutOffRow, ...] = ()
     bring_back: tuple[str, ...] = ()
     skips: tuple[JobSkip, ...] = ()

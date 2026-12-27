@@ -3,10 +3,10 @@
 from dataclasses import dataclass
 
 from lamplighter.app.connector_approval import read_connector
-from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
+from lamplighter.app.connector_file import FileLimits, server_names
 from lamplighter.app.connector_switches import read_switched_off, switched_on
 from lamplighter.core import escaped
-from lamplighter.ports import ConnectorServer
+from lamplighter.ports import ConnectorServer, is_account_id
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,7 +26,7 @@ def ready_servers(own_dir: str, store_dir: str, limits: FileLimits) -> ReadyServ
     servers: list[ConnectorServer] = []
     left_out: list[str] = []
     for server in server_names(own_dir):
-        if SERVER_NAME.fullmatch(server) is None:
+        if not is_account_id(server):
             left_out.append(f"{escaped(server)}: not a server's name, so never read")
             continue
         try:

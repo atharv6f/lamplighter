@@ -34,7 +34,7 @@ from lamplighter.app.job_ticker import (
     PROBLEM_NOTICE,
     code_repos,
 )
-from lamplighter.app.job_tools_parts import JobToolsParts, any_job
+from lamplighter.app.job_tools_parts import JobToolsParts
 from lamplighter.app.main import service_parts
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.service import (
@@ -582,7 +582,7 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
         clock=made.parts.clock,
         account_tools=dict,
         skill_problem=any_skill,
-        may_see=any_job,
+        asker="private_run",
     )
     changes = SkillChanges(version_stores(made.folder), lambda: None)
     on_store = store_tools(

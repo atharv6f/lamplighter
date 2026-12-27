@@ -94,7 +94,7 @@ from lamplighter.ports import Screen as ResultScreen
 from tests.builtin_kit import Counted
 from tests.config_kit import SKILL, with_skill
 from tests.fake_clock import FakeClock
-from tests.memory_kit import item
+from tests.memory_kit import YOU, item
 from tests.model_by_request import ModelByRequest, assistant_turns, model_set
 from tests.no_reader import no_reader
 from tests.open_handles import handles_on
@@ -1037,7 +1037,7 @@ def test_the_stores_of_a_real_trial_scrub_the_key(tmp_path: Path) -> None:
         assert not isinstance(asyncio.run(opened.stores.inbox.accept(said)), Failure)
         pending = asyncio.run(opened.stores.inbox.pending())
         fact = item(text=f"The key is {MADE_UP_KEY}.")
-        refused = asyncio.run(opened.stores.memory.put(fact))
+        refused = asyncio.run(opened.stores.memory.put(fact, YOU))
     finally:
         opened.stores.close()
     assert not isinstance(pending, Failure)

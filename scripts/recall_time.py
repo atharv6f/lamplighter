@@ -23,7 +23,7 @@ from pathlib import Path
 
 from lamplighter.adapters import SystemClock
 from lamplighter.adapters.memory_files import FileMemoryStore
-from lamplighter.ports import Failure, MemoryItem
+from lamplighter.ports import ByYou, Failure, MemoryItem
 
 MOST_MEDIAN_MS = 200
 # The most items a recall gives by the settings' default.
@@ -123,7 +123,7 @@ async def _timed(items: int, queries: int) -> list[float]:
     with tempfile.TemporaryDirectory(prefix="lamplighter-recall-") as folder:
         store = FileMemoryStore(Path(folder))
         for item in _made_up(items, rng):
-            saved = await store.put(item)
+            saved = await store.put(item, ByYou("recall_time"))
             if isinstance(saved, Failure):
                 raise SystemExit(f"Not saved: {saved.message}")
         took: list[float] = []

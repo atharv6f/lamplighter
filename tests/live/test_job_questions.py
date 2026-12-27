@@ -33,7 +33,7 @@ from lamplighter.app.chat import Connectors, run_spec
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.job_tools import tools_on_jobs
-from lamplighter.app.job_tools_parts import JobToolsParts, not_private
+from lamplighter.app.job_tools_parts import JobToolsParts
 from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import TurnEnd, Waiting, account_tools
@@ -360,7 +360,7 @@ class JobsPlace:
             clock=chat.clock,
             account_tools=lambda: self.accounts,
             skill_problem=skill_problem,
-            may_see=not_private,
+            asker="run",
         )
         proposals = JobProposals(
             self.folder,

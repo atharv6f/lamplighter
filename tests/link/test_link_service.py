@@ -184,6 +184,18 @@ def test_each_built_capability_whose_needs_are_built_is_listed() -> None:
     assert listed_capabilities() == built_capabilities()
 
 
+@pytest.mark.parametrize("name", ["", "x" * 257])
+def test_a_client_whose_name_cannot_be_saved_is_refused_at_hello(name: str) -> None:
+    async def scene() -> tuple[object, object]:
+        connection = _service()[0].connect()
+        odd = dataclasses.replace(HELLO, client=ClientInfo(name=name, version="0.1"))
+        return await connection.hello(odd), await connection.hello(HELLO)
+
+    refused, then = asyncio.run(scene())
+    _refused(refused, "bad_request")
+    assert isinstance(then, LinkHelloReturns)
+
+
 def test_a_version_the_service_does_not_speak_is_refused_with_what_to_run() -> None:
     async def scene() -> tuple[object, object]:
         connection = _service()[0].connect()

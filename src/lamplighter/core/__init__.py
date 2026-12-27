@@ -436,6 +436,7 @@ from lamplighter.core.survey_counts import (
     run_spans,
     survey_days,
 )
+from lamplighter.core.things import Deleted, Reader, Thing, Things
 from lamplighter.core.tick import TickPlan, catch_up_ends, tick
 from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, tokens_at
 from lamplighter.core.tool_descriptions import described
@@ -713,6 +714,10 @@ __all__ = [
     "settle",
     "NO_JOBS",
     "JobsReading",
+    "Deleted",
+    "Reader",
+    "Thing",
+    "Things",
     "ReadOutcome",
     "first_reading",
     "jobs_lines",
