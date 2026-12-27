@@ -42,6 +42,19 @@ public struct Call<Params: Codable & Sendable, Returns: Codable & Sendable>: Sen
 
 /// Every call of the link.
 public enum Calls {
+    /// One artifact with its look and its parts, as it is now or as it was at a version. A long one
+    /// comes in pieces: ask again with the `version` of the first answer and its `next_offset`, and
+    /// join the pieces of `parts`. A deleted artifact is `no_such`.
+    public static let artifactGet =
+        Call<ArtifactGetParams, ArtifactGetReturns>(
+        row: CallRow(
+            name: "artifact.get",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Say that a message to the owner has been shown on this Mac. A client sends it for every
     /// message it draws that carries an `out_id`. The first receipt marks the outbox row sent when
     /// the row's place is the Mac. A later one, or one for a row whose place is the phone, changes
@@ -1594,6 +1607,32 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// Pause all work but the chats: jobs, checks and coding work stop before their next step and
+    /// start nothing new. A request to a hosted model, a command or a message already sent is let
+    /// finish. Chats, a stop, an undo and an answer still work. It is saved, so it survives a
+    /// restart, and lasts until `work.resume`.
+    public static let workPause =
+        Call<WorkPauseParams, WorkPauseReturns>(
+        row: CallRow(
+            name: "work.pause",
+            kind: CallKind.act,
+            capability: "pause_work",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Let the paused work go on, each run from where it stopped. It allows nothing the owner had
+    /// not allowed before.
+    public static let workResume =
+        Call<WorkResumeParams, WorkResumeReturns>(
+        row: CallRow(
+            name: "work.resume",
+            kind: CallKind.act,
+            capability: "pause_work",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
     /// The phone's pairing.
     public static let phoneGet =
         Call<PhoneGetParams, PhoneGetReturns>(
@@ -2057,6 +2096,7 @@ public enum Calls {
 
     /// Every call's row, in the contract's order.
     public static let all: [CallRow] = [
+        artifactGet.row,
         deliveryShown.row,
         attentionList.row,
         attentionPutOff.row,
@@ -2189,6 +2229,8 @@ public enum Calls {
         modelTests.row,
         modelTest.row,
         modelStopTest.row,
+        workPause.row,
+        workResume.row,
         phoneGet.row,
         phonePair.row,
         phoneUnpair.row,

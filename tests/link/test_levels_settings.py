@@ -37,6 +37,8 @@ def test_only_a_looser_default_mode_is_strong_and_any_other_is_done(
         ("trace_port", 6006, 7007),
         ("day_follows_zone", False, True),
         ("day_follows_zone", True, False),
+        ("stay_awake", False, True),
+        ("stay_awake", True, False),
     ],
 )
 def test_every_other_change_is_a_press_done_at_once_either_way(

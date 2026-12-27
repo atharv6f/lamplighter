@@ -38,10 +38,16 @@ public enum ChatPanelPlace: Sendable, Equatable {
 public func chatSession(of route: Route) -> SessionId? {
     switch route {
     case .chat(let session), .chatAround(let session, _, _), .runDetails(let session, _),
-        .runStep(let session, _, _), .undoPlan(let session, _), .runChanges(let session, _):
+        .runStep(let session, _, _), .undoPlan(let session, _), .runChanges(let session, _),
+        .artifact(let session, _):
         session
     default: nil
     }
+}
+
+/// The artifact a route shows beside its chat, when it shows one.
+public func artifactShown(by route: Route) -> ArtifactId? {
+    if case .artifact(_, let artifact) = route { artifact } else { nil }
 }
 
 /// What a side panel shows.
@@ -151,7 +157,9 @@ extension Navigation {
     }
 
     private func dropChatPanels() {
-        while ChatPanelPlace(current) != nil, canGoBack { back() }
+        while ChatPanelPlace(current) != nil || artifactShown(by: current) != nil, canGoBack {
+            back()
+        }
     }
 }
 

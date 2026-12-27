@@ -4,6 +4,113 @@
 
 import Foundation
 
+/// An artifact's colors, fonts and spacing. A color is `#` and six small hex digits, and a font's
+/// name is letters, digits and spaces, so each may be written into a page's style. The name is free
+/// text and may not.
+public struct ArtifactLook: Codable, Sendable, Equatable {
+    /// What the look is called.
+    public let name: String
+
+    /// The color behind everything.
+    public let pageColor: String
+
+    /// The color of the text.
+    public let textColor: String
+
+    /// The color of text that matters less.
+    public let quietColor: String
+
+    /// The color that stands out.
+    public let accentColor: String
+
+    /// The font of the headings.
+    public let headingFont: String
+
+    /// The font of the text.
+    public let textFont: String
+
+    /// The size of a heading, in points.
+    public let headingSize: Int
+
+    /// The size of the text, in points.
+    public let textSize: Int
+
+    /// The room between things.
+    public let spacing: Spacing
+
+    /// How round corners are, in points.
+    public let corners: Int
+
+    /// Makes the record from its fields.
+    public init(name: String, pageColor: String, textColor: String, quietColor: String, accentColor: String, headingFont: String, textFont: String, headingSize: Int, textSize: Int, spacing: Spacing, corners: Int) {
+        self.name = name
+        self.pageColor = pageColor
+        self.textColor = textColor
+        self.quietColor = quietColor
+        self.accentColor = accentColor
+        self.headingFont = headingFont
+        self.textFont = textFont
+        self.headingSize = headingSize
+        self.textSize = textSize
+        self.spacing = spacing
+        self.corners = corners
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case pageColor = "page_color"
+        case textColor = "text_color"
+        case quietColor = "quiet_color"
+        case accentColor = "accent_color"
+        case headingFont = "heading_font"
+        case textFont = "text_font"
+        case headingSize = "heading_size"
+        case textSize = "text_size"
+        case spacing
+        case corners
+    }
+}
+
+/// What an artifact is, without its parts.
+public struct Artifact: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ArtifactId
+
+    /// What it is.
+    public let type: ArtifactType
+
+    /// Its title.
+    public let title: String
+
+    /// Whether it was made in a private chat or job, or from something private.
+    public let `private`: Bool
+
+    /// Whether some of its words came from outside this Mac.
+    public let outside: Bool
+
+    /// Its newest version.
+    public let version: Int
+
+    /// Makes the record from its fields.
+    public init(id: ArtifactId, type: ArtifactType, title: String, `private`: Bool, outside: Bool, version: Int) {
+        self.id = id
+        self.type = type
+        self.title = title
+        self.`private` = `private`
+        self.outside = outside
+        self.version = version
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case type
+        case title
+        case `private`
+        case outside
+        case version
+    }
+}
+
 /// One thing that needs the owner, with the ids to open it.
 public struct AttentionEntry: Codable, Sendable, Equatable {
     /// Stays the same while the thing still needs the owner.
@@ -3091,12 +3198,15 @@ public struct Status: Codable, Sendable, Equatable {
     /// Whether "Keep all work on this Mac" is on. New to build.
     public let keepHere: Bool
 
+    /// Since when the owner has all work but the chats paused. Null while it is not.
+    public let pausedSince: Time?
+
     /// Where the service writes its log, with `~` for your home folder. Null from a service older
     /// than this field.
     public let log: String?
 
     /// Makes the record from its fields.
-    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], jobsProblem: MarkedText? = nil, unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool, log: String? = nil) {
+    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], jobsProblem: MarkedText? = nil, unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool, pausedSince: Time? = nil, log: String? = nil) {
         self.state = state
         self.now = now
         self.upSince = upSince
@@ -3112,6 +3222,7 @@ public struct Status: Codable, Sendable, Equatable {
         self.unusedCopies = unusedCopies
         self.resultsWaiting = resultsWaiting
         self.keepHere = keepHere
+        self.pausedSince = pausedSince
         self.log = log
     }
 
@@ -3131,6 +3242,7 @@ public struct Status: Codable, Sendable, Equatable {
         case unusedCopies = "unused_copies"
         case resultsWaiting = "results_waiting"
         case keepHere = "keep_here"
+        case pausedSince = "paused_since"
         case log
     }
 }
@@ -5863,14 +5975,19 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
     /// UTC day.
     public let dayFollowsZone: Bool
 
+    /// Whether the Mac is kept from sleeping on power, so jobs run on time. Its display may still
+    /// sleep. Null from a service older than this field.
+    public let stayAwake: Bool?
+
     /// Makes the record from its fields.
-    public init(zone: String? = nil, defaultMode: PermissionMode, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool) {
+    public init(zone: String? = nil, defaultMode: PermissionMode, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool, stayAwake: Bool? = nil) {
         self.zone = zone
         self.defaultMode = defaultMode
         self.noticesToPhone = noticesToPhone
         self.tracePort = tracePort
         self.traceViewerUp = traceViewerUp
         self.dayFollowsZone = dayFollowsZone
+        self.stayAwake = stayAwake
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -5880,6 +5997,7 @@ public struct OwnerSettings: Codable, Sendable, Equatable {
         case tracePort = "trace_port"
         case traceViewerUp = "trace_viewer_up"
         case dayFollowsZone = "day_follows_zone"
+        case stayAwake = "stay_awake"
     }
 }
 
