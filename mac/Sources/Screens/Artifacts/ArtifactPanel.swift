@@ -19,7 +19,10 @@ struct ArtifactPanel: View {
     @State private var document: WalledPage
     @State private var slides = SlidesShown()
     @State private var page: ShownPage
-    private let commentScript: PageScript
+    /// The panel is made anew each time the window is drawn, and only what the
+    /// first one made is kept. So the script is kept too: a later one would
+    /// tell what it hears to comments that are gone.
+    @State private var commentScript: PageScript
     private let ask: (@MainActor (AppWords) async -> Void)?
     private let context: ScreenContext
     private let loader: ReadLoader
@@ -33,8 +36,6 @@ struct ArtifactPanel: View {
         self.close = close
         self.ask = context.acts == nil ? nil : ask
         self.context = context
-        _page = State(
-            initialValue: ShownPage(loader: context.source.loader, acts: context.acts))
         loader = context.source.loader
         acts = context.acts
         let open = OpenArtifact(artifact, loader: context.source.loader)
@@ -47,7 +48,10 @@ struct ArtifactPanel: View {
         let script = PageScript(name: CommentScript.name, source: CommentScript.source) {
             [weak beside] in beside?.heard($0)
         }
-        commentScript = script
+        _commentScript = State(initialValue: script)
+        _page = State(
+            initialValue: ShownPage(
+                loader: context.source.loader, acts: context.acts, beside: script))
         _document = State(initialValue: WalledPage(scripts: [script]))
     }
 
@@ -63,32 +67,44 @@ struct ArtifactPanel: View {
         .holdingRead(Calls.artifactGet, open.read, in: loader)
         .holdingRead(Calls.artifactComments, beside.read, in: loader)
         .task(id: open.moment) { await open.follow() }
-        .task(id: Drawn(isOpen: isOpen, began: beside.began, text: beside.marks)) {
+        .task(id: Drawn(page: openPage, began: beside.began, text: beside.marks)) {
             // Many changes close together are marked once.
-            guard isOpen, (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
+            guard openPage != nil, (try? await Task.sleep(for: .milliseconds(50))) != nil else {
+                return
+            }
             await call("mark", beside.marks)
         }
-        .task(id: Drawn(isOpen: isOpen, began: 0, text: beside.partToShow ?? "")) {
-            guard isOpen, let part = beside.partToShow else { return }
+        .task(id: Drawn(page: openPage, began: 0, text: beside.partToShow ?? "")) {
+            guard openPage != nil, let part = beside.partToShow else { return }
             await call("show", part)
             beside.comments.cameIntoView()
         }
-        .onChange(of: isOpen) { _, isOpen in
+        .onChange(of: openPage) { _, openPage in
             // A new version is a new page, which starts at its top.
-            if isOpen, let place = beside.scrolledTo { Task { await call("go", place) } }
+            if openPage != nil, let place = beside.scrolledTo { Task { await call("go", place) } }
         }
         .onDisappear { beside.comments.closed(beside.read.artifact) }
     }
 
-    /// Whether the document is there to be marked.
-    private var isOpen: Bool {
-        if case .open = document.state { true } else { false }
+    /// The page on the screen. Each version of a page a model wrote has its own.
+    private var commented: WalledPage {
+        if case .shown(let shown) = open.state, shown.artifact.type == .page,
+            let version = page.page
+        {
+            return version.walled
+        }
+        return document
+    }
+
+    /// Which page is there to be marked, once it is.
+    private var openPage: ObjectIdentifier? {
+        if case .open = commented.state { ObjectIdentifier(commented) } else { nil }
     }
 
     /// A page that gives no answer in time, as one that is too busy, goes
     /// without its marks. What the owner wrote is in the cards either way.
     private func call(_ function: String, _ text: String) async {
-        _ = try? await document.call(function, of: CommentScript.name, with: text)
+        _ = try? await commented.call(function, of: CommentScript.name, with: text)
     }
 
     /// The text of the page, when the artifact is slides.
@@ -193,7 +209,8 @@ struct ArtifactPanel: View {
                 }
                 .overlay { CommentCardsView(beside: beside, context: context) }
             } else if shown.artifact.type == .page, ArtifactPages.text(of: shown) != nil {
-                PageView(artifact: shown, shown: page, ask: ask)
+                PageView(
+                    artifact: shown, shown: page, ask: ask, comments: beside, context: context)
             } else if shown.artifact.type == .whiteboard {
                 BoardView(
                     shown: shown,
@@ -210,7 +227,7 @@ struct ArtifactPanel: View {
 
 /// What the page is told, once it is there: a page drawn anew is told anew.
 private struct Drawn: Equatable {
-    let isOpen: Bool
+    let page: ObjectIdentifier?
     let began: Int
     let text: String
 }

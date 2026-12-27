@@ -20,10 +20,13 @@ import Words
 
     @ObservationIgnored private let loader: ReadLoader
     @ObservationIgnored private let acts: ActRunner?
+    @ObservationIgnored private let other: PageScript?
 
-    init(loader: ReadLoader, acts: ActRunner?) {
+    /// `beside` is another script of the app's own, for every version.
+    init(loader: ReadLoader, acts: ActRunner?, beside other: PageScript? = nil) {
         self.loader = loader
         self.acts = acts
+        self.other = other
     }
 
     /// Whether the version on the screen broke, and nobody was asked yet.
@@ -56,7 +59,8 @@ import Words
         guard let failing else { return }
         turn(
             to: LoadedPage(
-                failing.html, of: artifact, version: failing.version, loader: loader, acts: acts))
+                failing.html, of: artifact, version: failing.version, loader: loader, acts: acts,
+                beside: other))
     }
 
     /// The owner pressed "Fix it": the service is told what broke, and the
@@ -70,7 +74,8 @@ import Words
 
     private func load(_ html: String, _ shown: ShownArtifact) -> LoadedPage {
         LoadedPage(
-            html, of: shown.artifact.id, version: shown.version, loader: loader, acts: acts)
+            html, of: shown.artifact.id, version: shown.version, loader: loader, acts: acts,
+            beside: other)
     }
 
     private func turn(to next: LoadedPage) {
@@ -87,6 +92,8 @@ struct PageView: View {
     let shown: ShownPage
     /// Says something in the chat beside the page. Nil when nothing can be.
     let ask: (@MainActor (AppWords) async -> Void)?
+    let comments: CommentedArtifact
+    let context: ScreenContext
 
     var body: some View {
         VStack(spacing: 0) {
@@ -102,6 +109,7 @@ struct PageView: View {
             if let page = shown.page {
                 // Another version is another view.
                 WalledPageView(html: page.html, page: page.walled).id(ObjectIdentifier(page))
+                    .overlay { CommentCardsView(beside: comments, context: context) }
             } else {
                 Color.clear
             }
