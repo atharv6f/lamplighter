@@ -53,6 +53,7 @@ from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import (
     act_store_on,
+    artifact_parts,
     artifact_stores_on,
     operation_store_on,
     stores_on,
@@ -308,6 +309,7 @@ def served(
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
             SqliteFolderStore(connection),
             OwnUse(log),
+            artifact_parts(artifact_stores_on(connection, config, clock, redaction)),
         )
 
     def telegram(

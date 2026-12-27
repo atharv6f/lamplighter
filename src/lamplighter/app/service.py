@@ -130,6 +130,7 @@ from lamplighter.core import (
     LANES,
     NO_KEY,
     PHONE_CHANNEL,
+    ArtifactParts,
     ChatIntake,
     CodingParts,
     ConfigRunParts,
@@ -167,6 +168,7 @@ from lamplighter.core import (
     Worker,
     WorkerParts,
     account_tools,
+    artifact_run_spec,
     asking_run_spec,
     held_to,
     named_account,
@@ -275,7 +277,9 @@ class ServiceStores:
     tool that searches your past chats, but the private ones, and
     `private_chat_search` the one a private session has, which searches
     those too. `use` counts what every run took: it is held once, since its
-    first count reads the whole log.
+    first count reads the whole log. `artifacts` is what a run makes and
+    changes artifacts with, and `artifact_stores` where they are saved, which
+    deleting reads.
     """
 
     stores: Stores
@@ -284,7 +288,7 @@ class ServiceStores:
     saved_jobs: JobStore
     acts: ActStore
     operations: OperationStore
-    artifacts: ArtifactStores
+    artifact_stores: ArtifactStores
     feed_flag: Wake
     signals: SignalHub
     connection: sqlite3.Connection
@@ -292,6 +296,7 @@ class ServiceStores:
     private_chat_search: ToolProvider
     folders: FolderStore
     use: OwnUse
+    artifacts: ArtifactParts
 
 
 @dataclass(frozen=True)
@@ -863,7 +868,7 @@ class _Service:
                 things=kept_things(
                     opened.connection,
                     stores.memory,
-                    opened.artifacts,
+                    opened.artifact_stores,
                     parts.file_sweep,
                     Path(self._config.store.dir),
                 ),
@@ -1019,7 +1024,7 @@ class _Service:
                 outbox=stores.outbox,
                 jobs=self._opened.jobs,
                 operations=operations,
-                artifacts=self._opened.artifacts,
+                artifacts=self._opened.artifact_stores,
                 connection=self._opened.connection,
             ),
             service=self._running_service(safe),
@@ -1542,7 +1547,10 @@ class _Service:
             # job's check uses it: other runs are judged by their claims.
             deps = self._deps(tooling, models, reader)
             # The copy is this run's alone, so its changes wait for no other's.
-            deps = dataclasses.replace(deps, tests=coding.tests, folder_turns=None)
+            # It makes no artifacts, and what it reads may be a stranger's.
+            deps = dataclasses.replace(
+                deps, tests=coding.tests, folder_turns=None, artifacts=None
+            )
             return CopyDeps(deps, tooling.executor.wall())
 
         return CopyParts(partial(ports, shown), partial(ports, private))
@@ -1637,8 +1645,12 @@ class _Service:
             _log.warning("A connector is left out: %s", line)
         revision = parts.code_revision
         specs = {
-            False: asking_run_spec(run_spec(config, tooling, revision, False)),
-            True: asking_run_spec(run_spec(config, private, revision, True)),
+            False: self._with_artifacts(
+                asking_run_spec(run_spec(config, tooling, revision, False))
+            ),
+            True: self._with_artifacts(
+                asking_run_spec(run_spec(config, private, revision, True))
+            ),
         }
 
         def spec_of_chat(private: bool) -> RunSpec:
@@ -1647,9 +1659,10 @@ class _Service:
 
         def spec_of_job(row: OccurrenceRow, session_private: bool) -> RunSpec:
             yours = self._run_limits.get()
-            return job_spec(
+            spec = job_spec(
                 config, row, tooling, private, revision, session_private, yours
             )
+            return self._with_artifacts(spec)
 
         def spec_of_rehearsal(row: OccurrenceRow, private: bool) -> RunSpec:
             return dataclasses.replace(spec_of_job(row, private), kind="shadow")
@@ -1663,6 +1676,9 @@ class _Service:
             shadow_spec=spec_of_rehearsal,
             copies=self._copy_parts(specs[False].portable_config_id, config, models),
         )
+
+    def _with_artifacts(self, spec: RunSpec) -> RunSpec:
+        return artifact_run_spec(spec, self._opened.artifacts.forms)
 
     def _deps(
         self,
@@ -1706,6 +1722,7 @@ class _Service:
             name_finder=parts.name_finder,
             changes_made=stores.changes_made,
             folder_turns=self._folder_turns,
+            artifacts=self._opened.artifacts,
         )
 
     def _tasks(
