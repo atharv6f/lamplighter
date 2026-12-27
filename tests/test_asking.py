@@ -15,6 +15,7 @@ from lamplighter.core.asking import (
     Asked,
     HandedOver,
     asked_text,
+    handed_of,
     with_asking,
 )
 from lamplighter.core.asking_checks import (
@@ -55,13 +56,13 @@ def says(text: str) -> ScriptedReply:
 def question(
     text: str = QUESTION,
     answers: Sequence[str] = ANSWERS,
-    finished_by: str = "lamplighter",
+    after_the_answer: str = "you_do_it",
     call_id: str = "q1",
 ) -> ToolCallPart:
     arguments: JsonObject = {
         "question": text,
         "answers": list(answers),
-        "finished_by": finished_by,
+        "after_the_answer": after_the_answer,
     }
     return ToolCallPart(call_id, ASK_YOU, arguments)
 
@@ -156,7 +157,11 @@ def test_a_message_that_waits_is_read_before_you_are_asked() -> None:
     [
         (question("Should I send it?", ["Yes", "No"]), "Tell Sam.", ASKS_LEAVE),
         (question("Is it ok to book?", ["Yes", "No"]), "Tell Sam.", ASKS_LEAVE),
-        (question(finished_by="user"), "Pay Sam.", THEY_FINISH_IT),
+        (
+            question(after_the_answer="user_pays_signs_or_signs_in"),
+            "Pay Sam.",
+            THEY_FINISH_IT,
+        ),
         (question(), "Write to Sam Ortiz.", '"Sam Ortiz"'),
         (
             question("Which day?", ["Thursday 16 July 2027", "Later"]),
@@ -214,13 +219,20 @@ def test_what_you_must_finish_is_handed_over_and_the_run_goes_on() -> None:
     assert payloads(events, "run_end")[0]["detail"] == ""
 
 
-@pytest.mark.parametrize(
-    "arguments",
-    [{}, {"address": PAY, "search": "gas bill"}],
-)
-def test_it_needs_an_address_or_a_search(arguments: dict[str, str]) -> None:
-    events = ran(calls(handed(**arguments)), says("Hm."), said=f"Pay {PAY}")
+def test_it_needs_an_address_or_a_search() -> None:
+    events = ran(calls(handed()), says("Hm."), said=f"Pay {PAY}")
     assert NO_ADDRESS in str(results(events)[0])
+
+
+def test_with_both_the_address_is_what_opens() -> None:
+    both: JsonObject = {"what": "Pay", "address": PAY, "search": "gas bill"}
+    assert handed_of(both) == HandedOver("Pay", address=PAY)
+    call = handed(address=PAY, search="gas bill")
+    events = ran(calls(call), says("It's ready for you."), said=f"Pay {PAY}")
+    assert results(events) == [HANDED_NOTED]
+    # An address nobody gave is still refused, whatever stands beside it.
+    events = ran(calls(call), says("Hm."), said="Pay it.")
+    assert NOT_A_GIVEN_ADDRESS in str(results(events)[0])
 
 
 @pytest.mark.parametrize(
@@ -337,4 +349,4 @@ def test_a_tool_of_the_same_name_is_refused() -> None:
 
 
 def test_the_question_as_text_numbers_its_answers() -> None:
-    assert asked_text(Asked(QUESTION, tuple(ANSWERS), "lamplighter")) == TEXT
+    assert asked_text(Asked(QUESTION, tuple(ANSWERS), "you_do_it")) == TEXT

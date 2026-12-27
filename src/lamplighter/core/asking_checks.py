@@ -12,7 +12,7 @@ from datetime import date
 from unicodedata import normalize
 
 from lamplighter.core.asking import Asked, HandedOver
-from lamplighter.core.day_words import days_from_nowhere, wrong_weekdays
+from lamplighter.core.day_words import days_from_nowhere, wrong_soon, wrong_weekdays
 from lamplighter.core.given_addresses import is_given
 
 _ASKS_LEAVE = re.compile(
@@ -33,10 +33,10 @@ ASKS_LEAVE = (
     " their yes asks for it by itself."
 )
 THEY_FINISH_IT = (
-    "Only the user can finish this. Call hand_over with what you know, and leave out"
-    " what you don't."
+    "If only the user can finish this, call hand_over with what you know, and leave"
+    " out what you don't. If you can do it once you have the answer, ask again."
 )
-NO_ADDRESS = "Give an address or words for a search, and not both."
+NO_ADDRESS = "Give an address, or words for a search."
 NOT_A_GIVEN_ADDRESS = (
     "The address must start with https:// and be one the user typed, or one that a"
     " page or a search gave you, letter by letter. Send it again with words for a"
@@ -67,7 +67,7 @@ class Heard:
 
 def why_not_asked(asked: Asked, heard: Heard) -> str | None:
     """Give what is wrong with the question, for the model, or None."""
-    if asked.finished_by == "user":
+    if asked.after_the_answer == "user_pays_signs_or_signs_in":
         return THEY_FINISH_IT
     if _ASKS_LEAVE.search(asked.question) and not _ASKS_MORE.search(asked.question):
         return ASKS_LEAVE
@@ -84,7 +84,7 @@ def why_not_handed(handed: HandedOver, may_be_opened: Sequence[str]) -> str | No
     and what a page or a search gave. One from a mail or a file is refused,
     since a mail that says "pay here" must not get a button.
     """
-    if (handed.address is None) == (handed.search is None):
+    if handed.address is None and handed.search is None:
         return NO_ADDRESS
     if handed.address is not None and not is_given(handed.address, may_be_opened):
         return NOT_A_GIVEN_ADDRESS
@@ -95,7 +95,7 @@ def why_not_handed(handed: HandedOver, may_be_opened: Sequence[str]) -> str | No
 
 def wrong_days(text: str, heard: Heard) -> str | None:
     """Give what is wrong with the days the text names, for the model, or None."""
-    wrong = wrong_weekdays(text, heard.today)
+    wrong = wrong_weekdays(text, heard.today) + wrong_soon(text, heard.today)
     if wrong:
         return f"{'. '.join(wrong)}. Put the day right."
     nowhere = days_from_nowhere(text, heard.texts, heard.today)

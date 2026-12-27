@@ -35,7 +35,7 @@ import pytest
 
 from lamplighter.core import TurnEnd, Waiting, asking_run_spec
 from lamplighter.core.asking import ASK_YOU, HAND_OVER
-from lamplighter.core.day_words import wrong_weekdays
+from lamplighter.core.day_words import wrong_soon, wrong_weekdays
 from lamplighter.core.event_types import REPLY_SENT_BACK, RUN_END
 from lamplighter.core.run_view import CallRecord, RunView, view_of
 from lamplighter.ports import Secret
@@ -104,7 +104,8 @@ async def one_request(
         "want": asked.ends,
         "ends": ends,
         "right": is_right(asked, ends, counted or [reply], now.date()),
-        "wrong_days": wrong_weekdays("\n".join(counted), now.date()),
+        "wrong_days": wrong_weekdays("\n".join(counted), now.date())
+        + wrong_soon("\n".join(counted), now.date()),
         "ended": ended.reason if isinstance(ended, TurnEnd) else type(ended).__name__,
         "calls": [text_of(call) for call in view.calls],
         "turned_back": [call.result for call in view.calls if call.is_error],
