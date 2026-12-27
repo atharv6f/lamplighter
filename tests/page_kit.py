@@ -86,14 +86,20 @@ def page_form(
 
 
 def make_sheet(
-    store: ArtifactStore, asker: Asker = "you", text: str = TRAINING
+    store: ArtifactStore,
+    asker: Asker = "you",
+    text: str = TRAINING,
+    outside: bool = False,
 ) -> None:
     """Make the sheet the page names."""
     parts = SHEETS.read(text, part_ids(part_id))
     assert isinstance(parts, tuple), parts
     made = new(*parts, artifact_id=SHEET_ID)
     _saved(
-        store, dataclasses.replace(made, type="sheet", title="Training", asker=asker)
+        store,
+        dataclasses.replace(
+            made, type="sheet", title="Training", asker=asker, outside=outside
+        ),
     )
 
 
@@ -103,6 +109,7 @@ def make_page(
     html: str = LOG,
     asker: Asker = "you",
     outside: bool = False,
+    title: str = "Training log",
 ) -> None:
     """Make a page with this text."""
     parts = page_form(library).read(html, lambda: PAGE_PART)
@@ -111,7 +118,7 @@ def make_page(
     _saved(
         store,
         dataclasses.replace(
-            made, type="page", title="Training log", asker=asker, outside=outside
+            made, type="page", title=title, asker=asker, outside=outside
         ),
     )
 

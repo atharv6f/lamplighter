@@ -12,7 +12,7 @@ _LOADED = frozenset(
     {"src", "srcset", "href", "data", "poster", "background", "action", "formaction"}
 )
 # What is written in the page itself, or a place in it.
-_INSIDE = re.compile(r"\s*(#|data:|$)", re.IGNORECASE)
+_INSIDE = re.compile(r"\s*(#|data:|javascript:|$)", re.IGNORECASE)
 _ADDRESS_IN_STYLE = re.compile(
     r"""(?:url\(\s*["']?|@import\s+["'])(?:https?:)?//""", re.IGNORECASE
 )

@@ -167,7 +167,10 @@ class PageForm:
         # A private sheet is told of in the words for one that is not there.
         if sheet is None or not may_hold_rows(at.head, sheet.head):
             return [_NO_SHEET.format(id=sheet_id)]
-        return _tables_wrong(read_sheet(sheet.parts), tables)
+        # The answer to a page that holds nothing from outside is taken as clean.
+        # So it can't say a name that came from outside in the sheet.
+        may_say = at.head.outside or not sheet.head.outside
+        return _tables_wrong(read_sheet(sheet.parts), tables, may_say)
 
 
 _NAMES_NONE = (
@@ -178,24 +181,25 @@ _NO_SHEET = (
     "No sheet has the id {id}, which the page names for its rows. Make the sheet"
     " first, or find it with find_artifacts."
 )
+_COLUMN_IS_ID = (
+    f"The sheet has a column named {ROW_ID}, and a page finds the row's own id under"
+    " that name. Give the column another name."
+)
 
 
 def _tables_wrong(
-    there: Sequence[SheetTable], asked: Sequence[AskedTable]
+    there: Sequence[SheetTable], asked: Sequence[AskedTable], may_say: bool
 ) -> list[str]:
     names = [table.name for table in there]
     listed = ", ".join(f'"{name}"' for name in names)
+    has = f"It has {listed}." if may_say else "Read the sheet for its names."
     wrong = [
-        f'Line {each.line}: the sheet has no table "{each.name[:80]}". It has {listed}.'
+        f'Line {each.line}: the sheet has no table "{each.name[:80]}". {has}'
         for each in asked
         if each.name not in names
     ]
-    wrong += [
-        f'The table "{table.name}" has a column named {ROW_ID}, and a page finds the'
-        " row's own id under that name. Give the column another name."
-        for table in there
-        if any(column.name == ROW_ID for column in table.columns)
-    ]
+    if any(column.name == ROW_ID for table in there for column in table.columns):
+        wrong.append(_COLUMN_IS_ID)
     return wrong
 
 

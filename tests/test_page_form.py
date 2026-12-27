@@ -13,6 +13,7 @@ from lamplighter.core.page_rows import sheet_named
 from lamplighter.ports import (
     ArtifactAt,
     ArtifactPart,
+    ByYou,
     Failure,
     PageFault,
     ShapePart,
@@ -20,7 +21,7 @@ from lamplighter.ports import (
     WritePart,
 )
 from tests.artifact_forms import made
-from tests.artifact_kit import World, open_world
+from tests.artifact_kit import ARTIFACT, World, open_world
 from tests.page_kit import (
     LOG,
     PAGE_PART,
@@ -73,7 +74,7 @@ def test_a_file_between_marks_for_code_loses_them(world: World) -> None:
 
 
 def test_a_search_finds_what_the_page_says_and_not_its_script() -> None:
-    page = read_page(LOG)
+    page = read_page(LOG + "<template><p>A row</p></template>")
     assert page.words == "What I lifted"
     assert page.title == "Training log"
 
@@ -148,6 +149,7 @@ def test_what_can_t_work_is_told_with_its_line(
 def test_what_works_is_not_taken_for_a_fault(world: World) -> None:
     fine = """\
 <a href="#top">Up</a>
+<a href="javascript:void(0)" onclick="go()">Go</a>
 <img src="data:image/png;base64,AAAA">
 <svg><use href="#dot"/></svg>
 <style>p { background: url(data:image/png;base64,AAAA) }</style>
@@ -167,6 +169,15 @@ def test_a_table_the_sheet_doesn_t_have_is_told_with_those_it_has(world: World) 
     make_page(world.store, world.library, LOG.replace('rows("Tr', 'rows("tr'))
     assert faults(world) == (
         'Line 13: the sheet has no table "training". It has "Training".'
+    )
+
+
+def test_names_from_outside_are_not_said_to_a_chat_that_has_none(world: World) -> None:
+    make_sheet(world.store, outside=True)
+    asking = LOG.replace('rows("Tr', 'rows("tr')
+    make_page(world.store, world.library, asking)
+    assert faults(world) == (
+        'Line 13: the sheet has no table "training". Read the sheet for its names.'
     )
 
 
@@ -191,6 +202,20 @@ def test_a_private_sheet_looks_to_an_open_page_as_if_it_was_never_made(
     assert isinstance(never, str) and f"No sheet has the id {SHEET_ID}" in never
     make_sheet(world.store, asker="private_run")
     assert faults(world) == never
+
+
+def test_a_deleted_sheet_holds_no_rows(world: World) -> None:
+    make_sheet(world.store)
+    make_page(world.store, world.library)
+    run(world.store.delete(SHEET_ID, ByYou("mac"), "you"))
+    deleted = faults(world)
+    assert isinstance(deleted, str) and "No sheet has the id" in deleted
+
+
+def test_a_page_can_t_name_what_is_no_sheet(world: World) -> None:
+    make_page(world.store, world.library, LOG.replace(SHEET_ID, ARTIFACT))
+    said = faults(world)
+    assert isinstance(said, str) and f"No sheet has the id {ARTIFACT}" in said
 
 
 def test_a_private_page_may_have_its_rows_in_a_private_sheet(world: World) -> None:

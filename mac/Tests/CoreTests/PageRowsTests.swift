@@ -84,13 +84,12 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
         let rig = await Rig()
         async let one = rig.rows.answer(asksForRows)
         async let two = rig.rows.answer(asksForRows)
-        await rig.acts.link.loaderWaits()
         while rig.rows.waiting < 2 { await Task.yield() }
         await rig.answer("page.rows") { resultLine($0, piece("{}")) }
         #expect(await [one, two] == [.done("{}"), .done("{}")])
     }
 
-    @Test func nothingIsSavedWithNoPressOrLongAfterOne() async {
+    @Test(.timeLimit(.minutes(1))) func nothingIsSavedWithNoPressOrLongAfterOne() async {
         let rig = await Rig()
         let no = PageAnswer.refused(MadePageWords.savesAfterAPress.text)
         #expect(await rig.rows.answer(writes) == no)
@@ -99,7 +98,7 @@ private let adds = #"{"what": "add", "table": "Log", "cells": "{\"Weight\":1}"}"
         #expect(await rig.rows.answer(writes) == no)
     }
 
-    @Test func aPageThatOnlyReadsSavesNothing() async {
+    @Test(.timeLimit(.minutes(1))) func aPageThatOnlyReadsSavesNothing() async {
         let rig = await Rig()
         let rows = PageRows(page, loader: rig.acts.link.loader, acts: nil)
         rows.pressed()

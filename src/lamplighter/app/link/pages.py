@@ -45,7 +45,6 @@ from lamplighter.ports.owner_records import (
     PageSaveReturns,
 )
 
-_NO_PAGE = "That artifact is no page."
 _NO_SHEET = "The sheet with this page's rows isn't there."
 _OFFSET_OUTSIDE = "offset: must be from 0 to the end of the tables."
 _NO_CELLS = "cells: must be a JSON object."
@@ -96,8 +95,6 @@ async def _rows_of(
     page = await artifact_at(context, page_id, None)
     if isinstance(page, Refusal | Failure):
         return page
-    if page.head.type != "page":
-        return refusal("no_such", _NO_PAGE)
     # The page's text names the sheet, and never the caller: a script that
     # could name one could read every sheet you have.
     named = sheet_named(page.parts)
@@ -184,8 +181,6 @@ async def _saved(
         return refusal("bad_change", _THERE_ALREADY)
     changed = tuple(getattr(edit, "part_id", "") for edit in edited.edits)
     row = params.row or changed[0]
-    if not edited.edits:
-        return PageSaveReturns(version=at.version, row=row, at_pos=0)
     saved = await artifacts.store.save(
         ArtifactChange(
             artifact_id=at.head.artifact_id,

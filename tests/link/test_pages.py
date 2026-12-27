@@ -37,6 +37,7 @@ from lamplighter.ports.owner_records import (
 from tests.artifact_kit import ARTIFACT, World, open_world, part_id
 from tests.link.test_notices import context_of
 from tests.page_kit import LOG, SHEET_ID, SHEETS, TRAINING, make_page, make_sheet
+from tests.sheet_kit import TODAY
 from tests.sqlite.helpers import run
 from tests.things_kit import things_with
 
@@ -314,12 +315,12 @@ def test_an_open_page_leaves_the_sheet_s_marks_as_they_are(world: World) -> None
 def test_how_a_page_broke_is_kept_without_what_the_error_said(world: World) -> None:
     here = context(world)
 
-    def broke(version: int, error: str) -> object:
+    def broke(version: int, error: str, line: int = 14) -> object:
         params = PageBrokeParams(
             page=ARTIFACT,
             version=version,
             kind="stopped",
-            line=14,
+            line=line,
             error=error,
             request_id="request-1",
         )
@@ -328,6 +329,8 @@ def test_how_a_page_broke_is_kept_without_what_the_error_said(world: World) -> N
     assert not isinstance(broke(1, "Noor owes 40"), Refusal | Failure)
     kept = here.own.get(ChangeParts).artifacts.page_breaks
     assert kept.of(ARTIFACT, 1) == (PageFault("stopped", 14, "Error"),)
+    broke(1, "TypeError", line=-1)
+    assert kept.of(ARTIFACT, 1)[1] == PageFault("stopped", None, "TypeError")
     assert reason(broke(7, "TypeError")) == "no_such"
     assert kept.of(ARTIFACT, 7) == ()
 
@@ -359,6 +362,12 @@ def test_a_row_can_t_end_the_script_it_is_in(empty: World) -> None:
     make_page(empty.store, empty.library)
     file = web_page(empty)
     assert "\\u003c/script&gt;\\u003cb&gt;" in file
+
+
+def test_a_title_is_words_and_no_part_of_the_file(empty: World) -> None:
+    make_page(empty.store, empty.library, title="</title><script>")
+    file = run(PageFiles(empty.library, CALCULATOR).web_page(empty.now(), TODAY))
+    assert isinstance(file, bytes) and b"</title><script>" not in file
 
 
 def test_a_web_page_of_an_open_page_holds_no_private_rows(empty: World) -> None:
