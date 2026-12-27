@@ -304,20 +304,6 @@ def _remove_folder(folder: Path) -> bool:
     return True
 
 
-def clear_log(connection: sqlite3.Connection) -> bool:
-    """Empty the write-ahead log file, so rows just removed don't stay readable there.
-
-    It says false, and does nothing, while another process is reading or
-    writing. The rows are gone from the store already, so then the log only
-    waits for the next open, which clears it.
-    """
-    try:
-        (busy, _, _) = connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-    except sqlite3.Error:
-        return False
-    return busy == 0
-
-
 def hashes_in_use(connection: sqlite3.Connection) -> frozenset[str] | Failure:
     """Give every run of 64 hex characters in any saved JSON value of the file.
 

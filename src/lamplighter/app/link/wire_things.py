@@ -1,6 +1,7 @@
 """The wire of the one look-up of saved things: a reader for each kind."""
 
 from lamplighter.adapters.sqlite import (
+    SqliteArtifactLibrary,
     SqliteChangeStore,
     SqliteDeletedStore,
     SqliteFolderStore,
@@ -10,6 +11,7 @@ from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.link.wire_memory import wire_memory
 from lamplighter.app.readers import (
     AccountReader,
+    ArtifactReader,
     ChatReader,
     FactReader,
     FolderReader,
@@ -36,5 +38,6 @@ def wire_things(sources: WireSources) -> Things:
             "skill": SkillReader(sources.configs, sources.rollout),
             "folder": FolderReader(SqliteFolderStore(stores.connection), deleted),
             "account": AccountReader(sources.config.context.own_dir),
+            "artifact": ArtifactReader(SqliteArtifactLibrary(stores.connection)),
         }
     )

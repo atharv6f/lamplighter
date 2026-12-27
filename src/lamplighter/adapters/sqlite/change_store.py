@@ -34,7 +34,7 @@ class SqliteChangeStore:
             self._connection,
             _SOURCE,
             lambda c: c.execute(
-                "SELECT what, made_at, made_by, was, became FROM changes"
+                "SELECT what, made_at, made_by, was, became, at_version FROM changes"
                 " WHERE kind = ? AND thing_id = ? ORDER BY change_id",
                 (thing.kind, thing.id),
             ).fetchall(),
@@ -57,8 +57,8 @@ def insert_changes(
     table in this package uses it.
     """
     connection.executemany(
-        "INSERT INTO changes (kind, thing_id, what, made_at, made_by, was, became, v)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
+        "INSERT INTO changes (kind, thing_id, what, made_at, made_by, was, became,"
+        " at_version, v) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
         [
             (
                 change.thing.kind,
@@ -68,6 +68,7 @@ def insert_changes(
                 saved_json(by_json(change.by)),
                 None if change.before is None else saved_json(change.before),
                 None if change.after is None else saved_json(change.after),
+                change.thing.at,
             )
             for change in changes
         ],
@@ -83,11 +84,11 @@ def insert_changes(
 
 
 def _change_of(
-    thing: ThingName, row: tuple[str, str, str, str | None, str | None]
+    thing: ThingName, row: tuple[str, str, str, str | None, str | None, int | None]
 ) -> ThingChange:
-    what, at, by, before, after = row
+    what, at, by, before, after, version = row
     return ThingChange(
-        thing=thing,
+        thing=ThingName(thing.kind, thing.id, at=version),
         what=cast(ChangeWord, what),
         at=at,
         by=by_from_json(read_saved_json(by)),

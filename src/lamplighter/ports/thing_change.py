@@ -6,9 +6,10 @@ from typing import Literal, Protocol
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.thing_name import ThingName
-from lamplighter.ports.value_rules import is_id, is_native_text
+from lamplighter.ports.value_rules import is_id, is_native_text, is_one_line
 
-# `deleted` is put away for 30 days, and `emptied` is gone for good.
+# `deleted` is put away for 30 days, and `brought_back` undoes it. After
+# `emptied` nothing is left to bring back.
 type ChangeWord = Literal["made", "changed", "deleted", "brought_back", "emptied"]
 
 
@@ -58,15 +59,18 @@ class ThingChange:
 
 
 class ChangeStore(Protocol):
-    """Reads what changed of folders and jobs. Each is saved with what it changed.
+    """Reads what changed of folders, of jobs and of artifacts.
 
-    The other kinds are not here: a fact's changes are in the memory store, a
-    chat's are its own events, and no other kind keeps a list yet. For a thing
-    of those kinds `of` gives none.
+    The act store saves a folder's and a job's with its act, and the artifact
+    store an artifact's with its save. The other kinds are not here: a fact's changes
+    are in the memory store, a chat's are its own events, and no other kind
+    keeps a list yet. For a thing of those kinds `of` gives none.
 
     Callers can rely on this:
-    - `of` gives every change of a folder or a job, oldest first, a deleted one's too.
-      One never changed since the list began has none.
+    - `of` gives every change of the thing, oldest first, a deleted one's
+      too. One never changed since the list began has none.
+    - The thing's name in each change of an artifact says in `at` which
+      version it was from then on. A delete has none.
     - The changes of an emptied one keep what was done, when and by whom.
       Their `before` and `after` are None, so all it said is gone with it.
       Until then a deleted one's changes keep both.
@@ -90,9 +94,9 @@ def run_that_calls(arguments: JsonObject) -> ByRun:
 def by_problem(by: ChangedBy) -> str | None:
     """Give the line that refuses who made a change, or None when it can be saved."""
     if isinstance(by, ByYou):
-        if is_native_text(by.client):
+        if is_native_text(by.client) and is_one_line(by.client):
             return None
-        return "The name of what you used must be 1 to 256 long."
+        return "The name of what you used must be 1 to 256 long, on one line."
     if isinstance(by, ByLamplighter):
         return None
     if is_id(by.session_id) and is_id(by.run_id):
