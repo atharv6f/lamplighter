@@ -331,7 +331,7 @@ def test_columns_and_numbers_are_added_to_a_table() -> None:
         "Paid",
         "Share",
     ]
-    assert [number.name for number in changed.numbers] == ["Most", "Paid"]
+    assert [number.name for number in changed.numbers] == ["Paid", "Most"]
     assert cells(now)[2][4] is True
     assert run(FORM.faults(now)) == ()
 
