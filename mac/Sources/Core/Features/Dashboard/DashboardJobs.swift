@@ -10,8 +10,8 @@ import Words
 public enum DashboardJobs: Sendable, Equatable {
     case loading
     case failed(ReadFailure)
-    /// The jobs that are on and then the paused ones, each in the jobs file's
-    /// order, so a tile keeps its place.
+    /// The jobs that are on and then the paused ones, the one set
+    /// up first coming first, so a tile keeps its place.
     case shown([DashboardJob])
 }
 

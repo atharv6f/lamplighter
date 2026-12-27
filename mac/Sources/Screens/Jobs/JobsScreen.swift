@@ -28,14 +28,6 @@ struct JobsScreen: View {
             JobsWords.jobs, action: { controls },
             foot: { ListPageChatBox(JobsWords.sayAJob, context: context) }
         ) {
-            if case .loaded(let answer) = loader.state(Calls.jobList, JobListParams()),
-                let problem = answer.problem
-            {
-                VStack(alignment: .leading, spacing: Space.blocks) {
-                    Phrase(JobsWords.jobsFileProblem, .notice)
-                    MarkedTextView(problem, role: .notice, outsideLabel: JobsWords.jobsFile)
-                }
-            }
             if asWeek { JobsWeekPart(context: context) } else { JobsListPart(context: context) }
         }
         .holdingRead(Calls.jobList, JobListParams(), in: loader)

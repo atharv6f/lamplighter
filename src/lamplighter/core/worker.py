@@ -123,7 +123,7 @@ class WorkerParts:
     rehearsal_parts: Callable[
         [Sequence[Event], OccurrenceRow], Awaitable[TurnParts | None | Failure]
     ]
-    rehearsal_row: Callable[[str], OccurrenceRow | None]
+    rehearsal_row: Callable[[str], Awaitable[OccurrenceRow | None | Failure]]
     jobs: JobSessions
     settled: Callable[[OccurrenceRow], Awaitable[Failure | None]]
     ready: ReadySessions
@@ -195,7 +195,7 @@ class Worker:
       One whose rollout left the shadow stage before it started has its
       brief used up, with no run. A rehearsal you asked for has no job's
       session: it waits for none, and its brief is used up, with no run,
-      once its job is gone from the jobs in force.
+      once its job is gone.
     - `between_turns` runs its work while no session of its lane is carried on.
     - The sender is woken after every turn.
     - A `needs_user` from choosing the config of a chat with no run open,
@@ -675,7 +675,7 @@ class Worker:
         # Your message in a job's session starts a chat's run, with a chat's
         # accounts and limits: the job's are for a run nobody watches. What a
         # private job read stays on this Mac all the same.
-        private = private or job_of(job)[0].private
+        private = private or job_of(job).private
         turn = await self._parts.run_parts(events, None, private)
         if isinstance(turn, Failure):
             return turn
@@ -774,12 +774,12 @@ class Worker:
         # A shadow session's turn: its job is the real session's, read from
         # its row, which the tick wrote before it put the rehearsal's brief.
         # A rehearsal you asked for has no real session, and its row is
-        # built again from the jobs in force.
+        # built again from the job as it is now.
         if is_from_step_key(key):
             return await self._rerun(session_id, events, key)
         parts = self._parts
         yours = is_rehearsal_key(key)
-        job = parts.rehearsal_row(key) if yours else await self._real_row(key)
+        job = await (parts.rehearsal_row(key) if yours else self._real_row(key))
         if isinstance(job, Failure):
             return job
         turn = None if job is None else await parts.rehearsal_parts(events, job)

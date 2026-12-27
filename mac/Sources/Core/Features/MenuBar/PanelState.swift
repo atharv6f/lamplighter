@@ -38,7 +38,7 @@ public struct PanelFoot: Sendable, Equatable {
 
 /// The job that runs next: its name and when.
 public struct PanelNextJob: Sendable, Equatable {
-    /// Its name, as the jobs file gives it.
+    /// Its name, as the link gives it.
     public let job: RecordText
     /// "3:00 PM".
     public let at: AppWords

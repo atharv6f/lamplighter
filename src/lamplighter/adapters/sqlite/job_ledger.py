@@ -21,7 +21,7 @@ from lamplighter.ports import (
 _SOURCE = "JobLedger/sqlite"
 _COLUMNS = (
     "key, job_id, due_at, state, reason, mode, session_id, deliver_to,"
-    " jobs_hash, job_hash, job_json, claimed_at, ended_at, v, check_hash, wake_hash,"
+    " job_hash, job_json, claimed_at, ended_at, v, check_hash, wake_hash,"
     " on_this_mac"
 )
 
@@ -249,7 +249,7 @@ def insert_occurrences(
     """
     connection.executemany(
         f"INSERT INTO occurrences ({_COLUMNS})"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [_values(row) for row in rows],
     )
 
@@ -264,7 +264,6 @@ def _values(row: OccurrenceRow) -> tuple[object, ...]:
         row.mode,
         row.session_id,
         row.deliver_to,
-        row.jobs_hash,
         row.job_hash,
         row.job_json,
         row.claimed_at,
@@ -286,15 +285,14 @@ def _row(values: tuple[object, ...]) -> OccurrenceRow:
         mode=cast(OccurrenceMode | None, values[5]),
         session_id=cast(str | None, values[6]),
         deliver_to=cast(DeliverTo, values[7]),
-        jobs_hash=cast(str, values[8]),
-        job_hash=cast(str, values[9]),
-        job_json=cast(str, values[10]),
-        claimed_at=cast(str, values[11]),
-        ended_at=cast(str | None, values[12]),
-        v=cast(int, values[13]),
-        check_hash=cast(str | None, values[14]),
-        wake_hash=cast(str | None, values[15]),
-        on_this_mac=values[16] == 1,
+        job_hash=cast(str, values[8]),
+        job_json=cast(str, values[9]),
+        claimed_at=cast(str, values[10]),
+        ended_at=cast(str | None, values[11]),
+        v=cast(int, values[12]),
+        check_hash=cast(str | None, values[13]),
+        wake_hash=cast(str | None, values[14]),
+        on_this_mac=values[15] == 1,
     )
 
 

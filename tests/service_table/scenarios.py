@@ -24,6 +24,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
+from lamplighter.adapters.job_proposal import PROPOSE_JOB
 from lamplighter.app.code_settings import CodeRepo, CodeSettings
 from lamplighter.app.config import Config
 from lamplighter.core.harness_texts import (
@@ -33,6 +34,7 @@ from lamplighter.core.harness_texts import (
 )
 from lamplighter.core.policy import Rule
 from lamplighter.ports import (
+    WEEKDAYS,
     ActionClass,
     CheckOutcome,
     Failure,
@@ -143,11 +145,12 @@ class ServiceScenario:
     service is stopped politely, as launchd stops it, the first time it is
     asked one that `stopped` holds for. `changes` are the tools whose
     change a run with no kill makes, and `reaches` the crash points it must
-    pass that no class scenario passes. `jobs` is the text of the jobs file
+    pass that no class scenario passes. `jobs` is the text of the jobs
     in the store before the first process, or empty for none, and
     `settings` changes the settings the service is given, and the service
     starts in safe mode, after three starts close together, when
-    `safe_mode` is set. You are an app on the Mac at the owner link
+    `safe_mode` is set. With `viewer_down` the trace viewer never answers.
+    You are an app on the Mac at the owner link
     for each of `link_clients`.
     With `asks_long_work` an app starts two tries of long work and cancels
     one, through a made-up act the service is given for it. With
@@ -173,7 +176,7 @@ class ServiceScenario:
     The tools are the built-in ones on a real work folder when
     `in_a_folder` is set, and you undo the run whose reply you were shown,
     at the terminal, when `undoes` is set. `check_file` is the file of the
-    check or the wake test the jobs file names, if any, and `pages` the made-up pages
+    check or the wake test the job names, if any, and `pages` the made-up pages
     `web_fetch` gives, by address, beside the other tools. `in_share` puts
     a candidate in share in the store before the first process, its report
     within limits; when it has no wait, you promote it in the app, with
@@ -185,6 +188,7 @@ class ServiceScenario:
     step of your chat's run once it has ended. With `re_runs_from` you run
     your chat's run again from that step, in the app, once it has ended.
     `app_jobs` are your jobs changed in the app, at the owner link, if any.
+    `asks_for_job` is the id of the job you ask your chat for, if any.
     """
 
     name: str
@@ -204,6 +208,7 @@ class ServiceScenario:
     jobs: str = ""
     settings: Callable[[Config], Config] = _as_given
     safe_mode: bool = False
+    viewer_down: bool = False
     link_clients: tuple[str, ...] = ()
     asks_long_work: bool = False
     tightens_mode: bool = False
@@ -219,6 +224,7 @@ class ServiceScenario:
     check_file: CheckFile | None = None
     pages: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
     app_jobs: AppJobs | None = None
+    asks_for_job: str | None = None
     in_share: InShare | None = None
     signs: bool = False
     asks_again: bool = False
@@ -390,8 +396,7 @@ BRIEF = "Read my made-up notes."
 # Once a day, a few minutes after the world's clock starts, so the run
 # sees one time of the job.
 ONE_JOB = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40"]\n'
-    f'brief = "{BRIEF}"\n'
+    f'zone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40"]\nbrief = "{BRIEF}"\n'
 )
 # After the job's time, so the run is quiet only once its run has ended.
 BARRIER = Said("Hi.", after_s=600.0)
@@ -430,7 +435,7 @@ PRIVATE_JOB_REFUSED = ServiceScenario(
 # Twice, and you write once after both times, so the run is quiet only
 # once the second occurrence's run has ended.
 TWICE_TESTED = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
+    'zone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
     f'brief = "{BRIEF}"\nwake_test = "notes-new"\n'
 )
 # The first time finds nothing new, and the second something.
@@ -538,7 +543,7 @@ CODING = ServiceScenario(
 
 PAGE = "https://example.com/made-up-notes"
 TWICE_ON_A_PAGE = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
+    'zone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
     f'brief = "{BRIEF}"\nwake_on_change = ["{PAGE}"]\n'
 )
 
@@ -637,16 +642,14 @@ SPENT_FOR_THE_RUN = dataclasses.replace(
     reaches=frozenset({"log.append:limit_hit"}),
 )
 
-# A jobs file that does not load: its notice needs you, so it has a copy
-# for the phone, which the sender pushes.
-BROKEN_JOBS = "not toml ["
-
+# The trace viewer never answers: its notice needs you, so it has a copy for
+# the phone, which the sender pushes.
 NOTICE_TOLD = ServiceScenario(
     name="a notice with a copy for the phone, while serving",
     action_class=None,
     said=(),
     choose=answers({}),
-    jobs=BROKEN_JOBS,
+    viewer_down=True,
     reaches=frozenset({"acts.save"}),
 )
 
@@ -731,7 +734,7 @@ PAUSED_IN_THE_APP = ServiceScenario(
     choose=_job_or_hi,
     jobs=LATE_JOB,
     app_jobs=PAUSED_AND_RESUMED,
-    reaches=frozenset({"acts.note"}),
+    reaches=frozenset({"acts.save"}),
 )
 
 # You skip the job's next time and press Run now, which the app sends
@@ -746,16 +749,47 @@ SKIPPED_IN_THE_APP = ServiceScenario(
     app_jobs=SKIPPED_AND_RUN_BY_HAND,
 )
 
-# A drafted job waits, and you save it in the app. The jobs file has no
-# job yet, in the draft's zone.
+# A drafted job waits, and you save it in the app. There is no job yet.
 SAVED_FROM_A_DRAFT = ServiceScenario(
     name="a job saved in the app from its draft",
     action_class=None,
     said=(),
     choose=answers({}),
-    jobs='v = 1\nzone = "UTC"\n',
     app_jobs=DRAFT_SAVED,
-    reaches=frozenset({"acts.note"}),
+    reaches=frozenset({"acts.save"}),
+)
+
+# You ask for a job in a chat and say yes to it on the phone. Its time is
+# late in the day, so no run of it comes meanwhile.
+ASKED_FOR_A_JOB = "Read my made-up notes every night at 23:00."
+SET_UP_IN_A_CHAT = ServiceScenario(
+    name="a job set up in a chat, with your yes",
+    action_class=None,
+    said=(Said(ASKED_FOR_A_JOB),),
+    choose=_code_as_yes(
+        {
+            ASKED_FOR_A_JOB: (
+                calls(
+                    ToolCallPart(
+                        id="c1",
+                        name=PROPOSE_JOB,
+                        arguments={
+                            "id": "night-notes",
+                            "brief": "Read my made-up notes.",
+                            "times": ["23:00"],
+                            "days": list(WEEKDAYS),
+                            "accounts": [],
+                        },
+                    )
+                ),
+                text("It is set up."),
+            ),
+            "yes": (text("There was nothing to say yes to."),),
+        }
+    ),
+    answer="yes",
+    asks_for_job="night-notes",
+    reaches=frozenset({"saved_jobs.put"}),
 )
 
 # A candidate in share whose wait may promote it: the service tells you,
@@ -930,6 +964,7 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     PAUSED_IN_THE_APP,
     SKIPPED_IN_THE_APP,
     SAVED_FROM_A_DRAFT,
+    SET_UP_IN_A_CHAT,
     WAIT_SEEN,
     PROMOTED_IN_THE_APP,
     RULE_PUT,
