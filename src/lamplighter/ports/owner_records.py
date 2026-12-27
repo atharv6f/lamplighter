@@ -603,6 +603,14 @@ LINKED_STATE_VALUES: tuple[LinkedState, ...] = (
     "hidden",
 )
 
+# How an artifact is linked with another thing.
+type ArtifactLinkKind = Literal["made_in", "rows_in", "used_in"]
+ARTIFACT_LINK_KIND_VALUES: tuple[ArtifactLinkKind, ...] = (
+    "made_in",
+    "rows_in",
+    "used_in",
+)
+
 # What a fact is about.
 type MemoryType = Literal["feedback", "user", "project", "reference"]
 MEMORY_TYPE_VALUES: tuple[MemoryType, ...] = (
@@ -3712,6 +3720,32 @@ class LinkInUse:
     # For a chat the session uses: how many turns it has that the session's model has
     # not been told of. 0 otherwise.
     newer_turns: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLink:
+    """One thing an artifact is linked with, as it is now."""
+
+    # How.
+    how: ArtifactLinkKind
+
+    # What it is.
+    thing_kind: LinkedKind
+
+    # Its id.
+    id: str
+
+    # Its name now.
+    title: str
+
+    # What an artifact is. Null for anything else.
+    artifact_type: ArtifactType | None = None
+
+    # How many rows a sheet has. Null for anything else.
+    rows: int | None = None
+
+    # When a chat was made or last linked it, or when an artifact last changed.
+    at: Time
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -9361,6 +9395,30 @@ class LinkListReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLinksParams:
+    """What an artifact was made in, where a page's rows are, and what uses it. A
+    deleted thing is left out, and so is a private one when the artifact is not
+    private. Neither is counted. `no_such` when no artifact has the id."""
+
+    # Which.
+    artifact: ArtifactId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArtifactLinksReturns:
+    """What an artifact was made in, where a page's rows are, and what uses it. A
+    deleted thing is left out, and so is a private one when the artifact is not
+    private. Neither is counted. `no_such` when no artifact has the id."""
+
+    # Those it was made in first, then where its rows are, then what uses it, the newest
+    # first.
+    links: tuple[ArtifactLink, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryListParams:
     """The facts, held ones first."""
 
@@ -13103,6 +13161,16 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "artifact.links": CallRow(
+        name="artifact.links",
+        kind="read",
+        capability="links",
+        params=ArtifactLinksParams,
+        returns=ArtifactLinksReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "memory.list": CallRow(
         name="memory.list",
         kind="read",
@@ -14285,6 +14353,7 @@ CAPABILITIES = {
         (
             "link.find",
             "link.list",
+            "artifact.links",
         ),
         (
             "sessions",

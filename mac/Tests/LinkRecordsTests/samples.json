@@ -618,6 +618,32 @@
   "rev": "made-up Rev",
   "version": 7
  },
+ "ArtifactLink": {
+  "artifact_type": "whiteboard",
+  "at": "2026-12-09T22:15:04Z",
+  "how": "used_in",
+  "id": "made-up text",
+  "rows": 7,
+  "thing_kind": "job",
+  "title": "made-up text"
+ },
+ "ArtifactLinksParams": {
+  "artifact": "made-up ArtifactId"
+ },
+ "ArtifactLinksReturns": {
+  "at_pos": 7,
+  "links": [
+   {
+    "artifact_type": "whiteboard",
+    "at": "2026-12-09T22:15:04Z",
+    "how": "used_in",
+    "id": "made-up text",
+    "rows": 7,
+    "thing_kind": "job",
+    "title": "made-up text"
+   }
+  ]
+ },
  "ArtifactLook": {
   "accent_color": "made-up text",
   "corners": 7,

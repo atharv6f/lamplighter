@@ -1482,6 +1482,19 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is
+    /// left out, and so is a private one when the artifact is not private. Neither is counted.
+    /// `no_such` when no artifact has the id.
+    public static let artifactLinks =
+        Call<ArtifactLinksParams, ArtifactLinksReturns>(
+        row: CallRow(
+            name: "artifact.links",
+            kind: CallKind.read,
+            capability: "links",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// The facts, held ones first.
     public static let memoryList =
         Call<MemoryListParams, MemoryListReturns>(
@@ -2525,6 +2538,7 @@ public enum Calls {
         operationCancel.row,
         linkFind.row,
         linkList.row,
+        artifactLinks.row,
         memoryList.row,
         memoryGet.row,
         memoryAdd.row,

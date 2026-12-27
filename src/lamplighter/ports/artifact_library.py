@@ -99,6 +99,8 @@ class ArtifactLibrary(Protocol):
     - `private` says whether the asker may know of private artifacts.
       Without it, `all` and `find` give what they would give if there were
       none, the `limit` included. Neither gives a deleted one.
+    - `with_setting` gives those that have a part now whose setting is that
+      text, and leaves out what `all` leaves out.
     - `deleted` gives the deleted ones, private ones too, until each is
       emptied. It is for the owner alone.
     - `find` takes what was typed. Every word must be in the title, or in
@@ -141,6 +143,12 @@ class ArtifactLibrary(Protocol):
 
     async def all(self, private: bool) -> tuple[ArtifactHead, ...] | Failure:
         """Give every artifact that is not deleted, newest change first."""
+        ...
+
+    async def with_setting(
+        self, name: str, value: str, private: bool
+    ) -> tuple[ArtifactHead, ...] | Failure:
+        """Give each with a part whose setting `name` is `value`, newest first."""
         ...
 
     async def mark(self) -> str | Failure:

@@ -5450,6 +5450,45 @@ public struct LinkListReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left
+/// out, and so is a private one when the artifact is not private. Neither is counted. `no_such`
+/// when no artifact has the id.
+public struct ArtifactLinksParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left
+/// out, and so is a private one when the artifact is not private. Neither is counted. `no_such`
+/// when no artifact has the id.
+public struct ArtifactLinksReturns: Codable, Sendable, Equatable {
+    /// Those it was made in first, then where its rows are, then what uses it, the newest first.
+    public let links: [ArtifactLink]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(links: [ArtifactLink], atPos: Pos) {
+        self.links = links
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case links
+        case atPos = "at_pos"
+    }
+}
+
 /// The facts, held ones first.
 public struct MemoryListParams: Codable, Sendable, Equatable {
     /// Only these. Left out: active and held.
