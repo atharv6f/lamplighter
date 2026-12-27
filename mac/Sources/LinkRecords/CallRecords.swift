@@ -7137,6 +7137,90 @@ public struct RecordBlobReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// What left this Mac, from every chat and job, newest first: what was made, sent or changed in an
+/// account or on a site. A change that failed, and so changed nothing, is left out. One that was
+/// put back stays.
+public struct SentListParams: Codable, Sendable, Equatable {
+    /// Where to go on: the `next` of the page before.
+    public let cursor: EffectId?
+
+    /// How many at most. The service gives no more than its own page.
+    public let limit: Int?
+
+    /// Makes the record from its fields.
+    public init(cursor: EffectId? = nil, limit: Int? = nil) {
+        self.cursor = cursor
+        self.limit = limit
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case cursor
+        case limit
+    }
+}
+
+/// What left this Mac, from every chat and job, newest first: what was made, sent or changed in an
+/// account or on a site. A change that failed, and so changed nothing, is left out. One that was
+/// put back stays.
+public struct SentListReturns: Codable, Sendable, Equatable {
+    /// Newest first.
+    public let changes: [SentChange]
+
+    /// Where the next page starts. Null at the end.
+    public let next: EffectId?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(changes: [SentChange], next: EffectId? = nil, atPos: Pos) {
+        self.changes = changes
+        self.next = next
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case changes
+        case next
+        case atPos = "at_pos"
+    }
+}
+
+/// One change that left this Mac.
+public struct SentGetParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let effect: EffectId
+
+    /// Makes the record from its fields.
+    public init(effect: EffectId) {
+        self.effect = effect
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case effect
+    }
+}
+
+/// One change that left this Mac.
+public struct SentGetReturns: Codable, Sendable, Equatable {
+    /// The change.
+    public let change: SentChange
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(change: SentChange, atPos: Pos) {
+        self.change = change
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case change
+        case atPos = "at_pos"
+    }
+}
+
 /// Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and skills.
 /// Nothing about a search leaves the Mac or is saved.
 public struct SearchFindParams: Codable, Sendable, Equatable {

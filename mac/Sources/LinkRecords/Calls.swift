@@ -1973,6 +1973,30 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// What left this Mac, from every chat and job, newest first: what was made, sent or changed in
+    /// an account or on a site. A change that failed, and so changed nothing, is left out. One that
+    /// was put back stays.
+    public static let sentList =
+        Call<SentListParams, SentListReturns>(
+        row: CallRow(
+            name: "sent.list",
+            kind: CallKind.read,
+            capability: "run_record",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// One change that left this Mac.
+    public static let sentGet =
+        Call<SentGetParams, SentGetReturns>(
+        row: CallRow(
+            name: "sent.get",
+            kind: CallKind.read,
+            capability: "run_record",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and
     /// skills. Nothing about a search leaves the Mac or is saved.
     public static let searchFind =
@@ -2372,6 +2396,8 @@ public enum Calls {
         undoPlan.row,
         undoApply.row,
         recordBlob.row,
+        sentList.row,
+        sentGet.row,
         searchFind.row,
         settingsGet.row,
         settingsSet.row,

@@ -193,7 +193,7 @@ class Chat:
 
 
 def test_a_change_is_saved_and_made_in_the_account_picked() -> None:
-    chat = Chat().said("Write to Lee.", OPEN, asks("draft", {"to": LEE}), spec=BOTH)
+    chat = Chat().said(f"Write to {LEE}.", OPEN, asks("draft", {"to": LEE}), spec=BOTH)
     assert chat.saved() == [("c0", "open_gmail"), ("c1", "gmail__draft")]
     assert chat.tools.done == [("gmail__draft", {"to": LEE})]
     assert chat.picks() == [
@@ -231,7 +231,9 @@ def test_a_thing_found_in_one_account_is_answered_there() -> None:
 def test_the_account_you_name_is_asked_back_for_once_and_then_kept_to() -> None:
     first = asks("draft", {"to": LEE})
     again = asks("draft", {"to": LEE}, account="Work", call_id="c2")
-    chat = Chat().said("Draft it from my Work account.", OPEN, first, again, spec=BOTH)
+    chat = Chat().said(
+        f"Draft it to {LEE} from my Work account.", OPEN, first, again, spec=BOTH
+    )
     assert chat.why() == [(None, "asked_back"), ("gmail2", "named")]
     # The call given back is saved as its model made it, and did nothing.
     assert chat.saved()[1] == ("c1", USE_ACCOUNT_TOOL)
@@ -239,7 +241,7 @@ def test_the_account_you_name_is_asked_back_for_once_and_then_kept_to() -> None:
     assert chat.tools.done == [("gmail2__draft", {"to": LEE})]
     # The chat goes on with it.
     more = asks("draft", {"to": LEE}, call_id="c3")
-    chat.said("And one more to Lee.", more, spec=BOTH)
+    chat.said(f"And one more to {LEE}.", more, spec=BOTH)
     assert chat.why()[-1] == ("gmail2", "chat")
 
 
@@ -375,7 +377,7 @@ def test_a_reply_with_no_call_picks_nothing() -> None:
 def test_a_tool_called_by_an_account_s_own_name_is_still_picked_by_code() -> None:
     direct = ToolCallPart("c1", "gmail2__draft", {"to": LEE})
     waits = spec_of(HOME, replace(WORK, use="named"))
-    chat = Chat().said("Write to Lee.", OPEN, direct, spec=waits)
+    chat = Chat().said(f"Write to {LEE}.", OPEN, direct, spec=waits)
     assert chat.why() == [("gmail", "main")]
     assert chat.tools.done == [("gmail__draft", {"to": LEE})]
     look = ToolCallPart("c2", "gmail2__find", {})
@@ -425,7 +427,7 @@ def test_a_question_says_which_account_the_change_goes_to_and_why() -> None:
     spec = replace(
         BOTH, kind="trial", rules=(Rule("drafts", "ask", tool="gmail__draft"),)
     )
-    chat = Chat().said("Write to Lee.", OPEN, asks("draft", {"to": LEE}), spec=spec)
+    chat = Chat().said(f"Write to {LEE}.", OPEN, asks("draft", {"to": LEE}), spec=spec)
     asked = [each for each in chat.events() if each.type == APPROVAL_ASKED]
     # The first is about opening the app, which goes to no account.
     opening, question = asked

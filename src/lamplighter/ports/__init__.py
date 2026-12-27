@@ -185,10 +185,12 @@ from lamplighter.ports.derived_ids import (
     workspace_notice_out_id,
 )
 from lamplighter.ports.effect_check import (
+    UNDO_TOOL,
     check_begin,
     check_finish,
     check_resolve,
     check_undone,
+    left_this_mac,
     unknown_effect,
 )
 from lamplighter.ports.effect_ledger import (
@@ -745,6 +747,8 @@ from lamplighter.ports.workspace_rules import (
 from lamplighter.ports.zones import is_zone, zone_names
 
 __all__ = [
+    "UNDO_TOOL",
+    "left_this_mac",
     "MadeChange",
     "SentLink",
     "NewerTurns",

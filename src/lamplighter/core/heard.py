@@ -1,15 +1,21 @@
 """What was said and read in a session, for the checks on days and questions. Pure."""
 
-from collections.abc import Callable, Iterator, Sequence
+import re
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, tzinfo
 
 from lamplighter.core.asking_checks import Heard, wrong_dates, wrong_days
+from lamplighter.core.carried_over import texts_in
 from lamplighter.core.harness_texts import WRONG_DAY_AGAIN
-from lamplighter.core.policy import WRONG_DAY, Decision
+from lamplighter.core.policy import UNKNOWN_ADDRESS, WRONG_DAY, Decision
+from lamplighter.core.private_detail import details_in
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import CallRecord, RunView
 from lamplighter.core.shared_words import words_of
-from lamplighter.ports import Event, JsonObject, JsonValue, ToolEntry
+from lamplighter.ports import Event, JsonObject, ToolEntry
+
+# The arguments that say who a message goes to.
+_TO_WHOM = ("to", "cc", "bcc", "attendees", "attendeeEmails")
 
 
 def heard_in(
@@ -45,7 +51,7 @@ def wrong_day_refusal(
     """
     if entry.action_class == "read" or not entry.outward:
         return None
-    text = "\n".join(_texts(arguments))
+    text = "\n".join(texts_in(arguments))
     if entry.seen_by_others:
         wrong = wrong_days(text, heard())
     else:
@@ -60,12 +66,35 @@ def _says(call: CallRecord, wrong: str) -> bool:
     return told.endswith(WRONG_DAY_AGAIN) and wrong in told
 
 
-def _texts(value: JsonValue) -> Iterator[str]:
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict):
-        for each in value.values():
-            yield from _texts(each)
-    elif isinstance(value, list):
-        for each in value:
-            yield from _texts(each)
+def unknown_address_refusal(
+    arguments: JsonObject,
+    entry: ToolEntry,
+    own: Sequence[str],
+    heard: Callable[[], Heard],
+) -> Decision | None:
+    """Refuse a message to an address that nobody gave and nothing said.
+
+    A model can make up an address that looks right, and a wrong one reaches
+    a stranger. `own` are the addresses of your accounts. `heard` is called
+    only for a call that names one, as it reads the whole session.
+    """
+    if entry.action_class == "read" or not entry.outward:
+        return None
+    named = [text for key in _TO_WHOM for text in texts_in(arguments.get(key))]
+    if not any("@" in text for text in named):
+        return None
+    known = "\n".join((*own, *heard().texts)).casefold()
+    for text in named:
+        for detail in details_in(text):
+            if detail.kind == "email" and not _names(known, detail.text.casefold()):
+                return Decision("deny", UNKNOWN_ADDRESS, detail.text)
+    return None
+
+
+def _names(known: str, address: str) -> bool:
+    # Whole, so that `ra@example.com` is not found in `mira@example.com`,
+    # nor `mira@example.com` in `mira@example.com.elsewhere.example`.
+    edge = r"[\w.%+-]"
+    return (
+        re.search(rf"(?<!{edge}){re.escape(address)}(?![\w-]|\.\w)", known) is not None
+    )

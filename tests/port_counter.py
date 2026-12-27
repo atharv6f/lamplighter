@@ -437,6 +437,13 @@ class CountedLedger:
             "effects.effect", lambda: self.inner.effect(effect_id)
         )
 
+    async def went_out(
+        self, before: int | None, limit: int
+    ) -> tuple[Effect, ...] | Failure:
+        return await self.counter.around(
+            "effects.went_out", lambda: self.inner.went_out(before, limit)
+        )
+
 
 class CountedBlobs:
     def __init__(self, inner: BlobStore, counter: Counter) -> None:

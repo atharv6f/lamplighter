@@ -10,17 +10,18 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import cast
 
 from lamplighter.adapters import ScriptedTool, ScriptedTools
 from lamplighter.app.bench_connectors import BenchFakes, bench_file
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.connector_approval import approved
 from lamplighter.app.connector_file import FileLimits, read_mapping
-from lamplighter.app.connector_offers import FILES, offer_named
+from lamplighter.app.connector_offers import FILES, offer_named, offered_file
+from lamplighter.app.main import EXTRA_TOOLS
 from lamplighter.ports import (
     ConnectorServer,
     Failure,
+    HttpServer,
     JsonObject,
     Plan,
     ToolEntry,
@@ -69,6 +70,23 @@ class Asked:
     change: str = ""
 
 
+def with_app_tools(tools: list[JsonObject], server: str) -> list[JsonObject]:
+    """Give a server's definitions with the tools the app adds beside them.
+
+    The made-up server lists those itself. The real one doesn't know them.
+    """
+    offer = offer_named(server)
+    assert offer is not None
+    mapping = offered_file(offer, FileLimits(16_000, "/usr/bin/python3", "none"))
+    transport = mapping.transport
+    added = (
+        EXTRA_TOOLS.get(transport.url) if isinstance(transport, HttpServer) else None
+    )
+    named = {tool["name"] for tool in tools}
+    listed = [] if added is None else added.listed()
+    return [*tools, *(tool for tool in listed if tool["name"] not in named)]
+
+
 def _shipped(server: str, definitions: Path | None) -> Account:
     """Give a shipped account, with the real definitions when a folder has them."""
     limits = FileLimits(16_000, "/usr/bin/python3", str(FAKES / "fake_server.py"))
@@ -78,7 +96,7 @@ def _shipped(server: str, definitions: Path | None) -> Account:
     listed = FAKES / server / "tools.json"
     if definitions is not None and (definitions / f"{server}.json").is_file():
         listed = definitions / f"{server}.json"
-    tools = cast(list[JsonObject], json.loads(listed.read_text("utf-8")))
+    tools = with_app_tools(json.loads(listed.read_text("utf-8")), server)
     record = approved(mapping, {str(tool["name"]): tool for tool in tools})
     assert isinstance(record, ConnectorServer), record
     offer = offer_named(server)

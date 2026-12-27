@@ -115,6 +115,14 @@
     "changed_since": "What it changed has changed again since. It is left alone.",
     "cannot_undo": "It cannot be undone. `reason` says why."
    }
+  },
+  "YesGiven": {
+   "doc": "Who said yes to a change.",
+   "values": {
+    "not_asked": "Nobody was asked: the rules let it run.",
+    "press": "The owner, with a press or in words.",
+    "touch": "The owner, with their finger."
+   }
   }
  },
  "record": {
@@ -787,6 +795,101 @@
      "One line an action."
     ]
    ]
+  },
+  "SentChange": {
+   "doc": "One change that left this Mac: an email that went out, an event put in a calendar, a push. It comes from the action ledger and the saved question, and never from the model's words of what it did.",
+   "fields": [
+    [
+     "effect",
+     "EffectId",
+     "Its row. `undo.plan` takes it."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The session that made it."
+    ],
+    [
+     "run",
+     "RunId",
+     "The run that made it."
+    ],
+    [
+     "step",
+     "ItemId",
+     "The step that made it. `run.step` gives all of it, both versions when the owner changed it."
+    ],
+    [
+     "at",
+     "Time",
+     "When it ended, or began when its end is not known."
+    ],
+    [
+     "tool",
+     "string",
+     "The tool."
+    ],
+    [
+     "label",
+     "string",
+     "A fixed name for what it did, as a step has."
+    ],
+    [
+     "account",
+     "string?",
+     "The id of the account it was made in, as `connector.list` gives it. Null when it was in none."
+    ],
+    [
+     "about",
+     "MarkedText?",
+     "What it is about: an email's subject, an event's title. Null when its call says none."
+    ],
+    [
+     "to",
+     "MarkedText?",
+     "Who it went to, as the call named them. Null when its call names nobody."
+    ],
+    [
+     "job",
+     "JobName?",
+     "The job, when a job's run made it."
+    ],
+    [
+     "yes",
+     "YesGiven",
+     "Who said yes to it."
+    ],
+    [
+     "asked_at",
+     "Time?",
+     "When it asked, when it did."
+    ],
+    [
+     "yes_at",
+     "Time?",
+     "When the owner said yes, when it asked."
+    ],
+    [
+     "changed",
+     "bool",
+     "Whether the owner changed it before saying yes."
+    ],
+    [
+     "state",
+     "EffectState",
+     "Where it stands. `unknown` means nobody can say whether it happened."
+    ],
+    [
+     "can_undo",
+     "bool",
+     "Whether an undo can be asked for."
+    ],
+    [
+     "undone_at",
+     "Time?",
+     "When it was put back, when it was."
+    ]
+   ]
   }
  },
  "capability": {
@@ -1102,6 +1205,54 @@
      "next_offset",
      "int?",
      "Where the next piece starts. Null at the end."
+    ]
+   ]
+  },
+  "sent.list": {
+   "kind": "read",
+   "needs": "run_record",
+   "doc": "What left this Mac, from every chat and job, newest first: what was made, sent or changed in an account or on a site. A change that failed, and so changed nothing, is left out. One that was put back stays.",
+   "params": [
+    [
+     "cursor",
+     "EffectId?",
+     "Where to go on: the `next` of the page before."
+    ],
+    [
+     "limit",
+     "int?",
+     "How many at most. The service gives no more than its own page."
+    ]
+   ],
+   "result": [
+    [
+     "changes",
+     "[SentChange]",
+     "Newest first."
+    ],
+    [
+     "next",
+     "EffectId?",
+     "Where the next page starts. Null at the end."
+    ]
+   ]
+  },
+  "sent.get": {
+   "kind": "read",
+   "needs": "run_record",
+   "doc": "One change that left this Mac.",
+   "params": [
+    [
+     "effect",
+     "EffectId",
+     "Which."
+    ]
+   ],
+   "result": [
+    [
+     "change",
+     "SentChange",
+     "The change."
     ]
    ]
   }

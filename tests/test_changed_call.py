@@ -271,7 +271,7 @@ def in_two_mailboxes(
 
     async def play() -> tuple[Event, ...]:
         assert not isinstance(
-            await loop.inbox.accept(typed("m1", "Write to Lee.", AT)), Failure
+            await loop.inbox.accept(typed("m1", f"Write to {LEE}.", AT)), Failure
         )
         assert isinstance(await run_turn(SESSION, spec, loop.deps), Waiting)
         [asked] = of_type(await loop.events(SESSION), "approval_asked")

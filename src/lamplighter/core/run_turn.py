@@ -16,9 +16,12 @@ from lamplighter.core.approval_step import (
 )
 from lamplighter.core.artifact_tools import with_artifacts
 from lamplighter.core.asking import ASKING_TOOLS, HAND_OVER, with_asking
+from lamplighter.core.asking_checks import Heard
 from lamplighter.core.asking_tools import AskingRead, WithAsking
+from lamplighter.core.carried_over import carried_over
 from lamplighter.core.check_step import run_check
 from lamplighter.core.connector_grant import (
+    accounts_in,
     app_opened_by,
     loaded_before_reply,
     loaded_sets,
@@ -34,7 +37,11 @@ from lamplighter.core.harness_texts import (
     no_model_notice,
     private_no_model_notice,
 )
-from lamplighter.core.heard import heard_in, wrong_day_refusal
+from lamplighter.core.heard import (
+    heard_in,
+    unknown_address_refusal,
+    wrong_day_refusal,
+)
 from lamplighter.core.hold_step import Holding, hold
 from lamplighter.core.job_ending import END_JOB, WithJobEnd, with_end_job
 from lamplighter.core.live_path import live_path
@@ -100,7 +107,7 @@ from lamplighter.core.save_step import mark_workspace, save_workspace
 from lamplighter.core.screen_move import screen_results
 from lamplighter.core.send_back_step import send_back
 from lamplighter.core.shared_card import NextCall
-from lamplighter.core.shared_words import leaving
+from lamplighter.core.shared_words import Leaving, leaving
 from lamplighter.core.sign_in_step import (
     await_sign_in,
     save_signed_in,
@@ -676,13 +683,24 @@ async def _tool_move(
         read = await _asking_read(view, move.call, events, spec, deps)
         deps = replace(deps, tools=WithAsking(deps.tools, read))
 
-    def wrong_day(call: OpenCall) -> Decision | None:
+    def heard() -> Heard:
+        return heard_in(events, view, spec, deps.clock.now(), deps.zone())
+
+    own = [
+        each.address
+        for each in accounts_in(spec.connector_sets)
+        if each.address is not None
+    ]
+
+    def slip(call: OpenCall) -> Decision | None:
+        arguments, entry = call.call.arguments or {}, shown[call.call.name]
         return wrong_day_refusal(
-            call.call.arguments or {},
-            shown[call.call.name],
-            view,
-            lambda: heard_in(events, view, spec, deps.clock.now(), deps.zone()),
-        )
+            arguments, entry, view, heard
+        ) or unknown_address_refusal(arguments, entry, own, heard)
+
+    def with_carried(call: OpenCall, sends: Leaving) -> Leaving:
+        carried = carried_over(call, shown[call.call.name], events, view, spec)
+        return replace(sends, carried_over=carried)
 
     following = () if move.approved is not None else calls_after(view, shown)
     return await decide_and_run(
@@ -693,9 +711,16 @@ async def _tool_move(
         spec,
         deps,
         mode,
-        await leaving(move.call, events, view, spec, deps.name_finder),
-        wrong_day(move.call),
-        [NextCall(call, shown[call.call.name], wrong_day(call)) for call in following],
+        with_carried(
+            move.call, await leaving(move.call, events, view, spec, deps.name_finder)
+        ),
+        slip(move.call),
+        [
+            NextCall(
+                call, shown[call.call.name], slip(call), with_carried(call, Leaving())
+            )
+            for call in following
+        ],
     )
 
 

@@ -14,6 +14,7 @@ from lamplighter.core.pick_account import PickRule
 from lamplighter.core.policy import (
     ACCOUNT_ANSWER,
     ALWAYS_ASKS,
+    CARRIED_OVER,
     COMPANY_ACCOUNT,
     NO_RULE,
     OTHERS_SKILL,
@@ -214,7 +215,7 @@ def _why(decision: Decision) -> str:
     said = _FIXED_WHYS.get(decision.rule_id)
     if said is not None:
         return said
-    if decision.rule_id == PRIVATE_DETAIL:
+    if decision.rule_id in (PRIVATE_DETAIL, CARRIED_OVER):
         return escaped(f"I{decision.reason[1:]}.")
     if decision.rule_id == SERVER_ASKS:
         return decision.reason

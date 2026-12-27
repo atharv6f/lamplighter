@@ -159,7 +159,7 @@ WRITES: tuple[Write, ...] = (
 READS: Mapping[str, frozenset[str]] = {
     "EventLog": frozenset({"read", "sessions", "tail", "head", "session_of_run"}),
     "Inbox": frozenset({"pending", "session_of"}),
-    "EffectLedger": frozenset({"unresolved", "effects_of", "effect"}),
+    "EffectLedger": frozenset({"unresolved", "effects_of", "effect", "went_out"}),
     "BlobStore": frozenset({"get", "exists", "held_as"}),
     "JobStore": frozenset({"all", "used_ids"}),
     "Outbox": frozenset(

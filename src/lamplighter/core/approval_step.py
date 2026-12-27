@@ -43,6 +43,7 @@ from lamplighter.core.next_move import (
 )
 from lamplighter.core.policy import (
     APPROVAL_MISMATCH,
+    CARRIED_OVER,
     MODE_READ_ONLY,
     POLICY_ERROR,
     PRIVATE_DETAIL,
@@ -51,6 +52,7 @@ from lamplighter.core.policy import (
     SECRET_DETAIL,
     STANDING_RULES,
     TOO_LONG_TO_SHOW,
+    UNKNOWN_ADDRESS,
     WRONG_DAY,
     Decision,
     PolicyContext,
@@ -121,6 +123,7 @@ _REFUSED_TEXTS = {
     SECRET_DETAIL: harness_texts.secret_detail,
     REPEATED_CHANGE: harness_texts.repeated_change,
     WRONG_DAY: harness_texts.wrong_day,
+    UNKNOWN_ADDRESS: harness_texts.unknown_address,
 }
 
 
@@ -147,7 +150,7 @@ async def decide_and_run(
     deps: Deps,
     mode: PermissionMode,
     leaving: Leaving,
-    wrong_day: Decision | None = None,
+    slip: Decision | None = None,
     following: Sequence[NextCall] = (),
 ) -> Failure | None:
     """Run an approved call, or decide a new one: run it, refuse it, or ask.
@@ -164,11 +167,12 @@ async def decide_and_run(
     the same call made after a look runs on that yes, where the policy would
     run it or ask. A call whose server
     asked you a question that no yes has answered asks, where the policy
-    would run it or ask: only a refusal stands. `wrong_day` is the refusal of
-    a call that names a day that looks wrong, and takes the place of a run
-    or a question. `following` are the calls right after it in the reply that
-    may be asked about in the same question. A standing call goes on with
-    its session's marks in its arguments, which the model is not asked for.
+    would run it or ask: only a refusal stands. `slip` is the refusal of
+    a call that names a day that looks wrong or an address nobody gave, and
+    takes the place of a run or a question. `following` are the calls right
+    after it in the reply that may be asked about in the same question. A
+    standing call goes on with its session's marks in its arguments, which the
+    model is not asked for.
     """
     call = move.call
     if call.intents:
@@ -188,9 +192,9 @@ async def decide_and_run(
         return await _on_your_yes(session_id, view, call, entry, spec, deps, mode)
     decision = _decided(action, entry, view, spec, mode, leaving)
     may_run = decision.decision in ("allow", "ask")
-    if may_run and wrong_day is not None:
+    if may_run and slip is not None:
         target = action.target
-        return await deny(session_id, view, (call, target), wrong_day, deps)
+        return await deny(session_id, view, (call, target), slip, deps)
     late = _late_yes_for(move, _asked_hash(action, entry, view, spec), view, deps)
     if may_run and late is not None:
         call = replace(call, request=late)
@@ -228,9 +232,9 @@ def _with_joining(
         return (first,)
     for each in following:
         action = _action(session_id, each.call, each.entry, spec, deps)
-        decision = _decided(action, each.entry, view, spec, mode, Leaving())
+        decision = _decided(action, each.entry, view, spec, mode, each.leaving)
         if (
-            each.wrong_day is not None
+            each.slip is not None
             or not may_share(each.entry, decision)
             or action.action_hash in view.server_questions
             or action.action_hash in view.late_yeses
@@ -600,12 +604,16 @@ def _decided(
         repeat=view.repeats.of(action.target, action.reply_seq),
     )
     try:
-        return decide(action, context, spec.rules)
+        decision = decide(action, context, spec.rules)
     except Exception:
         # The one place a bug becomes a value: a policy that raises must
         # mean the action does not run, and the run goes on to say so.
         _log.exception("The safety policy raised, so %s is refused.", action.tool)
         return Decision("deny", POLICY_ERROR, harness_texts.SAFETY_CHECK_FAILED)
+    if leaving.carried_over is None or decision.decision != "ask":
+        return decision
+    # It asks anyway, and this is the reason you need to see.
+    return replace(decision, rule_id=CARRIED_OVER, reason=leaving.carried_over)
 
 
 async def _run(
@@ -937,8 +945,8 @@ def _answered_at_once(
             # only, since the server takes the yes as yours. A trial runs
             # under Auto, so with a table that allows reads, a page read, a
             # reader's start included, is not asked at all.
-            # A private detail is yours alone to let out.
-            yours = (*STANDING_RULES, PRIVATE_DETAIL)
+            # A private detail is yours alone to let out, or to carry over.
+            yours = (*STANDING_RULES, PRIVATE_DETAIL, CARRIED_OVER)
             refused = code_refuses or decision.rule_id in yours
             answer, by = ("no" if refused else "yes"), "bench"
     return answered_payload(approval_id, answer, by)

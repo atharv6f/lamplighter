@@ -9996,6 +9996,172 @@
    }
   ]
  },
+ "SentChange": {
+  "about": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "account": "made-up text",
+  "asked_at": "2026-12-09T22:15:04Z",
+  "at": "2026-12-09T22:15:04Z",
+  "can_undo": true,
+  "changed": true,
+  "effect": 7,
+  "job": {
+   "job": "made-up JobId",
+   "private": true,
+   "rehearsal": true
+  },
+  "label": "made-up text",
+  "run": "made-up RunId",
+  "session": "made-up SessionId",
+  "state": "undone",
+  "step": "made-up ItemId",
+  "to": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "tool": "made-up text",
+  "undone_at": "2026-12-09T22:15:04Z",
+  "yes": "touch",
+  "yes_at": "2026-12-09T22:15:04Z"
+ },
+ "SentGetParams": {
+  "effect": 7
+ },
+ "SentGetReturns": {
+  "at_pos": 7,
+  "change": {
+   "about": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "account": "made-up text",
+   "asked_at": "2026-12-09T22:15:04Z",
+   "at": "2026-12-09T22:15:04Z",
+   "can_undo": true,
+   "changed": true,
+   "effect": 7,
+   "job": {
+    "job": "made-up JobId",
+    "private": true,
+    "rehearsal": true
+   },
+   "label": "made-up text",
+   "run": "made-up RunId",
+   "session": "made-up SessionId",
+   "state": "undone",
+   "step": "made-up ItemId",
+   "to": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "tool": "made-up text",
+   "undone_at": "2026-12-09T22:15:04Z",
+   "yes": "touch",
+   "yes_at": "2026-12-09T22:15:04Z"
+  }
+ },
+ "SentListParams": {
+  "cursor": 7,
+  "limit": 7
+ },
+ "SentListReturns": {
+  "at_pos": 7,
+  "changes": [
+   {
+    "about": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "account": "made-up text",
+    "asked_at": "2026-12-09T22:15:04Z",
+    "at": "2026-12-09T22:15:04Z",
+    "can_undo": true,
+    "changed": true,
+    "effect": 7,
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "label": "made-up text",
+    "run": "made-up RunId",
+    "session": "made-up SessionId",
+    "state": "undone",
+    "step": "made-up ItemId",
+    "to": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "tool": "made-up text",
+    "undone_at": "2026-12-09T22:15:04Z",
+    "yes": "touch",
+    "yes_at": "2026-12-09T22:15:04Z"
+   }
+  ],
+  "next": 7
+ },
  "SentPart": {
   "cached": true,
   "role": "made-up text",

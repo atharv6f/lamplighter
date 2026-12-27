@@ -6752,6 +6752,109 @@ public struct UndoPlan: Codable, Sendable, Equatable {
     }
 }
 
+/// One change that left this Mac: an email that went out, an event put in a calendar, a push. It
+/// comes from the action ledger and the saved question, and never from the model's words of what it
+/// did.
+public struct SentChange: Codable, Sendable, Equatable {
+    /// Its row. `undo.plan` takes it.
+    public let effect: EffectId
+
+    /// The session that made it.
+    public let session: SessionId
+
+    /// The run that made it.
+    public let run: RunId
+
+    /// The step that made it. `run.step` gives all of it, both versions when the owner changed it.
+    public let step: ItemId
+
+    /// When it ended, or began when its end is not known.
+    public let at: Time
+
+    /// The tool.
+    public let tool: String
+
+    /// A fixed name for what it did, as a step has.
+    public let label: String
+
+    /// The id of the account it was made in, as `connector.list` gives it. Null when it was in
+    /// none.
+    public let account: String?
+
+    /// What it is about: an email's subject, an event's title. Null when its call says none.
+    public let about: MarkedText?
+
+    /// Who it went to, as the call named them. Null when its call names nobody.
+    public let to: MarkedText?
+
+    /// The job, when a job's run made it.
+    public let job: JobName?
+
+    /// Who said yes to it.
+    public let yes: YesGiven
+
+    /// When it asked, when it did.
+    public let askedAt: Time?
+
+    /// When the owner said yes, when it asked.
+    public let yesAt: Time?
+
+    /// Whether the owner changed it before saying yes.
+    public let changed: Bool
+
+    /// Where it stands. `unknown` means nobody can say whether it happened.
+    public let state: EffectState
+
+    /// Whether an undo can be asked for.
+    public let canUndo: Bool
+
+    /// When it was put back, when it was.
+    public let undoneAt: Time?
+
+    /// Makes the record from its fields.
+    public init(effect: EffectId, session: SessionId, run: RunId, step: ItemId, at: Time, tool: String, label: String, account: String? = nil, about: MarkedText? = nil, to: MarkedText? = nil, job: JobName? = nil, yes: YesGiven, askedAt: Time? = nil, yesAt: Time? = nil, changed: Bool, state: EffectState, canUndo: Bool, undoneAt: Time? = nil) {
+        self.effect = effect
+        self.session = session
+        self.run = run
+        self.step = step
+        self.at = at
+        self.tool = tool
+        self.label = label
+        self.account = account
+        self.about = about
+        self.to = to
+        self.job = job
+        self.yes = yes
+        self.askedAt = askedAt
+        self.yesAt = yesAt
+        self.changed = changed
+        self.state = state
+        self.canUndo = canUndo
+        self.undoneAt = undoneAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case effect
+        case session
+        case run
+        case step
+        case at
+        case tool
+        case label
+        case account
+        case about
+        case to
+        case job
+        case yes
+        case askedAt = "asked_at"
+        case yesAt = "yes_at"
+        case changed
+        case state
+        case canUndo = "can_undo"
+        case undoneAt = "undone_at"
+    }
+}
+
 /// One place the words were found.
 public struct SearchHit: Codable, Sendable, Equatable {
     /// `session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job was due

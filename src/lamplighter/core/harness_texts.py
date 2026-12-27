@@ -274,7 +274,15 @@ def wrong_day(name: str, reason: str) -> str:
     return f"{name} was not run: {reason} {WRONG_DAY_AGAIN}"
 
 
-# Ends the text above, so a run can tell that it was told so once already.
+def unknown_address(name: str, reason: str) -> str:
+    """Tell the model a message would go to an address that nobody gave."""
+    return (
+        f"{name} was not run: {reason} is in nothing you were told or have read."
+        " Look the address up, or ask the person for it. Never guess one."
+    )
+
+
+# Ends the text of `wrong_day`, so a run can tell that it was told so once already.
 WRONG_DAY_AGAIN = (
     "Make the call again with the right day. If the day is right as it is, send the"
     " same call again."

@@ -1806,6 +1806,29 @@ public struct UndoHeading: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [UndoHeading] = [UndoHeading.willUndo, UndoHeading.changedSince, UndoHeading.cannotUndo]
 }
 
+/// Who said yes to a change.
+public struct YesGiven: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Nobody was asked: the rules let it run.
+    public static let notAsked = YesGiven(rawValue: "not_asked")
+
+    /// The owner, with a press or in words.
+    public static let press = YesGiven(rawValue: "press")
+
+    /// The owner, with their finger.
+    public static let touch = YesGiven(rawValue: "touch")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [YesGiven] = [YesGiven.notAsked, YesGiven.press, YesGiven.touch]
+}
+
 /// What kind of failure a refusal is. These are the code's own kinds.
 public struct FailureKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

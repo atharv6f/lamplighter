@@ -64,6 +64,8 @@ READ_ONLY_REASON = "this session's mode is read only, so it changes nothing"
 _ASK_REASON = "this session's mode asks before each change"
 # A change off this Mac that names a day that looks wrong, refused once.
 WRONG_DAY = "wrong_day"
+# A message to an address that is in nothing you said and nothing that was read.
+UNKNOWN_ADDRESS = "unknown_address"
 # The tools that write what a job is told.
 _JOB_WORDS = frozenset({"propose_job", "change_job"})
 # What you said of a tool on its account's page, that a change in an account asks
@@ -72,10 +74,13 @@ _JOB_WORDS = frozenset({"propose_job", "change_job"})
 ACCOUNT_ANSWER = "account_answer"
 ALWAYS_ASKS = "always_asks"
 COMPANY_ACCOUNT = "company_account"
+# A change in such an account that has a private detail of another one.
+CARRIED_OVER = "carried_over"
 RESERVED_IDS = (
     ACCOUNT_ANSWER,
     ALWAYS_ASKS,
     COMPANY_ACCOUNT,
+    CARRIED_OVER,
     PROTECTED_PATH,
     FROZEN_PATH,
     TAINTED_OUTWARD,
@@ -89,6 +94,7 @@ RESERVED_IDS = (
     READER_CHANGE,
     OTHERS_SEE,
     WRONG_DAY,
+    UNKNOWN_ADDRESS,
     SHADOW_RUN,
     SHADOW_READ,
     NO_RULE,

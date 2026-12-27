@@ -12,6 +12,7 @@ from lamplighter.core.action import card_hash
 from lamplighter.core.changed_call import may_change
 from lamplighter.core.kind_of_yes import strictest
 from lamplighter.core.policy import (
+    CARRIED_OVER,
     PRIVATE_DETAIL,
     REPEATED_CHANGE,
     STANDING_RULES,
@@ -20,25 +21,28 @@ from lamplighter.core.policy import (
 from lamplighter.core.question import MOST_SUMMARY_CHARS, several_text, summary_of
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall
+from lamplighter.core.shared_words import Leaving
 from lamplighter.ports import Action, CodeReason, JsonObject, JsonValue, ToolEntry
 
 # More than this is not read before a yes.
 MOST_CHANGES = 10
 # What these rules ask about has a reason of its own to be read, so it is
 # asked alone.
-_ASKED_ALONE = (*STANDING_RULES, PRIVATE_DETAIL, REPEATED_CHANGE)
+_ASKED_ALONE = (*STANDING_RULES, PRIVATE_DETAIL, CARRIED_OVER, REPEATED_CHANGE)
 
 
 @dataclass(frozen=True, slots=True)
 class NextCall:
     """A call after the one being decided, in the same reply.
 
-    `wrong_day` is the refusal of a call that names a day that looks wrong.
+    `slip` is the refusal of a call that names a day that looks wrong, or an
+    address nobody gave. `leaving` is what it would send or carry over.
     """
 
     call: OpenCall
     entry: ToolEntry
-    wrong_day: Decision | None
+    slip: Decision | None
+    leaving: Leaving
 
 
 @dataclass(frozen=True, slots=True)

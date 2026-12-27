@@ -56,7 +56,7 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "phone", calls: ["phone.get", "phone.pair", "phone.unpair"], after: ["settings", "notices"]),
     CapabilityRow(name: "privacy", calls: ["privacy.left", "privacy.keep_here", "privacy.set_keep_here"], after: ["sessions"]),
     CapabilityRow(name: "protections", calls: ["protection.list", "protection.drill"], after: ["sessions", "operations"]),
-    CapabilityRow(name: "run_record", calls: ["run.step", "run.changes", "run.change", "record.blob"], after: ["sessions"]),
+    CapabilityRow(name: "run_record", calls: ["run.step", "run.changes", "run.change", "record.blob", "sent.list", "sent.get"], after: ["sessions"]),
     CapabilityRow(name: "undo", calls: ["undo.plan", "undo.apply"], after: ["sessions"]),
     CapabilityRow(name: "settings", calls: ["settings.get", "settings.set"], after: ["sessions"]),
     CapabilityRow(name: "rules", calls: ["rule.list", "rule.try", "rule.put", "rule.remove", "instructions.get", "instructions.save"], after: ["settings"]),

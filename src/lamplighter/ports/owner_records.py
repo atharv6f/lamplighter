@@ -864,6 +864,14 @@ UNDO_HEADING_VALUES: tuple[UndoHeading, ...] = (
     "cannot_undo",
 )
 
+# Who said yes to a change.
+type YesGiven = Literal["not_asked", "press", "touch"]
+YES_GIVEN_VALUES: tuple[YesGiven, ...] = (
+    "not_asked",
+    "press",
+    "touch",
+)
+
 # What kind of failure a refusal is. These are the code's own kinds.
 type FailureKind = Literal[
     "transient",
@@ -4729,6 +4737,70 @@ class UndoPlan:
 
     # One line an action.
     lines: tuple[UndoLine, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SentChange:
+    """One change that left this Mac: an email that went out, an event put in a
+    calendar, a push. It comes from the action ledger and the saved question, and
+    never from the model's words of what it did."""
+
+    # Its row. `undo.plan` takes it.
+    effect: EffectId
+
+    # The session that made it.
+    session: SessionId
+
+    # The run that made it.
+    run: RunId
+
+    # The step that made it. `run.step` gives all of it, both versions when the owner
+    # changed it.
+    step: ItemId
+
+    # When it ended, or began when its end is not known.
+    at: Time
+
+    # The tool.
+    tool: str
+
+    # A fixed name for what it did, as a step has.
+    label: str
+
+    # The id of the account it was made in, as `connector.list` gives it. Null when it
+    # was in none.
+    account: str | None = None
+
+    # What it is about: an email's subject, an event's title. Null when its call says
+    # none.
+    about: MarkedText | None = None
+
+    # Who it went to, as the call named them. Null when its call names nobody.
+    to: MarkedText | None = None
+
+    # The job, when a job's run made it.
+    job: JobName | None = None
+
+    # Who said yes to it.
+    yes: YesGiven
+
+    # When it asked, when it did.
+    asked_at: Time | None = None
+
+    # When the owner said yes, when it asked.
+    yes_at: Time | None = None
+
+    # Whether the owner changed it before saying yes.
+    changed: bool
+
+    # Where it stands. `unknown` means nobody can say whether it happened.
+    state: EffectState
+
+    # Whether an undo can be asked for.
+    can_undo: bool
+
+    # When it was put back, when it was.
+    undone_at: Time | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -10323,6 +10395,54 @@ class RecordBlobReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SentListParams:
+    """What left this Mac, from every chat and job, newest first: what was made, sent
+    or changed in an account or on a site. A change that failed, and so changed
+    nothing, is left out. One that was put back stays."""
+
+    # Where to go on: the `next` of the page before.
+    cursor: EffectId | None = None
+
+    # How many at most. The service gives no more than its own page.
+    limit: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SentListReturns:
+    """What left this Mac, from every chat and job, newest first: what was made, sent
+    or changed in an account or on a site. A change that failed, and so changed
+    nothing, is left out. One that was put back stays."""
+
+    # Newest first.
+    changes: tuple[SentChange, ...]
+
+    # Where the next page starts. Null at the end.
+    next: EffectId | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SentGetParams:
+    """One change that left this Mac."""
+
+    # Which.
+    effect: EffectId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SentGetReturns:
+    """One change that left this Mac."""
+
+    # The change.
+    change: SentChange
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SearchFindParams:
     """Search the saved record on this Mac: chats, jobs, the times a job did not run,
     facts and skills. Nothing about a search leaves the Mac or is saved."""
@@ -12736,6 +12856,26 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "sent.list": CallRow(
+        name="sent.list",
+        kind="read",
+        capability="run_record",
+        params=SentListParams,
+        returns=SentListReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "sent.get": CallRow(
+        name="sent.get",
+        kind="read",
+        capability="run_record",
+        params=SentGetParams,
+        returns=SentGetReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "search.find": CallRow(
         name="search.find",
         kind="read",
@@ -13388,6 +13528,8 @@ CAPABILITIES = {
             "run.changes",
             "run.change",
             "record.blob",
+            "sent.list",
+            "sent.get",
         ),
         ("sessions",),
     ),
