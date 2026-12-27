@@ -11,6 +11,12 @@ from the model's account of what it did.
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
+from lamplighter.core.accounts import (
+    full_name,
+    is_connector_name,
+    server_of,
+    tool_of,
+)
 from lamplighter.core.connector_grant import opens_account
 from lamplighter.core.link.artifact_steps import artifact_label, saved_artifact_label
 from lamplighter.core.link.marked_text import marked
@@ -407,7 +413,15 @@ def step_label(tool: str) -> str:
     """Give the fixed name of what a call of the tool does."""
     if opens_account(tool):
         return OPENED_ACCOUNT
-    return LABELS.get(tool, OTHER_LABEL)
+    return LABELS.get(_by_its_app(tool), OTHER_LABEL)
+
+
+def _by_its_app(tool: str) -> str:
+    # The tools above are named by their app, which is an account's id without
+    # its number.
+    if not is_connector_name(tool):
+        return tool
+    return full_name(server_of(tool).rstrip("0123456789"), tool_of(tool))
 
 
 def step_target(target: JsonValue) -> records.MarkedText | None:
@@ -431,7 +445,7 @@ def _arguments(fold: SessionFold, step_id: str) -> JsonObject:
 def _asked_for(fold: SessionFold, step_id: str, tool: str) -> records.MarkedText | None:
     # The start of the one argument that says what the call asked for. The
     # model wrote it, so it is marked as the model's words.
-    argument = _ASKED_FOR.get(tool)
+    argument = _ASKED_FOR.get(_by_its_app(tool))
     if argument is None:
         return None
     text = _arguments(fold, step_id).get(argument)

@@ -1,8 +1,8 @@
-"""Your yes to a connector, saved with each new row switched off, or dropped.
+"""Your yes to a connector, saved with each new row set to Never, or dropped.
 
 A review and the owner link save a yes the same way. A row new since the
-copy you approved before is saved off, so a tool the server or your file
-adds is never given to a run until you switch it on. A first approval has
+copy you approved before is saved as never used, so a tool the server or your
+file adds is never given to a run until you answer for it. A first approval has
 no copy to be new against: you wrote every row and were shown each, so
 each is saved on. A copy that is there but does not read is no copy you
 approved, so every row is new against it.
@@ -22,9 +22,9 @@ from lamplighter.app.connector_file import (
     read_mapping,
 )
 from lamplighter.app.connector_switches import (
-    read_switched_off,
+    read_answers,
     switches_path,
-    write_switched_off,
+    write_answers,
 )
 from lamplighter.ports import JsonObject, definition_hash, saved_json
 
@@ -92,10 +92,12 @@ def save_approval(
     since a tool you switched off could come back on.
     """
     if new_rows:
-        off = read_switched_off(store_dir, server)
-        if isinstance(off, str):
-            return off
-        write_switched_off(store_dir, server, off | new_rows)
+        answers = read_answers(store_dir, server)
+        if isinstance(answers, str):
+            return answers
+        write_answers(
+            store_dir, server, {**answers, **dict.fromkeys(new_rows, "never")}
+        )
     copy = {
         "v": 1,
         "server": server,

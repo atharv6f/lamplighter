@@ -91,7 +91,9 @@ def _repo(plain: dict[str, Any]) -> HostedRepo:
     # Both go on git's command line later, so neither is taken on trust.
     if not is_github_name(name) or not is_branch_name(branch):
         raise Unreadable("a repository's name or branch is not one git takes")
-    return HostedRepo(name, branch, plain.get("private") is not False)
+    # An empty repository was never pushed to.
+    pushed = "" if plain.get("pushed_at") is None else text_in(plain, "pushed_at")
+    return HostedRepo(name, branch, plain.get("private") is not False, pushed)
 
 
 def _refused(answer: httpx.Response) -> Failure:

@@ -58,6 +58,7 @@ class Change:
             action.outward,
             action.args,
             self.decision,
+            self.call.pick,
         )
 
 

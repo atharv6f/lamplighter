@@ -73,7 +73,8 @@ def test_a_server_held_back_needs_you_since_its_newest_file(bench: Bench) -> Non
         "notes",
     )
     assert entry.since == utc_text(START - timedelta(days=2))
-    assert entry.line.text.startswith("notes is held back")
+    assert entry.line.text.startswith("Notes is held back")
+    assert entry.account == "Notes"
 
 
 def test_a_server_that_changed_a_tool_needs_you_since_it_was_read(
@@ -109,7 +110,7 @@ def test_a_sign_in_ending_within_a_week_needs_you(
     )
     assert entry.since == utc_text(end - timedelta(days=7))
     assert entry.due == utc_text(end)
-    assert entry.line.text == f"The sign-in of notes {said}. Sign in again at the Mac."
+    assert entry.line.text == f"The sign-in of Notes {said}. Sign in again at the Mac."
 
 
 def test_a_sign_in_ending_later_than_a_week_needs_nothing(bench: Bench) -> None:
@@ -160,7 +161,7 @@ def test_all_that_waits_for_one_sign_in_is_one_entry_since_the_first(
     assert (entry.id, entry.connector) == ("sign_in_ending:notes", "notes")
     assert (entry.since, entry.due) == (due.due_at, None)
     assert entry.line.text == (
-        "The sign-in of notes has ended, and work waits for a new one."
+        "The sign-in of Notes has ended, and work waits for a new one."
     )
 
 

@@ -70,7 +70,7 @@ from lamplighter.app.model_downloads import DownloadParts, ModelDownloads, Model
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.secret_change import SECRET_NAMES
-from lamplighter.core import DEFAULT_SCREEN, Held, NoCoding
+from lamplighter.core import DEFAULT_SCREEN, Held, NoCoding, Rule
 from lamplighter.core.day_tally import DailyCaps, DayCaps
 from lamplighter.core.link import FactUses
 from lamplighter.ports import (
@@ -251,6 +251,7 @@ def connector_parts(loop: Loop) -> ConnectorParts:
         _nothing_kept,
         _nothing_built,
         lambda: None,
+        _no_rules,
     )
 
 
@@ -277,6 +278,10 @@ def _no_link(
 
 def _nothing_kept(server: str, read: LiveRead | None) -> None:
     del server, read
+
+
+async def _no_rules() -> tuple[Rule, ...]:
+    return ()
 
 
 async def _nothing_built() -> None:

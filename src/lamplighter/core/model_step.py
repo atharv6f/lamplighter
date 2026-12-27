@@ -5,12 +5,12 @@ in the event types they save, the output they ask for and whether the
 model may reason first.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, replace
 from typing import Any, Literal, cast
 
-from lamplighter.core.account_calls import with_own_names
+from lamplighter.core.account_step import PlacedReply, in_their_accounts
 from lamplighter.core.context_build import Built
 from lamplighter.core.context_plan import Compact
 from lamplighter.core.cost import (
@@ -20,6 +20,7 @@ from lamplighter.core.cost import (
     cost_with_no_cache,
 )
 from lamplighter.core.event_types import (
+    ACCOUNT_PICKED,
     COMPACTION,
     COMPACTION_REQUEST,
     MODEL_GAVE_WAY,
@@ -49,6 +50,7 @@ from lamplighter.ports import (
     BlobHandle,
     Clock,
     ErrorEvent,
+    Event,
     Failure,
     JsonObject,
     ModelClient,
@@ -103,12 +105,16 @@ _SUMMARY = _Kinds(COMPACTION_REQUEST, COMPACTION, False, False)
 async def call_model(
     session_id: str,
     view: RunView,
+    events: Sequence[Event],
     built: Built,
     blobs: tuple[BlobHandle, ...],
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
     """Save `model_request`, call the run's model with `built`, and save its reply.
+
+    `events` are the session's on its live path, which say what account each
+    call of the reply goes to.
 
     The call asks for the run's output cap, or the model's own most when
     that is less.
@@ -134,7 +140,7 @@ async def call_model(
     profile = spec.model(view.route.model).profile
     output = own_output(profile, spec.model_max_output)
     return await _exchange(
-        session_id, view, _STEP, built, output, blobs, {}, spec, deps
+        session_id, view, events, _STEP, built, output, blobs, {}, spec, deps
     )
 
 
@@ -157,6 +163,7 @@ async def call_for_summary(
     return await _exchange(
         session_id,
         view,
+        (),
         _SUMMARY,
         compact.request,
         compact.max_output,
@@ -170,6 +177,7 @@ async def call_for_summary(
 async def _exchange(
     session_id: str,
     view: RunView,
+    events: Sequence[Event],
     kinds: _Kinds,
     built: Built,
     max_output: int,
@@ -235,7 +243,15 @@ async def _exchange(
     if reply is None or (is_stopped(reply) and not kinds.told_as_written):
         # Nothing more is saved. The request stays, and counts as a step.
         return None
-    reply = with_own_names(reply, request.tools)
+    # A summary's calls are never run, so none of them goes to an account.
+    placed = (
+        await in_their_accounts(reply, events, spec, deps)
+        if kinds.told_as_written
+        else PlacedReply(reply, ())
+    )
+    if isinstance(placed, Failure):
+        return placed
+    reply = placed.reply
     # A reply with no text, such as one of only tool calls, has no time.
     first: JsonObject = (
         {"first_text_ms": elapsed_ms(start, first_text[0])} if first_text else {}
@@ -248,7 +264,11 @@ async def _exchange(
         cause=event_id_for(session_id, request_seq),
         duration_ms=duration_ms,
     )
-    saved = await deps.log.append(session_id, (response,), request_seq)
+    picks = [
+        in_run(asked, response.at, ACCOUNT_PICKED, pick, cause=response.cause)
+        for pick in placed.picks
+    ]
+    saved = await deps.log.append(session_id, (response, *picks), request_seq)
     if isinstance(saved, Failure):
         return saved
     ended = ModelCallEnded(session_id, run_id, step, reply, duration_ms)

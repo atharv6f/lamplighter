@@ -210,6 +210,16 @@ def test_a_tool_with_no_fixed_name_is_named_as_used() -> None:
     assert _step(fold(state, _intent(log, call))).label == "used_tool"
 
 
+def test_a_second_account_s_tool_has_the_name_of_its_app_s() -> None:
+    log = Log()
+    asked: JsonObject = {"query": "invoice"}
+    call = ToolCallPart(id="call-1", name="gmail2__search_threads", arguments=asked)
+    state, _ = _replied(log, call)
+    step = _step(fold(state, _intent(log, call)))
+    assert step.label == LABELS["gmail__search_threads"]
+    assert step.asked_for is not None and step.asked_for.text == "invoice"
+
+
 def test_each_named_tool_of_an_account_is_one_its_connector_file_offers() -> None:
     # The names are joined from the files the owner sets an account up with,
     # so a tool renamed there would lose its words without a sound.

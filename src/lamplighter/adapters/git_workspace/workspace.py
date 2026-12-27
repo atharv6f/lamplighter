@@ -155,13 +155,14 @@ class GitWorkspace:
         path: str,
         walls: Callable[[CopyWall], Executor],
         processes: WallProcesses,
-        fetch: Callable[[str], Awaitable[str | Failure]],
+        fetch: Callable[[str], Awaitable[Mapping[str, str] | Failure]],
     ) -> None:
         """Keep copies under `root`, running `git` and `uv` with `path` as PATH.
 
         `processes` ends what a command left behind a copy's wall. `fetch`
         brings the branches of a repository that is only on GitHub into its
-        stage, by its name, or by one joined name those of several.
+        stage, by its name, or by one joined name those of several, and gives
+        the account it fetched each with.
         """
         self._root = Path(root)
         self._repos = repos
@@ -385,9 +386,9 @@ class GitWorkspace:
         repo = self._repos.get(request.repo)
         if repo is None:
             return _invalid(f"No repository is named {request.repo}.")
-        refreshed = await self._refresh(repo)
-        if isinstance(refreshed, Failure):
-            return refreshed
+        accounts = await self._refresh(repo)
+        if isinstance(accounts, Failure):
+            return accounts
         if request.mode == "review":
             commits = await self._review_commits(workspace_id, request)
         else:
@@ -428,6 +429,7 @@ class GitWorkspace:
             private=request.private,
             head_is_own=request.head_is_own,
             frozen=frozen,
+            accounts=accounts,
         )
         record = _Record(
             workspace_id,
@@ -485,14 +487,17 @@ class GitWorkspace:
             )
         return base, head
 
-    async def _refresh(self, repo: GitRepo) -> None | Failure:
-        """Bring the repository's branches, as they are now, into its stage."""
+    async def _refresh(self, repo: GitRepo) -> Mapping[str, str] | Failure:
+        """Bring the repository's branches, as they are now, into its stage.
+
+        It gives the account each was fetched with, for one on GitHub.
+        """
         if repo.path is None:
             # The fetch takes the stage's lock itself.
-            fetched = await self._fetch(repo.name)
-            return fetched if isinstance(fetched, Failure) else None
+            return await self._fetch(repo.name)
         async with held(self._stage_lock(repo.name)):
-            return await self._refresh_from_folder(repo.name, repo.path)
+            failed = await self._refresh_from_folder(repo.name, repo.path)
+        return {} if failed is None else failed
 
     async def _refresh_from_folder(self, name: str, path: str) -> None | Failure:
         stage = self._stage(name)

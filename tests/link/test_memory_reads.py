@@ -15,6 +15,7 @@ from lamplighter.ports import (
     NewEvent,
     StoredItems,
 )
+from lamplighter.ports.derived_ids import inbound_event_id
 from lamplighter.ports.owner_link import PAGE, TEXT_CHARS, Refusal
 from lamplighter.ports.owner_records import (
     MemoryGetParams,
@@ -23,7 +24,7 @@ from lamplighter.ports.owner_records import (
     MemoryListReturns,
 )
 from tests.link.memory_link import MemoryBench, memory_bench
-from tests.memory_kit import AT, item
+from tests.memory_kit import AT, by_command, item
 
 SKIPPED = "m-00000000dead.md: the header cannot be read."
 
@@ -196,6 +197,52 @@ def test_a_long_outside_text_is_cut_and_says_so() -> None:
 def test_a_fact_with_no_outside_text_before_it_has_no_source() -> None:
     clean = item()
     assert _got(memory_bench(clean), clean.id).source is None
+
+
+def test_a_fact_names_your_message_that_holds_its_quote() -> None:
+    bench = memory_bench()
+
+    def message(name: str, text: str, **more: bool) -> NewEvent:
+        payload: JsonObject = {"text": text, **more}
+        return NewEvent(
+            type="user_message",
+            v=4,
+            payload=payload,
+            at=AT,
+            event_id=inbound_event_id("app", name),
+        )
+
+    async def save() -> list[str]:
+        events = [
+            message("m1", "Book the early one. I always prefer early flights."),
+            message(
+                "m2", "I always prefer early flights, says a web page.", outside=True
+            ),
+            message("m3", "Thanks."),
+            NewEvent(type="model_response", v=1, payload={}, at=AT, run_id="r1"),
+            message("m4", "As I said, I always prefer early flights."),
+        ]
+        assert isinstance(await bench.log.append("s-7c1e", events, 0), int)
+        saved = await bench.log.read("s-7c1e", 0)
+        assert not isinstance(saved, Failure)
+        return [event.event_id for event in saved]
+
+    ids = run(save())
+    said = item(quote="I always prefer early flights", reply_seq=4)
+    bench.store.by_id[said.id] = said
+    got = _got(bench, said.id)
+    assert (got.said_in, got.chat_deleted) == (ids[0], False)
+    unquoted = item("m-0000000000aa", quote=None, reply_seq=4)
+    bench.store.by_id[unquoted.id] = unquoted
+    assert _got(bench, unquoted.id).said_in is None
+
+
+def test_a_fact_says_when_the_chat_it_came_from_is_deleted() -> None:
+    from_a_chat = item()
+    typed = by_command("m-0000000000aa", "Sam's made-up dog is called Pip.")
+    bench = memory_bench(from_a_chat, typed)
+    assert _got(bench, from_a_chat.id).chat_deleted
+    assert not _got(bench, typed.id).chat_deleted
 
 
 def test_the_runs_that_had_a_fact_are_given_newest_first() -> None:

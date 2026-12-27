@@ -1723,35 +1723,42 @@ public struct ConnectorGetReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Add the connector of an account Lamplighter offers. It is used by no run until the owner signs
-/// in and approves its tools. One that is there already is left as it is.
+/// Add an account of an app Lamplighter offers. It is used by no run until the owner signs in and
+/// approves its tools. One added before that was never signed in to or approved is given again, so
+/// a repeat adds no second one.
 public struct ConnectorAddParams: Codable, Sendable, Equatable {
-    /// Which, from `connector.list`'s `offered`.
-    public let server: String
+    /// Which app, from `connector.list`'s `offered`.
+    public let service: String
 
     /// Makes the record from its fields.
-    public init(server: String) {
-        self.server = server
+    public init(service: String) {
+        self.service = service
     }
 
     private enum CodingKeys: String, CodingKey {
-        case server
+        case service
     }
 }
 
-/// Add the connector of an account Lamplighter offers. It is used by no run until the owner signs
-/// in and approves its tools. One that is there already is left as it is.
+/// Add an account of an app Lamplighter offers. It is used by no run until the owner signs in and
+/// approves its tools. One added before that was never signed in to or approved is given again, so
+/// a repeat adds no second one.
 public struct ConnectorAddReturns: Codable, Sendable, Equatable {
+    /// The new account's id.
+    public let server: String
+
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(atPos: Pos) {
+    public init(server: String, atPos: Pos) {
+        self.server = server
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
+        case server
         case atPos = "at_pos"
     }
 }
@@ -1765,21 +1772,26 @@ public struct ConnectorApproveParams: Codable, Sendable, Equatable {
     /// The tools as the owner saw them.
     public let toolsHash: Hash
 
-    /// The tools the owner leaves off, and every other is on. When it is left out, each tool stays
-    /// as it is, and one that is new since an earlier approval is off.
-    public let off: [String]?
+    /// The owner's answers. A tool that is left out stays as it is, and one that is new since an
+    /// earlier approval is never used.
+    public let answers: [ToolAnswer]?
+
+    /// What the owner calls the account. Left out, it keeps the name `connector.get` showed.
+    public let name: String?
 
     /// Makes the record from its fields.
-    public init(server: String, toolsHash: Hash, off: [String]? = nil) {
+    public init(server: String, toolsHash: Hash, answers: [ToolAnswer]? = nil, name: String? = nil) {
         self.server = server
         self.toolsHash = toolsHash
-        self.off = off
+        self.answers = answers
+        self.name = name
     }
 
     private enum CodingKeys: String, CodingKey {
         case server
         case toolsHash = "tools_hash"
-        case off
+        case answers
+        case name
     }
 }
 
@@ -1800,35 +1812,80 @@ public struct ConnectorApproveReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Switch one tool of a connector on or off. After a change the tools are looked over once more
-/// before the connector is used.
-public struct ConnectorSetToolParams: Codable, Sendable, Equatable {
-    /// Which connector.
+/// Say what a run may do with tools of an account: use them without asking, use them after asking,
+/// or never use them.
+public struct ConnectorSetAnswersParams: Codable, Sendable, Equatable {
+    /// Which account.
     public let server: String
 
-    /// Which tool.
-    public let tool: String
-
-    /// On or off.
-    public let on: Bool
+    /// The answers. A tool that is left out stays as it is.
+    public let answers: [ToolAnswer]
 
     /// Makes the record from its fields.
-    public init(server: String, tool: String, on: Bool) {
+    public init(server: String, answers: [ToolAnswer]) {
         self.server = server
-        self.tool = tool
-        self.on = on
+        self.answers = answers
     }
 
     private enum CodingKeys: String, CodingKey {
         case server
-        case tool
-        case on
+        case answers
     }
 }
 
-/// Switch one tool of a connector on or off. After a change the tools are looked over once more
-/// before the connector is used.
-public struct ConnectorSetToolReturns: Codable, Sendable, Equatable {
+/// Say what a run may do with tools of an account: use them without asking, use them after asking,
+/// or never use them.
+public struct ConnectorSetAnswersReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Change what an account is called, when it is used, or make it the app's main one. The main
+/// account is one that is used when it fits: when it stops being so, the oldest that is takes its
+/// place.
+public struct ConnectorChangeParams: Codable, Sendable, Equatable {
+    /// Which account.
+    public let server: String
+
+    /// What to call it. No two accounts of one app have the same name.
+    public let name: String?
+
+    /// When it is used.
+    public let use: AccountUse?
+
+    /// True makes it the app's main account.
+    public let main: Bool?
+
+    /// Makes the record from its fields.
+    public init(server: String, name: String? = nil, use: AccountUse? = nil, main: Bool? = nil) {
+        self.server = server
+        self.name = name
+        self.use = use
+        self.main = main
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case server
+        case name
+        case use
+        case main
+    }
+}
+
+/// Change what an account is called, when it is used, or make it the app's main one. The main
+/// account is one that is used when it fits: when it stops being so, the oldest that is takes its
+/// place.
+public struct ConnectorChangeReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos
@@ -5126,7 +5183,7 @@ public struct MemoryListReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// One fact, where it came from, and the replies it shaped.
+/// One fact, where it came from, and the runs that had it.
 public struct MemoryGetParams: Codable, Sendable, Equatable {
     /// Which.
     public let memory: MemoryId
@@ -5141,10 +5198,17 @@ public struct MemoryGetParams: Codable, Sendable, Equatable {
     }
 }
 
-/// One fact, where it came from, and the replies it shaped.
+/// One fact, where it came from, and the runs that had it.
 public struct MemoryGetReturns: Codable, Sendable, Equatable {
     /// The fact.
     public let fact: Fact
+
+    /// The owner's message that holds the words the fact came from, in the chat it came from. Null
+    /// when no message holds them, and for a fact the owner typed as one.
+    public let saidIn: ItemId?
+
+    /// Whether the chat it came from is there no more.
+    public let chatDeleted: Bool
 
     /// For a fact that came after outside text, the outside text it came from.
     public let source: MarkedText?
@@ -5156,8 +5220,10 @@ public struct MemoryGetReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(fact: Fact, source: MarkedText? = nil, usedIn: [FactUse], atPos: Pos) {
+    public init(fact: Fact, saidIn: ItemId? = nil, chatDeleted: Bool, source: MarkedText? = nil, usedIn: [FactUse], atPos: Pos) {
         self.fact = fact
+        self.saidIn = saidIn
+        self.chatDeleted = chatDeleted
         self.source = source
         self.usedIn = usedIn
         self.atPos = atPos
@@ -5165,6 +5231,8 @@ public struct MemoryGetReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case fact
+        case saidIn = "said_in"
+        case chatDeleted = "chat_deleted"
         case source
         case usedIn = "used_in"
         case atPos = "at_pos"
@@ -5340,6 +5408,44 @@ public struct MemoryForgetReturns: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case forgotten
+        case atPos = "at_pos"
+    }
+}
+
+/// Undo a forget: the fact is again as it was before, in use or held. One forgotten so long ago
+/// that nothing says how it was comes back held.
+public struct MemoryBringBackParams: Codable, Sendable, Equatable {
+    /// The fact.
+    public let memory: MemoryId
+
+    /// Makes the record from its fields.
+    public init(memory: MemoryId) {
+        self.memory = memory
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case memory
+    }
+}
+
+/// Undo a forget: the fact is again as it was before, in use or held. One forgotten so long ago
+/// that nothing says how it was comes back held.
+public struct MemoryBringBackReturns: Codable, Sendable, Equatable {
+    /// The fact as it now is, or the one in use that says the same.
+    public let fact: Fact
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(fact: Fact, atPos: Pos) {
+        self.fact = fact
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case fact
         case atPos = "at_pos"
     }
 }

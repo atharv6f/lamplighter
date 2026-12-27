@@ -166,6 +166,7 @@
   ],
   "needs_you": [
    {
+    "account": "made-up text",
     "candidate": "made-up ConfigId",
     "connector": "made-up text",
     "due": "2026-12-09T22:15:04Z",
@@ -235,6 +236,13 @@
   "what": "made-up text"
  },
  "AlsoAsked": {
+  "account": {
+   "address": "made-up text",
+   "app": "made-up text",
+   "id": "made-up text",
+   "name": "made-up text",
+   "why": "main"
+  },
   "action_class": "external_message",
   "arguments": [
    {
@@ -411,6 +419,13 @@
   "text_font": "made-up text",
   "text_size": 7
  },
+ "AskedAccount": {
+  "address": "made-up text",
+  "app": "made-up text",
+  "id": "made-up text",
+  "name": "made-up text",
+  "why": "main"
+ },
  "AskedAgain": {
   "calls": [
    "made-up text"
@@ -480,6 +495,7 @@
   "at_pos": 7
  },
  "AttentionEntry": {
+  "account": "made-up text",
   "candidate": "made-up ConfigId",
   "connector": "made-up text",
   "due": "2026-12-09T22:15:04Z",
@@ -541,6 +557,7 @@
   "at_pos": 7,
   "entries": [
    {
+    "account": "made-up text",
     "candidate": "made-up ConfigId",
     "connector": "made-up text",
     "due": "2026-12-09T22:15:04Z",
@@ -1876,28 +1893,48 @@
   "tests": 7
  },
  "Connector": {
+  "address": "made-up text",
   "approved_at": "2026-12-09T22:15:04Z",
+  "main": true,
+  "name": "made-up text",
   "server": "made-up text",
+  "service": "made-up text",
   "sign_in_ends": "2026-12-09T22:15:04Z",
   "signed_in_since": "2026-12-09T22:15:04Z",
   "state": "down",
+  "title": "made-up text",
   "tools": 7,
-  "tools_hash": "made-up Hash"
+  "tools_hash": "made-up Hash",
+  "use": "private"
  },
  "ConnectorAddParams": {
-  "server": "made-up text"
+  "service": "made-up text"
  },
  "ConnectorAddReturns": {
-  "at_pos": 7
+  "at_pos": 7,
+  "server": "made-up text"
  },
  "ConnectorApproveParams": {
-  "off": [
-   "made-up text"
+  "answers": [
+   {
+    "answer": "never",
+    "tool": "made-up text"
+   }
   ],
+  "name": "made-up text",
   "server": "made-up text",
   "tools_hash": "made-up Hash"
  },
  "ConnectorApproveReturns": {
+  "at_pos": 7
+ },
+ "ConnectorChangeParams": {
+  "main": true,
+  "name": "made-up text",
+  "server": "made-up text",
+  "use": "private"
+ },
+ "ConnectorChangeReturns": {
   "at_pos": 7
  },
  "ConnectorCheckParams": {
@@ -1906,13 +1943,19 @@
  "ConnectorCheckReturns": {
   "at_pos": 7,
   "connector": {
+   "address": "made-up text",
    "approved_at": "2026-12-09T22:15:04Z",
+   "main": true,
+   "name": "made-up text",
    "server": "made-up text",
+   "service": "made-up text",
    "sign_in_ends": "2026-12-09T22:15:04Z",
    "signed_in_since": "2026-12-09T22:15:04Z",
    "state": "down",
+   "title": "made-up text",
    "tools": 7,
-   "tools_hash": "made-up Hash"
+   "tools_hash": "made-up Hash",
+   "use": "private"
   },
   "line": {
    "cut": true,
@@ -1937,13 +1980,19 @@
  "ConnectorGetReturns": {
   "at_pos": 7,
   "connector": {
+   "address": "made-up text",
    "approved_at": "2026-12-09T22:15:04Z",
+   "main": true,
+   "name": "made-up text",
    "server": "made-up text",
+   "service": "made-up text",
    "sign_in_ends": "2026-12-09T22:15:04Z",
    "signed_in_since": "2026-12-09T22:15:04Z",
    "state": "down",
+   "title": "made-up text",
    "tools": 7,
-   "tools_hash": "made-up Hash"
+   "tools_hash": "made-up Hash",
+   "use": "private"
   },
   "tools": [
    {
@@ -1958,6 +2007,7 @@
       "id": "made-up text"
      }
     },
+    "answer": "never",
     "approved_description": {
      "cut": true,
      "source": "outside",
@@ -1980,8 +2030,8 @@
       "id": "made-up text"
      }
     },
+    "may_allow": true,
     "name": "made-up text",
-    "on": true,
     "other_changes": {
      "cut": true,
      "source": "outside",
@@ -2002,20 +2052,33 @@
   "at_pos": 7,
   "connectors": [
    {
+    "address": "made-up text",
     "approved_at": "2026-12-09T22:15:04Z",
+    "main": true,
+    "name": "made-up text",
     "server": "made-up text",
+    "service": "made-up text",
     "sign_in_ends": "2026-12-09T22:15:04Z",
     "signed_in_since": "2026-12-09T22:15:04Z",
     "state": "down",
+    "title": "made-up text",
     "tools": 7,
-    "tools_hash": "made-up Hash"
+    "tools_hash": "made-up Hash",
+    "use": "private"
    }
   ],
   "offered": [
    {
-    "added": true,
+    "again": [
+     {
+      "title": "made-up text"
+     }
+    ],
+    "keys_of": [
+     "made-up text"
+    ],
     "needs": "token",
-    "server": "made-up text",
+    "service": "made-up text",
     "steps": [
      {
       "title": "made-up text"
@@ -2032,12 +2095,16 @@
  "ConnectorRemoveReturns": {
   "at_pos": 7
  },
- "ConnectorSetToolParams": {
-  "on": true,
-  "server": "made-up text",
-  "tool": "made-up text"
+ "ConnectorSetAnswersParams": {
+  "answers": [
+   {
+    "answer": "never",
+    "tool": "made-up text"
+   }
+  ],
+  "server": "made-up text"
  },
- "ConnectorSetToolReturns": {
+ "ConnectorSetAnswersReturns": {
   "at_pos": 7
  },
  "ConnectorSignOutParams": {
@@ -2064,6 +2131,7 @@
     "id": "made-up text"
    }
   },
+  "answer": "never",
   "approved_description": {
    "cut": true,
    "source": "outside",
@@ -2098,8 +2166,8 @@
     "id": "made-up text"
    }
   },
+  "may_allow": true,
   "name": "made-up text",
-  "on": true,
   "other_changes": {
    "cut": true,
    "source": "outside",
@@ -5275,6 +5343,75 @@
    }
   }
  },
+ "MemoryBringBackParams": {
+  "memory": "made-up MemoryId"
+ },
+ "MemoryBringBackReturns": {
+  "at_pos": 7,
+  "fact": {
+   "confirmed_at": "2026-12-09T22:15:04Z",
+   "created_at": "2026-12-09T22:15:04Z",
+   "discard_at": "2026-12-09T22:15:04Z",
+   "fact_rev": "made-up Rev",
+   "id": "made-up MemoryId",
+   "memory_type": "reference",
+   "private": true,
+   "quote": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "read_outside": true,
+   "reason": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "replaced_by": "made-up MemoryId",
+   "replaces": "made-up MemoryId",
+   "said_by": "made-up text",
+   "session": "made-up SessionId",
+   "status": "emptied",
+   "text": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  }
+ },
  "MemoryConfirmParams": {
   "memory": "made-up MemoryId"
  },
@@ -5367,6 +5504,7 @@
  },
  "MemoryGetReturns": {
   "at_pos": 7,
+  "chat_deleted": true,
   "fact": {
    "confirmed_at": "2026-12-09T22:15:04Z",
    "created_at": "2026-12-09T22:15:04Z",
@@ -5430,6 +5568,7 @@
     }
    }
   },
+  "said_in": "made-up ItemId",
   "source": {
    "cut": true,
    "source": "outside",
@@ -6249,9 +6388,18 @@
   "tries": 7
  },
  "OfferedConnector": {
-  "added": true,
+  "again": [
+   {
+    "page": "made-up text",
+    "say": "made-up text",
+    "title": "made-up text"
+   }
+  ],
+  "keys_of": [
+   "made-up text"
+  ],
   "needs": "token",
-  "server": "made-up text",
+  "service": "made-up text",
   "steps": [
    {
     "page": "made-up text",
@@ -6819,9 +6967,23 @@
   "accepts": [
    "code"
   ],
+  "account": {
+   "address": "made-up text",
+   "app": "made-up text",
+   "id": "made-up text",
+   "name": "made-up text",
+   "why": "main"
+  },
   "action_class": "external_message",
   "also": [
    {
+    "account": {
+     "address": "made-up text",
+     "app": "made-up text",
+     "id": "made-up text",
+     "name": "made-up text",
+     "why": "main"
+    },
     "action_class": "external_message",
     "arguments": [
      {
@@ -7252,9 +7414,21 @@
    "accepts": [
     "code"
    ],
+   "account": {
+    "address": "made-up text",
+    "app": "made-up text",
+    "id": "made-up text",
+    "name": "made-up text",
+    "why": "main"
+   },
    "action_class": "external_message",
    "also": [
     {
+     "account": {
+      "app": "made-up text",
+      "id": "made-up text",
+      "name": "made-up text"
+     },
      "action_class": "external_message",
      "arguments": [],
      "can_undo": true,
@@ -7566,6 +7740,13 @@
     "accepts": [
      "code"
     ],
+    "account": {
+     "address": "made-up text",
+     "app": "made-up text",
+     "id": "made-up text",
+     "name": "made-up text",
+     "why": "main"
+    },
     "action_class": "external_message",
     "also": [
      {
@@ -12697,6 +12878,10 @@
    }
   }
  },
+ "ToolAnswer": {
+  "answer": "never",
+  "tool": "made-up text"
+ },
  "UndoApplyParams": {
   "plan_hash": "made-up Hash",
   "session": "made-up SessionId"
@@ -13434,6 +13619,7 @@
  "WatchOpenReturns": {
   "attention": [
    {
+    "account": "made-up text",
     "candidate": "made-up ConfigId",
     "connector": "made-up text",
     "due": "2026-12-09T22:15:04Z",
@@ -13479,6 +13665,13 @@
     "accepts": [
      "code"
     ],
+    "account": {
+     "address": "made-up text",
+     "app": "made-up text",
+     "id": "made-up text",
+     "name": "made-up text",
+     "why": "main"
+    },
     "action_class": "external_message",
     "also": [
      {
