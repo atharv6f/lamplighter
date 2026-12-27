@@ -107,6 +107,17 @@ import Testing
     #expect(!keys.menu.takes(MenuWatchView.down, inWindow: keys.window.windowNumber + 1))
 }
 
+@MainActor @Test func aWordBeingComposedKeepsItsKeys() {
+    let keys = MenuKeys()
+    keys.composer.setMarkedText(
+        "k", selectedRange: NSRange(location: 1, length: 0),
+        replacementRange: NSRange(location: NSNotFound, length: 0))
+    #expect(!keys.takes(MenuWatchView.returnKey))
+    #expect(!keys.takes(MenuWatchView.down))
+    #expect(keys.presses == 0)
+    #expect(keys.moves.isEmpty)
+}
+
 @MainActor @Test func returnWithNothingHighlightedIsLeftToTheWindow() {
     let keys = MenuKeys()
     keys.menu.press = nil

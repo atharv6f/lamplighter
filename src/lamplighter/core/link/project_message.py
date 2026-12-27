@@ -13,6 +13,7 @@ from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_choice import after_message
 from lamplighter.core.link.project_session import (
     first_words,
+    names_added,
     place_of_channel,
     typed_text,
     waiting_session,
@@ -21,6 +22,7 @@ from lamplighter.core.link.session_fold import Folded, SessionFold
 from lamplighter.core.reply_footer import above_footer
 from lamplighter.core.session_files import files_of
 from lamplighter.core.session_images import own_images
+from lamplighter.core.session_links import links_of
 from lamplighter.core.user_message import about_of
 from lamplighter.ports import (
     AboutThing,
@@ -30,6 +32,7 @@ from lamplighter.ports import (
     Inbound,
     InboxEntry,
     SentFile,
+    SentLink,
     inbound_event_id,
     out_id_for,
 )
@@ -61,6 +64,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     try:
         images = own_images(event.payload)
         files = files_of(event.payload)
+        links = links_of(event.payload)
         about = about_of(event.payload)
     except ValueError:
         return None
@@ -78,6 +82,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         skill=skill,
         images=image_records(images),
         files=file_records(files),
+        links=link_records(links),
         about=None if _its_own_job(session, about) else about_record(about),
         replaces=replaces,
         answers=answers,
@@ -88,7 +93,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     if session.first_words is None:
         received = event.payload.get("received_at")
         began = received if isinstance(received, str) else session.started_at
-        words = first_words(text, outside, images, files)
+        words = first_words(text, outside, images, names_added(files, links))
         session = replace(session, first_words=words, started_at=began)
         changes.append(records.SessionChange(session=session))
     moved = Folded(replace(fold, session=session), tuple(changes), True)
@@ -211,6 +216,15 @@ def file_records(files: Sequence[SentFile]) -> tuple[records.MessageFile, ...] |
     return tuple(message_file(sent.file, sent.pictured) for sent in files) or None
 
 
+def link_records(links: Sequence[SentLink]) -> tuple[records.MessageLink, ...] | None:
+    """Give the records of what a message links, or None for nothing."""
+    made = (
+        records.MessageLink(thing_kind=link.kind, id=link.id, title=link.title)
+        for link in links
+    )
+    return tuple(made) or None
+
+
 def message_file(file: AttachedFile, pictures: int) -> records.MessageFile:
     """Give the record of a file, `pictures` of whose pages a message shows."""
     return records.MessageFile(
@@ -252,6 +266,7 @@ def waiting_message(
         skill=row.skill,
         images=image_records(row.images),
         files=file_records(row.files),
+        links=link_records(row.links),
         about=about_record(row.about),
         replaces=row.replaces,
         answers=row.answers,

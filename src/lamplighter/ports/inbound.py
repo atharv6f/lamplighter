@@ -6,6 +6,7 @@ from typing import Literal
 from lamplighter.ports.attached_file import SentFile
 from lamplighter.ports.model import ImagePart
 from lamplighter.ports.owner_records import ProofKind
+from lamplighter.ports.sent_link import NewerTurns, SentLink
 from lamplighter.ports.workspace import WorkspaceRequest
 
 # The channel of the rows a parent run puts in its child's inbox: the
@@ -159,11 +160,13 @@ class Inbound:
     message you changed: the event id of the message it is sent in place of,
     which started a run on the session's live path. `answers` is set on an
     answer you pressed to what a run asked you: the choice's id. Its words
-    are the model's, which you chose. A row saved before these existed reads
-    as your own words, answering nothing, not private, no child's, no coding
-    session's, no images or files, no repair, no proof, no skill, about
-    nothing open, not kept on this Mac, replacing nothing and no pressed
-    answer.
+    are the model's, which you chose. `links` are the saved
+    things you linked in a message, at most `MOST_MESSAGE_LINKS`, and `newer`
+    says which chats the session's messages linked before have gone on since.
+    A row saved before these existed reads as your own words, answering nothing,
+    not private, no child's, no coding session's, no images or files, no repair,
+    no proof, no skill, about nothing open, not kept on this Mac, replacing
+    nothing, no pressed answer and linking nothing.
     """
 
     channel: str
@@ -192,4 +195,6 @@ class Inbound:
     about: AboutThing | None = None
     replaces: str | None = None
     answers: str | None = None
+    links: tuple[SentLink, ...] = ()
+    newer: tuple[NewerTurns, ...] = ()
     v: int = 1
