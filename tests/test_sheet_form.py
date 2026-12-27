@@ -302,6 +302,15 @@ def test_one_rule_changes_every_row_it_is_for() -> None:
     assert cells(days)[2][0] == "2025-12-31"
 
 
+@pytest.mark.parametrize("value", [0.45, 7, -3, 1e-05])
+def test_one_plain_number_can_be_set_in_every_row(value: float) -> None:
+    columns = [{"name": "Rate", "type": "number"}]
+    rows = [{"Rate": 1}, {"Rate": None}]
+    at = made(json.dumps({"name": "Trips", "columns": columns, "rows": rows}))
+    now = after(at, rewritten(at, the(at, "Rate"), {"set": value}))
+    assert cells(now) == [[value], [value]]
+
+
 def test_a_rule_writes_money_that_can_be_paid() -> None:
     at = made(RECEIPTS)
     at = after(at, rewritten(at, row(at, 0), {"Amount": 46.5}))
