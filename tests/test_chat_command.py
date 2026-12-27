@@ -54,6 +54,7 @@ from lamplighter.app.active_config import NO_CONFIG
 from lamplighter.app.chat import (
     CODING_NEEDS_SERVICE,
     DELETED,
+    EMPTIED,
     JOB_RUN_WAITS,
     LOCK_HELD,
     NO_WALL,
@@ -119,6 +120,7 @@ from lamplighter.ports import (
     Span,
     SubRunOrigin,
     TextPart,
+    ThingName,
     ToolCallPart,
     ToolResult,
     ToolSpec,
@@ -697,6 +699,12 @@ def test_a_chat_will_not_carry_on_a_deleted_session(tmp_path: Path) -> None:
     assert not isinstance(asyncio.run(acts.save(None, change)), Failure)
     code, screen, errors = chat_with(tmp_path, typed(b"Again.\n"), session="kitchen")
     assert (code, screen, errors) == (1, "", DELETED.format(id="kitchen") + "\n")
+    name = ThingName("chat", "kitchen")
+    assert not isinstance(
+        asyncio.run(acts.save(None, ActChange(empty=(name,)))), Failure
+    )
+    _, _, errors = chat_with(tmp_path, typed(b"Again.\n"), session="kitchen")
+    assert errors == EMPTIED.format(id="kitchen") + "\n"
     # The line isn't saved, so nothing waits for a session that takes none.
     lines = connection.execute("SELECT count(*) FROM inbox").fetchone()
     assert lines == (0,)

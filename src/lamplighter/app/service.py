@@ -825,7 +825,12 @@ class _Service:
         )
         self._emptier = DailyEmptier(
             EmptierParts(
-                things=kept_things(opened.connection, stores.memory, parts.file_sweep),
+                things=kept_things(
+                    opened.connection,
+                    stores.memory,
+                    parts.file_sweep,
+                    Path(self._config.store.dir),
+                ),
                 acts=opened.acts,
                 clock=parts.clock,
                 lock=self._act_lock,

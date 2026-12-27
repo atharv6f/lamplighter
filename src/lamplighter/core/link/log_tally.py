@@ -30,7 +30,7 @@ class LogTally[T: Tally]:
     from where the last whole page ended.
     """
 
-    __slots__ = ("_after", "_log", "_made_at", "_new", "_tally")
+    __slots__ = ("_after", "_back_at", "_log", "_new", "_tally")
 
     def __init__(self, log: EventLog, new: Callable[[], T]) -> None:
         """Count from the start of the log, at the first call, into `new()`."""
@@ -38,8 +38,8 @@ class LogTally[T: Tally]:
         self._new = new
         self._tally = new()
         self._after = 0
-        # The log's newest place when the tally was last made anew.
-        self._made_at = 0
+        # Each session brought back, and the place in the log that says so.
+        self._back_at: dict[str, int] = {}
 
     async def caught_up(self) -> T | Failure:
         """Give the tally, after reading what was saved since the last call."""
@@ -49,18 +49,28 @@ class LogTally[T: Tally]:
                 return events
             if not events:
                 return self._tally
-            if any(self._is_news(each, SESSION_BROUGHT_BACK) for each in events):
+            if self._brings_back(events):
                 self._tally, self._after = self._new(), 0
-                self._made_at = events[-1].pos
                 continue
             self._tally.add([each for each in events if self._counts(each)])
             self._after = events[-1].pos
 
-    def _is_news(self, event: Event, kind: str) -> bool:
-        return event.type == kind and event.pos > self._made_at
+    def _brings_back(self, events: Sequence[Event]) -> bool:
+        # Whether these say that a session is back, which was not known yet.
+        found = {
+            str(each.payload["session"]): each.pos
+            for each in events
+            if each.type == SESSION_BROUGHT_BACK
+        }
+        news = any(pos > self._back_at.get(each, 0) for each, pos in found.items())
+        if news:
+            self._back_at |= found
+        return news
 
     def _counts(self, event: Event) -> bool:
-        # A delete from before the tally was made anew has nothing to take
-        # out of it. What the log holds of that session is there because it
-        # was brought back.
-        return event.type != SESSION_DELETED or self._is_news(event, SESSION_DELETED)
+        # A delete that was taken back is passed over, since the log holds the
+        # session's events again. Any other is counted, as a helper the
+        # session started has events of its own that stay in the log.
+        if event.type != SESSION_DELETED:
+            return True
+        return event.pos > self._back_at.get(str(event.payload["session"]), 0)

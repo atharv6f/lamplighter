@@ -285,7 +285,7 @@ def version_link(
                 models or models_running(),
                 usage_parts(log, stores),
                 PrivacyParts(jobs=InMemoryJobLedger(), alive_now=lambda: None),
-                kept_things(connection, InMemoryMemoryStore(), None),
+                kept_things(connection, InMemoryMemoryStore(), None, folder),
                 *more,
             ]
         ),

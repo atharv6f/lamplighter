@@ -123,6 +123,7 @@ DELETED = (
     "Session {id} is deleted. Bring it back first, in the app's settings,"
     " under Deleted things."
 )
+EMPTIED = "Session {id} was deleted for good."
 CODING_NEEDS_SERVICE = (
     "Session {id} is a coding session, and only the running service carries"
     " one on, in its copy. Start it with lamplighter service start, then"
@@ -358,7 +359,8 @@ async def _not_carried_on(stores: Stores, session_id: str | None) -> str | None:
     if isinstance(gone, Failure):
         return gone.message
     if gone is not None:
-        return DELETED.format(id=session_id)
+        words = DELETED if gone.emptied_at is None else EMPTIED
+        return words.format(id=session_id)
     # A child runs only inside its root's pass, under its own spec, so a
     # chat never carries one on by itself.
     root = await SessionRoots(stores.log).root_of(session_id)

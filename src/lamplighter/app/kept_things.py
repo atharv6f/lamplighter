@@ -1,9 +1,10 @@
 """The things you deleted that can still come back, of every kind, and emptying them."""
 
 import asyncio
+import logging
 from collections.abc import Callable, Sequence, Set
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
 from lamplighter.core import emptied, sessions_emptied
 from lamplighter.ports import (
@@ -29,19 +30,25 @@ from lamplighter.ports import (
 _WITH_CHANGES: frozenset[ThingKind] = frozenset({"folder", "job"})
 
 
+_log = logging.getLogger(__name__)
+
+
 @dataclass(frozen=True)
 class KeptThings:
     """Everything deleted that can come back, from the two places that keep it.
 
     `memory` keeps the facts you forgot, and `store` every other kind.
     `files_unused` is told which files a thing used once it is emptied, so
-    they can go too where nothing else uses them. `clear_log` empties the
+    they can go too where nothing else uses them. `remove_packets` removes a
+    chat's audit packets, a copy of its words outside the store, and says
+    whether they are gone. `clear_log` empties the
     store's log file, which holds the rows an emptying removed until then.
     """
 
     store: DeletedStore
     memory: MemoryStore
     files_unused: Callable[[Set[str]], None]
+    remove_packets: Callable[[str], bool]
     clear_log: Callable[[], bool]
 
     async def listed(self) -> tuple[DeletedThing, ...] | Failure:
@@ -56,6 +63,28 @@ class KeptThings:
             _as_deleted(item) for item in items.items if item.status == "forgotten"
         ]
         return tuple(sorted((*kept, *facts), key=lambda each: each.at, reverse=True))
+
+    async def due(self, now: datetime) -> tuple[DeletedThing, ...] | Failure:
+        """Give what was deleted 30 days ago or more.
+
+        A fact with no line of its delete was forgotten when the app said that
+        it stays on this Mac. So only you empty it.
+        """
+        listed = await self.listed()
+        if isinstance(listed, Failure):
+            return listed
+        due: list[DeletedThing] = []
+        for each in listed:
+            if each.at > utc_text(now - DELETED_KEPT):
+                continue
+            if each.name.kind == "fact":
+                changes = await self.memory.changes(each.name.id)
+                if isinstance(changes, Failure):
+                    return changes
+                if all(change.what != "deleted" for change in changes):
+                    continue
+            due.append(each)
+        return tuple(due)
 
     async def emptying(
         self, things: Sequence[DeletedThing], by: ChangedBy, at: str
@@ -79,6 +108,9 @@ class KeptThings:
                 return blobs
             self.files_unused(blobs)
         chats = [name.id for name in names if name.kind == "chat"]
+        for chat in chats:
+            if not self.remove_packets(chat):
+                _log.warning("A chat's audit packets could not be removed.")
         return ActChange(
             empty=names,
             service=sessions_emptied(chats, at),
@@ -149,10 +181,9 @@ class DailyEmptier:
     async def _empty_due(self) -> Failure | None:
         parts = self._parts
         now = parts.clock.now()
-        listed = await parts.things.listed()
-        if isinstance(listed, Failure):
-            return listed
-        due = [each for each in listed if each.at <= utc_text(now - DELETED_KEPT)]
+        due = await parts.things.due(now)
+        if isinstance(due, Failure):
+            return due
         if not due:
             return None
         change = await parts.things.emptying(due, ByLamplighter(), utc_text(now))

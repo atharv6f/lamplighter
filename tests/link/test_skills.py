@@ -457,6 +457,28 @@ def test_a_remove_repeated_after_a_kill_before_the_override_puts_it_in_use(
     assert "careful" not in in_use_skills(link)
 
 
+def test_a_skill_made_again_by_hand_is_kept_when_its_remove_is_cut_short(
+    tmp_path: Path,
+) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    link.act("skill.remove", name="careful")
+    link.act("deleted.empty", expect=deleted_mark(link))
+    # Made again, and in use at a later time than the delete.
+    file = hand_made(link)
+    link.stores.clock.wall += timedelta(days=1)  # type: ignore[attr-defined]
+    link.draft_put_in_use()
+    assert in_use_skills(link) == {"careful": file}
+    # Out of use, with nothing kept: a kill before the save.
+    skill_file(link).unlink()
+    skill_file(link).parent.rmdir()
+    link.draft_put_in_use()
+    assert link.act("skill.remove", name="careful") == {"at_pos": 0}
+    assert deleted_skills(link) == ["careful"]
+    bring_back(link)
+    assert in_use_skills(link) == {"careful": file}
+
+
 def test_a_remove_takes_the_references_before_the_skill_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

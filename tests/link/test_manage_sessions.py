@@ -48,6 +48,7 @@ from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core import JobSessions, ReplyPlaces, Worker
 from lamplighter.core.event_types import (
+    PRIVACY_CHANGED,
     READ_VERSION,
     REPLY_READY,
     SESSION_DELETED,
@@ -57,7 +58,6 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.core.link import LEVELS, Challenges, FactUses
 from lamplighter.ports import (
-    AUDIT_FOLDER,
     RUN_END,
     RUN_STARTED,
     DeletedThing,
@@ -307,7 +307,7 @@ def chats_bench(tmp_path: Path) -> Bench:
                 folders,
                 exports,
                 QuietLanes(lambda: None, tuple, clock),
-                kept_things(connection, memory, sweeping),
+                kept_things(connection, memory, sweeping, tmp_path),
                 MemoryParts(memory, lambda _text: None, FactUses(log)),
             ]
         ),
@@ -629,6 +629,10 @@ def test_a_chat_that_was_ever_private_is_kept_as_private(bench: Bench) -> None:
     bench.started(CHAT)
     _run_started(bench, CHAT, private=True)
     bench.save(CHAT, RUN_END, {"outcome": "finished"}, run_id="run-1")
+    # Private is off now, and what was said until then stays private.
+    off: JsonObject = {"session": CHAT, "to": False}
+    bench.save(side_log_id(CHAT), PRIVACY_CHANGED, off)
+    assert not bench.shown(CHAT).private
     _deleted(bench.delete(CHAT))
     assert [each.private for each in _kept(bench)] == [True]
 
@@ -642,29 +646,6 @@ def test_the_request_of_a_delete_names_no_session(bench: Bench) -> None:
     assert {**again, "at_pos": 0} == {**first, "at_pos": 0}
     assert again["at_pos"] == run(bench.log.head())
     assert bench.rows_of(CHAT) == {}
-
-
-def test_a_delete_removes_the_session_s_audit_packets(
-    bench: Bench, tmp_path: Path
-) -> None:
-    packets = tmp_path / AUDIT_FOLDER / CHAT
-    packets.mkdir(parents=True)
-    (packets / "run-1.txt").write_text("made-up packet")
-    bench.started(CHAT)
-    _deleted(bench.delete(CHAT))
-    assert not packets.exists()
-
-
-def test_a_repeat_clears_what_a_kill_after_the_save_left(
-    bench: Bench, tmp_path: Path
-) -> None:
-    bench.started(CHAT)
-    _deleted(bench.delete(CHAT, request_id="req-kill"))
-    # A packet the first call's clearing never reached.
-    packets = tmp_path / AUDIT_FOLDER / CHAT
-    packets.mkdir(parents=True)
-    _deleted(bench.delete(CHAT, expect=1, request_id="req-kill"))
-    assert not packets.exists()
 
 
 def test_a_session_that_moved_on_since_you_saw_it_is_not_deleted(bench: Bench) -> None:

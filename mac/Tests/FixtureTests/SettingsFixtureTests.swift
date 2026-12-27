@@ -336,7 +336,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         Issue.record("Deleted drew \(state.rows)")
         return
     }
-    #expect(rows.map(\.thing.thingKind) == [.chat, .chat, .fact, .folder, .skill])
+    #expect(rows.map(\.thing.thingKind) == [.chat, .chat, .fact, .folder, .job, .skill])
     let general = try frame("SetGeneral")
     guard case .loaded(let counted) = general.source.loader.state(Calls.deletedList, .init()) else {
         Issue.record("SetGeneral has no list of deleted things")

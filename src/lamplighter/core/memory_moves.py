@@ -17,6 +17,8 @@ HELD_DAYS = 30
 # How long an item in use goes unconfirmed before you are asked to look at it again.
 LOOK_AGAIN_DAYS = 90
 
+_BROUGHT_BACK = "brought_back"
+
 
 def retired(item: MemoryItem, by: str, at: str) -> MemoryItem:
     """Give `item` moved to `replaced`, by the item `by`."""
@@ -39,9 +41,16 @@ def forgotten(item: MemoryItem, why: str, at: str) -> MemoryItem:
 
 def brought_back(item: MemoryItem, status: MemoryStatus, at: str) -> MemoryItem:
     """Give a forgotten `item` back in the `status` it had before."""
-    return dataclasses.replace(
-        item, status=status, changed_at=at, reason="brought_back"
-    )
+    return dataclasses.replace(item, status=status, changed_at=at, reason=_BROUGHT_BACK)
+
+
+def held_since(item: MemoryItem) -> str:
+    """Give when a held `item` began to wait for your answer.
+
+    One you brought back waits from then, so it never runs out while it was
+    deleted.
+    """
+    return item.changed_at if item.reason == _BROUGHT_BACK else item.created_at
 
 
 def emptied(item: MemoryItem, at: str) -> MemoryItem:

@@ -49,7 +49,8 @@ async def skill_not_kept(
     """Give the change that keeps a skill gone from use and not kept, or None.
 
     A kill between the removal of a skill's files and the save leaves such a
-    skill, and the act's repeat keeps it with this.
+    skill, and the act's repeat keeps it with this. One deleted before may
+    have been made again by hand since, and then it is kept anew.
     """
     skill = thing_name("skill", name)
     if skill is None:
@@ -57,13 +58,13 @@ async def skill_not_kept(
     known = await context.own.get(KeptThings).store.get(skill)
     if isinstance(known, Failure):
         return known
-    if known is not None:
-        return None
     for put in reversed(puts_in_use(now.rows)):
         record = await stores.configs.get(put.config)
         if isinstance(record, Failure):
             return record
         if name in skill_texts(record):
+            if known is not None and put.at <= known.at:
+                return None
             return skill_set_aside(context, name, put.config)
     return None
 

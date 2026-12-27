@@ -263,11 +263,10 @@ def delete_refused(
 
 
 def remove_packets(audit_dir: Path, session_id: str) -> bool:
-    """Remove a deleted session's audit packets, and say whether they are gone.
+    """Remove an emptied session's audit packets, and say whether they are gone.
 
     They are its folder in `audit_dir`, a copy of its words outside its rows.
-    The audit writes a packet before it reads the session again, so either
-    this removes the packet or the audit sees the session gone. Doing it
+    The audit keeps no packet of a session that is deleted by then. Doing it
     twice is harmless.
     """
     return _remove_folder(audit_dir / session_id)

@@ -25,6 +25,7 @@ from lamplighter.app import service
 from lamplighter.app.account_models import HostedClients
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record, draft_now
+from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link import (
     LinkContext,
     LinkService,
@@ -34,7 +35,6 @@ from lamplighter.app.link import (
 )
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.handlers import listed_capabilities
-from lamplighter.app.link.manage_sessions import ManageSessionsParts
 from lamplighter.app.link.reply_place import ReplyPlaceParts
 from lamplighter.app.link.search import SearchParts
 from lamplighter.app.link.settings import settings_mark
@@ -1041,12 +1041,12 @@ def test_the_move_s_wire_reads_the_paired_phone_at_each_move(
         dataclasses.replace(running.settings.get(), telegram_user_id=4242)
     )
     assert moves.phone() == "chat:4242"
-    # The exports' parts are wired in the service too, and a delete
+    # The kept things are wired in the service too, and emptying a chat
     # clears the audit's packets in the store's own folder.
-    exports = context.own.get(ManageSessionsParts)
+    kept = context.own.get(KeptThings)
     packets = Path(made.config.store.dir) / AUDIT_FOLDER / "sess-gone"
     packets.mkdir(parents=True)
-    assert exports.remove_packets("sess-gone")
+    assert kept.remove_packets("sess-gone")
     assert not packets.exists()
 
 

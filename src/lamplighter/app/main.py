@@ -196,7 +196,6 @@ from lamplighter.adapters.sqlite import (
     hashes_in_use,
     open_database,
     open_read_only,
-    remove_packets,
     sessions_running,
     store_sizes,
 )
@@ -520,7 +519,6 @@ from lamplighter.core import (
 from lamplighter.core.kept_file import keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.ports import (
-    AUDIT_FOLDER,
     ActStore,
     Anchor,
     BlobStore,
@@ -4769,11 +4767,6 @@ async def _delete(
     if isinstance(saved, Failure):
         return _failed(saved)
     print(f"Deleted session {session_id}. You can bring it back for 30 days.")
-    packets = Path(config.store.dir) / AUDIT_FOLDER
-    if not remove_packets(packets, session_id):
-        left = packets / session_id
-        print(f"The session's audit packets in {left} could not be removed.")
-        print("Remove that folder yourself.")
     return 0
 
 

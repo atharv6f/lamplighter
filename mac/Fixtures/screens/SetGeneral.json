@@ -121,6 +121,12 @@
               "deleted_at": "2026-11-26T10:00:00Z"
             },
             {
+              "thing_kind": "job",
+              "id": "bins-reminder",
+              "title": "Bins reminder",
+              "deleted_at": "2026-11-24T10:00:00Z"
+            },
+            {
               "thing_kind": "skill",
               "id": "email-tone",
               "title": "email-tone",

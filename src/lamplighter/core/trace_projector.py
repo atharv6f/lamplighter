@@ -1,18 +1,19 @@
 """Turns the log into stored spans, one batch of events per pass.
 
-A pass reads the cursor, reads the events after it, has the sink forget
-each session gone for good in them, builds the spans that became whole in them,
-puts what each model was sent into its span, hands the spans to the sink,
-and moves the cursor only after the sink said they are stored. So the
-cursor never passes a span the trace store does not hold or a session gone
-for good that it still holds, and a kill or a failure anywhere costs at most one
-batch sent twice, which the store drops.
+A pass reads the cursor, reads the events after it, has the sink forget each
+session gone for good in them, builds the spans that became whole in them
+and those of each session brought back in them, puts what each model was
+sent into its span, hands the spans to the sink, and moves the cursor only
+after the sink said they are stored. So the cursor never passes a span the
+trace store does not hold or a session gone for good that it still holds,
+and a kill or a failure anywhere costs at most one batch sent twice, which
+the store drops.
 """
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from lamplighter.core.event_types import SESSION_EMPTIED
+from lamplighter.core.event_types import SESSION_BROUGHT_BACK, SESSION_EMPTIED
 from lamplighter.core.run_spans import WholeSpan, spans_of_run
 from lamplighter.core.span_requests import with_requests
 from lamplighter.ports import (
@@ -89,7 +90,10 @@ class TraceProjector:
         runs = await self._extended(events, seen.pos)
         if isinstance(runs, Failure):
             return runs
-        whole = _whole_in(runs.values(), seen.pos, last)
+        back = await self._brought_back(events, seen.pos)
+        if isinstance(back, Failure):
+            return back
+        whole = back + _whole_in(runs.values(), seen.pos, last)
         failed = await self._forget_emptied(events) or await self._send(whole)
         if failed is not None:
             return failed
@@ -104,8 +108,7 @@ class TraceProjector:
     async def _forget_emptied(self, events: Sequence[Event]) -> Failure | None:
         """Take each session gone for good in the batch out of the trace store.
 
-        A deleted session keeps its spans until then: they were sent once,
-        and bringing it back would not send them again.
+        A deleted session keeps its spans until then, as it keeps its rows.
         """
         for event in events:
             if event.type != SESSION_EMPTIED:
@@ -116,6 +119,32 @@ class TraceProjector:
             if failed is not None:
                 return failed
         return None
+
+    async def _brought_back(
+        self, events: Sequence[Event], after: int
+    ) -> list[WholeSpan] | Failure:
+        """Give the spans up to `after` of each session brought back in the batch.
+
+        A session deleted before a pass read its last events was never sent
+        whole, and those events are back at places the cursor has passed. The
+        store drops a span it holds already.
+        """
+        sessions = {
+            str(event.payload["session"])
+            for event in events
+            if event.type == SESSION_BROUGHT_BACK
+        }
+        whole: list[WholeSpan] = []
+        for session_id in sorted(sessions):
+            read = await self._log.read(session_id, 0)
+            if isinstance(read, Failure):
+                return read
+            runs: dict[str, list[Event]] = {}
+            for event in read:
+                if event.run_id is not None:
+                    runs.setdefault(event.run_id, []).append(event)
+            whole.extend(_whole_in(runs.values(), 0, after))
+        return whole
 
     async def _send(self, whole: Sequence[WholeSpan]) -> Failure | None:
         """Put each model call's request into its span, and export the spans."""

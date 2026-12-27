@@ -27,6 +27,12 @@ def _no_files(hashes: Set[str]) -> None:
     raise AssertionError(f"the tests' link emptied files: {hashes}")
 
 
+def _no_packets(session_id: str) -> bool:
+    raise AssertionError(f"the tests' link emptied {session_id}")
+
+
 def kept_things(loop: Loop) -> KeptThings:
     """Give the parts of a link with nothing deleted, over the loop's memory."""
-    return KeptThings(NothingDeleted(), loop.memory, _no_files, lambda: True)
+    return KeptThings(
+        NothingDeleted(), loop.memory, _no_files, _no_packets, lambda: True
+    )

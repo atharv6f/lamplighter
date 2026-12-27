@@ -19,7 +19,6 @@ need not open a chat to delete it. A message on its way to the phone
 still holds it.
 """
 
-import logging
 import os
 from collections.abc import Awaitable, Callable, Mapping, Set
 from dataclasses import dataclass
@@ -48,7 +47,6 @@ from lamplighter.ports import (
     utc_text,
 )
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
     SessionDeleteParams,
@@ -60,8 +58,6 @@ from lamplighter.ports.owner_records import (
     SessionRenameParams,
     SessionRenameReturns,
 )
-
-_log = logging.getLogger(__name__)
 
 # The words for each check that keeps a session from being deleted, by the
 # name the store gives it, with the refusal's reason. An open run's words are
@@ -98,15 +94,12 @@ class ManageSessionsParts:
 
     `delete_refused` gives the store's refusal of a session's delete now,
     or None. It takes the out ids of the session's replies that only wait
-    for the Mac, which do not hold it. `remove_packets` removes a deleted
-    session's audit packets, a copy of its words outside its rows, and says
-    whether they went.
+    for the Mac, which do not hold it.
     """
 
     export: Callable[[str, Path], Awaitable[Exported | Failure]]
     folder_for: Callable[[str, str], str]
     delete_refused: Callable[[str, Set[str]], Failure | None]
-    remove_packets: Callable[[str], bool]
 
 
 async def session_rename(
@@ -243,34 +236,6 @@ async def session_delete(
     return Plan(Saved(delete_change(chat, unshown, at), result, clash=clash), state="")
 
 
-async def clear_deleted(
-    context: LinkContext, params: SessionDeleteParams, answer: JsonObject
-) -> JsonObject:
-    """Remove a deleted session's audit packets, then answer.
-
-    A delete saves no refusal, so this runs only after a delete was saved.
-    """
-    parts = context.own.get(ManageSessionsParts)
-    if not parts.remove_packets(params.session):
-        # The rows are put aside, so this is told in the log, not undone.
-        _log.warning("A deleted session's audit packets could not be removed.")
-    return answer
-
-
-async def delete_again(
-    context: LinkContext, params: SessionDeleteParams, saved: JsonObject
-) -> JsonObject | Failure:
-    """Answer a repeat of a saved delete, and clear what the first left.
-
-    A kill between the save and its clearing leaves the clearing undone,
-    so the repeat does it.
-    """
-    pos = await context.log.head()
-    if isinstance(pos, Failure):
-        return pos
-    return await clear_deleted(context, params, {**saved, "at_pos": pos})
-
-
 def _kept_by(
     refused: Failure | None, session: records.Session
 ) -> Refusal | Failure | None:
@@ -365,10 +330,5 @@ ACTS: Mapping[str, ActRow] = {
     "session.export": ActRow(handler=session_export),
     # A turn writes the session's rows as it goes, so a delete waits for
     # every lane to be quiet and holds them until its rows are gone.
-    "session.delete": ActRow(
-        handler=session_delete,
-        after_save=clear_deleted,
-        on_repeat=delete_again,
-        quiet_lanes=True,
-    ),
+    "session.delete": ActRow(handler=session_delete, quiet_lanes=True),
 }

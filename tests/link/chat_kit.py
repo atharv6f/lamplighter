@@ -328,7 +328,7 @@ def chat_bench(tmp_path: Path) -> ChatBench:
                 ImageParts(FakeImagePreparer(), InMemoryBlobStore(MOST_PREPARED_BYTES)),
                 FileParts(FakePdfReader(), InMemoryBlobStore(MOST_FILE_BYTES)),
                 version_stores(tmp_path / "version"),
-                kept_things(connection, InMemoryMemoryStore(), None),
+                kept_things(connection, InMemoryMemoryStore(), None, tmp_path),
             ]
         ),
         proofs=lambda: service.proofs,

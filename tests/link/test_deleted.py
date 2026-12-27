@@ -17,8 +17,12 @@ from lamplighter.app.link import MARKS
 from lamplighter.app.link.deleted import deleted_list
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.core import forgotten
-from lamplighter.core.event_types import SESSION_BROUGHT_BACK, SESSION_EMPTIED
+from lamplighter.core.event_types import (
+    SESSION_BROUGHT_BACK,
+    SESSION_EMPTIED,
+)
 from lamplighter.ports import (
+    AUDIT_FOLDER,
     ActChange,
     ByLamplighter,
     ByYou,
@@ -289,7 +293,7 @@ def test_a_repeat_gives_the_first_answer(bench: Bench) -> None:
 # Emptying.
 
 
-def test_emptying_leaves_nothing_to_bring_back(bench: Bench) -> None:
+def test_emptying_leaves_nothing_to_bring_back(bench: Bench, tmp_path: Path) -> None:
     store = facts(bench, FISH)
     put = run(bench.blobs.put(b"a made-up image", "image/png"))
     assert not isinstance(put, Failure), put
@@ -297,6 +301,8 @@ def test_emptying_leaves_nothing_to_bring_back(bench: Bench) -> None:
     bench.started(CHAT)
     bench.save(CHAT, "note", {"file": to_plain(put)})
     bench.delete(CHAT)
+    packets = tmp_path / AUDIT_FOLDER / CHAT
+    packets.mkdir(parents=True)
     remove_folder(bench, garden)
     forget(bench, store, FISH)
     answer = empty(bench)
@@ -315,6 +321,7 @@ def test_emptying_leaves_nothing_to_bring_back(bench: Bench) -> None:
     run(bench.sweeping(0.0))
     (told,) = bench.swept
     assert put.sha256 in told
+    assert not packets.exists()
 
 
 def test_a_list_that_changed_since_you_saw_it_is_not_emptied(bench: Bench) -> None:
@@ -338,6 +345,42 @@ def emptier(bench: Bench) -> DailyEmptier:
     return DailyEmptier(
         EmptierParts(kept, parts.acts, bench.clock, parts.lock, lambda: None)
     )
+
+
+def test_a_fact_forgotten_before_deletes_were_noted_is_emptied_only_by_you(
+    bench: Bench,
+) -> None:
+    old = forgotten(FISH, "forgotten", "2026-01-01T00:00:00.000Z")
+    store = facts(bench, old)
+    assert run(emptier(bench)(0.0)) is None
+    assert store.by_id[FISH.id] == old
+    done(empty(bench), bench)
+    assert store.by_id[FISH.id].text == ""
+
+
+def test_the_daily_emptying_clears_the_log_file_and_wakes_what_shows_it(
+    bench: Bench,
+) -> None:
+    called: list[str] = []
+
+    def cleared() -> bool:
+        called.append("cleared")
+        return True
+
+    parts = bench.runner_parts
+    kept = dataclasses.replace(bench.context.own.get(KeptThings), clear_log=cleared)
+    tick = DailyEmptier(
+        EmptierParts(
+            kept, parts.acts, bench.clock, parts.lock, lambda: called.append("told")
+        )
+    )
+    assert run(tick(0.0)) is None
+    assert called == []
+    bench.started(CHAT)
+    bench.delete(CHAT)
+    later(bench, days=30)
+    assert run(tick(0.0)) is None
+    assert called == ["cleared", "told"]
 
 
 def test_a_thing_is_emptied_on_the_day_its_30_days_are_over(bench: Bench) -> None:

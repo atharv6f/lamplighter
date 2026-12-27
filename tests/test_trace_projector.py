@@ -316,3 +316,23 @@ def test_a_deleted_session_keeps_its_spans_while_it_can_come_back() -> None:
     made.log.shown = len(made.log.events)
     made.run_pass()
     assert held_of(made, SESSION_ATTRIBUTE) == {"sess-a", "sess-b"}
+
+
+def test_a_session_brought_back_sends_what_a_pass_never_read() -> None:
+    run_of = plain_run()
+    made = Setup(run_of)
+    own = list(run_of.log.events)
+    gone = {"session": run_of.session, "events": len(own)}
+    run_of.log.add(service_session_id(), None, "session_deleted", gone)
+    # Deleted before a pass came by: the log holds none of its events.
+    made.log.events = [e for e in run_of.log.events if e.session_id != run_of.session]
+    made.log.shown = len(made.log.events)
+    made.run_pass()
+    assert made.held() == {}
+
+    back = {"session": run_of.session}
+    run_of.log.add(service_session_id(), None, "session_brought_back", back)
+    made.log.events = list(run_of.log.events)
+    made.log.shown = len(made.log.events)
+    made.run_pass()
+    assert made.held() == {m.span.span_id: m.span for m in spans_of_run(own)} != {}

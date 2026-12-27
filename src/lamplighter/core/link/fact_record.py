@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 
 from lamplighter.core.link.marked_text import marked
-from lamplighter.core.memory_moves import HELD_DAYS, LOOK_AGAIN_DAYS
+from lamplighter.core.memory_moves import HELD_DAYS, LOOK_AGAIN_DAYS, held_since
 from lamplighter.ports import (
     MemoryItem,
     MemoryStatus,
@@ -186,8 +186,8 @@ def _comes_after(item: MemoryItem, group: str, place: tuple[str, str]) -> bool:
 def _discard_at(item: MemoryItem) -> str | None:
     if item.status != "quarantined":
         return None
-    made = datetime.fromisoformat(item.created_at)
-    return utc_text(made + timedelta(days=HELD_DAYS))
+    since = datetime.fromisoformat(held_since(item))
+    return utc_text(since + timedelta(days=HELD_DAYS))
 
 
 def _reason(item: MemoryItem) -> records.MarkedText | None:
