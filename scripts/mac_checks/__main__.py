@@ -1,6 +1,7 @@
 """The queue's command line: `uv run python -m scripts.mac_checks <command>`."""
 
 import argparse
+import fcntl
 import os
 import signal
 import sys
@@ -12,17 +13,17 @@ from typing import NoReturn, cast
 from scripts.mac_checks.check_commit import check_commit
 from scripts.mac_checks.checks import CHECKS
 from scripts.mac_checks.code_copy import UnknownCommit, commit_on_a_branch, fetch
-from scripts.mac_checks.held_copy import held_copy
 from scripts.mac_checks.one_command import Clocks, Ended
 from scripts.mac_checks.waiting_line import Request, WaitingLine
 
-# Everything the queue keeps: its clone, its copies, its requests and what
+# Everything the queue keeps: its clone, its copy, its requests and what
 # each check printed.
 HOME = Path.home() / "lamplighter-mac-checks"
 CLONE = HOME / "repo"
-# One commit is checked in each copy at a time. Two, since the model on this
-# Mac holds about half of its memory.
-COPIES = (HOME / "copy-1", HOME / "copy-2")
+# One commit is checked at a time. Two Swift builds at once took more than
+# twice as long as one on an M5 Pro, and left little memory for the model on
+# this Mac.
+COPY = HOME / "copy"
 
 
 def add(line: WaitingLine, commit: str, checks: Sequence[str], asked_by: str) -> int:
@@ -40,33 +41,36 @@ def add(line: WaitingLine, commit: str, checks: Sequence[str], asked_by: str) ->
 
 
 def run(line: WaitingLine) -> int:
-    """Check waiting commits one after another in a free copy, until none waits.
+    """Check waiting commits one after another, until none waits.
 
-    Started once for each commit added: when every copy is held, the runs
-    that hold them take the new commit too, so this one has nothing to do.
+    Started once for each commit added: while another run goes on, it takes
+    the new commit too, so this one has nothing to do.
     """
     while True:
-        with held_copy(COPIES) as copy:
-            if copy is None:
-                print("Every copy is in use. A run going on takes what waits.")
+        # The lock belongs to the open file, so macOS lets go of it when the
+        # run that holds it ends, however it ends.
+        with (HOME / "run.lock").open("w") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                print("A run is going on, and takes what waits.")
                 return 0
-            line.put_back(copy.name)
-            while request := line.take(copy.name):
-                print(f"{described(request)}: started in {copy.name}", flush=True)
-                result = check_commit(
-                    request,
-                    CLONE,
-                    copy,
-                    output_folder(request),
-                    os.environ,
-                    Clocks(wall=time.time, awake=time.monotonic),
-                )
-                line.finish(copy.name, request, result)
-                print(found(request, result), flush=True)
-        # One added after the last look, while the copy was still held, has
+            _check_all(line)
+        # One added after the last look, while the lock was still held, has
         # no run of its own.
         if not line.waiting():
             return 0
+
+
+def _check_all(line: WaitingLine) -> None:
+    line.put_back()
+    while request := line.take():
+        print(f"{described(request)}: started", flush=True)
+        output = output_folder(request)
+        clocks = Clocks(wall=time.time, awake=time.monotonic)
+        result = check_commit(request, CLONE, COPY, output, os.environ, clocks)
+        line.finish(request, result)
+        print(found(request, result), flush=True)
 
 
 def show(line: WaitingLine) -> int:

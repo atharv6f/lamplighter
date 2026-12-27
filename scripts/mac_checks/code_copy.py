@@ -1,7 +1,7 @@
-"""One of the queue's own copies of the code, put at a commit for each check.
+"""The queue's own copy of the code, put at each commit it checks.
 
-The copies are worktrees of a clone only the queue uses, so no check reads
-or changes the folder you work in, and two checks never share one.
+The copy is a worktree of a clone only the queue uses, so no check reads or
+changes the folder you work in.
 """
 
 import subprocess
@@ -39,7 +39,7 @@ def commit_on_a_branch(clone: Path, name: str) -> str:
 
 
 def put_at(clone: Path, copy: Path, commit: str) -> None:
-    """Put the copy at the commit, with nothing an earlier check left.
+    """Put the copy at the commit, with nothing an earlier commit left.
 
     What earlier builds compiled goes too, so a pass never rests on it.
     """

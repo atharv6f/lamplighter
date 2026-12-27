@@ -17,7 +17,6 @@ from pathlib import Path
 import pytest
 
 from scripts.mac_checks import check_commit as checking
-from scripts.mac_checks.held_copy import held_copy
 from scripts.mac_checks.one_command import Clocks, Ended, environment, run_command
 from scripts.mac_checks.waiting_line import WaitingLine
 from tests.bench_kit import git
@@ -120,14 +119,34 @@ def test_a_commit_is_checked_and_its_output_kept(queue: Queue) -> None:
     assert "for A thread" in shown and "for Another thread" in shown
 
 
-def test_each_check_starts_from_the_commits_own_files_alone(queue: Queue) -> None:
+def test_a_commit_starts_clean_and_its_checks_share_what_they_build(
+    queue: Queue,
+) -> None:
     (queue.github / ".gitignore").write_text("build/\n")
-    rule = "mac-check mac-link-check:\n\t@test ! -e build && mkdir build\n"
-    one = queue.commit(rule)
-    queue.ask("add", one, "app", "link", "--asked-by", "A thread")
-    queue.ask("add", one, "app", "--asked-by", "A thread")
+    commit = queue.commit(
+        "mac-check:\n\t@test ! -e build && mkdir build\n"
+        "mac-link-check:\n\t@test -e build\n"
+    )
+    for _ in range(2):
+        queue.ask("add", commit, "app", "link", "--asked-by", "A thread")
 
-    assert queue.ask("run").count(": passed") == 3
+    assert queue.ask("run").count(": passed") == 4
+
+
+def test_a_second_run_leaves_the_work_to_the_first(queue: Queue) -> None:
+    go_on = queue.home / "go-on"
+    commit = queue.commit(
+        f"mac-check:\n\t@while ! test -e {go_on}; do sleep 0.05; done\n"
+    )
+    queue.ask("add", commit, "app", "--asked-by", "A thread")
+    first = queue.start("run")
+    wait_for(lambda: "running" in queue.ask("show"))
+    queue.ask("add", commit, "app", "--asked-by", "Another thread")
+
+    assert "A run is going on" in queue.ask("run")
+
+    go_on.touch()
+    assert first.communicate(timeout=20)[0].count("app: passed") == 2
 
 
 def test_a_check_gets_no_key_from_the_shell(queue: Queue) -> None:
@@ -210,44 +229,14 @@ def test_the_built_apps_are_taken_out_of_the_macs_list(
     assert not app.exists()
 
 
-def test_a_copy_is_held_by_one_run_at_a_time(tmp_path: Path) -> None:
-    copies = (tmp_path / "copy-1", tmp_path / "copy-2")
-    with held_copy(copies) as first, held_copy(copies) as second:
-        assert (first, second) == copies
-        with held_copy(copies) as third:
-            assert third is None
-    with held_copy(copies) as again:
-        assert again == copies[0]
-
-
-def test_two_runs_never_take_the_same_commit(tmp_path: Path) -> None:
-    line = WaitingLine(tmp_path)
-    for _ in range(3):
-        line.add("a" * 40, ["app"], "A thread")
-    taken = [line.take("copy-1"), line.take("copy-2"), line.take("copy-1")]
-    assert [request and request.number for request in taken] == [1, 2, 3]
-    assert line.take("copy-2") is None
-
-
-def test_only_the_holder_of_a_copy_puts_its_commit_back(tmp_path: Path) -> None:
-    line = WaitingLine(tmp_path)
-    line.add("a" * 40, ["app"], "A thread")
-    line.add("b" * 40, ["app"], "A thread")
-    line.take("copy-1")
-    line.take("copy-2")
-    line.put_back("copy-2")
-    assert [request.number for request in line.waiting()] == [2]
-    assert [request.number for request in line.running()] == [1]
-
-
 def test_a_number_is_never_used_again(tmp_path: Path) -> None:
     line = WaitingLine(tmp_path)
     first = line.add("a" * 40, ["app"], "A thread")
-    assert line.take("copy-1") == first
+    assert line.take() == first
     second = line.add("b" * 40, ["app"], "A thread")
-    line.finish("copy-1", first, PASSED)
-    assert line.take("copy-1") == second
-    line.finish("copy-1", second, PASSED)
+    line.finish(first, PASSED)
+    assert line.take() == second
+    line.finish(second, PASSED)
     assert line.add("c" * 40, ["app"], "A thread").number == 3
     assert line.done() == [(first, PASSED), (second, PASSED)]
 

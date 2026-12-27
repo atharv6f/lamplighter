@@ -1,10 +1,8 @@
 """The commits that wait for a check, that are being checked, and that are done.
 
 Each request is one file, and the folder it is in says where it stands:
-`waiting`, `running/<copy>` for the copy of the code it is checked in, or
-`done`. A move between folders is one step on the disk, so a queue killed
-part way holds each request once, and two that take at the same moment
-never get the same one.
+`waiting`, `running` or `done`. A move between folders is one step on the
+disk, so a queue killed part way holds each request once.
 """
 
 import json
@@ -34,7 +32,7 @@ class WaitingLine:
         self._waiting = folder / "waiting"
         self._running = folder / "running"
         self._done = folder / "done"
-        for part in (self._waiting, self._done):
+        for part in (self._waiting, self._running, self._done):
             part.mkdir(parents=True, exist_ok=True)
 
     def add(self, commit: str, checks: Sequence[str], asked_by: str) -> Request:
@@ -56,33 +54,28 @@ class WaitingLine:
                 draft.unlink()
                 return request
 
-    def take(self, copy: str) -> Request | None:
-        """Move the oldest waiting request to those the copy runs, and give it."""
-        running = self._running / copy
-        running.mkdir(parents=True, exist_ok=True)
-        for file in _in_order(self._waiting):
-            try:
-                return _read(file.rename(running / file.name))
-            except FileNotFoundError:
-                # The other copy took it first.
-                continue
-        return None
+    def take(self) -> Request | None:
+        """Move the oldest waiting request to the running ones, and give it."""
+        waiting = _in_order(self._waiting)
+        if not waiting:
+            return None
+        return _read(waiting[0].rename(self._running / waiting[0].name))
 
-    def finish(self, copy: str, request: Request, result: Mapping[str, Ended]) -> None:
-        """Move a request the copy ran to the done ones, with what was found."""
-        file = self._running / copy / f"{request.number}.json"
+    def finish(self, request: Request, result: Mapping[str, Ended]) -> None:
+        """Move a running request to the done ones, with what was found."""
+        file = self._running / f"{request.number}.json"
         ended = {name: asdict(end) for name, end in result.items()}
         kept = asdict(request) | {"result": ended}
         file.write_text(json.dumps(kept, indent=2))
         file.rename(self._done / file.name)
 
-    def put_back(self, copy: str) -> None:
-        """Let a request that the copy was stopped in the middle of wait again.
+    def put_back(self) -> None:
+        """Let a request that a run was stopped in the middle of wait again.
 
-        Only for the one that now holds the copy, since a request another
-        is running would be taken twice.
+        Only for the one run going on, since a request another is checking
+        would be taken twice.
         """
-        for file in _in_order(self._running / copy):
+        for file in _in_order(self._running):
             file.rename(self._waiting / file.name)
 
     def waiting(self) -> list[Request]:
@@ -91,7 +84,7 @@ class WaitingLine:
 
     def running(self) -> list[Request]:
         """Give the requests being checked now."""
-        return [_read(file) for file in _in_order(self._running, "*/*.json")]
+        return [_read(file) for file in _in_order(self._running)]
 
     def done(self) -> list[tuple[Request, dict[str, Ended]]]:
         """Give the finished requests, each with how its checks ended."""
@@ -101,14 +94,14 @@ class WaitingLine:
         # In the order a request moves, so one that moves meanwhile is seen.
         files = [
             *self._waiting.glob("*.json"),
-            *self._running.glob("*/*.json"),
+            *self._running.glob("*.json"),
             *self._done.glob("*.json"),
         ]
         return [int(file.stem) for file in files]
 
 
-def _in_order(folder: Path, pattern: str = "*.json") -> list[Path]:
-    return sorted(folder.glob(pattern), key=lambda file: int(file.stem))
+def _in_order(folder: Path) -> list[Path]:
+    return sorted(folder.glob("*.json"), key=lambda file: int(file.stem))
 
 
 def _read(file: Path) -> Request:

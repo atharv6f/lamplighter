@@ -35,7 +35,8 @@ def check_commit(
 ) -> dict[str, Ended]:
     """Run the checks the request names, and give how each ended.
 
-    Each starts from the commit's own files alone. What a check printed is
+    The first starts from the commit's own files alone, and each later one
+    may use what the ones before it built from them. What a check printed is
     kept under the output folder, and so are the pictures it drew that are
     not as the saved ones.
     """
@@ -44,9 +45,9 @@ def check_commit(
     env = environment(
         given, {"UV_PYTHON": PYTHON, "SNAPSHOT_ARTIFACTS": str(pictures / "differing")}
     )
+    put_at(clone, copy, request.commit)
     ended: dict[str, Ended] = {}
     for name in request.checks:
-        put_at(clone, copy, request.commit)
         check = CHECKS[name]
         ended[name] = run_until_awake(
             partial(
