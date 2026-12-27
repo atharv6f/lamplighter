@@ -24,6 +24,10 @@ private func question(_ id: String = "made-up-question", shown: String = "made-u
 
 private let ask = ProofAsk(pick: .presence, signing: "made-up yes", reason: "Push")
 
+@MainActor private final class OneFlag {
+    var isUp = false
+}
+
 /// A card on a Mac whose finger the test plays.
 @MainActor private final class WaitRig {
     let finger: ScriptedFinger
@@ -50,6 +54,17 @@ private let ask = ProofAsk(pick: .presence, signing: "made-up yes", reason: "Pus
         let task = Task { await card.waitForTouch(proving: ask, .yes) { self.isInSight } }
         while await finger.waits == before, !Task.isCancelled { await Task.yield() }
         return task
+    }
+
+    /// Returns once the wait ended, or its answer left the app, which no test
+    /// that calls this wants: such an answer would wait for ever.
+    func settle(_ wait: Task<Void, Never>) async {
+        let ended = OneFlag()
+        Task {
+            await wait.value
+            ended.isUp = true
+        }
+        while !ended.isUp, card.answer?.state == .ready, !Task.isCancelled { await Task.yield() }
     }
 }
 
@@ -132,7 +147,7 @@ private let ask = ProofAsk(pick: .presence, signing: "made-up yes", reason: "Pus
         let wait = await made.wait()
         change(made)
         await made.finger.touch()
-        await wait.value
+        await made.settle(wait)
         #expect(made.card.answer?.state == .ready, "\(name)")
         #expect(await made.rig.link.nextIsOnlyARead(farEnd), "\(name)")
     }
@@ -145,7 +160,7 @@ private let ask = ProofAsk(pick: .presence, signing: "made-up yes", reason: "Pus
     let wait = await made.wait()
     wait.cancel()
     await made.finger.touch()
-    await wait.value
+    await made.settle(wait)
     #expect(made.card.answer?.state == .ready)
     #expect(await made.rig.link.nextIsOnlyARead(farEnd))
 }
@@ -175,7 +190,7 @@ private let ask = ProofAsk(pick: .presence, signing: "made-up yes", reason: "Pus
     made.card.finger?.isReady(other)
     made.card.finger?.clicked(other.id)
     await made.finger.touch()
-    await wait.value
+    await made.settle(wait)
     #expect(made.card.answer?.state == .ready)
     #expect(await made.rig.link.nextIsOnlyARead(farEnd))
     #expect(made.card.finger?.holder == other.id)
@@ -214,7 +229,7 @@ private let ask = ProofAsk(pick: .presence, signing: "made-up yes", reason: "Pus
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aPromptWhoseActEndedMeanwhileIsNeverShown() async {
-    let presence = ScriptedPresence()
+    let presence = ScriptedPresence(answers: [.cancelled])
     let made = WaitRig(presence: presence)
     _ = await made.rig.link.connect()
     await made.takeTheTurn()
