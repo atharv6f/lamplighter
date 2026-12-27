@@ -562,7 +562,7 @@ def _two_notions(bench: Bench) -> Acts:
 
 
 def _changes_of(bench: Bench, server: str) -> list[tuple[object, ...]]:
-    connection = opened(bench.review.store.with_name("link") / "acts.db")
+    connection = opened(bench.review.store.with_name("link") / "state.db")
     found = asyncio.run(SqliteChangeStore(connection).of(ThingName("account", server)))
     assert not isinstance(found, Failure), found
     assert all(isinstance(each.by, ByYou) for each in found)
