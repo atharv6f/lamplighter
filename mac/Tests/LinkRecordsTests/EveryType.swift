@@ -79,6 +79,7 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "AtTimesStart": { try JSONEncoder().encode(try JSONDecoder().decode(AtTimesStart.self, from: $0)) },
     "EveryStart": { try JSONEncoder().encode(try JSONDecoder().decode(EveryStart.self, from: $0)) },
     "OnceStart": { try JSONEncoder().encode(try JSONDecoder().decode(OnceStart.self, from: $0)) },
+    "EmailStart": { try JSONEncoder().encode(try JSONDecoder().decode(EmailStart.self, from: $0)) },
     "JobUntil": { try JSONEncoder().encode(try JSONDecoder().decode(JobUntil.self, from: $0)) },
     "JobNextStep": { try JSONEncoder().encode(try JSONDecoder().decode(JobNextStep.self, from: $0)) },
     "JobStanding": { try JSONEncoder().encode(try JSONDecoder().decode(JobStanding.self, from: $0)) },

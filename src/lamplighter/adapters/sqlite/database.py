@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 17
+LAYOUT_VERSION = 18
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -458,7 +458,20 @@ DELETED_LAYOUT = (
     "CREATE INDEX deleted_rows_thing ON deleted_rows (kind, thing_id)",
 )
 
-# What layout version 16 added to version 15: the folders of this Mac you
+# What layout version 16 added to version 15: up to where each job's mail was
+# looked at, and the new email that started a run.
+MAIL_LAYOUT = (
+    """CREATE TABLE mail_marks (
+  job_id   TEXT NOT NULL,
+  account  TEXT NOT NULL,
+  at       TEXT NOT NULL,
+  place    TEXT,
+  PRIMARY KEY (job_id, account)
+) STRICT, WITHOUT ROWID""",
+    "ALTER TABLE occurrences ADD COLUMN mail TEXT",
+)
+
+# What layout version 17 added to version 16: the folders of this Mac you
 # opened to the file tools.
 DISK_FOLDERS_LAYOUT = (
     """CREATE TABLE disk_folders (
@@ -469,7 +482,7 @@ DISK_FOLDERS_LAYOUT = (
 ) STRICT""",
 )
 
-# What layout version 17 added to version 16: the names you gave chats and your
+# What layout version 18 added to version 17: the names you gave chats and your
 # turns of Private, each found without going through the whole log. A search
 # reads both, and there are few of them among many events.
 SEARCH_LAYOUT = (
@@ -728,6 +741,7 @@ _STEPS = (
     ARTIFACTS_LAYOUT,
     SAVED_JOBS_LAYOUT,
     DELETED_LAYOUT,
+    MAIL_LAYOUT,
     DISK_FOLDERS_LAYOUT,
     SEARCH_LAYOUT,
 )

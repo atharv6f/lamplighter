@@ -719,6 +719,9 @@ def test_a_version_13_store_gains_the_saved_jobs_and_keeps_its_ledger_rows(
     assert not isinstance(rows, Failure), rows
     assert [(row.job_id, row.job_hash) for row in rows] == [("notes", "b" * 64)]
     assert moved.execute("SELECT count(*) FROM jobs").fetchone() == (0,)
+    # It has no mark of any mail yet, and its runs were started by none.
+    assert asyncio.run(SqliteJobLedger(moved).mail_marks()) == {}
+    assert [row.mail for row in rows] == [()]
     # A new row gives no hash of a jobs file, so a column for it must be gone.
     columns = moved.execute("PRAGMA table_info(occurrences)").fetchall()
     assert "jobs_hash" not in [column[1] for column in columns]

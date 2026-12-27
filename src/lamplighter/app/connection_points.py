@@ -40,6 +40,7 @@ from lamplighter.ports import (
     KeyCheck,
     KeyFile,
     LinkStore,
+    Mailbox,
     MemoryStore,
     ModelClient,
     ModelList,
@@ -146,6 +147,7 @@ POINTS: tuple[Point, ...] = (
     ),
     Point(KeyFile, ("JsonKeyFile",), ("test_key_file.py",)),
     Point(LinkStore, ("SqliteLinkStore",), ("test_link_store.py",)),
+    Point(Mailbox, ("GmailMailbox",), ("test_mailbox.py",)),
     Point(MemoryStore, ("FileMemoryStore",), ("test_memory_store.py",)),
     Point(ChangesMade, ("SqliteChangesMade",), ("test_changes_made.py",)),
     Point(

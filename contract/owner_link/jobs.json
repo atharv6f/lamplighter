@@ -55,7 +55,8 @@
    "values": {
     "times": "Times of the day.",
     "every": "Every so many minutes.",
-    "once": "One time."
+    "once": "One time.",
+    "email": "New email."
    }
   }
  },
@@ -247,6 +248,26 @@
      "at",
      "string",
      "The local time, as 2027-01-04 09:00."
+    ]
+   ]
+  },
+  "EmailStart": {
+   "doc": "A job starts when new email comes into one account. The service looks every five minutes.",
+   "fields": [
+    [
+     "kind",
+     "JobStartKind",
+     "`email`."
+    ],
+    [
+     "account",
+     "string",
+     "The account's id, as gmail2, which is its connector's name."
+    ],
+    [
+     "senders",
+     "[string]",
+     "The addresses and domains whose email counts, none for anyone's. Whoever sends an email writes its sender, so this is no proof of who sent it."
     ]
    ]
   },
@@ -481,7 +502,7 @@
     [
      "next_due",
      "Time?",
-     "When it is next due."
+     "When it is next due. New email comes at no known time, so a job that only email starts has none, and so has one that is paused or over."
     ]
    ]
   },
@@ -1550,7 +1571,8 @@
    "cases": {
     "times": "AtTimesStart",
     "every": "EveryStart",
-    "once": "OnceStart"
+    "once": "OnceStart",
+    "email": "EmailStart"
    }
   }
  }
