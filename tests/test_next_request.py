@@ -50,6 +50,10 @@ def test_what_ends_is_offered_until_its_end() -> None:
     )
 
 
+def test_a_name_that_begins_the_end_keeps_its_capital() -> None:
+    assert read(over_when="Osprey has signed") == KeepGoing("Osprey has signed")
+
+
 @pytest.mark.parametrize(
     "end",
     [

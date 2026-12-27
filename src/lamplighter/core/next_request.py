@@ -36,6 +36,9 @@ _NOTHING = frozenset(
 # that is longer, or holds more than plain words, is not used.
 _MOST_END_WORDS = 8
 _END = re.compile(r"[\w ,'’-]{1,60}")
+# The first words that go small in the middle of a sentence. Any other may be
+# a name.
+_SMALL_FIRST = frozenset({"A", "All", "An", "Every", "It", "The", "You", "Your"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,7 +78,8 @@ def read_next(reply: Reply) -> KeepGoing | None | Failure:
         return KeepGoing(None)
     if _END.fullmatch(end) is None or len(end.split()) > _MOST_END_WORDS:
         return None
-    return KeepGoing(end[0].lower() + end[1:])
+    first = end.split()[0]
+    return KeepGoing(first.lower() + end[len(first) :] if first in _SMALL_FIRST else end)
 
 
 def _fields(text: str) -> dict[str, str] | None:
