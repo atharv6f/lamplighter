@@ -2,6 +2,7 @@
 
 import pytest
 
+from lamplighter.core import csv_tab as module
 from lamplighter.core.csv_tab import csv_tab
 from lamplighter.ports import ReadCell
 
@@ -79,6 +80,13 @@ def test_a_day_is_read_once_the_column_says_which_number_is_the_month() -> None:
     # In January or in February: nobody can tell.
     assert values("1/2/2026", "3/4/2026") == ["1/2/2026", "3/4/2026"]
     assert values("31/31/2026") == ["31/31/2026"]
+
+
+def test_more_cells_than_an_excel_file_may_hold_are_no_table(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(module, "MOST_WORKBOOK_CELLS", 3)
+    assert csv_tab("teas", "a,b\nc,d\n") is None
 
 
 def test_true_and_false_are_ticks() -> None:

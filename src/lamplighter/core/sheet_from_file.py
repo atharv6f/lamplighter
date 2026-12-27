@@ -20,7 +20,7 @@ from lamplighter.core.cell_refs import (
     same_in_each_row,
 )
 from lamplighter.core.cell_types import cell_value, column_form
-from lamplighter.core.sheet import CellForm, form_settings
+from lamplighter.core.sheet import MOST_COLUMNS, MOST_ROWS, CellForm, form_settings
 from lamplighter.core.sheet_formula import (
     BadFormula,
     columns_added_up,
@@ -47,6 +47,13 @@ from lamplighter.ports import (
 # More rows with a formula under a table are rows of it, and no totals.
 _MOST_UNDER = 20
 _MOST_PLACES_TOLD = 5
+# A file of more is a form or a drawing made of cells, and no tables.
+_MOST_TABLES = 50
+NO_TABLE = "There is no table in it that code can copy. Read it, and write the sheet."
+TOO_LARGE = (
+    f"It is too large for a sheet, which holds up to {MOST_ROWS} rows and"
+    f" {MOST_COLUMNS} columns in a table, and {_MOST_TABLES} tables."
+)
 _TOTALS = ("", "total", "totals", "sum")
 _NOTES = "Notes"
 # A summary beside a table is a name and a number, or a number under its name.
@@ -97,8 +104,8 @@ def _places(places: Sequence[str]) -> str:
     return f"{said} and {more} more" if more > 0 else said
 
 
-def sheet_from_workbook(book: ReadWorkbook, name: str) -> SheetText | None:
-    """Give the sheet a file makes, or None when no cell of it holds anything.
+def sheet_from_workbook(book: ReadWorkbook, name: str) -> SheetText | str:
+    """Give the sheet a file makes, or why it makes none, as words for a model.
 
     `name` is the file's, without its ending.
     """
@@ -107,14 +114,16 @@ def sheet_from_workbook(book: ReadWorkbook, name: str) -> SheetText | None:
     notes: list[JsonValue] = []
     names: set[str] = set()
     tabs = [tab for tab in book.tabs if tab.cells]
-    for tab in tabs:
+    if not tabs:
+        return NO_TABLE
+    found_in = [(tab, tables_in(tab.cells)) for tab in tabs]
+    if not _fits([found for _, tables in found_in for found in tables]):
+        return TOO_LARGE
+    for tab, tables_found in found_in:
         # A file's only tab is mostly called Sheet1, which says nothing.
         called = one_line(tab.name if len(tabs) > 1 else _own(tab.name, name)) or name
         where = f"{called} " if len(tabs) > 1 else ""
-        makers = [
-            _TableMaker(tab, found, told, where, notes)
-            for found in tables_in(tab.cells)
-        ]
+        makers = [_TableMaker(tab, found, told, where, notes) for found in tables_found]
         main = max(makers, key=lambda maker: len(maker.cells))
         makers = [maker for maker in makers if not main.takes(maker)]
         for maker in makers:
@@ -122,8 +131,6 @@ def sheet_from_workbook(book: ReadWorkbook, name: str) -> SheetText | None:
             names.add(plain_name(table_name))
             tables.append(maker.table(table_name))
         notes += _notes(tab, where)
-    if not tables:
-        return None
     if notes:
         columns: list[JsonValue] = [{"name": "Where"}, {"name": "Note"}]
         tables.append(
@@ -136,6 +143,13 @@ def sheet_from_workbook(book: ReadWorkbook, name: str) -> SheetText | None:
         left_out.append(f"Not brought along: {', '.join(book.not_cells)}.")
     text = json.dumps({"tables": tables}, ensure_ascii=False)
     return SheetText(text, tuple(left_out))
+
+
+def _fits(tables: Sequence[FoundTable]) -> bool:
+    return len(tables) <= _MOST_TABLES and all(
+        len(table.names) <= MOST_COLUMNS and len(table.rows) <= MOST_ROWS
+        for table in tables
+    )
 
 
 def _own(tab: str, file: str) -> str:
@@ -166,6 +180,8 @@ class _TableMaker:
     under: Rows = field(init=False)
     area: Area = field(init=False)
     forms: dict[int, CellForm] = field(default_factory=dict[int, CellForm])
+    # The formulas above that became numbers, so the note leaves them out.
+    numbered: set[Place] = field(default_factory=set[Place])
     beside: list[tuple[str, ReadCell]] = field(
         default_factory=list[tuple[str, ReadCell]]
     )
@@ -196,9 +212,13 @@ class _TableMaker:
         if any(self._said(cell, self.area, None) is None for cell in sums):
             return False
         for cell in sums:
-            left = texts.get((cell.row, cell.column - 1))
-            above = texts.get((cell.row - 1, cell.column))
-            self.beside.append((left or above or "", cell))
+            left, above = (cell.row, cell.column - 1), (cell.row - 1, cell.column)
+            label = texts.pop(left, "") or texts.pop(above, "")
+            self.beside.append((label, cell))
+        self.notes += [
+            {"Where": f"{self.where}beside the table", "Note": text}
+            for text in texts.values()
+        ]
         return True
 
     def table(self, name: str) -> JsonObject:
@@ -294,7 +314,7 @@ class _TableMaker:
         """
         found: dict[Place, str] = {}
         for cells in under.values():
-            texts = [cell for cell in cells.values() if isinstance(cell.value, str)]
+            texts = [cell for cell in cells.values() if _is_typed_text(cell)]
             numbers = [cell for cell in cells.values() if _is_typed_number(cell)]
             formulas = [cell for cell in cells.values() if cell.formula]
             plain = len(texts) + len(numbers) + len(formulas) == len(cells)
@@ -346,6 +366,7 @@ class _TableMaker:
                 self.told.as_values.append(self._place(cell))
                 continue
             self._used(said)
+            self.numbered.add((cell.row, cell.column))
             self._add_number(numbers, label, cell, said.text)
         return numbers
 
@@ -356,8 +377,12 @@ class _TableMaker:
         totals: dict[int, str] = {}
         for cells in under.values():
             label = _label(cells)
+            if all(map(_is_typed_text, cells.values())):
+                self.notes.append(
+                    {"Where": f"{self.where}under the table", "Note": label}
+                )
             for at, cell in cells.items():
-                if isinstance(cell.value, str) and cell.formula is None:
+                if _is_typed_text(cell):
                     continue
                 said = self._said(cell, area, None)
                 formula = f"={cell.value!r}" if said is None else said.text
@@ -400,18 +425,27 @@ class _TableMaker:
 
     def _note(self) -> str:
         """Give the texts above the table, or put them with the notes when long."""
-        lines = [
-            " ".join(_shown(cell) for cell in cells.values() if cell.value is not None)
-            for cells in self.found.above.values()
-            if not any(cell.formula for cell in cells.values())
-        ]
-        note = ". ".join(filter(None, lines))
+        lines = [line for row in self.found.above.values() if (line := self._line(row))]
+        note = ". ".join(lines)
         if len(note) <= MOST_NAME_CHARS:
             return note
         self.notes += [
             {"Where": f"{self.where}above the table", "Note": line} for line in lines
         ]
         return ""
+
+    def _line(self, cells: RowCells) -> str:
+        """Give what a row above says, unless all of it is in a number already."""
+        left = [
+            cell
+            for cell in cells.values()
+            if cell.value is not None and (cell.row, cell.column) not in self.numbered
+        ]
+        if len(left) < len(cells) and [_shown(cell) for cell in left] == [
+            _label(cells)
+        ]:
+            return ""
+        return " ".join(map(_shown, left))
 
     # --- the rows
 
@@ -476,8 +510,12 @@ def _is_typed_number(cell: ReadCell) -> bool:
 
 def _label(cells: RowCells) -> str:
     """Give the text that stands beside the numbers of a row."""
-    texts = [c.value for c in cells.values() if isinstance(c.value, str)]
+    texts = [cell.value for cell in cells.values() if _is_typed_text(cell)]
     return one_line(texts[0]) if texts else ""
+
+
+def _is_typed_text(cell: ReadCell) -> bool:
+    return cell.formula is None and isinstance(cell.value, str)
 
 
 def _shown(cell: ReadCell) -> str:

@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from lamplighter.ports import ReadCell, ReadTab
+from lamplighter.ports import MOST_WORKBOOK_CELLS, ReadCell, ReadTab
 
 _SEPARATORS = (",", ";", "\t", "|")
 # The lines looked at to find what separates the cells.
@@ -69,6 +69,8 @@ def _rows(text: str, separator: str) -> list[list[str]] | None:
         rows = list(csv.reader(io.StringIO(text), delimiter=separator, strict=True))
     except csv.Error:
         # A quote is left open, or a cell is longer than one can be.
+        return None
+    if sum(map(len, rows)) > MOST_WORKBOOK_CELLS:
         return None
     if any(len(cell) > _MOST_CELL_CHARS for row in rows for cell in row):
         return None

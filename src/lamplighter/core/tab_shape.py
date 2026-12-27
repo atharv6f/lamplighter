@@ -73,9 +73,17 @@ def _under_each_other(rows: Rows) -> list[FoundTable]:
     held = {at: rows[at] for at in rows if at >= first}
     starts = [first]
     before = first
+    # The columns that hold something else than texts since the last header.
+    no_texts: set[int] = set()
     for at in list(held)[1:]:
-        if at > before + 1 and _is_new_header(held, starts[-1], at):
+        if at > before + 1 and _is_new_header(held, at, no_texts):
             starts.append(at)
+            no_texts = set()
+        no_texts |= {
+            column
+            for column, cell in held[at].items()
+            if not isinstance(cell.value, str) or cell.is_day
+        }
         before = at
     ends = [*starts[1:], None]
     return [
@@ -124,22 +132,15 @@ def _is_header(cells: RowCells) -> bool:
     )
 
 
-def _is_new_header(rows: Rows, start: int, at: int) -> bool:
+def _is_new_header(rows: Rows, at: int, no_texts: set[int]) -> bool:
     """Say whether a row under an empty one names columns of another table.
 
     A row of texts alone could be one more row of a table of texts, so the
     table before must hold something else in one of the same columns.
     """
     cells = rows[at]
-    if len(cells) < 2 or at + 1 not in rows or not _is_header(cells):
-        return False
-    return any(
-        not isinstance(cell.value, str) or cell.is_day
-        for row, before in rows.items()
-        if start < row < at
-        for column, cell in before.items()
-        if column in cells
-    )
+    named = len(cells) >= 2 and at + 1 in rows and _is_header(cells)
+    return named and not no_texts.isdisjoint(cells)
 
 
 def _names(columns: Sequence[int], header: RowCells | None) -> dict[int, str]:

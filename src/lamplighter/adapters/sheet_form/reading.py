@@ -14,7 +14,9 @@ from lamplighter.adapters.sheet_form.cells import WrongCell, read_cell
 from lamplighter.core.sheet import (
     AMOUNTS,
     CELL_TYPES,
+    MOST_COLUMNS,
     MOST_DECIMALS,
+    MOST_ROWS,
     SOURCE_KINDS,
     CellForm,
     CellType,
@@ -39,8 +41,6 @@ from lamplighter.ports import FIRST, JsonObject, JsonValue, NewPartId
 SOURCE = "_from"
 # A table of more rows is shown to a model in pieces, so it hasn't read them all.
 MOST_ROWS_SHOWN = 100
-_MOST_COLUMNS = 100
-_MOST_ROWS = 20_000
 _MOST_NAME_CHARS = 120
 _MOST_PROBLEMS = 12
 
@@ -193,8 +193,8 @@ class TableReader:
             for old in (there.get(plain_name(column.name)),)
         )
         table = replace(table, columns=among(columns))
-        if len(table.columns) > _MOST_COLUMNS:
-            raise Unfit(f"A table has at most {_MOST_COLUMNS} columns.")
+        if len(table.columns) > MOST_COLUMNS:
+            raise Unfit(f"A table has at most {MOST_COLUMNS} columns.")
         self._no_twins([column.name for column in table.columns], "columns")
         for column, (_, given) in zip(columns, named, strict=True):
             whole = self._with_formulas(table, column, given)
@@ -291,8 +291,8 @@ class TableReader:
         self, table: SheetTable, values: Sequence[JsonValue]
     ) -> tuple[SheetRow, ...]:
         """Read rows as the text has them, with no ids yet."""
-        if len(values) > _MOST_ROWS:
-            raise Unfit(f"A table has at most {_MOST_ROWS} rows.")
+        if len(values) > MOST_ROWS:
+            raise Unfit(f"A table has at most {MOST_ROWS} rows.")
         columns = {plain_name(column.name): column for column in table.columns}
         return tuple(
             self.row(columns, value, f"Row {at}")
@@ -356,8 +356,8 @@ class TableReader:
             [row.part_id for row in ordered], after, (*table.columns, *table.numbers)
         )
         ordered[place:place] = more.values()
-        if len(ordered) > _MOST_ROWS:
-            raise Unfit(f"A table has at most {_MOST_ROWS} rows.")
+        if len(ordered) > MOST_ROWS:
+            raise Unfit(f"A table has at most {MOST_ROWS} rows.")
         return replace(table, rows=tuple(ordered))
 
     def row(

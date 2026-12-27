@@ -71,6 +71,7 @@ def test_a_formula_of_a_row_is_said_with_names(formula: str, said: str | None) -
         "={1,2}",
         "=TABLE()",
         "=SUM(B3:",
+        "=B3" + "+1" * 5_000,
     ],
 )
 def test_a_formula_names_cannot_say_is_left_alone(formula: str) -> None:

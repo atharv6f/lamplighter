@@ -4,7 +4,12 @@ import json
 from typing import Any, cast
 
 from lamplighter.core.csv_tab import csv_tab
-from lamplighter.core.sheet_from_file import SheetText, sheet_from_workbook
+from lamplighter.core.sheet_from_file import (
+    NO_TABLE,
+    TOO_LARGE,
+    SheetText,
+    sheet_from_workbook,
+)
 from lamplighter.ports import (
     CellNote,
     ReadCell,
@@ -38,7 +43,7 @@ def cells(rows: Rows, first: int = 1) -> tuple[ReadCell, ...]:
 
 def made(*tabs: ReadTab, name: str = "Flat costs") -> SheetText:
     found = sheet_from_workbook(ReadWorkbook(tabs), name)
-    assert found is not None
+    assert isinstance(found, SheetText), found
     # Whatever a file holds, the form of a sheet takes what is made of it.
     ids = iter(range(100_000))
     parts = NO_SHEETS.read(found.text, lambda: f"p-{next(ids):012x}")
@@ -270,7 +275,7 @@ def test_notes_have_a_table_and_what_is_no_cell_is_named() -> None:
     second = ReadTab("Teas", cells((("Tea",), ("Oolong",))))
     book = ReadWorkbook((first, second), ("charts", "macros"))
     found = sheet_from_workbook(book, "Flat costs")
-    assert found is not None
+    assert isinstance(found, SheetText), found
     *_, notes = json.loads(found.text)["tables"]
     assert notes["name"] == "Notes 2"
     assert notes["rows"] == [{"Where": "Notes B2", "Note": "Goes up in May"}]
@@ -285,7 +290,67 @@ def test_a_tab_called_sheet1_takes_the_file_s_name() -> None:
 
 
 def test_a_file_with_nothing_in_it_makes_no_sheet() -> None:
-    assert sheet_from_workbook(ReadWorkbook((ReadTab("Sheet1", ()),)), "x") is None
+    empty = ReadWorkbook((ReadTab("Sheet1", ()),))
+    assert sheet_from_workbook(empty, "x") == NO_TABLE
+
+
+def test_more_than_a_sheet_holds_is_refused_at_once() -> None:
+    wide = tuple(ReadCell(row, at, "x") for row in (1, 2) for at in range(1, 102))
+    many = tuple(ReadCell(1, at, "x") for at in range(1, 103, 2))
+    for cells in (wide, many):
+        assert sheet_from_workbook(ReadWorkbook((ReadTab("T", cells),)), "x") == (
+            TOO_LARGE
+        )
+
+
+def test_nothing_above_or_under_a_table_is_lost() -> None:
+    rows: Rows = (
+        ("Made", ("=NOW()", "2026-01-31"), "Rate", 0.2),
+        ("In all", ("=SUM(B4:B5)", 7)),
+        ("Tea", "Cups", "Kind", "Shop", "Box"),
+        ("Oolong", 3, "a", "Alma", "tin"),
+        ("Black", 4, "b", "Fern", "bag"),
+        ("Total", ("=SUM(B4:B5)", 7)),
+        ("Counted by hand",),
+    )
+    found = made(ReadTab("Teas", cells(rows)))
+    teas, notes = json.loads(found.text)["tables"]
+    assert teas["note"] == "Made 2026-01-31 Rate 0.2"
+    assert numbers(teas) == {"In all": "=SUM([Cups])"}
+    assert notes["rows"] == [{"Where": "under the table", "Note": "Counted by hand"}]
+
+
+def test_a_line_as_wide_as_the_names_leaves_every_line_a_row() -> None:
+    # Code can't tell which of the two is the names, so it guesses neither.
+    table, _ = one(
+        (
+            ("Made", "in May", "Rate", 0.2),
+            ("Tea", "Cups", "Kind", "Shop"),
+            ("Oolong", 3, "a", "Alma"),
+        )
+    )
+    assert [list(row.values()) for row in table["rows"]] == [
+        ["Made", "in May", "Rate", "0.2"],
+        ["Tea", "Cups", "Kind", "Shop"],
+        ["Oolong", "3", "a", "Alma"],
+    ]
+
+
+def test_a_title_over_a_summary_goes_with_the_notes() -> None:
+    beside = (
+        ReadCell(1, 6, "In short"),
+        ReadCell(2, 6, "Dearest"),
+        ReadCell(2, 7, 29_280, "=MAX(D2:D3)", "General"),
+    )
+    costs, notes = tables(ReadTab("Costs", (*cells(FLAT), *beside)))
+    assert numbers(costs) == {"Dearest": "=MAX([First year])"}
+    assert notes["rows"] == [{"Where": "beside the table", "Note": "In short"}]
+
+
+def test_a_text_worked_out_under_a_table_becomes_a_number_too() -> None:
+    more: Rows = (("Fine", None, None, ('=IF(D4>9,"yes","no")', "yes")),)
+    table, _ = one((*FLAT, *more))
+    assert numbers(table) == {"Fine": '=IF(SUM([First year])>9,"yes","no")'}
 
 
 def test_a_csv_file_makes_a_sheet_the_same_way() -> None:

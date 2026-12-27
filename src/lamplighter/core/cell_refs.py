@@ -39,6 +39,8 @@ _TOKEN = re.compile(
 _CORNER = re.compile(r"\$?([A-Za-z]{1,3})\$?(\d+)")
 _THIS_ROW = re.compile(r"\[#This Row\],\s*\[((?:[^\[\]']|'.)*)\]")
 _FREE_ROW = re.compile(r"(?<![\w$.])(\$?[A-Za-z]{1,3})(\d{1,7})(?![\w(.])")
+# Excel's own limit. A file made to do harm can hold more.
+_MOST_CHARS = 8_192
 _LAST_ROW = 1_048_576
 
 # Excel wrote these before 2010, and still reads them.
@@ -143,6 +145,8 @@ def in_names(formula: str, area: Area, row: int | None) -> InNames | None:
 
     `row` is the row it stands in, or None for one outside of the rows.
     """
+    if len(formula) > _MOST_CHARS:
+        return None
     said = _Said()
     try:
         text = "=" + _rewritten(formula, area, row, said)
