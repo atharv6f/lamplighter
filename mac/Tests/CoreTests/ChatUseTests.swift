@@ -148,7 +148,7 @@ private func lines(_ use: ChatUse?) -> [String] {
             [{"run": "r2", "at": "2026-12-09T22:15:04Z", "said": \#(madeUpWords("Now the taxes")),
               "cost": 90000, "unpriced_calls": 0, "work_ms": 60000},
              {"run": "r1", "at": "2026-12-09T21:15:04Z", "said": \#(madeUpWords("")),
-              "cost": 0, "unpriced_calls": 0, "work_ms": 9000}]
+              "cost": 0, "unpriced_calls": 2, "work_ms": 9000}]
             """#
         let read = try held(
             "usage.chat",
@@ -166,6 +166,9 @@ private func lines(_ use: ChatUse?) -> [String] {
     #expect(paid?.answers.map(\.run.rawValue) == ["r2", "r1"])
     #expect(paid?.answers.map(\.said?.text) == ["Now the taxes", nil])
     #expect(paid?.olderAnswers == 4)
+    // A paid model with no price: what is not known is not shown as nothing.
+    let short = try await chatUse(["made-up-paid", "made-up-unpriced"])
+    #expect(short?.answers.map(\.took) == ["$0.09", "no price"])
     // With no money in it, the list says how long each took.
     let here = try await chatUse(["local"])
     #expect(here?.answersCost == false)

@@ -77,7 +77,8 @@ public struct ChatUseAnswer: Sendable, Equatable {
 
 /// What a whole chat took.
 func chatUse(_ answer: UsageChatReturns, models: [Model]?) -> ChatUse {
-    let paid = !paidModels(answer.totals, listed: models).isEmpty
+    let paid = paidModels(answer.totals, listed: models)
+    let whole = arePriced(paid, of: answer.totals, listed: models)
     return ChatUse(
         said: nil, sources: answer.sources.map(source),
         figures: figures(answer.totals, models: models),
@@ -85,9 +86,10 @@ func chatUse(_ answer: UsageChatReturns, models: [Model]?) -> ChatUse {
         answers: answer.answers.map { each in
             ChatUseAnswer(
                 run: each.run, said: written(each.said),
-                took: paid ? moneyWords(each.cost) : UseWords.time(ms: each.workMs))
+                took: paid.isEmpty
+                    ? UseWords.time(ms: each.workMs) : cost(of: each, whole: whole))
         },
-        answersCost: paid, olderAnswers: answer.more)
+        answersCost: !paid.isEmpty, olderAnswers: answer.more)
 }
 
 /// What one answer took.
@@ -102,6 +104,13 @@ func chatUse(_ answer: UsageAnswerReturns, models: [Model]?) -> ChatUse {
         answers: [], answersCost: false, olderAnswers: 0)
 }
 
+/// What one answer of a chat cost. Where a paid model has no price, a sum
+/// that leaves calls out says so, and is never shown as $0.00.
+private func cost(of answer: AnswerUse, whole: Bool) -> AppWords {
+    guard !whole, answer.unpricedCalls > 0 else { return moneyWords(answer.cost) }
+    return answer.cost == 0 ? moneyWords(nil) : "at least " + moneyWords(answer.cost)
+}
+
 private func written(_ said: MarkedText) -> MarkedText? {
     said.text.isEmpty ? nil : said
 }
@@ -110,10 +119,7 @@ private func written(_ said: MarkedText) -> MarkedText? {
 /// cost to show.
 private func figures(_ totals: UseTotals, models: [Model]?) -> [ChatUseFigure] {
     let paid = paidModels(totals, listed: models)
-    // A paid model with no price in the settings leaves the sum short.
-    let priced = paid.allSatisfy { name in
-        models?.first { $0.name == name }?.priced ?? (totals.unpricedCalls == 0)
-    }
+    let priced = arePriced(paid, of: totals, listed: models)
     let cost = ChatUseFigure(
         name: priced ? ChatWords.cost : ChatWords.costAtLeast, value: moneyWords(totals.cost))
     return (paid.isEmpty ? [] : [cost]) + [
@@ -129,6 +135,14 @@ private func figures(_ totals: UseTotals, models: [Model]?) -> [ChatUseFigure] {
 private func paidModels(_ totals: UseTotals, listed: [Model]?) -> [String] {
     guard let listed else { return [] }
     return totals.models.filter { name in !listed.contains { $0.name == name && $0.onThisMac } }
+}
+
+/// Whether each paid model has a price in the settings. One that has none, or
+/// that left the settings with calls of no known price, leaves the sum short.
+private func arePriced(_ paid: [String], of totals: UseTotals, listed: [Model]?) -> Bool {
+    paid.allSatisfy { name in
+        listed?.first { $0.name == name }?.priced ?? (totals.unpricedCalls == 0)
+    }
 }
 
 /// The models by their own names, not one the owner gave: these say what
