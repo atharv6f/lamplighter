@@ -96,7 +96,15 @@ async def edits_for(
             return Refused("\n".join(done.problems))
         at = with_edits(at, done)
         edits += done
+    if now.parts and not at.parts:
+        return Refused(_LEAVES_NOTHING)
     return Edited(at, tuple(edits))
+
+
+# Only the end is looked at, so a call may take all out and add something else.
+_LEAVES_NOTHING = (
+    "That takes out everything there is. To put something else in its place, use write."
+)
 
 
 @dataclass(frozen=True, slots=True)
