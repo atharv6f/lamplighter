@@ -92,6 +92,7 @@ from lamplighter.core.failure_cases import (
     source_cases,
     trial_run,
 )
+from lamplighter.core.folder_turns import FolderTurns
 from lamplighter.core.held import Held
 from lamplighter.core.hold_step import Holding
 from lamplighter.core.intake import (
@@ -372,7 +373,14 @@ from lamplighter.core.secret_shapes import secret_shape
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_copy import asked_workspace
 from lamplighter.core.session_front import session_front
-from lamplighter.core.session_lanes import CHAT_LANE, CODE_LANE, Lane, SessionLanes
+from lamplighter.core.session_lanes import (
+    BACKGROUND_LANE,
+    CHAT_LANE,
+    CODE_LANE,
+    LANES,
+    Lane,
+    SessionLanes,
+)
 from lamplighter.core.session_privacy import private_now, session_is_private
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.shadow_actions import WantedAction, wanted_actions
@@ -520,6 +528,7 @@ __all__ = [
     "Serving",
     "field_line",
     "FitOnValid",
+    "FolderTurns",
     "chosen_fit",
     "Side",
     "ValidNumbers",
@@ -866,8 +875,10 @@ __all__ = [
     "SenderParts",
     "ReplyPlaces",
     "results_waiting",
+    "BACKGROUND_LANE",
     "CHAT_LANE",
     "CODE_LANE",
+    "LANES",
     "Lane",
     "SessionLanes",
     "SessionRoots",

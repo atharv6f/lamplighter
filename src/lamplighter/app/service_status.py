@@ -52,7 +52,7 @@ class StatusParts:
     clock: Clock
     zone: Callable[[], ZoneInfo]
     caps: DailyCaps
-    readies: tuple[ReadySessions, ReadySessions]
+    readies: tuple[ReadySessions, ...]
     questions: OpenQuestions
     sender: Sender
     up_since: datetime

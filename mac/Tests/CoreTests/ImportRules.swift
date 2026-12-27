@@ -27,7 +27,8 @@ private let allowedImports: [String: Set<String>] = [
     // and the Mac's file panel offers.
     // JavaScriptCore runs the code highlighter the app carries, on the code
     // of a reply only, with nothing to reach. WebKit draws a reply's
-    // diagrams in a hidden page that may load nothing. QuickLook opens a
+    // diagrams in a hidden page that may load nothing, and shows an
+    // artifact's page, which may load nothing either. QuickLook opens a
     // chat's file in the Mac's own preview, in a program apart from this one.
     "Screens": [
         "Core", "Design", "LinkRecords", "Words", "SwiftUI", "AppKit", "Observation", "Foundation",
