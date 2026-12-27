@@ -5,6 +5,7 @@
 v = 1
 
 [server]
+service = "notion"
 transport = "http"
 url = "https://mcp.notion.com/mcp"
 

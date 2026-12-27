@@ -55,6 +55,8 @@ private func read(_ text: String) throws -> Fixture {
             .runStep(SessionId(rawValue: "s1"), RunId(rawValue: "r1"), ItemId(rawValue: "i1"))
         ),
         (#"{"connector": {"server": "made-up"}}"#, .connector(server: "made-up")),
+        (#"{"addAccount": {"service": "made-up"}}"#, .addAccount(service: "made-up")),
+        (#"{"addAccount": {}}"#, .addAccount(service: nil)),
         (#"{"settings": {"page": "signedConfirmation"}}"#, .settings(.signedConfirmation)),
         (#"{"setUp": {"page": "welcome"}}"#, .setUp(.welcome)),
     ]

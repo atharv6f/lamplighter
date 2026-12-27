@@ -95,7 +95,9 @@ async def context_step(
             blobs = await _sent_blobs(plan.built, events, deps)
             if isinstance(blobs, Failure):
                 return blobs
-            return await call_model(session_id, view, plan.built, blobs, spec, deps)
+            return await call_model(
+                session_id, view, events, plan.built, blobs, spec, deps
+            )
         case Trim():
             return await _trim(session_id, view, events, plan, deps)
         case Compact():
