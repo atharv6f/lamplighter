@@ -212,7 +212,9 @@ class SlidesForm:
             if part.part_id != part_id:
                 continue
             if part.kind == SLIDE:
-                return f"{numbers.index(part_id) + 1}. {part.name}"
+                # A heading may have been changed by itself since the slide was.
+                name = _saved_slide(at, part).slide.name
+                return f"{numbers.index(part_id) + 1}. {name}"
             return (
                 part.name if part.kind == STYLE else one_line(words_of(_box(part).tag))
             )

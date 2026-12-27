@@ -81,7 +81,7 @@ const layersOf = (element, place) => {
   for (const each of parents(element)) {
     const style = getComputedStyle(each), index = Number(style.zIndex) || 0;
     const inGrid = each.parentElement && /flex|grid/.test(getComputedStyle(each.parentElement).display);
-    if (style.position !== "static" || Number(style.opacity) < 1 || style.transform !== "none" || (inGrid && style.zIndex !== "auto"))
+    if (style.position !== "static" || Number(style.opacity) < 1 || style.transform !== "none" || style.translate !== "none" || (inGrid && style.zIndex !== "auto"))
       layers.unshift([index, 1, order.get(each)]);
   }
   return layers;

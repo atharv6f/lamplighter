@@ -1,5 +1,7 @@
 """What you drag, size or color on a slide is saved there, and nothing else is."""
 
+from pathlib import Path
+
 import pytest
 
 from lamplighter.adapters.slides import SlidesForm
@@ -8,11 +10,12 @@ from lamplighter.ports import (
     ArtifactAt,
     ArtifactEdit,
     JsonObject,
+    Place,
     ShapePart,
     WritePart,
 )
 from tests.artifact_kit import part_id
-from tests.slides.kit import MadeUpLayout, rewritten, saved, text_of
+from tests.slides.kit import MadeUpLayout, ids_from, rewritten, run, saved, text_of
 
 FORM = SlidesForm(MadeUpLayout())
 SLIDE, HEADING, UNDER, BIG = (part_id(number) for number in (2, 3, 4, 5))
@@ -135,3 +138,17 @@ def test_a_deck_changed_by_hand_is_written_and_read_again_as_it_is() -> None:
     at = after(at, BIG, {"style": MOVED, "up": 1, "holds": [BIG]})
     edits, _ = rewritten(at, None, text_of(at))
     assert edits == ()
+
+
+def test_the_slide_that_a_button_adds_is_one_the_service_takes() -> None:
+    words = Path("mac/Sources/Core/Features/Artifacts/SlidesTurned.swift").read_text()
+    _, _, rest = words.partition('newSlide = """')
+    text = rest.partition('"""')[0].replace("\\\n", "").strip()
+    at = saved()
+    new = run(FORM.insert(at, Place(None, SLIDE), text, ids_from(50)))
+    assert isinstance(new, tuple)
+    now = with_edits(at, new)
+    assert FORM.label(now, part_id(50)) == "2. New slide"
+    # Its number and name follow the words that are typed on it later.
+    _, now = rewritten(now, part_id(51), "<h2>Our prices</h2>")
+    assert FORM.label(now, part_id(50)) == "2. Our prices"

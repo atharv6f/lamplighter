@@ -4,7 +4,9 @@
 // and keys that are real, never on ones a page made up.
 const WIDTH = 1920, HEIGHT = 1080;
 const presents = () => document.documentElement.hasAttribute("data-presents");
-let frame, stage, row, slides = [], shown = 0;
+let frame, stage, row, deck, slides = [], smalls = [], shown = 0;
+// What else is to happen once a slide is shown.
+let turned = () => {};
 
 const fit = () => {
   const room = stage.getBoundingClientRect();
@@ -19,9 +21,10 @@ const go = (to) => {
     if (place === shown) slide.style.display = display;
     else slide.style.setProperty("display", "none", "important");
   });
-  [...row.children].forEach((small, place) => small.setAttribute("aria-current", String(place === shown)));
-  row.children[shown]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  smalls.forEach((small, place) => small.setAttribute("aria-current", String(place === shown)));
+  smalls[shown]?.scrollIntoView({ block: "nearest", inline: "nearest" });
   say(JSON.stringify({ slide: shown + 1, of: slides.length }));
+  turned();
 };
 
 // A small slide is a copy in a shadow of its own, so the deck's style draws it
@@ -46,16 +49,23 @@ const sheet = (css) => {
   return made;
 };
 
-const set = () => {
-  const host = document.querySelector("[data-slides]"), deck = host.shadowRoot;
+// Takes in the slides that are in the page now.
+const read = () => {
   slides = [...deck.querySelectorAll("section")].map((slide) => ({ slide, display: slide.style.display }));
   lamplighter.charts.draw();
+  const styles = [...deck.querySelectorAll("style")].map((style) => sheet(style.textContent));
+  smalls = slides.map(({ slide }, place) => smallOf(slide, place, styles));
+  row.replaceChildren(...smalls);
+};
+
+const set = () => {
+  const host = document.querySelector("[data-slides]");
+  deck = host.shadowRoot;
   stage = document.createElement("main");
   row = document.createElement("nav");
   // The deck's style can move the element it stands in, and never this one.
   frame = document.createElement("div");
-  const styles = [...deck.querySelectorAll("style")].map((style) => sheet(style.textContent));
-  row.append(...slides.map(({ slide }, place) => smallOf(slide, place, styles)));
+  read();
   host.before(stage);
   stage.append(frame);
   frame.append(host);
@@ -68,6 +78,8 @@ const set = () => {
 const turns = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, " ": 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 };
 addEventListener("keydown", (event) => {
   if (!event.isTrusted || event.metaKey || event.ctrlKey || event.altKey) return;
+  // A key pressed in words that are being typed belongs to them.
+  if (event.composedPath()[0].isContentEditable) return;
   if (event.key === "Home") go(0);
   else if (event.key === "End") go(slides.length - 1);
   // A space on a small slide presses it.
@@ -83,6 +95,22 @@ addEventListener("DOMContentLoaded", set);
 return {
   // Goes to a slide, counted from 1.
   show: (number) => go(Number(number) - 1),
+  // Puts another version of the slides in place. The slide that was shown
+  // stays, or the one in its place when it is gone. The text is the app's own
+  // page, as the first one was.
+  fill: (text) => {
+    const id = slides[shown].slide.dataset.part;
+    const drawn = new DOMParser().parseFromString(text, "text/html");
+    deck.replaceChildren(drawn.querySelector("[data-slides] template").content);
+    read();
+    const same = slides.findIndex(({ slide }) => slide.dataset.part === id);
+    go(same < 0 ? shown : same);
+  },
+  // Gives the slide that is shown, the frame it stands in, what holds that,
+  // and the row of small slides.
+  parts: () => ({ slide: slides[shown].slide, frame, stage, row }),
+  // Runs this each time a slide is shown.
+  follow: (run) => { turned = run; },
   // Leaves only the slide on the page.
   present: () => {
     document.documentElement.setAttribute("data-presents", "");
