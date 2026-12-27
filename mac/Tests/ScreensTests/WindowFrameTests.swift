@@ -7,10 +7,6 @@ import Testing
 
 @testable import Screens
 
-/// A name no other test or run of the app uses, taken out of the defaults
-/// once the test ends.
-private let madeUpName = "Made-up window kept by a test"
-
 @MainActor private func window() -> NSWindow {
     let window = NSWindow(
         contentRect: NSRect(x: 40, y: 40, width: 300, height: 200),
@@ -19,13 +15,17 @@ private let madeUpName = "Made-up window kept by a test"
     return window
 }
 
-@MainActor private func forgetTheSavedFrame() {
+/// Takes a made-up name's frame out of the defaults. Each test has a name of
+/// its own: two windows can't be kept under one name at a time, and the test
+/// that waits holds its window while the other one runs.
+@MainActor private func forgetTheFrame(savedAs madeUpName: String) {
     NSWindow.removeFrame(usingName: madeUpName)
 }
 
 @MainActor @Test func aKeptWindowOpensAtTheFrameTheLastOneHad() {
-    forgetTheSavedFrame()
-    defer { forgetTheSavedFrame() }
+    let madeUpName = "Made-up window opened again by a test"
+    forgetTheFrame(savedAs: madeUpName)
+    defer { forgetTheFrame(savedAs: madeUpName) }
     let first = window()
     keepFrame(of: first, as: madeUpName)
     let moved = NSRect(x: 120, y: 90, width: 640, height: 420)
@@ -40,8 +40,9 @@ private let madeUpName = "Made-up window kept by a test"
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aViewKeepsTheFrameOfTheWindowItIsPutIn() async {
-    forgetTheSavedFrame()
-    defer { forgetTheSavedFrame() }
+    let madeUpName = "Made-up window a test puts a view in"
+    forgetTheFrame(savedAs: madeUpName)
+    defer { forgetTheFrame(savedAs: madeUpName) }
     let shown = window()
     let keeper = FrameKeepingView()
     keeper.name = madeUpName
