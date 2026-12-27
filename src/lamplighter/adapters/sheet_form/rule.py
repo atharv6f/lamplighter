@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 
 from lamplighter.adapters.sheet_form.cells import WrongCell, read_cell
 from lamplighter.adapters.sheet_form.reading import Problems
@@ -14,7 +15,7 @@ from lamplighter.core.sheet_formula import (
     read_saved_formula,
     saved_formula,
 )
-from lamplighter.core.sheet_shown import error_words
+from lamplighter.core.sheet_shown import decimals_of, error_words
 from lamplighter.core.sheet_values import work_out
 from lamplighter.ports import (
     CellError,
@@ -58,7 +59,7 @@ class RowRule:
                 rows.append(row)
                 continue
             try:
-                value = read_cell(_answer(cells[-2]), column.form)
+                value = read_cell(_answer(cells[-2], column.form), column.form)
             except WrongCell as wrong:
                 return Unreadable((f"The rule's answer for {row.part_id} {wrong}",))
             rows.append(replace(row, cells={**row.cells, self.column_id: value}))
@@ -116,8 +117,16 @@ def _formula(
     return saved_formula(tree)
 
 
-def _answer(value: WorkedOut) -> None | bool | int | float | str:
+def _answer(value: WorkedOut, form: CellForm) -> None | bool | int | float | str:
     if isinstance(value, CellError):
         words = error_words(value)
         raise WrongCell(f"is missing: {words[0].lower()}{words[1:]}.")
-    return value
+    if not isinstance(value, float):
+        return value
+    if form.type == "money":
+        # An amount that is kept is one that can be paid, so that the total is
+        # the sum of what you see. A half goes up, as `shown` writes it.
+        cent = Decimal(1).scaleb(-(decimals_of(form) or 0))
+        return float(Decimal(repr(value)).quantize(cent, ROUND_HALF_UP))
+    # Working out leaves a tail of digits, such as 32.550000000000004.
+    return float(f"{value:.15g}")

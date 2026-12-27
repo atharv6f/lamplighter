@@ -270,6 +270,13 @@ def test_one_rule_changes_every_row_it_is_for() -> None:
     assert cells(days)[2][0] == "2025-12-31"
 
 
+def test_a_rule_writes_money_that_can_be_paid() -> None:
+    at = made(RECEIPTS)
+    at = after(at, rewritten(at, row(at, 0), {"Amount": 46.5}))
+    now = after(at, rewritten(at, the(at, "Amount"), {"set": "=[Amount]*1.05"}))
+    assert [each[2] for each in cells(now)] == [48.83, 1073.63, 67.2]
+
+
 def test_a_rule_leaves_an_empty_cell_empty_and_a_wrong_answer_out() -> None:
     at = made(RECEIPTS)
     amount = the(at, "Amount")
