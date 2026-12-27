@@ -150,6 +150,8 @@ from lamplighter.adapters.openai_chat import (
     port_listener,
     port_owner,
 )
+from lamplighter.adapters.openpyxl_workbooks import CHILD as WORKBOOK_CHILD
+from lamplighter.adapters.openpyxl_workbooks import OpenpyxlReader
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
 from lamplighter.adapters.page_form import AppPageTrial, PageForm
 from lamplighter.adapters.pdfium_reader import CHILD as PDF_CHILD
@@ -542,7 +544,7 @@ from lamplighter.core import (
     with_asking,
     with_asking_rule,
 )
-from lamplighter.core.kept_file import keep_page
+from lamplighter.core.kept_file import FileReaders, keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.core.page_breaks import PageBreaks
 from lamplighter.core.page_layouts import PageLayouts
@@ -584,6 +586,7 @@ from lamplighter.ports import (
     TraceCursor,
     TraceSink,
     Undoer,
+    WorkbookReader,
     WorkspaceHandle,
     canonical_json,
     config_record_id,
@@ -1939,6 +1942,12 @@ def pdf_reader(config: Config) -> PdfiumReader:
     return PdfiumReader(opener_wall(str(PDF_CHILD), config.store.dir, config.protected))
 
 
+def workbook_reader(config: Config) -> OpenpyxlReader:
+    """Give what opens every Excel file you add, each in a walled program."""
+    wall = opener_wall(str(WORKBOOK_CHILD), config.store.dir, config.protected)
+    return OpenpyxlReader(wall)
+
+
 def sheet_source(config: Config) -> SheetSource:
     """Give what works out a sheet, in a walled program, and what writes Excel files."""
     wall = opener_wall(str(SHEET_CHILD), config.store.dir, config.protected)
@@ -1995,7 +2004,7 @@ def link_wired(
             key_checks(parts.held.keys.plan),
             hosted_clients(clock, config.store),
             ImageSource(image_preparer(config)),
-            FileSource(pdf_reader(config)),
+            FileSource(FileReaders(pdf_reader(config), workbook_reader(config))),
             sheet_source(config),
             _link_reader(),
             _app_models(hub),
@@ -2294,6 +2303,7 @@ def service_parts(
                     lambda: today_for_you(folder, clock),
                 ),
                 pages,
+                workbook_reader(config),
             ),
         )
 
@@ -3679,7 +3689,10 @@ def bare_artifact_stores(
 
 
 def artifact_parts(
-    stores: ArtifactStores, sheets: SheetForm, pages: PageLayouts
+    stores: ArtifactStores,
+    sheets: SheetForm,
+    pages: PageLayouts,
+    workbooks: WorkbookReader,
 ) -> ArtifactParts:
     """Give what a run makes artifacts with: the stores, and a form for each type.
 
@@ -3699,6 +3712,7 @@ def artifact_parts(
         stores.library,
         stores.comments,
         {each.type: each for each in forms},
+        workbooks,
         breaks,
     )
 

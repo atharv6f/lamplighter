@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from lamplighter.adapters import FakeWorkbookReader
 from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.sqlite import SqliteEventLog
 from lamplighter.app.link import OwnParts
@@ -63,7 +64,11 @@ def empty(tmp_path: Path) -> Iterator[World]:
 
 def context(world: World, calculator: IronCalcCalculator = CALCULATOR) -> LinkContext:
     changes = artifact_parts.ArtifactParts(
-        world.store, world.library, world.comments, {"sheet": SHEETS}
+        world.store,
+        world.library,
+        world.comments,
+        {"sheet": SHEETS},
+        FakeWorkbookReader(),
     )
     own = OwnParts(
         [

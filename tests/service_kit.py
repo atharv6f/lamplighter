@@ -18,6 +18,7 @@ from lamplighter.adapters import (
     ChatSearch,
     CountingIds,
     FakeNameFinder,
+    FakeWorkbookReader,
     JobProposals,
     NotifyingInbox,
     NotifyingLog,
@@ -311,6 +312,7 @@ def served(
                 artifact_stores_on(connection, config, clock, redaction),
                 NO_SHEETS,
                 PageLayouts(CountingIds()),
+                FakeWorkbookReader(),
             ),
         )
 

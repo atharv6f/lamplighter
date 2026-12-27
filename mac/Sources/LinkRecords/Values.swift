@@ -405,8 +405,11 @@ public struct AttachedFileKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A text file of any kind, such as notes, a table or code.
     public static let text = AttachedFileKind(rawValue: "text")
 
+    /// An Excel file.
+    public static let workbook = AttachedFileKind(rawValue: "workbook")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [AttachedFileKind] = [AttachedFileKind.pdf, AttachedFileKind.text]
+    public static let known: [AttachedFileKind] = [AttachedFileKind.pdf, AttachedFileKind.text, AttachedFileKind.workbook]
 }
 
 /// How a choice ended.
