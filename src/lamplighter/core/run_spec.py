@@ -136,6 +136,10 @@ class RunSpec:
     job's. That one is not in the config id, as it says nothing of how a run
     behaves.
 
+    `asks_you` is True for a run you talk with, which has the tools that ask
+    you a question and hand you what only you can finish. A job's run, a
+    helper's and a trial's have no one to answer, so theirs is False.
+
     `sub_runs` are the kinds of sub-run this run may start, each through
     its tool, and a sub-run's report is cut to `sub_run_output_cap`
     characters. `sub_run_kind` is the kind of a child's run, and None for a
@@ -222,6 +226,7 @@ class RunSpec:
     shows_reply: bool = False
     for_job: bool = False
     leaves_job_briefs: bool = False
+    asks_you: bool = False
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
     screen: ScreenSettings | None = None

@@ -214,7 +214,7 @@ def _system_source(place: int, text: str) -> records.TextSource:
     # memory index hold texts others wrote, so they are shown as outside.
     if (
         place == 0
-        or text == harness_texts.AUTHORITY_ORDER
+        or text in (harness_texts.AUTHORITY_ORDER, harness_texts.ASKING_RULE)
         or text.startswith(("<about_lamplighter>\n", "The model answering now is "))
     ):
         return "harness"

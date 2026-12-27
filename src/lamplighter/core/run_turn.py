@@ -13,6 +13,8 @@ from lamplighter.core.approval_step import (
     make_way,
     save_answer,
 )
+from lamplighter.core.asking import ASKING_TOOLS, HAND_OVER, with_asking
+from lamplighter.core.asking_tools import AskingRead, WithAsking
 from lamplighter.core.check_step import run_check
 from lamplighter.core.connector_grant import (
     loaded_before_reply,
@@ -29,6 +31,7 @@ from lamplighter.core.harness_texts import (
     no_model_notice,
     private_no_model_notice,
 )
+from lamplighter.core.heard import heard_in, wrong_day_refusal
 from lamplighter.core.hold_step import Holding, hold
 from lamplighter.core.job_ending import END_JOB, WithJobEnd, with_end_job
 from lamplighter.core.live_path import live_path
@@ -85,11 +88,11 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import close_run, end_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_tools import run_tools
-from lamplighter.core.run_view import RunView, view_of
+from lamplighter.core.run_view import OpenCall, RunView, view_of
 from lamplighter.core.save_step import mark_workspace, save_workspace
 from lamplighter.core.screen_move import screen_results
 from lamplighter.core.send_back_step import send_back
-from lamplighter.core.shared_words import leaving
+from lamplighter.core.shared_words import leaving, words_of
 from lamplighter.core.sign_in_step import (
     await_sign_in,
     save_signed_in,
@@ -115,6 +118,8 @@ from lamplighter.ports import (
 )
 
 _SOURCE = "run_turn"
+# The tool whose words are checked for a private detail before they leave.
+SEARCH_THE_WEB = "web_search"
 # Room in a record for what `reply_ready` holds besides the reply: the
 # footer and the run's detail. The same room a tool's result is given.
 _REPLY_ROOM = 65_536
@@ -210,6 +215,9 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
     )
     if spec.for_job:
         provided = with_end_job(provided)
+    if spec.asks_you and not shadow:
+        # A rehearsal has no one to answer.
+        provided = with_asking(provided)
     listed = described(provided, dict(spec.tool_descriptions))
     return rehearsal_tools(listed) if shadow else listed
 
@@ -353,7 +361,7 @@ async def _carry_out(
                 session_id, view, move.call, move.harness, seen, deps
             )
         case RunCheck() | FinishUndo() | EndRun():
-            return await _closing_move(session_id, view, move, spec, deps)
+            return await _closing_move(session_id, view, move, events, spec, deps)
         case MarkWorkspace() | SaveWorkspace():
             return await _copy_move(session_id, view, move, spec, deps)
         case Idle() | CloseRun() | Wait() | Hold() | AwaitSignIn() | CarryChild():
@@ -382,13 +390,14 @@ async def _closing_move(
     session_id: str,
     view: RunView,
     move: RunCheck | FinishUndo | EndRun,
+    events: tuple[Event, ...],
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
     # The moves that close a piece of work: a run's check and end, or an undo.
     match move:
         case RunCheck():
-            return await _check(session_id, view, move, spec, deps)
+            return await _check(session_id, view, move, events, spec, deps)
         case FinishUndo():
             return await finish_undo(session_id, view, move.pending, deps)
         case EndRun():
@@ -396,12 +405,17 @@ async def _closing_move(
 
 
 async def _check(
-    session_id: str, view: RunView, move: RunCheck, spec: RunSpec, deps: Deps
+    session_id: str,
+    view: RunView,
+    move: RunCheck,
+    events: tuple[Event, ...],
+    spec: RunSpec,
+    deps: Deps,
 ) -> Failure | None:
     # A reply that goes back to the model is not the run's last, so nothing
     # is checked yet.
     if move.may_send_back:
-        sent = await send_back(session_id, view, move, spec, deps)
+        sent = await send_back(session_id, view, move, events, spec, deps)
         if sent is not False:
             return sent if isinstance(sent, Failure) else None
     if view.check.name.startswith(TESTS_PREFIX):
@@ -621,6 +635,10 @@ async def _tool_move(
     if name == END_JOB:
         # Listed only for a job's run, and answered by the core as well.
         deps = replace(deps, tools=WithJobEnd(deps.tools))
+    if name in ASKING_TOOLS:
+        read = await _asking_read(view, move.call, events, spec, deps)
+        deps = replace(deps, tools=WithAsking(deps.tools, read))
+    arguments = move.call.call.arguments or {}
     return await decide_and_run(
         session_id,
         view,
@@ -630,6 +648,37 @@ async def _tool_move(
         deps,
         mode,
         await leaving(move.call, events, view, spec, deps.name_finder),
+        wrong_day_refusal(
+            arguments,
+            shown[name],
+            view,
+            lambda: heard_in(events, view, spec, deps.clock.now(), deps.zone()),
+        ),
+    )
+
+
+async def _asking_read(
+    view: RunView,
+    call: OpenCall,
+    events: tuple[Event, ...],
+    spec: RunSpec,
+    deps: Deps,
+) -> AskingRead:
+    # What a question or something handed over is held against. The words of a
+    # search are checked as those of a web search are: opened, they reach it.
+    private = False
+    search = (call.call.arguments or {}).get("search")
+    if call.call.name == HAND_OVER and isinstance(search, str):
+        part = replace(call.call, name=SEARCH_THE_WEB, arguments={"query": search})
+        sent = await leaving(
+            replace(call, call=part), events, view, spec, deps.name_finder
+        )
+        private = bool(sent.details) or sent.unread is not None
+    return AskingRead(
+        calls=view.calls,
+        heard=heard_in(events, view, spec, deps.clock.now(), deps.zone()),
+        may_be_opened=tuple(words_of(events, view, spec).shared),
+        private_search=private,
     )
 
 

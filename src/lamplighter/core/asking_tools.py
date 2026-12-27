@@ -1,0 +1,130 @@
+"""Answers the two tools a run asks you with and hands things to you with."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from lamplighter.core.asking import (
+    ASK_YOU,
+    ASKING_TOOLS,
+    asked_of,
+    handed_of,
+    with_asking,
+)
+from lamplighter.core.asking_checks import (
+    PRIVATE_SEARCH,
+    Heard,
+    why_not_asked,
+    why_not_handed,
+)
+from lamplighter.core.run_view import CallRecord
+from lamplighter.ports import (
+    Failure,
+    JsonObject,
+    Plan,
+    ServerQuestion,
+    ToolEntry,
+    ToolProvider,
+    ToolResult,
+)
+
+ASKED_NOTED = "Asked. Your turn ends here, and their answer is their next message."
+HANDED_NOTED = (
+    "The user has it, with a button that opens it. It isn't done: only they can"
+    " finish it. Say so in your closing words."
+)
+NOT_ASKED = "Not asked."
+_NOT_HANDED = "Not handed over."
+# What a policy reads as the thing the call touches.
+_TARGET = "you"
+
+
+@dataclass(frozen=True, slots=True)
+class AskingRead:
+    """What the two tools are answered from, read as the call is made.
+
+    `may_be_opened` are the texts an address may come from. `private_search`
+    says the search words hold a detail that may not leave this Mac.
+    """
+
+    calls: tuple[CallRecord, ...]
+    heard: Heard
+    may_be_opened: tuple[str, ...]
+    private_search: bool
+
+
+class WithAsking:
+    """A provider's tools, with the two answered here. A ToolProvider.
+
+    A question is turned back once in a run at most. An address that nobody
+    gave is turned back each time: a wrong page is worse than none.
+    """
+
+    def __init__(self, tools: ToolProvider, read: AskingRead) -> None:
+        """Answer the two from `read`, and leave every other call to `tools`."""
+        self._tools = tools
+        self._read = read
+
+    def list_tools(self) -> tuple[ToolEntry, ...]:
+        """Give the provider's entries and the two tools', by name."""
+        return with_asking(self._tools.list_tools())
+
+    def target(self, name: str, arguments: JsonObject) -> str:
+        """Give you as what the two touch, or the provider's target."""
+        return _TARGET if name in ASKING_TOOLS else self._tools.target(name, arguments)
+
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | ServerQuestion | Failure:
+        """Take the question or what is handed over, or run the provider's read."""
+        if name not in ASKING_TOOLS:
+            return await self._tools.call(name, arguments, confirmed)
+        if name == ASK_YOU:
+            return self._ask(arguments)
+        return self._hand_over(arguments)
+
+    def _ask(self, arguments: JsonObject) -> ToolResult:
+        wrong = None
+        if not _turned_back(self._read.calls):
+            wrong = why_not_asked(asked_of(arguments), self._read.heard)
+        if wrong is None:
+            return _said(ASKED_NOTED)
+        return _refused(f"{NOT_ASKED} {wrong}")
+
+    def _hand_over(self, arguments: JsonObject) -> ToolResult:
+        wrong = why_not_handed(handed_of(arguments), self._read.may_be_opened)
+        if wrong is None and self._read.private_search:
+            wrong = PRIVATE_SEARCH
+        if wrong is None:
+            return _said(HANDED_NOTED)
+        return _refused(f"{_NOT_HANDED} {wrong}")
+
+    async def plan(
+        self, name: str, arguments: JsonObject
+    ) -> Plan | ToolResult | Failure:
+        """Plan the provider's change."""
+        return await self._tools.plan(name, arguments)
+
+    async def apply(
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
+    ) -> ToolResult | ServerQuestion | Failure:
+        """Apply the provider's change."""
+        return await self._tools.apply(name, arguments, plan, confirmed)
+
+    async def check(self, probe: JsonObject) -> bool | None:
+        """Check the provider's probe."""
+        return await self._tools.check(probe)
+
+
+def _turned_back(calls: Sequence[CallRecord]) -> bool:
+    return any(
+        call.key[0] == ASK_YOU and (call.result or "").startswith(NOT_ASKED)
+        for call in calls
+    )
+
+
+def _said(text: str) -> ToolResult:
+    return ToolResult(text=text, is_error=False, effect="none")
+
+
+def _refused(text: str) -> ToolResult:
+    return ToolResult(text=text, is_error=True, effect="none")

@@ -506,6 +506,7 @@ from lamplighter.core import (
     ReviewStartParts,
     ScreenSettings,
     Wake,
+    asking_run_spec,
     deleted_event,
     deleted_notice,
     described,
@@ -516,6 +517,8 @@ from lamplighter.core import (
     secret_shape,
     service_session_started,
     texts_for_any_model,
+    with_asking,
+    with_asking_rule,
 )
 from lamplighter.core.kept_file import keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
@@ -4228,7 +4231,8 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
         blobs = InMemoryBlobStore(config.store.max_blob_bytes)
         tooling = builtin_tooling(config, clock, open_web(), work)(blobs)
         for private in (False, True):
-            found.add(run_spec(config, tooling, "", private).config_id)
+            spec = asking_run_spec(run_spec(config, tooling, "", private))
+            found.add(spec.config_id)
     return frozenset(found)
 
 
@@ -4238,17 +4242,21 @@ def rebuild_of(config: Config) -> Rebuild:
     offers = offers_of(config.sub_runs, config.browser, config.models)
     return Rebuild(
         system_texts=texts_for_any_model(
-            front_texts(run.system, config.own.instructions, config.own.index())
+            with_asking_rule(
+                front_texts(run.system, config.own.instructions, config.own.index())
+            )
         ),
         tools=tuple(
             entry.spec
             for entry in described(
-                run_tools(
-                    tool_entries(config),
-                    config.memory,
-                    offers.kinds,
-                    config.tools.output_cap_chars,
-                    offers.site_names,
+                with_asking(
+                    run_tools(
+                        tool_entries(config),
+                        config.memory,
+                        offers.kinds,
+                        config.tools.output_cap_chars,
+                        offers.site_names,
+                    )
                 ),
                 dict(config.own.tool_descriptions),
             )

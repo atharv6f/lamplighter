@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.core import harness_texts
+from lamplighter.core.asking import ASKED
 from lamplighter.core.attempts_report import attempts_report
 from lamplighter.core.check_step import not_run_verdict, verdict_payload
 from lamplighter.core.claimed_change import reply_differs
@@ -67,10 +68,11 @@ async def end_run(
     call, the verdict when the run has none, and `reply_ready` with what you
     are told, the footer under it.
 
-    A run that ends `done` was checked first, so its verdict is saved. Any
-    other ending of a run with no verdict gets `unknown`, saying the check
-    did not run, so every run carries exactly one verdict. `rules` are the
-    test rules the run has now, which the footer's tests result must match.
+    A run that ends `done` was checked first, so its verdict is saved, but
+    for one that ends with a question to you. That one, and any other ending
+    of a run with no verdict, gets `unknown`, saying the check did not run, so
+    every run carries exactly one verdict. `rules` are the test rules the run
+    has now, which the footer's tests result must match.
 
     A question still open is closed in the batch, as set aside by the run's
     end. One you answered is closed already and gets nothing more, so no
@@ -108,7 +110,7 @@ async def end_run(
     for call, result in answered:
         batch.append(in_run(view, at, TOOL_RESULT, result, cause=call.reply_id))
     if view.verdict is None:
-        if move.reason == "done":
+        if move.reason == "done" and move.detail != ASKED:
             raise ValueError("a run ends done only after its check")
         verdict = not_run_verdict(view.check, move.reason, move.detail)
         payload = verdict_payload(verdict, view.attempt, None)

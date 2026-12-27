@@ -47,6 +47,7 @@ from lamplighter.core.policy import (
     SECRET_DETAIL,
     STANDING_RULES,
     TOO_LONG_TO_SHOW,
+    WRONG_DAY,
     Decision,
     PolicyContext,
     decide,
@@ -108,6 +109,7 @@ _REFUSED_TEXTS = {
     PRIVATE_DETAIL: harness_texts.private_detail,
     SECRET_DETAIL: harness_texts.secret_detail,
     REPEATED_CHANGE: harness_texts.repeated_change,
+    WRONG_DAY: harness_texts.wrong_day,
 }
 
 
@@ -134,6 +136,7 @@ async def decide_and_run(
     deps: Deps,
     mode: PermissionMode,
     leaving: Leaving,
+    wrong_day: Decision | None = None,
 ) -> Failure | None:
     """Run an approved call, or decide a new one: run it, refuse it, or ask.
 
@@ -149,7 +152,9 @@ async def decide_and_run(
     the same call made after a look runs on that yes, where the policy would
     run it or ask. A call whose server
     asked you a question that no yes has answered asks, where the policy
-    would run it or ask: only a refusal stands. A standing call goes on with
+    would run it or ask: only a refusal stands. `wrong_day` is the refusal of
+    a call that names a day that looks wrong, and takes the place of a run
+    or a question. A standing call goes on with
     its session's marks in its arguments, which the model is not asked for.
     """
     call = move.call
@@ -170,12 +175,32 @@ async def decide_and_run(
         return await _on_your_yes(session_id, view, call, entry, spec, deps, mode)
     decision = _decided(action, entry, view, spec, mode, leaving)
     may_run = decision.decision in ("allow", "ask")
+    if may_run and wrong_day is not None:
+        target = action.target
+        return await deny(session_id, view, (call, target), wrong_day, deps)
     late = _late_yes_for(move, _asked_hash(action, entry, view, spec), view, deps)
     if may_run and late is not None:
         call = replace(call, request=late)
         return await _on_your_yes(session_id, view, call, entry, spec, deps, mode)
     if may_run and action.action_hash in view.server_questions:
         return await _asked(session_id, view, move, action, entry, decision, spec, deps)
+    return await _as_decided(
+        session_id, view, (move, action), entry, decision, spec, deps
+    )
+
+
+async def _as_decided(
+    session_id: str,
+    view: RunView,
+    asked: tuple[RunCall, Action],
+    entry: ToolEntry,
+    decision: Decision,
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    # Does what the policy decided about a call that no yes of yours is for.
+    move, action = asked
+    call = move.call
     match decision.decision:
         case "allow":
             fields = {"decision": "allow", "rule_id": decision.rule_id}

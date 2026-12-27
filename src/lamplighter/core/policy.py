@@ -60,6 +60,8 @@ READ_ONLY_REASON = "this session's mode is read only, so it changes nothing"
 _ASK_REASON = "this session's mode asks before each change"
 # The tool that sets up a new job, the only call that keeps its chat.
 _NEW_JOB = "propose_job"
+# A change others will see that names a day that looks wrong, refused once.
+WRONG_DAY = "wrong_day"
 RESERVED_IDS = (
     PROTECTED_PATH,
     FROZEN_PATH,
@@ -72,6 +74,7 @@ RESERVED_IDS = (
     REPEATED_CHANGE,
     READER_CHANGE,
     OTHERS_SEE,
+    WRONG_DAY,
     SHADOW_RUN,
     SHADOW_READ,
     NO_RULE,

@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from lamplighter.core.arguments_check import problems
+from lamplighter.core.asking import ASK_YOU, ASKED, asked_in, asked_text
 from lamplighter.core.button_answers import (
     NotTaken,
     has_buttons,
@@ -71,6 +72,7 @@ from lamplighter.core.run_view import (
     ContextTooLarge,
     Ending,
     FailedCompaction,
+    LastReply,
     MessageKind,
     OpenCall,
     Request,
@@ -844,7 +846,10 @@ def _ending_move(
     read: tuple[CapsReached, frozenset[str], bool],
 ) -> Move:
     caps, out_of_use, keep_here = read
-    if ending.reason == "done" and view.verdict is None:
+    # A run that ends with a question to you has not finished its work, so
+    # there is nothing to check yet.
+    asks = ending.detail == ASKED
+    if ending.reason == "done" and view.verdict is None and not asks:
         # The check runs after the last action and before the reply is
         # final. A stop waits for it: the reply is already whole.
         private = is_private(view, spec) or keep_here
@@ -943,22 +948,37 @@ def _for_open_call(
     going_nowhere = _going_nowhere(view, first)
     if going_nowhere is not None:
         return EndRun("failed", REPEATED_CALL, "notice", going_nowhere)
-    if first.place >= MOST_CALLS_OF_A_REPLY:
-        return AnswerCall(first, "over_the_most")
-    if first.cut:
-        return AnswerCall(first, "cut_off")
-    if first.call.arguments is None:
-        return AnswerCall(first, "arguments_unparsed")
-    entry = entries.get(first.call.name)
-    if entry is None:
-        return AnswerCall(first, "unknown_tool")
-    if problems(entry.spec.arguments_schema, first.call.arguments):
-        return AnswerCall(first, "arguments_invalid")
+    not_run = _why_never_run(view, first, entries)
+    if not_run is not None:
+        return AnswerCall(first, not_run)
     if first.request is not None:
         return _for_asked_call(view, first, first.request, rows, read)
     if must_report(view, spec):
         return AnswerCall(first, "must_report")
+    if rows and first.call.name == ASK_YOU:
+        # Your message may be the answer, so it is read before you are asked.
+        return MakeWay()
     return RunCall(first, None, messages_waiting=bool(rows))
+
+
+def _why_never_run(
+    view: RunView, first: OpenCall, entries: Mapping[str, ToolEntry]
+) -> HarnessKind | None:
+    # What is wrong with the call itself, or with its place in the reply.
+    if asked_in(view.calls, first.reply_seq) is not None:
+        return "after_question"
+    if first.place >= MOST_CALLS_OF_A_REPLY:
+        return "over_the_most"
+    if first.cut:
+        return "cut_off"
+    if first.call.arguments is None:
+        return "arguments_unparsed"
+    entry = entries.get(first.call.name)
+    if entry is None:
+        return "unknown_tool"
+    if problems(entry.spec.arguments_schema, first.call.arguments):
+        return "arguments_invalid"
+    return None
 
 
 def _for_asked_call(
@@ -1279,12 +1299,30 @@ def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
         some_arrived = bool(reply.message.parts)
         return _after_a_failed_call(view, spec, reply.end.failure, some_arrived)
     if is_whole(reply):
-        return None if tool_calls(reply) else _done_end(view, spec, _said(view, reply))
+        return _after_a_whole_reply(view, spec, last)
     if is_refused(reply):
         return EndRun("failed", "refused", "notice", REFUSED_NOTICE)
     if is_empty(reply) and view.bad_streak >= 2:
         return EndRun("failed", "empty_reply", "notice", EMPTY_REPLY_NOTICE)
     return None
+
+
+def _after_a_whole_reply(
+    view: RunView, spec: RunSpec, last: LastReply
+) -> EndRun | None:
+    if tool_calls(last.reply):
+        return _asked_end(view, last.seq)
+    return _done_end(view, spec, _said(view, last.reply))
+
+
+def _asked_end(view: RunView, reply_seq: int) -> EndRun | None:
+    # What the model wrote on the way is told with the question: it often
+    # answers the first half of what you asked.
+    asked = asked_in(view.calls, reply_seq)
+    if asked is None:
+        return None
+    told = "\n\n".join((*view.said_before, asked_text(asked)))
+    return EndRun("done", ASKED, "reply", told)
 
 
 def _stopped(said: Sequence[str]) -> EndRun:

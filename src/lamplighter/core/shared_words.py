@@ -65,9 +65,7 @@ async def leaving(
     """
     if call.call.name not in WEB_READS or spec.sub_run_kind in _HOLDS_NOTHING_PRIVATE:
         return Leaving()
-    sources = _Sources(list(spec.system_texts), view.run_id)
-    for event in events:
-        sources.read(event)
+    sources = words_of(events, view, spec)
     sent = _sent_text(call.call.arguments or {})
     shared = [_every_reading(text) for text in sources.shared]
     private = [_every_reading(text) for text in sources.private]
@@ -99,8 +97,12 @@ def _every_reading(text: str) -> str:
     return "\n".join(dict.fromkeys((text, once, unquote_plus(once))))
 
 
-class _Sources:
-    """The words of a session, each text put with those that may go out or not."""
+class SessionWords:
+    """The words of a session, each text put with those that may go out or not.
+
+    `shared` are the texts whose words may go out: what you typed, and what
+    the web gave. `private` are all the others the model has read.
+    """
 
     def __init__(self, private: list[str], run_id: str | None) -> None:
         self.shared: list[str] = []
@@ -113,11 +115,17 @@ class _Sources:
         self._web_outputs: set[JsonValue] = set()
 
     def read(self, event: Event) -> None:
+        """Put the texts of one event with the others."""
         payload = event.payload
         match event.type:
             case event_types.USER_MESSAGE:
                 # A repair's first message quotes the reply it repairs.
-                typed = not is_outside(payload) and payload.get("repair") is None
+                # An answer you pressed has the model's words, and not yours.
+                typed = not (
+                    is_outside(payload)
+                    or payload.get("repair") is not None
+                    or payload.get("answers") is not None
+                )
                 self._put(typed, payload)
                 about = about_of(payload)
                 if about is not None and about.words is not None:
@@ -157,6 +165,14 @@ class _Sources:
 
     def _put(self, may_go_out: bool, payload: JsonObject) -> None:
         (self.shared if may_go_out else self.private).append(_text(payload))
+
+
+def words_of(events: Sequence[Event], view: RunView, spec: RunSpec) -> SessionWords:
+    """Give every text the model was shown in the session, but for its own."""
+    words = SessionWords(list(spec.system_texts), view.run_id)
+    for event in events:
+        words.read(event)
+    return words
 
 
 def _from_the_web(intent: JsonObject) -> bool:

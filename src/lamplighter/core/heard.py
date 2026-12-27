@@ -1,0 +1,61 @@
+"""What was said and read in a session, for the checks on days and questions. Pure."""
+
+from collections.abc import Callable, Iterator, Sequence
+from datetime import UTC, datetime, tzinfo
+
+from lamplighter.core.asking_checks import Heard, wrong_days
+from lamplighter.core.harness_texts import WRONG_DAY_AGAIN
+from lamplighter.core.policy import WRONG_DAY, Decision
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_view import RunView
+from lamplighter.core.shared_words import words_of
+from lamplighter.ports import Event, JsonObject, JsonValue, ToolEntry
+
+
+def heard_in(
+    events: Sequence[Event],
+    view: RunView,
+    spec: RunSpec,
+    now: datetime,
+    zone: tzinfo | None,
+) -> Heard:
+    """Give what the model was told and has read, and the day where you are.
+
+    `zone` is None when it is not known where you are, and the day is then
+    the one in UTC.
+    """
+    words = words_of(events, view, spec)
+    newest = view.your_words[-1][1] if view.your_words else ""
+    today = now.astimezone(zone or UTC).date()
+    return Heard(newest, (*words.shared, *words.private), today)
+
+
+def wrong_day_refusal(
+    arguments: JsonObject,
+    entry: ToolEntry,
+    view: RunView,
+    heard: Callable[[], Heard],
+) -> Decision | None:
+    """Refuse a change others will see that names a day that looks wrong.
+
+    Once in a run: the check may be wrong, and you are asked before others
+    see anything, so the same call made again goes on to you. `heard` is
+    called only for such a change, as it reads the whole session.
+    """
+    if entry.action_class == "read" or not entry.seen_by_others:
+        return None
+    if any((call.result or "").endswith(WRONG_DAY_AGAIN) for call in view.calls):
+        return None
+    wrong = wrong_days("\n".join(_texts(arguments)), heard())
+    return None if wrong is None else Decision("deny", WRONG_DAY, wrong)
+
+
+def _texts(value: JsonValue) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for each in value.values():
+            yield from _texts(each)
+    elif isinstance(value, list):
+        for each in value:
+            yield from _texts(each)
