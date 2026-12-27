@@ -113,6 +113,13 @@ public struct InTheStore: Sendable, Equatable {
         }
     }
 
+    /// How many times a read an open screen holds was sent when its newest
+    /// answer was. It moves with each answer, also when the answer is the
+    /// same as the one before.
+    func answerNumber<Params, Returns>(_ call: Call<Params, Returns>, _ params: Params) -> Int {
+        entries[ReadKey(call.row.name, params)]?.applied ?? 0
+    }
+
     /// What the screens have of a read that fills the store. Its answer is
     /// in the store.
     public func state<Params, Returns: StoreFilling>(

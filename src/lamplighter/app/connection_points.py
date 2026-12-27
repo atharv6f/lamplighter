@@ -52,6 +52,7 @@ from lamplighter.ports import (
     Screen,
     SecretStore,
     SessionSearch,
+    SheetCalculator,
     TestRunner,
     ToolProvider,
     TraceCursor,
@@ -60,6 +61,7 @@ from lamplighter.ports import (
     Undoer,
     WallProcesses,
     WebSearch,
+    WorkbookWriter,
     Workspace,
 )
 
@@ -97,7 +99,7 @@ POINTS: tuple[Point, ...] = (
     ),
     Point(
         ArtifactForm,
-        ("MarkdownDocuments", "WhiteboardForm"),
+        ("MarkdownDocuments", "SheetForm", "WhiteboardForm"),
         ("test_artifact_form.py",),
     ),
     Point(ArtifactLibrary, ("SqliteArtifactLibrary",), ("test_artifact_library.py",)),
@@ -161,6 +163,7 @@ POINTS: tuple[Point, ...] = (
     Point(Screen, ("MlxScreen",), ("test_screen.py",)),
     Point(SecretStore, ("KeychainSecrets",), ("test_secret_store.py",)),
     Point(SessionSearch, ("SqliteSessionSearch",), ("test_session_search.py",)),
+    Point(SheetCalculator, ("IronCalcCalculator",), ("test_sheet_calculator.py",)),
     Point(TestRunner, ("WallTestRunner",), ("test_test_runner.py",)),
     Point(
         ToolProvider,
@@ -173,6 +176,7 @@ POINTS: tuple[Point, ...] = (
     Point(Undoer, ("BuiltinUndoer",), ("test_undoer.py",)),
     Point(WallProcesses, ("SeatbeltWallProcesses",), ("test_wall_processes.py",)),
     Point(WebSearch, ("ParallelSearch", "KeenableSearch"), ("test_web_search.py",)),
+    Point(WorkbookWriter, ("XlsxWorkbooks",), ("test_workbook_writer.py",)),
     Point(Workspace, ("GitWorkspace",), ("test_workspace.py",)),
 )
 

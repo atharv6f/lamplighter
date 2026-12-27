@@ -1,0 +1,144 @@
+"""A sheet as an Excel file and as CSV."""
+
+import asyncio
+import io
+from dataclasses import replace
+from datetime import datetime
+
+import openpyxl
+import pytest
+
+from lamplighter.adapters import XlsxWorkbooks
+from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
+from lamplighter.core.sheet import CellForm, SheetColumn, SheetTable, day_number
+from lamplighter.core.sheet_book import sheet_book, tables_csv
+from lamplighter.core.sheet_shown import number_format, shown
+from lamplighter.ports import CellError, CellValue, Formula, WorkedOut
+from tests.artifact_kit import PLAIN, part_id
+from tests.sheet_kit import MONEY, TODAY, WHERE, receipts, saved, worked_out
+
+MADE_AT = "2026-01-12T09:00:00.000000Z"
+SHARE = SheetColumn(
+    part_id(6),
+    "Share",
+    CellForm("percent", decimals=0),
+    saved("=[Amount]/SUM([Amount])", in_row=True),
+)
+
+
+def file_of(table: SheetTable) -> bytes:
+    book = sheet_book("Receipts", PLAIN, [(table, worked_out(table))], MADE_AT, TODAY)
+    data = asyncio.run(XlsxWorkbooks().write(book))
+    assert isinstance(data, bytes)
+    return data
+
+
+def as_given(value: object, kind: str) -> CellValue | Formula:
+    """Give a cell of the file as the calculator takes it."""
+    if isinstance(value, datetime):
+        return day_number(value.date().isoformat())
+    assert value is None or isinstance(value, bool | int | float | str)
+    return Formula(str(value)) if kind == "f" else value
+
+
+def test_the_file_has_the_numbers_the_rows_and_the_totals() -> None:
+    table = receipts(
+        ("Meals", '=SUMIF([What for],"Meals",[Amount])'),
+        extra=SHARE,
+        total="=SUM([Amount])",
+    )
+    data = file_of(table)
+    formulas = openpyxl.load_workbook(io.BytesIO(data))["Receipts"]
+    values = openpyxl.load_workbook(io.BytesIO(data), data_only=True)["Receipts"]
+    assert [formulas[place].value for place in ("A1", "A2", "A4")] == [
+        "Receipts",
+        "January",
+        "Meals",
+    ]
+    assert formulas["A5"].value == '=SUMIF($C$8:$C$14,"Meals",$D$8:$D$14)'
+    assert values["A5"].value == pytest.approx(101.3)
+    assert [cell.value for cell in formulas[7]] == [
+        "Date",
+        "Where",
+        "What for",
+        "Amount",
+        "Share",
+    ]
+    assert values["A8"].value == datetime(2026, 1, 11)
+    assert formulas["E8"].value == "=D8/SUM($D$8:$D$14)"
+    assert values["E8"].value == pytest.approx(46.5 / 214.9)
+    assert formulas["D15"].value == "=SUM($D$8:$D$14)"
+    assert values["D15"].value == pytest.approx(214.9)
+    assert formulas.auto_filter.ref == "A7:E14"
+
+
+def test_the_values_in_the_file_are_what_its_formulas_give() -> None:
+    table = receipts(
+        ("Meals", '=SUMIF([What for],"Meals",[Amount])'),
+        ("Late", '=COUNTIF([Date],">"&DATE(2026,1,8))'),
+        extra=SHARE,
+        total="=SUM([Amount])",
+    )
+    data = file_of(table)
+    formulas = openpyxl.load_workbook(io.BytesIO(data)).worksheets[0]
+    values = openpyxl.load_workbook(io.BytesIO(data), data_only=True).worksheets[0]
+    grid = tuple(
+        tuple(as_given(cell.value, cell.data_type) for cell in row) for row in formulas
+    )
+    found = asyncio.run(IronCalcCalculator(()).work_out(grid))
+    assert isinstance(found, tuple)
+    checked = 0
+    for row, answers in zip(formulas, found, strict=True):
+        for cell, answer in zip(row, answers, strict=True):
+            if cell.data_type == "f":
+                assert values[cell.coordinate].value == pytest.approx(answer)
+                checked += 1
+    assert checked == 7 + 1 + 2
+
+
+def test_csv_is_plain_and_no_text_in_it_runs() -> None:
+    table = receipts(extra=SHARE)
+    texts = ["=1+1", "@SUM(A1)", "+1+cmd", "-", "+47 123 45", "a,b"]
+    rows = tuple(
+        replace(row, cells={**row.cells, WHERE: words})
+        for row, words in zip(table.rows, texts, strict=False)
+    )
+    changed = replace(table, rows=rows)
+    text = tables_csv([(changed, worked_out(changed))]).decode("utf-8-sig")
+    lines = text.splitlines()
+    assert lines[0] == "Date,Where,What for,Amount,Share"
+    assert lines[1].startswith("2026-01-11,'=1+1,Meals,46.5,0.24")
+    where = [line.split(",")[1] for line in lines[2:6]]
+    assert where == ["'@SUM(A1)", "'+1+cmd", "-", "+47 123 45"]
+    assert '"a,b"' in lines[6]
+
+
+@pytest.mark.parametrize(
+    ("value", "form", "words"),
+    [
+        (1234.5, MONEY, "$1,234.50"),
+        (-3, MONEY, "-$3.00"),
+        (2.675, MONEY, "$2.68"),
+        (99, CellForm("money", currency="kr"), "99.00 kr"),
+        (0.1 + 0.2, CellForm("number"), "0.3"),
+        (1200, CellForm("number"), "1,200"),
+        (0.125, CellForm("percent"), "12.5%"),
+        (-0.001, CellForm("number", decimals=1), "0.0"),
+        (True, CellForm("tick"), "Yes"),
+        ("2025-12-31", CellForm("date"), "December 31, 2025"),
+        ("soon", CellForm("date"), "soon"),
+        (None, MONEY, ""),
+        (CellError("#DIV/0!"), MONEY, "Divides by zero"),
+    ],
+)
+def test_a_value_is_written_the_way_you_read_it(
+    value: WorkedOut, form: CellForm, words: str
+) -> None:
+    assert shown(value, form, 2026) == words
+
+
+def test_excels_formats_follow_the_same_rules() -> None:
+    assert number_format(MONEY, True, False) == '"$"#,##0.00;-"$"#,##0.00'
+    assert number_format(MONEY, False, False) == "#,##0.00"
+    assert number_format(CellForm("date"), False, True) == "mmmm d, yyyy"
+    assert number_format(CellForm("percent", decimals=0), True, True) == "#,##0%"

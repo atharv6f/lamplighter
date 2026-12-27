@@ -56,6 +56,38 @@ public struct Spacing: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [Spacing] = [Spacing.tight, Spacing.normal, Spacing.airy]
 }
 
+/// What a change does to an artifact.
+public struct ArtifactChangeKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Puts `new` in place of `old`, words that are in the part exactly once.
+    public static let replace = ArtifactChangeKind(rawValue: "replace")
+
+    /// Writes the part anew as `text`.
+    public static let write = ArtifactChangeKind(rawValue: "write")
+
+    /// Puts `text` after or before a part.
+    public static let add = ArtifactChangeKind(rawValue: "add")
+
+    /// Takes the part out, with what is under it.
+    public static let remove = ArtifactChangeKind(rawValue: "remove")
+
+    /// Puts the part after or before another.
+    public static let move = ArtifactChangeKind(rawValue: "move")
+
+    /// Lays the part out as `settings` says, such as where a box was dragged to.
+    public static let arrange = ArtifactChangeKind(rawValue: "arrange")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ArtifactChangeKind] = [ArtifactChangeKind.replace, ArtifactChangeKind.write, ArtifactChangeKind.add, ArtifactChangeKind.remove, ArtifactChangeKind.move, ArtifactChangeKind.arrange]
+}
+
 /// Why something needs the owner.
 public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -1796,6 +1828,55 @@ public struct ProofKind: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [ProofKind] = [ProofKind.presence, ProofKind.signature, ProofKind.code]
+}
+
+/// What a file made from an artifact is.
+public struct ArtifactFile: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// An Excel file of a sheet, with its formulas and what they come to.
+    public static let excel = ArtifactFile(rawValue: "excel")
+
+    /// A sheet's rows as plain text, with what its formulas come to.
+    public static let csv = ArtifactFile(rawValue: "csv")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ArtifactFile] = [ArtifactFile.excel, ArtifactFile.csv]
+}
+
+/// What a row of a sheet came from.
+public struct RowSourceKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// An email.
+    public static let email = RowSourceKind(rawValue: "email")
+
+    /// A file.
+    public static let file = RowSourceKind(rawValue: "file")
+
+    /// A web page.
+    public static let web = RowSourceKind(rawValue: "web")
+
+    /// A calendar event.
+    public static let event = RowSourceKind(rawValue: "event")
+
+    /// A chat.
+    public static let chat = RowSourceKind(rawValue: "chat")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [RowSourceKind] = [RowSourceKind.email, RowSourceKind.file, RowSourceKind.web, RowSourceKind.event, RowSourceKind.chat]
 }
 
 /// Who wrote a skill. It decides what putting it in use takes.

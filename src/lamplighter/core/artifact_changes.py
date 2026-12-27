@@ -5,8 +5,10 @@ What a part's text means is its form's to know. This decides where a change
 goes, and whether the part is still as the model read it.
 """
 
+import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
+from typing import cast
 
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.ports import (
@@ -21,6 +23,7 @@ from lamplighter.ports import (
     MovePart,
     NewPartId,
     Place,
+    ShapePart,
     TakeOutPart,
     Unreadable,
     WriteCells,
@@ -149,6 +152,8 @@ async def _one(asked: _Asked) -> _Done:
             return await _add(asked)
         case "remove":
             return _remove(asked)
+        case "arrange":
+            return _arrange(asked)
         case _:
             return _move(asked)
 
@@ -237,6 +242,28 @@ def _remove(asked: _Asked) -> _Done:
     if clash is not None:
         return clash
     return tuple(TakeOutPart(each, asked.at.version) for each in asked.roots(part))
+
+
+def _arrange(asked: _Asked) -> _Done:
+    # Only the app asks for this one, when you drag something. No model is
+    # told of it: where things stand is worked out by code.
+    named, text = asked.said("part"), asked.said("settings")
+    part = next((each for each in asked.at.parts if each.part_id == named), None)
+    if part is None or text is None:
+        return Refused("arrange needs part and settings.")
+    settings = asked.form.arranged(part, _object_in(text))
+    if settings is None:
+        return Refused("That part can't be laid out so.")
+    version = asked.at.version
+    return (ShapePart(part.part_id, version, part.name, settings),)
+
+
+def _object_in(text: str) -> JsonObject:
+    try:
+        value: object = json.loads(text)
+    except (ValueError, RecursionError):
+        return {}
+    return cast(JsonObject, value) if isinstance(value, dict) else {}
 
 
 def _move(asked: _Asked) -> _Done:

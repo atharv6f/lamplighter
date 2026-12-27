@@ -5,8 +5,8 @@ The kinds of part, beside each other at the top but for a box in a group:
 - `group`: its name is the words over it, and its boxes are under it.
 - `box`: its words are its body. Its settings hold its key, which the arrows
   call it by, its shape, and `at` once you have dragged it: where its middle
-  stands, and which way the board went then. The app writes `at`, and
-  nothing here reads it.
+  stands from the middle of the first box, and how the board was laid out
+  then. The app alone uses `at`, since it draws the board.
 - `arrow`: its words are its body, and the keys of its two boxes its settings.
 
 A part made by other code may not fit this. It is left out, never an error.
@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.adapters.whiteboards.board import Arrow, Board, Box, Way
-from lamplighter.ports import ArtifactPart, PartDraft
+from lamplighter.ports import ArtifactPart, JsonObject, JsonValue, PartDraft
 
 BOARD = "board"
 GROUP = "group"
@@ -89,6 +89,28 @@ def _arrow(part: ArtifactPart) -> Arrow | None:
     if not isinstance(start, str) or not isinstance(end, str):
         return None
     return Arrow(start, end, text)
+
+
+def dragged_place(value: JsonValue) -> JsonObject | None:
+    """Give the place of a dragged box as it is saved, or None for no such place."""
+    if not isinstance(value, dict) or set(value) != _PLACE:
+        return None
+    x, y = value["x"], value["y"]
+    if not _is_near(x) or not _is_near(y) or value["way"] not in ("down", "right"):
+        return None
+    return value if isinstance(value["side_by_side"], bool) else None
+
+
+_PLACE = {"x", "y", "way", "side_by_side"}
+# Past this a board would be drawn too small to read. The app draws no box
+# that is further away.
+_FURTHEST = 20_000
+
+
+def _is_near(value: JsonValue) -> bool:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    return abs(value) <= _FURTHEST
 
 
 def board_drafts(board: Board) -> tuple[PartDraft, ...]:

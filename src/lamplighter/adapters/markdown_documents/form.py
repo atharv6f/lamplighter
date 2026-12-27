@@ -28,6 +28,7 @@ from lamplighter.ports import (
     ArtifactPart,
     ArtifactType,
     Failure,
+    JsonObject,
     NewPartId,
     PartDraft,
     Place,
@@ -144,6 +145,10 @@ class MarkdownDocuments:
         beside = next((p for p in at.parts if p.part_id == place.after), None)
         drafts = _as_deep(read_parts(text), beside)
         return added(drafts, place.parent, place.after, new_id)
+
+    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+        """Give None: nothing in it is laid out by hand."""
+        return None
 
     def word(self, part: ArtifactPart) -> str:
         """Give the plain word for what a part is."""

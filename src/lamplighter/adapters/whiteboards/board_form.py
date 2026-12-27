@@ -14,9 +14,11 @@ from lamplighter.adapters.whiteboards.board_changes import board_edits
 from lamplighter.adapters.whiteboards.board_parts import (
     ARROW,
     BOARD,
+    BOX,
     GROUP,
     KeptBoard,
     board_drafts,
+    dragged_place,
     kept_board,
 )
 from lamplighter.ports import (
@@ -26,6 +28,7 @@ from lamplighter.ports import (
     ArtifactEdit,
     ArtifactPart,
     ArtifactType,
+    JsonObject,
     NewPartId,
     Place,
     Unreadable,
@@ -136,6 +139,13 @@ class WhiteboardForm:
         if full := too_full(whole):
             return Unreadable((full,))
         return board_edits(kept, whole, at.version, new_id)
+
+    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+        """Give a box's settings with the place you dragged it to."""
+        place = dragged_place(asked.get("at"))
+        if part.kind != BOX or place is None or set(asked) != {"at"}:
+            return None
+        return {**part.settings, "at": place}
 
     def word(self, part: ArtifactPart) -> str:
         """Give the plain word for a part."""

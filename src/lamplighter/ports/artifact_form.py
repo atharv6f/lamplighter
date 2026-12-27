@@ -126,6 +126,13 @@ class ArtifactForm(Protocol):
         """Give the edits that put what `text` says at a place."""
         ...
 
+    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+        """Give a part's settings with what you changed by hand in the app.
+
+        None when the type has no such thing to change, or a value isn't right.
+        """
+        ...
+
     def word(self, part: ArtifactPart) -> str:
         """Give the plain word for what a part is, such as `paragraph`."""
         ...

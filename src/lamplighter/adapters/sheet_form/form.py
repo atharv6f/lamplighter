@@ -1,0 +1,348 @@
+"""What a model writes a sheet as, and how a change of it becomes edits."""
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import date
+
+from lamplighter.adapters.sheet_form.edits import table_edits
+from lamplighter.adapters.sheet_form.faults import table_faults
+from lamplighter.adapters.sheet_form.how_to import HOW_TO
+from lamplighter.adapters.sheet_form.reading import (
+    Problems,
+    TableReader,
+    Unfit,
+    as_list,
+    as_object,
+    place_after,
+    read_json,
+)
+from lamplighter.adapters.sheet_form.rule import RowRule, read_rule
+from lamplighter.adapters.sheet_form.showing import (
+    part_written,
+    row_label,
+    table_shown,
+    table_written,
+    tables_written,
+)
+from lamplighter.core.sheet import NUMBER, TABLE, SheetNumber, SheetTable, read_sheet
+from lamplighter.core.sheet_values import work_out
+from lamplighter.ports import (
+    COLUMN,
+    FIRST,
+    LAST,
+    ROW,
+    AddPart,
+    ArtifactAt,
+    ArtifactEdit,
+    ArtifactPart,
+    ArtifactType,
+    Failure,
+    JsonObject,
+    JsonValue,
+    NewPartId,
+    Place,
+    SheetCalculator,
+    Unreadable,
+)
+
+_WORDS = {TABLE: "table", COLUMN: "column", NUMBER: "number", ROW: "row"}
+# The lists a text for more parts of a table may hold.
+_PIECES = ("columns", "numbers", "rows")
+
+
+@dataclass(frozen=True, slots=True)
+class SheetForm:
+    """The form of a sheet: JSON that a model writes, with formulas by column names.
+
+    `today` gives the day it is for you, for `TODAY()` and for days that are
+    shown without their year. A column's text may hold `set`, a rule that is
+    run once over the rows, so the same text again runs it again.
+    """
+
+    calculator: SheetCalculator
+    today: Callable[[], date]
+
+    @property
+    def type(self) -> ArtifactType:
+        """The type this form is of."""
+        return "sheet"
+
+    @property
+    def how_to(self) -> str:
+        """What a model is told of how to write a sheet."""
+        return HOW_TO
+
+    def read(self, text: str, new_id: NewPartId) -> tuple[AddPart, ...] | Unreadable:
+        """Give the parts of a new sheet."""
+        found = _read(lambda problems: _tables(read_json(text), (), new_id, problems))
+        if isinstance(found, Unreadable):
+            # A model that wrote it wrong may not have read how to write one.
+            return Unreadable((*found.problems, HOW_TO))
+        # With nothing there before, every edit adds a part.
+        edits = table_edits((), found, 0)
+        return tuple(edit for edit in edits if isinstance(edit, AddPart))
+
+    def scope(self, at: ArtifactAt, part_id: str | None) -> tuple[str, ...]:
+        """Give a table with all under it, or the part alone. A cell's is its row."""
+        if part_id is None:
+            return tuple(part.part_id for part in at.parts)
+        row_id = part_id.partition(".")[0]
+        return tuple(
+            part.part_id for part in at.parts if row_id in (part.part_id, part.parent)
+        )
+
+    def written(self, at: ArtifactAt, scope: Sequence[str]) -> str:
+        """Give the parts of a scope as a model writes them."""
+        tables = read_sheet(at.parts)
+        if tuple(scope) == self.scope(at, None):
+            return tables_written(tables)
+        table = _table_with(tables, scope[0])
+        if table is None:
+            return ""
+        if table.part_id == scope[0]:
+            return table_written(table)
+        return part_written(table, scope[0])
+
+    async def shown(self, at: ArtifactAt, part_id: str | None) -> str | Failure:
+        """Give the sheet with its ids and worked-out values, up to 100 rows a table.
+
+        A row that is asked for comes with the rows after it.
+        """
+        tables = read_sheet(at.parts)
+        first = 0
+        if part_id is not None:
+            row_id = part_id.partition(".")[0]
+            table = _table_with(tables, row_id)
+            if table is None:
+                return ""
+            tables = (table,)
+            places = [row.part_id for row in table.rows]
+            first = places.index(row_id) if row_id in places else 0
+        said: list[str] = []
+        for table in tables:
+            values = await work_out(self.calculator, table, self.today())
+            if isinstance(values, Failure):
+                return values
+            said.append(table_shown(table, values, self.today().year, first))
+        return "\n\n".join(said) or "The sheet has no tables."
+
+    async def rewrite(
+        self, at: ArtifactAt, scope: Sequence[str], text: str, new_id: NewPartId
+    ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
+        """Give the edits that make the parts of a scope say `text`."""
+        tables = read_sheet(at.parts)
+        rules: list[RowRule] = []
+
+        def read(problems: Problems) -> tuple[SheetTable, ...]:
+            value = read_json(text)
+            if tuple(scope) == self.scope(at, None):
+                return _tables(value, tables, new_id, problems)
+            table = _table_with(tables, scope[0]) if scope else None
+            if table is None:
+                raise Unfit("That part is not in the sheet.")
+            reader = TableReader(table, new_id, problems)
+            if table.part_id == scope[0]:
+                return _swapped(tables, reader.table(value))
+            again, rule = _part_again(reader, scope[0], value)
+            if rule is not None:
+                rules.append(rule)
+            return _swapped(tables, again)
+
+        found = _read(read)
+        if isinstance(found, Unreadable):
+            return found
+        for rule in rules:
+            ruled = await rule.run(self.calculator, found, self.today())
+            if isinstance(ruled, Unreadable | Failure):
+                return ruled
+            found = _swapped(found, ruled)
+        return table_edits(tables, found, at.version)
+
+    async def insert(
+        self, at: ArtifactAt, place: Place, text: str, new_id: NewPartId
+    ) -> tuple[ArtifactEdit, ...] | Unreadable | Failure:
+        """Give the edits that add tables, or columns, numbers and rows to a table.
+
+        A row whose key is there already is written over that row. What is no
+        table and is put beside one goes into that table: a change can name
+        only a part to put things after, and not one to put them in.
+        """
+        tables = read_sheet(at.parts)
+
+        def read(problems: Problems) -> tuple[SheetTable, ...]:
+            value = read_json(text)
+            into = place
+            if place.parent is None and tables and not _is_table(value):
+                into = _inside(tables, place.after)
+            if into.parent is None:
+                more = _tables(value, (), new_id, problems)
+                ids = [table.part_id for table in tables]
+                here = ids.index(place.after) + 1 if place.after in ids else None
+                here = len(tables) if here is None else here
+                return (*tables[:here], *more, *tables[here:])
+            table = _table_with(tables, into.parent)
+            if table is None or table.part_id != into.parent:
+                raise Unfit("Only a table has parts under it.")
+            reader = TableReader(table, new_id, problems)
+            return _swapped(tables, _with_more(reader, into.after, value))
+
+        found = _read(read)
+        if isinstance(found, Unreadable):
+            return found
+        return table_edits(tables, found, at.version)
+
+    def arranged(self, part: ArtifactPart, asked: JsonObject) -> JsonObject | None:
+        """Give None: nothing in it is laid out by hand."""
+        return None
+
+    def word(self, part: ArtifactPart) -> str:
+        """Give the plain word for what a part is."""
+        return _WORDS.get(part.kind, "part")
+
+    def label(self, at: ArtifactAt, part_id: str) -> str:
+        """Give the name of a part. A row's is its key, or what it holds first."""
+        row_id, _, column_id = part_id.partition(".")
+        table = _table_with(read_sheet(at.parts), row_id)
+        if table is None:
+            return ""
+        names = {
+            table.part_id: table.name,
+            **table.names(),
+            **{number.part_id: number.name for number in table.numbers},
+        }
+        row = next((row for row in table.rows if row.part_id == row_id), None)
+        if row is None:
+            return names.get(row_id, "")
+        label = row_label(table, row, self.today().year)
+        return f"{names[column_id]} of {label}" if column_id in names else label
+
+    async def faults(self, at: ArtifactAt) -> tuple[str, ...] | Failure:
+        """Give formulas with no answer, cells that don't fit, and equal keys."""
+        found: list[str] = []
+        for table in read_sheet(at.parts):
+            values = await work_out(self.calculator, table, self.today())
+            if isinstance(values, Failure):
+                return values
+            found += table_faults(table, values)
+        return tuple(found)
+
+
+def _read(
+    read: Callable[[Problems], tuple[SheetTable, ...]],
+) -> tuple[SheetTable, ...] | Unreadable:
+    """Run a reading, and give its tables or all that was wrong."""
+    problems = Problems()
+    try:
+        tables = read(problems)
+    except Unfit as unfit:
+        return Unreadable((*problems.told(), str(unfit)))
+    return Unreadable(problems.told()) if problems.found else tables
+
+
+def _tables(
+    value: JsonValue,
+    known: Sequence[SheetTable],
+    new_id: NewPartId,
+    problems: Problems,
+) -> tuple[SheetTable, ...]:
+    """Read a whole sheet: one table alone, or `tables` with a list of them.
+
+    A table is the one there was by its name, or by being the only one.
+    """
+    given = as_object(value, "A sheet")
+    listed = as_list(given["tables"], "`tables`") if "tables" in given else [given]
+    left = {table.name: table for table in reversed(known)}
+    tables: list[SheetTable] = []
+    for each in listed:
+        name = as_object(each, "A table").get("name")
+        old = left.pop(name, None) if isinstance(name, str) else None
+        if old is None and len(known) == len(listed) == 1:
+            old = known[0]
+        old = old or SheetTable(new_id(), "")
+        tables.append(TableReader(old, new_id, problems).table(each))
+    return tuple(tables)
+
+
+def _part_again(
+    reader: TableReader, part_id: str, value: JsonValue
+) -> tuple[SheetTable, RowRule | None]:
+    """Read one column, number or row of a table anew."""
+    table = reader.known
+    for column in table.columns:
+        if column.part_id == part_id:
+            given = as_object(value, "A column")
+            rest = {k: v for k, v in given.items() if k not in ("set", "where")}
+            # With only a rule, the column stays as it is.
+            again = reader.column_again(column, rest) if rest else table
+            return again, read_rule(again, column.part_id, given, reader.problems)
+    for number in table.numbers:
+        if number.part_id == part_id:
+            again = replace(reader.number(table, value), part_id=part_id)
+            numbers = tuple(
+                again if each.part_id == part_id else each for each in table.numbers
+            )
+            return replace(table, numbers=numbers), None
+    row = next(row for row in table.rows if row.part_id == part_id)
+    return reader.with_row(row, value), None
+
+
+def _is_table(value: JsonValue) -> bool:
+    """Say whether a text to add is whole tables, and not parts of one."""
+    return isinstance(value, Mapping) and (
+        "tables" in value or {"name", "columns"} <= value.keys()
+    )
+
+
+def _inside(tables: Sequence[SheetTable], after: str) -> Place:
+    """Give the place in a table for what was put after it, or first or last."""
+    if after == FIRST:
+        return Place(tables[0].part_id, FIRST)
+    ids = [table.part_id for table in tables]
+    return Place(after if after in ids else ids[-1], LAST)
+
+
+def _with_more(reader: TableReader, after: str, value: JsonValue) -> SheetTable:
+    """Read parts to add to a table: `columns`, `numbers` and `rows`, or rows alone."""
+    table = reader.known
+    pieces: Mapping[str, JsonValue] = {"rows": value}
+    if isinstance(value, Mapping):
+        named = any(isinstance(value.get(name), list) for name in _PIECES)
+        pieces = value if named else {reader.kind_alone(value, after): [value]}
+    for name in pieces.keys() - set(_PIECES):
+        reader.problems.add(
+            f"More parts are {', '.join(_PIECES)}, and not {name[:40]}."
+        )
+    if "columns" in pieces:
+        columns = as_list(pieces["columns"], "`columns`")
+        table = reader.with_more_columns(table, columns, after)
+    if "numbers" in pieces:
+        more = reader.numbers(table, as_list(pieces["numbers"], "`numbers`"))
+        table = _with_numbers(table, more, after)
+    if "rows" in pieces:
+        rows = as_list(pieces["rows"], "`rows`")
+        table = reader.with_more_rows(rows, after, table)
+    return table
+
+
+def _with_numbers(
+    table: SheetTable, more: Sequence[SheetNumber], after: str
+) -> SheetTable:
+    """Put numbers after one of the table's own, or first, or last."""
+    again = {number.part_id for number in more}
+    left = [number for number in table.numbers if number.part_id not in again]
+    places = [number.part_id for number in left]
+    here = place_after(places, after, table.columns)
+    return replace(table, numbers=(*left[:here], *more, *left[here:]))
+
+
+def _swapped(tables: Sequence[SheetTable], table: SheetTable) -> tuple[SheetTable, ...]:
+    return tuple(table if each.part_id == table.part_id else each for each in tables)
+
+
+def _table_with(tables: Sequence[SheetTable], part_id: str) -> SheetTable | None:
+    """Give the table that is this part, or that this part is under."""
+    for table in tables:
+        under = (*table.columns, *table.numbers, *table.rows)
+        if table.part_id == part_id or any(each.part_id == part_id for each in under):
+            return table
+    return None

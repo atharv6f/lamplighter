@@ -23,8 +23,9 @@ from lamplighter.ports.owner_records import (
 )
 
 # The most characters of the parts in one answer. On the link one character
-# takes at most 12 bytes, so this stays inside one line of it.
-MOST_PIECE_CHARS = 80_000
+# takes at most 4 bytes, so this stays inside one line of it. Each piece reads
+# the whole artifact again, so there should be few.
+MOST_PIECE_CHARS = 250_000
 
 _NONE_THERE = "No artifact has that id."
 _NO_VERSION = "The artifact has no such version."
@@ -42,23 +43,12 @@ async def artifact_get(
     context: LinkContext, params: ArtifactGetParams
 ) -> ArtifactGetReturns | Refusal | Failure:
     """Give the artifact at a version, with the piece of its parts at `offset`."""
-    name = thing_name("artifact", params.artifact)
-    if name is None:
-        return refusal("no_such", _NONE_THERE)
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    thing = await context.own.get(Things).look(name, "you")
-    if isinstance(thing, Failure):
-        return thing
-    if thing is None or isinstance(thing, Deleted):
-        return refusal("no_such", _NONE_THERE)
-    library = context.own.get(ArtifactParts).library
-    found = await _read(library, params)
-    if isinstance(found, Failure):
+    found = await artifact_at(context, params.artifact, params.version)
+    if isinstance(found, Refusal | Failure):
         return found
-    if found is None:
-        return refusal("no_such", _NO_VERSION)
     text = _parts_text(found.parts)
     offset = params.offset or 0
     if not 0 <= offset <= len(text):
@@ -74,12 +64,24 @@ async def artifact_get(
     )
 
 
-async def _read(
-    library: ArtifactLibrary, params: ArtifactGetParams
-) -> ArtifactAt | None | Failure:
-    if params.version is None:
-        return await library.get(params.artifact)
-    return await library.get_at(params.artifact, params.version)
+async def artifact_at(
+    context: LinkContext, artifact: str, version: int | None
+) -> ArtifactAt | Refusal | Failure:
+    """Give an artifact you may see at a version, or the refusal to answer with."""
+    name = thing_name("artifact", artifact)
+    if name is None:
+        return refusal("no_such", _NONE_THERE)
+    thing = await context.own.get(Things).look(name, "you")
+    if isinstance(thing, Failure):
+        return thing
+    if thing is None or isinstance(thing, Deleted):
+        return refusal("no_such", _NONE_THERE)
+    library = context.own.get(ArtifactParts).library
+    if version is None:
+        found = await library.get(artifact)
+    else:
+        found = await library.get_at(artifact, version)
+    return refusal("no_such", _NO_VERSION) if found is None else found
 
 
 def _parts_text(parts: tuple[ArtifactPart, ...]) -> str:

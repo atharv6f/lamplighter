@@ -118,5 +118,10 @@ def test_every_part_has_a_word_and_a_short_label(case: FormCase) -> None:
         assert label and len(label) <= 256 and "\n" not in label
 
 
+def test_settings_that_mean_nothing_to_a_type_are_not_taken(case: FormCase) -> None:
+    for part in made(case.form, case.text).parts:
+        assert case.form.arranged(part, {"nonsense": 1}) is None
+
+
 def test_a_whole_artifact_has_no_faults(case: FormCase) -> None:
     assert asyncio.run(case.form.faults(made(case.form, case.text))) == ()
