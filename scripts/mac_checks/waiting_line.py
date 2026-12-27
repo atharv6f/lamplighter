@@ -23,6 +23,8 @@ class Request:
     commit: str
     checks: tuple[str, ...]
     asked_by: str
+    # The classes of screen tests to run. None named: all of them.
+    screen_tests: tuple[str, ...] = ()
 
 
 class WaitingLine:
@@ -36,13 +38,19 @@ class WaitingLine:
         for part in (self._waiting, self._running, self._done):
             part.mkdir(parents=True, exist_ok=True)
 
-    def add(self, commit: str, checks: Sequence[str], asked_by: str) -> Request:
+    def add(
+        self,
+        commit: str,
+        checks: Sequence[str],
+        asked_by: str,
+        screen_tests: Sequence[str] = (),
+    ) -> Request:
         """Put a commit at the end of the line, under a number of its own.
 
         One at a time: two that add at the same moment may get one number.
         """
         number = max(self._numbers(), default=0) + 1
-        request = Request(number, commit, tuple(checks), asked_by)
+        request = Request(number, commit, tuple(checks), asked_by, tuple(screen_tests))
         _write(self._waiting / f"{number}.json", asdict(request))
         return request
 
@@ -114,7 +122,12 @@ def _write(file: Path, kept: dict[str, Any]) -> None:
 
 def _request(kept: dict[str, Any]) -> Request:
     return Request(
-        kept["number"], kept["commit"], tuple(kept["checks"]), kept["asked_by"]
+        kept["number"],
+        kept["commit"],
+        tuple(kept["checks"]),
+        kept["asked_by"],
+        # A request made before classes could be named holds none.
+        tuple(kept.get("screen_tests", ())),
     )
 
 
