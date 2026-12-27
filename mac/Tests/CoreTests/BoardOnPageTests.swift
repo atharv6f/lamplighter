@@ -127,7 +127,7 @@ private func placeAsked(_ params: [String: Json]) throws -> Board.Spot? {
         #expect(dragging.board.notSaved == nil)
     }
 
-    @Test func onlyABoxOfThisBoardIsMoved() async throws {
+    @Test(.timeLimit(.minutes(1))) func onlyABoxOfThisBoardIsMoved() async throws {
         let dragging = try await Dragging()
         let drawings = dragging.board.drawings
         for part in ["p-000000000005", "p-ffffffffffff"] {

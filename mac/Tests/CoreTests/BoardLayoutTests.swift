@@ -183,19 +183,17 @@ private struct Numbers: RandomNumberGenerator {
         #expect(layout.clashes == [])
     }
 
-    /// Long arrows past many boxes are what takes the time. The app's own
-    /// build draws this in less than a tenth of what this one takes.
-    @Test func aVeryFullBoardIsDrawnInTime() {
-        let long = String(repeating: "every word ", count: 18)
-        let steps = (0..<23).map { "\($0) > \($0 + 1): then" }
-        let far = (0..<14).map { "\($0 % 4) > \(23 - $0 / 4): \(long)" }
-        let keys = (0..<24).map(String.init)
-        let full = board(
-            steps + far, words: Dictionary(uniqueKeysWithValues: keys.map { ($0, long) }),
-            groups: Dictionary(uniqueKeysWithValues: keys.map { ($0, "All") }))
+    /// Long arrows past every row of the tallest board that is allowed. When
+    /// all of them were compared with each other this took minutes.
+    @Test func manyLongArrowsAreOrderedInTime() {
+        let steps = (0..<59).map { (from: $0, to: $0 + 1) }
+        let far = (0..<41).map { (from: $0 % 9, to: 59 - $0 / 9) }
+        let sizes = Array(repeating: BoardSize(width: 100, height: 40), count: 60)
         let start = ContinuousClock.now
-        #expect(laid(full).boxes.count == 24)
-        #expect(ContinuousClock.now - start < .seconds(20))
+        let rows = BoardRows(
+            sizes: sizes, arrows: steps + far, way: .down, between: 60, beside: 30)
+        #expect(rows.chains.count == 100)
+        #expect(ContinuousClock.now - start < .seconds(40))
     }
 
     @Test func aBoxShutInStillHasItsArrow() {
