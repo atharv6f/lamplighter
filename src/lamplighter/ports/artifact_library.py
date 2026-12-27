@@ -110,6 +110,8 @@ class ArtifactLibrary(Protocol):
       `invalid_input`.
     - `find` looks only at what the artifact says now, and of a row only at
       the cells whose column is there.
+    - `mark` is a short text that differs once any artifact was made, changed,
+      deleted or brought back.
     - An expected failure is returned, never raised.
     """
 
@@ -139,6 +141,10 @@ class ArtifactLibrary(Protocol):
 
     async def all(self, private: bool) -> tuple[ArtifactHead, ...] | Failure:
         """Give every artifact that is not deleted, newest change first."""
+        ...
+
+    async def mark(self) -> str | Failure:
+        """Give the mark of all artifacts together, as they are now."""
         ...
 
     async def deleted(self) -> tuple[ArtifactHead, ...] | Failure:

@@ -60,6 +60,7 @@ from lamplighter.core.coding_start import (
     CopyParts,
     NoCoding,
 )
+from lamplighter.core.comment_desk import CommentDesk, CommentParts
 from lamplighter.core.config_id import config_id
 from lamplighter.core.connector_grant import (
     GrantedSet,
@@ -401,6 +402,7 @@ from lamplighter.core.session_lanes import (
     BACKGROUND_LANE,
     CHAT_LANE,
     CODE_LANE,
+    COMMENT_LANE,
     LANES,
     Lane,
     SessionLanes,
@@ -499,6 +501,8 @@ __all__ = [
     "read_next",
     "weekly_habit",
     "ArtifactParts",
+    "CommentDesk",
+    "CommentParts",
     "ARTIFACT_KINDS",
     "artifact_run_spec",
     "with_artifacts",
@@ -920,6 +924,7 @@ __all__ = [
     "results_waiting",
     "BACKGROUND_LANE",
     "CHAT_LANE",
+    "COMMENT_LANE",
     "CODE_LANE",
     "LANES",
     "Lane",

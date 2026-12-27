@@ -15,6 +15,7 @@ from typing import cast
 from urllib.parse import unquote_plus
 
 from lamplighter.core import event_types
+from lamplighter.core.answered_comment import answered_in
 from lamplighter.core.policy import PRIVATE_DETAIL, WEB_READS
 from lamplighter.core.private_detail import PrivateDetail, unshared_details
 from lamplighter.core.private_names import may_be_names
@@ -121,18 +122,7 @@ class SessionWords:
         payload = event.payload
         match event.type:
             case event_types.USER_MESSAGE:
-                # A repair's first message quotes the reply it repairs.
-                typed = is_typed(payload) and payload.get("repair") is None
-                self._put(typed, payload)
-                about = about_of(payload)
-                if about is not None and about.words is not None:
-                    # A saved fact's words, which you did not type here.
-                    self._put(False, {"text": about.words})
-                for sent in files_of(payload):
-                    # What more a tool reads of it is a result of its own.
-                    self._put(False, {"text": f"{sent.file.name}\n{sent.shown}"})
-                for link in links_of(payload):
-                    self._put(False, {"text": f"{link.title}\n{link.shown}"})
+                self._read_message(payload)
             case event_types.MEMORY_SNAPSHOT:
                 self._put(False, payload)
             case event_types.APPROVAL_ASKED:
@@ -145,6 +135,25 @@ class SessionWords:
                 self._read_result(event)
             case _:
                 pass
+
+    def _read_message(self, payload: JsonObject) -> None:
+        # A repair's first message quotes the reply it repairs.
+        typed = is_typed(payload) and payload.get("repair") is None
+        self._put(typed, payload)
+        about = about_of(payload)
+        if about is not None and about.words is not None:
+            # A saved fact's words, which you did not type here.
+            self._put(False, {"text": about.words})
+        for told in answered_in(payload):
+            # Your comment you typed. The rest a model wrote or read.
+            self._put(True, {"text": told.words})
+            names = (told.title, told.part or "", told.answer)
+            self._put(False, {"text": "\n".join(names)})
+        for sent in files_of(payload):
+            # What more a tool reads of it is a result of its own.
+            self._put(False, {"text": f"{sent.file.name}\n{sent.shown}"})
+        for link in links_of(payload):
+            self._put(False, {"text": f"{link.title}\n{link.shown}"})
 
     def _read_result(self, event: Event) -> None:
         intent = self._intents.get(event.cause or "", {})

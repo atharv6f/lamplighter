@@ -26,6 +26,7 @@ from lamplighter.core.session_images import own_images
 from lamplighter.core.session_links import links_of
 from lamplighter.core.user_message import about_of
 from lamplighter.ports import (
+    COMMENT_CHANNEL,
     AboutThing,
     AttachedFile,
     Event,
@@ -118,8 +119,9 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
         return None
     if kind not in records.REPLY_KIND_VALUES:
         return None
-    rehearsal = run is not None and run.trigger == "shadow"
-    unsent = held or session.parent is not None or rehearsal
+    # A rehearsal's reply is sent to nobody, and a comment's is put under it.
+    kept = run is not None and run.trigger in ("shadow", "comment")
+    unsent = held or session.parent is not None or kept
     # The footer is the harness's lines, built from the saved verdict and
     # changes, so it never passes as the model's words.
     words = above_footer(text, footer)
@@ -241,9 +243,12 @@ def is_waiting(entry: InboxEntry) -> bool:
     """Say whether an inbox row is a message that waits for a run.
 
     A row taken back waits for nothing, and a command or a typed answer
-    is not a message: an answer leaves its session asking.
+    is not a message: an answer leaves its session asking. A comment waits
+    itself, and is shown so, and not the message its helper gets.
     """
-    return entry.inbound.kind == "message" and not entry.taken_back
+    inbound = entry.inbound
+    a_comments = inbound.channel == COMMENT_CHANNEL
+    return inbound.kind == "message" and not entry.taken_back and not a_comments
 
 
 def waiting_message(

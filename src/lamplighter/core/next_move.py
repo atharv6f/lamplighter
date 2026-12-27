@@ -1204,7 +1204,9 @@ def _before_the_call(
         return spent
     if spec.kind == "shadow":
         return CallModel(spent=spent)
-    if caps.runs is not None and view.step == 0:
+    # A comment is held to none either: it isn't counted, as a few of them
+    # would else use up the runs of your chats.
+    if caps.runs is not None and view.step == 0 and spec.kind != "comment":
         notice = daily_runs_notice(caps.runs, caps.zone)
         return EndRun("limit", "daily_cap", "notice", notice)
     if spec.screen is not None and view.unscreened:
