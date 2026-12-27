@@ -126,7 +126,7 @@ def test_a_time_the_person_skipped_costs_no_look_at_a_log() -> None:
         row = life.claim()
         move = life.loop.jobs.move(row.key, "skipped", NOTHING_NEW, AT)
         assert asyncio.run(move) is None
-    assert "One" in told(life)
+    assert "09:00, done: One" in told(life)
 
 
 def test_only_the_last_runs_are_told_and_times_with_nothing_new_are_no_runs() -> None:
@@ -455,7 +455,8 @@ def test_a_question_is_told_as_open_until_you_answer_it() -> None:
     after = life.before(life.claim())
     assert after is not None and after.asks_in == first.session_id
     assert "with no answer yet" not in after.told
-    assert "No, my mother is away." in after.said
+    # Once, as the answer, and not again among your messages.
+    assert after.said.count("No, my mother is away.") == 1
 
 
 def test_an_answer_reaches_the_job_however_old_its_question_is() -> None:
