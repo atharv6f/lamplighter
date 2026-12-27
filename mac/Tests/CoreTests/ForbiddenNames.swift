@@ -44,7 +44,11 @@ private let onlyIn: [Forbidden] =
         Forbidden(name: "posix_spawn", pattern: word("posix_spawn"), allowedIn: [processRunner]),
         Forbidden(
             name: "the Network framework", pattern: "import\\s+Network\\b",
-            allowedIn: ["Sources/MacAdapters/SocketTransport.swift"]),
+            allowedIn: [
+                "Sources/MacAdapters/SocketTransport.swift",
+                // Names the proxy that isn't there, and connects to nothing.
+                "Sources/Screens/Artifacts/PageWalls.swift",
+            ]),
         Forbidden(
             name: "NSWorkspace", pattern: word("NSWorkspace"),
             allowedIn: [
@@ -55,11 +59,16 @@ private let onlyIn: [Forbidden] =
             name: "openURL", pattern: word("openURL"),
             allowedIn: [opener, "Sources/Screens/Shell/DeadLinks.swift"]),
         Forbidden(name: "URL(string:", pattern: bare("URL(string:"), allowedIn: [opener]),
-        // A web page could reach the network: only the hidden page a reply's
-        // diagram is drawn in, which may load nothing, is made.
+        // A web page could reach the network. Three are made, and none may
+        // load anything: the hidden page a reply's diagram is drawn in, an
+        // artifact's page, and the hidden page that checks its walls.
         Forbidden(
             name: "WKWebView", pattern: word("WKWebView"),
-            allowedIn: ["Sources/Screens/Text/DiagramRenderer.swift"]),
+            allowedIn: [
+                "Sources/Screens/Text/DiagramRenderer.swift",
+                "Sources/Screens/Artifacts/PageWalls.swift",
+                "Sources/Screens/Artifacts/WalledPage.swift",
+            ]),
         Forbidden(
             name: "UserDefaults", pattern: word("UserDefaults"),
             allowedIn: ["Sources/MacAdapters/DefaultsSettings.swift"]),
@@ -80,10 +89,11 @@ private let onlyIn: [Forbidden] =
 
 /// The names no file may hold. `try!` would crash with the error's text,
 /// which can hold a value from the link; the loaders from an address could
-/// reach the network.
+/// reach the network, and so could SwiftUI's own web view and page, which
+/// would have none of an artifact's walls.
 private let nowhere: [Forbidden] =
     [
-        "URLSession", "AsyncImage", "NSAppleScript", "NSUserUnixTask",
+        "URLSession", "AsyncImage", "NSAppleScript", "NSUserUnixTask", "WebView", "WebPage",
     ].map { Forbidden(name: $0, pattern: word($0), allowedIn: []) }
     + [
         "Link(", "system(", "popen(", "LocalizedStringKey(", "AttributedString(markdown",
@@ -170,6 +180,9 @@ private func breaches(_ rules: [Forbidden], in path: String) throws -> [String] 
 @Test func eachRuleFindsTheNameItLooksFor() throws {
     let samples: [String: String] = [
         "Process": "let task = Process()",
+        "WKWebView": "let view = WKWebView(frame: .zero)",
+        "WebView": "WebView(url: address)",
+        "WebPage": "let page = WebPage()",
         "Link(": "Link(\"Docs\", destination: page)",
         "system(": "system(\"ls\")",
         "Data(contentsOf:": "let data = try Data(contentsOf: file)",
@@ -186,7 +199,10 @@ private func breaches(_ rules: [Forbidden], in path: String) throws -> [String] 
             found.firstMatch(in: sample, range: NSRange(sample.startIndex..., in: sample)) != nil,
             "\(rule.name)")
     }
-    let notCode = ["TextLink(words)", ".system(size: 12)", "ProcessRunner()"]
+    let notCode = [
+        "TextLink(words)", ".system(size: 12)", "ProcessRunner()", "func webView()",
+        "WebPageOpener()",
+    ]
     for line in notCode {
         let hits = try (onlyIn + nowhere).filter {
             try NSRegularExpression(pattern: $0.pattern)
