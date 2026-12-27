@@ -21,7 +21,8 @@ public enum ToolIcon: Sendable, Equatable, CaseIterable {
 
 /// What this app knows of one account beside its record.
 struct AccountEntry: Sendable {
-    let server: String
+    /// The app, as the service names it.
+    let service: String
     /// What it is called, where the service's own title for it isn't at hand.
     let name: AppWords
     let icon: AccountIcon
@@ -34,8 +35,8 @@ struct AccountEntry: Sendable {
     let limit: AppWords?
     /// What still works once it is disconnected, when something does.
     let kept: AppWords?
-    /// What the owner typed to sign in, that is kept for every account of the
-    /// company and so goes with the last one. Nil where nothing is.
+    /// What the owner typed to sign in, which is kept with the sign-in. Nil
+    /// where nothing is.
     let typedClient: TypedClient?
     let groups: [ToolGroup]
 }
@@ -45,7 +46,7 @@ enum TypedClient: Sendable {
     case id, idAndSecret
 }
 
-/// Tools that do one thing for the owner, drawn as one row with one switch.
+/// Tools that do one thing for the owner, drawn as one row with one answer.
 struct ToolGroup: Sendable {
     let title: AppWords
     /// What the title leaves out and the owner should know, if anything.
@@ -75,24 +76,25 @@ struct KnownTool: Sendable {
     }
 }
 
-/// What this app knows of the account of a server, or nil for one of the
-/// owner's own.
-func accountEntry(_ server: String) -> AccountEntry? {
-    accountTable.first { $0.server == server }
+/// What this app knows of an app, or nil for a server of the owner's own.
+func accountEntry(_ service: String) -> AccountEntry? {
+    accountTable.first { $0.service == service }
 }
 
-/// What disconnecting the account also removes: the client the owner typed, once
-/// no other account of its company is signed in with it. Nil when it stays, or
-/// there was none. Until the accounts are read it is said, so nobody loses it
-/// unawares.
+/// What disconnecting the account also removes: the client the owner typed for
+/// it, which is kept with its sign-in. Nil when another account of the same
+/// person at the same company holds it too, or there was none. Until the
+/// accounts are read it is said, so nobody loses it unawares.
 public func clientRemovedWith(account server: String, in accounts: ReadState<ConnectorListReturns>)
     -> AppWords?
 {
-    guard let entry = accountEntry(server), let client = entry.typedClient else { return nil }
+    guard let entry = accountEntry(serviceOfAccount(server)), let client = entry.typedClient
+    else { return nil }
     if case .loaded(let list) = accounts,
+        let whose = list.connectors.first(where: { $0.server == server })?.address,
         list.connectors.contains(where: { other in
-            other.server != server && other.signedInSince != nil
-                && accountEntry(other.server)?.company == entry.company
+            other.server != server && other.signedInSince != nil && other.address == whose
+                && accountEntry(other.service)?.company == entry.company
         })
     {
         return nil
@@ -110,7 +112,7 @@ public func clientRemovedWith(account server: String, in accounts: ReadState<Con
 private let accountTable = [gmail, calendar, notion, slack, github]
 
 private let gmail = AccountEntry(
-    server: "gmail", name: "Gmail", icon: .mail, company: "Google",
+    service: "gmail", name: "Gmail", icon: .mail, company: "Google",
     example: "Which emails from this week still need a reply?",
     limit: "Can't send or delete email",
     kept: nil, typedClient: .idAndSecret,
@@ -131,7 +133,7 @@ private let gmail = AccountEntry(
     ])
 
 private let calendar = AccountEntry(
-    server: "calendar", name: "Google Calendar", icon: .calendar, company: "Google",
+    service: "calendar", name: "Google Calendar", icon: .calendar, company: "Google",
     example: "When am I free for an hour tomorrow?",
     limit: "Can't change or delete existing events",
     kept: nil, typedClient: .idAndSecret,
@@ -149,7 +151,7 @@ private let calendar = AccountEntry(
     ])
 
 private let notion = AccountEntry(
-    server: "notion", name: "Notion", icon: .page, company: "Notion",
+    service: "notion", name: "Notion", icon: .page, company: "Notion",
     example: "What did I write about our summer plans?",
     limit: "Can't edit or share existing pages",
     kept: nil, typedClient: nil,
@@ -164,7 +166,7 @@ private let notion = AccountEntry(
     ])
 
 private let slack = AccountEntry(
-    server: "slack", name: "Slack", icon: .messages, company: "Slack",
+    service: "slack", name: "Slack", icon: .messages, company: "Slack",
     example: "What did I miss in Slack today?",
     limit: nil,
     kept: nil, typedClient: .id,
@@ -188,7 +190,7 @@ private let slack = AccountEntry(
     ])
 
 private let github = AccountEntry(
-    server: "github", name: "GitHub", icon: .github, company: "GitHub",
+    service: "github", name: "GitHub", icon: .github, company: "GitHub",
     example: "Which pull requests are waiting for my review?",
     limit: "Only works in the repositories you picked for the token",
     kept: "The token works until you delete it at GitHub.", typedClient: nil,

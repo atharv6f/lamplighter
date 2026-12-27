@@ -1,7 +1,7 @@
 // What Lamplighter may do in an account, in two parts: what it looks up and
-// what it changes. Tools that do one thing for the owner share a row and a
-// switch, as long as each is what the row's words say and all are switched
-// the same way. Every other tool has a row of its own, drawn from its record.
+// what it changes. Tools that do one thing for the owner share a row and an
+// answer, as long as each is what the row's words say and all have the same
+// answer. Every other tool has a row of its own, drawn from its record.
 
 import LinkRecords
 import Words
@@ -12,8 +12,6 @@ public struct AccountTools: Sendable, Equatable {
     public let lookUps: [ToolLine]
     /// What changes something.
     public let changes: [ToolLine]
-    /// Under the changes: that each is asked about, when that holds for all.
-    public let asks: AppWords?
 
     /// Every row, the look-ups first.
     public var lines: [ToolLine] { lookUps + changes }
@@ -30,18 +28,20 @@ public struct ToolLine: Sendable, Equatable, Identifiable {
     public let icon: ToolIcon?
     /// The tools behind it.
     public let tools: [ToolRow]
-    /// Whether its tools are on.
-    public let on: Bool
+    /// What a run may do with them.
+    public let answer: AccountAnswer
+    /// Whether the owner may let a run use them without asking.
+    public let mayAllow: Bool
 
     /// The first tool's name names the row.
     public var id: String { tools[0].name }
-    /// The names its switch sends.
+    /// The names its answer is sent for.
     public var names: [String] { tools.map(\.name) }
 }
 
 /// One tool, by its name and the server's own words for it.
 public struct ToolRow: Sendable, Equatable, Identifiable {
-    /// The name the model sees, which a switch sends.
+    /// The name the model sees, which an answer is sent for.
     public let name: String
     /// Its name as an owner page shows it.
     public let shown: PlainName
@@ -53,39 +53,36 @@ public struct ToolRow: Sendable, Equatable, Identifiable {
 }
 
 /// The tools of a server in their two parts. A tool the server no longer
-/// offers has no row, since there is nothing left to switch.
-func accountTools(_ tools: [ConnectorTool], of server: String) -> AccountTools {
+/// offers has no row, since there is nothing left to use.
+func accountTools(_ tools: [ConnectorTool], of account: AccountHead) -> AccountTools {
     var left = tools.filter { $0.change != .gone }
     var lines: [(reads: Bool, line: ToolLine)] = []
-    for group in accountEntry(server)?.groups ?? [] {
-        guard let found = members(of: group, in: left, server: server) else { continue }
+    for group in accountEntry(account.app.service)?.groups ?? [] {
+        guard let found = members(of: group, in: left, server: account.server) else { continue }
         let taken = Set(found.map(\.name))
         left.removeAll { taken.contains($0.name) }
         let line = ToolLine(
             title: .words(group.title), detail: group.detail, icon: group.icon,
-            tools: found.map(toolRow), on: found[0].on)
+            tools: found.map(toolRow), answer: found[0].answer,
+            mayAllow: found.allSatisfy(\.mayAllow))
         lines.append((isLookUp(found[0]), line))
     }
     for tool in left {
-        let line = ToolLine(
-            title: ToolNames.name(tool.name), detail: toolDetail(tool), icon: nil,
-            tools: [toolRow(tool)], on: tool.on)
-        lines.append((isLookUp(tool), line))
+        lines.append((isLookUp(tool), toolLine(tool, answer: tool.answer)))
     }
     return AccountTools(
-        lookUps: lines.filter(\.reads).map(\.line), changes: lines.filter { !$0.reads }.map(\.line),
-        asks: asks(tools))
+        lookUps: lines.filter(\.reads).map(\.line), changes: lines.filter { !$0.reads }.map(\.line))
 }
 
 /// The tools of a group, when all are there, each is what the group's words
-/// say, and all are switched the same way.
+/// say, and all have the same answer.
 private func members(of group: ToolGroup, in tools: [ConnectorTool], server: String)
     -> [ConnectorTool]?
 {
     var found: [ConnectorTool] = []
     for known in group.tools {
         guard let tool = tools.first(where: { $0.name == "\(server)__\(known.name)" }),
-            known.isAsRecorded(tool), tool.on == found.first?.on ?? tool.on
+            known.isAsRecorded(tool), tool.answer == found.first?.answer ?? tool.answer
         else { return nil }
         found.append(tool)
     }
@@ -98,18 +95,14 @@ private func isLookUp(_ tool: ConnectorTool) -> Bool {
     tool.actionClass == .read && !tool.seenByOthers
 }
 
-/// The service asks about every kind of change but one it can put back by
-/// itself, so with one of those among them the line would not hold.
-private func asks(_ tools: [ConnectorTool]) -> AppWords? {
-    let changes = tools.filter { !isLookUp($0) }
-    let asked: Set<ActionClass> = [.compensable, .irreversible, .externalMessage]
-    guard !changes.isEmpty, changes.allSatisfy({ asked.contains($0.actionClass) }) else {
-        return nil
-    }
-    return AccountWords.asksFirst
+/// The row of a tool this app has no words for.
+func toolLine(_ tool: ConnectorTool, answer: AccountAnswer) -> ToolLine {
+    ToolLine(
+        title: ToolNames.name(tool.name), detail: toolDetail(tool), icon: nil,
+        tools: [toolRow(tool)], answer: answer, mayAllow: tool.mayAllow)
 }
 
-func toolRow(_ tool: ConnectorTool) -> ToolRow {
+private func toolRow(_ tool: ConnectorTool) -> ToolRow {
     ToolRow(name: tool.name, shown: ToolNames.name(tool.name), words: tool.description)
 }
 

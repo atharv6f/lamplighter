@@ -367,3 +367,9 @@ def test_a_tool_that_may_run_beside_others_gives_the_same_id() -> None:
 def test_the_same_settings_always_give_the_same_id() -> None:
     again = RunSettings(**dataclasses.asdict(RUN))
     assert made(run=again) == made()
+
+
+def test_what_always_asks_in_an_account_is_part_of_the_id() -> None:
+    plain = GrantedSet("notes", "Notes.", ("notes__add",))
+    asks = dataclasses.replace(plain, always_ask=("notes__add",))
+    assert made(connector_sets=(plain,)) != made(connector_sets=(asks,))

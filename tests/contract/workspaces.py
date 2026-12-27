@@ -30,7 +30,7 @@ from lamplighter.ports import (
 from tests.contract.made_up_git import GIT, MADE_UP, UV
 from tests.contract.remotes import FORK, OWN, made_up_remote
 from tests.direct_executor import DirectExecutor
-from tests.github_sign_in import no_fetch, signed_out
+from tests.github_sign_in import fetched_with_no_account, no_fetch, signed_out
 from tests.workspace_kit import CODE_RULES, SHOP_FORK
 
 
@@ -175,14 +175,16 @@ def _hosted_kind(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
         sys.executable,
         signed_out,
     )
-    return _git_kind_on(root, repos, settings, remote.fetch_for_copy)
+    return _git_kind_on(
+        root, repos, settings, fetched_with_no_account(remote.fetch_for_copy)
+    )
 
 
 def _git_kind_on(
     root: Path,
     repos: Mapping[str, MadeUpRepo],
     settings: Mapping[str, GitRepo],
-    fetch: Callable[[str], Awaitable[str | Failure]],
+    fetch: Callable[[str], Awaitable[Mapping[str, str] | Failure]],
 ) -> WorkspaceKind:
     sources = root.parent / "sources"
     for name, repo in repos.items():

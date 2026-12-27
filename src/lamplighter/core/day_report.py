@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from statistics import median
 from typing import cast
 
-from lamplighter.core.connector_grant import is_connector_name, server_of
+from lamplighter.core.accounts import is_connector_name, server_of
 from lamplighter.core.event_types import (
     APPROVAL_ANSWERED,
     APPROVAL_ASKED,

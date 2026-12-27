@@ -19,7 +19,10 @@ class Made:
         self.telling = FakeTelling()
         self.seen: list[str] = []
         self.notices = SignInNotices(
-            self.telling, self._at, lambda: self.seen.append("seen")
+            self.telling,
+            self._at,
+            lambda: self.seen.append("seen"),
+            lambda server: {"gmail2": "Gmail: Work"}.get(server, server),
         )
 
     async def _at(self, server: str) -> datetime | None | Failure:
@@ -120,3 +123,13 @@ def test_a_notice_that_could_not_be_saved_is_told_at_the_next_look() -> None:
     made.telling.failure = None
     assert made.look("mail") is None
     assert len(made.telling.asked) == 2
+
+
+def test_one_of_several_accounts_goes_by_what_you_call_it() -> None:
+    made = Made()
+    made.look("gmail2")
+    ((_, told),) = made.telling.asked
+    assert told.text.startswith("Gmail: Work needs you to sign in again")
+    # The command takes its id.
+    assert "lamplighter connectors sign-in gmail2." in told.text
+    assert made.about() == ["gmail2"]

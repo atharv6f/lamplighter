@@ -30,7 +30,9 @@ struct JobFormReviewView: View {
         ) {
             JobFormPlantedView(planted: draft.planted.filter(\.wrong), wrong: true)
             JobFormPlantedView(planted: draft.planted.filter { !$0.wrong }, wrong: false)
-            switch flow.reviewCard(zone: context.zone) {
+            switch flow.reviewCard(
+                accounts: context.source.loader.ownersAccounts, zone: context.zone)
+            {
             case .challenged(let card):
                 if let saving = flow.saving {
                     ChallengeCardView(
