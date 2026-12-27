@@ -1,8 +1,8 @@
 // A chat that opens on a question that waits shows the question's answers,
 // since the question closes by itself when its time runs out. On the least
-// window the pushing chat's card is taller than the chat, so the answers are
-// what stays in view, with "Read all of it before you say yes" just above
-// them. The trial app steps to that chat's fixture, the window is set to its
+// window what the pushing chat asks for is taller than the room over the
+// message box, so its box scrolls, and the answers stay in view under it, with
+// "Read all of it before you say yes" just above them. The trial app steps to that chat's fixture, the window is set to its
 // least size from the Window Size menu, and the fixture is drawn again at
 // that size.
 //

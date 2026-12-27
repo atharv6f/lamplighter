@@ -174,6 +174,7 @@ WHYS: list[tuple[CodeReason, str]] = [
     ("cannot_undo", "This cannot be undone"),
     ("outside_text", "This session has read text from outside"),
     ("standing_change", "This changes what outlasts this session: a job or a skill"),
+    ("others_see", "Someone else will see this"),
 ]
 
 
@@ -193,6 +194,22 @@ def test_a_question_that_needs_the_code_says_why_and_has_only_no(
         f" {approval_code(APPROVAL)}. Press No to refuse. Any other message sets"
         " it aside. Answer by Nov 28, 10:45 AM."
     )
+    assert question.buttons == {
+        "inline_keyboard": [[{"text": "No", "callback_data": f"n:{APPROVAL}"}]]
+    }
+
+
+def test_a_question_only_the_mac_says_yes_to_shows_no_code() -> None:
+    asked = ApprovalAsk(
+        approval_id=APPROVAL,
+        summary="Set up a made-up job?",
+        code_reason="standing_change",
+        expires_at="2026-11-27T21:00:00.000Z",
+        only_on_mac=True,
+    )
+    question = question_of(asked, False, ZONE, TODAY)
+    assert "Say yes to it in the app on your Mac." in question.text
+    assert approval_code(APPROVAL) not in question.text
     assert question.buttons == {
         "inline_keyboard": [[{"text": "No", "callback_data": f"n:{APPROVAL}"}]]
     }

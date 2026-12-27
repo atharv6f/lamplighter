@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import dataclasses
 import json
 import os
 import stat
@@ -19,14 +20,26 @@ from lamplighter.app.bakeoff import (
 )
 from lamplighter.app.bakeoff_command import add_bakeoff_parts, bakeoff_command
 from lamplighter.app.bakeoff_measure import run
-from lamplighter.app.capture_set import read_capture, set_hash
+from lamplighter.app.bench_run import SETTINGS_COPY
+from lamplighter.app.capture_set import Rebuild, read_capture, set_hash
+from lamplighter.app.config import Config, load_config
+from lamplighter.app.main import settings_portable_id
 from lamplighter.bench import bakeoff_choice, bakeoff_rule_hash, read_bakeoff_rule
 from lamplighter.ports import Failure, TextPart
 from tests.bakeoff_kit import GB, Bakeoff, Readings, only_local
 from tests.ladder_kit import DOWN
+from tests.ledger_kit import loose
 from tests.run_history import History
 from tests.settings_text import LOCAL, with_local
-from tests.test_capture_sources import MATCHED, OTHER, answered_run, saved
+from tests.test_capture_set import REBUILD
+from tests.test_capture_sources import (
+    MATCHED,
+    OTHER,
+    ListedJobs,
+    a_trial,
+    answered_run,
+    saved,
+)
 
 RULE_HASH = "68aa47489e00ec945c7ef0099fdcd846eb9d0c9161df83b816054a126faeba66"
 
@@ -219,6 +232,35 @@ def test_the_capture_set_is_written_private_with_its_summary(tmp_path: Path) -> 
     assert len(bakeoff.model.counted) == 1
     assert bakeoff.closed == 1
     assert bakeoff.log_closed == 1
+
+
+def test_a_trial_is_rebuilt_as_the_bench_sent_it_and_not_as_a_chat(
+    tmp_path: Path,
+) -> None:
+    bakeoff = Bakeoff(tmp_path)
+    chat_log(bakeoff)
+    parts = bakeoff.parts()
+    copy = parts.bench.run_sets() / "loose-one" / SETTINGS_COPY
+    copy.parent.mkdir(parents=True)
+    copy.write_text(bakeoff.settings.read_text())
+    portable = settings_portable_id(load_config(copy))
+    trial = a_trial(tmp_path / "t1", "Dev one.", portable=portable)
+    assert asyncio.run(bakeoff.bench.ledger.append(loose("loose-one"))) is None
+    own = dataclasses.replace(REBUILD, system_texts=("A trial has nobody to ask.",))
+
+    def trial_rebuild(config: Config) -> Rebuild:
+        del config
+        return own
+
+    bench = dataclasses.replace(parts.bench, jobs=ListedJobs({"loose-one": [trial]}))
+    parts = dataclasses.replace(parts, bench=bench, trial_rebuild=trial_rebuild)
+    paths = [counting_settings(tmp_path)]
+    assert asyncio.run(capture(parts, bakeoff.settings, paths)) == 0, bakeoff.said()
+    [lines] = bakeoff.captures().glob("capture-*.jsonl")
+    sent = {
+        made.source: made.request.system for made in read_capture(lines.read_text())
+    }
+    assert sent == {"chat": REBUILD.system_texts, "trial": own.system_texts}
 
 
 def test_a_file_left_by_a_write_cut_short_is_made_private(tmp_path: Path) -> None:

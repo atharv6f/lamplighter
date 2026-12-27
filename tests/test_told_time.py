@@ -64,10 +64,9 @@ def test_a_run_tells_its_model_the_time_and_a_later_move_does_not_change_it() ->
         model = ModelByRequest(three_steps)
         loop = in_memory(model)
         # The zone changes at each message, as if you were travelling.
-        zones = iter((LISBON, AUCKLAND))
-        deps = dataclasses.replace(loop.deps, zone=lambda: next(zones))
-        for message in (LATE, dataclasses.replace(LATE, native_id="n2")):
-            await loop.inbox.accept(message)
+        for place, zone in enumerate((LISBON, AUCKLAND)):
+            deps = dataclasses.replace(loop.deps, zone=lambda zone=zone: zone)
+            await loop.inbox.accept(dataclasses.replace(LATE, native_id=f"n{place}"))
             await run_turn(SESSION, SPEC, deps)
         assert _said(model) == TOLD_AS_YOU_TRAVEL
 
@@ -78,8 +77,10 @@ class SaidMeanwhile(ModelByRequest):
     """A model that is sent a second message of yours while it answers the first."""
 
     inbox: Inbox
+    zone = LISBON
 
     async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
+        self.zone = AUCKLAND
         await self.inbox.accept(dataclasses.replace(LATE, native_id="n2"))
         async for event in super().stream(request):
             yield event
@@ -90,8 +91,7 @@ def test_a_message_that_joins_an_open_run_is_told_with_its_time_too() -> None:
         model = SaidMeanwhile(three_steps)
         loop = in_memory(model)
         model.inbox = loop.inbox
-        zones = iter((LISBON, AUCKLAND))
-        deps = dataclasses.replace(loop.deps, zone=lambda: next(zones))
+        deps = dataclasses.replace(loop.deps, zone=lambda: model.zone)
         await loop.inbox.accept(LATE)
         await run_turn(SESSION, SPEC, deps)
         assert _said(model) == TOLD_AS_YOU_TRAVEL

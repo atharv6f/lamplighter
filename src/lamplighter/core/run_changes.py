@@ -4,7 +4,7 @@ from collections.abc import Sequence, Set
 
 from lamplighter.core.claim_check import SHELL
 from lamplighter.core.run_view import RunView
-from lamplighter.ports import Change, Effect, JsonObject, group_of
+from lamplighter.ports import Action, Change, Effect, JsonObject, group_of
 
 
 def changes_of_run(view: RunView, effects: Sequence[Effect]) -> tuple[Change, ...]:
@@ -14,6 +14,18 @@ def changes_of_run(view: RunView, effects: Sequence[Effect]) -> tuple[Change, ..
     reply is one of the run's whole replies and whose class is not read.
     """
     return changes_of_replies({call.reply_seq for call in view.calls}, effects)
+
+
+def changed_by_run(view: RunView, effects: Sequence[Effect]) -> tuple[Action, ...]:
+    """Give the actions of the open run that changed something, for sure."""
+    replies = {call.reply_seq for call in view.calls}
+    return tuple(
+        effect.action
+        for effect in effects
+        if effect.state == "done"
+        and effect.action.action_class != "read"
+        and effect.action.reply_seq in replies
+    )
 
 
 def changes_to_judge(view: RunView, effects: Sequence[Effect]) -> tuple[Change, ...]:
