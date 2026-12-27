@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from lamplighter.app.artifact_stores import ArtifactStores
+from lamplighter.app.chat_delete import sessions_of
 from lamplighter.core import emptied, sessions_emptied
 from lamplighter.ports import (
     DELETED_KEPT,
@@ -119,13 +120,18 @@ class KeptThings:
             if isinstance(blobs, Failure):
                 return blobs
             self.files_unused(blobs)
-        chats = [name.id for name in names if name.kind == "chat"]
-        for chat in chats:
-            if not self.remove_packets(chat):
+        sessions = [
+            session_id
+            for each in things
+            if each.name.kind == "chat"
+            for session_id in sessions_of(each)
+        ]
+        for session_id in sessions:
+            if not self.remove_packets(session_id):
                 _log.warning("A chat's audit packets could not be removed.")
         return ActChange(
             empty=names,
-            service=sessions_emptied(chats, at),
+            service=sessions_emptied(sessions, at),
             changes=tuple(
                 ThingChange(name, "emptied", at, by, None, None)
                 for name in names

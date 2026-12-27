@@ -89,10 +89,15 @@ class SessionDelete:
     for those `unshown` names by their `out_id`: replies that only wait for a
     client on the Mac to show them. They go with their session, and come back
     with it.
+
+    `helpers` names the session of each helper the chat's runs started. Each
+    is held to the same checks as the chat, goes with it, and comes back or
+    is emptied when the chat is.
     """
 
     thing: DeletedThing
     unshown: frozenset[str] = frozenset()
+    helpers: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

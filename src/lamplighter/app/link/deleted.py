@@ -16,6 +16,7 @@ import hashlib
 from collections.abc import Awaitable, Callable, Mapping
 from typing import cast
 
+from lamplighter.app.chat_delete import sessions_of
 from lamplighter.app.kept_things import KeptThings
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Written
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
@@ -23,7 +24,7 @@ from lamplighter.app.link.deleted_skill import bring_back_skill, skills_in_use
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.session_now import session_now
 from lamplighter.app.link.wire_memory import MemoryParts
-from lamplighter.core import brought_back, session_brought_back, status_before
+from lamplighter.core import brought_back, sessions_brought_back, status_before
 from lamplighter.core.link.session_named import filed_event
 from lamplighter.ports import (
     ActChange,
@@ -128,7 +129,7 @@ async def _bring_back_chat(
     change = ActChange(
         restore=(thing.name,),
         side_logs=(out,) if gone else (),
-        service=session_brought_back(session_id, at),
+        service=sessions_brought_back(sessions_of(thing), at),
     )
     return _saved(change)
 
