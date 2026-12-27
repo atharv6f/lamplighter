@@ -1,0 +1,106 @@
+"""Saved chats to link, and a link context that looks them up."""
+
+from dataclasses import replace
+
+from lamplighter.adapters.sqlite import SqliteLinkStore
+from lamplighter.app.link import OwnParts
+from lamplighter.app.link.chat_links import ChatLinkParts
+from lamplighter.app.link.files import FileParts
+from lamplighter.app.link.images import ImageParts
+from lamplighter.app.link.session_shelf import SessionShelf
+from lamplighter.app.link.wire_memory import MemoryParts
+from lamplighter.app.readers import ChatReader, FactReader
+from lamplighter.ports import (
+    RUN_END,
+    RUN_STARTED,
+    USER_MESSAGE,
+    MemoryItem,
+    inbound_event_id,
+)
+from lamplighter.ports.json_value import JsonObject
+from tests.link.chat_kit import ChatBench
+from tests.link.memory_link import memory_bench
+from tests.things_kit import things_with
+
+TRIP = "sess-trip"
+LINK = f"lamplighter://chat/{TRIP}"
+
+
+def link_bench(bench: ChatBench, *facts: MemoryItem) -> ChatBench:
+    """Give the bench with chats and these facts to look up."""
+    own = bench.context.own
+    memory = memory_bench(*facts).context.own.get(MemoryParts)
+    things = things_with(
+        {"chat": ChatReader(bench.log), "fact": FactReader(memory.store)}
+    )
+    parts = [
+        bench.parts,
+        own.get(ImageParts),
+        own.get(FileParts),
+        SessionShelf(),
+        ChatLinkParts(SqliteLinkStore(bench.connection), memory.store),
+        things,
+    ]
+    bench.context = replace(bench.context, own=OwnParts(parts))
+    return bench
+
+
+def answered(
+    bench: ChatBench,
+    chat: str,
+    said: str,
+    reply: str,
+    private: bool = False,
+    native_id: str | None = None,
+) -> None:
+    """Save one whole turn of the chat, which starts it when it has none."""
+    payload: JsonObject = {
+        "text": said,
+        "outside": False,
+        "sent_at": "2026-11-26T07:35:12.345Z",
+        "received_at": "2026-11-26T07:35:12.345Z",
+        "job_id": None,
+        "repair": None,
+    }
+    go_on(bench, chat, payload, reply, private, native_id)
+
+
+def go_on(
+    bench: ChatBench,
+    chat: str,
+    message: JsonObject,
+    reply: str,
+    private: bool = False,
+    native_id: str | None = None,
+) -> None:
+    """Save one whole turn of the chat whose message has this payload."""
+    if not bench.events(chat):
+        bench.started(chat)
+    number = len(bench.events(chat))
+    run_id = f"{chat}-{number}"
+    started: JsonObject = {
+        "config_id": "config-1",
+        "code_revision": "0a1b2c3",
+        "trigger": "message",
+        "attempt": 0,
+        "private": private,
+        "check": {"name": "none"},
+    }
+    bench.save(chat, RUN_STARTED, started, run_id=run_id)
+    default = "m-linked" if "links" in message else run_id
+    event_id = inbound_event_id("terminal", native_id or default)
+    bench.save(chat, USER_MESSAGE, message, run_id=run_id, event_id=event_id)
+    ready: JsonObject = {
+        "text": reply,
+        "kind": "reply",
+        "run_reason": "done",
+        "run_detail": "",
+        "held": False,
+        "repair": False,
+        "own_text": None,
+        "footer": None,
+        "differs": False,
+    }
+    bench.save(chat, "reply_ready", ready, run_id=run_id)
+    done: JsonObject = {"reason": "done", "detail": "", "second_look": []}
+    bench.save(chat, RUN_END, done, run_id=run_id)

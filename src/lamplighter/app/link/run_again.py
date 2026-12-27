@@ -21,6 +21,7 @@ from lamplighter.core import job_of
 from lamplighter.core.link import SessionFold
 from lamplighter.core.session_files import files_of
 from lamplighter.core.session_images import own_images
+from lamplighter.core.session_links import links_of
 from lamplighter.core.user_message import about_of
 from lamplighter.ports import (
     RUN_STARTED,
@@ -202,6 +203,7 @@ def _row(
         row,
         images=own_images(payload),
         files=files_of(payload),
+        links=links_of(payload),
         outside=payload.get("outside") is True,
         on_this_mac=on_this_mac,
         about=about_of(payload),
