@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 import pytest
 
@@ -13,6 +14,7 @@ from lamplighter.core.next_move import Idle, StartRun, WakeTest, next_move
 from lamplighter.core.routing import session_started, start_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import view_of
+from lamplighter.core.session_lanes import BACKGROUND_LANE, CHAT_LANE, Lane
 from lamplighter.core.user_message import about_of
 from lamplighter.core.whose_run import is_your_run
 from lamplighter.ports import (
@@ -42,8 +44,11 @@ YOURS = dataclasses.replace(SPEC, leaves_job_briefs=True)
 NOW = "2026-11-26T09:10:00.000Z"
 
 
+@dataclass
 class Jobs(Service):
     """A service whose jobs run on a job's spec, as the real one's do."""
+
+    lanes: tuple[Lane, ...] = (CHAT_LANE, BACKGROUND_LANE)
 
     def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
         self.job_specs.append((row, private))
