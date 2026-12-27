@@ -190,22 +190,6 @@ READS: Mapping[str, frozenset[str]] = {
         {"head", "get", "get_at", "part_at", "versions", "all", "find", "mark"}
     ),
     "ArtifactComments": frozenset({"on", "get", "waiting", "in_chat", "mark"}),
-    # Each turns parts into text or text into parts, and saves nothing.
-    "ArtifactForm": frozenset(
-        {
-            "type",
-            "word",
-            "how_to",
-            "read",
-            "insert",
-            "rewrite",
-            "written",
-            "shown",
-            "label",
-            "scope",
-            "faults",
-        }
-    ),
     "FolderStore": frozenset({"all", "filed"}),
     "LinkStore": frozenset({"linked_to"}),
     "ChangeStore": frozenset({"of"}),
