@@ -41,7 +41,7 @@ extension SettingsPage {
     /// The entry the page is under, which the menu marks while it is shown.
     public var entry: SettingsEntry {
         switch self {
-        case .general: .general
+        case .general, .deleted: .general
         case .models: .models
         case .permissions, .ruleTry: .permissions
         case .usage: .usage
@@ -57,6 +57,7 @@ extension SettingsPage {
     /// that page's words. Nil for an entry's own page, which the menu opens.
     public var reachedFrom: (page: SettingsPage, words: AppWords)? {
         switch self {
+        case .deleted: (.general, SettingsEntry.general.words)
         case .modelTest: (.developer, SettingsEntry.developer.words)
         case .ruleTry: (.permissions, SettingsEntry.permissions.words)
         case .privacyLeft, .protections, .secrets: (.privacy, SettingsEntry.privacy.words)

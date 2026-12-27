@@ -1,29 +1,31 @@
 """You deleting your chat in the app once it is idle, as the service table plays it.
 
-At each start of the service the app connects, says hello, and opens its
-watch after the newest place it applied, which it keeps across the
-service's kills, as the app keeps it on disk, or from the log's start
-before it applied any, so it never misses the chat. The first chat it sees is
-yours. Once that chat is idle and has its newest place, the app deletes
-it, exporting it into the folder given, with the place it saw as the one
-the chat must still be at. A delete whose answer a kill cut off is sent
-again with the same request id at the next start. One the service
-refuses, because the chat moved on or still had work open, such as its
-reply not yet sent to the phone, is sent again under a new request id a
-few seconds later, as you would press it again.
+At each start of the service the app connects, says hello, and opens its watch
+after the newest place it applied, which it keeps across the service's kills,
+as the app keeps it on disk, or from the log's start before it applied any, so
+it never misses the chat. The first chat it sees is yours. Once that chat is
+idle and has its newest place, the app deletes it, with the place it saw as the
+one the chat must still be at. A delete whose answer a kill cut off is sent
+again with the same request id at the next start. One the service refuses,
+because the chat moved on or still had work open, such as its reply not yet
+sent to the phone, is sent again under a new request id a few seconds later, as
+you would press it again. When you empty what you deleted too, the app reads
+the list and empties it as it read it, in the same way.
 
 It reaches the service through the link's own connections in memory, so
 it needs no socket.
 """
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from lamplighter.ports import Clock, owner_wire
 from lamplighter.ports.owner_link import NewConnection, OwnerLink, Refusal, Watch
 from lamplighter.ports.owner_records import (
     ClientInfo,
+    DeletedEmptyReturns,
+    DeletedListReturns,
     LinkHelloParams,
     LinkHelloReturns,
     Session,
@@ -45,21 +47,32 @@ AGAIN_S = 5.0
 class ChatDeleter:
     """You in the app, through every process of a run.
 
-    `export_to` is the folder you export into. `chat` is the chat you
-    delete, once seen, `shown` it as you last saw it, and `pos` the newest
-    place applied. `tries` counts the deletes the service refused, so each
-    new try has a request id of its own. `deleted` is the delete's answer
-    once the service gave it, and `wrong` each way the service did what
-    the contract does not say.
+    `before` is awaited once the chat is due to be deleted and before the delete
+    is sent, and `before_empty`, for you who empty what you deleted, before
+    each new emptying. `chat` is the chat you delete, once seen, `shown` it as you last
+    saw it, and `pos` the newest place applied. `tries` counts the deletes the
+    service refused, so each new try has a request id of its own. `deleted` is
+    the delete's answer once the service gave it, `listed` the mark of the list
+    you saw, `emptied` the emptying's answer, and `wrong` each way the service
+    did what the contract does not say.
     """
 
-    export_to: Path
+    before: Callable[[], Awaitable[None]]
+    before_empty: Callable[[], None] | None = None
     chat: str | None = None
     shown: Session | None = None
     pos: int | None = None
     tries: int = 0
     deleted: SessionDeleteReturns | None = None
+    listed: str | None = None
+    emptied: DeletedEmptyReturns | None = None
     wrong: list[str] = field(default_factory=list[str])
+
+    @property
+    def done(self) -> bool:
+        """Whether you have nothing left to delete or to empty."""
+        owed = self.before_empty is not None and self.emptied is None
+        return self.deleted is not None and not owed
 
     def request_id(self) -> str:
         """Give the request id of the delete now due, the same at each send."""
@@ -67,7 +80,7 @@ class ChatDeleter:
 
 
 async def delete_chat(connect: NewConnection, clock: Clock, you: ChatDeleter) -> None:
-    """Delete your chat once it is idle, until it is deleted or the process ends."""
+    """Delete your chat once it is idle, then empty it, if you do."""
     connection = connect()
     hello = await connection.hello(
         LinkHelloParams(protocols=(1,), client=ClientInfo(name="app", version="1"))
@@ -81,8 +94,9 @@ async def delete_chat(connect: NewConnection, clock: Clock, you: ChatDeleter) ->
         return
     reading = asyncio.ensure_future(_read_changes(watch, you))
     try:
-        while not reading.done() and you.deleted is None:
-            if not await _deleted_when_due(connection, you):
+        while not reading.done() and not you.done:
+            due = _deleted_when_due if you.deleted is None else _emptied
+            if not await due(connection, you):
                 return
             await clock.sleep(AGAIN_S)
     finally:
@@ -117,15 +131,15 @@ async def _deleted_when_due(connection: OwnerLink, you: ChatDeleter) -> bool:
     # The delete, when the chat is idle and not yet deleted. False once
     # the connection has ended with the delete still owed.
     shown = you.shown
-    if you.deleted is not None or shown is None or shown.state != "idle":
+    if shown is None or shown.state != "idle":
         return True
     if shown.newest_pos is None:
         return True
+    await you.before()
     found = await connection.act(
         "session.delete",
         {
             "session": shown.id,
-            "export_to": str(you.export_to),
             "expect": shown.newest_pos,
             "request_id": you.request_id(),
         },
@@ -138,6 +152,30 @@ async def _deleted_when_due(connection: OwnerLink, you: ChatDeleter) -> bool:
     return True
 
 
+async def _emptied(connection: OwnerLink, you: ChatDeleter) -> bool:
+    # What you deleted, emptied. An emptying a kill cut off is sent again as
+    # it was, with the mark of the list you saw then.
+    if you.listed is None:
+        found = await connection.read("deleted.list", {})
+        if isinstance(found, Refusal):
+            return _refused(you, found)
+        shown = owner_wire.read_result(DeletedListReturns, found)
+        assert isinstance(shown, DeletedListReturns), shown
+        assert you.before_empty is not None
+        you.before_empty()
+        you.listed = shown.rev
+    params = {"expect": you.listed, "request_id": f"empty-{you.tries}"}
+    answer = await connection.act("deleted.empty", params)
+    if isinstance(answer, Refusal):
+        if answer.effect == "none":
+            you.listed = None
+        return _refused(you, answer)
+    emptied = owner_wire.read_result(DeletedEmptyReturns, answer)
+    assert isinstance(emptied, DeletedEmptyReturns), emptied
+    you.emptied = emptied
+    return True
+
+
 def _refused(you: ChatDeleter, refused: Refusal) -> bool:
     # A connection the process's end cut is not wrong: the app tries again
     # at the next start. A chat not ready to go is tried again a little
@@ -147,5 +185,5 @@ def _refused(you: ChatDeleter, refused: Refusal) -> bool:
     if refused.reason in _NOT_NOW:
         you.tries += 1
         return True
-    you.wrong.append(f"the delete was refused: {refused.reason}")
+    you.wrong.append(f"the app was refused: {refused.reason}")
     return True

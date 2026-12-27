@@ -197,30 +197,6 @@ def one_run(run_id: str) -> list[Event]:
     return log.events
 
 
-def test_a_session_used_again_after_a_delete_shows_its_new_trace_only(
-    tmp_path: Path,
-) -> None:
-    # After the delete the new run's events have the same ids as the old
-    # run's, so only the run id in a span's id keeps the two apart.
-    with running_phoenix(tmp_path / "phoenix") as phoenix:
-        path = settings(tmp_path, phoenix.url)
-        saved(tmp_path, one_run("run-1"))
-        assert main(["--config", path, "traces", "export"]) == 0
-        exported = str(tmp_path / "exported")
-        assert (
-            main(
-                ["--config", path, "store", "delete", "sess-a", "--export-to", exported]
-            )
-            == 0
-        )
-        saved(tmp_path, one_run("run-2"))
-        assert main(["--config", path, "traces", "export"]) == 0
-        rows = phoenix.spans("lamplighter")
-
-    assert len(rows) == 3
-    assert {row["attributes"]["lamp.run_id"] for row in rows} == {"run-2"}
-
-
 def test_an_export_after_a_reset_keeps_the_same_count(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

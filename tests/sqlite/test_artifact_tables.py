@@ -128,20 +128,29 @@ def notes(world: World) -> list[tuple[object, ...]]:
     ).fetchall()
 
 
-def test_a_delete_is_noted_and_takes_the_titles_out_of_the_notes(world: World) -> None:
+def test_only_emptying_takes_the_titles_out_of_the_notes(world: World) -> None:
     world.make(text(1, "Bread"))
     run(world.store.delete(ARTIFACT, YOU, "you"))
     run(world.store.bring_back(ARTIFACT, YOU, "you"))
-    assert notes(world) == [
-        (1, "made", None, None),
+    run(world.store.delete(ARTIFACT, YOU, "you"))
+    made = (1, "made", None, '{"title":"Picnic plan","type":"document"}')
+    after = [
         (None, "deleted", None, None),
         (None, "brought_back", None, None),
+        (None, "deleted", None, None),
+    ]
+    assert notes(world) == [made, *after]
+    run(world.store.empty(ARTIFACT, YOU))
+    assert notes(world) == [
+        (1, "made", None, None),
+        *after,
+        (None, "emptied", None, None),
     ]
     changes = run(
         SqliteChangeStore(world.connection).of(ThingName("artifact", ARTIFACT))
     )
     assert isinstance(changes, tuple)
-    assert [change.thing.at for change in changes] == [1, None, None]
+    assert [change.thing.at for change in changes] == [1, None, None, None, None]
 
 
 def test_a_new_artifact_is_linked_to_its_chat_and_to_what_it_came_from(

@@ -22,7 +22,12 @@ from lamplighter.ports import (
 )
 
 _SOURCE = "retention/sqlite"
-_RECIPES = "SELECT undo FROM effects WHERE undo IS NOT NULL"
+# A deleted chat can come back, so its commands' copies are kept with it.
+_RECIPES = (
+    "SELECT undo FROM effects WHERE undo IS NOT NULL"
+    " UNION ALL SELECT json_extract(row, '$.undo') FROM deleted_rows"
+    " WHERE from_table = 'effects' AND json_extract(row, '$.undo') IS NOT NULL"
+)
 _STILL_RUNNING = (
     "SELECT DISTINCT session_id FROM effects WHERE state = 'intended'"
     " ORDER BY session_id"
