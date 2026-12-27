@@ -69,6 +69,8 @@ from lamplighter.ports.owner_records import (
     SkillSaveParams,
     Status,
     UsageSetLimitsParams,
+    WorkPauseParams,
+    WorkResumeParams,
 )
 from tests.config_kit import settings_file
 from tests.fake_clock import FakeClock
@@ -109,6 +111,8 @@ PARAMS: dict[str, Any] = {
     "model.stop_test": ModelStopTestParams,
     "usage.set_limits": UsageSetLimitsParams,
     "privacy.set_keep_here": PrivacySetKeepHereParams,
+    "work.pause": WorkPauseParams,
+    "work.resume": WorkResumeParams,
 }
 
 

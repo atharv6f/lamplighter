@@ -1,6 +1,6 @@
 // The menu bar's panel, as the canvas draws it: the ask field, what needs
-// the owner, the work under way with its "Stop", the keep-here switch, and
-// the foot with the state's word, what runs next and "Open". It is drawn
+// the owner, the work under way with its "Stop", the switches that pause
+// everything and keep all work here, and the foot with the state's word, what runs next and "Open". It is drawn
 // from the main store and reads nothing by itself. A press that opens a
 // route opens the main window there, and the panel closes: nothing is
 // answered in the panel.
@@ -23,6 +23,7 @@ private struct MenuBarPanelView: View {
     let context: ScreenContext
     @State private var start: HomeStart
     @State private var keepSwitch: KeepHereSwitch
+    @State private var pauseSwitch: PauseSwitch
 
     init(context: ScreenContext) {
         self.context = context
@@ -35,6 +36,7 @@ private struct MenuBarPanelView: View {
         _keepSwitch = State(
             initialValue: context.keepHere
                 ?? KeepHereSwitch(acts: context.acts, loader: context.source.loader))
+        _pauseSwitch = State(initialValue: PauseSwitch(acts: context.acts))
     }
 
     var body: some View {
@@ -49,6 +51,9 @@ private struct MenuBarPanelView: View {
             if !state.working.isEmpty {
                 PanelWorkList(working: state.working, acts: context.acts)
                 Rectangle().fill(Palette.line).frame(height: 1)
+            }
+            if state.pause.press.drawn {
+                PanelPause(shown: state.pause, pauseSwitch: pauseSwitch)
             }
             if context.opens(.keepHere) {
                 PanelKeepHere(on: state.keepHere, keepSwitch: keepSwitch, context: context)
@@ -247,6 +252,23 @@ private struct PanelKeepHere: View {
                     }
                 }
             })
+    }
+}
+
+/// "Pause everything", with since when. Pausing and resuming are one press.
+private struct PanelPause: View {
+    let shown: PauseShown
+    let pauseSwitch: PauseSwitch
+
+    var body: some View {
+        HStack(spacing: Space.blocks) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                Phrase(PauseWords.title, .panelTitle)
+                Phrase(shown.line, .panelDetail)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            PauseToggle(shown: shown, pauseSwitch: pauseSwitch)
+        }
     }
 }
 
