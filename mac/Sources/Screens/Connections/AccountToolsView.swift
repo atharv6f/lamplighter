@@ -122,10 +122,14 @@ struct AnswerPicker: View {
             choices: line.choices.compactMap { choice in
                 AccountChoices.answer.words[choice].map { (value: choice, words: $0) }
             },
-            chosen: answer, pick: pick
+            chosen: answer, spoken: MemoryLineText.drawn(spoken), pick: pick
         )
-        // A list of answers alone would leave out what each is for.
-        .accessibilityHint(Text(MemoryLineText.drawn([plainNamePiece(line.title)])))
+    }
+
+    /// "Read your email: Allow". The answer alone would leave out what it is for.
+    private var spoken: [MemoryPiece] {
+        let words = AccountChoices.answer.words[answer]
+        return [plainNamePiece(line.title)] + (words.map { [.words(": " + $0)] } ?? [])
     }
 }
 
