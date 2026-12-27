@@ -675,7 +675,7 @@ def test_what_you_change_of_an_account_is_kept_beside_it(bench: Bench) -> None:
     assert _changes_of(bench, "notion2") == [
         ("changed", None, None),
         ("changed", None, None),
-        ("deleted", None, None),
+        ("emptied", None, None),
     ]
 
 

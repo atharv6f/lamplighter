@@ -200,7 +200,8 @@ async def connector_remove(
         await parts.changed()
         change = ThingChange(
             thing=ThingName("account", account.id),
-            what="deleted",
+            # A disconnected account never comes back, so its names go at once.
+            what="emptied",
             at=utc_text(context.clock.now()),
             by=ByYou(client),
             before={"name": account.name},
