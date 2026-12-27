@@ -14,6 +14,9 @@ public struct SetGeneralState: Sendable, Equatable {
     /// "Keep Lamplighter running": drawn on unless Lamplighter is not set
     /// up, and never pressable. No step installs from this page.
     public let keepsRunning: Bool
+    /// The switch that keeps this Mac from sleeping on power. None until the
+    /// settings are read, and from a service that has no such setting.
+    public let stayAwake: SetGeneralStayAwake?
     /// The app's switch for the lamp in the menu bar.
     public let showInMenuBar: Bool
     /// The app's switch for notifications.
@@ -33,6 +36,14 @@ public struct SetGeneralState: Sendable, Equatable {
     public let updateWaits: AppWords?
     /// "Uninstall".
     public let uninstall: SettingsStepControl
+}
+
+/// "Keep working while plugged in", as the settings have it.
+public struct SetGeneralStayAwake: Sendable, Equatable {
+    /// Whether it is on.
+    public let on: Bool
+    /// Whether it may be flipped now.
+    public let flip: MaySend
 }
 
 /// The time zone's row: what it shows, and its one choice.
@@ -96,6 +107,7 @@ public struct SetGeneralInputs: Sendable {
 ) -> SetGeneralState {
     SetGeneralState(
         keepsRunning: !inputs.state.isNotSetUp,
+        stayAwake: stayAwake(inputs),
         showInMenuBar: switches.value(of: .showInMenuBar),
         notifyMe: switches.value(of: .notifyMe),
         notifyNote: presses.askingMacOS
@@ -107,6 +119,13 @@ public struct SetGeneralInputs: Sendable {
         updateWaits: updateWaits(inputs.working),
         uninstall: presses.uninstall.control(inputs.state)
     )
+}
+
+private func stayAwake(_ inputs: SetGeneralInputs) -> SetGeneralStayAwake? {
+    guard case .loaded(let answer) = inputs.settings, let on = answer.settings.stayAwake
+    else { return nil }
+    return SetGeneralStayAwake(
+        on: on, flip: inputs.state.maySend(Calls.settingsSet.row, offered: inputs.facts))
 }
 
 private func updateWaits(_ working: [Working]) -> AppWords? {

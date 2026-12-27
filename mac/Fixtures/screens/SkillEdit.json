@@ -378,7 +378,8 @@
               "session": "ses_made_up_1",
               "at": "2026-12-08T10:12:00Z",
               "asked": false
-            }
+            },
+            "on": true
           },
           "text": {
             "source": "model",
@@ -387,7 +388,9 @@
             "unseen": []
           },
           "versions": [],
-          "at_pos": 40
+          "at_pos": 40,
+          "files": [],
+          "websites": []
         }
       }
     },

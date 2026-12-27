@@ -21,6 +21,8 @@ class KeptSettings:
     refuse: Failure | None = None
     up: bool = True
     restarts: int = 0
+    # How many times what follows a setting was told of a change.
+    told: int = 0
     # What the settings page shows of your versions, and a failure to give
     # in its place when a test asks for one.
     versions: JsonValue = None
@@ -35,6 +37,11 @@ class KeptSettings:
             return self.refuse
         self.written.append(owner)
         return None
+
+    def changed(self) -> None:
+        """Count a change told, which must be saved by then."""
+        assert self.written
+        self.told += 1
 
     async def viewer_up(self) -> bool:
         """Say whether the viewer answers, as the test set it."""
@@ -73,4 +80,5 @@ def settings_parts(
         viewer_up=kept.viewer_up,
         restart_viewer=None if shares_viewer else kept.restart_viewer,
         versions=kept.versions_now,
+        changed=kept.changed,
     )

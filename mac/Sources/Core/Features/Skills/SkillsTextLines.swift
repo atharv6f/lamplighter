@@ -54,6 +54,17 @@ private func skillsPart(
     return MarkedText(text: String(part), source: text.source, unseen: unseen, cut: false)
 }
 
+/// The first lines of a text, and no more characters than given, or the text
+/// itself when it has no more. A start is marked as cut.
+func skillsStart(of text: MarkedText, lines: Int, characters: Int) -> MarkedText {
+    let scalars = Array(text.text.unicodeScalars)
+    let ends = scalars.indices.filter { scalars[$0] == "\n" }
+    let end = min(ends.count >= lines ? ends[lines - 1] : scalars.count, characters)
+    guard end < scalars.count else { return text }
+    let start = skillsPart(of: text, scalars, from: 0, to: end)
+    return MarkedText(text: start.text, source: text.source, unseen: start.unseen, cut: true)
+}
+
 /// Every line of a text, each marked as added: a skill that is new.
 func skillsAddedLines(_ text: MarkedText) -> [SkillsLine] {
     skillsLines(of: text).map { SkillsLine(mark: .added, text: $0) }

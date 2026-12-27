@@ -8,7 +8,8 @@ import SwiftUI
 enum SkillsViews {
     /// Its view lines.
     @MainActor static let lines: [ViewLine] = [
-        SkillsPage.line, SkillPage.line, SkillWritePage.line, CandidatePage.line,
+        SkillsPage.line, SkillPage.line, SkillAddPage.line, SkillWritePage.line,
+        CandidatePage.line,
         ImprovementPage.line,
         ConfigsPage.line, ExperimentsPage.line,
     ]

@@ -40,5 +40,6 @@ SETTINGS_LEVELS: Mapping[str, LevelRow] = {
         "notices_to_phone": press,
         "trace_port": press,
         "day_follows_zone": press,
+        "stay_awake": press,
     }
 }

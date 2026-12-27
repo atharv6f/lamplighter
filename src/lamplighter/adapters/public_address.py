@@ -1,10 +1,10 @@
-"""The rule for an address web_fetch may connect to: public, IPv4, and not multicast."""
+"""The rule for an address the web is reached at: public, IPv4, and not multicast."""
 
 import ipaddress
 
 
 def is_public(address: str) -> bool:
-    """Say whether an address is one web_fetch may connect to.
+    """Say whether an address is one a fetch from the web may connect to.
 
     Python's `is_global` alone lets multicast through. IPv6 is left out: on
     a home network, this machine and the devices beside it have IPv6

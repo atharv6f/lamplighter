@@ -38,6 +38,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
         skillsToPick(skills, typed: "Notes").map(\.name.rawValue) == [
             "notes-for-invoices", "meeting-notes",
         ])
+    #expect(skillsToPick([madeUpSkill("meeting-notes", on: false)], typed: "").isEmpty)
     let many = (1...9).map { madeUpSkill("skill-\($0)") }
     #expect(skillsToPick(many, typed: "").count == 6)
 }

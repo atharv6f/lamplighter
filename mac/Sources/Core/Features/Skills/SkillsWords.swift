@@ -145,10 +145,10 @@ public enum SkillsWords {
         "One line. Lamplighter reads it at every run to decide whether the skill fits."
     /// Under the presses of an edit.
     public static let editFoot: AppWords =
-        "Saving puts your words in use from the next run, and keeps the earlier text so you can go back. Your own words only: skills written by someone else are not supported yet."
+        "Saving puts your words in use from the next run, and keeps the earlier text so you can go back."
     /// Under the presses of a new skill.
     public static let writeFoot: AppWords =
-        "Your own words only. Skills written by someone else are not supported yet."
+        "For your own words. To add a skill someone else wrote, use its link or its file."
     /// The press that takes out the characters the owner cannot see.
     public static let removeThem: AppWords = "Remove them"
     /// The press that puts the earlier text of a skill back.
@@ -156,14 +156,14 @@ public enum SkillsWords {
     /// What the box on a skill's page calls its field.
     public static let message: AppWords = "Message"
     /// The words in the box on a skill's page while it is empty.
-    public static let usePrompt: AppWords = "Use this skill on something, or ask for a change to it"
+    public static let usePrompt: AppWords = "Ask, or change this skill"
     /// What the round button sends.
     public static let send: AppWords = "Send"
 
-    /// The press on "Skills" that opens the form for a skill written by hand.
+    /// The press on "Skills" that opens the ways to add one, and their page.
     public static let newSkill: AppWords = "Add a skill"
     /// In the box at the foot of the page of skills, once it is emptied.
-    public static let sayASkill: AppWords = "New skill: say how you like something done"
+    public static let sayASkill: AppWords = "Ask, or say how you like something done"
     /// What that box opens with.
     public static let newSkillIs: AppWords = "New skill: "
     /// The link to the form for a skill written by hand.
@@ -189,10 +189,11 @@ public enum SkillsWords {
     /// A promotion that waits for the owner, beside its dot.
     public static let waitsForYou: AppWords = "Waits for you"
 
-    /// Who wrote a skill, on its page.
+    /// Who wrote a skill's text, by each of its versions.
     public static let writtenBy = WordTable<SkillAuthor>([
         .you: "You",
         .lamplighter: "Lamplighter",
+        .someoneElse: "Someone else",
     ])
 
     /// Where a skill stands when it isn't simply in use: on its card for the
@@ -209,20 +210,111 @@ public enum SkillsWords {
     public static let afterOutside: AppWords =
         "It was written after its chat read text from outside."
 
-    /// The rows of a skill's page.
-    public static let lastUsed: AppWords = "Last used"
-    /// The value of that row for a skill no run has loaded.
+    /// Under a skill's name when no run has used it.
     public static let neverUsed: AppWords = "Not used yet"
-    /// Between the day of its last use and the chat's name.
-    public static let inTheChat: AppWords = "in"
-    /// The row that names who wrote it.
-    public static let writtenByRow: AppWords = "Written by"
-    /// The row a skill has that was put in use without a trial.
-    public static let trialRow: AppWords = "Trial"
-    /// That row's value.
-    public static let noTrial: AppWords = "None. It was put in use without one."
-    /// Over a skill's instructions.
-    public static let howItsDone: AppWords = "How it's done"
+    /// Under a skill's name when only jobs used it.
+    public static let usedByJobs: AppWords = "Used by jobs, not in a chat yet"
+    /// Before the names of the jobs that work by a skill.
+    public static let usedByTheJobs: AppWords = "Jobs that use it:"
+
+    /// Under a skill's name: "Used in 3 chats".
+    public static func usedIn(chats: Int) -> AppWords {
+        chats == 1 ? "Used in 1 chat" : "Used in " + countWords(chats) + " chats"
+    }
+
+    /// A skill that was turned off, on its tile.
+    public static let off: AppWords = "Off"
+    /// The switch on a skill's page.
+    public static let useThisSkill: AppWords = "Use this skill"
+    /// The menu on a skill's page.
+    public static let more: AppWords = "More"
+    /// The page of the texts a skill had before, and the press that opens it.
+    public static let earlierVersions: AppWords = "Earlier versions"
+    /// Why that press is off.
+    public static let noEarlierVersion: AppWords = "There's no earlier version yet."
+    /// What that page says under its title.
+    public static let versionsOfOneLead: AppWords =
+        "Open one to see what going back to it would change."
+    /// Before who wrote a version.
+    public static let by: AppWords = "by"
+    /// The press that puts a version back.
+    public static let goBackToThis: AppWords = "Go back to this one"
+
+    /// Before the line of a skill someone else wrote, on its tile.
+    public static let fromSomeoneElse: AppWords = "From someone else"
+    /// Before the link or the file a skill came from.
+    public static let from: AppWords = "From"
+    /// Over what a skill someone else wrote can reach.
+    public static let whatItCanReach: AppWords = "What it can reach"
+    /// What it can reach, whichever skill it is.
+    public static let reaches: AppWords =
+        "Files you give it in a chat. Lamplighter asks you before a chat or a job that uses it opens a website or uses one of your accounts."
+    /// When its texts name no website.
+    public static let namesNoWebsite: AppWords = "It names no website."
+    /// Before the websites its texts name.
+    public static let namesWebsites: AppWords = "It names these websites:"
+    /// Before the files that came with it and are not added.
+    public static let leftOut: AppWords = "These came with it and won't be added:"
+    /// Before the one line every chat is given about it.
+    public static let toldEveryChat: AppWords =
+        "Every chat reads this line, to know when to use it:"
+    /// Over its instructions.
+    public static let whatItSays: AppWords = "What it says"
+    /// Under the start of its instructions.
+    public static let onlyTheStart: AppWords = "This is only the start."
+    /// Shows the whole of every text it holds.
+    public static let readAllOfIt: AppWords = "Read all of it"
+    /// Shows only the start again.
+    public static let showLess: AppWords = "Show less"
+    /// On the box around text someone else wrote.
+    public static let someoneElseWrote: AppWords = "Someone else wrote this"
+    /// The press that adds a skill.
+    public static let add: AppWords = "Add"
+    /// The press that leaves it out.
+    public static let notNow: AppWords = "Not now"
+
+    /// The first way to add a skill.
+    public static let sayIt: AppWords = "Say it in your own words"
+    /// Under it.
+    public static let sayItDetail: AppWords =
+        "How you like something done, and Lamplighter writes it up"
+    /// The second way.
+    public static let pasteALink: AppWords = "Paste a link"
+    /// Under it.
+    public static let pasteALinkDetail: AppWords = "From a site or GitHub"
+    /// The third way.
+    public static let pickAFile: AppWords = "Pick a file"
+    /// Under it.
+    public static let pickAFileDetail: AppWords = "A skill someone sent you"
+    /// The field for a link.
+    public static let link: AppWords = "Link"
+    /// The field for a link while it is empty.
+    public static let linkPrompt: AppWords = "For example: https://github.com/someone/skills"
+    /// Under that field.
+    public static let linkNote: AppWords =
+        "You see what's in it first. Nothing is added until you say so."
+    /// While the service reads a link or a file.
+    public static let reading: AppWords = "Reading it"
+    /// When no answer came to a look.
+    public static let lookNotAnswered: AppWords = "Lamplighter didn't answer. Try again."
+    /// When this Mac could not read a picked file.
+    public static let fileNotRead: AppWords = "This file couldn't be read."
+
+    /// The title over a skill that is refused.
+    public static let cantBeAdded: AppWords = "This can't be added"
+    /// What a refused skill asks for.
+    public static let unsafe = WordTable<UnsafeSkill>([
+        .installs: "It asks for another program to be installed.",
+        .loadsLater:
+            "It asks for more instructions from the web each time it's used, so you couldn't read them first.",
+        .hidesText: "It has characters that don't show on a screen, so words can hide in it.",
+    ])
+    /// Before the file the line stands in.
+    public static let theLineIn: AppWords = "The line, in"
+    /// Under the line.
+    public static let nothingKept: AppWords = "Nothing was run, and nothing was kept."
+    /// The press that goes back to the three ways.
+    public static let tryAnother: AppWords = "Try another"
 
     /// Where a candidate stands, as the right of its row says it.
     public static let candidateStage = WordTable<CandidateStage>([
