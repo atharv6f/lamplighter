@@ -137,9 +137,14 @@ public enum ChatPanel: Sendable, Equatable {
         ledger: store.facts?.offers("run_record") == true
             ? loader.state(Calls.runChanges, RunChangesParams(run: run.id)) : nil,
         use: answerUse(run.id, loader: loader),
-        tracePort: store.facts?.offers("developer") == true
-            ? loader.state(Calls.settingsGet, SettingsGetParams()).loaded?.settings.tracePort : nil)
+        tracePort: tracePort(loader))
     return .details(chatDetails(run, input: input))
+}
+
+/// Phoenix's port, or nil when the service keeps no traces to open.
+@MainActor public func tracePort(_ loader: ReadLoader) -> Int? {
+    guard loader.store.facts?.offers("developer") == true else { return nil }
+    return loader.state(Calls.settingsGet, SettingsGetParams()).loaded?.settings.tracePort
 }
 
 @MainActor private func stepPanel(

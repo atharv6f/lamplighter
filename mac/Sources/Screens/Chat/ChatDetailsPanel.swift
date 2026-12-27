@@ -15,7 +15,6 @@ struct ChatDetailsPanel: View {
     let context: ScreenContext
     let parts: [PartLine]
     let close: () -> Void
-    @State private var traces = TracePress()
 
     var body: some View {
         SidePanel(
@@ -76,8 +75,9 @@ struct ChatDetailsPanel: View {
         if let tokens = details.tokens {
             LabelledPart(ChatWords.tokens) { TokensView(tokens: tokens) }
         }
-        openTrace
-        traceNote
+        PhoenixLink(port: details.tracePort, context: context) { press, port, client, opener in
+            await press.open(.run, of: details.run, port: port, client: client, opener: opener)
+        }
     }
 
     @ViewBuilder private func changesPart(_ changes: ChatChangesPart) -> some View {
@@ -112,43 +112,6 @@ struct ChatDetailsPanel: View {
     @ViewBuilder private func resultPart(_ result: RunResult) -> some View {
         Outcome(result.look.dot, result.words)
         if let reason = result.reason { ResultReasonView(reason: reason) }
-    }
-
-    /// Phoenix's port, where this app can open the browser. The trial app
-    /// has no way out to it, by design.
-    private var tracePort: Int? {
-        context.stepSource == .trial ? nil : details.tracePort
-    }
-
-    @ViewBuilder private var openTrace: some View {
-        if tracePort != nil {
-            ChatLink(
-                traces.opening ? TracePressWords.opening : TracePressWords.open,
-                icon: .openOutside, role: .openTrace
-            ) { open(.run) }
-            .disabled(traces.opening)
-        }
-    }
-
-    /// Why the last press opened nothing.
-    @ViewBuilder private var traceNote: some View {
-        switch traces.problem {
-        case .said(let why)?:
-            MarkedTextView(why, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
-        case .words(let words)?:
-            Phrase(words, .chatDetailText)
-        case nil:
-            EmptyView()
-        }
-    }
-
-    private func open(_ trace: TracePlace) {
-        // A picture has no opener: there a press opens nothing.
-        guard let port = tracePort, let opener = context.opener else { return }
-        Task {
-            await traces.open(
-                trace, of: details.run, port: port, client: context.source.client, opener: opener)
-        }
     }
 }
 

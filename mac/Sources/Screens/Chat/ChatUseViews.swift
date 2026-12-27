@@ -27,6 +27,14 @@ struct WholeChatPanel: View {
                     AnswersView(use: use, session: session, context: context)
                 }
             }
+            if context.showsDeveloper {
+                PhoenixLink(port: tracePort(context.source.loader), context: context) {
+                    press, port, client, opener in
+                    await press.open(chat: session, port: port, client: client, opener: opener)
+                }
+                // What a press on another chat came to is not said of this one.
+                .id(session)
+            }
         }
     }
 }
