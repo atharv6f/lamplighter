@@ -24,9 +24,12 @@ import WebKit
 
     private(set) var state = State.opening
     /// The view of the page, once it has one.
-    private(set) var view: WalledWebView?
+    private(set) var view: WalledWebView? {
+        didSet { scripts.listen(to: view) }
+    }
 
     @ObservationIgnored private let walls: PageWalls
+    @ObservationIgnored private let scripts: PageScripts
     /// The text asked for last.
     @ObservationIgnored private var html = ""
     /// Whether the page's own first load is still to come. It is the only
@@ -35,8 +38,13 @@ import WebKit
     /// The page's own first load, to tell its failure from a refused move's.
     @ObservationIgnored private var firstLoad: WKNavigation?
 
-    init(walls: PageWalls = .shared) {
+    /// The scripts are the app's own, for every text this page shows.
+    init(
+        walls: PageWalls = .shared, scripts: [PageScript] = [],
+        timeLimit: Duration = .seconds(10)
+    ) {
         self.walls = walls
+        self.scripts = PageScripts(scripts, timeLimit: timeLimit)
     }
 
     /// Shows the text as a page. Each text gets a new view, so nothing of
@@ -55,7 +63,17 @@ import WebKit
         }
     }
 
+    /// Calls a function of one of the scripts. It throws a `PageScriptError`
+    /// when there is no answer: the page isn't open, or gave none in time.
+    func call(_ function: String, of script: String, with text: String = "") async throws
+        -> String?
+    {
+        guard state == .open else { throw PageScriptError.noPage }
+        return try await scripts.call(function, of: script, with: text)
+    }
+
     private func load(_ html: String, with configuration: WKWebViewConfiguration) {
+        scripts.add(to: configuration)
         let view = WalledWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -76,7 +94,7 @@ extension WalledPage: WKNavigationDelegate {
             webView === view
             && WalledMoves.allows(
                 action.request.url?.absoluteString ?? "", inPageItself: inPageItself,
-                isItsFirstLoad: firstLoadToCome)
+                isItsFirstLoad: firstLoadToCome, isReload: action.navigationType == .reload)
         if inPageItself { firstLoadToCome = false }
         return allowed ? .allow : .cancel
     }
@@ -132,6 +150,13 @@ final class WalledWebView: WKWebView {
     private static let staying: Set<String> = [
         "WKMenuItemIdentifierCopy", "WKMenuItemIdentifierPaste",
     ]
+
+    let copyWatch = CopyWatch()
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { copyWatch.stop() } else { copyWatch.start() }
+    }
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)

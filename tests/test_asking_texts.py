@@ -29,9 +29,10 @@ def test_the_rule_and_the_two_tools_are_pinned() -> None:
         " can press. They can also type. Use it only for a thing that only"
         " they know, that you can't look up, and where a wrong guess would"
         " matter. Your turn ends with it, so first do the part that's"
-        " certain. finished_by says who finishes the thing the question is"
-        " about: lamplighter when you do it with a tool, user when only"
-        " they can, such as a payment or a signature."
+        " certain. after_the_answer says what comes next: you_do_it when you"
+        " go on with your tools, or user_pays_signs_or_signs_in when the rest"
+        " is a payment, an order, a signature or a sign-in, which only they"
+        " can do."
     )
     assert asking.HAND_OVER_SPEC.description == (
         "Give the user something that only they can finish, such as a"
@@ -61,12 +62,11 @@ def test_what_turns_a_call_or_a_reply_back_is_pinned() -> None:
         " change that needs their yes asks for it by itself."
     )
     assert asking_checks.THEY_FINISH_IT == (
-        "Only the user can finish this. Call hand_over with what you know,"
-        " and leave out what you don't."
+        "If only the user can finish this, call hand_over with what you know,"
+        " and leave out what you don't. If you can do it once you have the"
+        " answer, ask again."
     )
-    assert asking_checks.NO_ADDRESS == (
-        "Give an address or words for a search, and not both."
-    )
+    assert asking_checks.NO_ADDRESS == "Give an address, or words for a search."
     assert asking_checks.NOT_A_GIVEN_ADDRESS == (
         "The address must start with https:// and be one the user typed,"
         " or one that a page or a search gave you, letter by letter. Send"
