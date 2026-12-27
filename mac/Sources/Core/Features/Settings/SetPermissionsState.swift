@@ -14,8 +14,6 @@ public struct SetPermissionsState: Sendable, Equatable {
     public let rules: SetPermissionsRules
     /// The standing instructions.
     public let instructions: SetPermissionsInstructions
-    /// The note under the stronger confirmation's group.
-    public let strongerNote: AppWords
 }
 
 /// "A new chat starts in" and its menu.
@@ -146,8 +144,7 @@ public struct SetPermissionsInputs: Sendable {
     SetPermissionsState(
         mode: mode(inputs, presses),
         rules: rules(inputs, presses),
-        instructions: instructions(inputs, presses),
-        strongerNote: SetPermissionsWords.strongerNote)
+        instructions: instructions(inputs, presses))
 }
 
 @MainActor private func mode(_ inputs: SetPermissionsInputs, _ presses: SetPermissionsPresses)

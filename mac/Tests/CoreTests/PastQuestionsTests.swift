@@ -95,7 +95,7 @@ private func page(_ questions: [String]) -> QuestionHistoryReturns {
             .notKnown(RecordText("made_up_ending", look: .mono)),
             .words("Waiting for your answer"),
         ])
-    #expect(rows.map(\.mark) == [.idle, .needs, .idle, .idle, .idle])
+    #expect(rows.map(\.unexpected) == [false, true, false, false, false])
 }
 
 @Test func pastQuestionsHaveARouteLineThatNeedsTheChats() {

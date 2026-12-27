@@ -63,7 +63,7 @@ struct JobResultsView: View {
             // much further left for the arrow to stand over the result's edge.
             .padding(.leading, -Space.related)
             if listed { list(results, at: at, more: more) }
-            JobResultBody(context: context, job: job, result: result, plugged: plugged)
+            JobResultBody(context: context, job: job, result: result)
                 // Another result's card or reply starts anew.
                 .id(result.key)
         }

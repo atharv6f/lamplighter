@@ -29,7 +29,8 @@ struct JobNeedsYou: View {
         guard case .waits(let entry)? = here, [.question, .choice].contains(entry.kind) else {
             return nil
         }
-        return entry.session
+        let question = entry.question.flatMap { context.source.store.openQuestions[$0] }
+        return question?.session ?? entry.session
     }
 }
 

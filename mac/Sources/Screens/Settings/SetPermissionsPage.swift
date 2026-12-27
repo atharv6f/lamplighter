@@ -41,7 +41,7 @@ struct SetPermissionsPage: View {
             SetPermissionsModeGroup(
                 mode: state.mode, settings: settings, presses: presses, context: context)
             SetPermissionsRulesGroups(rules: state.rules, presses: presses, context: context)
-            SetPermissionsStronger(note: state.strongerNote)
+            SetPermissionsStronger(note: SetPermissionsWords.strongerNote)
             SetPermissionsInstructionsGroup(
                 instructions: state.instructions, presses: presses, context: context)
             if context.opens(.questionHistory) {

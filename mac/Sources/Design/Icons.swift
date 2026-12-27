@@ -7,8 +7,6 @@
 public enum Icon: CaseIterable, Sendable {
     case newChat
     case search
-    case activity
-    case dashboard
     case clock
     case settings
     case send

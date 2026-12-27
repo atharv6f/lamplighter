@@ -26,6 +26,12 @@ public struct SideNeeds<Rows: View>: View {
     }
 }
 
+/// The room the dot of a row stands in, as wide as the icon of a place.
+private let markWidth: CGFloat = 16
+
+/// How far in the words of a row begin, for what stands under the rows.
+public let sideNeedWordsInset = Space.blocks + markWidth + Space.blocks
+
 /// One row of the group. Its name and what it needs are records' words, or
 /// the app's, so the screen hands both in as views.
 public struct SideNeedItem<Name: View, Need: View>: View {
@@ -55,7 +61,7 @@ public struct SideNeedItem<Name: View, Need: View>: View {
         Button(action: action) {
             HStack(alignment: .top, spacing: Space.blocks) {
                 Dot(live ? .needs : .idle)
-                    .frame(width: 16, height: TextStyle.body.lineHeight)
+                    .frame(width: markWidth, height: TextStyle.body.lineHeight)
                 VStack(alignment: .leading, spacing: 0) {
                     name.lineLimit(1)
                     need.lineLimit(2)

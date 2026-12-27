@@ -69,9 +69,6 @@ let searchPages: [SearchPage] = [
         name: "API keys", line: "Add or remove the key of an account",
         place: inSettings, route: .settings(.models)),
     SearchPage(
-        name: "Token for the phone", line: "Check, replace or remove it",
-        place: inPrivacy, route: .settings(.secrets)),
-    SearchPage(
         name: "What left this Mac", line: "Every call, read and message that left, one by one",
         place: inPrivacy, route: .settings(.privacyLeft)),
     SearchPage(

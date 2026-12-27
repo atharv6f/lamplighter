@@ -80,7 +80,7 @@ struct ShellSideMenu: View {
                 TextLink(NeedsYouWords.more(state.needsYou.count - shown.count)) {
                     showsEveryNeed = true
                 }
-                .padding(.leading, Space.blocks + 16 + Space.blocks)
+                .padding(.leading, sideNeedWordsInset)
             }
         }
     }
