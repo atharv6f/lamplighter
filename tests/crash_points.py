@@ -245,6 +245,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "model_request",
         "model_response",
         "account_picked",
+        "model_gave_way",
         "tool_intent",
         "tool_result",
         "limit_hit",

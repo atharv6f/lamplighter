@@ -24,6 +24,7 @@ from lamplighter.core.event_types import (
     COMPACTION_REQUEST,
     CONTEXT_TOO_LARGE,
     MEMORY_CANDIDATE,
+    MODEL_GAVE_WAY,
     MODEL_REQUEST,
     MODEL_RESPONSE,
     OUTWARD_HELD,
@@ -251,7 +252,7 @@ class RouteFact:
 
     `position` is the model's place on the route's ladder as the settings
     write it, and `seq` the sequence number of the `route_decided` event.
-    `step` and `used_ms` are the run's steps and milliseconds when the
+    `step` and `used_ms` are the run's counted steps and milliseconds when the
     choice was made, so what the model has used since can be told.
     """
 
@@ -352,6 +353,10 @@ class RunView:
     after that choice, so a model the run has just moved to starts with the
     chances the first one had. `cut_streak` counts the newest replies in a
     row that stopped at the output limit with no tool call.
+
+    `step` numbers the run's model calls, and `gave_way` is how many of them
+    were dropped so a chat could go first. Those are no steps the run used, so
+    a limit is held to `counted_steps`.
 
     A summary call counts as a step, and its reply's time, tokens and cost
     are used as a step's are. `context_failure` is the run's newest event
@@ -467,6 +472,7 @@ class RunView:
     repeats: Repeats = Repeats()
     first_attempt_config_id: str | None = None
     step: int = 0
+    gave_way: int = 0
     used_ms: int = 0
     used_tokens: int = 0
     used_micro_dollars: int = 0
@@ -494,12 +500,18 @@ class RunView:
         default_factory=dict[str, tuple[Request, LateYes]]
     )
 
+    @property
+    def counted_steps(self) -> int:
+        """The steps the run has used of its limit: its calls but the dropped ones."""
+        return self.step - self.gave_way
+
 
 @dataclass
 class _Tally:
     run_id: str
     config_id: str | None
     step: int = 0
+    gave_way: int = 0
     used_ms: int = 0
     used_tokens: int = 0
     used_micro_dollars: int = 0
@@ -708,6 +720,7 @@ def _run_view(
         attempt=attempt_of(first),
         took_yours=any(_is_yours(event) for event in run),
         step=tally.step,
+        gave_way=tally.gave_way,
         used_ms=tally.used_ms,
         used_tokens=tally.used_tokens,
         used_micro_dollars=tally.used_micro_dollars,
@@ -832,6 +845,8 @@ def _count(
         _count_reply(tally, calls, intents, event)
     elif event.type == COMPACTION_REQUEST:
         tally.step += 1
+    elif event.type == MODEL_GAVE_WAY:
+        tally.gave_way += 1
     elif event.type == COMPACTION:
         _count_use(tally, event, from_stored(Reply, event.payload))
         tally.newest_compaction = event.seq
@@ -895,7 +910,7 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             model=_text(event, "model"),
             position=_whole(event, "position"),
             seq=event.seq,
-            step=tally.step,
+            step=tally.step - tally.gave_way,
             used_ms=tally.used_ms,
         )
         tally.bad_streak = 0

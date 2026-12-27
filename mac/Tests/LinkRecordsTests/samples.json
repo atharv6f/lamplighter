@@ -278,6 +278,59 @@
    }
   }
  },
+ "Artifact": {
+  "id": "made-up ArtifactId",
+  "outside": true,
+  "private": true,
+  "title": "made-up text",
+  "type": "whiteboard",
+  "version": 7
+ },
+ "ArtifactGetParams": {
+  "artifact": "made-up ArtifactId",
+  "offset": 7,
+  "version": 7
+ },
+ "ArtifactGetReturns": {
+  "artifact": {
+   "id": "made-up ArtifactId",
+   "outside": true,
+   "private": true,
+   "title": "made-up text",
+   "type": "whiteboard",
+   "version": 7
+  },
+  "at_pos": 7,
+  "look": {
+   "accent_color": "made-up text",
+   "corners": 7,
+   "heading_font": "made-up text",
+   "heading_size": 7,
+   "name": "made-up text",
+   "page_color": "made-up text",
+   "quiet_color": "made-up text",
+   "spacing": "airy",
+   "text_color": "made-up text",
+   "text_font": "made-up text",
+   "text_size": 7
+  },
+  "next_offset": 7,
+  "parts": "made-up text",
+  "version": 7
+ },
+ "ArtifactLook": {
+  "accent_color": "made-up text",
+  "corners": 7,
+  "heading_font": "made-up text",
+  "heading_size": 7,
+  "name": "made-up text",
+  "page_color": "made-up text",
+  "quiet_color": "made-up text",
+  "spacing": "airy",
+  "text_color": "made-up text",
+  "text_font": "made-up text",
+  "text_size": 7
+ },
  "AskedAccount": {
   "address": "made-up text",
   "app": "made-up text",
@@ -5595,6 +5648,7 @@
   "day_follows_zone": true,
   "default_mode": "auto",
   "notices_to_phone": true,
+  "stay_awake": true,
   "trace_port": 7,
   "trace_viewer_up": true,
   "zone": "made-up text"
@@ -9742,6 +9796,7 @@
    "day_follows_zone": true,
    "default_mode": "auto",
    "notices_to_phone": true,
+   "stay_awake": true,
    "trace_port": 7,
    "trace_viewer_up": true,
    "zone": "made-up text"
@@ -9752,6 +9807,7 @@
   "default_mode": "auto",
   "notices_to_phone": true,
   "rev": "made-up Rev",
+  "stay_awake": true,
   "trace_port": 7,
   "zone": "made-up text"
  },
@@ -9761,6 +9817,7 @@
    "day_follows_zone": true,
    "default_mode": "auto",
    "notices_to_phone": true,
+   "stay_awake": true,
    "trace_port": 7,
    "trace_viewer_up": true,
    "zone": "made-up text"
@@ -10890,6 +10947,7 @@
    }
   ],
   "now": "2026-12-09T22:15:04Z",
+  "paused_since": "2026-12-09T22:15:04Z",
   "phone": {
    "from_others": 7,
    "set_up": true,
@@ -11000,6 +11058,7 @@
     }
    ],
    "now": "2026-12-09T22:15:04Z",
+   "paused_since": "2026-12-09T22:15:04Z",
    "phone": {
     "from_others": 7,
     "set_up": true,
@@ -11101,6 +11160,7 @@
     }
    ],
    "now": "2026-12-09T22:15:04Z",
+   "paused_since": "2026-12-09T22:15:04Z",
    "phone": {
     "from_others": 7,
     "set_up": true,
@@ -12267,6 +12327,7 @@
     }
    ],
    "now": "2026-12-09T22:15:04Z",
+   "paused_since": "2026-12-09T22:15:04Z",
    "phone": {
     "from_others": 7,
     "set_up": true,
@@ -12429,6 +12490,7 @@
      }
     ],
     "now": "2026-12-09T22:15:04Z",
+    "paused_since": "2026-12-09T22:15:04Z",
     "phone": {
      "from_others": 7,
      "set_up": true,
@@ -12475,6 +12537,14 @@
  "WhoApproved": {
   "by": "made-up text",
   "rule": "made-up text"
+ },
+ "WorkPauseParams": {},
+ "WorkPauseReturns": {
+  "at_pos": 7
+ },
+ "WorkResumeParams": {},
+ "WorkResumeReturns": {
+  "at_pos": 7
  },
  "Working": {
   "job": {

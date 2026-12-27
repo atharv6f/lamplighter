@@ -87,13 +87,17 @@ public func lamp(_ state: WatcherState, _ facts: LampFacts) -> Lamp {
     }
 }
 
-/// The rows for a service that serves: a part down, then all work kept on
+/// The rows for a service that serves: a part down, then everything paused,
+/// which the owner should not forget, then all work kept on
 /// this Mac, then only the model on this Mac, which has no spend to show,
 /// then the day's spend.
 private func servingLamp(_ facts: LampFacts) -> Lamp {
     guard let status = facts.status else { return Lamp(light: .lit, line: "Running", tone: .quiet) }
     if status.programs.contains(where: { $0.downSince != nil }) {
         return Lamp(light: .needs, line: "One part is down", tone: .amber)
+    }
+    if status.pausedSince != nil {
+        return Lamp(light: .held, line: "Paused", tone: .second)
     }
     if status.keepHere {
         return Lamp(light: .held, line: "Running. Kept on this Mac", tone: .second)

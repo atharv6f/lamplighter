@@ -1374,6 +1374,13 @@ def day_turn_asked(follows_zone: bool) -> str:
     return "The spending day turns at midnight UTC."
 
 
+def stay_awake_asked(on: bool) -> str:
+    """Say in a challenge whether the Mac is kept from sleeping after a yes."""
+    if on:
+        return "This Mac does not sleep while it is on power, so jobs run on time."
+    return "This Mac may sleep while it is on power."
+
+
 def keep_here_asked(on: bool, held: int) -> str:
     """Say in a challenge what switching "Keep all work on this Mac" does.
 

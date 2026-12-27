@@ -117,7 +117,8 @@ async def _plan(
     spec: RunSpec,
     deps: Deps,
 ) -> Plan | Failure | None:
-    # None when you asked for a stop, which the next pass finds.
+    # None when you asked for a stop, or a chat needs the model. The next
+    # pass finds which.
     plan = plan_context(events, given)
     if not isinstance(plan, Count):
         return plan

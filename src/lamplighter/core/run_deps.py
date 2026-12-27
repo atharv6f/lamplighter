@@ -14,6 +14,7 @@ from lamplighter.core.none_coming import none_coming
 from lamplighter.core.observers import Observers
 from lamplighter.core.out_of_use import none_out_of_use
 from lamplighter.core.proofs_taken import ProofsNow, no_key
+from lamplighter.core.right_of_way import Way
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.sign_in_wait import SignInState, never_awaited
 from lamplighter.ports import (
@@ -103,7 +104,9 @@ class Deps:
     no account by that.
     `folder_turns` lets one change at a time into the work folder. A caller
     whose runs share their folder with no other run leaves it out, as a run
-    in a copy of its own does.
+    in a copy of its own does. `way` says whether the run goes first on the
+    models of this Mac or gives way to a chat there. A caller that runs one
+    session at a time leaves it out.
     """
 
     log: EventLog
@@ -139,3 +142,4 @@ class Deps:
     zone: Callable[[], tzinfo | None] = no_zone
     name_finder: NameFinder | None = None
     folder_turns: FolderTurns | None = None
+    way: Way = None

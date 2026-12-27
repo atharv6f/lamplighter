@@ -8,7 +8,7 @@ model may reason first.
 from collections.abc import Callable, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, replace
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from lamplighter.core.account_step import PlacedReply, in_their_accounts
 from lamplighter.core.context_build import Built
@@ -23,6 +23,7 @@ from lamplighter.core.event_types import (
     ACCOUNT_PICKED,
     COMPACTION,
     COMPACTION_REQUEST,
+    MODEL_GAVE_WAY,
     MODEL_REQUEST,
     MODEL_RESPONSE,
 )
@@ -39,6 +40,8 @@ from lamplighter.core.observers import (
 from lamplighter.core.prompt_limit import own_output
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.reply_shape import final_text, is_stopped
+from lamplighter.core.right_of_way import call_signal
+from lamplighter.core.route_table import NamedModel
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import elapsed_ms, in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
@@ -128,7 +131,9 @@ async def call_model(
     move is picked. A stop cuts the call short: the text that had arrived is
     saved as a `cancelled` reply, and nothing is saved when there was none. A
     call still running one cancel bound after its deadline is cut, and
-    saved as a `timeout` failure with what had arrived.
+    saved as a `timeout` failure with what had arrived. A call dropped so a
+    chat can go first, or because you paused all work, saves `model_gave_way`
+    and nothing of the reply.
     """
     if view.route is None:
         raise ValueError("a model is called only after the run chose one")
@@ -223,9 +228,17 @@ async def _exchange(
     written("")
     start = deps.clock.monotonic()
     first_text: list[float] = []
-    reply = await _ask(
-        session_id, deps.models[named.name], request, first_text, written, spec, deps
-    )
+    reply = await _ask(session_id, named, request, first_text, written, spec, deps)
+    if reply == "gave_way":
+        gave = in_run(
+            asked,
+            utc_text(deps.clock.now()),
+            MODEL_GAVE_WAY,
+            {},
+            cause=event_id_for(session_id, request_seq),
+        )
+        noted = await deps.log.append(session_id, (gave,), request_seq)
+        return noted if isinstance(noted, Failure) else None
     duration_ms = elapsed_ms(start, deps.clock.monotonic())
     if reply is None or (is_stopped(reply) and not kinds.told_as_written):
         # Nothing more is saved. The request stays, and counts as a step.
@@ -265,19 +278,22 @@ async def _exchange(
 
 async def _ask(
     session_id: str,
-    model: ModelClient,
+    named: NamedModel,
     request: ModelRequest,
     first_text: list[float],
     written: Callable[[str], None],
     spec: RunSpec,
     deps: Deps,
-) -> Reply | None:
+) -> Reply | Literal["gave_way"] | None:
     # None when a stop kept the call from starting, or cut it short before
     # any text you could read had arrived.
+    stop = deps.running.signal_for(session_id)
     got: list[ModelEvent] = []
     raced = await interruptible(
-        _read_stream(model, request, got, first_text, written, deps.clock),
-        deps.running.signal_for(session_id),
+        _read_stream(
+            deps.models[named.name], request, got, first_text, written, deps.clock
+        ),
+        call_signal(stop, deps.way, named.profile.stays_on_mac),
         deps.clock,
         # The adapter keeps the deadline itself. This is the backstop behind
         # it, so no rule of the loop rests on an adapter behaving well.
@@ -285,6 +301,9 @@ async def _ask(
         bound_s=spec.cancel_bound_ms / 1000,
     )
     match raced:
+        case NotStarted() | CutShort(reason="stop") if not stop.known():
+            # No stop of yours: a chat needs the model, or you paused.
+            return "gave_way"
         case NotStarted():
             return None
         case CutShort(reason="stop"):

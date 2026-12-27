@@ -43,6 +43,10 @@ OUTWARD_HELD = "outward_held"
 SIGN_IN_AWAITED = "sign_in_awaited"
 # You signed in again, so a run that waited goes on, with a note to its model.
 SIGNED_IN_AGAIN = "signed_in_again"
+# A model call dropped before its reply was whole, since a chat needed the
+# model or you paused all work: the request is no step of the run, which
+# asks again later.
+MODEL_GAVE_WAY = "model_gave_way"
 # What the owner link saves in a session's side log, a stream of its own
 # beside the session, so an owner's act never takes the run's place in it.
 SESSION_NAMED = "session_named"
@@ -101,6 +105,7 @@ READ_VERSION = {
     OUTWARD_HELD: 1,
     SIGN_IN_AWAITED: 1,
     SIGNED_IN_AGAIN: 1,
+    MODEL_GAVE_WAY: 1,
     WAKE_CHECKED: 1,
     SESSION_NAMED: 1,
     SESSION_MOVED: 1,
