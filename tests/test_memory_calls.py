@@ -473,7 +473,11 @@ def test_each_change_a_run_makes_names_the_run() -> None:
     correction = remember(text="Sam's dentist is Dr Ahn.", replaces=old.id)
 
     async def scene() -> tuple[tuple[Event, ...], set[object]]:
-        replies = (calling(correction), calling(forget(FISH.id, "", "c2")), DONE)
+        replies = (
+            calling(correction),
+            calling(forget(FISH.id, "it moved", "c2")),
+            DONE,
+        )
         loop = await loop_of(replies, (old, FISH))
         await turn(loop)
         by: set[object] = set()
