@@ -16,6 +16,7 @@ from lamplighter.ports import (
     Inbound,
     Outbound,
     approval_code,
+    rollout_state,
 )
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal
@@ -30,7 +31,8 @@ from tests.link.test_question_answer import (
     PUBLIC_KEY,
     SHOWN,
 )
-from tests.link.version_kit import put_in_use
+from tests.link.version_kit import put_in_use, rows_of
+from tests.rollout_kit import SECOND, in_share
 
 COMMAND = ("sips", "*")
 ALWAYS = always_text("q1", SHOWN, EXPIRES_AT, COMMAND)
@@ -157,7 +159,9 @@ def test_a_question_that_does_not_offer_it_adds_no_rule(bench: ChatBench) -> Non
     _refused(bench, _answer(bench), "bad_setting")
 
 
-OTHER_EDIT = '\n[[policy.rules]]\nid = "by_hand"\ndecision = "allow"\ntool = "launch"\n'
+OTHER_EDIT = (
+    '\n[[policy.rules]]\nid = "by_hand"\ndecision = "deny"\ntool = "web_search"\n'
+)
 SAME_RULE = (
     '\n[[policy.rules]]\nid = "always_sips"\ndecision = "allow"\ntool = "shell"\n'
     'command = ["sips", "*"]\n'
@@ -198,3 +202,13 @@ def test_a_touch_that_cannot_be_counted_adds_no_rule(bench: ChatBench) -> None:
     bench.service.proofs = ENROLLED
     assert isinstance(_answer(bench, _signed(ALWAYS)), Failure)
     assert _waiting(bench) == [] and _rules(bench) == []
+
+
+def test_a_version_being_tried_is_not_ended_by_this_touch(bench: ChatBench) -> None:
+    _ask(bench)
+    active = rollout_state(rows_of(_stores(bench))).active
+    assert active is not None
+    for row in in_share(SECOND, active)[1:]:
+        assert run(_stores(bench).rollout.append(row)) is None
+    _refused(bench, _answer(bench), "bad_setting")
+    assert rollout_state(rows_of(_stores(bench))).rollout is not None

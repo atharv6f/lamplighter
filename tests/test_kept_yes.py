@@ -118,8 +118,16 @@ class ShellTool(ScriptedTool):
     @property
     def entry(self) -> ToolEntry:
         """The tool's entry, as the real shell's is classed."""
-        made = super().entry
-        return dataclasses.replace(made, action_class="irreversible")
+        return dataclasses.replace(super().entry, action_class="irreversible")
+
+
+class UndoneShellTool(ScriptedTool):
+    """A made-up shell whose every change an undo puts back."""
+
+    @property
+    def entry(self) -> ToolEntry:
+        """The tool's entry, as a change that a press says yes to."""
+        return dataclasses.replace(super().entry, action_class="compensable")
 
 
 async def _nothing(arguments: JsonObject) -> ToolResult:
@@ -131,14 +139,16 @@ async def _page(arguments: JsonObject) -> ToolResult:
     return ToolResult("A page.", False, "none")
 
 
-def _asks(line: str, read_first: bool) -> JsonValue:
+def _asks(
+    line: str, read_first: bool, shell_tool: type[ScriptedTool] = ShellTool
+) -> JsonValue:
     schema: JsonObject = {
         "type": "object",
         "properties": {"command": {"type": "string"}},
     }
     tools = ScriptedTools(
         [
-            ShellTool(ToolSpec("shell", "Run.", schema), _nothing),
+            shell_tool(ToolSpec("shell", "Run.", schema), _nothing),
             ScriptedTool(ToolSpec("page", "Read.", schema), _page, taints=True),
         ]
     )
@@ -161,3 +171,9 @@ def test_the_question_says_what_always_allow_would_allow() -> None:
 def test_after_outside_text_a_question_offers_no_rule() -> None:
     # A page may have chosen the command.
     assert _asks("sips a.png", read_first=True) is None
+
+
+def test_a_question_a_press_answers_offers_no_rule() -> None:
+    # The rule takes a touch, and this question takes none.
+    offered = _asks("sips a.png", read_first=False, shell_tool=UndoneShellTool)
+    assert offered is None
