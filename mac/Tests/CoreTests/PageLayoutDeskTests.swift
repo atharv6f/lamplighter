@@ -50,11 +50,16 @@ private let deck = ArtifactGetReturns(
         return params
     }
 
-    /// The service says that its list changed.
+    /// The service says that its list changed. A list that is on the screen
+    /// is read again after a second at the most.
     func listChanged(_ rev: String) async {
-        let said = #"{"signal":{"kind":"collection","name":"page_layouts","rev":"\#(rev)"}}"#
-        await farEnd.write(
-            Array(#"{"jsonrpc":"2.0","method":"watch.signal","params":\#(said)}"#.utf8) + [10])
+        let loader = rig.link.loader
+        rig.link.store.applyRead(
+            StatusGetReturns(
+                status: MadeUp.status(), revs: ["page_layouts": Rev(rawValue: rev)], atPos: 1))
+        Task { await loader.arrived([]) }
+        await rig.link.loaderWaits()
+        rig.link.loaderClock.advance(by: 1)
     }
 }
 

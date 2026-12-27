@@ -329,3 +329,61 @@ def test_what_a_file_would_lose_is_told_and_not_refused() -> None:
     at = saved(DECK.replace("</style>", "li::before { content: '1' }</style>"))
     (fault,) = _told(run(FORM.faults(at)))
     assert "::before" in fault
+
+
+def test_end_tags_that_were_left_out_are_put_in() -> None:
+    short = (
+        "<section><div><p>One<div>Two</div><p>Three<br>four</div>"
+        "<ul><li>Bread<ul><li>Rye<li>Oat</ul><li><em>Soup</em></ul>"
+        "<table><tr><th>Item<th>EUR<tr><td>Oven<td>900</table></section>"
+    )
+    whole = (
+        "<section><div><p>One</p><div>Two</div><p>Three<br>four</p></div>"
+        "<ul><li>Bread<ul><li>Rye</li><li>Oat</li></ul></li><li><i>Soup</i></li></ul>"
+        "<table><tr><th>Item</th><th>EUR</th></tr><tr><td>Oven</td><td>900</td></tr>"
+        "</table></section>"
+    )
+    assert text_of(saved(short)) == text_of(saved(whole))
+    assert "<li>Bread<ul><li>Rye</li><li>Oat</li></ul></li>" in text_of(saved(short))
+
+
+def test_a_chart_s_numbers_are_words_a_search_finds_and_letters_are_no_blocks() -> None:
+    at = saved(
+        '<section><p>On <b>Satur</b>days</p><x-chart type="bar" '
+        'data="Aug,12;Sep,19"></x-chart></section>'
+    )
+    parts = FORM.read(
+        '<section><p>On <b>Satur</b>days</p><x-chart type="bar" '
+        'data="Aug,12;Sep,19"></x-chart></section>',
+        ids_from(1),
+    )
+    assert isinstance(parts, tuple)
+    assert [part.words for part in parts if part.parent] == [
+        "On Saturdays",
+        "Aug 12 Sep 19",
+    ]
+    assert FORM.label(at, part_id(3)) == "On Saturdays"
+
+
+@pytest.mark.parametrize(
+    ("fault", "says"),
+    [
+        (SlideFault("off_slide", "p-1", "Oven"), "runs off the slide"),
+        (SlideFault("cut_off", "p-1", "Oven"), "runs out of its block"),
+        (SlideFault("overlap", "p-1", "Oven", behind="Bread"), 'lies on "Bread"'),
+        (SlideFault("small", "p-1", "Oven", needs=24), "is too small"),
+    ],
+)
+def test_each_fault_the_app_finds_is_told_with_its_box(
+    fault: SlideFault, says: str
+) -> None:
+    laid_out = LaidOutSlides((LaidOutSlide("p-9", "ffffff", (), (fault,)),))
+    (found,) = asked(laid_out)
+    assert found.startswith('p-1, "Oven": ' + says)
+
+
+def asked(laid_out: LaidOutSlides) -> tuple[str, ...]:
+    """Give what a model is told of a deck that is laid out like this."""
+    found = run(SlidesForm(MadeUpLayout(laid_out)).faults(saved()))
+    assert isinstance(found, tuple)
+    return found

@@ -88,18 +88,23 @@ struct SlidesHead: View {
 
 /// Slides over the whole screen, until Escape is pressed.
 @MainActor final class Presenting {
-    private let window: PresentingWindow
-    private var slides = SlidesShown()
+    let window: PresentingWindow
+    private(set) var slides = SlidesShown()
     /// Keeps the screen from going dark while someone talks.
     private let awake = ProcessInfo.processInfo.beginActivity(
         options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Presenting slides")
 
-    /// Shows the slides on the screen the app is on. `ended` is given the
-    /// slide that was shown last.
-    init(_ html: String, startingAt slide: Int, ended: @escaping @MainActor (Int) -> Void) {
-        let screen = NSApp.keyWindow?.screen ?? NSScreen.main
+    /// The screen the app is on.
+    static var screen: CGRect { (NSApp.keyWindow?.screen ?? NSScreen.main)?.frame ?? .zero }
+
+    /// Shows the slides over `area`. `ended` is given the slide that was shown
+    /// last.
+    init(
+        _ html: String, startingAt slide: Int, over area: CGRect = screen,
+        ended: @escaping @MainActor (Int) -> Void
+    ) {
         window = PresentingWindow(
-            contentRect: screen?.frame ?? .zero, styleMask: [.borderless], backing: .buffered,
+            contentRect: area, styleMask: [.borderless], backing: .buffered,
             defer: false)
         window.isReleasedWhenClosed = false
         window.backgroundColor = .black
@@ -138,7 +143,7 @@ struct SlidesHead: View {
 
 /// A window with no frame, which still takes the keys. Escape ends it also
 /// when its page no longer answers.
-@MainActor private final class PresentingWindow: NSWindow {
+@MainActor final class PresentingWindow: NSWindow {
     var ends: @MainActor () -> Void = {}
 
     override var canBecomeKey: Bool { true }

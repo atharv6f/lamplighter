@@ -66,7 +66,7 @@ private func slides(in page: String?) -> String? {
     #expect(page.contains("--page:#fffdf8;"))
     #expect(page.contains("--heading-font:\"Avenir Next\";--text-font:\"Georgia\";"))
     #expect(page.contains("--heading-size:60px;--text-size:28px;--corners:12px;"))
-    #expect(!page.contains("display:none"))
+    #expect(!page.contains(look.name))
 }
 
 @Test func partsThatAreNoSlidesHaveNoPage() {
