@@ -61,7 +61,7 @@ import WebKit
     /// the page before it is left.
     func show(_ html: String) async {
         self.html = html
-        view = nil
+        letGo()
         state = .opening
         let readiness = await walls.configuration()
         // Another text was asked for meanwhile, and has the page now.
@@ -99,9 +99,18 @@ import WebKit
     /// Lets the page go, with whatever still runs in it.
     func close() {
         html = ""
-        view?.stopLoading()
-        view = nil
+        letGo()
         state = .stopped
+    }
+
+    /// WebKit lets a script that never ends run on after its view is gone,
+    /// for 40 seconds on a slow Mac. So the page's program is ended too. No
+    /// other page runs in it.
+    private func letGo() {
+        guard let view else { return }
+        self.view = nil
+        view.stopLoading()
+        WebKitSwitches.endProgram(of: view)
     }
 
     private func load(_ html: String, with configuration: WKWebViewConfiguration) {

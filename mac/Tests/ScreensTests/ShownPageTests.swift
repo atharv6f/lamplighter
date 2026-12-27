@@ -248,6 +248,9 @@ private func line(_ id: Json?, _ result: some Encodable) throws -> [UInt8] {
         #expect(await first.walled.opened())
         await kept.show(shown("<p>Two</p><script>nope()</script>", version: 2))
         #expect(kept.page === first && kept.failing?.version == 2 && !kept.broke)
+        // The end of the second one's program is not the end of the first's.
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(await ask(first.walled.view, "return document.body.innerText") == "One")
         #expect(await ask(first.walled.view, "return document.body.innerText") == "One")
 
         await kept.show(shown("<p>Three</p>", version: 3))
