@@ -26,7 +26,7 @@ enum ShellLines {
         ChatViews.parts + QuestionsViews.parts + ChatsInOrderViews.parts + ActivityViews.parts
         + JobsViews.parts + MemoryViews.parts + ConnectionsViews.parts + SkillsViews.parts
         + SettingsViews.parts + StatusViews.parts + SetUpViews.parts + MenuBarViews.parts
-        + DeveloperViews.parts + SignedConfirmationViews.parts
+        + DeveloperViews.parts + SignedConfirmationViews.parts + LinksViews.parts
     /// The body of each field of a question this build draws on its card.
     /// An area that draws one adds its lines here.
     @MainActor static let cardBodies: [CardBodyLine] =

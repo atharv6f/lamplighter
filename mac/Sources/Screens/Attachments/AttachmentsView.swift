@@ -163,9 +163,16 @@ struct AttachmentsNoteLine: View {
                 Phrase(AttachmentWords.tooMany(kind), .notice)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, Space.blocks)
-        .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 1) }
-        .padding(.leading, Space.inControl)
+        .noteUnderTheDraft()
+    }
+}
+
+extension View {
+    /// Sets a line under the draft, with a thin line over it.
+    func noteUnderTheDraft() -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, Space.blocks)
+            .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 1) }
+            .padding(.leading, Space.inControl)
     }
 }

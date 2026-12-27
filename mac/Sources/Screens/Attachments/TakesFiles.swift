@@ -38,16 +38,19 @@ extension EnvironmentValues {
     @Entry var fileIsOver = false
 }
 
-/// The "+" in a composer, which opens the Mac's own file panel. Any file can
-/// be picked: what one is goes by its bytes, and the service says so when it
-/// can't open it.
-struct AddFilesButton: View {
+/// The "+" in a composer: it adds files, or a chat or a saved fact, and asks
+/// which where the service takes both. Files are picked in the Mac's own file
+/// panel. Any file can be picked: what one is goes by its bytes, and the
+/// service says so when it can't open it.
+struct AddButton: View {
     let added: Attachments?
+    /// The composer to link things in. Nil when the service takes no links.
+    let picking: (any LinkPicking)?
     @State private var choosing = false
 
     var body: some View {
         if let added, added.offered {
-            IconButton(.plus, AttachmentWords.add) { choosing = true }
+            button
                 .fileImporter(
                     isPresented: $choosing, allowedContentTypes: [.data],
                     allowsMultipleSelection: true
@@ -55,7 +58,37 @@ struct AddFilesButton: View {
                     guard case .success(let files) = chosen else { return }
                     Task { await added.add(await readFiles(files)) }
                 }
+        } else if picking != nil {
+            IconButton(.plus, LinksWords.addLink, action: openLinks)
         }
+    }
+
+    @ViewBuilder private var button: some View {
+        if picking == nil {
+            IconButton(.plus, AttachmentWords.add) { choosing = true }
+        } else {
+            // The Mac's own menu, as a row's is.
+            Menu {
+                Button(LinksWords.addFiles.text) { choosing = true }
+                Button(LinksWords.addLink.text, action: openLinks)
+            } label: {
+                IconView(.plus, size: .size16)
+                    .foregroundStyle(Palette.ink3)
+                    .padding(Space.related)
+                    .contentShape(RoundedRectangle(cornerRadius: Radius.small))
+            }
+            .menuStyle(.button)
+            .buttonStyle(.press(.mark(radius: Radius.small)))
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel(Text(verbatim: LinksWords.add.text))
+            .help(Text(verbatim: LinksWords.add.text))
+        }
+    }
+
+    private func openLinks() {
+        picking?.openLinkList()
+        typeInTheComposer()
     }
 }
 

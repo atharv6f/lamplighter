@@ -65,7 +65,7 @@ struct MessageTools: View {
     }
 }
 
-/// The box a message is changed in: its images and files, its words, and under them
+/// The box a message is changed in: its links, images and files, its words, and under them
 /// why the service did not take it, when it did not.
 struct MessageEditBox: View {
     @Bindable var edit: MessageEdit
@@ -75,6 +75,9 @@ struct MessageEditBox: View {
 
     var body: some View {
         MessageBox(ChatWords.yourMessage, text: $edit.text, onReturn: send) {
+            if !edit.links.isEmpty {
+                LinkChipsRow(links: edit.links, remove: edit.remove(link:))
+            }
             if !edit.attachments.isEmpty {
                 AttachmentsView(
                     attachments: edit.attachments, files: context.source.imageFiles,
