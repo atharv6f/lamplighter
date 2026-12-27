@@ -323,15 +323,23 @@ machine="$HOME/machine"
 case "$1" in
 clone) test ! -e "$machine" && mkdir "$machine" ;;
 delete) test -e "$machine" && rm -r "$machine" ;;
-run) sleep 60 ;;
+run)
+    for option; do
+        case "$option" in
+        --dir=code:*:ro) echo "$option" | cut -d: -f2 > "$HOME/shared" ;;
+        esac
+    done
+    sleep 60 ;;
 exec)
     shift
-    if test "$1" = -i; then shift; fi
     case "$2 $4" in
     pgrep*) ;;
     *launchctl*) ;;
     *xcresulttool*) echo "which test failed, and why" ;;
-    *) cd "$machine" && exec sh -c "$4" ;;
+    *)
+        shared="$(cat "$HOME/shared")"
+        given="$(echo "$4" | sed "s|/Volumes/My Shared Files/code|$shared|")"
+        cd "$machine" && exec sh -c "$given" ;;
     esac ;;
 esac
 """

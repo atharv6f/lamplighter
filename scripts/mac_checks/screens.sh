@@ -6,7 +6,8 @@
 # and deleted after it. So no check meets what another one left, and a check
 # stopped half way harms nothing that is kept.
 
-set -eu
+# Each step is printed as it starts, so the output says which one failed.
+set -eux
 
 export TART_HOME="$HOME/lamplighter-mac-checks/tart"
 # Tart otherwise deletes images it finds old when it needs room.
@@ -16,7 +17,10 @@ machine=screen-check
 # What a check that was stopped left behind. There is none most times.
 tart delete "$machine" 2>/dev/null || true
 tart clone screen-tests "$machine"
-tart run --no-graphics --no-audio --no-clipboard --no-usb-accessories "$machine" &
+# The machine can read this folder and change nothing in it. It is the only one
+# it sees. Sent through `tart exec`, the code broke off part way.
+tart run --no-graphics --no-audio --no-clipboard --no-usb-accessories \
+    --dir="code:$PWD:ro" "$machine" &
 trap 'tart stop "$machine" || true; tart delete "$machine"' EXIT
 
 # The Dock runs once the desktop is up, which is later than the first answer.
@@ -35,8 +39,8 @@ done
 tart exec "$machine" zsh -lc \
     'launchctl bootout "gui/$(id -u)/com.apple.notificationcenterui.agent"'
 
-git archive --format=tar HEAD |
-    tart exec -i "$machine" zsh -lc 'mkdir check && tar -xf - -C check'
+tart exec "$machine" zsh -lc \
+    'cp -R "/Volumes/My Shared Files/code" check'
 if ! tart exec "$machine" zsh -lc 'cd check && make mac-ui-test'; then
     # The tests run quietly, and what they left says which failed and why.
     tart exec "$machine" zsh -lc \
