@@ -78,11 +78,17 @@ final class MemoryUITests: XCTestCase {
     }
 
     @MainActor func testAFaultOnSaveIsSaidUnderSave() throws {
-        // The fixture's field is open with new words typed, and its link
-        // answers the save with the service's fault.
-        let app = launched(on: "MemoryFact.correcting")
+        // The fixture's link answers the save with the service's fault.
+        let app = launched(on: "MemoryFact")
+        let change = app.buttons["Change"]
+        XCTAssertTrue(change.waitForExistence(timeout: drawn))
+        change.click()
+        let fact = app.textFields["The fact as it should be"]
+        XCTAssertTrue(fact.waitForExistence(timeout: drawn), "Change opened no field")
+        fact.click()
+        app.typeText("Ines")
         let save = app.buttons["Save"]
-        XCTAssertTrue(save.waitForExistence(timeout: drawn))
+        XCTAssertTrue(save.isEnabled, "Save is off after typing")
         save.click()
         let said = waitForText(startingWith: "Lamplighter hit a fault.", in: app)
         keepAPicture(of: app, named: "memory_save_fault")
