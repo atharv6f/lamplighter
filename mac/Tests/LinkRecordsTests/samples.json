@@ -262,6 +262,7 @@
   "can_undo": true,
   "label": "made-up text",
   "outward": true,
+  "seen_by_others": true,
   "step": "made-up ItemId",
   "target": {
    "cut": true,
@@ -2699,6 +2700,33 @@
  },
  "DeliveryShownReturns": {
   "at_pos": 7
+ },
+ "DiskFolder": {
+  "access": "change",
+  "opened_at": "2026-12-09T22:15:04Z",
+  "path": "made-up text"
+ },
+ "DiskFolderAsked": {
+  "access": "change",
+  "path": "made-up text"
+ },
+ "DiskFolderCloseParams": {
+  "path": "made-up text"
+ },
+ "DiskFolderCloseReturns": {
+  "at_pos": 7
+ },
+ "DiskFolderListParams": {},
+ "DiskFolderListReturns": {
+  "at_pos": 7,
+  "folders": [
+   {
+    "access": "change",
+    "opened_at": "2026-12-09T22:15:04Z",
+    "path": "made-up text"
+   }
+  ],
+  "rev": "made-up Rev"
  },
  "DocumentRun": {
   "bold": true,
@@ -7363,6 +7391,7 @@
     "can_undo": true,
     "label": "made-up text",
     "outward": true,
+    "seen_by_others": true,
     "step": "made-up ItemId",
     "target": {
      "cut": true,
@@ -7376,6 +7405,9 @@
     },
     "tool": "made-up text"
    }
+  ],
+  "always": [
+   "made-up text"
   ],
   "answer_waiting": {
    "answer": "unexpected",
@@ -7443,6 +7475,10 @@
   "label": "made-up text",
   "level": "strong",
   "only_on_mac": true,
+  "opens": {
+   "access": "change",
+   "path": "made-up text"
+  },
   "outward": true,
   "parent": "made-up SessionId",
   "proposes_job": {
@@ -7724,9 +7760,12 @@
    }
   },
   "run": "made-up RunId",
+  "seen_by_others": true,
   "session": "made-up SessionId",
   "shown": "made-up Hash",
   "sign": "made-up text",
+  "sign_always": "made-up text",
+  "sign_read_only": "made-up text",
   "step": "made-up ItemId",
   "summary": {
    "cut": true,
@@ -7764,12 +7803,14 @@
   "why_strong": "adds_power"
  },
  "QuestionAnswerParams": {
+  "always": true,
   "answer": "unexpected",
   "proof": {
    "by": "made-up text",
    "kind": "presence"
   },
   "question": "made-up QuestionId",
+  "read_only": true,
   "shown": "made-up Hash"
  },
  "QuestionAnswerReturns": {
@@ -7798,6 +7839,7 @@
      "can_undo": true,
      "label": "made-up text",
      "outward": true,
+     "seen_by_others": true,
      "step": "made-up ItemId",
      "target": {
       "cut": true,
@@ -7807,6 +7849,9 @@
      },
      "tool": "made-up text"
     }
+   ],
+   "always": [
+    "made-up text"
    ],
    "answer_waiting": {
     "answer": "unexpected",
@@ -7870,6 +7915,10 @@
    "label": "made-up text",
    "level": "strong",
    "only_on_mac": true,
+   "opens": {
+    "access": "change",
+    "path": "made-up text"
+   },
    "outward": true,
    "parent": "made-up SessionId",
    "proposes_job": {
@@ -8051,9 +8100,12 @@
     }
    },
    "run": "made-up RunId",
+   "seen_by_others": true,
    "session": "made-up SessionId",
    "shown": "made-up Hash",
    "sign": "made-up text",
+   "sign_always": "made-up text",
+   "sign_read_only": "made-up text",
    "step": "made-up ItemId",
    "summary": {
     "cut": true,
@@ -8122,6 +8174,9 @@
       "tool": "made-up text"
      }
     ],
+    "always": [
+     "made-up text"
+    ],
     "answer_waiting": {
      "answer": "unexpected",
      "at": "2026-12-09T22:15:04Z"
@@ -8176,6 +8231,10 @@
     "label": "made-up text",
     "level": "strong",
     "only_on_mac": true,
+    "opens": {
+     "access": "change",
+     "path": "made-up text"
+    },
     "outward": true,
     "parent": "made-up SessionId",
     "proposes_job": {
@@ -8267,9 +8326,12 @@
      }
     },
     "run": "made-up RunId",
+    "seen_by_others": true,
     "session": "made-up SessionId",
     "shown": "made-up Hash",
     "sign": "made-up text",
+    "sign_always": "made-up text",
+    "sign_read_only": "made-up text",
     "step": "made-up ItemId",
     "summary": {
      "cut": true,
@@ -14323,6 +14385,9 @@
       "tool": "made-up text"
      }
     ],
+    "always": [
+     "made-up text"
+    ],
     "answer_waiting": {
      "answer": "unexpected",
      "at": "2026-12-09T22:15:04Z"
@@ -14377,6 +14442,10 @@
     "label": "made-up text",
     "level": "strong",
     "only_on_mac": true,
+    "opens": {
+     "access": "change",
+     "path": "made-up text"
+    },
     "outward": true,
     "parent": "made-up SessionId",
     "proposes_job": {
@@ -14468,9 +14537,12 @@
      }
     },
     "run": "made-up RunId",
+    "seen_by_others": true,
     "session": "made-up SessionId",
     "shown": "made-up Hash",
     "sign": "made-up text",
+    "sign_always": "made-up text",
+    "sign_read_only": "made-up text",
     "step": "made-up ItemId",
     "summary": {
      "cut": true,

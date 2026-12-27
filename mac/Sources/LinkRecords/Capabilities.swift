@@ -34,6 +34,7 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "developer", calls: ["record.events", "record.sent", "record.decisions", "record.trace", "record.day", "machinery.get"], after: ["run_record"]),
     CapabilityRow(name: "reruns", calls: ["record.compare", "record.first_failure", "rerun.ask_again", "rerun.from_step"], after: ["developer", "operations", "rehearsal"]),
     CapabilityRow(name: "self_tests", calls: ["selftest.kill", "selftest.points", "selftest.part"], after: ["developer", "operations"]),
+    CapabilityRow(name: "disk_folders", calls: ["disk_folder.list", "disk_folder.close"], after: ["sessions"]),
     CapabilityRow(name: "folders", calls: ["folder.list", "folder.create", "folder.rename", "folder.remove"], after: ["sessions"]),
     CapabilityRow(name: "improvement", calls: ["candidate.list", "candidate.get", "candidate.try", "candidate.promote", "candidate.withdraw", "improvement.get", "improvement.go_back", "improvement.set"], after: ["sessions", "notices"]),
     CapabilityRow(name: "configs", calls: ["config.list", "config.diff", "config.use_draft"], after: ["sessions"]),

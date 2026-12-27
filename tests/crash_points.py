@@ -221,6 +221,8 @@ READS: Mapping[str, frozenset[str]] = {
     "ArtifactComments": frozenset({"on", "get", "waiting", "in_chat", "mark"}),
     "FolderStore": frozenset({"all", "filed"}),
     "DeletedStore": frozenset({"get", "kept", "blobs_of"}),
+    # A folder is opened and closed in the service's own transactions.
+    "DiskFolderStore": frozenset({"all"}),
     "LinkStore": frozenset({"linked_to"}),
     "ChangeStore": frozenset({"of"}),
     "ChangesMade": frozenset({"newest"}),

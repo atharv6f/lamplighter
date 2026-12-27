@@ -26,6 +26,7 @@ from lamplighter.ports import (
     RUN_STARTED,
     ChangeSet,
     Effect,
+    Entry,
     Event,
     Failure,
     JsonObject,
@@ -195,7 +196,19 @@ async def _planned(
     now = await deps.undoer.now()
     if isinstance(now, Failure):
         return now
-    return undo_plan(session_id, scope, effects, changes, now, unsure)
+    paths = [each.path for given in changes.values() for each in given.changes]
+    beside = await _outside_now(paths, deps)
+    return undo_plan(session_id, scope, effects, changes, now | beside, unsure)
+
+
+async def _outside_now(paths: Sequence[str], deps: UndoDeps) -> dict[str, Entry]:
+    # A folder of your Mac opened beside the work folder may be too large to
+    # walk, so only what changed there is looked at, with the folder it is in.
+    # Its paths are whole, from `/`, and no other's are.
+    outside = [path for path in paths if path.startswith("/")]
+    looked = sorted({*outside, *(path.rpartition("/")[0] for path in outside)})
+    found = [(path, await deps.undoer.entry_of(path)) for path in looked]
+    return {path: entry for path, entry in found if entry is not None}
 
 
 async def _finished_after_save(
