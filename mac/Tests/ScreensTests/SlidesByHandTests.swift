@@ -90,11 +90,13 @@ private func deck(_ words: String = "Bread", slides: Int = 2) -> String {
                 version: version, text: deck(words, slides: slides), words: SlidesWords.onPage))
     }
 
-    func answer(_ version: Int, undo: Bool = false) async throws {
-        try await tell("answered", SlidesAnswer(version: version, note: nil, undo: undo))
+    /// Answers a change the page asked for.
+    func answer(_ said: SlidesSaid, _ version: Int, undo: Bool = false) async throws {
+        try await tell(
+            "answered", SlidesAnswer(id: said.id, version: version, note: nil, undo: undo))
     }
 
-    private func tell(_ function: String, _ value: some Encodable) async throws {
+    func tell(_ function: String, _ value: some Encodable) async throws {
         let text = String(decoding: try JSONEncoder().encode(value), as: UTF8.self)
         _ = try await page.call(function, of: SlidesOnPage.scriptName, with: text)
     }
@@ -182,6 +184,8 @@ private func deck(_ words: String = "Bread", slides: Int = 2) -> String {
         }
     }
 
+    func leavesTheKeyboard() { window.makeFirstResponder(nil) }
+
     func escape() throws { try key("\u{1b}", code: 53) }
     func enter() throws { try key("\r", code: 36) }
 
@@ -232,7 +236,10 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         try await page.drag("[data-corner=se]", by: NSPoint(x: -60, y: 70))
         let said = try await page.asks()
         #expect(said.part == list && said.up == 0)
-        #expect(said.style?["width"] != nil && said.style?["min-height"] != nil)
+        // The slide is drawn at some 47 hundredths of its size.
+        let width = Double(said.style?["width"]?.dropLast(2) ?? "") ?? 0
+        #expect((350...400).contains(width))
+        #expect(said.style?["min-height"] != nil)
         #expect(try await page.ask(edges) == before)
     }
 
@@ -255,10 +262,19 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         #expect(said.html?.contains("data-part") == false)
         #expect(said.html?.contains("contenteditable") == false)
         #expect(try await page.ask(words).hasPrefix("Bread & rolls"))
-        try await page.answer(3)
+        try await page.answer(said, 3)
         #expect(try await page.ask(words).hasPrefix("Bread & rolls"))
         try await page.fill(3, "Rolls")
         #expect(try await comesTrue { try await page.ask(words) == "Rolls" })
+    }
+
+    @Test(.timeLimit(.minutes(1))) func typingIsSavedWhenTheKeyboardGoesToTheChat() async throws {
+        let page = try await HandledPage()
+        defer { page.close() }
+        try await page.press(part(heading), clicks: 2)
+        try await page.type("!", atEndOf: part(heading))
+        page.leavesTheKeyboard()
+        #expect(try await page.asks().html?.contains("Bread!") == true)
     }
 
     @Test(.timeLimit(.minutes(1))) func enterInAListMakesAnotherItem() async throws {
@@ -283,9 +299,14 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         try await page.press(part(heading), clicks: 2)
         try await page.type("!", atEndOf: part(heading))
         try page.escape()
-        _ = try await page.asks()
-        try await page.answer(0, undo: true)
+        let said = try await page.asks()
+        // An answer to a page that isn't there any more changes nothing.
+        var other = SlidesAnswer(version: 0, undo: true)
+        other.id = "1 1"
+        try await page.tell("answered", other)
         let words = "return deck.querySelector('\(part(heading))').innerText"
+        #expect(try await page.ask(words) == "Bread!")
+        try await page.answer(said, 0, undo: true)
         #expect(try await comesTrue { try await page.ask(words) == "Bread" })
     }
 
@@ -295,7 +316,7 @@ private func part(_ id: String) -> String { "[data-part=\"\(id)\"]" }
         try await page.press(".plus")
         let said = try await page.asks()
         #expect(said.change == .add && said.after == slide)
-        try await page.answer(2)
+        try await page.answer(said, 2)
         try await page.fill(2, slides: 3)
         let shown = """
             const all = [...deck.querySelectorAll('section')]

@@ -17,9 +17,10 @@ enum SlidesScript {
         const CORNERS = ['nw', 'ne', 'sw', 'se']
         const parts = () => lamplighter.stage.parts()
 
-        // What the page shows, a version that waits to be shown, how many changes
+        // What the page shows, a version that waits to be shown, the changes that
         // have no answer yet, and the version that holds those that have one.
-        let shown = null, held = null, open = 0, needs = 0
+        let shown = null, held = null, needs = 0, sent = 0
+        const open = new Set()
         // The thing that is chosen, the one in the hand, and the box typed in.
         let chosen = null, hand = null, typed = null
         // The slide a new one was asked for after.
@@ -39,6 +40,8 @@ enum SlidesScript {
 
         // A card is a block with a color or an edge that holds boxes. One as wide or
         // as high as the slide is the ground they stand on, and stays.
+        // So does one that things on it are placed past, since a move would take them
+        // along twice.
         const isCard = element => {
           if (element.dataset.part || !element.querySelector('[data-part]')) return false
           const style = getComputedStyle(element), box = rectOf(element)
@@ -47,8 +50,11 @@ enum SlidesScript {
           const isClear = /^transparent$|[,/] ?0\)$/.test(style.backgroundColor)
           const isDrawn = hasEdge || !isClear || style.backgroundImage !== 'none'
             || style.boxShadow !== 'none'
-          return isDrawn && box.width < WIDTH - 4 && box.height < HEIGHT - 4
+          return isDrawn && box.width < WIDTH - 4 && box.height < HEIGHT - 4 && holdsAll(element, style)
         }
+        const holdsAll = (element, style) => style.position !== 'static' || style.translate !== 'none'
+          || [...element.querySelectorAll('*')].every(each =>
+            getComputedStyle(each).position !== 'absolute' || element.contains(each.offsetParent))
         const isBox = element => Boolean(element.dataset.part)
         // The things under a press, from the outermost card in to the box.
         const thingsAt = path => {
@@ -78,9 +84,11 @@ enum SlidesScript {
         // Each change says which version it was made on.
         const tell = change => say(JSON.stringify({ version: shown.version, ...change }))
         const send = change => {
-          open++
+          // A page loaded anew counts from 1 again, and gets no answer of this one.
+          const id = `${performance.timeOrigin} ${++sent}`
+          open.add(id)
           clearNote()
-          tell(change)
+          tell({ ...change, id })
         }
         const sendStyle = style => send({ change: 'arrange', ...nameOf(chosen), style })
         const give = style => {
@@ -149,12 +157,13 @@ enum SlidesScript {
         const grab = (event, corner, next) => {
           const style = getComputedStyle(chosen), box = rectOf(chosen)
           const lines = { x: [WIDTH / 2], y: [HEIGHT / 2] }
-          for (const other of others(chosen).map(rectOf)) {
+          const beside = others(chosen).map(other => ({ element: other, was: rectOf(other) }))
+          for (const { was: other } of beside) {
             lines.x.push(other.left, other.left + other.width / 2, other.left + other.width)
             lines.y.push(other.top, other.top + other.height / 2, other.top + other.height)
           }
           hand = {
-            corner, next, box, lines, from: spot(event.clientX, event.clientY), moved: false,
+            corner, next, box, lines, beside, from: spot(event.clientX, event.clientY), moved: false,
             before: chosen.getAttribute('style'), style: {}, shift: shiftOf(style, box),
             right: parseFloat(style.marginRight) || 0, bottom: parseFloat(style.marginBottom) || 0,
             // A word in a line of words can't be moved by itself.
@@ -214,18 +223,30 @@ enum SlidesScript {
           lay({
             // Words may need more height than they are given, and a picture doesn't.
             ...(isDrawn ? { height: px(height) } : { 'min-height': px(height), height: 'auto' }),
-            width: px(width), flex: 'none', 'align-self': 'start',
+            width: px(width), 'max-width': 'none', 'max-height': 'none',
+            flex: 'none', 'align-self': 'start',
             'margin-right': px(hand.right), 'margin-bottom': px(hand.bottom),
           })
-          // The longest word is the least it can be wide.
-          const over = chosen.scrollWidth - chosen.clientWidth
+          // The longest word is the least it can be wide. A chart is drawn anew.
+          if (chosen.tagName === 'X-CHART') lamplighter.charts.draw()
+          const over = chosen.tagName === 'X-CHART' ? 0 : chosen.scrollWidth - chosen.clientWidth
           if (over > 0) lay({ width: px(width + over) })
           // The room it had stays, so nothing beside it moves.
           const now = rectOf(chosen)
-          lay({
-            'margin-right': px(hand.right + box.width - now.width),
-            'margin-bottom': px(hand.bottom + box.height - now.height),
+          const margins = { x: hand.right + box.width - now.width, y: hand.bottom + box.height - now.height }
+          const leave = () => lay({ 'margin-right': px(margins.x), 'margin-bottom': px(margins.y) })
+          leave()
+          // Between two blocks only the larger margin counts, so it may take more.
+          const steps = hand.beside.map(({ element, was }) => {
+            const at = rectOf(element)
+            return { x: at.left - was.left, y: at.top - was.top }
           })
+          const step = axis => steps.map(each => each[axis]).find(by => Math.abs(by) > 1) ?? 0
+          if (step('x') || step('y')) {
+            margins.x -= step('x')
+            margins.y -= step('y')
+            leave()
+          }
           // The corner across from the one in the hand stays where it is.
           translate(hand.shift.x, hand.shift.y)
           const at = rectOf(chosen)
@@ -335,11 +356,18 @@ enum SlidesScript {
           place()
           settleSoon()
         }
+        // The longest text a paste brings in. A slide holds far less.
+        const LONGEST_PASTE = 20000
         const itemAt = event => {
           const node = event.getTargetRanges()[0]?.startContainer
           return (node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement)?.closest('li')
         }
+        // A heading is bold as it is, and a part of it that isn't can't be kept.
+        const canMark = name =>
+          /italic$/i.test(name) || (/bold$/i.test(name) && !/^H/.test(typed.element.tagName))
         const before = event => {
+          // Nothing on a slide takes words but the box that is typed in.
+          if (!typed) return event.preventDefault()
           if (event.inputType === 'insertParagraph') {
             const item = itemAt(event)
             // An empty item would end the list, and the box is the list.
@@ -350,11 +378,23 @@ enum SlidesScript {
             // Only words come in, so the slide keeps one look.
             event.preventDefault()
             const text = event.dataTransfer?.getData('text/plain') ?? event.data ?? ''
-            text.trim().split(/\s*\n\s*/).forEach((line, at) => {
+            const lines = text.slice(0, LONGEST_PASTE).split('\n').map(line => line.trim())
+            lines.filter(Boolean).forEach((line, at) => {
               if (at) document.execCommand('insertLineBreak')
-              if (line) document.execCommand('insertText', false, line)
+              document.execCommand('insertText', false, line)
             })
-          } else if (/^format(?!Bold$|Italic$)/.test(event.inputType)) event.preventDefault()
+          } else if (/^format/.test(event.inputType) && !canMark(event.inputType)) event.preventDefault()
+        }
+
+        // A box that is typed in goes back to its place at once, or its words would
+        // be saved with the style that was refused.
+        const unstyle = element => {
+          const page = new DOMParser().parseFromString(shown.text, 'text/html')
+          const was = page.querySelector('[data-slides] template').content
+            .querySelector(`[data-part="${CSS.escape(element.dataset.part)}"]`)?.getAttribute('style')
+          if (was) element.setAttribute('style', was)
+          else element.removeAttribute('style')
+          place()
         }
 
         const clearNote = () => { note.hidden = true }
@@ -367,7 +407,7 @@ enum SlidesScript {
         // so it never takes away what you are doing.
         const settleSoon = () => setTimeout(settle)
         const settle = () => {
-          if (hand || typed || open || !held || held.version < needs) return
+          if (hand || typed || open.size || !held || held.version < needs) return
           const kept = chosen && nameOf(chosen), words = note.hidden ? null : note.textContent
           shown = held
           held = null
@@ -433,7 +473,7 @@ enum SlidesScript {
           const mark = { b: 'bold', i: 'italic' }[event.key.toLowerCase()]
           if (!typed || !mark || !event.metaKey || event.shiftKey || event.altKey || event.ctrlKey) return
           event.preventDefault()
-          document.execCommand(mark)
+          if (canMark(mark)) document.execCommand(mark)
         }
 
         const LOOK = `
@@ -519,14 +559,15 @@ enum SlidesScript {
           }, true)
           addEventListener('keydown', key, true)
           const deck = parts().slide.getRootNode()
-          deck.addEventListener('beforeinput', event => typed && before(event))
+          deck.addEventListener('beforeinput', before)
           deck.addEventListener('input', () => {
             if (!typed) return
             place()
             // Not put off by the next key, so what is kept is never old.
             typed.draft ??= setTimeout(keepDraft, 200)
           })
-          deck.addEventListener('focusout', finish)
+          // WebKit says only this when the keyboard goes to another part of the app.
+          deck.addEventListener('blur', finish, true)
           new ResizeObserver(place).observe(stage)
           lamplighter.stage.follow(() => {
             if (hand) takeBack()
@@ -545,15 +586,16 @@ enum SlidesScript {
             held = given
             settle()
           },
-          // The oldest change without an answer is in this version. With a note it
-          // isn't saved, or not as it was made, and the page shows what is.
+          // The change with this id is in this version. With `undo` it isn't saved,
+          // and the page shows again what is.
           answered: text => {
-            const { version, note: why, undo } = JSON.parse(text)
-            open--
+            const { id, version, note: why, undo } = JSON.parse(text)
+            if (!open.delete(id)) return
             needs = Math.max(needs, version)
             if (undo) {
               held ??= shown
               addedAfter = null
+              if (typed) unstyle(typed.element)
             }
             if (why) showNote(why)
             settle()

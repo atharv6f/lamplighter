@@ -1,10 +1,13 @@
 """What you drag, size or color on a slide is saved there, and nothing else is."""
 
+import time
 from pathlib import Path
 
 import pytest
 
 from lamplighter.adapters.slides import SlidesForm
+from lamplighter.adapters.slides.by_hand import with_style
+from lamplighter.adapters.slides.slide_tags import Tag
 from lamplighter.core.artifact_edits import with_edits
 from lamplighter.ports import (
     ArtifactAt,
@@ -12,6 +15,8 @@ from lamplighter.ports import (
     JsonObject,
     Place,
     ShapePart,
+    TakeOutPart,
+    Unreadable,
     WritePart,
 )
 from tests.artifact_kit import part_id
@@ -125,6 +130,48 @@ def test_what_is_not_there_or_not_asked_right_changes_nothing(
 def test_no_other_style_is_ever_taken(name: str, value: object) -> None:
     asked = {"style": {**MOVED, name: value}}
     assert arranged(saved(), HEADING, asked) is None  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("style", "kept"),
+    [
+        ("color:red;width:calc(1px", "width:calc(1px)"),
+        ("width:1px;x:(;color:red;width:2px", "width:1px;x:(;color:red;width:2px)"),
+        ("x:'a;b(", "x:'a;b('"),
+        ("x:(')');color:red", "x:(')')"),
+        (";;", ""),
+    ],
+)
+def test_a_style_left_open_takes_in_nothing_written_after_it(
+    style: str, kept: str
+) -> None:
+    now = with_style(Tag("p", (("style", style),)), {"color": "var(--text)"})
+    assert now.get("style") == f"{kept};color:var(--text)".lstrip(";")
+
+
+def test_a_very_long_style_is_read_at_once() -> None:
+    before = time.process_time()
+    with_style(Tag("p", (("style", ";(" * 200_000),)), {"width": "1px"})
+    assert time.process_time() - before < 2
+
+
+def test_a_card_moves_after_a_box_on_it_was_taken_out() -> None:
+    at = saved()
+    at = with_edits(at, (TakeOutPart(UNDER, at.version),))
+    asked: JsonObject = {"style": MOVED, "up": 1, "holds": [HEADING]}
+    assert '<div style="translate:40px -20px"><h1>' in text_of(
+        after(at, HEADING, asked), SLIDE
+    )
+
+
+def test_no_deck_can_be_typed_in_by_its_own_style() -> None:
+    for text in (
+        "<style>section{-webkit-user-modify:read-write}</style><section>a</section>",
+        '<section style="-webkit-User-Modify:read-write">a</section>',
+    ):
+        read = FORM.read(text, ids_from(1))
+        assert isinstance(read, Unreadable)
+        assert any("user-modify" in each for each in read.problems)
 
 
 def test_the_style_and_a_slide_are_not_dragged() -> None:

@@ -111,10 +111,8 @@ private let escape = (code: UInt16(53), character: 27)
         try await Task.sleep(for: .milliseconds(300))
         #expect(slides.turned?.slide == 2)
 
-        slides.willShowAnew()
-        await slides.page.open(try text("Bread", "Barley", "Oat", "Soup"))
-        let second = window(showing: try #require(slides.page.view))
-        defer { second.close() }
+        _ = try await slides.page.call(
+            "fill", of: "stage", with: try text("Bread", "Barley", "Oat", "Soup"))
         #expect(try await comesTrue { slides.turned?.slide == 2 && slides.turned?.count == 4 })
         let heading = """
             const deck = document.querySelector('[data-slides]').shadowRoot

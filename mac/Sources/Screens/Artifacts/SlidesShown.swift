@@ -15,8 +15,6 @@ import Words
 
     /// The page the slides are in.
     @ObservationIgnored var page = WalledPage()
-    /// The slide to go back to once the page has drawn a new version.
-    @ObservationIgnored private var returnTo: Int?
 
     /// The scripts that draw the slides, and tell this which one is shown.
     var scripts: [PageScript] {
@@ -29,18 +27,9 @@ import Words
         _ = try? await page.call("show", of: "stage", with: String(slide))
     }
 
-    /// The page is about to be loaded anew, so the first word of the new one
-    /// is no turn of the owner's.
-    func willShowAnew() {
-        returnTo = turned?.slide ?? returnTo
-    }
-
     private func hear(_ said: String) {
         guard let turned = SlidesTurned(said) else { return }
         self.turned = turned
-        guard let back = returnTo else { return }
-        returnTo = nil
-        if back != turned.slide { Task { await show(back) } }
     }
 }
 

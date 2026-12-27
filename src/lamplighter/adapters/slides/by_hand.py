@@ -21,6 +21,9 @@ _STYLES = {
     "width": _LENGTH,
     "height": f"{_LENGTH}|auto",
     "min-height": _LENGTH,
+    # What a box may grow to at most would keep the size you drag it to away.
+    "max-width": "none",
+    "max-height": "none",
     "margin-right": f"-?{_LENGTH}",
     "margin-bottom": f"-?{_LENGTH}",
     "flex": "none",
@@ -31,8 +34,7 @@ _STYLES = {
     "color": _COLOR,
     "background": _COLOR,
 }
-# One declaration of a style. A text or a function in it may hold a `;`.
-_DECLARATION = re.compile(r"""(?:[^;"'(]|"[^"]*"|'[^']*'|\([^)]*\)|["'(])+""")
+_CLOSED_BY = {'"': '"', "'": "'", "(": ")"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,11 +78,33 @@ def with_style(tag: Tag, style: Mapping[str, str]) -> Tag:
     """Give an element with these styles in place of the ones of the same name."""
     kept = [
         each.strip()
-        for each in _DECLARATION.findall(tag.get("style"))
+        for each in _declarations(tag.get("style"))
         if each.strip() and each.split(":")[0].strip().lower() not in style
     ]
     new = [f"{name}:{value}" for name, value in style.items()]
     return tag.with_attribute("style", ";".join((*kept, *new)))
+
+
+def _declarations(style: str) -> list[str]:
+    """Split a style at each `;` that is in no text and in no bracket.
+
+    What is left open at the end is closed there, as a browser does. Or it
+    would take in whatever is written after it.
+    """
+    found: list[str] = []
+    waits_for: list[str] = []
+    start = 0
+    for at, char in enumerate(style):
+        if waits_for and char == waits_for[-1]:
+            waits_for.pop()
+        elif waits_for and waits_for[-1] != ")":
+            continue
+        elif char in _CLOSED_BY:
+            waits_for.append(_CLOSED_BY[char])
+        elif char == ";" and not waits_for:
+            found.append(style[start:at])
+            start = at + 1
+    return [*found, style[start:] + "".join(reversed(waits_for))]
 
 
 def with_block_style(
@@ -113,7 +137,8 @@ def _changed(
     tag: Tag, path: tuple[int, ...], hand: ByHand, places: Mapping[str, str]
 ) -> Tag | None:
     if not path:
-        held = frozenset(places.get(name, "") for name in _places_in(tag))
+        # A place stays in the frame when its box is taken out.
+        held = frozenset(places[name] for name in _places_in(tag) if name in places)
         return with_style(tag, hand.style) if held == hand.holds else None
     first, *rest = path
     each = tag.inside[first]

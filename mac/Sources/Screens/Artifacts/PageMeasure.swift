@@ -25,7 +25,8 @@ import WebKit
     guard shown.artifact.type == .slides, let html = ArtifactPages.text(of: shown) else {
         return nil
     }
-    return await withSlidesOutOfSight(html, within: limit) { page in
+    let page = PageFonts.added(to: html, look: shown.look)
+    return await withSlidesOutOfSight(page, within: limit) { page in
         try? await page.call("slides", of: "measure")
     }
 }
@@ -33,12 +34,14 @@ import WebKit
 /// The slides as a PDF, each on a page of its own, or nil when it can't be
 /// made. `html` is the page that shows them.
 @MainActor func slidesPdf(of html: String, within limit: Duration = .seconds(20)) async -> Data? {
-    await withSlidesOutOfSight(html, within: limit) { page in
+    let end = ContinuousClock.now + limit
+    return await withSlidesOutOfSight(html, within: limit) { page in
         guard let view = page.view, let text = try? await page.call("count", of: "measure"),
             let count = Int(text), count > 0
         else { return nil }
         let whole = PDFDocument()
         for number in 0..<count {
+            guard ContinuousClock.now < end else { return nil }
             let settings = WKPDFConfiguration()
             settings.rect = slideRect.offsetBy(dx: 0, dy: slideRect.height * CGFloat(number))
             guard let made = try? await view.pdf(configuration: settings),

@@ -79,7 +79,7 @@ private func deck(version: Int, holds words: String? = "Bread") -> ShownArtifact
 }
 
 private let moved = #"""
-    {"change":"arrange","version":6,"part":"\#(heading)","up":1,"holds":["\#(heading)"],
+    {"change":"arrange","id":"a","version":6,"part":"\#(heading)","up":1,"holds":["\#(heading)"],
      "style":{"translate":"4px 5px"}}
     """#
 private func typed(_ words: String, as change: String = "write", on version: Int = 6) -> String {
@@ -104,7 +104,8 @@ private func typed(_ words: String, as change: String = "write", on version: Int
                 "up": .int(1), "holds": .array([.string(heading)]),
                 "style": .object(["translate": .string("4px 5px")]),
             ])
-        #expect(try await told == ["version": .int(7), "undo": .bool(false)])
+        #expect(
+            try await told == ["id": .string("a"), "version": .int(7), "undo": .bool(false)])
         #expect(byHand.reads == 1)
     }
 
@@ -139,6 +140,34 @@ private func typed(_ words: String, as change: String = "write", on version: Int
         let answer = try await told
         #expect(answer?["note"] == .string(SlidesWords.bothChanged.text))
         #expect(answer?["version"] == .int(10))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aMoveDoesNotHideThatOthersChangedTheWords() async throws {
+        let byHand = await ByHand()
+        // A chat saved version 7, which the page doesn't show yet.
+        byHand.slides.shows(deck(version: 7, holds: "Cakes"))
+        async let told = byHand.say(moved)
+        #expect(await byHand.save(as: 8).on == .int(7))
+        _ = try await told
+        async let words = byHand.say(typed("Rolls"))
+        #expect(await byHand.refuse("changed_since_shown").on == .int(6))
+        #expect(await byHand.save(as: 9).on == .int(8))
+        #expect(try await words?["note"] == .string(SlidesWords.bothChanged.text))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aMoveLeavesTheDraftOfTheSameBox() async throws {
+        let byHand = await ByHand()
+        async let told = byHand.say(moved)
+        let call = await sentCall(byHand.farEnd)
+        #expect(try await byHand.say(typed("Rolls", as: "draft")) == nil)
+        async let left: Void = byHand.slides.leaves()
+        await byHand.farEnd.write(
+            resultLine(callNumber(call), ArtifactChangeReturns(version: 7, atPos: 1)))
+        _ = try await told
+        let sent = await byHand.save(as: 8)
+        await left
+        #expect(sent.on == .int(7))
+        #expect(sent.change["text"] == .string("<h1>Rolls</h1>"))
     }
 
     @Test(.timeLimit(.minutes(1))) func wordsOfABoxThatIsGoneAreShown() async throws {

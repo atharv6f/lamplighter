@@ -12,11 +12,18 @@ import Words
     /// The page's script.
     public static let script = SlidesScript.source
 
+    /// A version is filled in with its whole style.
+    public static let fillsLook = true
+
     private var shown: ShownArtifact
     /// The words that are being typed, until the page says they are done.
     private var draft: SlidesSaid?
-    /// The version each box was saved in from here.
+    /// The version each box was saved in from here with the words that the
+    /// page has.
     private var savedIn: [String: Int] = [:]
+    /// The version up to which nobody but the page changed anything since the
+    /// one it shows.
+    private var ownUpTo = 0
     /// The newest version saved from here.
     private var newest = 0
     /// The last change, which the next one waits for.
@@ -61,13 +68,17 @@ import Words
             draft = said.html == nil ? nil : said
             return nil
         }
-        if said.part == draft?.part { draft = nil }
-        return Self.told("answered", await saved(said, by: acts))
+        // A box may still be typed in while its last move is saved.
+        if said.change != .arrange, said.part == draft?.part { draft = nil }
+        var answer = await saved(said, by: acts)
+        answer.id = said.id
+        return Self.told("answered", answer)
     }
 
     /// Saves what is still typed when the page closes. Nobody is there to
     /// read a note any more.
     public func leaves() async {
+        _ = await last?.value
         guard let draft, let acts else { return }
         self.draft = nil
         _ = await saved(draft, by: acts)
@@ -85,7 +96,8 @@ import Words
 
     private func save(_ said: SlidesSaid, by acts: ActRunner) async -> SlidesAnswer {
         guard let asked = said.asked else { return SlidesAnswer(undo: true) }
-        var state = await press(asked, on: version(for: said), by: acts)
+        var madeOn = version(for: said)
+        var state = await press(asked, on: madeOn, by: acts)
         var note: String?
         if Self.isChanged(state), said.change != .remove, let now = await readAgain() {
             if said.hasWords {
@@ -95,14 +107,19 @@ import Words
                 }
                 note = SlidesWords.bothChanged.text
             }
-            state = await press(asked, on: now.version, by: acts)
+            madeOn = now.version
+            state = await press(asked, on: madeOn, by: acts)
         }
         guard case .saved(let version) = state else {
             if case .refused(let state) = state, state.screenReadsAgain { _ = await readAgain() }
             return SlidesAnswer(note: Self.why(state) + said.typedWords, undo: true)
         }
         newest = max(newest, version)
-        if let part = said.part { savedIn[part] = version }
+        let isOwn = version == madeOn + 1 && madeOn == max(ownUpTo, said.version)
+        if isOwn { ownUpTo = version }
+        // A move goes on whatever words are there by now, which may be ones
+        // that the page doesn't show yet.
+        if let part = said.part, isOwn || said.hasWords { savedIn[part] = version }
         if version > shown.version { _ = await readAgain() }
         return SlidesAnswer(version: version, note: note)
     }
@@ -112,7 +129,7 @@ import Words
     /// color goes with whatever the words are by now.
     private func version(for said: SlidesSaid) -> Int {
         if said.hasWords || said.change == .remove {
-            return max(said.version, said.part.flatMap { savedIn[$0] } ?? 0)
+            return max(said.version, ownUpTo, said.part.flatMap { savedIn[$0] } ?? 0)
         }
         return max(shown.version, newest)
     }

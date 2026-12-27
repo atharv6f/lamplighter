@@ -22,6 +22,8 @@ struct SlidesSaid: Decodable, Equatable {
     }
 
     let change: Change
+    /// What the page calls it, for the answer. A draft gets none.
+    let id: String?
     /// The version it was made on.
     let version: Int
     /// The box, or a box in the card that was changed.
@@ -85,6 +87,8 @@ struct SlidesFill: Encodable, Equatable {
 
 /// What came of a change.
 struct SlidesAnswer: Encodable, Equatable {
+    /// What the page calls the change.
+    var id: String?
     /// The version that holds it, or 0.
     var version = 0
     /// What to say about it on the page.

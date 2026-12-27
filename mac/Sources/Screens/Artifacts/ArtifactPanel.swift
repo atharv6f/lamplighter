@@ -96,7 +96,7 @@ struct ArtifactPanel: View {
         guard case .shown(let shown) = open.state, shown.artifact.type == .slides else {
             return nil
         }
-        return ArtifactPages.text(of: shown)
+        return ArtifactPages.text(of: shown).map { PageFonts.added(to: $0, look: shown.look) }
     }
 
     /// The files the app makes from a page as it is on the screen.
@@ -144,7 +144,7 @@ struct ArtifactPanel: View {
 
     private func slidesFile(_ html: String, _ shown: ShownArtifact) -> ArtifactFileKind {
         ArtifactFileKind(MadePageWords.pdf, of: shown.artifact, ending: "pdf") {
-            await slidesPdf(of: PageFonts.added(to: html, look: shown.look))
+            await slidesPdf(of: html)
         }
     }
 
@@ -187,7 +187,6 @@ struct ArtifactPanel: View {
                         slides.page = $0
                     }
                 )
-                .onChange(of: shown.look) { slides.willShowAnew() }
                 // There a part is pressed only to write about it.
                 .onChange(of: beside.comments.pressed) { _, part in
                     if part != nil { typeInTheComposer() }
