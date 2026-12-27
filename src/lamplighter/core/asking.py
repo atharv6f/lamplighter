@@ -37,9 +37,10 @@ ASK_YOU_SPEC = ToolSpec(
         "Ask the user one question, with two or three ready answers they can press."
         " They can also type. Use it only for a thing that only they know, that you"
         " can't look up, and where a wrong guess would matter. Your turn ends with"
-        " it, so first do the part that's certain. finished_by says who finishes"
-        " the thing the question is about: lamplighter when you do it with a tool,"
-        " user when only they can, such as a payment or a signature."
+        " it, so first do the part that's certain. after_the_answer says what comes"
+        " next: you_do_it when you go on with your tools, or"
+        " user_pays_signs_or_signs_in when the rest is a payment, an order, a"
+        " signature or a sign-in, which only they can do."
     ),
     arguments_schema={
         "type": "object",
@@ -51,9 +52,14 @@ ASK_YOU_SPEC = ToolSpec(
                 "minItems": 2,
                 "maxItems": 3,
             },
-            "finished_by": {"type": "string", "enum": ["lamplighter", "user"]},
+            # The values say what happens. With "finished_by" and "user", a model
+            # took it for who answers the question.
+            "after_the_answer": {
+                "type": "string",
+                "enum": ["you_do_it", "user_pays_signs_or_signs_in"],
+            },
         },
-        "required": ["question", "answers", "finished_by"],
+        "required": ["question", "answers", "after_the_answer"],
         "additionalProperties": False,
     },
 )
@@ -72,7 +78,7 @@ HAND_OVER_SPEC = ToolSpec(
             "what": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 120,
+                "maxLength": 200,
                 "description": "What they finish, in a few words.",
             },
             "address": {"type": "string", "minLength": 1, "maxLength": 2000},
@@ -102,7 +108,7 @@ class Asked:
 
     question: str
     answers: tuple[str, ...]
-    finished_by: Literal["lamplighter", "user"]
+    after_the_answer: Literal["you_do_it", "user_pays_signs_or_signs_in"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,10 +173,12 @@ def asked_of(arguments: JsonObject) -> Asked:
 
 def handed_of(arguments: JsonObject) -> HandedOver:
     """Give what a call of `hand_over` holds, with what it is as one line."""
-    # The model leaves out what it has not got.
+    # The model leaves out what it has not got. An address opens the page itself,
+    # so words for a search beside it are not needed.
     whole = {"address": None, "search": None, **arguments}
     said = from_plain(HandedOver, whole)
-    return replace(said, what=_one_line(said.what))
+    search = said.search if said.address is None else None
+    return replace(said, what=_one_line(said.what), search=search)
 
 
 def asked_in(calls: Sequence[CallRecord], reply_seq: int) -> Asked | None:

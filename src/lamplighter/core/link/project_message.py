@@ -156,7 +156,7 @@ def _above_question(words: str, choice: records.ChoiceItem) -> str:
     asked = Asked(
         choice.question.text,
         tuple(answer.text for answer in choice.answers),
-        "lamplighter",
+        "you_do_it",
     )
     return words.removesuffix(asked_text(asked)).rstrip()
 
