@@ -18,8 +18,8 @@ from lamplighter.ports import (
     to_plain,
 )
 
-# The most characters of text the files of one message show together, about ten
-# full pages. A model that needs the rest reads on, a part at a time.
+# The most characters of text the files and links of one message show together,
+# about ten full pages. A model that needs the rest reads on, a part at a time.
 MOST_SHOWN_CHARS = 30_000
 
 
@@ -46,15 +46,18 @@ def session_files(events: Sequence[Event]) -> tuple[AttachedFile, ...]:
 
 
 def sent_files(
-    files: Sequence[tuple[AttachedFile, str]], own_images: int
+    files: Sequence[tuple[AttachedFile, str]],
+    own_images: int,
+    beside: Sequence[int] = (),
 ) -> tuple[SentFile, ...]:
     """Say how much each file of a message shows, given each with its whole text.
 
     Small files are shown whole, and what they leave is shared evenly by the
-    larger ones. The same goes for the pictures of pages, which have the
+    larger ones and by what the message links, whose lengths are `beside`.
+    The same goes for the pictures of pages, which have the
     room the message's `own_images` leave.
     """
-    level = share_level([len(text) for _, text in files], MOST_SHOWN_CHARS)
+    level = share_level([*(len(text) for _, text in files), *beside], MOST_SHOWN_CHARS)
     room = max(0, MOST_MESSAGE_IMAGES - own_images)
     most = share_level([len(file.pictures) for file, _ in files], room)
     return tuple(

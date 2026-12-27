@@ -168,12 +168,17 @@ private struct HomeComposer<Plugged: View>: View {
         let sends = home.composer.sends
         Composer(
             HomeWords.message, prompt: home.prompt, text: $start.draft, onReturn: send,
-            added: { DraftAttachments(added: start.attachments, context: context) },
+            added: {
+                DraftLinksRow(links: start.links)
+                DraftAttachments(added: start.attachments, context: context)
+            },
             note: {
                 if let note { AttachmentsNoteLine(note: note, changeModel: changeModel) }
+                LinksStartPrivateLine(links: start.links)
+                LinksTooManyLine(links: start.links)
             },
             controls: {
-                AddFilesButton(added: start.attachments)
+                AddButton(added: start.attachments, picking: context.takesLinks ? start : nil)
                 plugged
             },
             send: {
@@ -182,6 +187,7 @@ private struct HomeComposer<Plugged: View>: View {
                         !start.hasMessage || note?.holdsMessage == true || start.isSending)
             }
         )
+        .linksThings(in: context.takesLinks ? start : nil, asking: context.source.loader)
         .disabled(!sends)
         .overlay { DropHere() }
     }

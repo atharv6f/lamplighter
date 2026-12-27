@@ -96,6 +96,16 @@ public let readFeedRows: [ReadFeedRow] = [
         case .marksMoved, .statusSignal, .notice: return false
         }
     },
+    ReadFeedRow(read: "link.list") { arrival, params, _ in
+        // A message with a link is an item of the chat it was sent in. What
+        // is linked can be named anew, turn private or go, which its own list
+        // tells, and a chat gains turns.
+        switch arrival {
+        case .marksMoved(let moved): return !moved.isDisjoint(with: ["sessions", "memory"])
+        case .item(_, let session): return params["session"] == .string(session.rawValue)
+        case .run, .statusSignal, .notice: return false
+        }
+    },
     .marks("record.day", [], anyRun: true),
     .marks("machinery.get", [], anyRun: true),
     ReadFeedRow(read: "record.decisions") { arrival, _, _ in

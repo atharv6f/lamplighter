@@ -131,6 +131,11 @@ private struct PrivateCardPart: View {
                 ComposerNote {
                     Phrase(PrivateWords.turnOffTitle, .itemTitle)
                     AccountLineView(PrivateWords.sent(off), role: .note)
+                    if let also = privateChatsRead(
+                        context.links(of: part.session), store: context.source.store)
+                    {
+                        JobsLineView(also, role: .note)
+                    }
                 } actions: {
                     Button(PrivateWords.cancel.text) { privacy.keep() }
                         .buttonStyle(.canvas(.line, height: .small))

@@ -15,6 +15,9 @@ public struct MessageRow: Sendable, Equatable {
     public let images: [MessageImage]
     /// Its files, in order.
     public let files: [MessageFile]
+    /// The chats, jobs and saved facts it links, as they were named when it was
+    /// sent.
+    public let links: [MessageLink]
     /// Where it is.
     public let moment: MessageMoment
     /// The skill it names, which the owner picked or its job works by.
@@ -88,6 +91,7 @@ extension MessageRow {
         self.init(
             id: message.id.rawValue, text: .saved(asChatText(message.text)),
             images: message.images ?? [], files: message.files ?? [],
+            links: message.links ?? [],
             moment: moment, skill: message.skill, about: message.about.flatMap(PageThing.init),
             send: nil, replaces: message.standsInFor)
     }
