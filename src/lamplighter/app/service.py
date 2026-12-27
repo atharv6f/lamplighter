@@ -116,9 +116,9 @@ from lamplighter.app.trace_parts import HealthAtAddress, SinkAtAddress
 from lamplighter.app.visible_results import VisibleResults
 from lamplighter.app.worker_lanes import WorkerLanes, working_sessions
 from lamplighter.core import (
-    CHAT_LANE,
-    CODE_LANE,
+    BACKGROUND_LANE,
     HOLDERS_UNKNOWN,
+    LANES,
     NO_KEY,
     PHONE_CHANNEL,
     ChatIntake,
@@ -129,6 +129,7 @@ from lamplighter.core import (
     DailyCaps,
     DayCaps,
     Deps,
+    FolderTurns,
     Held,
     JobSessions,
     Lane,
@@ -422,7 +423,7 @@ class RunningService:
     `running` marks each session a run holds now, and `questions` each
     question open now. `sender` pushes what is due to a channel. `jobs`
     is the ticker of your jobs, and `job_parts` what it runs them with.
-    `readies` is each lane's line of sessions, chats then coding.
+    `readies` is each lane's line of sessions, in the order of `LANES`.
     `model_health()` gives the health check of each model on this Mac, by its
     name, of those the config in use calls, as of the last tick, and
     `models_down` gives each of those that has not answered for three
@@ -467,7 +468,7 @@ class RunningService:
     sender: Sender
     jobs: JobTicker
     job_parts: JobParts
-    readies: tuple[ReadySessions, ReadySessions]
+    readies: tuple[ReadySessions, ...]
     workers: Callable[[], WorkerLanes | None]
     coding: Callable[[], CodingBuild | NoCoding]
     connectors: Callable[[], Connectors]
@@ -759,11 +760,10 @@ class _Service:
         self._caps = DailyCaps(stores.log, parts.clock, self._day_caps, self._day_zone)
         self._job_sessions = JobSessions(opened.jobs)
         self._channels = ReplyPlaces(stores.log, self._job_sessions)
-        # The queue of each lane: chats and coding sessions run at once.
-        self._readies: tuple[ReadySessions, ReadySessions] = (
-            ReadySessions(self._lanes_moved),
-            ReadySessions(self._lanes_moved),
-        )
+        # One for the process: every config's tools change the same folder.
+        self._folder_turns = FolderTurns()
+        # The queue of each lane: the lanes run at once.
+        self._readies = tuple(ReadySessions(self._lanes_moved) for _ in LANES)
         # The text each session's model is writing now, for the app.
         self._live = LiveReplies(
             lambda: working_sessions(self._readies), opened.signals.writing_changed
@@ -1087,8 +1087,8 @@ class _Service:
         signals.writing_changed()
 
     def _ahead(self) -> dict[str, int]:
-        # A session is in one lane's line at a pick. One both lanes hold
-        # for a moment, as the worker allows, is given the coding lane's.
+        # A session is in one lane's line at a pick. One two lanes hold for
+        # a moment, as the worker allows, is given the later lane's.
         ahead: dict[str, int] = {}
         for ready in self._readies:
             ahead.update(ready.ahead())
@@ -1375,7 +1375,7 @@ class _Service:
         self._config_parts_of = built
 
         configs = RunConfigs(self._parts.rollout, built)
-        lanes = SessionLanes(first.deps.log)
+        lanes = SessionLanes(first.deps.log, self._job_sessions)
 
         def worker(lane: Lane, ready: ReadySessions) -> Worker:
             return Worker(
@@ -1398,9 +1398,11 @@ class _Service:
                 )
             )
 
-        chat_ready, code_ready = self._readies
         workers = WorkerLanes(
-            worker(CHAT_LANE, chat_ready), worker(CODE_LANE, code_ready)
+            {
+                lane: worker(lane, ready)
+                for lane, ready in zip(LANES, self._readies, strict=True)
+            }
         )
         self._workers = workers
         # Undo puts back the work folder, which is the place's and not a
@@ -1463,7 +1465,8 @@ class _Service:
             # Every run in a copy is given the runner, but only a coding
             # job's check uses it: other runs are judged by their claims.
             deps = self._deps(tooling, models, reader)
-            deps = dataclasses.replace(deps, tests=coding.tests)
+            # The copy is this run's alone, so its changes wait for no other's.
+            deps = dataclasses.replace(deps, tests=coding.tests, folder_turns=None)
             return CopyDeps(deps, tooling.executor.wall())
 
         return CopyParts(partial(ports, shown), partial(ports, private))
@@ -1625,6 +1628,7 @@ class _Service:
             proofs=self._proofs,
             zone=self._told_zone,
             name_finder=parts.name_finder,
+            folder_turns=self._folder_turns,
         )
 
     def _tasks(
@@ -1644,6 +1648,9 @@ class _Service:
             # turn a kill cut off may wait long on its model.
             "copies": self._copies_begun(workers),
             "coding worker": asyncio.ensure_future(_failure_of(workers.code.run)),
+            "background worker": asyncio.ensure_future(
+                _failure_of(partial(workers.run_after_undos, BACKGROUND_LANE))
+            ),
             "projector": asyncio.ensure_future(_projecting(projector, parts.clock)),
             "owner link": link_failed,
             "notices": asyncio.ensure_future(self._saying()),
@@ -2007,8 +2014,8 @@ class _Service:
         await socket.close()
         # The copies' start step waits for the coding lane, so it ends with
         # it; a discard it cut off is finished at the next start.
-        workers = (tasks["chat worker"], tasks["coding worker"], tasks["copies"])
-        await _cancel(workers, clock)
+        workers = ("chat worker", "coding worker", "background worker", "copies")
+        await _cancel([tasks[name] for name in workers], clock)
         _kill_all(self._toolings)
         await self._sender_stopped(tasks["sender"])
         await _cancel(tasks.values(), clock)

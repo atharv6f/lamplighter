@@ -3,7 +3,7 @@
 A try runs the check on each planted case, as `lamplighter checks plant`
 does, and keeps what it caught in the bench's book and the measured file
 beside the check. That changes what every later verdict of the check is
-worth, so a try holds both lanes while it runs: no turn is judged by the
+worth, so a try holds every lane while it runs: no turn is judged by the
 check halfway through. It waits for a turn going on, and its line says so.
 """
 

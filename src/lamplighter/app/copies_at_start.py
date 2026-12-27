@@ -1,4 +1,4 @@
-"""What the service does with the copies as it starts, before either lane runs."""
+"""What the service does with the copies as it starts, before any lane runs."""
 
 import logging
 from collections.abc import Mapping, Sequence
