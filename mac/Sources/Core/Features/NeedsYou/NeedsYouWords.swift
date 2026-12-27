@@ -30,8 +30,8 @@ public enum NeedsYouWords {
     static let asks: AppWords = "Has a question"
     /// A chat whose last run failed.
     static let answerFailed: AppWords = "The last answer failed"
-    /// A job whose last run failed.
-    static let runFailed: AppWords = "The last run failed"
+    /// A job with a failed run, which stands here also once it has run again.
+    static let runFailed: AppWords = "A run failed"
     /// A job whose last run said it couldn't do its work.
     static let runUnfinished: AppWords = "The last run couldn't finish"
     /// An account whose tools are not used until the owner looks at them.

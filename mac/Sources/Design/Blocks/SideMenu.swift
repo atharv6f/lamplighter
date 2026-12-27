@@ -1,8 +1,8 @@
-// The side menu at the window's left: the name and the service's lamp at
-// the top, then new chat and search, what needs the owner, the places, the
-// chats with their folders, and settings at the foot. The menu is a frame and its parts. The
-// window's shell decides which parts show and what each one opens, since
-// that comes from the service's records and the app's routes.
+// The side menu at the window's left: the name and the service's lamp at the
+// top, then new chat and search, what needs the owner, the places, the chats
+// with their folders, and settings at the foot. The menu is a frame and its
+// parts. The window's shell decides which parts show and what each one opens,
+// since that comes from the service's records and the app's routes.
 
 import SwiftUI
 import Words

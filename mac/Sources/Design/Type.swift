@@ -1,8 +1,9 @@
-// The app's text styles. Words are set in SF Pro and code in SF Mono, the
-// Mac's own typefaces, so the app reads like Finder and Settings beside it.
+// The app's text styles. Words are set in SF Pro and code in SF Mono, the Mac's
+// own typefaces, so the app reads like Finder and Settings beside it.
 // Newsreader, which the app carries under its SIL Open Font Licence and never
 // fetches, sets names and titles: the greeting, a page's title, a card's or a
-// part's, and the app's name. If Newsreader fails to load, the system's serif sets them.
+// part's, and the app's name. If Newsreader fails to load, the system's serif
+// sets them.
 
 import AppKit
 import CoreText

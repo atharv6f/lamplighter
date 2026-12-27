@@ -1,9 +1,10 @@
 // The entries this area puts in a chat's own menu, in the canvas's order:
-// "Replies go to" with this Mac and the phone, for a chat that has been on
-// one, then "Rename", "Move to folder", "Export this chat" and "Delete this chat". "Rename" closes the
-// menu and turns the chat's title into a field. "Move to folder" shows the
-// folders in place of the entries, with a way back. Export opens this area's
-// side panel and delete the window's question, and both close the menu.
+// "Replies go to" with this Mac and the phone, for a chat that has been on one,
+// then "Rename", "Move to folder", "Export this chat" and "Delete this chat".
+// "Rename" closes the menu and turns the chat's title into a field. "Move to
+// folder" shows the folders in place of the entries, with a way back. Export
+// opens this area's side panel and delete the window's question, and both close
+// the menu.
 
 import Core
 import Design

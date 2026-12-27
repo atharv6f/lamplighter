@@ -16,7 +16,7 @@ public enum LookingBackWords {
     public static let wrong: AppWords = "Wrong"
     /// A due time whose run asked the owner and waits.
     public static let waitingForYou: AppWords = "Waiting for your answer"
-    /// The labels of its two groups.
+    /// Before the time of a run of today.
     public static let today: AppWords = "Today"
     /// What the audit is for, under its title, "Was it right?".
     public static let auditLead: AppWords =

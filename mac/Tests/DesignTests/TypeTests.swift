@@ -1,7 +1,8 @@
-// The app's type: Newsreader loads, and loading twice is no failure; words
-// are set in SF Pro and code in SF Mono; the eight styles and the app's name hold seven sizes and
-// two weights; Newsreader's optical size follows its size. A page's title
-// from a record is set in the same style as one in the app's words.
+// The app's type: Newsreader loads, and loading twice is no failure; words are
+// set in SF Pro and code in SF Mono; the eight styles and the app's name hold
+// seven sizes and two weights; Newsreader's optical size follows its size. A
+// page's title from a record is set in the same style as one in the app's
+// words.
 
 import AppKit
 import CoreText

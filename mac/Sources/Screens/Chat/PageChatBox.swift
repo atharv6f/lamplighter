@@ -80,8 +80,8 @@ struct PageChatStartAfter: View {
     }
 }
 
-/// The box of a page that is on no one thing. Left out while the service has no chats
-/// to start, since the list itself needs none.
+/// The box of a page that is on no one thing. Left out while the service has no
+/// chats to start, since the list itself needs none.
 struct ListPageChatBox: View {
     let prompt: AppWords
     /// The thing open in its place in the list, which the chat is then about.

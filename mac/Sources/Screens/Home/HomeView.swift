@@ -1,10 +1,10 @@
-// The home page: the lamp and its heading, and the composer that starts a chat, private or
-// not, with the card of a challenge and the lines after its act under it.
-// Other areas plug in lines under the heading, controls in the composer,
-// and starts of their own kind and the folders under it. "Main",
+// The home page: the lamp and its heading, and the composer that starts a chat,
+// private or not, with the card of a challenge and the lines after its act
+// under it. Other areas plug in lines under the heading, controls in the
+// composer, and starts of their own kind and the folders under it. "Main",
 // "MainLocal", "Starting", "Reading", "SafeMode", "ModelDown" and
-// "ModelDownLocal" are this page under the bands the shell draws; under
-// "Not running" its composer waits for the service.
+// "ModelDownLocal" are this page under the bands the shell draws; under "Not
+// running" its composer waits for the service.
 
 import Core
 import Design

@@ -126,7 +126,7 @@ private let notes = NeedsYouPlace.job(JobId(rawValue: "morning-notes"))
         ])
     #expect(
         named.map(\.need) == [
-            .words("Has a question"), .words("Look at what changed"), .words("The last run failed"),
+            .words("Has a question"), .words("Look at what changed"), .words("A run failed"),
         ])
 }
 

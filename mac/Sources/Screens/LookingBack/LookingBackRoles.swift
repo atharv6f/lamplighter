@@ -1,5 +1,5 @@
-// The ways the pages of what is past set a record's text that no other area's page
-// uses. Each is made from Design's styles and colours.
+// The ways the pages of what is past set a record's text that no other area's
+// page uses. Each is made from Design's styles and colours.
 
 import Design
 

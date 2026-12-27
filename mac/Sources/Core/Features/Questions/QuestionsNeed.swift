@@ -18,7 +18,8 @@ public enum QuestionsNeed: Sendable, Equatable {
 
 /// What the owner is asked in the chat now. A question for a yes comes before
 /// a choice: its run is stopped until the answer, and it closes by itself.
-/// What the owner put off is left out until its time. `isAnswered` says whether an answer to the choice is on its way from here.
+/// What the owner put off is left out until its time. `isAnswered` says
+/// whether an answer to the choice is on its way from here.
 @MainActor public func questionsNeed(
     of session: SessionId, store: Store, now: Date, isAnswered: (ItemId) -> Bool = { _ in false }
 ) -> QuestionsNeed? {

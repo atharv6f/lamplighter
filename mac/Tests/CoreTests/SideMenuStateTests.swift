@@ -1,6 +1,7 @@
 // The side menu's state: which chats it lists and in what order, the open
-// folder, what needs the owner in place of its row among them, the row shown, the developer's place, the chats read from the reader, and
-// how the read of the chats stands.
+// folder, what needs the owner in place of its row among them, the row shown,
+// the developer's place, the chats read from the reader, and how the read of
+// the chats stands.
 
 import Foundation
 import LinkRecords

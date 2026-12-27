@@ -1,5 +1,5 @@
-// The home page in the service's state: the composer's words and whether it sends in "Starting", "Reading", serving and
-// "Not running".
+// The home page in the service's state: the composer's words and whether it
+// sends in "Starting", "Reading", serving and "Not running".
 
 import Foundation
 import LinkRecords

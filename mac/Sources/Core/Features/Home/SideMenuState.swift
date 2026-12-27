@@ -1,9 +1,8 @@
 // What the side menu shows: the lamp, what needs the owner, the places, and
-// the chats, filed in their folders or not. It is built from
-// the stores each time what it read changes, and keeps nothing. While the
-// service is not up, what it shows is what the main store held when the
-// service stopped, and the chats come from the reader's store when the reader
-// runs.
+// the chats, filed in their folders or not. It is built from the stores each
+// time what it read changes, and keeps nothing. While the service is not up,
+// what it shows is what the main store held when the service stopped, and the
+// chats come from the reader's store when the reader runs.
 
 import Foundation
 import LinkRecords
