@@ -18,6 +18,7 @@ from lamplighter.adapters import (
     ChatSearch,
     CountingIds,
     FakeNameFinder,
+    FakeWorkbookReader,
     JobProposals,
     NotifyingInbox,
     NotifyingLog,
@@ -75,6 +76,7 @@ from lamplighter.core import (
 )
 from lamplighter.core.job_ending import END_JOB
 from lamplighter.core.kept_image import keep_image
+from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     Accepted,
     BlobStore,
@@ -101,6 +103,7 @@ from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
 from tests.rollout_kit import override
 from tests.settings_text import with_profile
+from tests.sheet_kit import NO_SHEETS
 from tests.stub_tools import StubTools
 from tests.test_rollout_rule import RULE_FILE
 from tests.tooling_kit import undoing_tooling_for, with_tool_folders
@@ -305,7 +308,12 @@ def served(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
-            artifact_parts(artifact_stores_on(connection, config, clock, redaction)),
+            artifact_parts(
+                artifact_stores_on(connection, config, clock, redaction),
+                NO_SHEETS,
+                PageLayouts(CountingIds()),
+                FakeWorkbookReader(),
+            ),
         )
 
     def telegram(

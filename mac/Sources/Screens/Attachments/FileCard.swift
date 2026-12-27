@@ -27,7 +27,7 @@ struct FileCard: View {
                 name: RecordText(file.name),
                 detail: failed ? AttachmentWords.notRead : AttachmentWords.kind(of: file)
             ) {
-                IconView(failed ? .warning : .page, size: .size18)
+                IconView(failed ? .warning : mark, size: .size18)
                     .foregroundStyle(failed ? Palette.amberInk : Palette.ink2)
             }
         }
@@ -36,6 +36,8 @@ struct FileCard: View {
         .onChange(of: copy) { closed, _ in remove(closed) }
         .onDisappear { remove(copy) }
     }
+
+    private var mark: Icon { file.fileKind == .workbook ? .table : .page }
 
     private func open() async {
         guard copy == nil, let previews else { return }

@@ -14,6 +14,7 @@ from lamplighter.app.jobs_commands import jobs_list
 from lamplighter.app.main import main
 from lamplighter.ports import Failure
 from scripts.made_up_jobs import write_jobs
+from tests.mail_start_kit import mail_job
 from tests.sqlite.helpers import opened
 from tests.test_job_runs import row_of
 from tests.test_store_commands import settings_for
@@ -115,3 +116,8 @@ def test_it_runs_through_the_entry_point(
     out = capsys.readouterr().out
     assert "  morning-notes (Pacific/Chatham): next " in out
     assert "  2026-11-26 21:15 morning-notes running\n" in out
+
+
+def test_list_says_that_a_job_waits_for_new_email(tmp_path: Path) -> None:
+    write_jobs(tmp_path, (mail_job(),))
+    assert "  post-room (UTC): waits for new email\n" in listed(tmp_path)[1]

@@ -1,0 +1,132 @@
+{
+ "enum": {
+  "DocumentTypedKind": {
+   "doc": "What was typed into a document.",
+   "values": {
+    "write": "The words of a part or of one cell of a table are now `runs`.",
+    "tick": "A box was ticked or its tick taken away, as `done` says.",
+    "add": "A new part, with `runs` as its words, right after `part` or first.",
+    "remove": "The part was deleted. A heading goes alone, and its section stays."
+   }
+  }
+ },
+ "record": {
+  "DocumentRun": {
+   "doc": "A piece of a document's text with its marks. A line end in the text is a new line in the same part.",
+   "fields": [
+    [
+     "text",
+     "string",
+     "The words."
+    ],
+    [
+     "bold",
+     "bool?",
+     "Whether they are bold."
+    ],
+    [
+     "italic",
+     "bool?",
+     "Whether they are in italics."
+    ],
+    [
+     "strike",
+     "bool?",
+     "Whether they are struck through."
+    ],
+    [
+     "code",
+     "bool?",
+     "Whether they are code."
+    ],
+    [
+     "link",
+     "string?",
+     "The web page or mail address they lead to. Any other address is left out."
+    ]
+   ]
+  },
+  "DocumentTyped": {
+   "doc": "One thing typed into a document.",
+   "fields": [
+    [
+     "kind",
+     "DocumentTypedKind",
+     "What it is."
+    ],
+    [
+     "part",
+     "string?",
+     "The id of the part. For `add`, the part to go after, and first without one. Parts added after the same one stand in the order given."
+    ],
+    [
+     "runs",
+     "[DocumentRun]?",
+     "For `write` and `add`: all the words there are now."
+    ],
+    [
+     "row",
+     "int?",
+     "For `write` in a table: the cell's row. The names of the columns are row 0."
+    ],
+    [
+     "column",
+     "int?",
+     "For `write` in a table: the cell's column, from 0."
+    ],
+    [
+     "like",
+     "string?",
+     "For `add`: the id of the part it is the same kind as. A paragraph without one."
+    ],
+    [
+     "done",
+     "bool?",
+     "For `tick`: whether the box has its tick."
+    ]
+   ]
+  }
+ },
+ "method": {
+  "document.type": {
+   "kind": "act",
+   "needs": "artifacts",
+   "doc": "Save what was typed into a document in the app as its next version, all of it or none.",
+   "params": [
+    [
+     "artifact",
+     "ArtifactId",
+     "Which."
+    ],
+    [
+     "version",
+     "int",
+     "The version it was typed into. Changes to other parts since then don't matter."
+    ],
+    [
+     "typed",
+     "[DocumentTyped]",
+     "What was typed, at most once for each part or cell."
+    ]
+   ],
+   "result": [
+    [
+     "version",
+     "int",
+     "The version that holds it. The one it was typed into, when it changes nothing."
+    ],
+    [
+     "added",
+     "[string]",
+     "The ids of the new parts, one for each `add`, in the order given."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "bad_change",
+    "changed_since_shown"
+   ]
+  }
+ }
+}

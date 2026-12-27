@@ -145,7 +145,7 @@ def test_it_may_name_the_files_of_the_earlier_one_again_and_no_others(
     bench: ChatBench,
 ) -> None:
     parts = bench.context.own.get(FileParts)
-    file = run(keep_file(parts.reader, parts.blobs, "tea.pdf", drawn_pdf(SCAN)))
+    file = run(keep_file(parts.readers, parts.blobs, "tea.pdf", drawn_pdf(SCAN)))
     assert isinstance(file, AttachedFile), file
     (sent,) = sent_files([(file, "[Page 1, no text]\n\n")], 0)
     _open_run(bench, replace(inbound("m3", "Look."), files=(sent,)))

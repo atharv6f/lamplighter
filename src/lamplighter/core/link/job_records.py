@@ -17,6 +17,7 @@ from lamplighter.ports import (
     Every,
     JobSkip,
     Once,
+    OnEmail,
     SavedJob,
     ScheduledJob,
     SendLine,
@@ -44,7 +45,8 @@ def job_record(saved: SavedJob, wake_script: str | None, now: datetime) -> recor
     state, due = job_state(job, now), next_after(job, now)
     told = _told(job)
     # The four older fields hold a job's one start. One that starts in several
-    # ways has none of them, and only `starts` says how.
+    # ways has none of them, and nor has one that new email starts: only `starts`
+    # says how.
     only = job.starts[0] if len(job.starts) == 1 else None
     at_times = only if isinstance(only, AtTimes) else None
     return records.Job(
@@ -118,6 +120,8 @@ def _start(start: Start) -> records.JobStart:
             return records.EveryStart(minutes=minutes)
         case Once(at):
             return records.OnceStart(at=at)
+        case OnEmail(account, senders):
+            return records.EmailStart(account=account, senders=senders)
 
 
 def _standing(standing: Standing) -> records.JobStanding:

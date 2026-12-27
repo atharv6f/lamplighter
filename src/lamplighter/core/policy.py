@@ -193,7 +193,8 @@ class PolicyContext:
     send to the web that you did not type and no page gave, and `held_back` those an
     earlier call of the run was refused for. `repeat` says whether a repair makes the
     change a second time. `job_line` says that a line of the job covers the call, so
-    you have agreed to it already.
+    you have agreed to it already. `started_by_mail` says that new email started
+    the run.
     """
 
     tainted: bool
@@ -211,6 +212,7 @@ class PolicyContext:
     repeat: Repeat = "no"
     others_skill: bool = False
     job_line: bool = False
+    started_by_mail: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -264,7 +266,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     started to read. Each of a page reader's changes the table allows asks
     as `reader_change` instead, since a press or a typing on a site may act
     as you there. Under the mode `auto`, a read of the web, one of
-    `WEB_READS`, is spared `tainted_outward` too.
+    `WEB_READS`, is spared `tainted_outward` too, but not in a run that new
+    email started: whoever wrote to you chose that it runs, and what it reads.
 
     A send that a line of the job covers is not asked about for what you agreed to
     there: that others see it, that outside text was read, and that an organization
@@ -286,7 +289,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     if held is not None:
         return held
     reader = context.sub_run_kind == READ_PAGES
-    web_read = context.mode == "auto" and action.tool in WEB_READS
+    freely = context.mode == "auto" and not context.started_by_mail
+    web_read = freely and action.tool in WEB_READS
     web_reader = context.sub_run_kind in _WEB_READERS
     spared = action.action_class == "read" and (web_reader or web_read)
     leaving = _leaving_ask(action, context, spared)

@@ -116,7 +116,7 @@ func jobsCardSends(_ sends: [JobSend]?, among accounts: [Connector]) -> [JobsLin
 
 /// The account's app, and which of its accounts when it has several. One that
 /// is not among the accounts goes by its id, unless it is the app's first.
-private func jobAccountName(_ server: String, among accounts: [Connector]) -> String {
+func jobAccountName(_ server: String, among accounts: [Connector]) -> String {
     let service = serviceOfAccount(server)
     let app = accountEntry(service)?.name.text ?? ToolNames.readable(service)
     guard let account = accounts.first(where: { $0.server == server }) else {

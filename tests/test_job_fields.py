@@ -23,7 +23,7 @@ from lamplighter.ports import (
     job_json,
     micro_dollars,
     name_from_id,
-    start_asked,
+    starts_asked,
     told_text,
 )
 from lamplighter.ports.job_check import check_job_put
@@ -35,7 +35,11 @@ DAYS_RULE = (
 )
 ONCE_RULE = "once must be a local time YYYY-MM-DD HH:MM, in the years 2000 to 2999"
 EVERY_RULE = "every_minutes must be a whole number from 5 to 1440"
-START_RULE = "a start must be a kind and its fields: times and days, minutes, or at"
+NO_START = "it needs one of times, every_minutes and once, or on_email"
+START_RULE = (
+    "a start must be a kind and its fields: times and days, minutes, at, or account"
+    " and senders"
+)
 STARTS_RULE = "starts must be a list of 1 to 8 different starts"
 ID_RULE = (
     "id must be 1 to 40 characters of a to z, 0 to 9 and -, starting with a letter"
@@ -484,27 +488,50 @@ def test_dollars_no_job_may_spend_are_refused(dollars: object) -> None:
         ({"times": ["07:30"]}, times("07:30")),
         ({"every_minutes": 30}, [{"kind": "every", "minutes": 30}]),
         ({"once": "2026-12-24 09:00"}, [{"kind": "once", "at": "2026-12-24 09:00"}]),
+        (
+            {
+                "times": ["07:30"],
+                "more_times": [{"times": ["18:00"], "days": ["fri"]}],
+                "on_email": [{"account": "gmail", "senders": ["jo@larkspur.example"]}],
+            },
+            [
+                {"kind": "times", "times": ["07:30"], "days": list(WEEKDAYS)},
+                {"kind": "times", "times": ["18:00"], "days": ["fri"]},
+                {
+                    "kind": "email",
+                    "account": "gmail",
+                    "senders": ["jo@larkspur.example"],
+                },
+            ],
+        ),
     ],
 )
-def test_the_fields_of_a_form_give_a_start(given: JsonObject, start: JsonValue) -> None:
-    assert [start_asked(given)] == start
+def test_the_fields_given_give_every_start(given: JsonObject, start: JsonValue) -> None:
+    assert starts_asked(given) == start
 
 
 @pytest.mark.parametrize(
     ("given", "rule"),
     [
-        ({}, "exactly one of times, every_minutes and once must be set"),
+        ({}, NO_START),
+        ({"on_email": []}, NO_START),
         (
             {"times": ["07:30"], "every_minutes": 30},
-            "exactly one of times, every_minutes and once must be set",
+            "it may have only one of times, every_minutes and once",
+        ),
+        (
+            {"more_times": "18:00"},
+            "more_times must be a list of starts, each with times and days",
+        ),
+        (
+            {"on_email": ["gmail"]},
+            "on_email must be a list of starts, each with account and senders",
         ),
         ({"every_minutes": 30, "days": ["mon"]}, "days is only allowed with times"),
     ],
 )
-def test_fields_that_give_no_one_start_are_refused(
-    given: JsonObject, rule: str
-) -> None:
-    assert start_asked(given) == f"The job can't be so: {rule}."
+def test_fields_that_give_no_start_are_refused(given: JsonObject, rule: str) -> None:
+    assert starts_asked(given) == f"The job can't be so: {rule}."
 
 
 @pytest.mark.parametrize(

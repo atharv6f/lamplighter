@@ -10,19 +10,26 @@ from datetime import datetime
 
 from lamplighter.core.job_state import ends_at, job_state
 from lamplighter.ports import (
-    START_FIELDS,
+    CLOCK_FIELDS,
     AtTimes,
     JsonValue,
+    OnEmail,
     ScheduledJob,
+    Start,
     job_fields,
     job_from_fields,
-    start_asked,
+    start_fields,
+    starts_asked,
     utc_text,
 )
 
-# Giving one of these replaces every start the job has.
+# Giving one of these replaces every start by the clock that the job has.
 _FORMS = ("times", "every_minutes", "once")
 DAYS_UNSAID = "This job has no days yet. Give days with times, all seven for every day."
+SEVERAL_TIMES = (
+    "This job starts at several times. Give all of them: times with days, and the"
+    " others as more_times."
+)
 NO_TIMES = "This job runs at no set time of day. Give times with days."
 
 
@@ -148,21 +155,48 @@ def only_pauses(before: ScheduledJob, after: ScheduledJob, now: datetime) -> boo
 def _starts(
     job: ScheduledJob, given: Mapping[str, JsonValue]
 ) -> dict[str, JsonValue] | str:
-    # The start asked for, or why it can't be read as one. Times given alone
-    # keep the job's days, and days alone its times, as "make it 8 instead"
-    # means, for a job that has one start at times of the day.
-    asked = {key: given[key] for key in START_FIELDS if key in given}
-    if not asked:
+    # The starts it has after the change, or why they can't be. Starts by the
+    # clock and starts by new email are changed apart: what is said of one kind
+    # leaves the other as it is.
+    clock = {key: given[key] for key in CLOCK_FIELDS if key in given}
+    if not clock and "on_email" not in given:
         return {}
-    only = job.starts[0] if len(job.starts) == 1 else None
+    by_clock = tuple(each for each in job.starts if not isinstance(each, OnEmail))
+    by_email = tuple(each for each in job.starts if isinstance(each, OnEmail))
+    found = _by_clock(by_clock, clock) if clock else _saved(by_clock)
+    if isinstance(found, str):
+        return found
+    if "on_email" not in given:
+        return {"starts": [*found, *_saved(by_email)]}
+    # An empty list takes every start by new email away.
+    asked = {"on_email": given["on_email"]}
+    mail = starts_asked(asked) if given["on_email"] != [] else []
+    return mail if isinstance(mail, str) else {"starts": [*found, *mail]}
+
+
+def _saved(starts: Sequence[Start]) -> list[JsonValue]:
+    return [start_fields(each) for each in starts]
+
+
+def _by_clock(
+    starts: tuple[Start, ...], given: Mapping[str, JsonValue]
+) -> list[JsonValue] | str:
+    # The starts by the clock that are asked for. Times given alone keep the
+    # job's days, and days alone its times, as "make it 8 instead" means, for a
+    # job that has one start at times of the day. So do more times given alone,
+    # as "also on Friday evening" means.
+    asked = dict(given)
+    if asked == {"times": []}:
+        # The job is to start by new email only.
+        return []
+    only = starts[0] if len(starts) == 1 else None
     if not any(key in asked for key in _FORMS):
         if not isinstance(only, AtTimes):
-            return NO_TIMES
+            return SEVERAL_TIMES if len(starts) > 1 else NO_TIMES
         asked["times"] = list(only.times)
     if "times" in asked and "days" not in asked:
         if not isinstance(only, AtTimes):
             # Times with no days are every day, which nobody said here.
             return DAYS_UNSAID
         asked["days"] = list(only.days)
-    start = start_asked(asked)
-    return start if isinstance(start, str) else {"starts": [start]}
+    return starts_asked(asked)

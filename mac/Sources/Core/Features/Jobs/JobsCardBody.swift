@@ -75,7 +75,8 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
         guard let draft else { return [] }
         guard draft.before == nil else { return jobsChangeArguments }
         return [
-            "id", "brief", "times", "days", "every_minutes", "once", "catch_up_hours",
+            "id", "brief", "times", "days", "every_minutes", "once", "more_times", "on_email",
+            "catch_up_hours",
             "channel", "private", "outside", "accounts", "sends", "check",
             "wake_test", "wake_on_change",
         ]
@@ -108,8 +109,8 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
 
 /// What a call to change a job gives, each said by the card's lines.
 private let jobsChangeArguments: Set<String> = [
-    "job", "brief", "times", "days", "every_minutes", "once", "accounts", "sends",
-    "paused", "private", "outside",
+    "job", "brief", "times", "days", "every_minutes", "once", "more_times", "on_email",
+    "accounts", "sends", "paused", "private", "outside",
 ]
 
 /// One of the draft's texts as it came.

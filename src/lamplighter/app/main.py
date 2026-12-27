@@ -60,6 +60,8 @@ from lamplighter.adapters import (
     SystemClock,
     SystemIds,
     TerminalChannel,
+    WordDocuments,
+    XlsxWorkbooks,
     local_address,
 )
 from lamplighter.adapters.anthropic import ADAPTER as ANTHROPIC
@@ -104,9 +106,12 @@ from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.github_account import TokenOwner, github_token_owner
 from lamplighter.adapters.github_repos import GitHubRepos
+from lamplighter.adapters.gmail_mailbox import GmailMailbox
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
+from lamplighter.adapters.ironcalc_calculator import CHILD as SHEET_CHILD
+from lamplighter.adapters.ironcalc_calculator import IronCalcCalculator
 from lamplighter.adapters.markdown_documents import MarkdownDocuments
 from lamplighter.adapters.mcp import (
     Launcher,
@@ -147,11 +152,15 @@ from lamplighter.adapters.openai_chat import (
     port_listener,
     port_owner,
 )
+from lamplighter.adapters.openpyxl_workbooks import CHILD as WORKBOOK_CHILD
+from lamplighter.adapters.openpyxl_workbooks import OpenpyxlReader
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
+from lamplighter.adapters.page_form import AppPageTrial, PageForm
 from lamplighter.adapters.pdfium_reader import CHILD as PDF_CHILD
 from lamplighter.adapters.pdfium_reader import PdfiumReader
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink, PhoenixViewer
 from lamplighter.adapters.pillow_images import CHILD, PillowImagePreparer
+from lamplighter.adapters.powerpoint import PowerPointFile
 from lamplighter.adapters.redacting import (
     RedactingActStore,
     RedactingArtifactComments,
@@ -182,6 +191,8 @@ from lamplighter.adapters.seatbelt import (
     opener_wall,
     server_wall,
 )
+from lamplighter.adapters.sheet_form import SheetForm
+from lamplighter.adapters.slides import AppSlidesLayout, SlidesForm
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteArtifactComments,
@@ -210,6 +221,7 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.adapters.telegram import PairingBot, TelegramChannel
 from lamplighter.adapters.test_runner import TestsWalls, WallTestRunner
 from lamplighter.adapters.web_search import KeenableSearch, ParallelSearch
+from lamplighter.adapters.whiteboards import WhiteboardForm
 from lamplighter.app.account_models import HostedClients
 from lamplighter.app.accounts import read_accounts
 from lamplighter.app.active_config import active_config
@@ -354,6 +366,7 @@ from lamplighter.app.link.bench_book import BenchBook
 from lamplighter.app.link.checks_parts import CheckRunning
 from lamplighter.app.link.skill_adding import LinkReader
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.link.wire_artifact_files import WordSource
 from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_developer import TraceParts
 from lamplighter.app.link.wire_files import FileSource
@@ -361,6 +374,7 @@ from lamplighter.app.link.wire_images import ImageSource
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
 from lamplighter.app.link.wire_model_tests import FreeMemory
 from lamplighter.app.link.wire_self_tests import SelfTestPlace
+from lamplighter.app.link.wire_sheets import SheetSource
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.link_status import ask_status, is_working
@@ -412,7 +426,7 @@ from lamplighter.app.offers import (
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
 from lamplighter.app.other_version import other_version
-from lamplighter.app.owner import Owner, read_owner, told_zone
+from lamplighter.app.owner import Owner, read_owner, today_for_you, told_zone
 from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.prompt_stop import stops_at_ctrl_c
 from lamplighter.app.protected import env_notice
@@ -490,6 +504,7 @@ from lamplighter.app.sign_in_window import Window
 from lamplighter.app.signing_keys import KeySources
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
+from lamplighter.app.slides_files import SlidesFiles
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
 from lamplighter.app.tool_folders import make_tool_folders
@@ -532,13 +547,14 @@ from lamplighter.core import (
     with_asking,
     with_asking_rule,
 )
-from lamplighter.core.kept_file import keep_page
+from lamplighter.core.kept_file import FileReaders, keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
+from lamplighter.core.page_breaks import PageBreaks
+from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     ActStore,
     Anchor,
     ArtifactForm,
-    ArtifactType,
     BlobStore,
     Check,
     ChildStart,
@@ -557,6 +573,7 @@ from lamplighter.ports import (
     KeepImage,
     ModelClient,
     ModelProfile,
+    OAuthSignIn,
     OperationStore,
     Screen,
     Secret,
@@ -573,6 +590,7 @@ from lamplighter.ports import (
     TraceCursor,
     TraceSink,
     Undoer,
+    WorkbookReader,
     WorkspaceHandle,
     canonical_json,
     config_record_id,
@@ -1928,6 +1946,26 @@ def pdf_reader(config: Config) -> PdfiumReader:
     return PdfiumReader(opener_wall(str(PDF_CHILD), config.store.dir, config.protected))
 
 
+def workbook_reader(config: Config) -> OpenpyxlReader:
+    """Give what opens every Excel file you add, each in a walled program."""
+    wall = opener_wall(str(WORKBOOK_CHILD), config.store.dir, config.protected)
+    return OpenpyxlReader(wall)
+
+
+def sheet_source(config: Config) -> SheetSource:
+    """Give what works out a sheet, in a walled program, and what writes Excel files."""
+    wall = opener_wall(str(SHEET_CHILD), config.store.dir, config.protected)
+    return SheetSource(IronCalcCalculator(wall), XlsxWorkbooks())
+
+
+def _slides_parts(pages: PageLayouts | None) -> tuple[object, ...]:
+    # Only the app can lay slides out, so without its waits there is no file.
+    if pages is None:
+        return ()
+    layout = AppSlidesLayout(pages.measured)
+    return pages, SlidesFiles(layout, PowerPointFile())
+
+
 def link_wired(
     parts: ServiceParts,
     config: Config,
@@ -1970,7 +2008,9 @@ def link_wired(
             key_checks(parts.held.keys.plan),
             hosted_clients(clock, config.store),
             ImageSource(image_preparer(config)),
-            FileSource(pdf_reader(config)),
+            FileSource(FileReaders(pdf_reader(config), workbook_reader(config))),
+            sheet_source(config),
+            WordSource(WordDocuments()),
             _link_reader(),
             _app_models(hub),
             *(() if hub is None else (hub,)),
@@ -1983,6 +2023,7 @@ def link_wired(
                 config,
             ),
             files,
+            *_slides_parts(parts.page_layouts),
         ]
     )
     wiring = LinkWiring(
@@ -2229,6 +2270,8 @@ def service_parts(
     None for a config with no browser.
     """
     held = HeldSecrets(keys, Held(token), Held(ping_url))
+    ids = SystemIds()
+    pages = PageLayouts(ids)
 
     def open_stores(folder: Path) -> ServiceStores | Failure:
         connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
@@ -2258,7 +2301,15 @@ def service_parts(
             connection,
             ChatSearch(SqliteSessionSearch(connection), "run"),
             ChatSearch(SqliteSessionSearch(connection), "private_run"),
-            artifact_parts(artifact_stores_on(connection, config, clock, redaction)),
+            artifact_parts(
+                artifact_stores_on(connection, config, clock, redaction),
+                SheetForm(
+                    sheet_source(config).calculator,
+                    lambda: today_for_you(folder, clock),
+                ),
+                pages,
+                workbook_reader(config),
+            ),
         )
 
     def telegram(
@@ -2267,7 +2318,6 @@ def service_parts(
         keep = image_keeper(config, blobs)
         return TelegramChannel(token, user_id, zone, clock, keep)
 
-    ids = SystemIds()
     connectors = ProcessConnectors(secrets, redaction.add)
     # Every config's tools work in the place's one folder, through one
     # handle, so a new config adds none.
@@ -2324,6 +2374,7 @@ def service_parts(
         swap_connectors=connectors.swap,
         connector_swaps=connectors.swaps,
         signing=_signing_keys(config),
+        page_layouts=pages,
     )
 
 
@@ -2995,6 +3046,9 @@ def copy_tooling(
 
 # The address the GitHub file shipped with the app gives, GitHub's own.
 GITHUB_SERVER = "https://api.githubcopilot.com/mcp/"
+# What Gmail's shipped file gives: Google's own address, and who signs you in.
+GMAIL_SERVER = "https://gmailmcp.googleapis.com/mcp/v1self"
+GOOGLE_SIGN_IN = "https://accounts.google.com"
 
 
 class ProcessConnectors:
@@ -3182,6 +3236,18 @@ async def _token_of(connectors: Connectors, server: str) -> Secret | Failure:
     return await connectors.broker.token(server)
 
 
+def is_gmail(server: ConnectorServer) -> bool:
+    """Say whether a server is Google's own Gmail, so its sign-in may be sent there.
+
+    A file of yours that signs in elsewhere is not, whatever its name.
+    """
+    return (
+        server.transport == HttpServer("http", GMAIL_SERVER)
+        and isinstance(server.sign_in, OAuthSignIn)
+        and server.sign_in.issuer == GOOGLE_SIGN_IN
+    )
+
+
 def _connectors_of(
     config: Config,
     secrets: SecretStore,
@@ -3237,6 +3303,8 @@ def _connectors_of(
         broker=broker,
         signed_in=frozenset(s.name for s in ready.servers if s.sign_in.kind != "none"),
         compensator=McpCompensator(ready.servers, links, broker, clock),
+        mailbox=GmailMailbox(broker.token, broker.renew, clock),
+        mail_accounts=frozenset(s.name for s in ready.servers if is_gmail(s)),
     )
     provider: ToolProvider = McpToolProvider(ready.servers, links, broker, keep, clock)
     # The list is asked of GitHub itself, so an account that signs in elsewhere
@@ -3649,11 +3717,33 @@ def bare_artifact_stores(
     )
 
 
-def artifact_parts(stores: ArtifactStores) -> ArtifactParts:
-    """Give what a run makes artifacts with: the stores, and a form for each type."""
-    documents = MarkdownDocuments()
-    forms: dict[ArtifactType, ArtifactForm] = {documents.type: documents}
-    return ArtifactParts(stores.store, stores.library, stores.comments, forms)
+def artifact_parts(
+    stores: ArtifactStores,
+    sheets: SheetForm,
+    pages: PageLayouts,
+    workbooks: WorkbookReader,
+) -> ArtifactParts:
+    """Give what a run makes artifacts with: the stores, and a form for each type.
+
+    A deck and a page are checked as they are seen, so their forms wait in
+    `pages` for the app.
+    """
+    breaks = PageBreaks()
+    forms: tuple[ArtifactForm, ...] = (
+        MarkdownDocuments(),
+        sheets,
+        WhiteboardForm(),
+        SlidesForm(AppSlidesLayout(pages.measured)),
+        PageForm(stores.library, AppPageTrial(pages.measured), breaks.of),
+    )
+    return ArtifactParts(
+        stores.store,
+        stores.library,
+        stores.comments,
+        {each.type: each for each in forms},
+        workbooks,
+        breaks,
+    )
 
 
 def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:
@@ -4599,7 +4689,18 @@ async def _read_until_closed(
     place = _self_test_place()
     # It reads the audit's labels from the bench's book, as the service does.
     built = OwnParts(
-        [loop, SiteSecrets(keychain), connectors, traces, agents, place, book]
+        [
+            loop,
+            SiteSecrets(keychain),
+            connectors,
+            traces,
+            agents,
+            place,
+            book,
+            # A sheet can be read while the service is down too.
+            sheet_source(config),
+            WordSource(WordDocuments()),
+        ]
     )
     sources = WireSources(
         config,

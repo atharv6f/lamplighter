@@ -30,6 +30,8 @@ public enum JobsWords {
     public static let nothingThisWeek: AppWords = "No job runs this week."
     /// Over the jobs with nothing to come: paused, or past their one time.
     public static let resting: AppWords = "Not coming up"
+    /// Over the jobs that wait for new email and have no time of their own.
+    public static let onEmail: AppWords = "When new email arrives"
     /// Over the jobs the owner filled in and has not saved.
     public static let notSaved: AppWords = "Not saved yet"
     /// Where the message of a failed read came from, should it be from

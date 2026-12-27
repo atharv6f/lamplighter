@@ -29,7 +29,7 @@ func jobsChangeLines(
 ) -> [JobsCardLine] {
     let after = draft.job
     let does = JobsCardValue.marked(brief ?? after.brief)
-    let when = JobsCardValue.line(jobsSchedule(after, ownerZone: zone))
+    let when = JobsCardValue.line(jobsSchedule(after, accounts: accounts, ownerZone: zone))
     guard draft.changed != ["enabled"] else {
         return [JobsCardLine(name: "Does", value: does), JobsCardLine(name: "When", value: when)]
     }
@@ -37,7 +37,7 @@ func jobsChangeLines(
     if before.brief.text != after.brief.text {
         lines += jobsChange("Does", from: [.marked(before.brief)], to: [does])
     }
-    let whenBefore = JobsCardValue.line(jobsSchedule(before, ownerZone: zone))
+    let whenBefore = JobsCardValue.line(jobsSchedule(before, accounts: accounts, ownerZone: zone))
     if whenBefore != when {
         lines += jobsChange("When", from: [whenBefore], to: [when])
     }
