@@ -29,11 +29,13 @@ struct JobsCardBodyView: View {
 
     var body: some View {
         JobsCardBodyDrawn(
-            lines: job.lines(zone: loader.ownerZone), check: job.text(.check),
+            lines: job.lines(accounts: loader.ownersAccounts, zone: loader.ownerZone),
+            check: job.text(.check),
             firstLook: job.text(.firstLook), foot: foot
         ) { which in
             Task { await job.showWhole(which) }
         }
+        .holdingAccounts(in: loader)
     }
 
     /// What a cut text's foot says now.

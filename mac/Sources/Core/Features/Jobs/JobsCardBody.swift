@@ -57,9 +57,9 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
     }
 
     /// The job's lines, its words whole once read.
-    public func lines(zone: DrawingZone) -> [JobsCardLine] {
+    public func lines(accounts: [Connector] = [], zone: DrawingZone) -> [JobsCardLine] {
         guard let draft else { return [] }
-        return jobsCardLines(draft, brief: text(.brief), zone: zone)
+        return jobsCardLines(draft, brief: text(.brief), accounts: accounts, zone: zone)
     }
 
     /// Whether every text the card shows is on it whole.

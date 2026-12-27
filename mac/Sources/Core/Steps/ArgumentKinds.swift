@@ -113,7 +113,7 @@ extension Step {
     func argumentList(
         _ arguments: [StepArgument], checkoutFolder: String, context: ArgumentContext
     ) -> [String]? {
-        guard arguments.count == row.kinds.count else { return nil }
+        guard row.counts.contains(arguments.count) else { return nil }
         var given = arguments.makeIterator()
         var list: [String] = []
         for word in row.words {
@@ -125,6 +125,10 @@ extension Step {
             case .argument(let kind):
                 guard let value = given.next()?.word(as: kind, in: context) else { return nil }
                 list.append(value)
+            case .option(let name, let kind):
+                guard let last = given.next() else { continue }
+                guard let value = last.word(as: kind, in: context) else { return nil }
+                list += [name, value]
             }
         }
         return list

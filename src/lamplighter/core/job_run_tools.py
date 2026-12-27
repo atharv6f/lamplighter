@@ -3,7 +3,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from lamplighter.core.connector_grant import is_connector_name
+from lamplighter.core.accounts import is_connector_name
 from lamplighter.core.job_ending import END_JOB
 from lamplighter.core.memory_tools import FORGET, REMEMBER
 from lamplighter.core.skill_loads import LOAD_SKILL

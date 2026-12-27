@@ -4,7 +4,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from lamplighter.core.account_picks import pick_of
 from lamplighter.core.event_types import (
+    ACCOUNT_PICKED,
     MODEL_REQUEST,
     SIGN_IN_AWAITED,
     SIGNED_IN_AGAIN,
@@ -68,8 +70,11 @@ def sign_in_need(run: Sequence[Event]) -> SignInNeed | None:
     """Give the sign-ins the open run needs before its next model call, if any.
 
     Only the results no model has read yet count. Your message, and the note
-    that you signed in, each end the need: the model is asked after them.
+    that you signed in, each end the need: the model is asked after them. A look
+    made in several accounts at once needs none while another of them answered:
+    the model says which one it could not look in.
     """
+    answered = _looks_answered(run)
     accounts: dict[str, str] = {}
     awaited: tuple[str, ...] = ()
     for event in reversed(run):
@@ -78,11 +83,30 @@ def sign_in_need(run: Sequence[Event]) -> SignInNeed | None:
         if event.type == SIGN_IN_AWAITED and not awaited:
             awaited = servers_of(event)
         server = event.payload.get("sign_in_to")
-        if event.type == TOOL_RESULT and isinstance(server, str):
+        waits = event.payload.get("call_id") not in answered
+        if event.type == TOOL_RESULT and isinstance(server, str) and waits:
             accounts.setdefault(server, event.at)
     if not accounts:
         return None
     return SignInNeed(tuple(sorted(accounts.items())), awaited)
+
+
+def _looks_answered(run: Sequence[Event]) -> frozenset[str]:
+    """Give the calls of each look in several accounts that one of them answered."""
+    looks: dict[str, set[str]] = {}
+    worked: set[str] = set()
+    for event in reversed(run):
+        if event.type in ENDS_THE_NEED:
+            break
+        if event.type == ACCOUNT_PICKED:
+            pick = pick_of(event)
+            if pick.rule in ("every", "named"):
+                looks.setdefault(pick.asked_as, set()).add(pick.call_id)
+        elif event.type == TOOL_RESULT and event.payload.get("is_error") is False:
+            worked.add(str(event.payload.get("call_id")))
+    return frozenset(
+        call for calls in looks.values() if calls & worked for call in calls
+    )
 
 
 def servers_of(event: Event) -> tuple[str, ...]:

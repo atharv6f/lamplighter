@@ -23,12 +23,11 @@ from lamplighter.app.connector_changed import LiveRead
 from lamplighter.app.connector_commands import CHECK_AHEAD
 from lamplighter.app.connector_file import MappingFile
 from lamplighter.app.connector_review import NotListed
+from lamplighter.app.link.account_files import ServerFiles
 from lamplighter.app.link.act_runner import ActHandler, Plan, Written
 from lamplighter.app.link.connector_shown import (
-    ServerFiles,
     connector_record,
     connector_state,
-    named_files,
     tool_records,
     tools_hash,
 )
@@ -66,9 +65,7 @@ async def connector_check(
     """
     del client
     parts = context.own.get(ConnectorParts)
-    files = named_files(
-        parts.own_dir, parts.store_dir, params.server, parts.sources.limits
-    )
+    files = parts.files_of(params.server)
     if isinstance(files, Refusal):
         return files
     mapping = files.mapping
@@ -107,7 +104,8 @@ async def _called(
 def _changed(parts: ConnectorParts, files: ServerFiles, read: LiveRead) -> str:
     # A run calls a server only with the tools you approved, so a tool
     # the server now defines otherwise, or no longer offers, is named.
-    tools = tool_records(files, read.definitions, parts.sources.limits)
+    # No rule changes how a tool differs from its approved copy.
+    tools = tool_records(files, read.definitions, parts.sources.limits, ())
     names = [tool.name for tool in tools if tool.change in ("changed", "gone")]
     if not names:
         return ""
@@ -125,9 +123,7 @@ def _holding(found: _Found) -> ActHandler:
     ) -> Plan | Refusal | Failure:
         del client
         parts = context.own.get(ConnectorParts)
-        files = named_files(
-            parts.own_dir, parts.store_dir, params.server, parts.sources.limits
-        )
+        files = parts.files_of(params.server)
         if isinstance(files, Refusal):
             return files
         return Plan(

@@ -24,7 +24,8 @@ func jobsChangeYes(_ draft: JobDraft) -> AppWords {
 
 /// The lines of a changed job's card.
 func jobsChangeLines(
-    _ draft: JobDraft, before: Job, brief: MarkedText?, zone: DrawingZone
+    _ draft: JobDraft, before: Job, brief: MarkedText?, accounts: [Connector] = [],
+    zone: DrawingZone
 ) -> [JobsCardLine] {
     let after = draft.job
     let does = JobsCardValue.marked(brief ?? after.brief)
@@ -46,7 +47,8 @@ func jobsChangeLines(
     }
     if before.connectorTools != after.connectorTools {
         lines += jobsChange(
-            "May use", from: jobsUses(before.connectorTools), to: jobsUses(after.connectorTools))
+            "May use", from: jobsUses(before.connectorTools, among: accounts),
+            to: jobsUses(after.connectorTools, among: accounts))
     }
     if before.repo != after.repo || before.base != after.base {
         lines += jobsChange(
@@ -80,8 +82,8 @@ private func jobsChange(
 }
 
 /// One line for each account a job may use, or that it may use none.
-private func jobsUses(_ tools: [String]) -> [JobsCardValue] {
-    let accounts = jobsCardAccounts(tools).map { JobsCardValue.line($0) }
+private func jobsUses(_ tools: [String], among accounts: [Connector]) -> [JobsCardValue] {
+    let accounts = jobsCardAccounts(tools, among: accounts).map { JobsCardValue.line($0) }
     return accounts.isEmpty ? [.line(JobsLine("No account"))] : accounts
 }
 

@@ -402,6 +402,10 @@
    "kind": "conflict",
    "doc": "What the act was based on has changed since the client read it. Read it again and show the owner the new state."
   },
+  "name_taken": {
+   "kind": "conflict",
+   "doc": "Another account of the same app has this name. Ask for another one."
+  },
   "safe_mode": {
    "kind": "unavailable",
    "doc": "The service is in safe mode and this act would run work.",

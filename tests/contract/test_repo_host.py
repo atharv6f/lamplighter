@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Callable, Mapping
+from functools import partial
 
 import httpx
 import pytest
@@ -41,7 +42,7 @@ def _github(does: tuple[HostedRepo, ...] | FailureKind) -> RepoHost:
         return httpx.Response(200, json=[listed(repo) for repo in does])
 
     token = signed_out if does == "needs_user" else signed_in(TOKEN)
-    return GitHubRepos(token, httpx.MockTransport(answer))
+    return GitHubRepos(partial(token, ""), httpx.MockTransport(answer))
 
 
 def listed(repo: HostedRepo) -> dict[str, object]:
@@ -88,7 +89,7 @@ def _asked(
         requests.append(request)
         return answer(request)
 
-    host = GitHubRepos(signed_in(TOKEN), httpx.MockTransport(noted))
+    host = GitHubRepos(partial(signed_in(TOKEN), ""), httpx.MockTransport(noted))
     return asyncio.run(host.repos()), requests
 
 
@@ -156,5 +157,5 @@ def test_no_token_asks_github_nothing() -> None:
     def never(request: httpx.Request) -> httpx.Response:
         raise AssertionError(f"{request.url} was asked")
 
-    host = GitHubRepos(signed_out, httpx.MockTransport(never))
+    host = GitHubRepos(partial(signed_out, ""), httpx.MockTransport(never))
     assert asyncio.run(host.repos()) == NOT_CONNECTED

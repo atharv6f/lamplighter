@@ -8,9 +8,10 @@ escaped before it is shown, so none can move the cursor.
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
-from datetime import date, timedelta
+from datetime import timedelta
 
 from lamplighter.adapters.broker import (
+    Item,
     OAuthBroker,
     ServerSignIn,
     SignInParts,
@@ -18,7 +19,14 @@ from lamplighter.adapters.broker import (
     oauth_sign_in,
     typed_item,
 )
+from lamplighter.adapters.github_account import TokenOwner
 from lamplighter.adapters.mcp_wire import SessionFailure
+from lamplighter.adapters.sign_in_lock import release_file_lock, take_file_lock
+from lamplighter.app.account_who import (
+    ALL_ACCOUNTS,
+    accounts_folder,
+    write_who,
+)
 from lamplighter.app.connector_approval import copy_path, read_connector
 from lamplighter.app.connector_changed import changed_line
 from lamplighter.app.connector_file import (
@@ -29,6 +37,7 @@ from lamplighter.app.connector_file import (
     server_names,
 )
 from lamplighter.app.connector_review import LinkFor, listed_tools
+from lamplighter.app.right_account import not_there, not_this_account
 from lamplighter.core import escaped
 from lamplighter.ports import (
     Clock,
@@ -53,10 +62,10 @@ class ConnectorParts:
 
     `link_for` is as for a review. `read_hidden(prompt)` reads a line with
     nothing shown. `on_new_secret` is told of a token you type before it is
-    first sent. `token_end` gives the day such a token ends, when its
-    server's service says. `say` prints one line. `refusals` gets the fixed
-    reason and the line of each failure of a sign-in, for the app's JSON
-    form.
+    first sent. `token_owner` gives whose token it is and the day it ends,
+    when its server's service says, and None for any other server. `say`
+    prints one line. `refusals` gets the fixed reason and the line of each
+    failure of a sign-in, for the app's JSON form.
     """
 
     own_dir: str
@@ -67,7 +76,9 @@ class ConnectorParts:
     link_for: LinkFor
     read_hidden: Callable[[str], str]
     on_new_secret: Callable[[Secret], None]
-    token_end: Callable[[ServerTransport, Secret], Awaitable[date | None]]
+    token_owner: Callable[
+        [ServerTransport, Secret], Awaitable[TokenOwner | Failure | None]
+    ]
     clock: Clock
     say: Callable[[str], None]
     refusals: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
@@ -101,12 +112,16 @@ def folder_servers(own_dir: str, limits: FileLimits) -> FolderServers:
     return FolderServers(signed, tuple(unread))
 
 
-async def sign_in_command(server: str, ask_anew: bool, parts: ConnectorParts) -> int:
+async def sign_in_command(
+    server: str, ask_anew: bool, parts: ConnectorParts, key_of: str | None = None
+) -> int:
     """Sign in to a server, save the sign-in, and list its tools with it.
 
     `ask_anew` takes a new client, in place of one kept from an earlier
-    sign-in. Only the file's first three checks are needed, so a server whose
-    tools need a token can be signed in to before its first review.
+    sign-in. `key_of` is another account of yours whose client this one uses,
+    and then the same person must sign in. Only the file's first three checks
+    are needed, so a server whose tools need a token can be signed in to
+    before its first review.
     """
     mapping = _read(parts.own_dir, server, parts.limits)
     if isinstance(mapping, str):
@@ -118,7 +133,9 @@ async def sign_in_command(server: str, ask_anew: bool, parts: ConnectorParts) ->
     if isinstance(sign_in, OAuthSignIn):
         # The file's check allows OAuth over HTTP only.
         assert isinstance(transport, HttpServer), "an OAuth server is reached by HTTP"
-        return await _oauth_sign_in(mapping, (sign_in, transport), ask_anew, parts)
+        return await _oauth_sign_in(
+            mapping, (sign_in, transport), ask_anew, key_of, parts
+        )
     if isinstance(sign_in, StaticSignIn):
         return await _typed_sign_in(mapping, sign_in, parts)
     return _refused(f"{server} has no sign-in.", "bad_request", parts)
@@ -185,22 +202,20 @@ async def _oauth_sign_in(
     mapping: MappingFile,
     record: tuple[OAuthSignIn, HttpServer],
     ask_anew: bool,
+    key_of: str | None,
     parts: ConnectorParts,
 ) -> int:
     server = mapping.server
     sign_in, transport = record
-    known = await parts.broker.known_client(server)
+    known = await parts.broker.known_client(server, key_of)
     item = await oauth_sign_in(
         server, transport, sign_in, known, ask_anew, parts.sign_in
     )
     if isinstance(item, Failure):
         return _refused(escaped(item.message), "not_signed_in", parts)
-    written = await parts.broker.save_sign_in(server, item)
-    if isinstance(written, Failure):
-        line = f"The sign-in was not saved: {escaped(written.message)}"
-        return _refused(line, "not_saved", parts)
-    if written.note is not None:
-        parts.say(escaped(written.note))
+    unsaved = await _saved_as_theirs(server, item, key_of, parts)
+    if unsaved is not None:
+        return unsaved
     token = await parts.broker.token(server)
     if isinstance(token, Failure):
         return _refused(escaped(token.message), "not_saved", parts)
@@ -231,17 +246,68 @@ async def _typed_sign_in(
             " be tried. Its first call will show whether it works."
         )
     # Asked only once the token works, so a mistyped one is sent nowhere else.
-    ends = await parts.token_end(mapping.transport, token)
-    if ends is not None:
-        item = replace(item, expires_on=ends.isoformat())
-    written = await parts.broker.save_sign_in(server, item)
-    if isinstance(written, Failure):
-        line = f"The sign-in was not saved: {escaped(written.message)}"
-        return _refused(line, "not_saved", parts)
-    if written.note is not None:
-        parts.say(escaped(written.note))
+    owner = await parts.token_owner(mapping.transport, token)
+    if isinstance(owner, Failure):
+        line = f"{escaped(owner.message)} Nothing was saved."
+        return _refused(line, "not_signed_in", parts)
+    if owner is not None:
+        ends = None if owner.ends is None else owner.ends.isoformat()
+        item = replace(item, expires_on=ends, who=owner.who)
+    unsaved = await _saved_as_theirs(server, item, None, parts)
+    if unsaved is not None:
+        return unsaved
     parts.say(f"Signed in to {server}.")
     return 0
+
+
+async def _saved_as_theirs(
+    server: str, item: Item, key_of: str | None, parts: ConnectorParts
+) -> int | None:
+    """Save a sign-in of the right account; give the command's end when it is not.
+
+    One lock of all accounts is held from the check to the save, so two
+    sign-ins cannot both find a person not connected yet.
+    """
+    held = await take_file_lock(
+        accounts_folder(parts.store_dir), ALL_ACCOUNTS, parts.clock, "connectors"
+    )
+    if isinstance(held, Failure):
+        return _refused(escaped(held.message), "not_saved", parts)
+    try:
+        wrong = await _wrong_account(server, item, key_of, parts)
+        if wrong is not None:
+            return _refused(wrong, "wrong_account", parts)
+        written = await parts.broker.save_sign_in(server, item)
+        if isinstance(written, Failure):
+            line = f"The sign-in was not saved: {escaped(written.message)}"
+            return _refused(line, "not_saved", parts)
+        if item.who is not None:
+            write_who(parts.store_dir, server, item.who)
+    finally:
+        release_file_lock(held)
+    if written.note is not None:
+        parts.say(escaped(written.note))
+    return None
+
+
+async def _wrong_account(
+    server: str, item: Item, key_of: str | None, parts: ConnectorParts
+) -> str | None:
+    folder = (parts.own_dir, parts.store_dir, parts.limits)
+    if item.who is None:
+        # A server you added yourself says nobody's name.
+        there = not_there(server, folder)
+        return there if isinstance(there, str) else None
+    if key_of is not None:
+        theirs = await parts.broker.saved_sign_in(key_of)
+        if isinstance(theirs, Failure) or theirs.who is None:
+            return f"It isn't known whose account {escaped(key_of)} is."
+        if theirs.who.key != item.who.key:
+            return (
+                f"That's {escaped(item.who.shown)}, and the key is of"
+                f" {escaped(theirs.who.shown)}. Nothing was saved."
+            )
+    return await not_this_account(server, item.who, folder, parts.broker)
 
 
 def _refused(line: str, reason: str, parts: ConnectorParts) -> int:

@@ -684,13 +684,34 @@ def test_a_known_client_is_only_one_of_a_sign_in_made_for_this_file(
     assert asyncio.run(broker.known_client("calendar")) is None
 
 
-def test_a_typed_client_is_known_to_each_server_of_its_issuer(tmp_path: Path) -> None:
+def test_a_typed_client_is_given_to_another_server_only_when_you_choose_it(
+    tmp_path: Path,
+) -> None:
     world = World(tmp_path, oauth_item())
     # Notes is signed in and files, at the same issuer, is not.
-    client = asyncio.run(world.broker(servers(SIGN_IN)).known_client("files"))
+    broker = world.broker(servers(SIGN_IN))
+    assert asyncio.run(broker.known_client("files")) is None
+    client = asyncio.run(broker.known_client("files", "notes"))
     assert client is not None and client.client_id == "made-up-client"
     # A client registered for one server is that server's alone.
-    assert asyncio.run(world.broker(servers(DYNAMIC)).known_client("files")) is None
+    dynamic = world.broker(servers(DYNAMIC))
+    assert asyncio.run(dynamic.known_client("files", "notes")) is None
+    assert asyncio.run(broker.known_client("files", "nobody")) is None
+
+
+def test_a_server_s_own_client_goes_before_the_one_you_chose(tmp_path: Path) -> None:
+    world = World(tmp_path, oauth_item())
+    both = servers(SIGN_IN)
+    record = both["files"]
+    world.store_item(
+        "files",
+        oauth_item(
+            client_id="made-up-own-client",
+            bound=bound_values(record.sign_in, record.transport),
+        ),
+    )
+    client = asyncio.run(world.broker(both).known_client("files", "notes"))
+    assert client is not None and client.client_id == "made-up-own-client"
 
 
 @pytest.mark.parametrize(
@@ -709,7 +730,7 @@ def test_a_typed_client_is_never_given_to_a_server_of_another_kind(
     world = World(tmp_path, oauth_item())
     both = servers(SIGN_IN)
     both["files"] = ServerSignIn(HTTP, replace(SIGN_IN, **changed))
-    assert asyncio.run(world.broker(both).known_client("files")) is None
+    assert asyncio.run(world.broker(both).known_client("files", "notes")) is None
 
 
 def test_a_client_registered_for_one_server_is_not_typed_for_another(
@@ -718,7 +739,7 @@ def test_a_client_registered_for_one_server_is_not_typed_for_another(
     world = World(tmp_path, oauth_item())
     both = servers(SIGN_IN)
     both["notes"] = ServerSignIn(HTTP, replace(SIGN_IN, client="dynamic"))
-    assert asyncio.run(world.broker(both).known_client("files")) is None
+    assert asyncio.run(world.broker(both).known_client("files", "notes")) is None
 
 
 def test_a_saved_sign_in_is_read_with_nothing_sent(tmp_path: Path) -> None:
@@ -726,10 +747,10 @@ def test_a_saved_sign_in_is_read_with_nothing_sent(tmp_path: Path) -> None:
     world = World(tmp_path, oauth_item(refresh_expires_at=ends))
     broker = world.broker(servers())
     assert asyncio.run(broker.saved_sign_in("notes")) == SavedSignIn(
-        SINCE, datetime.fromisoformat(ends)
+        SINCE, datetime.fromisoformat(ends), None
     )
     world.store_item("notes", oauth_item())
-    assert asyncio.run(broker.saved_sign_in("notes")) == SavedSignIn(SINCE, None)
+    assert asyncio.run(broker.saved_sign_in("notes")) == SavedSignIn(SINCE, None, None)
     world.store_item("notes", None)
     missing = asyncio.run(broker.saved_sign_in("notes"))
     assert isinstance(missing, Failure) and missing.kind == "needs_user"
@@ -741,5 +762,5 @@ def test_a_typed_token_s_end_is_the_end_of_its_day_in_utc(tmp_path: Path) -> Non
     world.store_item("files", static_item("2026-11-26"))
     broker = world.broker({"files": ServerSignIn(LOCAL, StaticSignIn("static"))})
     assert asyncio.run(broker.saved_sign_in("files")) == SavedSignIn(
-        SINCE, datetime(2026, 11, 27, tzinfo=UTC)
+        SINCE, datetime(2026, 11, 27, tzinfo=UTC), None
     )

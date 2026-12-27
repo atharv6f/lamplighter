@@ -190,6 +190,7 @@ def approved(
     )
     return ConnectorServer(
         name=mapping.server,
+        service=mapping.service,
         transport=mapping.transport,
         sign_in=mapping.sign_in,
         timeout_seconds=mapping.timeout_seconds,

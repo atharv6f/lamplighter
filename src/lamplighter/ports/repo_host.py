@@ -8,11 +8,16 @@ from lamplighter.ports.failure import Failure
 
 @dataclass(frozen=True, slots=True)
 class HostedRepo:
-    """One repository: its name as `owner/name`, its default branch, who sees it."""
+    """One repository: its name as `owner/name`, its default branch, who sees it.
+
+    `pushed` is when it was changed last, as an ISO 8601 time in UTC, and
+    empty for one never pushed to.
+    """
 
     name: str
     default_branch: str
     private: bool
+    pushed: str = ""
 
 
 class RepoHost(Protocol):
@@ -20,8 +25,8 @@ class RepoHost(Protocol):
 
     Callers can rely on this:
 
-    - `repos` gives each repository the account's sign-in reaches, once, the
-      one changed last first. It asks again at each call, so a repository you
+    - `repos` gives each repository the sign-in reaches, once, the one
+      changed last first. It asks again at each call, so a repository you
       let the sign-in reach since shows. A list longer than the adapter reads
       is cut at its end, never in the middle.
     - An account that is not signed in is `needs_user`, and one whose
