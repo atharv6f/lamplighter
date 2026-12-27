@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 from lamplighter.adapters.sqlite import SqliteJobStore
-from lamplighter.ports import Failure, JobPut, SavedJob, ScheduledJob, Standing
+from lamplighter.ports import AtTimes, Failure, JobPut, SavedJob, ScheduledJob, Standing
 from scripts.made_up_jobs import saved_in, set_jobs
 from tests.sqlite.helpers import opened
 
@@ -53,3 +53,12 @@ def jobs_on(connection: sqlite3.Connection) -> tuple[ScheduledJob, ...]:
 def job_saved(connection: sqlite3.Connection, job_id: str) -> ScheduledJob:
     """Give one job as it is saved now."""
     return next(job for job in jobs_on(connection) if job.id == job_id)
+
+
+def day_times(job: ScheduledJob) -> AtTimes:
+    """Give the times of day and the days of a job with that one start, or none."""
+    match job.starts:
+        case (AtTimes() as only,):
+            return only
+        case _:
+            return AtTimes((), ())

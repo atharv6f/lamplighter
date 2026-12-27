@@ -54,9 +54,9 @@ class StoredDraft:
     """One draft as its file holds it.
 
     `replaces` is the hash of the saved job it changes, None for a new job.
-    `check` names the drafted check in the draft's own checks folder. It is None for a change
-    that keeps the job's check, and for a coding job, which its
-    repository's tests judge.
+    `check` names the drafted check in the draft's own checks folder. It is
+    None for a change that keeps the job's check, and for a coding job, which
+    its repository's tests judge.
     """
 
     draft_id: str

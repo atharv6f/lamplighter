@@ -171,7 +171,7 @@ class Service:
                     deps=self.deps,
                     run_parts=self.run_parts,
                     rehearsal_parts=self.rehearsal_parts,
-                    rehearsal_row=self.yours.get,
+                    rehearsal_row=self.rehearsal_row,
                     jobs=JobSessions(self.ledger),
                     settled=self.settle,
                     ready=ready,
@@ -188,6 +188,9 @@ class Service:
             for lane, ready in zip(self.lanes, self.readies, strict=True)
         ]
         self.worker = self.workers[0]
+
+    async def rehearsal_row(self, key: str) -> OccurrenceRow | None:
+        return self.yours.get(key)
 
     async def run_parts(
         self, events: Sequence[Event], job: OccurrenceRow | None, private: bool

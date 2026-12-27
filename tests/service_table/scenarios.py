@@ -174,7 +174,7 @@ class ServiceScenario:
     The tools are the built-in ones on a real work folder when
     `in_a_folder` is set, and you undo the run whose reply you were shown,
     at the terminal, when `undoes` is set. `check_file` is the file of the
-    check or the wake test the jobs file names, if any, and `pages` the made-up pages
+    check or the wake test the job names, if any, and `pages` the made-up pages
     `web_fetch` gives, by address, beside the other tools. `in_share` puts
     a candidate in share in the store before the first process, its report
     within limits; when it has no wait, you promote it in the app, with

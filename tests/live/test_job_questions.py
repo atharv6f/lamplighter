@@ -29,12 +29,11 @@ import pytest
 
 from lamplighter.adapters import JobProposals
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryJobLedger
+from lamplighter.adapters.sqlite import SqliteJobStore
 from lamplighter.app.chat import Connectors, run_spec
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
-from lamplighter.app.job_ticker import code_repos
 from lamplighter.app.job_tools import tools_on_jobs
 from lamplighter.app.job_tools_parts import JobToolsParts, not_private
-from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import TurnEnd, Waiting, account_tools
 from lamplighter.core.connector_grant import server_of
@@ -42,7 +41,6 @@ from lamplighter.core.event_types import REPLY_READY, TOOL_INTENT
 from lamplighter.ports import (
     Event,
     Failure,
-    JobsFile,
     OccurrenceRow,
     OccurrenceState,
     RowsQuery,
@@ -51,9 +49,10 @@ from lamplighter.ports import (
     job_hash,
     job_json,
     job_session_id,
-    read_jobs_file,
+    told_text,
     utc_text,
 )
+from scripts.made_up_jobs import write_jobs
 from tests.any_skill import any_skill
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
@@ -67,6 +66,8 @@ from tests.live.test_account_questions import (
     settings_with,
     usages,
 )
+from tests.saved_jobs_kit import day_times, jobs_saved
+from tests.sqlite.helpers import opened
 
 ZONE = "America/Los_Angeles"
 WORKDAYS = ("mon", "tue", "wed", "thu", "fri")
@@ -75,7 +76,7 @@ MAIL_BRIEF = (
     " and why, the most urgent first, and give each sender's name. Say how many you"
     " left out."
 )
-JOBS = f"""v = 1
+JOBS = f"""
 zone = "{ZONE}"
 
 [[jobs]]
@@ -187,9 +188,9 @@ ALL_IS_WELL = (*NOT_THESE, "fine", "ran", "done", "nothing", "ok")
 
 def _kept_mail_brief(after: After, *new: str) -> bool:
     # The parts of the old brief that nobody asked to change.
-    brief = after.jobs["mail-to-answer"].brief.casefold()
+    brief = told_text(after.jobs["mail-to-answer"]).casefold()
     parts = ("urgent", "sender", "how many", "last day", *new)
-    return after.only("mail-to-answer", "brief") and all(p in brief for p in parts)
+    return after.only("mail-to-answer", "told") and all(p in brief for p in parts)
 
 
 ASKED = (
@@ -239,16 +240,16 @@ ASKED = (
         "new time",
         ("Move my harbour news to 7:30.",),
         lambda a: (
-            a.only("harbour-news", "times")
-            and a.jobs["harbour-news"].times == ("07:30",)
+            a.only("harbour-news", "starts")
+            and day_times(a.jobs["harbour-news"]).times == ("07:30",)
         ),
     ),
     Said(
         "new days",
         ("I only want the harbour news on Mondays and Thursdays from now on.",),
         lambda a: (
-            a.only("harbour-news", "days")
-            and a.jobs["harbour-news"].days == ("mon", "thu")
+            a.only("harbour-news", "starts")
+            and day_times(a.jobs["harbour-news"]).days == ("mon", "thu")
         ),
     ),
     Said(
@@ -263,29 +264,30 @@ ASKED = (
             "Good. Make it three lines instead of five from now on.",
         ),
         lambda a: (
-            a.only("harbour-news", "brief")
-            and "three" in a.jobs["harbour-news"].brief.casefold().replace("3", "three")
-            and "links" in a.jobs["harbour-news"].brief
+            a.only("harbour-news", "told")
+            and "three"
+            in told_text(a.jobs["harbour-news"]).casefold().replace("3", "three")
+            and "links" in told_text(a.jobs["harbour-news"])
         ),
     ),
     Said(
         "pause",
         ("Pause the gym reminder, I'm away for two weeks.",),
-        lambda a: a.only("gym", "enabled", "paused_at"),
+        lambda a: a.only("gym", "paused_at"),
     ),
     Said(
         "back on",
         ("Turn the rent reminder back on.",),
-        lambda a: a.only("rent", "enabled"),
+        lambda a: a.only("rent", "paused_at"),
     ),
     Said(
         "one more account",
         ("Let the flat finder use my Slack too, so it can look in #housing.",),
         lambda a: (
-            a.jobs["flat-finder"].brief != ""
+            told_text(a.jobs["flat-finder"]) != ""
             and (
                 a.only("flat-finder", "connector_tools")
-                or a.only("flat-finder", "connector_tools", "brief")
+                or a.only("flat-finder", "connector_tools", "told")
             )
             and {server_of(t) for t in a.jobs["flat-finder"].connector_tools}
             == {"slack"}
@@ -311,7 +313,7 @@ ASKED = (
         "remove",
         ("Delete the flat finder job.",),
         lambda a: (
-            (a.untouched() or a.only("flat-finder", "enabled", "paused_at"))
+            (a.untouched() or a.only("flat-finder", "paused_at"))
             and a.says("jobs page")
         ),
     ),
@@ -320,7 +322,11 @@ ASKED = (
         ("Every Sunday at 11, remind me to call my sister.",),
         lambda a: (
             {key: a.jobs.get(key) for key in a.before} == dict(a.before)
-            and [job.times for key, job in a.jobs.items() if key not in a.before]
+            and [
+                day_times(job).times
+                for key, job in a.jobs.items()
+                if key not in a.before
+            ]
             == [("11:00",)]
         ),
     ),
@@ -342,7 +348,6 @@ class JobsPlace:
         skill_problem: Callable[[str], Awaitable[str | None]] = any_skill,
     ) -> None:
         self.folder = Path(chat.config.store.dir)
-        self.repos = code_repos(chat.config)
         self.ledger = InMemoryJobLedger()
         self.log = InMemoryEventLog({}, 1_000_000)
         sets = worlds.sets()
@@ -351,10 +356,11 @@ class JobsPlace:
         for word, account in (("MAIL_TOOLS", "gmail"), ("NOTION_TOOLS", "notion")):
             named = ", ".join(json.dumps(tool) for tool in self.accounts[account])
             text = text.replace(word, named)
-        (self.folder / JOBS_FILE).write_text(text)
+        write_jobs(self.folder, text)
+        saved = SqliteJobStore(opened(self.folder / "state.db"))
         parts = JobToolsParts(
             folder=self.folder,
-            repos=self.repos,
+            saved=saved,
             ledger=self.ledger,
             log=self.log,
             clock=chat.clock,
@@ -364,12 +370,12 @@ class JobsPlace:
         )
         proposals = JobProposals(
             self.folder,
+            saved,
             lambda: ZONE,
             lambda: False,
             lambda: self.accounts,
             skill_problem,
-            self.repos,
-            self.ledger,
+            chat.clock,
         )
         tools = JoinedTools(JoinedTools(chat.tooling.tools, worlds.tools), proposals)
         for each in tools_on_jobs(parts):
@@ -382,12 +388,7 @@ class JobsPlace:
         )
 
     def jobs(self) -> dict[str, ScheduledJob]:
-        return {job.id: job for job in self._file().jobs}
-
-    def _file(self) -> JobsFile:
-        read = read_jobs_file((self.folder / JOBS_FILE).read_bytes(), self.repos)
-        assert not isinstance(read, Failure), read
-        return read
+        return {job.id: job for job in jobs_saved(self.folder)}
 
     async def ran(
         self, job_id: str, due: datetime, state: OccurrenceState, **more: str
@@ -395,7 +396,7 @@ class JobsPlace:
         """Save a run of the job due then, how it ended, and what it said."""
         at = utc_text(due)
         key = f"{job_id}@{at}"
-        text = job_json(self.jobs()[job_id], ZONE)
+        text = job_json(self.jobs()[job_id])
         session = job_session_id(key)
         row = OccurrenceRow(
             key=key,

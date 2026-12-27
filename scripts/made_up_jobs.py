@@ -77,12 +77,25 @@ async def set_jobs(
     before = {each.job.id: each.job for each in await saved_in(connection)}
     for gone in before.keys() - {job.id for job in jobs}:
         connection.execute("DELETE FROM jobs WHERE job_id = ?", (gone,))
+    used = await store.used_ids()
+    if isinstance(used, Failure):
+        raise RuntimeError(used.message)
     for place, job in enumerate(jobs):
         old = before.get(job.id)
         if old == job:
             continue
+        at = MADE_AT.format(place)
+        if old is None and job.id in used:
+            # A session of a script that runs again brings its own job back,
+            # which the store refuses to anybody else.
+            connection.execute(
+                "INSERT INTO jobs (job_id, made_at, setup, standing, v)"
+                " VALUES (?, ?, ?, NULL, 1)",
+                (job.id, at, job_json(job)),
+            )
+            continue
         was = None if old is None else job_hash(job_json(old))
-        saved = await store.put(JobPut(job, was), MADE_AT.format(place))
+        saved = await store.put(JobPut(job, was), at)
         if isinstance(saved, Failure):
             raise RuntimeError(saved.message)
 

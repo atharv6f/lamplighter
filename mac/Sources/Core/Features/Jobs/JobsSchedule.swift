@@ -56,7 +56,7 @@ func jobsDays(_ days: [Weekday]?) -> AppWords {
     if set == Set(week) { return "Every day" }
     if set == Set(week.prefix(5)) { return "Weekdays" }
     if set == Set(week.suffix(2)) { return "Weekends" }
-    // In the week's order, whatever order the jobs file wrote them in.
+    // In the week's order, whatever order they came in.
     let named = week.filter(set.contains).map(jobsDayName)
     let unknown = days.filter { !week.contains($0) }.map { _ in jobsUnknownDay }
     return jobsWordList(named + unknown)

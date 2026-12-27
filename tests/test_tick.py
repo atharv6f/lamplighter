@@ -13,7 +13,7 @@ from lamplighter.ports import (
     job_session_id,
     utc_text,
 )
-from tests.schedule_kit import paused, job, jobs_of, utc
+from tests.schedule_kit import job, jobs_of, paused, utc
 
 
 def plan(
