@@ -3,15 +3,16 @@
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 
 import pytest
 
-from lamplighter.app.keep_awake import keep_awake
+from lamplighter.app.keep_awake import keep_awake, keep_awake_on_power
 
 
-def caffeinated() -> list[str]:
+def caffeinated(what: str) -> list[str]:
     found = subprocess.run(
-        ["/usr/bin/pgrep", "-f", f"caffeinate -dims -w {os.getpid()}"],
+        ["/usr/bin/pgrep", "-f", f"caffeinate {what} -w {os.getpid()}"],
         capture_output=True,
         text=True,
         check=False,
@@ -20,12 +21,17 @@ def caffeinated() -> list[str]:
 
 
 @pytest.mark.mac
-def test_caffeinate_runs_on_this_process_until_stopped() -> None:
+@pytest.mark.parametrize(
+    ("start", "what"), [(keep_awake, "-dims"), (keep_awake_on_power, "-s")]
+)
+def test_caffeinate_runs_on_this_process_until_stopped(
+    start: Callable[[], Callable[[], None]], what: str
+) -> None:
     assert sys.platform == "darwin"
-    assert caffeinated() == []
-    stop = keep_awake()
+    assert caffeinated(what) == []
+    stop = start()
     try:
-        assert len(caffeinated()) == 1
+        assert len(caffeinated(what)) == 1
     finally:
         stop()
-    assert caffeinated() == []
+    assert caffeinated(what) == []

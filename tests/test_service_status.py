@@ -74,6 +74,7 @@ def test_the_status_names_the_run_working_in_each_lane() -> None:
         jobs=NO_JOBS,
         # Handed on to the text as it was counted at the start.
         unused_copies=2,
+        paused_since=None,
     )
     text = asyncio.run(status_of(parts, safe_mode=False, leaves_mac=False))
     assert (
@@ -116,6 +117,7 @@ def _parts(caps_log: EventLog | None = None) -> StatusParts:
         health=None,
         jobs=NO_JOBS,
         unused_copies=0,
+        paused_since=None,
     )
 
 
