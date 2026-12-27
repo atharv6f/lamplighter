@@ -2,6 +2,7 @@
 
 import asyncio
 import io
+import re
 import sys
 import zipfile
 from datetime import date, datetime, time
@@ -55,7 +56,8 @@ def test_days_and_times_are_texts_and_only_days_say_so() -> None:
 
 def test_a_formula_has_the_answer_the_file_holds_and_an_error_is_none() -> None:
     data = workbook(Teas=((2, "=A1*2", "=1/0"),))
-    sheet = part_of(data, SHEET)
+    # openpyxl writes an empty tag in two ways, by which XML library is there.
+    sheet = re.sub(r"<v ?/>|<v></v>", "<v />", part_of(data, SHEET))
     sheet = sheet.replace("<f>A1*2</f><v />", "<f>A1*2</f><v>4</v>")
     sheet = sheet.replace("<f>1/0</f><v />", "<f>1/0</f><v>#DIV/0!</v>")
     sheet = sheet.replace('<c r="C1"', '<c r="C1" t="e"')
