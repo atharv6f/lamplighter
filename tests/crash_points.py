@@ -176,7 +176,7 @@ READS: Mapping[str, frozenset[str]] = {
     "KeyCheck": frozenset({"check"}),
     "ActStore": frozenset({"find"}),
     "ArtifactLibrary": frozenset(
-        {"head", "get", "get_at", "part_at", "versions", "all", "find"}
+        {"head", "get", "get_at", "part_at", "versions", "all", "deleted", "find"}
     ),
     "ArtifactComments": frozenset({"on"}),
     "FolderStore": frozenset({"all", "filed"}),

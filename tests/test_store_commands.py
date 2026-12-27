@@ -125,7 +125,8 @@ def test_delete_keeps_the_session_for_30_days_with_its_blob(
     assert capsys.readouterr().out == (
         "Deleted session sess-a. You can bring it back for 30 days.\n"
     )
-    assert not (folder / AUDIT_FOLDER / "sess-a").exists()
+    # Its audit packets are kept with it, and go when it is emptied.
+    assert (folder / AUDIT_FOLDER / "sess-a").exists()
     assert store_command(tmp_path, "sessions") == 0
     assert "sess-a" not in capsys.readouterr().out
     connection = opened(folder / "state.db")
