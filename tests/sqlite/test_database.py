@@ -579,12 +579,12 @@ def test_a_version_7_store_gains_the_run_lookup_and_it_finds_a_saved_run(
     assert any("USING INDEX events_run" in row[-1] for row in plan), plan
 
 
-def test_a_version_15_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> None:
+def test_a_version_17_store_gains_the_indexes_a_search_reads(tmp_path: Path) -> None:
     path = tmp_path / "state.db"
     connection = opened(path)
     for index in ("events_named", "events_privacy"):
         connection.execute(f"DROP INDEX {index}")
-    connection.execute("PRAGMA user_version = 15")
+    connection.execute("PRAGMA user_version = 17")
     connection.commit()
     connection.close()
     moved = opened(path)

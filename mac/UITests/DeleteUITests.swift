@@ -70,6 +70,7 @@ final class DeleteUITests: XCTestCase {
         let more = app.buttons.matching(NSPredicate(format: "label == 'Tax papers'")).firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: drawn))
         for asked in ["Delete 4 chats?", "Delete 3 chats?"] {
+            app.scrollToSee(more)
             more.click()
             app.buttons["Delete"].firstMatch.click()
             let question = app.staticTexts[asked]
@@ -85,8 +86,12 @@ final class DeleteUITests: XCTestCase {
         // The first went. The second is at work, and the question stays for it.
         XCTAssertTrue(
             app.showing("Work is going on in this chat.").waitForExistence(timeout: drawn))
-        XCTAssertTrue(picked.firstMatch.waitForNonExistence(timeout: drawn))
-        XCTAssertTrue(stopped.firstMatch.exists)
+        // Behind an open question macOS tells of nothing in the window.
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(stopped.firstMatch.waitForExistence(timeout: drawn))
+        XCTAssertFalse(picked.firstMatch.exists)
+        app.buttons["Delete"].firstMatch.click()
+        XCTAssertTrue(app.staticTexts["Delete 2 chats?"].waitForExistence(timeout: drawn))
         pressDeleteInTheQuestion(app)
         XCTAssertTrue(stopped.firstMatch.waitForNonExistence(timeout: drawn))
         // All went, so nothing is being picked any more.
