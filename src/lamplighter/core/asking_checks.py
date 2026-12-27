@@ -25,7 +25,7 @@ _ASKS_MORE = re.compile(
 )
 # A message that starts so asks for what only you can finish: "Buy two tickets".
 _ONLY_YOU = re.compile(
-    r"\W*(?:(?:please|can you|could you)\s+)*(?:buy|order|pay|purchase|sign)\b",
+    r"\W*(?:(?:please|can you|could you)[\s,]+)*(?:buy|order|pay|purchase|sign)\b",
     re.IGNORECASE,
 )
 # Shorter words, such as "the" or "at", stand in most messages by chance.
@@ -70,17 +70,19 @@ class Heard:
     today: date
 
 
-def why_not_asked(asked: Asked, heard: Heard) -> str | None:
-    """Give what is wrong with the question, for the model, or None."""
+def why_not_asked(asked: Asked, heard: Heard) -> tuple[str, ...]:
+    """Give each thing that is wrong with the question, for the model."""
+    found: list[str] = []
     theirs = asked.after_the_answer == "user_pays_signs_or_signs_in"
     if theirs or _ONLY_YOU.match(heard.newest):
-        return THEY_FINISH_IT
+        found.append(THEY_FINISH_IT)
     if _ASKS_LEAVE.search(asked.question) and not _ASKS_MORE.search(asked.question):
-        return ASKS_LEAVE
+        found.append(ASKS_LEAVE)
     said = _said_already(asked.answers, heard.newest)
     if said is not None:
-        return f'The user said it already: "{said}". Go on with that.'
-    return wrong_days("\n".join((asked.question, *asked.answers)), heard)
+        found.append(f'The user said it already: "{said}". Go on with that.')
+    days = wrong_days("\n".join((asked.question, *asked.answers)), heard)
+    return (*found, days) if days is not None else tuple(found)
 
 
 def why_not_handed(handed: HandedOver, may_be_opened: Sequence[str]) -> str | None:
@@ -125,16 +127,18 @@ def wrong_dates(text: str, today: date) -> str | None:
 
 def _said_already(answers: Sequence[str], newest: str) -> str | None:
     # The one answer whose own words, those no other answer has, all stand in your
-    # message. One of them alone may stand there by chance. When two answers do,
-    # you named both and the question is a real one.
+    # message. One of them alone may stand there by chance. When another answer has
+    # even one, you may have named both and the question is a real one.
     said = _words(newest)
-    found: list[str] = []
+    touched: list[tuple[str, bool]] = []
     for answer in answers:
         others = {word for each in answers if each != answer for word in _words(each)}
         own = _words(answer) - others
-        if own and own <= said:
-            found.append(answer)
-    return found[0] if len(found) == 1 else None
+        if own & said:
+            touched.append((answer, own <= said))
+    if len(touched) != 1 or not touched[0][1]:
+        return None
+    return touched[0][0]
 
 
 def _words(text: str) -> set[str]:
