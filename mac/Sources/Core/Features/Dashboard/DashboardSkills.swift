@@ -66,7 +66,8 @@ public func dashboardSkills(
         let used = inUse.compactMap { skill in skill.lastUsed.map { (skill, $0) } }
             .sorted { $0.1.at.date > $1.1.at.date }
         return DashboardSkills(
-            toCheck: inUse.compactMap { skill in
+            // One the owner turned off rests because they said so.
+            toCheck: inUse.filter(\.on).compactMap { skill in
                 whyToCheck(skill, now: now).map {
                     DashboardSkill(id: skill.name, name: skillName(skill.name), why: $0)
                 }

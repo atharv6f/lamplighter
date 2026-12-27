@@ -1,6 +1,7 @@
 """Your skills through the link: saved, gone back and removed, each in use at once."""
 
 import asyncio
+import dataclasses
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -8,10 +9,13 @@ from typing import Any, cast
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryEventLog
+from lamplighter.app.config_record import Draft, own_folder_of, read_draft
 from lamplighter.app.folder_writes import write_own_file
 from lamplighter.app.link import skills
 from lamplighter.app.link.configs import VERSION_COLLECTIONS
 from lamplighter.app.link.skills import skill_get, skill_list, skills_mark
+from lamplighter.app.own_context import loadable
+from lamplighter.app.own_files import ReadSkill
 from lamplighter.app.skill_header import skill_file_text, with_outside_mark
 from lamplighter.app.skill_history import skill_rev, skill_texts
 from lamplighter.core.link import SkillUses
@@ -680,3 +684,94 @@ def test_a_link_that_counts_no_uses_says_so_with_none(tmp_path: Path) -> None:
     save(link)
     skill = got(link).skill
     assert (skill.loaded, skill.asked, skill.last_used) == (None, None, None)
+
+
+# The switch.
+
+
+def switch(link: VersionLink, on: bool) -> object:
+    return link.act("skill.switch", name="careful", on=on)
+
+
+def own_skills(link: VersionLink) -> tuple[ReadSkill, ...]:
+    found = read_draft(link.stores.settings)
+    assert isinstance(found, Draft), found
+    return own_folder_of(found.record).skills
+
+
+def test_a_skill_turned_off_is_kept_and_no_run_is_offered_it(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    before = got(link)
+    later(link)
+    skill = saved_skill(switch(link, False))
+    assert (skill["on"], skill["state"]) == (False, "in_use")
+    assert [each.name for each in own_skills(link)] == ["careful"]
+    assert loadable(own_skills(link)) == ()
+    read = got(link)
+    assert read.text == before.text and read.versions == ()
+    assert read.skill == dataclasses.replace(before.skill, on=False)
+
+
+def test_a_skill_turned_on_again_is_as_it_was(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    file = skill_file(link).read_bytes()
+    before = got(link)
+    switch(link, False)
+    assert saved_skill(switch(link, True))["on"] is True
+    assert skill_file(link).read_bytes() == file
+    assert got(link) == dataclasses.replace(before, at_pos=got(link).at_pos)
+    assert [each.name for each in loadable(own_skills(link))] == ["careful"]
+
+
+def test_an_edit_and_a_going_back_leave_a_skill_turned_off(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    first = got(link).skill.skill_rev
+    switch(link, False)
+    later(link)
+    assert saved_skill(save(link, OTHER_WORDS, first))["on"] is False
+    assert (got(link).skill.on, got(link).text.text) == (False, OTHER_WORDS)
+    later(link)
+    found = saved_skill(link.act("skill.go_back", name="careful", to=first))
+    assert found["on"] is False
+    assert (got(link).skill.on, got(link).text.text) == (False, WORDS)
+
+
+def test_a_switch_that_stands_so_already_changes_nothing(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    rows = rows_of(link.stores)
+    # Your edit by hand would refuse a switch, and this is none.
+    skill_file(link).write_text(skill_file_text("careful", LINE, "By hand.\n"))
+    assert saved_skill(switch(link, True))["on"] is True
+    assert rows_of(link.stores) == rows
+
+
+def test_a_switch_of_a_skill_that_is_not_there_is_refused(tmp_path: Path) -> None:
+    refused(switch(in_use_link(tmp_path), False), "no_such")
+
+
+def test_a_switch_does_not_write_over_a_copy_you_edited_by_hand(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    by_hand = skill_file_text("careful", LINE, "Edited at the Mac.\n")
+    skill_file(link).write_text(by_hand)
+    refused(switch(link, False), "changed_since_shown")
+    assert skill_file(link).read_text() == by_hand
+
+
+def test_a_skill_with_other_texts_is_read_with_them(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    folder = skill_file(link).parent
+    (folder / "references").mkdir(parents=True)
+    skill_file(link).write_text(skill_file_text("careful", LINE, WORDS))
+    (folder / "references" / "shape.md").write_text("See https://made-up.example/a.\n")
+    link.draft_put_in_use()
+    read = got(link)
+    assert [(file.name, file.text.source) for file in read.files] == [
+        ("shape.md", "you")
+    ]
+    # The sites are named for a skill you did not write yourself.
+    assert read.websites == ()

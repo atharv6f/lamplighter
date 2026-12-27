@@ -126,7 +126,8 @@ class ToolResult:
     the images it found, already prepared and kept. The model reads only
     the text and the images. `clean` is for a tool whose entry says that
     its results hold text from outside: it says that this one does not, so
-    it is not marked or wrapped as such.
+    it is not marked or wrapped as such. `others_skill` says it holds the
+    instructions of a skill someone else wrote.
     """
 
     text: str
@@ -136,6 +137,7 @@ class ToolResult:
     tests: TestsOnTree | None = None
     images: tuple[ImagePart, ...] = ()
     clean: bool = False
+    others_skill: bool = False
 
 
 @dataclass(frozen=True, slots=True)
