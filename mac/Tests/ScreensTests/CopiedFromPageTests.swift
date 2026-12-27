@@ -133,12 +133,14 @@ import WebKit
     @Test func aCopyMadeInAnotherAppIsLeftAlone() {
         defer { board.releaseGlobally() }
         let app = App()
-        let watch = CopyWatch(board, isInFront: { app.isInFront })
+        // Its own, or every other test running beside it would hear that the
+        // app comes to the front.
+        let news = NotificationCenter()
+        let watch = CopyWatch(board, news: news, isInFront: { app.isInFront })
         watch.start()
         pageCopies("Rent")
         board.setData(Data("https://example.com".utf8), forType: CopiedFromPage.webKit)
-        NotificationCenter.default.post(
-            name: NSApplication.willBecomeActiveNotification, object: nil)
+        news.post(name: NSApplication.willBecomeActiveNotification, object: nil)
         app.isInFront = true
         watch.stop()
         #expect(board.string(forType: .html) != nil)

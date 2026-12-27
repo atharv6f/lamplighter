@@ -83,6 +83,7 @@ import AppKit
 /// press.
 @MainActor final class CopyWatch {
     private let board: NSPasteboard
+    private let news: NotificationCenter
     private let isInFront: @MainActor () -> Bool
     /// The board's count of changes when it was last found in order.
     private var seen = 0
@@ -97,10 +98,11 @@ import AppKit
     private static let longestWait = 20
 
     init(
-        _ board: NSPasteboard = .general,
+        _ board: NSPasteboard = .general, news: NotificationCenter = .default,
         isInFront: @escaping @MainActor () -> Bool = { NSApplication.shared.isActive }
     ) {
         self.board = board
+        self.news = news
         self.isInFront = isInFront
     }
 
@@ -121,7 +123,7 @@ import AppKit
         // The Mac slows an app that is behind, so what another app copied
         // may not have been looked at yet. Once this app is in front, it
         // would be taken for the page's.
-        comingBack = NotificationCenter.default.addObserver(
+        comingBack = news.addObserver(
             forName: NSApplication.willBecomeActiveNotification, object: nil, queue: nil
         ) { [weak self] _ in MainActor.assumeIsolated { self?.look() } }
     }
@@ -133,7 +135,7 @@ import AppKit
         look()
         watching?.cancel()
         watching = nil
-        if let comingBack { NotificationCenter.default.removeObserver(comingBack) }
+        if let comingBack { news.removeObserver(comingBack) }
         comingBack = nil
     }
 
