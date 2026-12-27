@@ -4,11 +4,13 @@ A comment, a link and Earlier versions all hang on a part's id. A model that
 writes a deck anew may leave the ids out, so the words say which is which.
 """
 
+import re
 from collections import Counter, defaultdict, deque
 from collections.abc import Callable, Sequence
 
 # Two texts less alike than this are two things, not one that was changed.
 _LEAST_ALIKE = 0.4
+_TAG = re.compile(r"<[^>]*>")
 
 
 def paired(
@@ -44,9 +46,10 @@ def _alone_between(
     for at in range(news):
         if at in pairs or at - 1 not in ends or at + 1 not in ends:
             continue
-        old = ends[at - 1] + 1
-        if ends[at + 1] == old + 1 and old not in used and may_be(at, old):
-            found[at] = old
+        between = range(ends[at - 1] + 1, ends[at + 1])
+        free = [old for old in between if old not in used]
+        if len(free) == 1 and may_be(at, free[0]):
+            found[at] = free[0]
     return found
 
 
@@ -57,8 +60,8 @@ def _most_alike(
     may_be: Callable[[int, int], bool],
 ) -> dict[int, int]:
     used = set(pairs.values())
-    now = {at: Counter(x.split()) for at, x in enumerate(after) if at not in pairs}
-    was = {at: Counter(x.split()) for at, x in enumerate(before) if at not in used}
+    now = {at: Counter(_words(x)) for at, x in enumerate(after) if at not in pairs}
+    was = {at: Counter(_words(x)) for at, x in enumerate(before) if at not in used}
     likely = sorted(
         (-_likeness(words, others), new, old)
         for new, words in now.items()
@@ -76,3 +79,8 @@ def _likeness(one: Counter[str], other: Counter[str]) -> float:
     # The share of the words that both have.
     both = (one & other).total()
     return 2 * both / ((one.total() + other.total()) or 1)
+
+
+def _words(html: str) -> list[str]:
+    # Two boxes are not alike because both are tables.
+    return _TAG.sub(" ", html).split()

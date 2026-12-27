@@ -1,6 +1,7 @@
 // The pages the service waits for the app to lay out: read when their list
 // changes, laid out one at a time, and answered.
 
+import Foundation
 import LinkRecords
 import Observation
 
@@ -48,11 +49,24 @@ import Observation
 
     private func answer(_ wanted: PageLayoutWanted) async {
         var found: String?
-        if let shown = await artifact(wanted) { found = await measure(shown) }
+        if let shown = await artifact(wanted), let measured = await measure(shown),
+            Self.fits(measured)
+        {
+            found = measured
+        }
         // A page that can't be laid out is answered too, so nothing waits
         // for it in vain.
         await acts.control(for: Calls.pageLayoutAnswer).press(
             PageLayoutAnswerParams(layout: wanted.id, found: found))
+    }
+
+    /// The most bytes an answer takes in its line. The service ends the
+    /// connection at a line of more than a mebibyte, and an act that got no
+    /// answer is sent again.
+    static let longest = 1_000_000
+
+    private static func fits(_ measured: String) -> Bool {
+        ((try? JSONEncoder().encode(measured))?.count ?? .max) <= longest
     }
 
     private func artifact(_ wanted: PageLayoutWanted) async -> ShownArtifact? {

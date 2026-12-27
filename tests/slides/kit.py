@@ -100,10 +100,10 @@ def named(at: ArtifactAt, label: str) -> str:
     return found
 
 
-def text_of(at: ArtifactAt) -> str:
-    """Give the whole deck as a model writes it."""
+def text_of(at: ArtifactAt, part: str | None = None) -> str:
+    """Give the deck, or one part of it, as a model writes it."""
     form = SlidesForm(MadeUpLayout())
-    return form.written(at, form.scope(at, None))
+    return form.written(at, form.scope(at, part))
 
 
 def with_body(at: ArtifactAt, part: str, html: str) -> ArtifactAt:

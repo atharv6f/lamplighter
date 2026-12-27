@@ -79,14 +79,14 @@ enum SlidesPage {
         html,body{height:100%;margin:0}\
         body:has(main){display:flex;flex-direction:column;overflow:hidden}\
         main{flex:1;min-height:0;position:relative;margin:28px 28px 0}\
-        main>div{position:absolute;left:50%;top:50%;width:1920px;height:1080px;overflow:hidden;\
+        main>div{position:absolute;left:50%;top:50%;width:1920px;height:1080px;contain:strict;\
         border-radius:20px;box-shadow:0 4px 56px rgba(33,31,28,.12)}\
         nav{display:flex;flex:none;gap:10px;justify-content:safe center;overflow-x:auto;\
         padding:28px}\
         nav button{flex:none;width:92px;height:52px;padding:0;border:0;border-radius:6px;\
-        overflow:hidden;background:none;box-shadow:0 0 0 1px #e1ddd6}\
+        contain:strict;overflow:hidden;background:none;box-shadow:0 0 0 1px #e1ddd6}\
         nav button[aria-current=true]{box-shadow:0 0 0 2px #1e1c19}\
-        nav button div{width:1920px;height:1080px;transform:scale(.0482);\
+        nav button div{width:1920px;height:1080px;contain:strict;transform:scale(.0482);\
         transform-origin:0 0;pointer-events:none}\
         [data-presents] body{background:#000}[data-presents] nav{display:none}\
         [data-presents] main{margin:0}\

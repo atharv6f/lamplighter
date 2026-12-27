@@ -127,6 +127,10 @@ def test_every_kind_of_thing_on_a_slide_is_read() -> None:
         (("items", 0, "spot", "x"), True),
         (("items", 0, "corner"), "12"),
         (("items", 1, "runs", 0, "text"), "x" * 20_001),
+        (("items", 0, "spot", "x"), 10**400),
+        (("items", 1, "runs", 0, "text"), "half an emoji \ud83d"),
+        (("items", 3, "columns"), []),
+        (("items", 3, "columns"), [1] * 3_001),
         (("items", 1, "align"), "justify"),
         (("items", 1, "heading"), 1),
         (("items", 2, "items"), {}),
@@ -152,7 +156,9 @@ def test_a_value_of_another_kind_makes_it_no_layout(
     assert found.kind == "invalid_input"
 
 
-@pytest.mark.parametrize("kind", ["off_slide", "cut_off", "overlap", "small"])
+@pytest.mark.parametrize(
+    "kind", ["off_slide", "cut_off", "overlap", "small", "covered"]
+)
 def test_every_fault_the_app_can_find_is_read(kind: str) -> None:
     found = copy.deepcopy(MEASURED)
     found["slides"][0]["faults"][0]["kind"] = kind
@@ -189,3 +195,12 @@ def test_a_failure_of_the_road_is_passed_on() -> None:
         return closed
 
     assert run(AppSlidesLayout(no_answer).lay_out(ARTIFACT, 3)) == closed
+
+
+def test_a_size_no_file_can_hold_is_made_the_largest_one() -> None:
+    found = copy.deepcopy(MEASURED)
+    found["slides"][0]["items"][1]["line"] = 90_000
+    laid_out = read(found)
+    assert isinstance(laid_out, LaidOutSlides)
+    text = laid_out.slides[0].items[1]
+    assert isinstance(text, TextSpot) and text.line == 3_000

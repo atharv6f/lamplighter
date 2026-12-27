@@ -4,17 +4,21 @@
 // and keys that are real, never on ones a page made up.
 const WIDTH = 1920, HEIGHT = 1080;
 const presents = () => document.documentElement.hasAttribute("data-presents");
-let host, deck, stage, row, slides = [], shown = 0;
+let frame, stage, row, slides = [], shown = 0;
 
 const fit = () => {
   const room = stage.getBoundingClientRect();
   const scale = Math.min(room.width / WIDTH, room.height / HEIGHT);
-  host.style.transform = `translate(-50%, -50%) scale(${scale})`;
+  frame.style.transform = `translate(-50%, -50%) scale(${scale})`;
 };
 
 const go = (to) => {
   shown = Math.min(Math.max(to, 0), slides.length - 1);
-  slides.forEach((slide, place) => slide.toggleAttribute("data-shown", place === shown));
+  slides.forEach(({ slide, display }, place) => {
+    // Written on the slide itself, where no style of the deck wins over it.
+    if (place === shown) slide.style.display = display;
+    else slide.style.setProperty("display", "none", "important");
+  });
   [...row.children].forEach((small, place) => small.setAttribute("aria-current", String(place === shown)));
   row.children[shown]?.scrollIntoView({ block: "nearest", inline: "nearest" });
   say(JSON.stringify({ slide: shown + 1, of: slides.length }));
@@ -43,18 +47,19 @@ const sheet = (css) => {
 };
 
 const set = () => {
-  host = document.querySelector("[data-slides]");
-  deck = host.shadowRoot;
-  slides = [...deck.querySelectorAll("section")];
+  const host = document.querySelector("[data-slides]"), deck = host.shadowRoot;
+  slides = [...deck.querySelectorAll("section")].map((slide) => ({ slide, display: slide.style.display }));
   lamplighter.charts.draw();
   stage = document.createElement("main");
   row = document.createElement("nav");
+  // The deck's style can move the element it stands in, and never this one.
+  frame = document.createElement("div");
   const styles = [...deck.querySelectorAll("style")].map((style) => sheet(style.textContent));
-  row.append(...slides.map((slide, place) => smallOf(slide, place, styles)));
+  row.append(...slides.map(({ slide }, place) => smallOf(slide, place, styles)));
   host.before(stage);
-  stage.append(host);
+  stage.append(frame);
+  frame.append(host);
   stage.after(row);
-  deck.adoptedStyleSheets = [sheet("section:not([data-shown]) { display: none !important; }")];
   new ResizeObserver(fit).observe(stage);
   fit();
   go(0);
@@ -63,8 +68,7 @@ const set = () => {
 const turns = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, " ": 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 };
 addEventListener("keydown", (event) => {
   if (!event.isTrusted || event.metaKey || event.ctrlKey || event.altKey) return;
-  if (event.key === "Escape" && presents()) say(JSON.stringify({ ends: true }));
-  else if (event.key === "Home") go(0);
+  if (event.key === "Home") go(0);
   else if (event.key === "End") go(slides.length - 1);
   // A space on a small slide presses it.
   else if (event.key in turns && !(event.key === " " && !presents())) go(shown + turns[event.key]);
