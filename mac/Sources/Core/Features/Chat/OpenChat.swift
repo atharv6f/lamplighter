@@ -84,6 +84,11 @@ import Observation
         comments = ChatComments(session: session, acts: acts, loader: source.loader)
         model = ChatModel(session: session, acts: acts, loader: source.loader)
         unsent = acts?.draft(of: session, typed: typed) ?? ChatDraft(text: typed, attachments: nil)
+        comments.takeBack = { [unsent] text in
+            guard !unsent.text.contains(where: { !$0.isWhitespace }) else { return false }
+            unsent.text = text
+            return true
+        }
     }
 
     /// The page, from the store and the reads.
@@ -152,7 +157,7 @@ import Observation
     private func sendComment() async {
         let text = draft
         draft = ""
-        if let back = await comments.send(text), !hasDraft { draft = back }
+        await comments.send(text)
     }
 
     /// The owner picked a skill from the list over the composer. The "/" and

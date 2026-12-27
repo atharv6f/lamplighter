@@ -31,6 +31,9 @@ public struct CommentCard: Sendable, Equatable, Identifiable {
     /// The number of the last line, which each press on the card names.
     public var last: Int { lines.last?.number ?? 0 }
 
+    /// The newest version it made, or 0.
+    var landedIn: Int { lines.compactMap(\.landedIn).max() ?? 0 }
+
     /// The card, or nil for a comment that was kept or undone.
     init?(_ comment: Comment) {
         guard let newest = comment.lines.last else { return nil }

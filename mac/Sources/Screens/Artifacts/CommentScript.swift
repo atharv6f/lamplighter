@@ -25,6 +25,9 @@ enum CommentScript {
             (node, ...given) => from.prototype[name].call(node, ...given)
         const textOf = get(Node, 'textContent'), rootOf = get(Document, 'documentElement')
         const isIn = get(Node, 'isConnected')
+        // What the page hides is no name for a part.
+        const seenText = node => node instanceof HTMLElement
+            ? get(HTMLElement, 'innerText')(node) : textOf(node)
         const closest = act(Element, 'closest'), read = act(Element, 'getAttribute')
         const write = act(Element, 'setAttribute'), clear = act(Element, 'removeAttribute')
         const box = act(Element, 'getBoundingClientRect')
@@ -44,32 +47,53 @@ enum CommentScript {
 
         // A press on something of the page's own is for the page.
         const itsOwn = 'a[href], button, input, select, textarea, summary, label, [role=button]'
+        const nameOf = node => seenText(node).trim().slice(0, 200)
+        const wordsOf = range => range ? range.toString().trim().slice(0, 4000) : ''
+        const picked = () => {
+            const now = getSelection()
+            return now?.rangeCount && !now.isCollapsed ? now.getRangeAt(0).cloneRange() : null
+        }
         let began = null
         addEventListener('mousedown', event => {
             began = event.isTrusted && event.button === 0 && event.target instanceof Element
-                ? {from: event.target, x: event.clientX, y: event.clientY} : null
+                ? started(event) : null
         }, true)
+        // What is under the pointer is noted before the page hears of the
+        // press, so that the page can't put another part in its place.
+        const started = event => {
+            const from = event.target, part = partAt(from)
+            return {
+                from, x: event.clientX, y: event.clientY,
+                part: part ? read(part, 'data-part') : null, name: nameOf(part ?? from),
+            }
+        }
         addEventListener('mouseup', event => {
             const start = began
             began = null
             if (!event.isTrusted || !start) return
             const far = Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4
-            // The words marked are only known once the press is over.
-            setTimeout(() => pressed(start.from, far))
+            // A press on marked words clears them only once it is over. Words
+            // that the page marks meanwhile are not the owner's.
+            const range = picked(), words = wordsOf(range)
+            setTimeout(() => pressed(start, far, words && wordsOf(picked()) === words ? range : null))
         }, true)
         addEventListener('keydown', event => {
             if (event.isTrusted && event.key === 'Escape') tell({say: 'let_go'})
         }, true)
 
-        const pressed = (from, far) => {
-            const picked = getSelection()
-            const range = picked?.rangeCount && !picked.isCollapsed ? picked.getRangeAt(0) : null
-            const words = range ? range.toString().trim().slice(0, 4000) : ''
-            // A pull that marked no words moved something of the page's own.
-            if (!words && (far || closest(from, itsOwn))) return
-            const part = (words && partAt(range.commonAncestorContainer)) || partAt(from)
+        const pressed = (start, far, range) => {
+            const words = wordsOf(range)
+            if (!words) {
+                // A pull that marked no words moved something of the page's own.
+                if (far || closest(start.from, itsOwn)) return
+                tell({say: 'pressed', press: {
+                    part: start.part, label: start.name, words: '', before: '', after: '',
+                }})
+                return
+            }
+            const part = partAt(range.commonAncestorContainer) ?? partAt(start.from)
             const around = {before: '', after: ''}
-            if (words && part) {
+            if (part) {
                 const before = new Range(), after = new Range()
                 before.setStart(part, 0)
                 before.setEnd(range.startContainer, range.startOffset)
@@ -80,7 +104,7 @@ enum CommentScript {
             }
             tell({say: 'pressed', press: {
                 part: part ? read(part, 'data-part') : null,
-                label: textOf(part ?? from).trim().slice(0, 200), words, ...around,
+                label: nameOf(part ?? start.from), words, ...around,
             }})
         }
 

@@ -51,7 +51,7 @@ private func text(_ words: String, _ source: TextSource = .you) -> MarkedText {
 /// A comment whose lines are in these states, a minute apart.
 private func comment(
     _ name: String, _ states: CommentState..., on place: Int? = 1, from minute: Int = 0,
-    changed: Bool = false, parts: [Int] = []
+    changed: Bool = false, parts: [Int] = [], landedIn: Int? = nil
 ) -> LinkRecords.Comment {
     LinkRecords.Comment(
         id: CommentId(rawValue: name), artifact: id, part: place.map(part),
@@ -62,7 +62,8 @@ private func comment(
             return CommentLine(
                 number: place + 1, at: at(minute + place), by: mine ? .you : .lamplighter,
                 state: state,
-                text: text("\(state.rawValue) \(place + 1)", mine ? .you : .model))
+                text: text("\(state.rawValue) \(place + 1)", mine ? .you : .model),
+                landedIn: state == .done ? landedIn : nil)
         })
 }
 
@@ -87,6 +88,8 @@ private func comment(
     let long = String(repeating: "x", count: 5_000)
     let much = try #require(PressedPart(press(id, long, words: long), in: artifact))
     #expect(much.marked?.words.count == PressedPart.mostMarked)
+    #expect(much.shownMarked == RecordText(much.marked?.words ?? ""))
+    #expect(some.shownMarked == RecordText("bread"))
     #expect(much.label == RecordText(String(repeating: "x", count: 59) + "…"))
 }
 
@@ -94,6 +97,11 @@ private func comment(
     let pressed = try #require(PressedPart(press(nil, "Rent"), in: shown(parts: 1)))
     #expect(pressed.part == part(1))
     #expect(pressed.marked == MarkedWords(before: "", words: "Rent", after: ""))
+    #expect(pressed.shownMarked == nil)
+    // No more goes along than the label shows.
+    let long = String(repeating: "x", count: 100)
+    let cut = try #require(PressedPart(press(nil, long), in: shown(parts: 1)))
+    #expect(cut.label == RecordText((cut.marked?.words ?? "") + "…"))
 }
 
 @Test func onlyWhatTheScriptCanSayIsHeard() {
@@ -231,7 +239,7 @@ private func comment(
     let saved = comment(made, .waiting, on: 2)
     await rig.farEnd.write(
         resultLine(callNumber(call), ArtifactCommentReturns(comment: saved, atPos: 2)))
-    #expect(await sent == nil)
+    await sent
     #expect(rig.comments.rows.map(\.onItsWay) == [nil])
     // The service's own record takes its row's place.
     await rig.holds([saved])
@@ -244,9 +252,14 @@ private func comment(
     let rig = await Beside()
     rig.comments.press(press(part(1).rawValue), in: try shown())
     let part = rig.comments.pressed
+    var back: [String] = []
+    rig.comments.takeBack = {
+        back.append($0); return true
+    }
     async let sent = rig.comments.send("Shorter")
     await rig.refuse("no_such")
-    #expect(await sent == "Shorter")
+    await sent
+    #expect(back == ["Shorter"])
     #expect(rig.comments.pressed == part)
     #expect(rig.comments.rows.isEmpty)
     #expect(rig.comments.refused != nil)
@@ -296,32 +309,39 @@ private func comment(
     async throws
 {
     let rig = await Beside()
-    let saved = ["c1", "c2", "c3"].map { comment($0, .waiting, .done, changed: true) }
+    // The first one written changed the artifact last but one.
+    let landed = ["c1": 8, "c2": 7, "c3": 9]
+    let saved = ["c1", "c2", "c3"].map {
+        comment($0, .waiting, .done, changed: true, landedIn: landed[$0])
+    }
     await rig.holds(saved)
     async let pressed: Void = rig.comments.undoAll(rig.beside.cards.done)
     let first = await rig.answer(
         ArtifactCommentUndoReturns(comment: saved[2], changedUpTo: nil, atPos: 2))
     let second = await rig.answer(
-        ArtifactCommentUndoReturns(comment: saved[1], changedUpTo: 9, atPos: 2))
+        ArtifactCommentUndoReturns(comment: saved[0], changedUpTo: 9, atPos: 2))
     await pressed
     #expect(first["comment"] == .string("c3"))
-    #expect(second["comment"] == .string("c2"))
-    #expect(rig.comments.question?.card.id.rawValue == "c2")
+    #expect(second["comment"] == .string("c1"))
+    #expect(rig.comments.question?.card.id.rawValue == "c1")
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aLatePressSaysWhyItDidNothing() async throws {
     let rig = await Beside()
     await rig.holds([comment("c1", .waiting, .asks)])
     let card = try rig.card("c1")
-    async let replied = rig.comments.reply(card, "Bread")
+    rig.comments.replies[card.id] = "Bread"
+    async let replied = rig.comments.reply(card)
     await rig.refuse("changed_since_shown")
     #expect(await replied == false)
+    #expect(rig.comments.replies[card.id] == "Bread")
     #expect(rig.comments.problems[card.id]?.message?.text == "made-up words")
-    async let again = rig.comments.reply(card, "Bread")
+    async let again = rig.comments.reply(card)
     let sent = await rig.answer(
         ArtifactCommentReplyReturns(comment: comment("c1", .waiting, .asks, .waiting), atPos: 2))
     #expect(await again)
     #expect(sent["text"] == .string("Bread"))
+    #expect(rig.comments.replies.isEmpty)
     #expect(rig.comments.problems.isEmpty)
 }
 
@@ -334,6 +354,139 @@ private func comment(
     #expect(rig.beside.marks.contains(#""follow":"\#(part(2).rawValue)""#))
     rig.beside.heard(#"{"say":"place","top":140}"#)
     #expect(rig.beside.place == 140)
-    rig.comments.show(CommentId(rawValue: "c1"))
+    rig.comments.show(CommentId(rawValue: "c1"), on: id)
     #expect(rig.beside.partToShow == part(2).rawValue)
+}
+
+/// Sends a comment and drops the link before its answer. The composer the
+/// text goes back to is empty, or not.
+@MainActor private func sentWithNoAnswer(_ rig: Beside, composerIsEmpty: Bool) async throws
+    -> Composer
+{
+    let composer = Composer(isEmpty: composerIsEmpty)
+    rig.comments.takeBack = { composer.take($0) }
+    rig.comments.press(press(part(1).rawValue), in: try shown())
+    async let sent: Void = rig.comments.send("Shorter")
+    _ = await sentCall(rig.farEnd)
+    rig.acts.sendSwitch.mayBeSent = false
+    await rig.farEnd.close()
+    await sent
+    #expect(rig.comments.rows.map(\.onItsWay) == [.notConfirmed])
+    return composer
+}
+
+/// Where a text that saved nothing goes back to.
+@MainActor private final class Composer {
+    var texts: [String] = []
+    var isEmpty: Bool
+
+    init(isEmpty: Bool) { self.isEmpty = isEmpty }
+
+    func take(_ text: String) -> Bool {
+        if isEmpty { texts.append(text) }
+        return isEmpty
+    }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aCommentRefusedWhenItGoesAgainByItselfComesBack()
+    async throws
+{
+    let rig = await Beside()
+    let composer = try await sentWithNoAnswer(rig, composerIsEmpty: true)
+    let farEnd = await rig.acts.linkBack()
+    let call = await sentCall(farEnd)
+    await farEnd.write(refusalLine(callNumber(call), madeUpRefusal("no_such", kind: .conflict)))
+    await rig.acts.until { rig.comments.rows.isEmpty }
+    #expect(composer.texts == ["Shorter"])
+    #expect(rig.comments.pressed?.part == part(1))
+    #expect(rig.comments.refused != nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRefusedCommentStaysWhileTheComposerHasOtherWords()
+    async throws
+{
+    let rig = await Beside()
+    let composer = try await sentWithNoAnswer(rig, composerIsEmpty: false)
+    let farEnd = await rig.acts.linkBack()
+    let first = await sentCall(farEnd)
+    await farEnd.write(refusalLine(callNumber(first), madeUpRefusal("no_such", kind: .conflict)))
+    // The composer was asked by then, since the refusal is noted just before.
+    await rig.acts.until { rig.comments.refused != nil }
+    #expect(rig.comments.rows.map(\.onItsWay) == [.notSaved])
+    // The same comment goes again, and the second refusal gives it back.
+    composer.isEmpty = true
+    let name = try #require(rig.comments.rows.first?.comment)
+    async let again: Void = rig.comments.tryAgain(name)
+    let second = await sentCall(farEnd)
+    guard case .object(let params)? = second["params"] else {
+        Issue.record("no comment was sent")
+        return
+    }
+    #expect(params["comment"] == .string(name.rawValue))
+    await farEnd.write(refusalLine(callNumber(second), madeUpRefusal("no_such", kind: .conflict)))
+    await again
+    #expect(composer.texts == ["Shorter"])
+    #expect(rig.comments.rows.isEmpty)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theCommentsStayWhenTheyCannotBeReadAgain()
+    async throws
+{
+    let rig = await Beside()
+    await rig.holds([comment("c1", .waiting, .done, on: 2, parts: [2])])
+    let rows = rig.comments.rows
+    let marks = rig.beside.marks
+    let loader = rig.acts.link.loader
+    async let chatAgain: Void = loader.tryAgain(Calls.sessionComments, rig.comments.read)
+    await rig.refuse("made_up")
+    await chatAgain
+    async let pageAgain: Void = loader.tryAgain(Calls.artifactComments, rig.beside.read)
+    await rig.refuse("made_up")
+    await pageAgain
+    if case .loaded = loader.state(Calls.sessionComments, rig.comments.read) {
+        Issue.record("the read did not fail")
+    }
+    #expect(rig.comments.rows == rows)
+    #expect(rig.beside.marks == marks)
+    #expect(rig.beside.cards.cards.count == 1)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aCommentGoneFromALaterListIsNotDrawnFromItsSend()
+    async throws
+{
+    let rig = await Beside()
+    await rig.holds([])
+    rig.comments.press(press(part(1).rawValue), in: try shown())
+    async let sent: Void = rig.comments.send("Shorter")
+    let call = await sentCall(rig.farEnd)
+    guard case .object(let params)? = call["params"], case .string(let made)? = params["comment"]
+    else { return }
+    let saved = ArtifactCommentReturns(comment: comment(made, .waiting), atPos: 2)
+    await rig.farEnd.write(resultLine(callNumber(call), saved))
+    await sent
+    // The list asked for before it was saved doesn't have it yet.
+    #expect(rig.comments.rows.count == 1)
+    async let again: Void = rig.acts.link.loader.tryAgain(Calls.sessionComments, rig.comments.read)
+    await rig.answer(SessionCommentsReturns(comments: [], rev: Rev(rawValue: "2"), atPos: 3))
+    await again
+    #expect(rig.comments.rows.isEmpty)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aCommentIsGoneToOnceAndOnTheArtifactItIsOn()
+    async throws
+{
+    let rig = await Beside()
+    await rig.holds([comment("c1", .waiting, .done, on: 2)])
+    let name = CommentId(rawValue: "c1")
+    rig.comments.show(name, on: id)
+    // The page before it closes only now.
+    rig.comments.closed(ArtifactId(rawValue: "a-00000000000b"))
+    #expect(rig.beside.partToShow == part(2).rawValue)
+    rig.comments.cameIntoView()
+    #expect(rig.beside.partToShow == nil)
+    #expect(rig.comments.shown?.comment == name)
+    rig.comments.show(name, on: id)
+    #expect(rig.beside.partToShow == part(2).rawValue)
+    rig.comments.closed(id)
+    #expect(rig.comments.shown == nil)
 }

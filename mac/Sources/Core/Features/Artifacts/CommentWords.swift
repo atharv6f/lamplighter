@@ -31,6 +31,8 @@ public enum CommentWords {
     public static let reply: AppWords = "Reply"
     /// In that field while it is empty.
     public static let replyPrompt: AppWords = "Reply"
+    /// Under what the owner wrote, when nothing of it was saved.
+    public static let notSaved: AppWords = "Not saved"
     /// Under an answer whose change was taken back.
     public static let undone: AppWords = "Undone"
     /// Takes back all that is done.

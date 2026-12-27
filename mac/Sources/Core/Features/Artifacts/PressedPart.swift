@@ -18,6 +18,10 @@ public struct PressedPart: Sendable, Equatable {
     public let label: RecordText
     /// The words in it the owner marked, or nil for the whole part.
     public let marked: MarkedWords?
+    /// The same words as the owner sees them before the comment goes, or nil
+    /// when the label says it all. A page can choose other words than those
+    /// the owner marked.
+    public let shownMarked: RecordText?
 
     /// The most characters of a name.
     static let mostInLabel = 60
@@ -38,14 +42,18 @@ public struct PressedPart: Sendable, Equatable {
         label = RecordText(
             name.count <= Self.mostInLabel
                 ? name : String(name.prefix(Self.mostInLabel - 1)) + "…")
-        let words = said.words.isEmpty && whole ? said.label : said.words
-        marked =
-            words.isEmpty
-            ? nil
-            : MarkedWords(
-                before: words == said.words ? said.before : "",
-                words: String(words.prefix(Self.mostMarked)),
-                after: words == said.words ? said.after : "")
+        if !said.words.isEmpty {
+            let words = String(said.words.prefix(Self.mostMarked))
+            marked = MarkedWords(before: said.before, words: words, after: said.after)
+            shownMarked = RecordText(words)
+        } else {
+            // Only what the label shows goes along, since a page can hold
+            // words nobody sees.
+            let words = String(name.prefix(Self.mostInLabel - 1))
+            marked =
+                whole && !words.isEmpty ? MarkedWords(before: "", words: words, after: "") : nil
+            shownMarked = nil
+        }
     }
 }
 

@@ -9,8 +9,8 @@ import Observation
 @MainActor @Observable public final class ChatComments {
     /// The part the next message goes to. Nil while it goes to the chat.
     public private(set) var pressed: PressedPart?
-    /// The comment whose card and part are brought into view.
-    public private(set) var shown: CommentId?
+    /// The comment the owner went to from the chat.
+    public private(set) var shown: ShownComment?
     /// The refusal of the last comment sent, drawn above the composer until
     /// the next press.
     public private(set) var refused: ActAfter?
@@ -21,12 +21,18 @@ import Observation
     /// The Undo that would lose a later change too, until the owner says.
     public private(set) var question: LaterChange?
 
+    /// What the owner typed under each answer and has not sent.
+    public var replies: [CommentId: String] = [:]
+
     /// The comments on their way, in the order they were written.
     private var sends: [CommentSend] = []
 
     @ObservationIgnored private let session: SessionId
     @ObservationIgnored private let acts: ActRunner?
     @ObservationIgnored private let loader: ReadLoader
+    /// Takes back the text of a comment that saved nothing, and says whether
+    /// it did: a composer with other words in it doesn't.
+    @ObservationIgnored var takeBack: @MainActor (String) -> Bool = { _ in false }
 
     init(session: SessionId, acts: ActRunner?, loader: ReadLoader) {
         self.session = session
@@ -43,15 +49,16 @@ import Observation
 
     /// The rows of the chat's comments, oldest first.
     var rows: [CommentRow] {
-        let saved: [Comment] =
-            if case .loaded(let answer) = loader.state(Calls.sessionComments, read) {
-                answer.comments
-            } else { [] }
+        let saved = loader.newestAnswer(Calls.sessionComments, read)?.comments ?? []
         let held = Set(saved.map(\.id))
         let rows = saved.flatMap(commentRows).sorted {
             ($0.at?.date ?? .distantFuture) < ($1.at?.date ?? .distantFuture)
         }
-        return rows + sends.filter { !held.contains($0.id) }.map(\.row)
+        // A list asked for after a comment was saved says itself what became
+        // of it.
+        let number = loader.answerNumber(Calls.sessionComments, read)
+        let notHeld = sends.filter { !held.contains($0.id) && ($0.savedBefore ?? .max) >= number }
+        return rows + notHeld.flatMap(\.rows)
     }
 
     /// The owner pressed something in the page of an artifact. A press on
@@ -69,19 +76,26 @@ import Observation
     /// The artifact's page closed, or another one took its place.
     public func closed(_ artifact: ArtifactId) {
         if pressed?.artifact == artifact { pressed = nil }
-        shown = nil
+        // The owner may be on the way to a comment on another one.
+        if shown?.artifact == artifact { shown = nil }
         question = nil
     }
 
     /// The owner went to a comment from the chat.
-    public func show(_ comment: CommentId) {
-        shown = comment
+    public func show(_ comment: CommentId, on artifact: ArtifactId) {
+        shown = ShownComment(comment: comment, artifact: artifact, isInView: false)
     }
 
-    /// Sends a comment on the part pressed. It gives the text back when
-    /// nothing was saved, with the part still pressed.
-    func send(_ text: String) async -> String? {
-        guard let acts, let part = pressed else { return text }
+    /// The page went to it. A later version of the page stays where the owner
+    /// scrolled to since.
+    public func cameIntoView() {
+        shown?.isInView = true
+    }
+
+    /// Sends a comment on the part pressed. A text that saved nothing goes
+    /// back into the composer, with the part pressed again.
+    func send(_ text: String) async {
+        guard let acts, let part = pressed else { return }
         let send = CommentSend(
             ArtifactCommentParams(
                 comment: acts.newComment(), artifact: part.artifact, part: part.part,
@@ -91,27 +105,34 @@ import Observation
         pressed = nil
         sends.append(send)
         await send.control.press(send.params)
-        return settle(send)
+        settle(send)
     }
 
-    /// The owner pressed "Try again" on a comment with no answer. The same
-    /// comment goes again, and the service saves it once.
+    /// The owner pressed "Try again" on a comment that has no answer, or was
+    /// not taken. The same comment goes again, and the service saves it once.
     public func tryAgain(_ comment: CommentId) async {
         guard let send = sends.first(where: { $0.id == comment }) else { return }
+        refused = nil
         if send.control.state == .notConfirmed {
             await send.control.tryAgain()
         } else {
             await send.control.press(send.params)
         }
-        _ = settle(send)
+        settle(send)
     }
 
     /// The owner said more under an answer. It gives whether that was saved.
-    public func reply(_ card: CommentCard, _ text: String) async -> Bool {
-        await press(
+    @discardableResult public func reply(_ card: CommentCard) async -> Bool {
+        guard let text = replies[card.id], text.contains(where: { !$0.isWhitespace }) else {
+            return false
+        }
+        let saved = await press(
             Calls.artifactCommentReply,
-            ArtifactCommentReplyParams(comment: card.id, after: card.last, text: text), on: card
-        ) != nil
+            ArtifactCommentReplyParams(comment: card.id, after: card.last, text: text), on: card)
+        // A reply that was not saved stays in its field, and so does what
+        // was typed meanwhile.
+        if saved != nil, replies[card.id] == text { replies[card.id] = nil }
+        return saved != nil
     }
 
     /// The owner pressed "Keep", or "Close" on an answer with no change.
@@ -144,12 +165,12 @@ import Observation
         for card in cards { await keep(card) }
     }
 
-    /// The owner pressed "Undo all". The newest goes first, since a later
-    /// one may stand on an earlier one, and the first that asks stops the
-    /// rest: what the owner says to it decides what is left.
+    /// The owner pressed "Undo all". The newest change goes first, since a
+    /// later one may stand on an earlier one, and the first that asks stops
+    /// the rest: what the owner says to it decides what is left.
     public func undoAll(_ cards: [CommentCard]) async {
         question = nil
-        for card in cards.reversed() {
+        for card in cards.sorted(by: { $0.landedIn > $1.landedIn }) {
             guard card.changed else {
                 await keep(card)
                 continue
@@ -191,16 +212,43 @@ import Observation
         return control.result
     }
 
-    private func settle(_ send: CommentSend) -> String? {
+    private func settle(_ send: CommentSend) {
+        guard sends.contains(where: { $0 === send }) else { return }
         switch send.control.state {
+        case .done:
+            send.savedBefore = loader.sendNumber(Calls.sessionComments, read)
+            return
         case .refused(let refusal): refused = refusedAfter(refusal)
         case .ended(.notSent): break
-        default: return nil
+        default: return settleLater(send)
         }
+        // With other words in the composer it stays a row of its own, which
+        // says that it was not saved.
+        guard takeBack(send.params.text) else { return }
         sends.removeAll { $0 === send }
         if pressed == nil { pressed = send.part }
-        return send.params.text
     }
+
+    /// A send with no answer goes once more by itself when the link is back
+    /// soon, and what comes of that has to be settled too.
+    private func settleLater(_ send: CommentSend) {
+        withObservationTracking {
+            _ = send.control.state
+        } onChange: { [weak self] in
+            // The change is told of just before it is made.
+            Task { @MainActor in self?.settle(send) }
+        }
+    }
+}
+
+/// A comment the owner went to from the chat.
+public struct ShownComment: Sendable, Equatable {
+    /// The comment, whose card is drawn as the one meant.
+    public let comment: CommentId
+    /// The artifact it is on.
+    let artifact: ArtifactId
+    /// Whether the page went to its part already.
+    var isInView: Bool
 }
 
 /// An Undo that waits for the owner: something in the same place changed
@@ -214,7 +262,7 @@ public struct LaterChange: Sendable, Equatable {
 }
 
 /// One comment on its way.
-@MainActor private final class CommentSend {
+@MainActor @Observable private final class CommentSend {
     let params: ArtifactCommentParams
     let part: PressedPart
     let control: ActControl<ArtifactCommentParams, ArtifactCommentReturns>
@@ -230,16 +278,24 @@ public struct LaterChange: Sendable, Equatable {
 
     var id: CommentId { params.comment }
 
-    var row: CommentRow {
-        let onItsWay: CommentOnItsWay? =
+    /// The number of the newest read of the list when it was saved. Nil until
+    /// then.
+    var savedBefore: Int?
+
+    /// Its rows until the service's list holds it: as the service gave it
+    /// once it is saved, and as it was typed before that.
+    var rows: [CommentRow] {
+        if let saved = control.result?.comment { return commentRows(saved) }
+        let onItsWay: CommentOnItsWay =
             switch control.state {
+            case .refused, .ended(.notSent): .notSaved
             case .notConfirmed, .ended: .notConfirmed
-            case .done: nil
             default: .sending
             }
-        return CommentRow(
+        let row = CommentRow(
             comment: id, line: 1, artifact: params.artifact, label: part.label,
             words: .typed(RecordText(params.text)), onItsWay: onItsWay, answer: nil,
             undone: false, at: nil)
+        return [row]
     }
 }

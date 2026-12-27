@@ -61,32 +61,46 @@ struct CommentRowView: View {
         let note = TextRole.note.on(ground)
         switch row.onItsWay {
         case .sending: Phrase(ChatWords.sending, note)
-        case .notConfirmed:
-            HStack(spacing: Space.inCard) {
-                Phrase(ActWords.notConfirmed, note)
-                ChatLink(ActWords.offer(.tryAgain)) {
-                    Task { await comments.tryAgain(row.comment) }
-                }
-            }
+        case .notConfirmed: again(after: ActWords.notConfirmed, note)
+        case .notSaved: again(after: CommentWords.notSaved, note)
         case nil: EmptyView()
+        }
+    }
+
+    private func again(after words: AppWords, _ note: TextRole) -> some View {
+        HStack(spacing: Space.inCard) {
+            Phrase(words, note)
+            ChatLink(ActWords.offer(.tryAgain)) {
+                Task { await comments.tryAgain(row.comment) }
+            }
         }
     }
 
     /// Opens the artifact at the comment.
     private func open() {
-        comments.show(row.comment)
+        comments.show(row.comment, on: row.artifact)
         context.navigation.open(.artifact(session, row.artifact))
     }
 }
 
 /// Under the message box, while a part is pressed: what the next message is
-/// on, and the cross that lets it go.
+/// on, with the words marked in it, and the cross that lets it go.
 struct PressedPartLine: View {
     let part: PressedPart
     let letGo: () -> Void
     @Environment(\.ground) private var ground
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            name
+            if let marked = part.shownMarked {
+                RecordTextView(marked, role: TextRole.note.on(ground)).lineLimit(3)
+            }
+        }
+        .padding(.leading, Space.inControl)
+    }
+
+    private var name: some View {
         HStack(spacing: Space.related) {
             IconView(.edit, size: .size14)
                 .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
@@ -95,7 +109,6 @@ struct PressedPartLine: View {
             IconButton(.close, CommentWords.letGo, size: .small, action: letGo)
             Spacer(minLength: 0)
         }
-        .padding(.leading, Space.inControl)
     }
 }
 

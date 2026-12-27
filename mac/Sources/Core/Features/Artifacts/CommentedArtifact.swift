@@ -33,10 +33,7 @@ import Observation
 
     /// The open comments.
     public var cards: CommentCards {
-        guard case .loaded(let answer) = loader.state(Calls.artifactComments, read) else {
-            return CommentCards([])
-        }
-        return CommentCards(answer.comments)
+        CommentCards(loader.newestAnswer(Calls.artifactComments, read)?.comments ?? [])
     }
 
     /// The card that stands beside its part: the only one, unless it is on
@@ -57,12 +54,12 @@ import Observation
         ).text
     }
 
-    /// The part of the comment the owner went to from the chat.
+    /// The part of the comment the owner went to from the chat, until the
+    /// page is there.
     public var partToShow: String? {
-        guard case .loaded(let answer) = loader.state(Calls.artifactComments, read) else {
-            return nil
-        }
-        return answer.comments.first { $0.id == comments.shown }?.part?.rawValue
+        guard let shown = comments.shown, !shown.isInView else { return nil }
+        let answer = loader.newestAnswer(Calls.artifactComments, read)
+        return answer?.comments.first { $0.id == shown.comment }?.part?.rawValue
     }
 
     /// Takes in what the script in the page said.

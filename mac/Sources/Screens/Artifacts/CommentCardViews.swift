@@ -73,7 +73,6 @@ private struct AllDoneBar: View {
 private struct CommentCardView: View {
     let card: CommentCard
     let comments: ChatComments
-    @State private var reply = ""
     @State private var replying = false
     @FocusState private var focused: Bool
 
@@ -94,7 +93,7 @@ private struct CommentCardView: View {
             if comments.question?.card.id == card.id {
                 laterChange
             } else {
-                if card.state == .asks || replying { field }
+                if card.state == .asks || replying || !reply.wrappedValue.isEmpty { field }
                 if card.state != .working { presses }
             }
             if let problem = comments.problems[card.id] {
@@ -102,7 +101,7 @@ private struct CommentCardView: View {
             }
         }
         .disabled(comments.busy.contains(card.id) || !comments.canWrite)
-        .commentCard(isShown: comments.shown == card.id)
+        .commentCard(isShown: comments.shown?.comment == card.id)
         .accessibilityElement(children: .contain)
     }
 
@@ -117,13 +116,13 @@ private struct CommentCardView: View {
     }
 
     private var field: some View {
-        TextField(text: $reply, axis: .vertical) {
+        TextField(text: reply, axis: .vertical) {
             Text(verbatim: CommentWords.reply.text)
         }
         .lineLimit(1...6)
         .focused($focused)
         .fieldLook()
-        .emptyWords(CommentWords.replyPrompt, isEmpty: reply.isEmpty)
+        .emptyWords(CommentWords.replyPrompt, isEmpty: reply.wrappedValue.isEmpty)
         .onSubmit(send)
         .onExitCommand { replying = false }
     }
@@ -137,7 +136,7 @@ private struct CommentCardView: View {
                 TextLink(CommentWords.close) { Task { await comments.keep(card) } }
             }
             Spacer(minLength: 0)
-            if card.state == .done, !replying {
+            if card.state == .done, !replying, reply.wrappedValue.isEmpty {
                 TextLink(CommentWords.reply) {
                     replying = true
                     focused = true
@@ -147,14 +146,16 @@ private struct CommentCardView: View {
     }
 
     private func send() {
-        let text = reply
-        guard text.contains(where: { !$0.isWhitespace }) else { return }
         Task {
-            // A reply that was not saved stays in the field.
-            guard await comments.reply(card, text) else { return }
-            reply = ""
-            replying = false
+            if await comments.reply(card) { replying = false }
         }
+    }
+
+    /// The chat holds it, since a card is drawn anew when another one comes
+    /// or goes.
+    private var reply: Binding<String> {
+        Binding(
+            get: { comments.replies[card.id] ?? "" }, set: { comments.replies[card.id] = $0 })
     }
 }
 

@@ -49,10 +49,14 @@ struct ArtifactPanel: View {
         .holdingRead(Calls.artifactComments, beside.read, in: loader)
         .task(id: open.moment) { await open.follow() }
         .task(id: Drawn(isOpen: isOpen, began: beside.began, text: beside.marks)) {
-            if isOpen { await call("mark", beside.marks) }
+            // Many changes close together are marked once.
+            guard isOpen, (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
+            await call("mark", beside.marks)
         }
         .task(id: Drawn(isOpen: isOpen, began: 0, text: beside.partToShow ?? "")) {
-            if isOpen, let part = beside.partToShow { await call("show", part) }
+            guard isOpen, let part = beside.partToShow else { return }
+            await call("show", part)
+            beside.comments.cameIntoView()
         }
         .onChange(of: isOpen) { _, isOpen in
             // A new version is a new page, which starts at its top.

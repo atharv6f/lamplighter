@@ -34,6 +34,8 @@ public enum CommentOnItsWay: Sendable, Equatable {
     case sending
     /// No answer came, so it may be saved or not.
     case notConfirmed
+    /// The service did not take it, or it never left.
+    case notSaved
 }
 
 /// The rows of a comment, one for each thing the owner wrote.
