@@ -21,7 +21,7 @@ from lamplighter.core.turned import Turned
 from lamplighter.ports import RUN_END, Event, Outbound, inbound_event_id, utc_text
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
-from tests.question_kit import DONE
+from tests.question_kit import DONE, Scene
 from tests.run_history import SESSION, SPEC, inbound, stop
 from tests.sub_run_kit import (
     PARENT_SPEC,
@@ -43,7 +43,6 @@ from tests.test_background_lane import (
 from tests.test_coding_lane import SLOW_S as CODE_SLOW_S
 from tests.test_coding_lane import service as coding_service
 from tests.test_coding_start import coding_chat
-from tests.test_effect_step import Scene
 from tests.test_job_runs import row_of as job_row
 from tests.test_right_of_way import CHAT, HALF_WAY, kinds, one_model_here
 from tests.test_service_worker import AT_1, AT_2, Service, asking_service, chat
