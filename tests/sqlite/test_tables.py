@@ -17,6 +17,7 @@ _TEXT_KEYS = {
     "act_requests": "request_id",
     "operations": "operation_id",
     "occurrences": "key",
+    "jobs": "job_id",
     "artifact_comments": "comment_id",
 }
 

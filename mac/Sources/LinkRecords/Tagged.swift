@@ -66,6 +66,47 @@ public enum Item: Codable, Sendable, Equatable {
     }
 }
 
+/// One thing that starts a job. A client that does not know a value of `kind` says that the job
+/// starts in a way it cannot show.
+public enum JobStart: Codable, Sendable, Equatable {
+    case times(AtTimesStart)
+    case every(EveryStart)
+    case once(OnceStart)
+    /// A kind this app does not know. Every reader skips it.
+    case unknown(kind: String)
+
+    private enum TagKey: String, CodingKey {
+        case tag = "kind"
+    }
+
+    /// Reads the tag, then the case it names.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: TagKey.self)
+        let kind = try container.decode(String.self, forKey: .tag)
+        switch kind {
+        case "times": self = .times(try AtTimesStart(from: decoder))
+        case "every": self = .every(try EveryStart(from: decoder))
+        case "once": self = .once(try OnceStart(from: decoder))
+        default: self = .unknown(kind: kind)
+        }
+    }
+
+    /// Writes the case. A kind this app does not know is never sent.
+    public func encode(to encoder: any Encoder) throws {
+        switch self {
+        case .times(let value): try value.encode(to: encoder)
+        case .every(let value): try value.encode(to: encoder)
+        case .once(let value): try value.encode(to: encoder)
+        case .unknown(let kind):
+            throw EncodingError.invalidValue(
+                kind,
+                EncodingError.Context(
+                    codingPath: encoder.codingPath,
+                    debugDescription: "An unknown JobStart is not sent."))
+        }
+    }
+}
+
 /// One thing a saved event changed. A client replaces what it holds under the same id. A client
 /// that does not know a value of `kind` skips that change.
 public enum Change: Codable, Sendable, Equatable {

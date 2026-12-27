@@ -1,6 +1,6 @@
 # The service
 
-The service is the process that runs all day on the Mac. launchd starts it at login and again after a crash. It takes your messages from Telegram and from terminal chats, runs one chat at a time beside one coding session and one job, sends the replies, and runs the jobs in `jobs.toml` at their times. This page says how it behaves, and what to do when something goes wrong. The commands are in the README.
+The service is the process that runs all day on the Mac. launchd starts it at login and again after a crash. It takes your messages from Telegram and from terminal chats, runs one chat at a time beside one coding session and one job, sends the replies, and runs your jobs at their times. This page says how it behaves, and what to do when something goes wrong. The commands are in the README.
 
 ## What it reads
 
@@ -10,7 +10,7 @@ The service is the process that runs all day on the Mac. launchd starts it at lo
 | Your settings and your paired phone | `<store>/owner.toml`, written by `lamplighter telegram pair`, which keeps the settings already there | No Telegram channel, and times in UTC. `status` and the log say so |
 | The bot's token | The Keychain: service `lamplighter`, account `telegram` | No Telegram channel |
 | The heartbeat's ping URL | The Keychain: service `lamplighter`, account `heartbeat` | No ping. `status` says `Heartbeat: not set up.` |
-| The jobs | `<store>/jobs.toml` | No jobs |
+| The jobs | The `jobs` table of `<store>/state.db` | No jobs |
 
 `owner.toml` holds `v = 2`, your `zone`, `default_mode` (the permission mode a new chat starts in: `auto`, the default, where your rules decide; `ask`, where every change asks; or `read_only`, where every change is refused), `notices_to_phone` (true unless you set it false: whether a notice that needs you is copied to the phone), `day_follows_zone` (false unless you set it true: whether the spending day below turns at your zone's midnight rather than UTC's), `stay_awake` (false unless you set it true: whether the Mac is kept from sleeping while it is on power), `paused_since` (when you paused all work, and left out while it is not paused), `trace_port` (the trace viewer's port on 127.0.0.1, in place of the one in `traces.phoenix_url`; it moves only an address on this Mac, and Phoenix's agent, `lamplighter traces viewer`, listens on it at its next start: an agent written before it ran the start script itself, so run `lamplighter service install` once to take it up), and the paired account as `telegram_user_id` under `[phone]`. A key the service does not know makes the file unreadable, so a misspelt setting is not silently left at its default. A file from before, with `v = 1` and the account and zone at the top, is still read, and is written in the new form the next time it is saved.
 
@@ -55,11 +55,12 @@ Some questions need their four-digit code, not a press: an action that cannot be
 
 ## Jobs
 
-`<store>/jobs.toml` lists the jobs. The README has an example and the rules of each field. The service reads the file at each tick, every 15 seconds.
+Each job is one row of the `jobs` table in `state.db`. The README lists what it holds. The service reads the jobs at each tick, every 15 seconds.
 
-- A file that passes its checks is in force from that tick on, and is copied to `jobs.last_good.toml`.
-- A file that fails leaves the jobs in force as they were. You are told once for each version that fails: in the log, in `status`, and on Telegram, with a notice that names no job. `lamplighter jobs check` shows the problem.
-- At a start, a failing `jobs.toml` is replaced by its last good copy.
+- A job is checked by the same rules however it is saved: from a chat, from the app or from a form.
+- A change names the job as it was when you looked at it. If it has changed since, nothing is saved and you are told.
+- A job is read against the clock. A pause with a date is over when that day starts in the job's zone, and a job with a last day has ended when that day is over there. Nothing is written when the day comes.
+- A repository or a model that a job names may be gone from your settings. The job stays readable, and each occurrence is refused with that reason until you change the one or the other.
 
 Each time a job is due, the ledger in `state.db` gets one row for that occurrence, and the job runs in a session of its own. Its first message tells the model that nobody is watching. A question it asks waits up to `wait_hours`. The reply goes to the job's `channel`: Telegram, or the terminal, where it waits until a chat attaches to the session.
 
@@ -71,9 +72,9 @@ When the Mac was off or asleep through several occurrences, only the newest runs
 
 A private job runs only on the model on this Mac. When that model is not answering, the occurrence is refused, and the job's session says so.
 
-A job can name one skill in `skill`. Each of its runs is then told to load that skill first, as a message is when you pick a skill for it. A repair is told again, since a long first attempt may have been summed up without the skill's text. When no skill of that name is in use, the occurrence is refused and the notice names the skill, since a run without it would do the work another way and not say so. A rehearsal you ask for is refused the same way.
+A job can name one skill for its runs. Each of them is then told to load that skill first, as a message is when you pick a skill for it. A repair is told again, since a long first attempt may have been summed up without the skill's text. When no skill of that name is in use, the occurrence is refused and the notice names the skill, since a run without it would do the work another way and not say so. A rehearsal you ask for is refused the same way.
 
-A job's runs may call only the connector tools it names in `connector_tools`, and those tools are loaded from the start, since nobody is there to load them. Their servers' descriptions are outside text, so such a run starts as having read outside text, and a question it asks is marked so. The other tools of their sets, and every other server, stay out of its runs. Before a run starts, each server whose tools the job names must be reviewed, not held back, and offer at least one of them. A tool you switched off since the job was saved is left out of its runs. Each server that needs a sign-in must have one that lasts through the run: its seconds from the start, and one wait for your yes. When any of these fails, the occurrence is refused, and the notice says which tools are missing, which server to review, or which server to sign in to again. A server that cannot be reached at that moment does not stop the run, since it may answer by the time of the call. `lamplighter jobs check` checks the tools against the reviewed servers too.
+A job's runs may call only the connector tools it was given, and those tools are loaded from the start, since nobody is there to load them. Their servers' descriptions are outside text, so such a run starts as having read outside text, and a question it asks is marked so. The other tools of their sets, and every other server, stay out of its runs. Before a run starts, each server whose tools the job names must be reviewed, not held back, and offer at least one of them. A tool you switched off since the job was saved is left out of its runs. Each server that needs a sign-in must have one that lasts through the run: its seconds from the start, and one wait for your yes. When any of these fails, the occurrence is refused, and the notice says which tools are missing, which server to review, or which server to sign in to again. A server that cannot be reached at that moment does not stop the run, since it may answer by the time of the call.
 
 ### Asking for a job
 
@@ -82,14 +83,14 @@ In a chat you can ask Lamplighter to set up a job, and it may propose one with i
 - The job carries the session's marks, which the service puts in and the model is never asked for. A job from a private session is private, and one from a session that has read text from outside starts its runs as having read outside text, so its questions ask as that session's would. The job also keeps which chat set it up, so its page in the app can open that chat.
 - The proposal may name one skill for the job, and a chat can change a job's skill or take it away. The skill must be in use, and a job that gets another one always takes your yes.
 - Its replies go to your phone when one is paired, and to this Mac when none is or the session is private, unless the job says where.
-- It names the connected accounts its runs use, and a run can use no other. The file gets each account's tools as they are then, in `connector_tools`, and the question shows them. In a run a read goes ahead by itself. A change that no rule of yours allows, such as a draft, waits for your yes.
-- A job with times says its days too, all seven for every day, so the question shows them. In `jobs.toml` itself, no days still means every day.
-- A job the file could not take, such as one with an id used before, is refused before you are asked, so no yes is for nothing.
-- An id is never used twice, even after its job is taken out of the file, so a new job never mixes with an old job's rows.
-- The brief can be about 3,300 characters, since it is shown whole in the question. Write a longer one in `jobs.toml` by hand, which takes 4,000.
+- It names the connected accounts its runs use, and a run can use no other. The job is saved with each account's tools as they are then, and the question shows them. In a run a read goes ahead by itself. A change that no rule of yours allows, such as a draft, waits for your yes.
+- A job with times says its days too, all seven for every day, so the question shows them.
+- A job that could not be saved, such as one with an id used before, is refused before you are asked, so no yes is for nothing.
+- An id that a job has run under is never used again, even after that job is removed, so a new job never mixes with an old job's rows.
+- The brief can be about 3,300 characters, since it is shown whole in the question. The form on the Jobs page takes 4,000.
 - The bench never says yes to a job.
 
-The tool adds the job at the end of `jobs.toml`, checks the new file as the service would and reads it back, then renames it over the old one. Nothing else in the file changes.
+The job is saved in one transaction, after its check and its wake test are written to the checks folder.
 
 ## Limits
 
@@ -103,7 +104,7 @@ There is no limit on what a run or a day may use unless you set one, in the app'
 | `run_seconds` | How long one run may work, its model calls and tool calls together. The time it waits for you does not count |
 | `run_steps` | The model calls one run may make |
 
-A run that reaches a limit stops before its next model call, its work so far is saved, and it says which limit it was. A run past `daily_runs` does not start. A job may have limits of its own in `jobs.toml`, which hold in place of yours, higher or lower.
+A run that reaches a limit stops before its next model call, its work so far is saved, and it says which limit it was. A run past `daily_runs` does not start. A job may have limits of its own, which hold in place of yours, higher or lower.
 
 With no limit a run ends when the model gives its answer, when you stop it, when a model call fails and no other model can take over, or when it makes the same call, or goes round the same few calls, again and again and gets the same results.
 

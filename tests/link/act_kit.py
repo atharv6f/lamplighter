@@ -77,7 +77,7 @@ def linked(
     hub = SignalHub()
     # Long work's rows are saved with the act that starts it, so both
     # stores share one database.
-    connection = opened(folder / "acts.db")
+    connection = opened(folder / "state.db")
     context = LinkContext(
         log=log,
         status=_no_status,

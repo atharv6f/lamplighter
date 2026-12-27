@@ -37,7 +37,15 @@ STRONG_FIELDS = (
     "repo",
     "base",
     "skill",
+    "starts",
+    "until.date",
+    "until.words",
+    "model",
+    "paused_until",
+    "ended_at",
 )
+# What a job is called gives it no power.
+NAME_FIELDS = ("name",)
 LIMIT_FIELDS = ("limits.steps", "limits.seconds", "limits.cost")
 
 
@@ -49,6 +57,12 @@ def strong(difference: Difference, facts: JsonObject) -> ConfirmLevel:
 
 def limit_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
     """Class a change of a limit, set, moved or taken away: a press."""
+    del difference, facts
+    return "press"
+
+
+def name_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
+    """Class a change of the job's name: a press."""
     del difference, facts
     return "press"
 
@@ -75,6 +89,7 @@ JOB_EDIT_LEVELS: Mapping[str, LevelRow] = {
     "job.save": {
         **dict.fromkeys(STRONG_FIELDS, strong),
         **dict.fromkeys(LIMIT_FIELDS, limit_level),
+        **dict.fromkeys(NAME_FIELDS, name_level),
         "mode": mode_level,
         "telling": telling_level,
     }

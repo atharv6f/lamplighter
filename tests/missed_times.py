@@ -25,7 +25,6 @@ def _row(job_id: str, due_at: str, claimed: bool, reason: str | None) -> Occurre
         mode="on_time" if claimed else None,
         session_id=job_session_id(key) if claimed else None,
         deliver_to="telegram",
-        jobs_hash="a" * 64,
         job_hash="b" * 64,
         job_json=json.dumps(job),
         claimed_at=AT,

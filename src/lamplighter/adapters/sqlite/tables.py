@@ -156,7 +156,6 @@ TABLES = (
             "mode",
             "session_id",
             "deliver_to",
-            "jobs_hash",
             "job_hash",
             "claimed_at",
             "ended_at",
@@ -164,6 +163,11 @@ TABLES = (
             "wake_hash",
         ),
         of_chat=None,
+    ),
+    # A job made in a chat outlives it. It keeps the chat's id, which then
+    # leads to a deleted chat.
+    Table(
+        "jobs", json=("setup", "standing"), plain=("job_id", "made_at"), of_chat=None
     ),
     Table("horizons", json=(), plain=("job_id", "at"), of_chat=None),
     Table("folders", json=(), plain=("folder_id", "name", "created_at"), of_chat=None),

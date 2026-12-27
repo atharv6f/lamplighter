@@ -10,20 +10,19 @@ from typing import Any
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
 from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.link.jobs import job_get
-from lamplighter.core import JobsReading
 from lamplighter.ports import Failure, JobSkip, OccurrenceRow, RolloutRow
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import JobGetParams, JobGetReturns
 from tests.link.jobs_bench import NOTES, PAGE_WATCH, JobsBench, claimed
 from tests.rollout_kit import override
-from tests.schedule_kit import jobs_file
+from tests.saved_jobs_kit import store_of
 
 PAUSED_AT = "2026-11-25T09:00:00.000Z"
 # The config each made-up run of the bench saves as the one it ran on.
 RAN_ON = "a" * 64
 OTHER = "b" * 64
 SCRIPT = b"#!/bin/sh\nexit 0\n"
-PAUSED = dataclasses.replace(NOTES, enabled=False, paused_at=PAUSED_AT)
+PAUSED = dataclasses.replace(NOTES, paused_at=PAUSED_AT)
 
 
 class Bench(JobsBench):
@@ -40,7 +39,7 @@ class Bench(JobsBench):
         return found
 
     def holding(self, *jobs: Any) -> None:
-        self.reading = JobsReading(jobs_file(*jobs), None, None)
+        self.saved = store_of(*jobs)
 
     def in_use(self, config: str) -> None:
         assert asyncio.run(self.rollout.append(override(config, None))) is None
@@ -72,7 +71,7 @@ def test_a_job_that_is_on_shows_its_next_few_times_and_no_resume() -> None:
     assert found.if_resumed is None
 
 
-def test_a_job_not_in_force_is_not_found() -> None:
+def test_a_job_that_is_not_there_is_not_found() -> None:
     bench = Bench()
     bench.holding(NOTES)
     assert bench.refused(job="tea").reason == "no_such"

@@ -12,10 +12,9 @@ from lamplighter.core.event_types import CHECK_VERDICT, WORKSPACE_SAVED
 from lamplighter.ports import (
     RUN_STARTED,
     Event,
-    Failure,
     JsonObject,
-    read_jobs_file,
 )
+from scripts.made_up_jobs import jobs_in
 from scripts.measure.coding_job import (
     JOB,
     JOBS,
@@ -102,10 +101,8 @@ def test_the_made_up_repository_ignores_byte_code(tmp_path: Path) -> None:
     assert subprocess.run(line).returncode == 0
 
 
-def test_the_jobs_file_names_the_made_up_repository() -> None:
-    read = read_jobs_file(f'v = 1\nzone = "UTC"\n\n{JOBS}'.encode(), (REPO,))
-    assert not isinstance(read, Failure), read
-    (job,) = read.jobs
+def test_the_job_names_the_made_up_repository() -> None:
+    (job,) = jobs_in(f'zone = "UTC"\n\n{JOBS}')
     assert (job.id, job.code, job.channel) == (JOB, REPO, "terminal")
 
 

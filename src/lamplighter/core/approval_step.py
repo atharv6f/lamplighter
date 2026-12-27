@@ -64,7 +64,7 @@ from lamplighter.core.question import (
     summary_of,
 )
 from lamplighter.core.run_deps import Deps
-from lamplighter.core.run_events import in_run
+from lamplighter.core.run_events import in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, Request, RunView, SavedCopy
 from lamplighter.core.saved_change_text import saved_change_text
@@ -381,10 +381,21 @@ def _with_session_marks(
     if part.arguments is None:
         raise ValueError("a call whose arguments did not parse is never decided")
     marked = with_marks(
-        part.name, part.arguments, session_id, _is_private(view, spec), view.tainted
+        part.name,
+        part.arguments,
+        (session_id, open_run_id(view)),
+        _message_before(view, move.call.reply_seq),
+        _is_private(view, spec),
+        view.tainted,
     )
     call = replace(move.call, call=replace(part, arguments=marked))
     return replace(move, call=call)
+
+
+def _message_before(view: RunView, reply_seq: int) -> int | None:
+    # Your newest message the reply could answer. One sent since the call was
+    # made is not it, or a yes would be to another action than the one asked.
+    return max((seq for seq, _ in view.your_words if seq < reply_seq), default=None)
 
 
 def _is_private(view: RunView, spec: RunSpec) -> bool:

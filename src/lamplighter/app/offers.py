@@ -12,16 +12,14 @@ book of marks. The model that looks at a chat is always one on this Mac.
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta, tzinfo
-from pathlib import Path
 from typing import TextIO
 
 from lamplighter.adapters import shown
 from lamplighter.app.check_drafting import first_up
-from lamplighter.app.check_hashes import file_bytes
 from lamplighter.app.config import Config
-from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.offer_marks import LookedAt, OfferBook, mark_lines
+from lamplighter.app.saved_jobs import set_up_jobs
 from lamplighter.core import (
     Around,
     Chosen,
@@ -41,12 +39,12 @@ from lamplighter.core import (
 from lamplighter.core.reply import Reply
 from lamplighter.ports import (
     Clock,
-    CodeRepos,
     ErrorEvent,
     EventLog,
     Failure,
+    JobStore,
     ModelRequest,
-    read_jobs_file,
+    told_text,
     utc_text,
 )
 
@@ -282,17 +280,12 @@ def _answer(parts: OfferParts) -> str | None:
             return answer
 
 
-def known_jobs(folder: Path, repos: CodeRepos) -> tuple[KnownJob, ...] | Failure:
-    """Give the jobs in force now, by name, each with the start of its brief."""
-    data = file_bytes(folder / JOBS_FILE)
-    if data is None:
-        return ()
-    if isinstance(data, OSError):
-        return _refused(f"jobs.toml could not be read: {data.strerror}.")
-    read = read_jobs_file(data, repos)
-    if isinstance(read, Failure):
-        return read
-    return tuple(KnownJob(job.id, job.brief[:_MOST_BRIEF_CHARS]) for job in read.jobs)
+async def known_jobs(saved: JobStore) -> tuple[KnownJob, ...] | Failure:
+    """Give your jobs by name, each with the start of its brief."""
+    jobs = await set_up_jobs(saved)
+    if isinstance(jobs, Failure):
+        return jobs
+    return tuple(KnownJob(job.name, told_text(job)[:_MOST_BRIEF_CHARS]) for job in jobs)
 
 
 async def model_on_this_mac(

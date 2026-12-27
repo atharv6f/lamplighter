@@ -27,7 +27,7 @@ from lamplighter.ports import (
 from lamplighter.ports.owner_records import PermissionMode
 from tests.question_kit import Scene, acted, asks, of_type, put, results, scene_of
 from tests.run_history import SESSION, SPEC, inbound
-from tests.schedule_kit import job, jobs_file, utc
+from tests.schedule_kit import job, utc
 
 PARENT = "parent-session"
 AT = "2026-12-01T09:00:00.000Z"
@@ -107,7 +107,7 @@ def job_mode_for(
     scene = scene_of()
     scene.loop.default_mode = lambda: "ask"
     found = dataclasses.replace(job("notes", every_minutes=60), permission_mode=mode)
-    row = facts_of(found, jobs_file(found), {}, utc("2026-12-01 09:00")).claimed(
+    row = facts_of(found, {}, utc("2026-12-01 09:00")).claimed(
         utc("2026-12-01 09:00"), "on_time"
     )
     held = InMemoryJobLedger()
@@ -229,7 +229,7 @@ def test_a_job_made_read_only_refuses_a_change_and_says_by_which_rule() -> None:
     found = dataclasses.replace(
         job("notes", every_minutes=60), permission_mode="read_only"
     )
-    row = facts_of(found, jobs_file(found), {}, utc("2026-12-01 09:00")).claimed(
+    row = facts_of(found, {}, utc("2026-12-01 09:00")).claimed(
         utc("2026-12-01 09:00"), "on_time"
     )
     # The loop's scene runs one session, so the job's row names it.

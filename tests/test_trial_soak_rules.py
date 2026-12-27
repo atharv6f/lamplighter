@@ -57,7 +57,6 @@ def _row(
         mode=None if state == "skipped" else "on_time",
         session_id=session,
         deliver_to="telegram",
-        jobs_hash="a" * 64,
         job_hash="b" * 64,
         job_json="{}",
         claimed_at=_saved(claimed),

@@ -62,10 +62,10 @@ MODE_ASK = "mode_ask"
 # yes to before the mode changed.
 READ_ONLY_REASON = "this session's mode is read only, so it changes nothing"
 _ASK_REASON = "this session's mode asks before each change"
-# The tool that sets up a new job, the only call that keeps its chat.
-_NEW_JOB = "propose_job"
 # A change others will see that names a day that looks wrong, refused once.
 WRONG_DAY = "wrong_day"
+# The tools that write what a job is told.
+_JOB_WORDS = frozenset({"propose_job", "change_job"})
 RESERVED_IDS = (
     PROTECTED_PATH,
     FROZEN_PATH,
@@ -349,18 +349,30 @@ def _moded(table: Decision, action: Action, mode: PermissionMode) -> Decision:
 
 
 def with_marks(
-    name: str, arguments: JsonObject, session_id: str, private: bool, tainted: bool
+    name: str,
+    arguments: JsonObject,
+    run: tuple[str, str],
+    message: int | None,
+    private: bool,
+    tainted: bool,
 ) -> JsonObject:
     """Give a standing call's arguments with its session's own marks put in.
 
     A job run later keeps the marks of the session that made it, so a
     private session's job stays private and a tainted one's starts tainted.
     A skill's candidate keeps the outside mark, so the loop treats its
-    text as from outside. A new job keeps the session too, so its page can
-    show the chat that set it up. A changed job keeps the one it has.
+    text as from outside. `run` is the session's id and the run's. A job
+    keeps the session, and `message`, the seq of your message the call
+    answers, so its page can show where you told it. The chat a job was set up
+    in never changes. The list of a job's changes keeps the run.
     """
     marked = {**arguments, "private": private, "outside": tainted}
-    return {**marked, "from_chat": session_id} if name == _NEW_JOB else marked
+    if name not in _JOB_WORDS:
+        return marked
+    # A number the model gave is never kept, also when there is none to put in.
+    marked.pop("message", None)
+    marked["from_chat"], marked["from_run"] = run
+    return marked if message is None else {**marked, "message": message}
 
 
 def _marks_match(action: Action, context: PolicyContext) -> bool:
