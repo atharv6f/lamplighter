@@ -14,7 +14,7 @@ import Security
 public actor TouchPresence: PresenceCheck {
     private let makePrompt: @Sendable () -> any PresencePrompt
     /// The prompt that is up, if any.
-    private var showing: (prompt: any PresencePrompt, end: FirstAnswer<PresencePromptEnd>)?
+    private var showing: (any PresencePrompt)?
     /// Moves on with every ask and every stop. An ask whose number is no
     /// longer this one was stopped: whatever its prompt says, it counts for
     /// nothing, and it shows no second prompt.
@@ -65,19 +65,19 @@ public actor TouchPresence: PresenceCheck {
         // A new prompt each time, so a touch given for one ask is never
         // counted for the next.
         let prompt = makePrompt()
-        let answer = FirstAnswer<PresencePromptEnd>()
-        showing = (prompt, answer)
-        prompt.show(step, reason: reason) { answer.give($0) }
-        let end = await answer.wait()
-        guard ask == asks else { return .cancelled }
-        showing = nil
-        return end
+        showing = prompt
+        let end = await withCheckedContinuation { finished in
+            prompt.show(step, reason: reason) { finished.resume(returning: $0) }
+        }
+        if showing === prompt {
+            showing = nil
+        }
+        return ask == asks ? end : .cancelled
     }
 
     private func takeBack() {
         asks += 1
-        showing?.prompt.takeBack()
-        showing?.end.give(.cancelled)
+        showing?.takeBack()
         showing = nil
     }
 }
@@ -105,8 +105,7 @@ enum PresencePromptEnd: Sendable, Equatable {
 }
 
 /// One prompt of the Mac's check. It is shown once, ends by calling its
-/// reply once, and can be taken back while it is up, which ends it. Taken
-/// back, it may never call its reply.
+/// reply once, and can be taken back while it is up, which ends it.
 protocol PresencePrompt: AnyObject {
     /// Shows the prompt with one line of reason, inside the sentence macOS
     /// writes around it.

@@ -260,24 +260,6 @@ def test_a_question_saved_before_its_kind_was_is_shown_as_the_most_careful() -> 
     )
 
 
-def test_each_change_says_whether_others_would_see_it() -> None:
-    draft: JsonObject = {
-        "call_index": 1,
-        "call_id": "call-2",
-        "action_hash": "b" * 64,
-        "action_class": "irreversible",
-        "outward": True,
-        "seen_by_others": False,
-        "target": "one second",
-        "rule_id": "ask_wait",
-        "reason": "It waits.",
-    }
-    question = _question(_asked(Log(), seen_by_others=True, also=[draft]))
-    assert question.also is not None
-    assert (question.seen_by_others, question.also[0].seen_by_others) == (True, False)
-    assert _question(_asked(Log())).seen_by_others is None
-
-
 def test_a_question_whose_call_is_not_found_is_not_placed() -> None:
     log = Log()
     state, seq = _asking(log)

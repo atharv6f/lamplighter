@@ -853,31 +853,6 @@ public enum Calls {
             safeMode: "refused",
             reasons: ["no_trial_copy"]))
 
-    /// The folders opened, by path.
-    public static let diskFolderList =
-        Call<DiskFolderListParams, DiskFolderListReturns>(
-        row: CallRow(
-            name: "disk_folder.list",
-            kind: CallKind.read,
-            capability: "disk_folders",
-            confirm: nil,
-            safeMode: nil,
-            reasons: []))
-
-    /// Close a folder, with each open folder it lies in and each open one inside it, so nothing in
-    /// it can be reached. It is closed for the next step of a run that is going, too. Nothing in
-    /// the folder changes, and what was changed there can be undone again once it is open to
-    /// change.
-    public static let diskFolderClose =
-        Call<DiskFolderCloseParams, DiskFolderCloseReturns>(
-        row: CallRow(
-            name: "disk_folder.close",
-            kind: CallKind.act,
-            capability: "disk_folders",
-            confirm: "press",
-            safeMode: "works",
-            reasons: []))
-
     /// Save what was typed into a document in the app as its next version, all of it or none.
     public static let documentType =
         Call<DocumentTypeParams, DocumentTypeReturns>(
@@ -1507,6 +1482,19 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is
+    /// left out, and so is a private one when the artifact is not private. Neither is counted.
+    /// `no_such` when no artifact has the id.
+    public static let artifactLinks =
+        Call<ArtifactLinksParams, ArtifactLinksReturns>(
+        row: CallRow(
+            name: "artifact.links",
+            kind: CallKind.read,
+            capability: "links",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// The facts, held ones first.
     public static let memoryList =
         Call<MemoryListParams, MemoryListReturns>(
@@ -1901,6 +1889,19 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// The rows a page says a number on it is made from, as their sheet shows them now. A row that
+    /// isn't in the table is left out. `no_such` as for `page.rows`, and when the sheet has no such
+    /// table.
+    public static let pageBehind =
+        Call<PageBehindParams, PageBehindReturns>(
+        row: CallRow(
+            name: "page.behind",
+            kind: CallKind.read,
+            capability: "artifacts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
     /// Pause all work but the chats: jobs, checks and coding work stop before their next step and
     /// start nothing new. A request to a hosted model, a command or a message already sent is let
     /// finish. Chats, a stop, an undo and an answer still work. It is saved, so it survives a
@@ -2028,10 +2029,7 @@ public enum Calls {
     /// answer, because it ran out or an earlier message set it aside, that ending stands and the
     /// answer is not used. In safe mode nothing can act on an answer, so it is refused: a question
     /// left open by a kill is closed with its run when the service next starts normally, and no
-    /// answer means no. With `always`, the rule is in force before the answer is saved. A kill in
-    /// between leaves the rule and the open question, and the same answer sent again ends it. The
-    /// rule stays when the question closes another way right after, as when a message set it aside.
-    /// After the question's time no rule is added.
+    /// answer means no.
     public static let questionAnswer =
         Call<QuestionAnswerParams, QuestionAnswerReturns>(
         row: CallRow(
@@ -2040,7 +2038,7 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown", "bad_setting"]))
+            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown"]))
 
     /// Past questions with how each ended, newest first.
     public static let questionHistory =
@@ -2499,8 +2497,6 @@ public enum Calls {
         selftestKill.row,
         selftestPoints.row,
         selftestPart.row,
-        diskFolderList.row,
-        diskFolderClose.row,
         documentType.row,
         folderList.row,
         folderCreate.row,
@@ -2555,6 +2551,7 @@ public enum Calls {
         operationCancel.row,
         linkFind.row,
         linkList.row,
+        artifactLinks.row,
         memoryList.row,
         memoryGet.row,
         memoryAdd.row,
@@ -2588,6 +2585,7 @@ public enum Calls {
         pageRows.row,
         pageSave.row,
         pageBroke.row,
+        pageBehind.row,
         workPause.row,
         workResume.row,
         phoneGet.row,

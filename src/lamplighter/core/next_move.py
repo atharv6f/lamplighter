@@ -83,7 +83,7 @@ from lamplighter.core.run_view import (
 from lamplighter.core.screen_pending import UnscreenedResult
 from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.core.sign_in_wait import SignInState
-from lamplighter.core.signed_texts import always_text, question_text, read_only_text
+from lamplighter.core.signed_texts import question_text
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
@@ -1098,15 +1098,9 @@ def _for_mac_press(
 
 def _proof_holds(proofs: ProofsNow, proof: SavedProof, request: Request) -> bool:
     # The text a signature says yes to: the question's id, the hash of all it
-    # shows, and its expiry. "Always allow" signs a text of its own, and so does a
-    # yes that opens a folder only to read. Each says yes to this call as well.
-    asked = (request.approval_id, request.shown, request.expires_at)
-    texts = [question_text(*asked)]
-    if request.opens_folder:
-        texts.append(read_only_text(*asked))
-    if request.always is not None:
-        texts.append(always_text(*asked, request.always))
-    return any(saved_proof_holds(proofs, proof, text) for text in texts)
+    # shows, and its expiry.
+    text = question_text(request.approval_id, request.shown, request.expires_at)
+    return saved_proof_holds(proofs, proof, text)
 
 
 def _for_press(first: OpenCall, request: Request, row: InboxEntry) -> Move:

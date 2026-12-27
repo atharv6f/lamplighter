@@ -260,7 +260,6 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
         "deleted",
         "connectors",
         "copies",
-        "disk_folders",
         "downloads",
         "experiments",
         "folders",

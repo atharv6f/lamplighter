@@ -458,15 +458,17 @@ DELETED_LAYOUT = (
     "CREATE INDEX deleted_rows_thing ON deleted_rows (kind, thing_id)",
 )
 
-# What layout version 16 added to version 15: the folders of this Mac you
-# opened to the file tools.
-DISK_FOLDERS_LAYOUT = (
-    """CREATE TABLE disk_folders (
-  path       TEXT    PRIMARY KEY,
-  access     TEXT    NOT NULL CHECK (access IN ('read', 'change')),
-  opened_at  TEXT    NOT NULL,
-  v          INTEGER NOT NULL CHECK (v >= 1)
-) STRICT""",
+# What layout version 16 added to version 15: up to where each job's mail was
+# looked at, and the new email that started a run.
+MAIL_LAYOUT = (
+    """CREATE TABLE mail_marks (
+  job_id   TEXT NOT NULL,
+  account  TEXT NOT NULL,
+  at       TEXT NOT NULL,
+  place    TEXT,
+  PRIMARY KEY (job_id, account)
+) STRICT, WITHOUT ROWID""",
+    "ALTER TABLE occurrences ADD COLUMN mail TEXT",
 )
 
 # Each setting, the value it is set to, and what reading it back must give.
@@ -720,7 +722,7 @@ _STEPS = (
     ARTIFACTS_LAYOUT,
     SAVED_JOBS_LAYOUT,
     DELETED_LAYOUT,
-    DISK_FOLDERS_LAYOUT,
+    MAIL_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 

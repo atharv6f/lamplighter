@@ -98,21 +98,6 @@ def test_a_strong_question_takes_the_proofs_taken_now() -> None:
     assert question == question_as_sent(change.item, now)
 
 
-def test_always_has_a_sign_text_of_its_own_only_where_it_is_offered() -> None:
-    strong: dict[str, JsonValue] = {
-        "code_reason": "cannot_undo",
-        "action_class": "irreversible",
-    }
-    now = Now(states={}, proofs=("signature",))
-    offered = _question_change(**strong, always=["sips", "*"])
-    question = _sent_question(offered, now)
-    assert question.always == ("sips", "*")
-    assert question.sign_always is not None and question.sign_always != question.sign
-    assert _sent_question(_question_change(**strong), now).sign_always is None
-    unsigned = _sent_question(offered, Now(states={}, proofs=("presence",)))
-    assert (unsigned.always, unsigned.sign_always) == (("sips", "*"), None)
-
-
 def test_a_strong_question_names_a_sign_text_or_code_only_when_taken() -> None:
     change = _question_change(code_reason="cannot_undo", action_class="irreversible")
     question = _sent_question(change, Now(states={}, proofs=("presence",)))

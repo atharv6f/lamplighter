@@ -21,7 +21,6 @@ public let collectionRows: [CollectionRow] = [
     CollectionRow(name: "connectors", read: "connector.list"),
     CollectionRow(name: "sites", read: "site.list"),
     CollectionRow(name: "deleted", read: "deleted.list"),
-    CollectionRow(name: "disk_folders", read: "disk_folder.list"),
     CollectionRow(name: "folders", read: "folder.list"),
     CollectionRow(name: "improvement", read: "improvement.get"),
     CollectionRow(name: "experiments", read: "experiment.list"),

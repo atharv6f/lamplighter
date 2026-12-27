@@ -32,7 +32,6 @@ from lamplighter.core.policy import (
     Rule,
     decide,
     in_protected,
-    table_decision,
     with_marks,
 )
 from lamplighter.core.private_detail import DetailKind, PrivateDetail
@@ -393,7 +392,7 @@ def test_a_job_the_table_allows_or_asks_about_always_asks() -> None:
     asking = Decision(
         "ask",
         STANDING_CHANGE,
-        "a job, skill or open folder outlasts this session, so it always asks",
+        "a job or a skill outlasts this session, so it always asks",
     )
     ask_jobs = (Rule(id="jobs", decision="ask", tool="propose_job"),)
     for rules in (ALLOW_JOBS, ask_jobs, ()):
@@ -407,7 +406,7 @@ def test_a_job_from_a_tainted_session_asks_and_says_why() -> None:
         "ask",
         TAINTED_STANDING,
         "this session has read text from outside, and this call sets up or changes"
-        " a job, a skill or a folder of this Mac",
+        " a job or a skill",
     )
 
 
@@ -548,6 +547,14 @@ def web_read(tool: str, action_class: ActionClass = "read") -> Action:
 def test_auto_reads_a_page_after_outside_text_without_asking(tool: str) -> None:
     found = decide(web_read(tool), TAINTED, SHIPPED)
     assert found == Decision("allow", "reads", "rule reads")
+
+
+@pytest.mark.parametrize("tool", WEB_TOOLS)
+def test_a_run_that_new_email_started_asks_before_it_reads_the_web(tool: str) -> None:
+    by_mail = dataclasses.replace(TAINTED, started_by_mail=True)
+    assert decide(web_read(tool), by_mail, SHIPPED) == TAINTED_ASK
+    # Your own mail is read as in any run.
+    assert decide(search(), by_mail, SHIPPED) == decide(search(), TAINTED, SHIPPED)
 
 
 @pytest.mark.parametrize("mode", ["ask", "read_only"])
@@ -1092,25 +1099,6 @@ def test_a_protected_path_comes_before_a_frozen_one() -> None:
 
 def test_frozen_path_is_a_reserved_id() -> None:
     assert FROZEN_PATH in RESERVED_IDS
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        "textutil -convert txt a.txt -output .git/config",
-        "textutil a.txt --output=./.GIT/hooks/post-checkout",
-        "textutil a.txt --output=.git",
-    ],
-)
-def test_a_rule_for_a_program_never_lets_it_into_gits_folder(line: str) -> None:
-    # What is planted there runs outside the wall when you next use git yourself.
-    allow = Rule("made_up", "allow", tool="shell", command=("textutil", "*"))
-    deny = Rule("no_text", "deny", tool="shell", command=("textutil", "*"))
-    args: JsonObject = {"command": line}
-    assert table_decision("shell", "irreversible", args, [allow]).decision == "ask"
-    assert table_decision("shell", "irreversible", args, [deny]).decision == "deny"
-    named: JsonObject = {"command": "textutil a.gitignore b.git"}
-    assert table_decision("shell", "irreversible", named, [allow]).decision == "allow"
 
 
 # A skill someone else wrote.

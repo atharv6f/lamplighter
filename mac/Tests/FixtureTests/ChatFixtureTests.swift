@@ -404,21 +404,6 @@ private struct FixtureNotAChat: Error {}
         return
     }
     #expect(several.changes.count == 3)
-    guard case .question(let command) = try need("ChatAsk.always") else {
-        Issue.record("The command's card is missing")
-        return
-    }
-    #expect(command.always == ["sips", "*"])
-    guard case .question(let folder) = try need("ChatAsk.folder") else {
-        Issue.record("The folder's card is missing")
-        return
-    }
-    #expect(folder.opens?.access == .change)
-    guard case .question(let sent) = try need("ChatAsk.sends") else {
-        Issue.record("The card of a send is missing")
-        return
-    }
-    #expect(sent.seenByOthers == true)
     #expect(choice.answers.count == 2)
     #expect(try need("Chat.handed") == nil)
     let handed = try chat("Chat.handed").rows.contains { row in

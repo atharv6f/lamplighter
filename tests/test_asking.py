@@ -20,12 +20,10 @@ from lamplighter.core.asking import (
 )
 from lamplighter.core.asking_checks import (
     ASKS_LEAVE,
-    FIRST_VERSION,
     JUMPING_SEARCH,
     NO_ADDRESS,
     NOT_A_GIVEN_ADDRESS,
     PRIVATE_SEARCH,
-    STILL_THEIRS,
     THEY_FINISH_IT,
     why_not_handed,
 )
@@ -166,8 +164,6 @@ def test_a_message_that_waits_is_read_before_you_are_asked() -> None:
         ),
         (question("Which city?", ["Bath", "Leeds"]), "Buy tickets.", THEY_FINISH_IT),
         (question(), "Could you please, please sign it?", THEY_FINISH_IT),
-        (question(), "Write a packing list for the trip in a file.", FIRST_VERSION),
-        (question(), "Please make me a page with a plan.", FIRST_VERSION),
         (question(), "Write to Sam Ortiz.", '"Sam Ortiz"'),
         (
             question("Which day?", ["Thursday 16 July 2027", "Later"]),
@@ -202,13 +198,6 @@ def test_a_question_told_of_one_fault_is_still_held_for_the_next() -> None:
     assert "Thursday 16 July 2027 is a Friday" in str(results(events)[1])
 
 
-def test_a_question_about_what_you_finish_goes_back_twice_and_is_then_put() -> None:
-    three = tuple(calls(question(call_id=f"q{turn}")) for turn in range(3))
-    first, second, third = results(ran(*three, said="Buy two tickets for the zoo."))
-    assert THEY_FINISH_IT in str(first) and STILL_THEIRS in str(second)
-    assert third == ASKED_NOTED
-
-
 def test_the_same_question_sent_again_is_put() -> None:
     leave = question("Should I send it?", ["Yes", "No"])
     events = ran(calls(leave), calls(replace(leave, id="q2")))
@@ -232,7 +221,6 @@ def test_the_same_question_sent_again_is_put() -> None:
         (question("Say what?", ["Hello", "(your own message)"]), "Send a message."),
         (question(), "Tell Sam what we pay."),
         (question(), "Signal Sam."),
-        (question(), "Write to Sam. The list is in the file."),
     ],
 )
 def test_a_question_only_you_can_answer_is_put(asked: ToolCallPart, said: str) -> None:

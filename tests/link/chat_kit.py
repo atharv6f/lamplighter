@@ -22,7 +22,6 @@ from lamplighter.adapters.in_memory import (
 )
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
-    SqliteDiskFolderStore,
     SqliteEventLog,
     SqliteInbox,
     SqliteOutbox,
@@ -39,7 +38,6 @@ from lamplighter.app.link import (
     SignalHub,
 )
 from lamplighter.app.link.chat_parts import ChatParts
-from lamplighter.app.link.disk_folders import DiskFolderParts
 from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.images import ImageParts
@@ -337,7 +335,6 @@ def chat_bench(tmp_path: Path) -> ChatBench:
             [
                 parts,
                 FolderParts(MadeUpFolders(service), NoLinks(), CountingIds("f")),
-                DiskFolderParts(SqliteDiskFolderStore(connection)),
                 ImageParts(FakeImagePreparer(), InMemoryBlobStore(MOST_PREPARED_BYTES)),
                 FileParts(
                     FAKE_READERS,

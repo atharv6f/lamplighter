@@ -28,10 +28,12 @@ struct ArtifactPanel: View {
     private let loader: ReadLoader
     private let acts: ActRunner?
 
-    /// `ask` says something in the chat beside the artifact.
+    /// `ask` says something in the chat beside the artifact, and `write` puts
+    /// the words of the page shown in its message box.
     init(
         artifact: ArtifactId, comments: ChatComments, context: ScreenContext,
-        ask: @escaping @MainActor (AppWords) async -> Void, close: @escaping () -> Void
+        ask: @escaping @MainActor (AppWords) async -> Void,
+        write: @escaping @MainActor (String, Artifact) -> Void, close: @escaping () -> Void
     ) {
         self.close = close
         self.ask = context.acts == nil ? nil : ask
@@ -42,6 +44,9 @@ struct ArtifactPanel: View {
         let beside = CommentedArtifact(
             of: open, beside: comments, loader: context.source.loader)
         _open = State(initialValue: open)
+        let writes: @MainActor (String) -> Void = { [weak open] words in
+            if case .shown(let shown)? = open?.state { write(words, shown.artifact) }
+        }
         _beside = State(initialValue: beside)
         // The page holds its script, and the script what hears it, so that
         // one is held only weakly.
@@ -51,7 +56,8 @@ struct ArtifactPanel: View {
         _commentScript = State(initialValue: script)
         _page = State(
             initialValue: ShownPage(
-                loader: context.source.loader, acts: context.acts, beside: script))
+                loader: context.source.loader, acts: context.acts, beside: script,
+                writes: context.acts == nil ? nil : writes))
         _document = State(initialValue: WalledPage(scripts: [script]))
     }
 
@@ -67,6 +73,7 @@ struct ArtifactPanel: View {
         .holdingRead(Calls.artifactGet, open.read, in: loader)
         .holdingRead(Calls.artifactComments, beside.read, in: loader)
         .task(id: open.moment) { await open.follow() }
+        .task(id: open.moment) { await page.page?.rows.artifactsChanged() }
         .task(id: Drawn(page: openPage, began: beside.began, text: beside.marks)) {
             // Many changes close together are marked once.
             guard openPage != nil, (try? await Task.sleep(for: .milliseconds(50))) != nil else {
@@ -129,6 +136,11 @@ struct ArtifactPanel: View {
         HStack(spacing: Space.inCard) {
             if case .shown(let shown) = open.state {
                 RecordTextView(RecordText(shown.artifact.title), role: .artifactTitle)
+                if context.takesLinks {
+                    ArtifactLinksButton(
+                        artifact: shown.artifact.id, session: beside.comments.session,
+                        context: context)
+                }
             }
             Spacer(minLength: 0)
             if let html = slidesText { SlidesHead(html: html, shown: slides) }

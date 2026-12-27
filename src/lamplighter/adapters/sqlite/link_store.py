@@ -29,12 +29,18 @@ class SqliteLinkStore:
 
     async def linked_to(self, thing: ThingName) -> tuple[ThingLink, ...] | Failure:
         """Give every link that leads to the thing."""
+        return self._where("to_kind = ? AND to_id = ?", thing)
+
+    async def linked_from(self, thing: ThingName) -> tuple[ThingLink, ...] | Failure:
+        """Give every link that the thing has."""
+        return self._where("from_kind = ? AND from_id = ?", thing)
+
+    def _where(self, ends_at: str, thing: ThingName) -> tuple[ThingLink, ...] | Failure:
         rows = read(
             self._connection,
             _SOURCE,
             lambda c: c.execute(
-                f"SELECT {_COLUMNS} FROM links WHERE to_kind = ? AND to_id = ?"
-                " ORDER BY link_id",
+                f"SELECT {_COLUMNS} FROM links WHERE {ends_at} ORDER BY link_id",
                 (thing.kind, thing.id),
             ).fetchall(),
         )

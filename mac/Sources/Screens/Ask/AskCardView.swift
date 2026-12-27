@@ -35,14 +35,9 @@ struct AskCardView: View {
     var bodies: [CardField: AnyView] = [:]
     /// Which answer was pressed last, so only its button shows the act on
     /// its way.
-    @State private var pressed: PressedAnswer?
+    @State private var pressedYes: Bool?
     /// Whether the card's own window is in front.
     @Environment(\.appearsActive) private var appearsActive
-    @Environment(\.isUnderASheet) private var isUnderASheet
-    @State private var sight = CardSight()
-    /// Whether all of the card could be seen when it was last armed. A card that
-    /// moved is armed again, so this is looked up again too.
-    @State private var isInSight = false
 
     var body: some View {
         if let ending = card.question.ending {
@@ -53,22 +48,8 @@ struct AskCardView: View {
             }
         } else {
             openCard
-                .seen(by: sight)
-                .onChange(of: card.armed.isArmed) { _, armed in
-                    isInSight = armed && sight.isWhole
-                }
-                .onChange(of: isReadyForFinger, initial: true) { _, ready in
-                    if ready {
-                        card.finger?.isReady(question)
-                    } else {
-                        card.finger?.isNotReady(question.id)
-                    }
-                }
                 .onAppear { card.armed.appeared() }
-                .onDisappear {
-                    card.armed.gone()
-                    card.finger?.isNotReady(card.question.id)
-                }
+                .onDisappear { card.armed.gone() }
                 .onGeometryChange(for: CGRect.self) {
                     $0.frame(in: .global)
                 } action: { _ in
@@ -80,11 +61,6 @@ struct AskCardView: View {
                     inFront ? card.armed.windowCameToFront() : card.armed.windowWentBehind()
                 }
                 .task(id: card.question.id) { await card.waitForItsTime() }
-                // Touch ID comes and goes with the lid, which the app is not told of.
-                .task(id: appearsActive) { await card.finger?.look() }
-                // The next question in the same place is a new card, which must
-                // appear, and this one must go.
-                .id(card.question.id)
         }
     }
 
@@ -97,7 +73,6 @@ struct AskCardView: View {
         return AskCard {
             QuestionHeadingView(heading: question.heading, role: .askTitle)
         } exact: {
-            if let who = card.whoGetsIt { goesTo(who) }
             exactBox
         } why: {
             Phrase(words.sentence, .askWhy)
@@ -109,30 +84,11 @@ struct AskCardView: View {
                     ruleLine
                 } notExpected: {
                     guard controls.no == .enabled else { return }
-                    pressed = .no
+                    pressedYes = false
                     Task { await card.pressUnexpected() }
                 }
             } else {
                 ruleLine
-            }
-        }
-    }
-
-    /// Who gets it, in the size of a page's title: larger than anything else on
-    /// the card, since a touch is quicker than reading all of it.
-    private func goesTo(_ who: WhoGetsIt) -> some View {
-        VStack(alignment: .leading, spacing: Space.inControl) {
-            if !who.names.isEmpty { Phrase(QuestionWords.goesTo, .note) }
-            ForEach(Array(who.names.enumerated()), id: \.offset) { _, name in
-                MarkedTextView(name.text, role: .pageTitle, outsideLabel: ShellWords.fromOutside)
-                if name.isChannelID { Phrase(QuestionWords.onlyChannelID, .note) }
-            }
-            if who.more > 0 { Phrase(QuestionWords.andMore(who.more), .pageTitle) }
-            if who.leavesSomeOut {
-                Phrase(
-                    who.names.isEmpty
-                        ? QuestionWords.othersWillSee : QuestionWords.othersWillSeeMore,
-                    .itemTitle)
             }
         }
     }
@@ -219,15 +175,7 @@ struct AskCardView: View {
                 // card, so the main act always stands in the same place.
                 FlowRow(spacing: Space.blocks, packedTo: .trailing) {
                     noButton(words.no, control: controls.no)
-                    if card.opensOnlyToRead { readOnlyButton(control: controls.yes) }
-                    if card.waitsForFinger(facts.pick) {
-                        fingerYes(words.yes, control: controls.yes)
-                    } else {
-                        yesButton(words.yes, control: controls.yes)
-                    }
-                }
-                if let program = card.alwaysAllows {
-                    alwaysRow(program, control: controls.yes)
+                    yesButton(words.yes, control: controls.yes)
                 }
             }
             if let answer = card.answer,
@@ -249,124 +197,40 @@ struct AskCardView: View {
     }
 
     private func yesButton(_ words: AppWords, control: AnswerControl) -> some View {
-        ActButton(words, kind: .ink, height: .small, state: buttonState(.yes)) {
+        ActButton(words, kind: .ink, height: .small, state: buttonState(yes: true)) {
             guard control == .enabled else { return }
-            askThroughThePrompt()
+            pressedYes = true
+            if question.level == .strong, let pick = facts.pick {
+                let ask = ProofAsk(
+                    pick: pick, signing: question.sign,
+                    reason: reasonLine(
+                        question.title, otherwise: QuestionWords.promptReason,
+                        source: facts.source))
+                Task { await card.pressYes(proving: ask) }
+            } else {
+                Task { await card.pressYes() }
+            }
         }
         .disabled(control != .enabled || !answerIsAtAnEnd)
-    }
-
-    private func askThroughThePrompt() {
-        pressed = .yes
-        if let ask = yesAsk {
-            Task { await card.pressYes(proving: ask) }
-        } else {
-            Task { await card.pressYes() }
-        }
-    }
-
-    /// What the proof of a strong yes is asked for.
-    private var yesAsk: ProofAsk? {
-        guard question.level == .strong, let pick = facts.pick else { return nil }
-        return ProofAsk(
-            pick: pick, signing: question.sign,
-            reason: reasonLine(
-                question.title, otherwise: QuestionWords.promptReason, source: facts.source))
-    }
-
-    /// The yes the card waits for by itself, and the way to give it with the
-    /// password. The card has the turn to wait only while the yes would take a
-    /// press, so it waits for no finger while it moves or is behind.
-    private func fingerYes(_ words: AppWords, control: AnswerControl) -> some View {
-        let takesPress = control == .enabled && answerIsAtAnEnd
-        let state = fingerMarkState(takesPress: takesPress)
-        return FlowRow(spacing: Space.blocks, packedTo: .trailing) {
-            TextLink(QuestionWords.usePassword) {
-                guard takesPress else { return }
-                askThroughThePrompt()
-            }
-            .disabled(!takesPress)
-            FingerMarkView(yes: words, state: state) {
-                card.finger?.clicked(question.id)
-            }
-        }
-        .task(id: state == .waits) {
-            guard state == .waits, let ask = yesAsk else { return }
-            pressed = .yes
-            await card.waitForTouch(proving: ask, facts.maySend) { sight.isWhole }
-        }
-    }
-
-    private func fingerMarkState(takesPress: Bool) -> FingerMarkState {
-        guard takesPress else { return .off }
-        guard isReadyForFinger else { return .notInSight }
-        return card.finger?.holder == question.id ? .waits : .needsClick
-    }
-
-    /// Whether a touch could be this card's yes now: it would take a press, and
-    /// the owner can see all of it.
-    private var isReadyForFinger: Bool {
-        card.waitsForFinger(facts.pick) && answerIsAtAnEnd && isInSight && !isUnderASheet
-            && card.controls(facts.maySend, pick: facts.pick).yes == .enabled
-    }
-
-    /// Beside the whole yes, since it is the same yes with less in it.
-    private func readOnlyButton(control: AnswerControl) -> some View {
-        ActButton(
-            QuestionWords.onlyToRead, kind: .line, height: .small,
-            state: buttonState(.readOnly)
-        ) {
-            guard control == .enabled, answerIsAtAnEnd, let pick = facts.pick else { return }
-            pressed = .readOnly
-            let reason = reasonLine(
-                nil, otherwise: QuestionWords.onlyToReadPromptReason, source: facts.source)
-            Task { await card.pressReadOnly(proving: pick, reason: reason) }
-        }
-        .disabled(control != .enabled || !answerIsAtAnEnd)
-    }
-
-    /// Under the answers and not among them, since it says yes to more than this.
-    private func alwaysRow(_ program: String, control: AnswerControl) -> some View {
-        FlowRow(spacing: Space.related, packedTo: .trailing) {
-            TextLink(QuestionWords.alwaysAllow) {
-                guard control == .enabled, answerIsAtAnEnd, let pick = facts.pick else { return }
-                pressed = .yes
-                let reason = reasonLine(
-                    nil, otherwise: QuestionWords.alwaysPromptReason, source: facts.source)
-                Task { await card.pressAlways(proving: pick, reason: reason) }
-            }
-            .accessibilityHint(Text(verbatim: program))
-            .disabled(control != .enabled || !answerIsAtAnEnd)
-            RecordTextView(RecordText(program), role: .exactName)
-            Phrase(QuestionWords.alwaysAllowsHow, .note)
-        }
     }
 
     private func noButton(_ words: AppWords, control: AnswerControl) -> some View {
-        ActButton(words, kind: .line, height: .small, state: buttonState(.no)) {
+        ActButton(words, kind: .line, height: .small, state: buttonState(yes: false)) {
             guard control == .enabled else { return }
-            pressed = .no
+            pressedYes = false
             Task { await card.pressNo() }
         }
         .disabled(control != .enabled || !answerIsAtAnEnd)
     }
 
-    private func buttonState(_ answer: PressedAnswer) -> ActButtonState {
-        answerIsAtAnEnd || pressed != answer ? .ready : .sending
+    private func buttonState(yes: Bool) -> ActButtonState {
+        answerIsAtAnEnd || pressedYes != yes ? .ready : .sending
     }
 
     /// Whether no answer is on its way. The reader's card has none to send.
     private var answerIsAtAnEnd: Bool {
         card.answer?.state.isAtAnEnd ?? true
     }
-}
-
-/// The answers with a button of their own, so only the pressed one shows that it
-/// is on its way.
-private enum PressedAnswer {
-    case yes
-    case readOnly
-    case no
 }
 
 /// Whether the answers are drawn at all: not for a question that is not open

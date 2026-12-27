@@ -18,9 +18,9 @@ import Security
 /// fingers enrolled now or the Mac's password, and never an Apple Watch.
 public actor EnclaveKey: KeySigner {
     private let folder: String?
-    /// The ask that is up, so a new ask or `stopAsking` can take its prompt
-    /// back and end its wait.
-    private var asking: Ask?
+    /// The context of the ask that is up, so a new ask or `stopAsking` can
+    /// take its prompt back.
+    private var asking: LAContext?
     /// Counts the asks, so an ask that was taken back cannot sign after it
     /// was answered.
     private var asks = 0
@@ -71,40 +71,18 @@ public actor EnclaveKey: KeySigner {
             return chipRefused ? .notPossible : .keyNotHeld
         }
         let context = LAContext()
-        let answer = FirstAnswer<Bool>()
-        asking = Ask(context: context, answer: answer)
+        asking = context
         asks += 1
         let ask = asks
-        // Only an explicit success counts.
-        context.evaluateAccessControl(access, operation: .useKeySign, localizedReason: reason) {
-            success, error in
-            answer.give(success && error == nil)
-        }
-        let confirmed = await answer.wait()
+        let confirmed = await confirm(access, in: context, reason: reason)
         // The ask was taken back, or another started, while macOS asked.
         let stillAsked = ask == asks
         if stillAsked {
             asking = nil
         }
         guard confirmed, stillAsked else { return .cancelled }
-        return Self.signature(of: bytes, with: handle, confirmedIn: context)
-    }
-
-    /// Signs the bytes on a confirmation the owner gave already. macOS may
-    /// not ask again: where that confirmation is not enough, nothing is signed.
-    public func sign(_ bytes: [UInt8], withKey id: String, confirmedIn asked: AskedContext)
-        -> Signing
-    {
-        guard let handle = handles().first(where: { $0.id == id }) else { return .keyNotHeld }
-        asked.context.interactionNotAllowed = true
-        return Self.signature(of: bytes, with: handle, confirmedIn: asked.context)
-    }
-
-    /// The owner confirmed, so a key that still cannot sign is one macOS
-    /// made unusable, as when a finger was added to Touch ID.
-    private static func signature(
-        of bytes: [UInt8], with handle: Handle, confirmedIn context: LAContext
-    ) -> Signing {
+        // The owner confirmed, so a key that still cannot sign is one macOS
+        // made unusable, as when a finger was added to Touch ID.
         guard
             let key = try? SecureEnclave.P256.Signing.PrivateKey(
                 dataRepresentation: handle.data, authenticationContext: context),
@@ -116,8 +94,7 @@ public actor EnclaveKey: KeySigner {
     /// Takes back the prompt that is up.
     public func stopAsking() {
         asks += 1
-        asking?.context.invalidate()
-        asking?.answer.give(false)
+        asking?.invalidate()
         asking = nil
     }
 
@@ -158,6 +135,19 @@ public actor EnclaveKey: KeySigner {
             let key = try? SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: data)
         else { return nil }
         return Handle(id: id(of: Array(key.publicKey.x963Representation)), data: data)
+    }
+
+    /// Asks macOS whether the owner allows a use of the key. Only an explicit
+    /// success counts.
+    private func confirm(_ access: SecAccessControl, in context: LAContext, reason: String)
+        async -> Bool
+    {
+        await withCheckedContinuation { answer in
+            context.evaluateAccessControl(access, operation: .useKeySign, localizedReason: reason) {
+                success, error in
+                answer.resume(returning: success && error == nil)
+            }
+        }
     }
 
     /// What a key may be used after: Touch ID with the fingers enrolled now,
@@ -208,19 +198,6 @@ public actor EnclaveKey: KeySigner {
         else { return nil }
         return String(cString: home)
     }
-}
-
-/// A confirmation the owner gave, as macOS holds it: what a signature may be made
-/// on without a second question. Apple allows its calls from any thread, but does
-/// not say so in its type.
-public struct AskedContext: @unchecked Sendable {
-    let context: LAContext
-}
-
-/// An ask that is up: its prompt, and the answer it waits for.
-private struct Ask {
-    let context: LAContext
-    let answer: FirstAnswer<Bool>
 }
 
 /// A key's handle as it was read: the key's id and the handle's bytes.

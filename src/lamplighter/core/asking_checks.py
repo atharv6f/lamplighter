@@ -1,8 +1,8 @@
 """What code sees is wrong with a question to you, or with what it hands you. Pure.
 
 A model told to ask only when it must still asks for leave now and then, or
-asks what you just said. Code can see both. It turns a question back once for
-each thing it sees, so a check that is wrong costs a step and never the question.
+asks what you just said. Code can see both. It turns a question back once, so
+a check that is wrong costs one step and never the question.
 """
 
 import re
@@ -28,13 +28,6 @@ _ONLY_YOU = re.compile(
     r"\W*(?:(?:please|can you|could you)[\s,]+)*(?:buy|order|pay|purchase|sign)\b",
     re.IGNORECASE,
 )
-# A message that starts so asks for something of your own to read, and you can change
-# all of it: "Write a packing list for the trip".
-_YOURS_TO_CHANGE = re.compile(
-    r"\W*(?:(?:please|can you|could you)[\s,]+)*(?:write|make|draft|create|start)\b"
-    r"[^.?!\n]*\b(?:list|plan|outline|page|notes?|file|document|table|sheet)\b",
-    re.IGNORECASE,
-)
 # Shorter words, such as "the" or "at", stand in most messages by chance.
 _LEAST_LETTERS = 4
 # The search site takes these for "go straight to the first result" and "send me
@@ -47,15 +40,6 @@ ASKS_LEAVE = (
 THEY_FINISH_IT = (
     "If only the user can finish this, call hand_over with what you know, and leave"
     " out what you don't. If you can do it once you have the answer, ask again."
-)
-# For the second time. Told it once, a model asked the same again three times of four.
-STILL_THEIRS = (
-    "The user finishes this, and can choose that there. Call hand_over now with the"
-    " words you have."
-)
-FIRST_VERSION = (
-    "The user can change all of it later. Make a first version with what you know,"
-    " and say what you assumed. If it would be no use without the answer, ask again."
 )
 NO_ADDRESS = "Give an address, or words for a search."
 NOT_A_GIVEN_ADDRESS = (
@@ -89,21 +73,16 @@ class Heard:
 def why_not_asked(asked: Asked, heard: Heard) -> tuple[str, ...]:
     """Give each thing that is wrong with the question, for the model."""
     found: list[str] = []
-    pays = asked.after_the_answer == "user_pays_signs_or_signs_in"
-    theirs = pays or _ONLY_YOU.match(heard.newest) is not None
-    if theirs:
+    theirs = asked.after_the_answer == "user_pays_signs_or_signs_in"
+    if theirs or _ONLY_YOU.match(heard.newest):
         found.append(THEY_FINISH_IT)
-    elif _YOURS_TO_CHANGE.match(heard.newest):
-        found.append(FIRST_VERSION)
     if _ASKS_LEAVE.search(asked.question) and not _ASKS_MORE.search(asked.question):
         found.append(ASKS_LEAVE)
     said = _said_already(asked.answers, heard.newest)
     if said is not None:
         found.append(f'The user said it already: "{said}". Go on with that.')
     days = wrong_days("\n".join((asked.question, *asked.answers)), heard)
-    if days is not None:
-        found.append(days)
-    return (*found, STILL_THEIRS) if theirs else tuple(found)
+    return (*found, days) if days is not None else tuple(found)
 
 
 def why_not_handed(handed: HandedOver, may_be_opened: Sequence[str]) -> str | None:

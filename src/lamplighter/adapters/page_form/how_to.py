@@ -25,6 +25,7 @@ const rows = await lamplighter.rows("Training")
 await lamplighter.save("Training", rows[0].id, {"Weight": 62.5})
 const id = await lamplighter.add("Training", {"Day": "2026-01-12", "Weight": 62.5})
 await lamplighter.remove("Training", id)
+lamplighter.behind(best, "Training", [rows[0]])
 lamplighter.onChange(draw)
 draw()
 
@@ -33,10 +34,18 @@ draw()
   or false, and an empty cell is null.
 - onChange calls draw each time rows have changed, and not when the page opens, so
   call it once yourself. Let draw ask for the rows and show the whole page from them.
+- behind shows the rows of a number when the user presses it. Call it in draw for
+  each total, average or best you show, with the number's element and the rows it was
+  made from.
 - Save, add and remove work only right after the user presses or types something, and
   not when the page opens or by a timer. They fail with an error whose message says
   why: catch it and show the message.
 - Show the text of a row with textContent, never with innerHTML.
+- For what a page can't do itself, such as writing a text, looking something up or
+  sending an email, give it a button that calls lamplighter.ask("Plan my next week from
+  this log."). That puts the words and a link to the page in the user's message box,
+  for them to send to you.
+  It works without a sheet too, and only right after a press.
 - Put no made-up rows in the page or the sheet. Say on the page when there are none
   yet.
 
@@ -48,7 +57,7 @@ _FAULTS: dict[PageFaultKind, str] = {
     "stopped": "the script stopped when {when} ({error}).",
     "refused": (
         "asking for rows, or saving one, failed when {when}. Check the names of the"
-        " table and the columns."
+        " table and the columns. ask works only after a press."
     ),
     "blocked": "something from an address was blocked. Put it in the page.",
     "stuck": (

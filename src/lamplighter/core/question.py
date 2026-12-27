@@ -66,11 +66,9 @@ _FIXED_WHYS = {
     OTHERS_SKILL: "This session uses a skill someone else wrote.",
     TAINTED_STANDING: (
         "This session has read text from outside, and this sets up or changes"
-        " a job, a skill or a folder of this Mac."
+        " a job or a skill."
     ),
-    STANDING_CHANGE: (
-        "A job, skill or open folder outlasts this session, so it always asks."
-    ),
+    STANDING_CHANGE: "A job or a skill outlasts this session, so it always asks.",
     READER_CHANGE: "A reader asks before each step that can act as you.",
     REPEATED_CHANGE: "An earlier try of this job already did this.",
     ACCOUNT_ANSWER: "You said to ask first in this account.",

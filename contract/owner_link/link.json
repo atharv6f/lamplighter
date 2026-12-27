@@ -35,7 +35,6 @@
     "improvement": "Candidates, their moves and reports, and the active config.",
     "experiments": "The book of experiments.",
     "connectors": "Connector servers and their tools.",
-    "disk_folders": "The folders of the Mac the owner opened.",
     "sites": "The web sites the browser may read signed in.",
     "copies": "Working copies.",
     "models": "The models, the routes and whether each local server is up.",

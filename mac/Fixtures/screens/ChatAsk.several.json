@@ -512,8 +512,7 @@
                 }
               ],
               "can_undo": false,
-              "outward": true,
-              "seen_by_others": true
+              "outward": true
             },
             {
               "step": "itm_made_up_24",
@@ -556,11 +555,9 @@
                 }
               ],
               "can_undo": true,
-              "outward": false,
-              "seen_by_others": false
+              "outward": false
             }
-          ],
-          "seen_by_others": true
+          ]
         },
         {
           "kind": "step",
@@ -729,8 +726,7 @@
               }
             ],
             "can_undo": false,
-            "outward": true,
-            "seen_by_others": true
+            "outward": true
           },
           {
             "step": "itm_made_up_24",
@@ -773,11 +769,9 @@
               }
             ],
             "can_undo": true,
-            "outward": false,
-            "seen_by_others": false
+            "outward": false
           }
-        ],
-        "seen_by_others": true
+        ]
       }
     ]
   },

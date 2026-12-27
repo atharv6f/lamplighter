@@ -12,7 +12,6 @@ from lamplighter.adapters.sqlite.deleted_things import (
     restore,
     set_aside,
 )
-from lamplighter.adapters.sqlite.disk_folder_store import save_disk_folders
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.event_log import head_pos, insert_events, last_seq
 from lamplighter.adapters.sqlite.folder_store import save_folders
@@ -230,7 +229,6 @@ def _write_rows(c: sqlite3.Connection, change: ActChange, at: str) -> Failure | 
     save_folders(c, change.folders)
     insert_changes(c, change.changes)
     save_put_off(c, change.put_off, change.bring_back, at)
-    save_disk_folders(c, change.open_on_disk, change.close_on_disk)
     # A due time skipped twice is skipped once.
     c.executemany(
         "INSERT INTO job_skips (job_id, due_at, saved_at, v) VALUES (?, ?, ?, 1)"

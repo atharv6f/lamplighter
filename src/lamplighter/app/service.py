@@ -41,7 +41,6 @@ from lamplighter.app.copies_at_start import (
 )
 from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.file_sweep import FileSweep
-from lamplighter.app.folder_handles import undoer_on
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
@@ -89,16 +88,10 @@ from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_deleted import kept_things
 from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
+from lamplighter.app.mail_watch import MailWatch, MailWatchParts
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.model_settings import MODELS_FOLDER, ServerPlace
-from lamplighter.app.open_folder_tool import OpenFolderTool
-from lamplighter.app.opened_folders import (
-    FileToolsInFolders,
-    OpenedFolders,
-    ToolsOn,
-    UndoInFolders,
-)
+from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.other_version import other_version
 from lamplighter.app.owner import (
     Owner,
@@ -182,6 +175,7 @@ from lamplighter.core import (
     asking_run_spec,
     held_to,
     named_account,
+    no_room_for_a_run,
     none_coming,
     project_while_open,
     run_chat_intake,
@@ -189,7 +183,6 @@ from lamplighter.core import (
     undo_deps,
     workspaces_text,
 )
-from lamplighter.core.disk_folders import Places
 from lamplighter.core.link import (
     LEVELS,
     Challenges,
@@ -206,7 +199,6 @@ from lamplighter.ports import (
     Clock,
     ConfigStore,
     Conversations,
-    DiskFolderStore,
     Event,
     Failure,
     HealthCheck,
@@ -218,6 +210,7 @@ from lamplighter.ports import (
     OccurrenceRow,
     OperationStore,
     RolloutLedger,
+    ScheduledJob,
     Secret,
     SecretStore,
     ToolProvider,
@@ -234,6 +227,7 @@ from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import NewConnection
 from lamplighter.ports.owner_records import OwnerFacts, PermissionMode, Status
 
+DAY_IS_FULL = "the day's cap on use is reached"
 EXIT_CRASH = 70
 EXIT_STORE = 74
 EXIT_LOCK_HELD = 75
@@ -314,12 +308,10 @@ class StoreTools:
     model and to the proposer. Only a private one's
     tools on chats read private chats, and only its tools on the jobs see the
     private jobs, since an ordinary session's model may not be on this Mac.
-    `folders` says which folders of this Mac you opened, for both.
     """
 
     ordinary: tuple[ToolProvider, ...]
     private: tuple[ToolProvider, ...]
-    folders: DiskFolderStore
 
 
 async def _no_swap() -> Connectors | None:
@@ -405,8 +397,6 @@ class ServiceParts:
     out, or is None in a service a test builds, whose link then offers none.
     `keep_awake` keeps the Mac from sleeping on power until what it
     gives is called, and does nothing in a service a test builds.
-    `folder_tools` builds the file tools on one folder of this Mac you
-    opened, or is None in a service a test builds, which then asks for none.
     """
 
     models: Callable[[Config], ModelSet]
@@ -452,7 +442,6 @@ class ServiceParts:
     trace_viewer: Callable[[str], TraceViewer] | None = None
     page_layouts: PageLayouts | None = None
     keep_awake: Callable[[], Callable[[], None]] = lambda: lambda: None
-    folder_tools: Callable[[Config, BlobStore], ToolsOn] | None = None
 
 
 @dataclass(frozen=True)
@@ -714,7 +703,6 @@ def store_tools(
     return StoreTools(
         (jobs, *ordinary, *chats, parts.skill_tools, *skill_changes),
         (jobs, *tools_on_jobs(on_jobs), *private_chats),
-        opened.stores.disk_folders,
     )
 
 
@@ -725,59 +713,11 @@ def session_toolings(
     on_store: StoreTools,
 ) -> tuple[Tooling, Tooling]:
     """Give the tools of an ordinary session and of a private one, on `config`."""
-    tooling = with_opened_folders(parts, config, blobs, on_store.folders)(
-        parts.tooling(config, blobs)
-    )
+    tooling = parts.tooling(config, blobs)
     return (
         _with_store_tools(tooling, on_store.ordinary),
         _with_store_tools(tooling, on_store.private),
     )
-
-
-def never_opened(config: Config, home: Path) -> tuple[str, ...]:
-    """Give the folders of Lamplighter's own, which no yes opens to the file tools.
-
-    A coding session's copy has a wall and frozen files of its own, and the
-    programs and weights of a local model run outside every wall, so a change
-    to one through a folder you opened would pass them all.
-    """
-    code = () if config.code is None else (config.code.dir,)
-    return (
-        *config.protected,
-        config.tools.scratch_dir,
-        config.checks.scratch_dir,
-        str(home / MODELS_FOLDER.removeprefix("~/")),
-        *code,
-    )
-
-
-def with_opened_folders(
-    parts: ServiceParts, config: Config, blobs: BlobStore, folders: DiskFolderStore
-) -> Callable[[Tooling], Tooling]:
-    """Give what lets a set of tools reach the folders you opened, and ask for one.
-
-    What it changes there, its undoer puts back.
-    """
-
-    def reaching(tooling: Tooling) -> Tooling:
-        if parts.folder_tools is None:
-            return tooling
-        home = Path.home().resolve()
-        places = Places(str(home), config.tools.work_dir, never_opened(config, home))
-        reach = FileToolsInFolders(
-            tooling.tools,
-            OpenedFolders(folders, places),
-            parts.folder_tools(config, blobs),
-        )
-        asks = OpenFolderTool(folders, places)
-        undoer = tooling.undoer
-        return replace(
-            tooling,
-            tools=JoinedTools(reach, asks),
-            undoer=undoer and UndoInFolders(undoer, folders, undoer_on(blobs)),
-        )
-
-    return reaching
 
 
 def _with_store_tools(tooling: Tooling, tools: Sequence[ToolProvider]) -> Tooling:
@@ -853,6 +793,12 @@ class _Service:
         )
         self._profiles_of = BuiltConfigs[Mapping[str, ModelProfile]](
             lambda each: {entry.name: entry.profile for entry in each.models},
+            parts.configs,
+            parts.place,
+            parts.servers_now,
+        )
+        self._settings_of = BuiltConfigs[Config](
+            lambda each: each,
             parts.configs,
             parts.place,
             parts.servers_now,
@@ -990,6 +936,17 @@ class _Service:
             )
         )
         self._jobs = JobTicker(self._job_parts())
+        self._mail = MailWatch(
+            MailWatchParts(
+                saved=self._opened.saved_jobs,
+                ledger=self._opened.jobs,
+                clock=parts.clock,
+                connectors=self._chat_connectors,
+                why_not_now=self._why_no_job_now,
+                paused=self._paused,
+                teller=self._teller,
+            )
+        )
         # Notices said from inside a call, which cannot wait for the store:
         # a task of their own saves them in order.
         self._said: asyncio.Queue[Told] = asyncio.Queue()
@@ -1016,6 +973,7 @@ class _Service:
             rehearse=self._rollout.rehearse,
             workspaces=self._all_workspaces,
             paused=self._paused,
+            mail=lambda could_start: self._mail.ready(could_start),
         )
 
     async def run(self, safe: bool, off_since: datetime | None) -> int:
@@ -1515,6 +1473,7 @@ class _Service:
         started_on = first.spec(False).portable_config_id
         built.keep(started_on, first)
         self._local_of.keep(started_on, self._local)
+        self._settings_of.keep(started_on, self._config)
         self._config_parts_of = built
 
         configs = RunConfigs(self._parts.rollout, built)
@@ -1593,10 +1552,7 @@ class _Service:
                     # hidden characters.
                     shown = VisibleResults(copy.tooling.tools)
                     return replace(copy, tooling=replace(copy.tooling, tools=shown))
-                # It gets no folder you opened: a repository's own files may
-                # lie in one, and a coding run writes only its copy.
-                shown = _with_store_tools(copy.tooling, tools)
-                return replace(copy, tooling=shown)
+                return replace(copy, tooling=_with_store_tools(copy.tooling, tools))
 
             return made
 
@@ -1640,6 +1596,34 @@ class _Service:
         if isinstance(coding, NoCoding):
             return ()
         return await coding.workspace.workspaces()
+
+    async def _why_no_job_now(
+        self, job: ScheduledJob
+    ) -> tuple[str, str] | None | Failure:
+        # New email can wait for tomorrow. Started now, a run that one of the
+        # day's caps ends at once would use the mail up and read none of it.
+        problem = await self._jobs.why_not_now(job)
+        if problem is not None:
+            return problem
+        used = await self._caps.used()
+        free = await self._is_free(job)
+        if isinstance(used, Failure):
+            return used
+        if isinstance(free, Failure):
+            return free
+        if no_room_for_a_run(used, self._caps.caps, free):
+            return "daily_cap", DAY_IS_FULL
+        return None
+
+    async def _is_free(self, job: ScheduledJob) -> bool | Failure:
+        # Whether a run of the job starts on a model of this Mac.
+        if job.private or self._keep_here():
+            return True
+        config = await self._of_active(self._settings_of)
+        if config is None or isinstance(config, Failure):
+            return config or False
+        first = job.model or config.routes[-1].models[0]
+        return any(m.name == first and m.profile.stays_on_mac for m in config.models)
 
     async def _active_local_models(
         self,
@@ -1836,6 +1820,7 @@ class _Service:
                 lambda channel: run_chat_intake(self._intake(channel, False))
             )
         )
+        tasks["mail watch"] = asyncio.ensure_future(self._mail.run())
         tasks["ticker"] = asyncio.ensure_future(run_ticker(self._ticker_parts(False)))
         return tasks
 
@@ -1933,6 +1918,7 @@ class _Service:
         # in the same one, and one found signed in to is not.
         now = utc_text(self._parts.clock.now())
         awaited = {(account, now) for account in self._jobs.awaited_accounts}
+        awaited |= self._mail.awaited_accounts()
         if self._workers is not None:
             awaited.update(self._workers.awaited_accounts())
         return await self._sign_in_notices.look(awaited)

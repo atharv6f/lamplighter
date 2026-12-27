@@ -188,7 +188,7 @@ TABLES = (
     # the due time never run, and run it again.
     Table(
         "occurrences",
-        json=("job_json",),
+        json=("job_json", "mail"),
         plain=(
             "key",
             "job_id",
@@ -214,6 +214,7 @@ TABLES = (
         rows_of={"job": "job_id = :id"},
     ),
     Table("horizons", json=(), plain=("job_id", "at")),
+    Table("mail_marks", json=(), plain=("job_id", "account", "at", "place")),
     Table(
         "folders",
         json=(),
@@ -281,9 +282,4 @@ TABLES = (
     ),
     # A kept row is JSON whole, so a blob it names stays until it is emptied.
     Table("deleted_rows", json=("row",), plain=("kind", "thing_id", "from_table")),
-    Table(
-        "disk_folders",
-        json=(),
-        plain=("path", "access", "opened_at"),
-    ),
 )

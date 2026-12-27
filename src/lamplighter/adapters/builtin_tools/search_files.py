@@ -32,9 +32,6 @@ CAPTURE_BYTES = 8_388_608
 MOST_MATCH_CHARS = 500
 MOST_AROUND = 10
 _NUMBERED = re.compile(rb"(\d+)([:-])")
-# What a Mac hides: every name that starts with a dot, but `.` and `..`. The slash
-# is there because grep also holds a pattern against `./a`, where a search starts.
-HIDDEN_NAMES = (".[!./]*", "..?*")
 # Folders a tool made, whose thousands of files hide the ones you wrote.
 _SKIPPED = (".git", "node_modules", ".venv", "__pycache__")
 
@@ -76,19 +73,14 @@ _UNREADABLE = "[Some files could not be read.]"
 
 
 async def search_files(
-    settings: ToolSettings,
-    executor: Executor,
-    arguments: JsonObject,
-    left_out: tuple[str, ...] = (),
+    settings: ToolSettings, executor: Executor, arguments: JsonObject
 ) -> ToolResult | Failure:
     """Run the search, and give what it found.
-
-    No file or folder whose name fits a shell pattern of `left_out` is searched.
 
     A search that is cancelled gives no value: the Executor kills the
     command first, and then the cancel goes on.
     """
-    argv = _argv(settings, arguments, left_out)
+    argv = _argv(settings, arguments)
     if isinstance(argv, ToolResult):
         return argv
     skipped = await asyncio.to_thread(_skipped_here, settings, arguments)
@@ -137,7 +129,7 @@ def _left_out(parts: Sequence[str]) -> list[str]:
 
 
 def _argv(
-    settings: ToolSettings, arguments: JsonObject, left_out: tuple[str, ...]
+    settings: ToolSettings, arguments: JsonObject
 ) -> tuple[str, ...] | ToolResult:
     pattern, target = arguments.get("pattern"), arguments.get("target", "content")
     path, glob = arguments.get("path", "."), arguments.get("glob")
@@ -161,7 +153,7 @@ def _argv(
     if isinstance(parts, Refused):
         return _error(parts.text)
     where = "/".join((".", *parts))
-    skipped = [*_left_out(parts), *left_out]
+    skipped = _left_out(parts)
     if target == "names":
         return _find(where, skipped, pattern)
     include = () if glob is None else (f"--include={glob}",)
@@ -169,8 +161,6 @@ def _argv(
     return (
         "/usr/bin/grep", "-rnHIE", "--null", *lines,
         *(f"--exclude-dir={name}" for name in skipped), *include,
-        # After --include, since the last of the two that fits a file counts.
-        *(f"--exclude={name}" for name in left_out),
         "-e", pattern, "--", where,
     )  # fmt: skip
 

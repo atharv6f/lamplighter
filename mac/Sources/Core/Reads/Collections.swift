@@ -21,7 +21,6 @@ extension SiteListReturns: MarkedAnswer {}
 extension CopyListReturns: MarkedAnswer {}
 extension ModelListReturns: MarkedAnswer {}
 extension ModelDownloadsReturns: MarkedAnswer {}
-extension DiskFolderListReturns: MarkedAnswer {}
 extension ModelTestsReturns: MarkedAnswer {}
 extension SettingsGetReturns: MarkedAnswer {}
 extension SecretListReturns: MarkedAnswer {}

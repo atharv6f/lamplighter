@@ -7,7 +7,6 @@ reply that made the call, and the question's own event.
 from dataclasses import replace
 
 from lamplighter.core.account_picks import SavedPick
-from lamplighter.core.disk_folders import folder_asked
 from lamplighter.core.kind_of_yes import CANNOT_UNDO
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_session import place_of_channel
@@ -178,7 +177,6 @@ def _also(
                 arguments=_arguments(call),
                 can_undo=action_class not in CANNOT_UNDO,
                 outward=outward,
-                seen_by_others=_seen_by_others(own),
             )
         )
     return tuple(also)
@@ -239,8 +237,6 @@ def _question(
         level=level,
         why_strong=reason,
         only_on_mac=payload.get("only_on_mac") is True,
-        always=_command(payload.get("always")),
-        opens=_opened(payload.get("whole")),
         accepts=(),
         summary=marked(summary, "harness"),
         tool=call.name,
@@ -252,7 +248,6 @@ def _question(
         arguments=_arguments(call),
         can_undo=action_class not in CANNOT_UNDO,
         outward=outward,
-        seen_by_others=_seen_by_others(payload),
         rule=rule,
         rule_reason=marked(rule_reason, "harness"),
         shown=shown,
@@ -263,18 +258,6 @@ def _question(
             payload.get("whole"), (approval_id, shown, level), session.id, event.at
         ),
     )
-
-
-def _opened(whole: JsonValue) -> records.DiskFolderAsked | None:
-    found = folder_asked(whole)
-    if found is None:
-        return None
-    path, access = found
-    return records.DiskFolderAsked(path=path, access=access)
-
-
-def _command(saved: JsonValue) -> tuple[str, ...] | None:
-    return tuple(str(word) for word in saved) if isinstance(saved, list) else None
 
 
 def _account_of(fold: SessionFold, call: ToolCallPart) -> records.AskedAccount | None:
@@ -321,12 +304,6 @@ def _kind_of(
     if outward is not None and not isinstance(outward, bool):
         return None
     return action_class, True if outward is None else outward, reason
-
-
-def _seen_by_others(payload: JsonObject) -> bool | None:
-    # None for a question saved before it said so. The card then names nobody.
-    seen = payload.get("seen_by_others")
-    return seen if isinstance(seen, bool) else None
 
 
 def _arguments(call: ToolCallPart) -> tuple[records.Argument, ...]:

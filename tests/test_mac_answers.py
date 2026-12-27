@@ -8,11 +8,11 @@ from lamplighter.core import NO_KEY, ProofsNow
 from lamplighter.core.button_answers import NO_PROOF_NOTICE, not_taken_text
 from lamplighter.core.day_tally import NONE_REACHED
 from lamplighter.core.next_move import SaveAnswer, SetAside, UseUp, next_move
-from lamplighter.core.signed_texts import always_text, question_text, read_only_text
+from lamplighter.core.signed_texts import question_text
 from lamplighter.ports import InboxEntry, SavedProof, approval_code
-from tests.run_history import AT, SPEC, TOOLS, History, call, inbound, row
+from tests.run_history import AT, SPEC, TOOLS, History, inbound, row
 from tests.test_button_answers import needing_code
-from tests.test_request_moves import JUST_AFTER, UNTIL, asked, view, waiting
+from tests.test_request_moves import JUST_AFTER, UNTIL, view, waiting
 
 TOUCH = SavedProof(kind="presence", by="touch_id")
 # A made-up key, enrolled and anchored, and the text a yes to the
@@ -147,35 +147,6 @@ def test_a_signature_is_checked_again_before_the_yes_is_taken() -> None:
     unanchored = dataclasses.replace(ENROLLED, anchored=False)
     found = from_mac("yes", signed())
     assert lane_move(history, found, proofs=unanchored) == UseUp(
-        found, "ap-1", "no_proof"
-    )
-
-
-def test_a_touch_for_always_is_a_yes_only_where_the_question_offered_it() -> None:
-    text = always_text("ap-1", "a" * 64, UNTIL, ("sips", "*"))
-    found = from_mac("yes", signed(text))
-    offered = History().start()
-    reply = offered.step_with(call("call_a"))
-    asked(offered, reply.seq, code_reason="cannot_undo", always=["sips", "*"])
-    assert lane_move(offered, found, proofs=ENROLLED) == saved(
-        offered, found, signed(text)
-    )
-    assert lane_move(needing_code(), found, proofs=ENROLLED) == UseUp(
-        found, "ap-1", "no_proof"
-    )
-
-
-def test_a_touch_only_to_read_is_a_yes_only_to_a_folders_question() -> None:
-    text = read_only_text("ap-1", "a" * 64, UNTIL)
-    found = from_mac("yes", signed(text))
-    folder = History().start()
-    reply = folder.step_with(call("call_a"))
-    whole = {"folder": "/Users/mira/Taxes", "access": "change"}
-    asked(folder, reply.seq, code_reason="standing_change", whole=whole)
-    assert lane_move(folder, found, proofs=ENROLLED) == saved(
-        folder, found, signed(text)
-    )
-    assert lane_move(needing_code(), found, proofs=ENROLLED) == UseUp(
         found, "ap-1", "no_proof"
     )
 

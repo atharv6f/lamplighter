@@ -81,7 +81,6 @@ from lamplighter.adapters.browser import (
     sweep_browsers,
 )
 from lamplighter.adapters.builtin_tools import (
-    HIDDEN_NAMES,
     BuiltinTools,
     BuiltinUndoer,
     FolderCopies,
@@ -107,6 +106,7 @@ from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.github_account import TokenOwner, github_token_owner
 from lamplighter.adapters.github_repos import GitHubRepos
+from lamplighter.adapters.gmail_mailbox import GmailMailbox
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
@@ -201,7 +201,6 @@ from lamplighter.adapters.sqlite import (
     SqliteChangesMade,
     SqliteConversations,
     SqliteDeletedStore,
-    SqliteDiskFolderStore,
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteFolderStore,
@@ -338,7 +337,6 @@ from lamplighter.app.file_server import (
     ServedFile,
 )
 from lamplighter.app.file_sweep import FileSweep
-from lamplighter.app.folder_handles import handle_on
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.github_accounts import GitHubAccounts
 from lamplighter.app.held_back import HeldBackNotices
@@ -427,7 +425,6 @@ from lamplighter.app.offers import (
 )
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
-from lamplighter.app.opened_folders import ToolsOn
 from lamplighter.app.other_version import other_version
 from lamplighter.app.owner import Owner, read_owner, today_for_you, told_zone
 from lamplighter.app.probe_set import load_probe_set
@@ -576,6 +573,7 @@ from lamplighter.ports import (
     KeepImage,
     ModelClient,
     ModelProfile,
+    OAuthSignIn,
     OperationStore,
     Screen,
     Secret,
@@ -2369,9 +2367,6 @@ def service_parts(
         swap_connectors=connectors.swap,
         connector_swaps=connectors.swaps,
         signing=_signing_keys(config),
-        folder_tools=lambda each, blobs: tools_in_folders(
-            each, clock, open_web(), blobs
-        ),
         page_layouts=pages,
     )
 
@@ -2782,40 +2777,6 @@ def builtin_tooling(
     return build
 
 
-def tools_in_folders(
-    config: Config, clock: Clock, web: WebAccess, blobs: BlobStore
-) -> ToolsOn:
-    """Build the file tools on a folder of this Mac you opened, for one call each.
-
-    A search there runs behind a wall of the folder's own, since the work
-    folder's wall is closed to the rest of your home folder. No command runs
-    there, so nothing is copied before one.
-    """
-    walls: dict[str, SeatbeltExecutor] = {}
-
-    @contextlib.contextmanager
-    def tools_on(path: str) -> Generator[BuiltinTools]:
-        tools = dataclasses.replace(config.tools, work_dir=path)
-        if path not in walls:
-            walls[path] = SeatbeltExecutor(
-                path, tools.scratch_dir, config.store.dir, config.protected, clock
-            )
-        with handle_on(path) as folder:
-            yield BuiltinTools(
-                tools,
-                blobs,
-                walls[path],
-                clock,
-                web,
-                work=folder,
-                copies=None,
-                images=image_use(config, blobs),
-                never_searched=HIDDEN_NAMES,
-            )
-
-    return tools_on
-
-
 def coding_build(
     config: Config,
     clock: Clock,
@@ -3078,6 +3039,9 @@ def copy_tooling(
 
 # The address the GitHub file shipped with the app gives, GitHub's own.
 GITHUB_SERVER = "https://api.githubcopilot.com/mcp/"
+# What Gmail's shipped file gives: Google's own address, and who signs you in.
+GMAIL_SERVER = "https://gmailmcp.googleapis.com/mcp/v1self"
+GOOGLE_SIGN_IN = "https://accounts.google.com"
 
 
 class ProcessConnectors:
@@ -3265,6 +3229,18 @@ async def _token_of(connectors: Connectors, server: str) -> Secret | Failure:
     return await connectors.broker.token(server)
 
 
+def is_gmail(server: ConnectorServer) -> bool:
+    """Say whether a server is Google's own Gmail, so its sign-in may be sent there.
+
+    A file of yours that signs in elsewhere is not, whatever its name.
+    """
+    return (
+        server.transport == HttpServer("http", GMAIL_SERVER)
+        and isinstance(server.sign_in, OAuthSignIn)
+        and server.sign_in.issuer == GOOGLE_SIGN_IN
+    )
+
+
 def _connectors_of(
     config: Config,
     secrets: SecretStore,
@@ -3320,6 +3296,8 @@ def _connectors_of(
         broker=broker,
         signed_in=frozenset(s.name for s in ready.servers if s.sign_in.kind != "none"),
         compensator=McpCompensator(ready.servers, links, broker, clock),
+        mailbox=GmailMailbox(broker.token, broker.renew, clock),
+        mail_accounts=frozenset(s.name for s in ready.servers if is_gmail(s)),
     )
     provider: ToolProvider = McpToolProvider(ready.servers, links, broker, keep, clock)
     # The list is asked of GitHub itself, so an account that signs in elsewhere
@@ -3687,7 +3665,6 @@ def stores_on(
         blobs=RedactingBlobStore(blobs, redaction),
         memory=RedactingMemoryStore(FileMemoryStore(folder / "memory"), redaction),
         deleted=SqliteDeletedStore(connection),
-        disk_folders=SqliteDiskFolderStore(connection),
         looks_secret=secret_rule(redaction),
         close=connection.close,
         changes_made=SqliteChangesMade(connection),

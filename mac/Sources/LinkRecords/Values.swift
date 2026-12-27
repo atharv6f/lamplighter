@@ -627,26 +627,6 @@ public struct DeletedKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [DeletedKind] = [DeletedKind.artifact, DeletedKind.chat, DeletedKind.comment, DeletedKind.fact, DeletedKind.folder, DeletedKind.job, DeletedKind.skill]
 }
 
-/// What the file tools may do in a folder of the Mac the owner opened.
-public struct FolderAccess: RawRepresentable, Codable, Sendable, Hashable {
-    /// The value's text, as the contract writes it.
-    public let rawValue: String
-
-    /// Makes the value from its text, which this app may not know.
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    /// Read what is in it, and change nothing.
-    public static let read = FolderAccess(rawValue: "read")
-
-    /// Read and change what is in it.
-    public static let change = FolderAccess(rawValue: "change")
-
-    /// Every value this app knows, in the contract's order.
-    public static let known: [FolderAccess] = [FolderAccess.read, FolderAccess.change]
-}
-
 /// What was typed into a document.
 public struct DocumentTypedKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -873,8 +853,11 @@ public struct JobStartKind: RawRepresentable, Codable, Sendable, Hashable {
     /// One time.
     public static let once = JobStartKind(rawValue: "once")
 
+    /// New email.
+    public static let email = JobStartKind(rawValue: "email")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [JobStartKind] = [JobStartKind.times, JobStartKind.every, JobStartKind.once]
+    public static let known: [JobStartKind] = [JobStartKind.times, JobStartKind.every, JobStartKind.once, JobStartKind.email]
 }
 
 /// Where the service reads the owner's public keys from. The anchor is what makes a key the
@@ -1000,9 +983,6 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     /// Connector servers and their tools.
     public static let connectors = CollectionName(rawValue: "connectors")
 
-    /// The folders of the Mac the owner opened.
-    public static let diskFolders = CollectionName(rawValue: "disk_folders")
-
     /// The web sites the browser may read signed in.
     public static let sites = CollectionName(rawValue: "sites")
 
@@ -1046,7 +1026,7 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     public static let deleted = CollectionName(rawValue: "deleted")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.diskFolders, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.pageLayouts, CollectionName.operations, CollectionName.artifacts, CollectionName.comments, CollectionName.deleted]
+    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.pageLayouts, CollectionName.operations, CollectionName.artifacts, CollectionName.comments, CollectionName.deleted]
 }
 
 /// Where a piece of work stands.
@@ -1122,6 +1102,29 @@ public struct LinkedState: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [LinkedState] = [LinkedState.there, LinkedState.deleted, LinkedState.hidden]
+}
+
+/// How an artifact is linked with another thing.
+public struct ArtifactLinkKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The chat it was made in.
+    public static let madeIn = ArtifactLinkKind(rawValue: "made_in")
+
+    /// The sheet that a page keeps its rows in.
+    public static let rowsIn = ArtifactLinkKind(rawValue: "rows_in")
+
+    /// What uses it: a chat whose message links it, or a page that keeps its rows in it.
+    public static let usedIn = ArtifactLinkKind(rawValue: "used_in")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ArtifactLinkKind] = [ArtifactLinkKind.madeIn, ArtifactLinkKind.rowsIn, ArtifactLinkKind.usedIn]
 }
 
 /// What a fact is about.

@@ -19,10 +19,8 @@ from typing import TextIO
 
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app.chat import LOCK_HELD, Connectors, Stores
-from lamplighter.app.folder_handles import undoer_on
 from lamplighter.app.link.undo_lines import plan_record
 from lamplighter.app.link_undo import NOTHING_UNDONE, YES, UndoTalk, undo_over_link
-from lamplighter.app.opened_folders import UndoInFolders
 from lamplighter.app.single_instance import lock_store
 from lamplighter.core import (
     UndoDeps,
@@ -115,7 +113,7 @@ def undo_command(args: argparse.Namespace, parts: UndoParts) -> int:
                     stores.ledger,
                     stores.blobs,
                     parts.clock,
-                    UndoInFolders(undoer, stores.disk_folders, undoer_on(stores.blobs)),
+                    undoer,
                     connectors.compensator,
                 )
                 undo = _undo(args.session, scope, most, deps, parts)

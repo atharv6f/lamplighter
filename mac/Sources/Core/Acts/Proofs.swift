@@ -39,7 +39,12 @@ func obtainProof(_ ask: ProofAsk, presence: any PresenceCheck, signer: any KeySi
 {
     switch ask.pick {
     case .presence:
-        proofResult(await presence.ask(reason: ask.reason))
+        switch await presence.ask(reason: ask.reason) {
+        case .confirmedByTouchID: .proof(.presence(PresenceProof(by: "touch_id")))
+        case .confirmedByPassword: .proof(.presence(PresenceProof(by: "mac_password")))
+        case .cancelled: .cancelled
+        case .notPossible: .notPossible
+        }
     case .signature(let key):
         await sign(ask, withKey: key, signer: signer)
     case .needsThisMacsKey, .cannotConfirmHere:
@@ -51,29 +56,15 @@ private func sign(_ ask: ProofAsk, withKey key: String, signer: any KeySigner) a
     -> ProofResult
 {
     guard let text = ask.signing else { return .notPossible }
-    let signing = await signer.sign(Array(text.utf8), withKey: key, reason: ask.reason)
-    return proofResult(signing, key: key)
-}
-
-/// The proof in the owner's confirmation.
-func proofResult(_ answer: PresenceAnswer) -> ProofResult {
-    switch answer {
-    case .confirmedByTouchID: .proof(.presence(PresenceProof(by: "touch_id")))
-    case .confirmedByPassword: .proof(.presence(PresenceProof(by: "mac_password")))
-    case .cancelled: .cancelled
-    case .notPossible: .notPossible
-    }
-}
-
-/// The proof in a signature made with this key.
-func proofResult(_ signing: Signing, key: String) -> ProofResult {
-    switch signing {
+    switch await signer.sign(Array(text.utf8), withKey: key, reason: ask.reason) {
     case .signed(let signature):
-        .proof(
+        return .proof(
             .signature(
                 SignatureProof(key: key, signature: Data(signature).base64EncodedString())))
-    case .cancelled: .cancelled
-    case .keyNotHeld, .notPossible: .notPossible
+    case .cancelled:
+        return .cancelled
+    case .keyNotHeld, .notPossible:
+        return .notPossible
     }
 }
 

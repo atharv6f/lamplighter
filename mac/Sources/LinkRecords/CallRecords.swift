@@ -3200,73 +3200,6 @@ public struct SelftestPartReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// The folders opened, by path.
-public struct DiskFolderListParams: Codable, Sendable, Equatable {
-    /// Makes the record from its fields.
-    public init() {
-    }
-}
-
-/// The folders opened, by path.
-public struct DiskFolderListReturns: Codable, Sendable, Equatable {
-    /// The folders.
-    public let folders: [DiskFolder]
-
-    /// The mark of the `disk_folders` collection.
-    public let rev: Rev
-
-    /// The place in the event log this answer was read at.
-    public let atPos: Pos
-
-    /// Makes the record from its fields.
-    public init(folders: [DiskFolder], rev: Rev, atPos: Pos) {
-        self.folders = folders
-        self.rev = rev
-        self.atPos = atPos
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case folders
-        case rev
-        case atPos = "at_pos"
-    }
-}
-
-/// Close a folder, with each open folder it lies in and each open one inside it, so nothing in it
-/// can be reached. It is closed for the next step of a run that is going, too. Nothing in the
-/// folder changes, and what was changed there can be undone again once it is open to change.
-public struct DiskFolderCloseParams: Codable, Sendable, Equatable {
-    /// Its whole path, as the list gives it.
-    public let path: String
-
-    /// Makes the record from its fields.
-    public init(path: String) {
-        self.path = path
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case path
-    }
-}
-
-/// Close a folder, with each open folder it lies in and each open one inside it, so nothing in it
-/// can be reached. It is closed for the next step of a run that is going, too. Nothing in the
-/// folder changes, and what was changed there can be undone again once it is open to change.
-public struct DiskFolderCloseReturns: Codable, Sendable, Equatable {
-    /// The newest place in the event log once the act was saved. A client that has applied this
-    /// place on the watch has seen the act's own changes.
-    public let atPos: Pos
-
-    /// Makes the record from its fields.
-    public init(atPos: Pos) {
-        self.atPos = atPos
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case atPos = "at_pos"
-    }
-}
-
 /// Save what was typed into a document in the app as its next version, all of it or none.
 public struct DocumentTypeParams: Codable, Sendable, Equatable {
     /// Which.
@@ -5517,6 +5450,45 @@ public struct LinkListReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left
+/// out, and so is a private one when the artifact is not private. Neither is counted. `no_such`
+/// when no artifact has the id.
+public struct ArtifactLinksParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let artifact: ArtifactId
+
+    /// Makes the record from its fields.
+    public init(artifact: ArtifactId) {
+        self.artifact = artifact
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case artifact
+    }
+}
+
+/// What an artifact was made in, where a page's rows are, and what uses it. A deleted thing is left
+/// out, and so is a private one when the artifact is not private. Neither is counted. `no_such`
+/// when no artifact has the id.
+public struct ArtifactLinksReturns: Codable, Sendable, Equatable {
+    /// Those it was made in first, then where its rows are, then what uses it, the newest first.
+    public let links: [ArtifactLink]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(links: [ArtifactLink], atPos: Pos) {
+        self.links = links
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case links
+        case atPos = "at_pos"
+    }
+}
+
 /// The facts, held ones first.
 public struct MemoryListParams: Codable, Sendable, Equatable {
     /// Only these. Left out: active and held.
@@ -6924,6 +6896,75 @@ public struct PageBrokeReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The rows a page says a number on it is made from, as their sheet shows them now. A row that
+/// isn't in the table is left out. `no_such` as for `page.rows`, and when the sheet has no such
+/// table.
+public struct PageBehindParams: Codable, Sendable, Equatable {
+    /// Which page.
+    public let page: ArtifactId
+
+    /// The table's name.
+    public let table: String
+
+    /// The rows' ids.
+    public let rows: [String]
+
+    /// Makes the record from its fields.
+    public init(page: ArtifactId, table: String, rows: [String]) {
+        self.page = page
+        self.table = table
+        self.rows = rows
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case page
+        case table
+        case rows
+    }
+}
+
+/// The rows a page says a number on it is made from, as their sheet shows them now. A row that
+/// isn't in the table is left out. `no_such` as for `page.rows`, and when the sheet has no such
+/// table.
+public struct PageBehindReturns: Codable, Sendable, Equatable {
+    /// The sheet they are in.
+    public let sheet: ArtifactId
+
+    /// The sheet's title.
+    public let title: String
+
+    /// The names of the table's columns.
+    public let columns: [String]
+
+    /// The first of them in the table's order, 50 at most, with a cell for each column.
+    public let rows: [RowBehind]
+
+    /// How many of them are in the table.
+    public let count: Int
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(sheet: ArtifactId, title: String, columns: [String], rows: [RowBehind], count: Int, atPos: Pos) {
+        self.sheet = sheet
+        self.title = title
+        self.columns = columns
+        self.rows = rows
+        self.count = count
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case sheet
+        case title
+        case columns
+        case rows
+        case count
+        case atPos = "at_pos"
+    }
+}
+
 /// Pause all work but the chats: jobs, checks and coding work stop before their next step and start
 /// nothing new. A request to a hosted model, a command or a message already sent is let finish.
 /// Chats, a stop, an undo and an answer still work. It is saved, so it survives a restart, and
@@ -7285,11 +7326,7 @@ public struct ProtectionDrillReturns: Codable, Sendable, Equatable {
 /// says so. If the question closes another way before the worker reaches the answer, because it ran
 /// out or an earlier message set it aside, that ending stands and the answer is not used. In safe
 /// mode nothing can act on an answer, so it is refused: a question left open by a kill is closed
-/// with its run when the service next starts normally, and no answer means no. With `always`, the
-/// rule is in force before the answer is saved. A kill in between leaves the rule and the open
-/// question, and the same answer sent again ends it. The rule stays when the question closes
-/// another way right after, as when a message set it aside. After the question's time no rule is
-/// added.
+/// with its run when the service next starts normally, and no answer means no.
 public struct QuestionAnswerParams: Codable, Sendable, Equatable {
     /// Which.
     public let question: QuestionId
@@ -7303,22 +7340,12 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
     /// For a yes to a `strong` question.
     public let proof: Proof?
 
-    /// With a yes to a question whose `always` is not null: also add that rule, in force from the
-    /// next run. A `signature` is then over `sign_always`, and a typed code is not taken.
-    public let always: Bool?
-
-    /// With a yes to a question whose `opens` asks for `change`: open the folder only to read. A
-    /// `signature` is then over `sign_read_only`.
-    public let readOnly: Bool?
-
     /// Makes the record from its fields.
-    public init(question: QuestionId, answer: Answer, shown: Hash, proof: Proof? = nil, always: Bool? = nil, readOnly: Bool? = nil) {
+    public init(question: QuestionId, answer: Answer, shown: Hash, proof: Proof? = nil) {
         self.question = question
         self.answer = answer
         self.shown = shown
         self.proof = proof
-        self.always = always
-        self.readOnly = readOnly
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -7326,8 +7353,6 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
         case answer
         case shown
         case proof
-        case always
-        case readOnly = "read_only"
     }
 }
 
@@ -7339,11 +7364,7 @@ public struct QuestionAnswerParams: Codable, Sendable, Equatable {
 /// says so. If the question closes another way before the worker reaches the answer, because it ran
 /// out or an earlier message set it aside, that ending stands and the answer is not used. In safe
 /// mode nothing can act on an answer, so it is refused: a question left open by a kill is closed
-/// with its run when the service next starts normally, and no answer means no. With `always`, the
-/// rule is in force before the answer is saved. A kill in between leaves the rule and the open
-/// question, and the same answer sent again ends it. The rule stays when the question closes
-/// another way right after, as when a message set it aside. After the question's time no rule is
-/// added.
+/// with its run when the service next starts normally, and no answer means no.
 public struct QuestionAnswerReturns: Codable, Sendable, Equatable {
     /// The question as it now is: closed, or still open with `answer_waiting` set. A repeat sent
     /// after a worker turned the answer down gives it open with `answer_waiting` null.

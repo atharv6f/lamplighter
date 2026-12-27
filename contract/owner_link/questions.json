@@ -100,16 +100,6 @@
      "Whether its yes is given on the Mac and nowhere else, because it gives Lamplighter more power. A no is taken from anywhere. Null from a service older than this field."
     ],
     [
-     "always",
-     "[string]?",
-     "The `command` of the rule that \"Always allow\" would add, such as `sips`, `*`. Offered only for one plain command of a program on a short list that the service holds, where no rule but the missing one makes it ask. Null otherwise, and in a chat that has read text from outside."
-    ],
-    [
-     "opens",
-     "DiskFolderAsked?",
-     "The folder of the Mac its yes opens to the file tools, in later chats and jobs too. Null for every other question."
-    ],
-    [
      "accepts",
      "[ProofKind]",
      "The proofs the service takes for a yes, when it is strong."
@@ -165,11 +155,6 @@
      "Whether it sends something off this Mac."
     ],
     [
-     "seen_by_others",
-     "bool?",
-     "Whether other people would see it, such as an email that is sent and not one that is only drafted. Null from a service older than this field."
-    ],
-    [
      "rule",
      "string",
      "The id of the rule that asked."
@@ -188,16 +173,6 @@
      "sign",
      "string?",
      "The exact text a `signature` proof signs, when `accepts` lists `signature`. The service writes it from the question's id, its `shown` hash and its expiry."
-    ],
-    [
-     "sign_always",
-     "string?",
-     "The exact text a `signature` proof signs for a yes with `always`, when `accepts` lists `signature` and `always` is not null. It is another text than `sign`, so a yes can never be made into an \"always\"."
-    ],
-    [
-     "sign_read_only",
-     "string?",
-     "The exact text a `signature` proof signs for a yes with `read_only`, when `accepts` lists `signature` and `opens` asks for `change`."
     ],
     [
      "code",
@@ -318,11 +293,6 @@
      "outward",
      "bool",
      "Whether it sends something off this Mac."
-    ],
-    [
-     "seen_by_others",
-     "bool?",
-     "Whether other people would see it, as in `Question`."
     ]
    ]
   },
@@ -386,7 +356,7 @@
   "question.answer": {
    "kind": "act",
    "needs": "sessions",
-   "doc": "Answer one question by its id. A yes to a `strong` question carries its proof. A no never needs one. The first answer saved is the one that counts, and it closes the question when a worker takes it. Most often that is within the call, and the result shows the question closed. When the worker is busy with another session, the result shows the question still open with `answer_waiting` set, and its ending arrives on the stream. A later answer changes nothing and says so. If the question closes another way before the worker reaches the answer, because it ran out or an earlier message set it aside, that ending stands and the answer is not used. In safe mode nothing can act on an answer, so it is refused: a question left open by a kill is closed with its run when the service next starts normally, and no answer means no. With `always`, the rule is in force before the answer is saved. A kill in between leaves the rule and the open question, and the same answer sent again ends it. The rule stays when the question closes another way right after, as when a message set it aside. After the question's time no rule is added.",
+   "doc": "Answer one question by its id. A yes to a `strong` question carries its proof. A no never needs one. The first answer saved is the one that counts, and it closes the question when a worker takes it. Most often that is within the call, and the result shows the question closed. When the worker is busy with another session, the result shows the question still open with `answer_waiting` set, and its ending arrives on the stream. A later answer changes nothing and says so. If the question closes another way before the worker reaches the answer, because it ran out or an earlier message set it aside, that ending stands and the answer is not used. In safe mode nothing can act on an answer, so it is refused: a question left open by a kill is closed with its run when the service next starts normally, and no answer means no.",
    "params": [
     [
      "question",
@@ -407,16 +377,6 @@
      "proof",
      "Proof?",
      "For a yes to a `strong` question."
-    ],
-    [
-     "always",
-     "bool?",
-     "With a yes to a question whose `always` is not null: also add that rule, in force from the next run. A `signature` is then over `sign_always`, and a typed code is not taken."
-    ],
-    [
-     "read_only",
-     "bool?",
-     "With a yes to a question whose `opens` asks for `change`: open the folder only to read. A `signature` is then over `sign_read_only`."
     ]
    ],
    "result": [
@@ -432,8 +392,7 @@
     "not_open",
     "proof_needed",
     "proof_refused",
-    "changed_since_shown",
-    "bad_setting"
+    "changed_since_shown"
    ]
   },
   "question.history": {

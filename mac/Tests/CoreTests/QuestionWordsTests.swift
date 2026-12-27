@@ -126,30 +126,6 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
     #expect(read.sentence.text.hasPrefix("Lamplighter read text from outside before it asked"))
 }
 
-@Test func aFolderSaysHowMuchItsYesOpens() {
-    func words(_ access: String, why: String = "standing_change") -> AskWords {
-        askWords(
-            for: asked([
-                "label": .string("asked_for_folder"), "action_class": .string("irreversible"),
-                "level": .string("strong"), "why_strong": .string(why),
-                "opens": .object(["path": .string("/made-up"), "access": .string(access)]),
-            ]),
-            now: askedOn, in: london)
-    }
-    #expect(words("read").yes.text == "Read only, with Touch ID")
-    #expect(words("change").yes.text == "Read and change, with Touch ID")
-    #expect(words("change").no.text == "Not now")
-    #expect(
-        words("change", why: "outside_text").sentence.text
-            .contains("The folder stays open in later chats and jobs."))
-    #expect(
-        words("change").sentence.text
-            == "It stays open in later chats and jobs, so this yes needs the stronger"
-            + " confirmation. Hidden files in it stay closed. You can close it again in"
-            + " Settings."
-            + " No answer by 2:41 PM means no.")
-}
-
 @Test func aPressSaysWhetherAnUndoCanPutItBack() {
     let undone = askWords(
         for: asked(["action_class": .string("reversible_write"), "can_undo": .bool(true)]),
@@ -201,6 +177,6 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
     #expect(QuestionWords.askedBecause(rule: "mode_ask") == "Asked because this chat's mode is Ask")
     #expect(
         QuestionWords.askedBecause(rule: "standing_change")
-            == "Asked because a job, skill or open folder outlasts this chat")
+            == "Asked because a job or a skill outlasts this chat")
     #expect(QuestionWords.askedBecause(rule: "outside_text") == nil)
 }
