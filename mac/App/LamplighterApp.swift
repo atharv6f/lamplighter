@@ -22,6 +22,7 @@ struct LamplighterApp: App {
     /// This Mac's signing keys, and the mark on a card whose touch signs with them.
     private static let signer = EnclaveKey()
     @MainActor private static let mark = makeMark(signer)
+    @MainActor private static let markSource = FingerMarkSource { mark.view }
 
     init() {
         putBackNoKeptWindows()
@@ -33,7 +34,7 @@ struct LamplighterApp: App {
                 .keepsItsWindowFrame(as: "Lamplighter main window")
                 .drawsText(atScale: textScale)
                 .biggerOnCommandEquals($textScale)
-                .environment(\.fingerMark) { Self.mark.view }
+                .environment(\.fingerMark, Self.markSource)
         }
         .commands {
             ShellCommands(
