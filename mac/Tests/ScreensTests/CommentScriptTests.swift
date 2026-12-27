@@ -17,15 +17,18 @@ private let html = """
 /// What the script said, in order.
 @MainActor private final class Heard {
     var said: [SaidByPage] = []
+    /// The page. One that nobody keeps says nothing more.
+    var page: WalledPage?
 }
 
 /// An open page with the script in it, in a window.
 @MainActor private func opened(_ heard: Heard) async throws -> (WalledPage, WKWebView, NSWindow) {
     let page = WalledPage(scripts: [
-        PageScript(name: CommentScript.name, source: CommentScript.source) {
-            if let said = SaidByPage($0) { heard.said.append(said) }
+        PageScript(name: CommentScript.name, source: CommentScript.source) { [weak heard] in
+            if let said = SaidByPage($0) { heard?.said.append(said) }
         }
     ])
+    heard.page = page
     await page.show(html)
     let view = try #require(page.view)
     let window = window(showing: view)
