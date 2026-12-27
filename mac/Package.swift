@@ -70,11 +70,15 @@ var targets: [Target] = [
         // (`@highlightjs/cdn-assets`), with its licence beside it. It colours
         // a reply's code in the Mac's own JavaScript engine, offline. Mermaid
         // 12.4.1 (`mermaid` on npm, `dist/mermaid.min.js`), with its licence
-        // beside it, draws a reply's diagrams in a hidden page, offline.
+        // beside it, draws a reply's diagrams in a hidden page, offline. The
+        // scripts for slides are the app's own.
         .target(
             name: "Screens",
             dependencies: ["Core", "Design", "LinkRecords", "Words"],
-            resources: [.copy("Resources/Highlight"), .copy("Resources/Mermaid")],
+            resources: [
+                .copy("Resources/Highlight"), .copy("Resources/Mermaid"),
+                .copy("Resources/Slides"),
+            ],
             swiftSettings: strict
         ),
         .testTarget(name: "DesignTests", dependencies: ["Design"], swiftSettings: strict),

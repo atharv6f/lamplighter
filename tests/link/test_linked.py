@@ -24,7 +24,15 @@ from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
-from tests.link.linked_kit import LINK, TRIP, answered, go_on, link_bench, set_up
+from tests.link.linked_kit import (
+    LINK,
+    TRIP,
+    answered,
+    artifact_made,
+    go_on,
+    link_bench,
+    set_up,
+)
 from tests.memory_kit import by_command
 from tests.run_history import inbound
 from tests.schedule_kit import job
@@ -94,6 +102,17 @@ def test_a_linked_chat_is_saved_with_all_its_turns(bench: ChatBench) -> None:
 def test_a_linked_fact_is_saved_with_its_words(bench: ChatBench) -> None:
     (link,) = _row(bench, _start(bench, FACT_LINK)).links
     assert link == SentLink("fact", FACT_ID, "Tea is green. Milk is oat.", WORDS, False)
+
+
+def test_a_linked_artifact_is_saved_with_its_version(bench: ChatBench) -> None:
+    artifact = artifact_made(bench, "Boat trip")
+    (link,) = _row(bench, _send(bench, f"lamplighter://artifact/{artifact}")).links
+    assert link == SentLink("artifact", artifact, "Boat trip", "", False, at=1)
+
+
+def test_a_private_artifact_is_not_linked_in_an_ordinary_chat(bench: ChatBench) -> None:
+    link = f"lamplighter://artifact/{artifact_made(bench, 'Boat trip', private=True)}"
+    _refused(bench, _send(bench, link), "private_thing", PRIVATE_THING)
 
 
 @pytest.mark.parametrize("outside", [False, True])

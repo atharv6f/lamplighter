@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import FakePdfReader
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.core.kept_file import keep_file
 from lamplighter.core.session_images import with_named_file
@@ -17,11 +16,12 @@ from lamplighter.ports import (
     to_plain,
 )
 from tests.builtin_kit import tools_on
+from tests.file_readers import FAKE_READERS
 from tests.made_pdf import made_pdf
 
 
 def kept(blobs: InMemoryBlobStore, data: bytes) -> AttachedFile:
-    found = asyncio.run(keep_file(FakePdfReader(), blobs, "tea.pdf", data))
+    found = asyncio.run(keep_file(FAKE_READERS, blobs, "tea.pdf", data))
     assert isinstance(found, AttachedFile), found
     return found
 
@@ -51,7 +51,7 @@ def test_a_page_comes_as_an_image_that_can_be_looked_at_closer(tmp_path: Path) -
     [
         (1, None, "There is no file 1 in this chat."),
         (3, made_pdf("Green tea", "Black tea"), "File 1 has pages 1 to 2."),
-        (1, b"Green tea", "File 1 is a text file, which has no pages."),
+        (1, b"Green tea", "File 1 is no PDF, so it has no pages."),
     ],
 )
 def test_what_can_t_be_shown_is_an_error_the_model_can_read(

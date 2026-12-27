@@ -192,6 +192,7 @@ from lamplighter.core.link import (
     is_waiting,
     outside_of,
 )
+from lamplighter.core.page_layouts import PageLayouts
 from lamplighter.ports import (
     ActStore,
     BlobStore,
@@ -396,7 +397,9 @@ class ServiceParts:
     strong yes as a service with no key does. `trace_viewer` builds what
     asks the trace viewer at an address for a span, or is None when traces
     go nowhere, and in a service a test builds, whose link then gives no
-    trace. `keep_awake` keeps the Mac from sleeping on power until what it
+    trace. `page_layouts` holds the pages that wait for the app to lay them
+    out, or is None in a service a test builds, whose link then offers none.
+    `keep_awake` keeps the Mac from sleeping on power until what it
     gives is called, and does nothing in a service a test builds.
     `reminder_tools(zone)` gives the tool that sets a reminder, or no tool
     where there is no Reminders.
@@ -446,6 +449,7 @@ class ServiceParts:
     reminder_tools: Callable[[Callable[[], str | None]], tuple[ToolProvider, ...]] = (
         _no_reminders
     )
+    page_layouts: PageLayouts | None = None
     keep_awake: Callable[[], Callable[[], None]] = lambda: lambda: None
 
 

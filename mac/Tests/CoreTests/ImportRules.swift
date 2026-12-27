@@ -32,9 +32,11 @@ private let allowedImports: [String: Set<String>] = [
     // diagrams in a hidden page that may load nothing, and shows an
     // artifact's page, which may load nothing either. QuickLook opens a
     // chat's file in the Mac's own preview, in a program apart from this one.
+    // PDFKit takes the links out of a page saved as a PDF.
     "Screens": [
         "Core", "Design", "LinkRecords", "Words", "SwiftUI", "AppKit", "Observation", "Foundation",
-        "ImageIO", "JavaScriptCore", "QuickLook", "UniformTypeIdentifiers", "WebKit",
+        "ImageIO", "JavaScriptCore", "PDFKit", "QuickLook", "UniformTypeIdentifiers",
+        "WebKit",
     ],
 ]
 

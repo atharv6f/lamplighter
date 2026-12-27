@@ -31,6 +31,8 @@ private let opener = "Sources/MacAdapters/WorkspaceOpener.swift"
 private let fileWriters: Set<String> = [
     "Sources/MacAdapters/DiskCopies.swift", "Sources/MacAdapters/DiskFacts.swift",
     "Sources/MacAdapters/EnclaveKey.swift",
+    // The Mac prints a PDF only into a file. It is read and deleted at once.
+    "Sources/Screens/Artifacts/PaperFile.swift",
     "TrialApp/Walker.swift", "TrialApp/FrameTimesProbe.swift",
     // The trial app's recording of the trial copy's lines, with --record.
     "Sources/TestKit/RecordingTransport.swift",
@@ -54,16 +56,21 @@ private let onlyIn: [Forbidden] =
         Forbidden(
             name: "openURL", pattern: word("openURL"),
             allowedIn: [opener, "Sources/Screens/Shell/DeadLinks.swift"]),
-        Forbidden(name: "URL(string:", pattern: bare("URL(string:"), allowedIn: [opener]),
-        // A web page could reach the network. Three are made, and none may
+        // An artifact's page needs an address of its own that names no place.
+        Forbidden(
+            name: "URL(string:", pattern: bare("URL(string:"),
+            allowedIn: [opener, "Sources/Core/Features/Artifacts/WalledText.swift"]),
+        // A web page could reach the network. Four are made, and none may
         // load anything: the hidden page a reply's diagram is drawn in, an
-        // artifact's page, and the hidden page that checks its walls.
+        // artifact's page, the hidden page that checks its walls, and the
+        // hidden one that is printed as a PDF.
         Forbidden(
             name: "WKWebView", pattern: word("WKWebView"),
             allowedIn: [
                 "Sources/Screens/Text/DiagramRenderer.swift",
                 "Sources/Screens/Artifacts/PageScripts.swift",
                 "Sources/Screens/Artifacts/PageWalls.swift",
+                "Sources/Screens/Artifacts/PaperFile.swift",
                 "Sources/Screens/Artifacts/WalledPage.swift",
             ]),
         Forbidden(
