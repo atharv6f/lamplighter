@@ -52,6 +52,12 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     // that names who may use the key. The system's own call reads the home
     // folder from the user's record.
     "EnclaveKey.swift": ("EnclaveKey", ["CryptoKit", "Darwin", "LocalAuthentication", "Security"]),
+    // LocalAuthenticationEmbeddedUI holds the mark that stands in the app's
+    // own card, and AppKit says whether its window is in front.
+    "FingerMark.swift": (
+        "FingerMark",
+        ["AppKit", "LocalAuthentication", "LocalAuthenticationEmbeddedUI", "Security"]
+    ),
     "MacAdapters.swift": ("", []),
     // The system's own `posix_spawn` starts a program in a group of its own,
     // which Foundation's `Process` cannot.

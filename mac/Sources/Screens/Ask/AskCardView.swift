@@ -49,7 +49,10 @@ struct AskCardView: View {
         } else {
             openCard
                 .onAppear { card.armed.appeared() }
-                .onDisappear { card.armed.gone() }
+                .onDisappear {
+                    card.armed.gone()
+                    card.finger?.isNotReady(card.question.id)
+                }
                 .onGeometryChange(for: CGRect.self) {
                     $0.frame(in: .global)
                 } action: { _ in
@@ -61,6 +64,8 @@ struct AskCardView: View {
                     inFront ? card.armed.windowCameToFront() : card.armed.windowWentBehind()
                 }
                 .task(id: card.question.id) { await card.waitForItsTime() }
+                // Touch ID comes and goes with the lid, which the app is not told of.
+                .task(id: appearsActive) { await card.finger?.look() }
         }
     }
 
@@ -175,7 +180,11 @@ struct AskCardView: View {
                 FlowRow(spacing: Space.blocks, packedTo: .trailing) {
                     noButton(words.no, control: controls.no)
                     if card.opensOnlyToRead { readOnlyButton(control: controls.yes) }
-                    yesButton(words.yes, control: controls.yes)
+                    if card.waitsForFinger(facts.pick) {
+                        fingerYes(words.yes, control: controls.yes)
+                    } else {
+                        yesButton(words.yes, control: controls.yes)
+                    }
                 }
                 if let program = card.alwaysAllows {
                     alwaysRow(program, control: controls.yes)
@@ -202,19 +211,57 @@ struct AskCardView: View {
     private func yesButton(_ words: AppWords, control: AnswerControl) -> some View {
         ActButton(words, kind: .ink, height: .small, state: buttonState(yes: true)) {
             guard control == .enabled else { return }
-            pressedYes = true
-            if question.level == .strong, let pick = facts.pick {
-                let ask = ProofAsk(
-                    pick: pick, signing: question.sign,
-                    reason: reasonLine(
-                        question.title, otherwise: QuestionWords.promptReason,
-                        source: facts.source))
-                Task { await card.pressYes(proving: ask) }
-            } else {
-                Task { await card.pressYes() }
-            }
+            askThroughThePrompt()
         }
         .disabled(control != .enabled || !answerIsAtAnEnd)
+    }
+
+    private func askThroughThePrompt() {
+        pressedYes = true
+        if let ask = yesAsk {
+            Task { await card.pressYes(proving: ask) }
+        } else {
+            Task { await card.pressYes() }
+        }
+    }
+
+    /// What the proof of a strong yes is asked for.
+    private var yesAsk: ProofAsk? {
+        guard question.level == .strong, let pick = facts.pick else { return nil }
+        return ProofAsk(
+            pick: pick, signing: question.sign,
+            reason: reasonLine(
+                question.title, otherwise: QuestionWords.promptReason, source: facts.source))
+    }
+
+    /// The yes the card waits for by itself, and the way to give it with the
+    /// password. The card has the turn to wait only while the yes would take a
+    /// press, so it waits for no finger while it moves or is behind.
+    private func fingerYes(_ words: AppWords, control: AnswerControl) -> some View {
+        let isReady = control == .enabled && answerIsAtAnEnd
+        let waits = isReady && card.finger?.holder == question.id
+        return FlowRow(spacing: Space.blocks, packedTo: .trailing) {
+            TextLink(QuestionWords.usePassword) {
+                guard isReady else { return }
+                askThroughThePrompt()
+            }
+            .disabled(!isReady)
+            FingerMarkView(yes: words, state: waits ? .waits : isReady ? .needsClick : .off) {
+                card.finger?.clicked(question.id)
+            }
+        }
+        .onChange(of: isReady, initial: true) { _, ready in
+            if ready {
+                card.finger?.isReady(question)
+            } else {
+                card.finger?.isNotReady(question.id)
+            }
+        }
+        .task(id: waits) {
+            guard waits, let ask = yesAsk else { return }
+            pressedYes = true
+            await card.waitForTouch(proving: ask)
+        }
     }
 
     /// Beside the whole yes, since it is the same yes with less in it.

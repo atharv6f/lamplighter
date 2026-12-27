@@ -81,8 +81,22 @@ public actor EnclaveKey: KeySigner {
             asking = nil
         }
         guard confirmed, stillAsked else { return .cancelled }
-        // The owner confirmed, so a key that still cannot sign is one macOS
-        // made unusable, as when a finger was added to Touch ID.
+        return Self.signature(of: bytes, with: handle, confirmedIn: context)
+    }
+
+    /// Signs the bytes on a confirmation the owner gave already. macOS may
+    /// not ask again: where that confirmation is not enough, nothing is signed.
+    func sign(_ bytes: [UInt8], withKey id: String, confirmedIn asked: AskedContext) -> Signing {
+        guard let handle = handles().first(where: { $0.id == id }) else { return .keyNotHeld }
+        asked.context.interactionNotAllowed = true
+        return Self.signature(of: bytes, with: handle, confirmedIn: asked.context)
+    }
+
+    /// The owner confirmed, so a key that still cannot sign is one macOS
+    /// made unusable, as when a finger was added to Touch ID.
+    private static func signature(
+        of bytes: [UInt8], with handle: Handle, confirmedIn context: LAContext
+    ) -> Signing {
         guard
             let key = try? SecureEnclave.P256.Signing.PrivateKey(
                 dataRepresentation: handle.data, authenticationContext: context),

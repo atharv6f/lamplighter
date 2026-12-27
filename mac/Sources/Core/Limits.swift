@@ -47,6 +47,9 @@ public enum Limits {
     /// How long after an ask card, or a control in a row, last changed or moved
     /// it takes a press.
     public static let armedAfterSeconds = 1.0
+    /// How long after a touch a card that comes up needs a click before it
+    /// waits for the next: a second touch may be meant for the card before.
+    public static let secondTouchSeconds = 10.0
 
     // Receipts.
 

@@ -41,6 +41,7 @@ public enum Icon: CaseIterable, Sendable {
     case delete
     case edit
     case key
+    case touchID
     case talk
     case readText
     case command
@@ -102,6 +103,7 @@ extension Icon {
         case .delete: "trash"
         case .edit: "pencil"
         case .key: "key"
+        case .touchID: "touchid"
         case .talk: "bubble.left"
         case .readText: "doc.text"
         case .command: "terminal"

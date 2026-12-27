@@ -200,6 +200,13 @@ public enum QuestionWords {
     /// The line the Mac's prompt shows for a strong yes when the summary is
     /// not Lamplighter's own words. macOS puts it after "<app> is trying to".
     public static let promptReason: AppWords = "Confirm an action"
+    /// Beside the mark on a card that waits for the owner's finger.
+    public static let touchTheKey: AppWords = "Touch the key"
+    /// In its place on a card that waits only after a click, as after a touch
+    /// for the card before.
+    public static let clickFirst: AppWords = "Click here first"
+    /// The control that asks through the Mac's prompt, which takes the password too.
+    public static let usePassword: AppWords = "Use your password"
     /// The yes to less than was asked: the folder is opened, and nothing in it changes.
     public static let onlyToRead: AppWords = "Read only, with Touch ID"
     /// The line the Mac's prompt shows for it.
