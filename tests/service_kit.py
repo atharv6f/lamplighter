@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import cast
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from lamplighter.adapters import (
     ChatSearch,
     CountingIds,
@@ -56,7 +58,17 @@ from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
-from lamplighter.core import NO_CODE_SETTINGS, Held, NoCoding, Wake
+from lamplighter.core import (
+    NO_CODE_SETTINGS,
+    Deps,
+    Held,
+    NoCoding,
+    RunSpec,
+    Turned,
+    Wake,
+    run_turn,
+    worker,
+)
 from lamplighter.core.job_ending import END_JOB
 from lamplighter.core.kept_image import keep_image
 from lamplighter.ports import (
@@ -369,6 +381,18 @@ async def ended(running: asyncio.Future[int]) -> int:
     except TimeoutError:
         running.cancel()
         raise AssertionError("the service did not end") from None
+
+
+def deps_given(patch: pytest.MonkeyPatch) -> list[Deps]:
+    """Note the deps of each turn a worker runs, in their order."""
+    given: list[Deps] = []
+
+    async def noted(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
+        given.append(deps)
+        return await run_turn(session_id, spec, deps)
+
+    patch.setattr(worker, "run_turn", noted)
+    return given
 
 
 def wired_as_main(made: Served) -> Served:

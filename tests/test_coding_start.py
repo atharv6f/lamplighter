@@ -1235,7 +1235,9 @@ def test_a_run_shown_working_then_ended_with_no_copy_shows_its_end(
         before = [text for _, text in made.phone.progress]
         assert await workspace.discard(ONE) is None
         await made.say(yes_to(made, "sess-a"))
-        await made.work_until(lambda: made.ready.parked == {}, most_s=60)
+        await made.work_until(
+            lambda: not made.phone.progress[-1][1].startswith("Working: "), most_s=60
+        )
         return before
 
     before = asyncio.run(scenario())

@@ -25,7 +25,7 @@ class DayUse(Protocol):
 class ChatParts:
     """What a message from you needs beside the stores.
 
-    `wake_lanes` wakes both lanes, once a row is saved for them.
+    `wake_lanes` wakes every lane, once a row is saved for them.
     `ask_stop` raises a session's stop flag, once its stop is saved.
     `day` is today's use against the caps. `max_record_bytes` is the
     inbox's bound on one row.
