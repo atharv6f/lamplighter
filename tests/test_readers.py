@@ -11,7 +11,11 @@ from lamplighter.adapters.in_memory import (
     InMemoryMemoryStore,
     InMemoryRolloutLedger,
 )
-from lamplighter.adapters.sqlite import SqliteFolderStore, SqliteSessionSearch
+from lamplighter.adapters.sqlite import (
+    SqliteChangeStore,
+    SqliteFolderStore,
+    SqliteSessionSearch,
+)
 from lamplighter.app.connector_file import add_mapping, set_mapping_aside
 from lamplighter.app.readers import (
     AccountReader,
@@ -35,9 +39,11 @@ from lamplighter.ports import (
     RUN_STARTED,
     USER_MESSAGE,
     ActChange,
+    ByYou,
     Failure,
     FolderRow,
     ScheduledJob,
+    ThingChange,
     ThingName,
     inbound_event_id,
     job_hash,
@@ -47,7 +53,7 @@ from lamplighter.ports import (
 )
 from tests.config_kit import made_up_record, with_skill
 from tests.link.chat_kit import ChatBench, chat_bench, run
-from tests.memory_kit import by_command
+from tests.memory_kit import YOU, by_command
 from tests.rollout_kit import override
 from tests.schedule_kit import job, jobs_file
 from tests.test_job_runs import row_of
@@ -217,12 +223,12 @@ def test_a_fact_reads_until_you_forget_it() -> None:
         tainted=True,
         status="quarantined",
     )
-    assert run(store.put(held)) is None
+    assert run(store.put(held, YOU)) is None
     assert read(reader, name) == Thing(
         name, held.text, private=True, outside=True, version=held.changed_at
     )
     gone = dataclasses.replace(held, status="rejected", reason="you_said_no")
-    assert run(store.change(held, gone)) is None
+    assert run(store.change(held, gone, YOU)) is None
     assert read(reader, name) == Deleted(name, private=True)
 
 
@@ -255,10 +261,18 @@ def test_a_skill_reads_from_the_version_in_use(tmp_path: Path) -> None:
 def test_a_folder_is_titled_by_its_name(bench: ChatBench) -> None:
     row = FolderRow("f-1", "Garden", "2026-11-26T07:35:12.345Z")
     assert isinstance(run(bench.acts.save(None, ActChange(folders=(row,)))), int)
-    reader = FolderReader(SqliteFolderStore(bench.connection))
+    reader = FolderReader(
+        SqliteFolderStore(bench.connection), SqliteChangeStore(bench.connection)
+    )
     name = ThingName("folder", "f-1")
     assert read(reader, name) == Thing(name, "Garden", False, False, None)
     assert read(reader, ThingName("folder", "f-2")) is None
+    removed = ThingChange(
+        name, "deleted", row.created_at, ByYou("mac"), {"name": "Garden"}, None
+    )
+    change = ActChange(remove_folders=("f-1",), changes=(removed,))
+    assert isinstance(run(bench.acts.save(None, change)), int)
+    assert read(reader, name) == Deleted(name, private=False)
 
 
 def test_an_account_reads_as_deleted_once_its_file_is_set_aside(tmp_path: Path) -> None:

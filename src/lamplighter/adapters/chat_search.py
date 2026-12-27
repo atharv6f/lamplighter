@@ -80,7 +80,7 @@ class ChatSearch:
     def __init__(self, sessions: SessionSearch, asker: Asker) -> None:
         """Search the saved sessions for the runs `asker` is, which may know so much."""
         self._sessions = sessions
-        self._asker = asker
+        self._asker: Asker = asker
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         """Give the tool's entry: a read that stays on this Mac.

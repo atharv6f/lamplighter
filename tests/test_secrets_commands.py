@@ -20,7 +20,7 @@ from lamplighter.app.main import main
 from lamplighter.app.secrets import EFFECTS, EVENTS, INBOX
 from lamplighter.core import UPCASTERS
 from lamplighter.ports import EffectResult, Failure, NewEvent
-from tests.memory_kit import item
+from tests.memory_kit import YOU, item
 from tests.run_history import AT, inbound
 from tests.store_samples import action
 
@@ -63,8 +63,8 @@ async def planted(folder: Path, marker: str) -> None:
         kept = await blobs.put(f"a\n{marker}\n".encode(), "text/plain")
         assert not isinstance(kept, Failure)
         memory = FileMemoryStore(folder / "memory")
-        assert await memory.put(item()) is None
-        assert await memory.put(item(HIT_ID, f"The key is {marker}.")) is None
+        assert await memory.put(item(), YOU) is None
+        assert await memory.put(item(HIT_ID, f"The key is {marker}."), YOU) is None
     finally:
         connection.close()
     (folder / "sha").write_text(kept.sha256)

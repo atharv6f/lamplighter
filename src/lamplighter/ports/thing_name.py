@@ -5,10 +5,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from lamplighter.ports.memory_store import is_item_id
 from lamplighter.ports.value_rules import (
     is_account_id,
     is_id,
+    is_item_id,
     is_job_id,
     is_skill_name,
 )

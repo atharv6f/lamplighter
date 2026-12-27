@@ -134,6 +134,14 @@ TABLES = (
         ),
         of_chat="from_kind = 'chat' AND from_id = :chat",
     ),
+    # A chat's own changes are its events. One of a folder or a job may say
+    # that a run made it, and it stays: it holds no word of the chat.
+    Table(
+        "changes",
+        json=("made_by", "was", "became"),
+        plain=("kind", "thing_id", "what", "made_at"),
+        of_chat=None,
+    ),
     # A job's row outlives its run's chat: without it the ticker would find
     # the due time never run, and run it again.
     Table(

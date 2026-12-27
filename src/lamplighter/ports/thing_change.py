@@ -1,0 +1,98 @@
+"""A change of a saved thing, with who made it, and the port that reads them."""
+
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+from lamplighter.ports.failure import Failure
+from lamplighter.ports.json_value import JsonObject, JsonValue
+from lamplighter.ports.thing_name import ThingName
+from lamplighter.ports.value_rules import is_id, is_native_text
+
+type ChangeWord = Literal["made", "changed", "deleted"]
+
+
+@dataclass(frozen=True, slots=True)
+class ByYou:
+    """You made the change, from this client: the app or the terminal, by its name.
+
+    It says where the change was made, not which person was there: anyone who
+    can use your account on the Mac can use both.
+    """
+
+    client: str
+
+
+@dataclass(frozen=True, slots=True)
+class ByRun:
+    """A run made the change, in this session."""
+
+    session_id: str
+    run_id: str
+
+
+type ChangedBy = ByYou | ByRun
+
+
+@dataclass(frozen=True, slots=True)
+class ThingChange:
+    """One change of a thing, saved together with the change itself.
+
+    `before` and `after` hold the fields that changed. `before` is None for a
+    thing just made, and `after` for one that is gone whole. They may hold a
+    name. They never hold a fact's words or any long text, since the list
+    outlives both.
+    """
+
+    thing: ThingName
+    what: ChangeWord
+    at: str
+    by: ChangedBy
+    before: JsonObject | None
+    after: JsonObject | None
+
+
+class ChangeStore(Protocol):
+    """Reads what changed. Each change is saved with an act, by the act store.
+
+    Callers can rely on this:
+    - `of` gives every change of a thing, oldest first, a deleted thing's
+      too. A thing never changed since the list began has none.
+    - A change is there exactly when what it says was done.
+    - No change says who may know of it. A run is told of one only when it
+      may know of the thing, and of the session in `by` only when it may
+      know of that too.
+    - An expected failure is returned, never raised.
+    """
+
+    async def of(self, thing: ThingName) -> tuple[ThingChange, ...] | Failure:
+        """Give every change of the thing, oldest first."""
+        ...
+
+
+def by_problem(by: ChangedBy) -> str | None:
+    """Give the line that refuses who made a change, or None when it can be saved."""
+    if isinstance(by, ByYou):
+        if is_native_text(by.client):
+            return None
+        return "The name of what you used must be 1 to 256 long."
+    if is_id(by.session_id) and is_id(by.run_id):
+        return None
+    return "A run that made a change must be named by the id rule."
+
+
+def by_json(by: ChangedBy) -> JsonObject:
+    """Give who made a change as it is saved."""
+    if isinstance(by, ByYou):
+        return {"who": "you", "client": by.client}
+    return {"who": "run", "session": by.session_id, "run": by.run_id}
+
+
+def by_from_json(value: JsonValue) -> ChangedBy:
+    """Give who made a change back. Raises ValueError for what `by_json` never gave."""
+    match value:
+        case {"who": "you", "client": str(client)}:
+            return ByYou(client)
+        case {"who": "run", "session": str(session_id), "run": str(run_id)}:
+            return ByRun(session_id, run_id)
+        case _:
+            raise ValueError("no one who changes things is saved so")

@@ -18,6 +18,7 @@ from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryInbox, InMemoryJobLedger
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
+    SqliteChangeStore,
     SqliteEventLog,
     SqliteFolderStore,
     SqliteLinkStore,
@@ -29,7 +30,14 @@ from lamplighter.app.link.own_parts import OwnParts
 from lamplighter.core import JobSessions, ReplyPlaces
 from lamplighter.core.event_types import READ_VERSION, SESSION_NAMED
 from lamplighter.core.link import LEVELS, Challenges
-from lamplighter.ports import Failure, NewEvent, side_log_id, utc_text
+from lamplighter.ports import (
+    ByYou,
+    Failure,
+    NewEvent,
+    ThingName,
+    side_log_id,
+    utc_text,
+)
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
@@ -67,6 +75,7 @@ class Bench:
     runner: ActRunner
     context: LinkContext
     asked: list[int]
+    changes: SqliteChangeStore
 
     def file(self, session_id: str, folder: str | None) -> None:
         """Save a made-up `session_named` that files a session, or takes it out."""
@@ -169,7 +178,7 @@ def bench(tmp_path: Path) -> Bench:
         ids=CountingIds("op"),
     )
     runner = ActRunner(context, parts, ACTS, LEVELS)
-    return Bench(clock, log, runner, context, [0])
+    return Bench(clock, log, runner, context, [0], SqliteChangeStore(connection))
 
 
 def _answer(found: object) -> JsonObject:
@@ -288,6 +297,22 @@ def test_a_session_once_in_a_removed_folder_gets_no_second_take_out(
     bench.remove(trips)
     assert bench.folders_of("sess-a") == [trips, work]
     assert bench.shown() == [("Work", 1)]
+
+
+def test_each_change_of_a_folder_says_what_it_was_and_who_made_it(
+    bench: Bench,
+) -> None:
+    trips = bench.made("Trips")
+    bench.rename(trips, "Holidays")
+    bench.remove(trips)
+    changes = run(bench.changes.of(ThingName("folder", trips)))
+    assert isinstance(changes, tuple)
+    assert [(c.what, c.before, c.after) for c in changes] == [
+        ("made", None, {"name": "Trips"}),
+        ("changed", {"name": "Trips"}, {"name": "Holidays"}),
+        ("deleted", {"name": "Holidays"}, None),
+    ]
+    assert {c.by for c in changes} == {ByYou(CLIENT)}
 
 
 def test_a_remove_of_no_folder_is_refused(bench: Bench) -> None:

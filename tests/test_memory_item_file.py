@@ -5,9 +5,17 @@ import random
 
 import pytest
 
-from lamplighter.adapters.memory_files.item_file import parse, render
-from lamplighter.ports import MEMORY_STATUSES, MEMORY_TYPES, MemoryItem, item_problem
-from tests.memory_kit import AT, LATER, by_command, item
+from lamplighter.adapters.memory_files.item_file import ItemFile, parse, render
+from lamplighter.ports import (
+    MEMORY_STATUSES,
+    MEMORY_TYPES,
+    ByRun,
+    ByYou,
+    MemoryItem,
+    fact_change,
+    item_problem,
+)
+from tests.memory_kit import AT, LATER, YOU, by_command, item
 
 EXAMPLE = """\
 ---
@@ -32,21 +40,44 @@ Sam is vegetarian and does not eat fish.
 """
 
 ID = "m-3f2a9c1e5b7d"
+CHANGE = (
+    '{"what":"changed","at":"2026-11-29T08:15:40.020Z",'
+    '"by":{"who":"you","client":"made-up app"},'
+    '"before":{"confirmed_at":"2026-11-28T10:04:12.311Z"},'
+    '"after":{"confirmed_at":"2026-11-29T08:15:40.020Z"}}'
+)
+
+
+def with_change_line(text: str) -> str:
+    return EXAMPLE.replace("---\nSam", f"change: {text}\n---\nSam")
 
 
 def test_render_writes_the_header_in_the_order_of_the_fields() -> None:
-    assert render(item()) == EXAMPLE
+    assert render(item(), ()) == EXAMPLE
 
 
 def test_parse_reads_the_example_back() -> None:
-    assert parse(EXAMPLE, ID) == item()
+    assert parse(EXAMPLE, ID) == ItemFile(item(), ())
+
+
+def test_changes_are_the_last_lines_of_the_header_oldest_first() -> None:
+    confirmed = fact_change(item(), item(confirmed_at=LATER), YOU)
+    assert render(item(), (confirmed,)) == with_change_line(CHANGE)
+    made = fact_change(None, item(), ByRun("s-7c1e", "r-1"))
+    both = render(item(), (made, confirmed))
+    assert parse(both, ID) == ItemFile(item(), (made, confirmed))
+
+
+def test_no_character_in_a_name_breaks_the_line_of_a_change() -> None:
+    odd = fact_change(None, item(), ByYou('a\nb\u2028---\u0085c"d'))
+    assert parse(render(item(), (odd,)), ID) == ItemFile(item(), (odd,))
 
 
 def test_a_field_that_is_none_is_left_out_and_read_back_as_none() -> None:
     made = by_command("m-0c41aa9e27d3", "Sam keeps tax papers in the folder taxes.")
-    text = render(made)
+    text = render(made, ())
     assert "session_id" not in text and "quote" not in text and "replaces" not in text
-    assert parse(text, made.id) == made
+    assert parse(text, made.id) == ItemFile(made, ())
 
 
 def test_replaces_and_replaced_by_are_written_and_read() -> None:
@@ -57,20 +88,22 @@ def test_replaces_and_replaced_by_are_written_and_read() -> None:
         reason="replaced",
         changed_at=LATER,
     )
-    assert 'replaces: "m-1a1a1a1a1a1a"\nreplaced_by: "m-2b2b2b2b2b2b"\n' in render(made)
-    assert parse(render(made), ID) == made
+    assert 'replaces: "m-1a1a1a1a1a1a"\nreplaced_by: "m-2b2b2b2b2b2b"\n' in render(
+        made, ()
+    )
+    assert parse(render(made, ()), ID) == ItemFile(made, ())
 
 
 def test_a_quote_with_quote_marks_and_back_slashes_survives() -> None:
     made = item(quote='She said "no \\ never" to that')
-    assert 'quote: "She said \\"no \\\\ never\\" to that"' in render(made)
-    assert parse(render(made), ID) == made
+    assert 'quote: "She said \\"no \\\\ never\\" to that"' in render(made, ())
+    assert parse(render(made, ()), ID) == ItemFile(made, ())
 
 
 def test_line_ends_around_the_body_are_taken_off() -> None:
     text = EXAMPLE.replace("---\nSam", "---\n\n\nSam") + "\n\n"
-    assert parse(text, ID) == item()
-    assert parse(text.replace("\n", "\r\n"), ID) == item()
+    assert parse(text, ID) == ItemFile(item(), ())
+    assert parse(text.replace("\n", "\r\n"), ID) == ItemFile(item(), ())
 
 
 def test_the_round_trip_holds_on_random_items() -> None:
@@ -79,7 +112,7 @@ def test_the_round_trip_holds_on_random_items() -> None:
     for _ in range(300):
         made = _random_item(chance, letters)
         assert item_problem(made) is None, made
-        assert parse(render(made), made.id) == made
+        assert parse(render(made, ()), made.id) == ItemFile(made, ())
 
 
 def _random_item(chance: random.Random, letters: str) -> MemoryItem:
@@ -118,6 +151,10 @@ def _random_item(chance: random.Random, letters: str) -> MemoryItem:
 @pytest.mark.parametrize(
     ("text", "rule"),
     [
+        (with_change_line("not JSON"), "bad change"),
+        (with_change_line("[]"), "bad change"),
+        (with_change_line(CHANGE.replace("changed", "sold")), "bad change"),
+        (with_change_line(CHANGE.replace("you", "someone")), "bad change"),
         ("", "no header"),
         ("v: 1\n---\nSam.\n", "no header"),
         ("---\nv: 1\nSam.\n", "header not closed"),
@@ -159,7 +196,9 @@ def test_an_id_that_is_not_the_files_name_is_refused() -> None:
 
 def test_a_command_item_with_a_source_field_is_refused() -> None:
     made = by_command("m-0c41aa9e27d3", "Sam keeps tax papers in the folder taxes.")
-    text = render(made).replace('via: "command"\n', 'via: "command"\nreply_seq: 3\n')
+    text = render(made, ()).replace(
+        'via: "command"\n', 'via: "command"\nreply_seq: 3\n'
+    )
     assert parse(text, made.id) == "bad reply_seq"
 
 
@@ -168,5 +207,5 @@ def test_a_hand_edit_that_breaks_no_header_rule_is_read() -> None:
     # refuse, never the reader's.
     text = EXAMPLE.replace("Sam is vegetarian", "Sam is\tvegetarian")
     read = parse(text, ID)
-    assert isinstance(read, MemoryItem)
-    assert read.text == "Sam is\tvegetarian and does not eat fish."
+    assert isinstance(read, ItemFile)
+    assert read.item.text == "Sam is\tvegetarian and does not eat fish."

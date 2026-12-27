@@ -3,10 +3,7 @@
 from dataclasses import dataclass
 
 from lamplighter.core import Deleted, Thing
-from lamplighter.ports import Failure, MemoryStatus, MemoryStore, ThingName
-
-# A held fact waits for your yes, and it is there until you say no.
-_KEPT: frozenset[MemoryStatus] = frozenset({"active", "quarantined"})
+from lamplighter.ports import KEPT_STATUSES, Failure, MemoryStore, ThingName
 
 
 @dataclass(frozen=True)
@@ -21,6 +18,6 @@ class FactReader:
         if isinstance(item, Failure):
             # The store says `invalid_input` for an id that names no fact.
             return None if item.kind == "invalid_input" else item
-        if item.status not in _KEPT:
+        if item.status not in KEPT_STATUSES:
             return Deleted(name, item.private)
         return Thing(name, item.text, item.private, item.tainted, item.changed_at)

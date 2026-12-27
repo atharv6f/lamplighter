@@ -82,7 +82,7 @@ from tests.live.test_job_questions import (
     JobsPlace,
     changes_in,
 )
-from tests.memory_kit import by_command
+from tests.memory_kit import YOU, by_command
 
 SEAT = "m-3f2a9c1e5b7d"
 SISTER = "m-81b0d47c92ea"
@@ -371,7 +371,7 @@ async def one_chat(folder: Path, model: str, way: str, said: Said) -> dict[str, 
     web = dataclasses.replace(closed_web(), search=MadeUpSearch())
     chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model, web=web)
     for item in FACTS:
-        assert await chat.stores.memory.put(item) is None
+        assert await chat.stores.memory.put(item, YOU) is None
     models = chat.recorded()[0]
     server = os.environ["LAMPLIGHTER_MEASURE_URL"]
     clients = {name: GivesWay(live, server) for name, live in models.clients.items()}

@@ -40,7 +40,7 @@ from lamplighter.ports import (
 )
 from tests.kill_kit import Killed
 from tests.loop_kit import Loop, in_memory, stop_now
-from tests.memory_kit import item
+from tests.memory_kit import YOU, item
 from tests.model_by_request import ModelByRequest, assistant_turns, check_request
 from tests.port_counter import CountedLog, Counter, When
 from tests.run_history import SESSION, SPEC, History, call, inbound
@@ -608,7 +608,7 @@ def test_a_recall_of_a_tainted_memory_is_screened_by_its_text() -> None:
     loop, screen = screened_loop(recall)
 
     async def scene() -> tuple[TurnEnd, tuple[Event, ...]]:
-        assert await loop.memory.put(remembered) is None
+        assert await loop.memory.put(remembered, YOU) is None
         ended = await turn(loop, screen, dataclasses.replace(ON, memory=memory))
         return ended, await loop.events(SESSION)
 

@@ -1,7 +1,14 @@
 """A memory store that refuses to save a fact holding a secret in use."""
 
 from lamplighter.adapters.redacting.forms import Redaction
-from lamplighter.ports import Failure, MemoryItem, MemoryStore, StoredItems
+from lamplighter.ports import (
+    ChangedBy,
+    Failure,
+    MemoryItem,
+    MemoryStore,
+    StoredItems,
+    ThingChange,
+)
 
 
 class RedactingMemoryStore:
@@ -19,22 +26,28 @@ class RedactingMemoryStore:
         self._inner = inner
         self._redaction = redaction
 
-    async def put(self, item: MemoryItem) -> None | Failure:
+    async def put(self, item: MemoryItem, by: ChangedBy) -> None | Failure:
         """Save the item, or give `invalid_input` when its words hold a secret."""
         if self._holds_secret(item):
             return _refused()
-        return await self._inner.put(item)
+        return await self._inner.put(item, by)
 
-    async def change(self, before: MemoryItem, after: MemoryItem) -> None | Failure:
+    async def change(
+        self, before: MemoryItem, after: MemoryItem, by: ChangedBy
+    ) -> None | Failure:
         """Change the item, scanning only words that change."""
         same_words = (after.text, after.quote) == (before.text, before.quote)
         if not same_words and self._holds_secret(after):
             return _refused()
-        return await self._inner.change(before, after)
+        return await self._inner.change(before, after, by)
 
     async def get(self, item_id: str) -> MemoryItem | Failure:
         """Give what `inner` gives."""
         return await self._inner.get(item_id)
+
+    async def changes(self, item_id: str) -> tuple[ThingChange, ...] | Failure:
+        """Give what `inner` gives: a list of changes never holds a fact's words."""
+        return await self._inner.changes(item_id)
 
     async def items(self) -> StoredItems | Failure:
         """Give what `inner` gives."""

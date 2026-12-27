@@ -37,7 +37,7 @@ from lamplighter.ports import (
     ToolResultPart,
     Usage,
 )
-from tests.memory_kit import by_command
+from tests.memory_kit import YOU, by_command
 from tests.model_by_request import ModelByRequest
 from tests.redaction_kit import NO_SECRETS
 from tests.test_bench_trial import quick_settings
@@ -158,7 +158,7 @@ class Probing:
             *extra,
         ]
         for each in items:
-            assert asyncio.run(store.put(each)) is None  # type: ignore[arg-type]
+            assert asyncio.run(store.put(each, YOU)) is None  # type: ignore[arg-type]
         for found in (made / "items").glob("*.md"):
             shutil.copyfile(found, self.seed / found.name)
 

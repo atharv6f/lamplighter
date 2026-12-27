@@ -21,12 +21,15 @@ from lamplighter.core.link.names import name_given, name_refused_because
 from lamplighter.core.link.session_named import filed_event
 from lamplighter.ports import (
     ActChange,
+    ByYou,
+    ChangeWord,
     Failure,
     FolderRow,
     FolderStore,
     IdSource,
     LinkStore,
     SideLogEvents,
+    ThingChange,
     ThingName,
     utc_text,
 )
@@ -73,7 +76,6 @@ async def folder_create(
     context: LinkContext, params: FolderCreateParams, client: str
 ) -> Plan | Refusal | Failure:
     """Plan a new folder, empty, with a new id."""
-    del client
     name = name_given(params.name)
     if name is None:
         return refusal("bad_request", name_refused_because())
@@ -84,17 +86,16 @@ async def folder_create(
         created_at=utc_text(context.clock.now()),
     )
     made = Folder(id=row.folder_id, name=name, sessions=0)
-    return Plan(
-        Saved(ActChange(folders=(row,)), FolderCreateReturns(folder=made, at_pos=0)),
-        state="",
+    change = ActChange(
+        folders=(row,), changes=(_change("made", None, row, row.created_at, client),)
     )
+    return Plan(Saved(change, FolderCreateReturns(folder=made, at_pos=0)), state="")
 
 
 async def folder_rename(
     context: LinkContext, params: FolderRenameParams, client: str
 ) -> Plan | Refusal | Failure:
     """Plan a folder's new name. Its sessions stay in it."""
-    del client
     name = name_given(params.name)
     if name is None:
         return refusal("bad_request", name_refused_because())
@@ -103,16 +104,17 @@ async def folder_rename(
         return found
     # Saved under the id it has, a folder is renamed and keeps its time.
     row = replace(found, name=name)
-    return Plan(
-        Saved(ActChange(folders=(row,)), FolderRenameReturns(at_pos=0)), state=""
+    at = utc_text(context.clock.now())
+    change = ActChange(
+        folders=(row,), changes=(_change("changed", found, row, at, client),)
     )
+    return Plan(Saved(change, FolderRenameReturns(at_pos=0)), state="")
 
 
 async def folder_remove(
     context: LinkContext, params: FolderRemoveParams, client: str
 ) -> Plan | Refusal | Failure:
     """Plan a folder's removal, and each of its sessions taken out of it."""
-    del client
     found = await folder_row(context, params.folder)
     if not isinstance(found, FolderRow):
         return found
@@ -126,8 +128,32 @@ async def folder_remove(
         for link in links
         if link.how == "in"
     )
-    change = ActChange(side_logs=unfiled, remove_folders=(params.folder,))
+    change = ActChange(
+        side_logs=unfiled,
+        remove_folders=(params.folder,),
+        changes=(_change("deleted", found, None, at, client),),
+    )
     return Plan(Saved(change, FolderRemoveReturns(at_pos=0)), state="")
+
+
+def _change(
+    what: ChangeWord,
+    before: FolderRow | None,
+    after: FolderRow | None,
+    at: str,
+    client: str,
+) -> ThingChange:
+    row = after or before
+    if row is None:
+        raise ValueError("a change has a folder before it or after it")
+    return ThingChange(
+        thing=ThingName("folder", row.folder_id),
+        what=what,
+        at=at,
+        by=ByYou(client),
+        before=None if before is None else {"name": before.name},
+        after=None if after is None else {"name": after.name},
+    )
 
 
 async def folder_row(

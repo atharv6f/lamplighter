@@ -2,7 +2,7 @@
 
 Each command runs at your terminal and sees every item, private ones
 too, as a private session would. Every change is a compare-and-set on the
-item as it was read, then one line in `changes.jsonl`.
+item as it was read, and the item's own list says you made it.
 """
 
 import argparse
@@ -11,11 +11,11 @@ from pathlib import Path
 
 from lamplighter.app.memory_parts import (
     NEEDS_TERMINAL,
+    YOU_AT_TERMINAL,
     MemoryParts,
     answer,
     by_id,
     item_line,
-    record_change,
     shown_lines,
     write_change,
 )
@@ -158,16 +158,12 @@ async def _add(parts: MemoryParts, stored: StoredItems, kind: str, text: str) ->
     decision = gate(made, stored.items, parts.looks_secret)
     item = new_item(decision)
     if item is not None:
-        put = await parts.store.put(item)
+        put = await parts.store.put(item, YOU_AT_TERMINAL)
         if isinstance(put, Failure):
             parts.warn(put.message)
             return 1
-        if not record_change(parts, None, item, item.reason, "add"):
-            return 1
     moves = decided_moves(decision, stored.items, made.at)
-    moved = all(
-        [await write_change(parts, before, after, "add") for before, after in moves]
-    )
+    moved = all([await write_change(parts, before, after) for before, after in moves])
     parts.say(remember_text(decision, None, _ONE_FACT))
     refused = decision.outcome == "rejected" and decision.reason != "duplicate"
     return 0 if moved and not refused else 1
@@ -188,9 +184,7 @@ async def _forget(
         status = "replaced" if found.status == "active" else found.status
         parts.warn(not_in_use_text(found.id, status))
         return 1
-    if not await write_change(
-        parts, found, forgotten(found, why, parts.now()), "forget"
-    ):
+    if not await write_change(parts, found, forgotten(found, why, parts.now())):
         return 1
     parts.say(f"Forgot {found.id}. Sessions that start from now on do not see it.")
     return 0
@@ -214,9 +208,7 @@ async def _forget_session(
         return 0
     why = f"session {session_id} forgotten"
     written = [
-        await write_change(
-            parts, item, forgotten(item, why, parts.now()), "forget-session"
-        )
+        await write_change(parts, item, forgotten(item, why, parts.now()))
         for item in chosen
     ]
     parts.say(f"Forgot {sum(written)} of {len(chosen)}.")

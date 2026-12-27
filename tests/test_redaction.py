@@ -52,7 +52,7 @@ from lamplighter.ports import (
     to_plain,
 )
 from tests.fake_clock import FakeClock
-from tests.memory_kit import item
+from tests.memory_kit import YOU, item
 from tests.run_history import AT
 from tests.store_samples import action
 
@@ -192,7 +192,7 @@ def test_a_memory_whose_text_or_quote_holds_a_secret_is_refused() -> None:
     inner = InMemoryMemoryStore()
     memory = RedactingMemoryStore(inner, scrub)
     for words in (item(text=f"The key is {MARKER}."), item(quote=f"it is {MARKER}")):
-        refused = asyncio.run(memory.put(words))
+        refused = asyncio.run(memory.put(words, YOU))
         assert isinstance(refused, Failure) and refused.kind == "invalid_input"
         assert refused.message == (
             "This memory holds a secret's value, so it is not saved."
@@ -206,13 +206,13 @@ def test_a_memory_change_is_scanned_only_when_its_words_change() -> None:
     memory = RedactingMemoryStore(inner, scrub)
     # A secret added to the store after the fact was saved.
     held = item(text=f"The key is {MARKER}.")
-    assert asyncio.run(inner.put(held)) is None
+    assert asyncio.run(inner.put(held, YOU)) is None
     gone = item(text=held.text, status="forgotten", reason="forgotten: wrong")
-    assert asyncio.run(memory.change(held, gone)) is None
+    assert asyncio.run(memory.change(held, gone, YOU)) is None
     plain = item("m-0000000000aa")
-    assert asyncio.run(memory.put(plain)) is None
+    assert asyncio.run(memory.put(plain, YOU)) is None
     worse = dataclasses.replace(plain, quote=f"it is {MARKER}")
-    refused = asyncio.run(memory.change(plain, worse))
+    refused = asyncio.run(memory.change(plain, worse, YOU))
     assert isinstance(refused, Failure) and refused.kind == "invalid_input"
     assert asyncio.run(inner.get(plain.id)) == plain
 

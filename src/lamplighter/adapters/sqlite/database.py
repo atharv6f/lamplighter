@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 11
+LAYOUT_VERSION = 12
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -282,6 +282,23 @@ WHERE e.type = 'session_named' AND json_type(e.payload, '$.folder') = 'text'
 ORDER BY e.pos""",
 )
 
+# What layout version 12 added to version 11: what changed of each saved
+# thing, and who changed it.
+CHANGES_LAYOUT = (
+    """CREATE TABLE changes (
+  change_id  INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind       TEXT    NOT NULL,
+  thing_id   TEXT    NOT NULL,
+  what       TEXT    NOT NULL,
+  made_at    TEXT    NOT NULL,
+  made_by    TEXT    NOT NULL,
+  was        TEXT,
+  became     TEXT,
+  v          INTEGER NOT NULL CHECK (v >= 1)
+) STRICT""",
+    "CREATE INDEX changes_thing ON changes (kind, thing_id, change_id)",
+)
+
 # Each setting, the value it is set to, and what reading it back must give.
 # Only journal_mode is kept in the file. The others belong to the connection,
 # so they are set on every open, here and nowhere else.
@@ -529,6 +546,7 @@ _STEPS = (
     BY_HAND_PLACE_LAYOUT,
     PUT_OFF_LAYOUT,
     LINKS_LAYOUT,
+    CHANGES_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 

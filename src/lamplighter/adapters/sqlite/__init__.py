@@ -5,6 +5,7 @@ delete a session from every table in one transaction.
 """
 
 from lamplighter.adapters.sqlite.act_store import SqliteActStore
+from lamplighter.adapters.sqlite.change_store import SqliteChangeStore
 from lamplighter.adapters.sqlite.conversations import SqliteConversations
 from lamplighter.adapters.sqlite.copied_blobs import hashes_in_copies, sessions_running
 from lamplighter.adapters.sqlite.database import open_database, open_read_only
@@ -40,6 +41,7 @@ from lamplighter.adapters.sqlite.session_search import SqliteSessionSearch
 
 __all__ = [
     "SqliteActStore",
+    "SqliteChangeStore",
     "SqliteFolderStore",
     "SqliteSessionSearch",
     "SqliteMissedRunSearch",

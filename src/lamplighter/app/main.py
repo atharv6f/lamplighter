@@ -116,7 +116,7 @@ from lamplighter.adapters.mcp import (
 from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.adapters.mcp_stdio import StdioTransport
 from lamplighter.adapters.mcp_wire import SessionFailure
-from lamplighter.adapters.memory_files import FileMemoryStore, append_change
+from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.adapters.mlx_screen import MlxScreen, ScreenServerSpec
 from lamplighter.adapters.model_files import (
     LM_STUDIO_FOLDERS,
@@ -2453,7 +2453,6 @@ def memory_parts(
 
     return MemoryParts(
         store=RedactingMemoryStore(FileMemoryStore(memory), redaction),
-        record=lambda line: append_change(memory, line),
         read_session=read_session,
         looks_secret=secret_rule(redaction),
         clock=clock,
