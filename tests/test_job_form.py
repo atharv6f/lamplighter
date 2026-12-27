@@ -1,19 +1,16 @@
-"""The form you fill in, read as the jobs file reads a job you write by hand."""
+"""The form you fill in, read as the job it makes."""
 
 import dataclasses
 
 import pytest
 
 from lamplighter.core import form_job, new_job_id
-from lamplighter.ports import (
-    Failure,
-    ScheduledJob,
-    read_jobs_file,
-)
+from lamplighter.core.job_form import SEVERAL_STARTS
+from lamplighter.ports import AtTimes, Every, ScheduledJob, ToldLine, Until
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_records import JobForm
+from scripts.made_up_jobs import jobs_in
 
-REPOS = ("shop",)
 FORM = JobForm(
     name="Notes",
     brief="Read my made-up notes.",
@@ -25,15 +22,12 @@ FORM = JobForm(
 
 
 def job_of(table: str) -> ScheduledJob:
-    text = f'v = 1\nzone = "UTC"\n[[jobs]]\n{table}\n'
-    found = read_jobs_file(text.encode(), REPOS)
-    assert not isinstance(found, Failure), found
-    return found.jobs[0]
+    return jobs_in(f'zone = "UTC"\n[[jobs]]\n{table}\n')[0]
 
 
 def formed(form: JobForm, before: ScheduledJob | None = None) -> ScheduledJob:
     job_id = "notes" if before is None else before.id
-    found = form_job(form, (job_id, before), "UTC", REPOS)
+    found = form_job(form, (job_id, before), "UTC")
     assert isinstance(found, ScheduledJob), found
     return found
 
@@ -60,7 +54,7 @@ def test_a_new_id_comes_from_the_name_and_is_never_one_taken(
     assert new_job_id(name, taken) == found
 
 
-def test_a_new_job_s_form_reads_as_the_same_job_written_by_hand() -> None:
+def test_a_new_job_s_form_makes_the_job_it_says() -> None:
     assert formed(FORM) == job_of(
         'id = "notes"\ntimes = ["07:30"]\nbrief = "Read my made-up notes."'
     )
@@ -128,7 +122,7 @@ def test_a_change_keeps_what_the_form_does_not_hold() -> None:
     )
     form = JobForm(brief="New", reply_place="phone", private=False, mode="auto")
     job = formed(form, before)
-    assert job == dataclasses.replace(before, brief="New", check="claims")
+    assert job == dataclasses.replace(before, told=(ToldLine("New"),), check="claims")
 
 
 CHECKED = (
@@ -141,7 +135,10 @@ def test_a_change_that_leaves_the_words_alone_keeps_the_check() -> None:
     form = dataclasses.replace(FORM, times=("09:00",), connector_tools=("mail__read",))
     job = formed(form, job_of(CHECKED))
     assert job.check == "notes-ok"
-    assert (job.times, job.connector_tools) == (("09:00",), ("mail__read",))
+    assert (job.starts, job.connector_tools) == (
+        (AtTimes(("09:00",)),),
+        ("mail__read",),
+    )
 
 
 @pytest.mark.parametrize("draft_check", [True, False])
@@ -163,7 +160,7 @@ def test_a_change_with_a_new_schedule_takes_the_old_one_away() -> None:
     before = job_of('id = "notes"\ntimes = ["07:30"]\ndays = ["mon"]\nbrief = "B"')
     form = dataclasses.replace(FORM, times=None, every_minutes=15)
     job = formed(form, before)
-    assert (job.times, job.days, job.every_minutes) == (None, None, 15)
+    assert job.starts == (Every(15),)
 
 
 def test_a_change_can_take_tools_and_a_first_look_away() -> None:
@@ -178,7 +175,7 @@ def test_a_change_can_take_tools_and_a_first_look_away() -> None:
     assert (job.connector_tools, job.wake_test, job.wake_on_change) == ((), None, None)
     assert job == dataclasses.replace(
         before,
-        brief=FORM.brief,
+        told=(ToldLine(FORM.brief),),
         connector_tools=(),
         wake_test=None,
         telling="always",
@@ -191,17 +188,51 @@ def test_a_change_can_take_tools_and_a_first_look_away() -> None:
     [
         ({"times": ("25:00",)}, "times must be"),
         ({"times": None}, "exactly one of"),
-        ({"reply_place": "phone", "private": True}, "private = true needs"),
+        ({"reply_place": "phone", "private": True}, "replies only on this Mac"),
         ({"limits": records.JobLimits(steps=10_001, seconds=60, cost=1)}, "max_steps"),
-        ({"repo": "elsewhere"}, "code must be the name"),
-        ({"brief": ""}, "brief"),
+        ({"brief": ""}, "what it is told must be"),
+        ({"name": ""}, "name must be"),
+        ({"until": records.JobUntil(date="tomorrow")}, "until"),
     ],
 )
-def test_a_form_the_jobs_file_would_not_take_says_why_in_its_words(
+def test_a_form_that_makes_no_job_says_why_in_the_reader_s_words(
     changes: dict[str, object], words: str
 ) -> None:
-    found = form_job(
-        dataclasses.replace(FORM, **changes), ("notes", None), "UTC", REPOS
-    )
-    assert isinstance(found, str) and found.startswith('jobs.toml: job "notes"')
+    found = form_job(dataclasses.replace(FORM, **changes), ("notes", None), "UTC")
+    assert isinstance(found, str) and found.startswith("The job can't be so: ")
     assert words in found, found
+
+
+def test_the_same_words_sent_back_keep_the_lines_and_where_they_came_from() -> None:
+    before = dataclasses.replace(
+        job_of(CHECKED), told=(ToldLine("Read my", "c-1", 4), ToldLine("notes."))
+    )
+    same = formed(dataclasses.replace(FORM, brief="Read my\nnotes."), before)
+    assert (same.told, same.check) == (before.told, "notes-ok")
+
+
+def test_a_job_with_several_starts_keeps_them_unless_the_form_sets_one() -> None:
+    several = dataclasses.replace(
+        job_of(CHECKED), starts=(AtTimes(("07:30",)), Every(720))
+    )
+    left = dataclasses.replace(FORM, times=None)
+    assert formed(left, several).starts == several.starts
+    assert form_job(FORM, ("notes", several), "UTC") == SEVERAL_STARTS
+
+
+def test_the_form_sets_and_takes_away_the_model_and_the_end() -> None:
+    until = records.JobUntil(date="2027-01-31", words="when I take a job")
+    job = formed(dataclasses.replace(FORM, model="main", until=until))
+    assert (job.model, job.until) == (
+        "main",
+        Until("2027-01-31", "when I take a job"),
+    )
+    assert formed(FORM, job).until == job.until
+    none = dataclasses.replace(FORM, model="", until=records.JobUntil())
+    after = formed(none, job)
+    assert (after.model, after.until) == (None, None)
+
+
+def test_a_change_keeps_the_job_s_own_zone() -> None:
+    before = dataclasses.replace(job_of(CHECKED), zone="Pacific/Auckland")
+    assert formed(FORM, before).zone == "Pacific/Auckland"

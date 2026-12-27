@@ -31,6 +31,7 @@ from lamplighter.ports import (
     Failure,
     HealthCheck,
     JsonObject,
+    ModelProfile,
     rehearsal_session_id,
 )
 from lamplighter.ports import owner_records as records
@@ -73,10 +74,14 @@ def rehearsing(
     async def skills() -> frozenset[str] | None | Failure:
         return frozenset()
 
+    async def profiles() -> Mapping[str, ModelProfile] | None | Failure:
+        return {}
+
     return JobRehearsing(
         caps=caps,
         local_models=local_models,
         skills=skills,
+        profiles=profiles,
         wake=lambda: None,
         stop=lambda _: None,
     )

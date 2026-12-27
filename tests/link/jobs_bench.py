@@ -13,7 +13,6 @@ from lamplighter.adapters.in_memory import (
 from lamplighter.app.link import JobsParts, LinkContext, OwnParts, SignalHub
 from lamplighter.app.link.handlers import MARKS
 from lamplighter.app.owner import Owner
-from lamplighter.core import NO_JOBS, JobsReading
 from lamplighter.core.check_step import verdict_payload
 from lamplighter.core.event_types import CHECK_VERDICT
 from lamplighter.core.occurrence_facts import facts_of
@@ -22,6 +21,7 @@ from lamplighter.ports import (
     Event,
     Evidence,
     Failure,
+    JobStore,
     JsonValue,
     OccurrenceRow,
     OccurrenceState,
@@ -35,23 +35,26 @@ from tests.link.made_events import Log
 from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
-from tests.schedule_kit import NO_REPOS, job, jobs_file, utc
+from tests.saved_jobs_kit import store_of
+from tests.schedule_kit import NO_REPOS, job, utc
 from tests.skipping_ledger import SkippingLedger
 
 LIMIT = 200_000
 NOTES = job("notes", every_minutes=60)
-PAGE_WATCH = dataclasses.replace(job("page-watch", every_minutes=30), private=True)
+PAGE_WATCH = dataclasses.replace(
+    job("page-watch", every_minutes=30), private=True, channel="terminal"
+)
 
 
 def claimed(found: ScheduledJob, at: str) -> OccurrenceRow:
     instant = utc(at)
-    facts = facts_of(found, jobs_file(NOTES, PAGE_WATCH), {}, instant)
+    facts = facts_of(found, {}, instant)
     return facts.claimed(instant, "on_time")
 
 
 def skipped(found: ScheduledJob, at: str) -> OccurrenceRow:
     instant = utc(at)
-    facts = facts_of(found, jobs_file(NOTES, PAGE_WATCH), {}, instant)
+    facts = facts_of(found, {}, instant)
     return facts.skipped(instant, "collapsed")
 
 
@@ -63,7 +66,8 @@ class JobsBench:
         default_factory=lambda: InMemoryEventLog({}, LIMIT)
     )
     ledger: SkippingLedger = dataclasses.field(default_factory=SkippingLedger)
-    reading: JobsReading = NO_JOBS
+    # The saved jobs, none to start with.
+    saved: JobStore = dataclasses.field(default_factory=store_of)
     # The store's folder, which holds the checks, and which config is in use.
     folder: Path = Path("made-up-store")
     rollout: InMemoryRolloutLedger = dataclasses.field(
@@ -123,9 +127,7 @@ class JobsBench:
         head = asyncio.run(self.log.head())
         assert isinstance(head, int)
         hub = SignalHub()
-        parts = JobsParts(
-            self.ledger, lambda: self.reading, self.folder, NO_REPOS, self.rollout
-        )
+        parts = JobsParts(self.ledger, self.saved, self.folder, NO_REPOS, self.rollout)
 
         async def status() -> Status | Failure:
             assert self.status is not None, "this read asks for no status"

@@ -888,7 +888,15 @@ def _claims(
 
 
 def _key(row: Effect) -> tuple[str, str]:
-    return (row.action.tool, canonical_json(row.action.args))
+    return (row.action.tool, canonical_json(as_the_model_gave(row.action.args)))
+
+
+def as_the_model_gave(arguments: JsonObject) -> JsonObject:
+    """Give a call's arguments without the marks the harness puts into one for a job."""
+    if "from_chat" not in arguments:
+        return arguments
+    marks = ("private", "outside", "from_chat", "from_run", "message")
+    return {key: value for key, value in arguments.items() if key not in marks}
 
 
 def _call_id_at(events: Sequence[Event], action: Action) -> str:

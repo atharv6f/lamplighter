@@ -29,11 +29,12 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     PlantedCase,
+    ScheduledJob,
     TextPart,
     ToolCallPart,
     ToolResultPart,
-    read_jobs_file,
 )
+from scripts.made_up_jobs import jobs_in
 from tests.check_draft_kit import (
     DRAFTED_CASES,
     USAGE,
@@ -44,11 +45,10 @@ from tests.check_draft_kit import (
 )
 from tests.model_samples import PROFILE
 from tests.planted_kit import TOTAL
-from tests.schedule_kit import NO_REPOS
 
 JOBS = (
-    b'v = 1\nzone = "UTC"\n[[jobs]]\nid = "sums"\nevery_minutes = 30\n'
-    b'brief = "Add up the made-up rows."\nconnector_tools = ["sheets__read"]\n'
+    'zone = "UTC"\n[[jobs]]\nid = "sums"\nevery_minutes = 30\n'
+    'brief = "Add up the made-up rows."\nconnector_tools = ["sheets__read"]\n'
 )
 
 
@@ -59,10 +59,8 @@ TOOLS = JobRunTools(
 )
 
 
-def job_of() -> Any:
-    found = read_jobs_file(JOBS, NO_REPOS)
-    assert not isinstance(found, Failure), found
-    return found.jobs[0]
+def job_of() -> ScheduledJob:
+    return jobs_in(JOBS)[0]
 
 
 def read(reply: ScriptedReply | ScriptedBreak) -> DraftedCheck | Failure:

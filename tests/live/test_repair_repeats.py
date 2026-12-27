@@ -61,6 +61,7 @@ from lamplighter.ports import (
     JsonObject,
     OccurrenceRow,
     Secret,
+    ToldLine,
     WakeAnswer,
     job_from_json,
     job_hash,
@@ -74,7 +75,7 @@ from tests.live.live_chat import LiveChat
 from tests.live.test_account_jobs import connect
 from tests.live.test_account_questions import SEED, settings_with, usages
 from tests.live.test_job_endings import GivesWay, calls_of
-from tests.test_job_runs import ZONE, row_of
+from tests.test_job_runs import row_of
 
 type Kind = Literal["wrong_check", "other_part", "was_wrong"]
 CHECK = CheckRef("made-up-check", "a" * 64)
@@ -249,9 +250,9 @@ def occurrence(job: MadeOnce, tools: tuple[str, ...]) -> OccurrenceRow:
     """Give the claimed row of the job, due now, that names its check."""
     row = row_of(f'check = "{CHECK.name}"', mode="on_time")
     scheduled = dataclasses.replace(
-        job_from_json(row.job_json)[0], brief=job.brief, connector_tools=tools
+        job_from_json(row.job_json), told=(ToldLine(job.brief),), connector_tools=tools
     )
-    plain = job_json(scheduled, ZONE)
+    plain = job_json(scheduled)
     now = utc_text(datetime.now(UTC))
     return dataclasses.replace(
         row,
@@ -281,7 +282,7 @@ async def one_job(folder: Path, model: str, job: MadeOnce) -> dict[str, object]:
     )
     names = [tool for each in connected.sets() for tool in each.tools]
     row = occurrence(job, tuple(n for n in names if server_of(n) == job.account))
-    connect(chat, connected, job_from_json(row.job_json)[0])
+    connect(chat, connected, job_from_json(row.job_json))
     chat.spec = dataclasses.replace(job_run_spec(chat.spec), check=CHECK, max_repairs=1)
     chat.check = FailsOnce(job.evidence)
     started = time.monotonic()

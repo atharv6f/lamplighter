@@ -1,6 +1,6 @@
 """The capability `jobs` on the fake service: two made-up jobs and what you do to them.
 
-The fake holds a jobs file in memory, worked out by the service's own
+The fake holds the jobs in memory, worked out by the service's own
 code, so the records, due times and marks have the service's shape. A
 run by hand is saved as a row that stays running, as no run starts here.
 Each job's use is the same made-up three runs. The fake sends no
@@ -9,11 +9,13 @@ refused, as the service refuses it.
 """
 
 import dataclasses
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from lamplighter.core import by_hand_row
+from lamplighter.core.job_change import ended, paused_from, turned_on
+from lamplighter.core.job_state import job_state
 from lamplighter.core.link import (
     RunUse,
     due_times,
@@ -25,13 +27,13 @@ from lamplighter.core.link import (
     use_sums,
 )
 from lamplighter.ports import (
-    JobsFile,
     JobSkip,
     OccurrenceRow,
+    SavedJob,
     ScheduledJob,
+    ToldLine,
     job_hash,
     job_json,
-    utc_text,
 )
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
@@ -40,6 +42,8 @@ from lamplighter.ports.owner_records import (
     DueTime,
     JobDayParams,
     JobDayReturns,
+    JobEndParams,
+    JobEndReturns,
     JobGetParams,
     JobGetReturns,
     JobListParams,
@@ -63,22 +67,25 @@ from tests.schedule_kit import job
 if TYPE_CHECKING:
     from tests.owner_link.fake import FakeService, Handler
 
-NO_SUCH_JOB = "No job in force has that id."
+NO_SUCH_JOB = "No job has that id."
 CHANGED = "The job changed since you saw it. Look again."
 # What each job's last three runs used: steps, seconds, millionths of a dollar.
 _USED = (RunUse(4, 30, 2_000), RunUse(6, 45, 3_500), RunUse(5, 38, None))
+# When each of the made-up jobs was saved.
+MADE_AT = "2026-11-01T00:00:00.000Z"
 _DAY = timedelta(days=1)
 
 
-def made_up_jobs() -> JobsFile:
-    """Give the fake's jobs file: one job each morning, one every half hour."""
+def made_up_jobs() -> tuple[ScheduledJob, ...]:
+    """Give the fake's jobs: one job each morning, one every half hour."""
     notes = dataclasses.replace(
-        job("morning-notes", times=("07:30",)), brief="Read my made-up notes."
+        job("morning-notes", times=("07:30",)),
+        told=(ToldLine("Read my made-up notes."),),
     )
     watch = dataclasses.replace(
-        job("page-watch", every_minutes=30), brief="Look at a made-up page."
+        job("page-watch", every_minutes=30), told=(ToldLine("Look at a made-up page."),)
     )
-    return JobsFile(zone="UTC", jobs=(notes, watch), hash="a" * 64)
+    return notes, watch
 
 
 def jobs_calls(service: "FakeService") -> Mapping[str, "Handler"]:
@@ -87,11 +94,11 @@ def jobs_calls(service: "FakeService") -> Mapping[str, "Handler"]:
 
 
 class _Jobs:
-    # The jobs file, the skips and the runs by hand, held between calls.
+    # The jobs, the skips and the runs by hand, held between calls.
 
     def __init__(self, service: "FakeService") -> None:
         self.world = service.world
-        self.file = made_up_jobs()
+        self.jobs = made_up_jobs()
         self.skips: list[JobSkip] = []
         self.rows: list[OccurrenceRow] = []
 
@@ -106,6 +113,7 @@ class _Jobs:
             "job.run_now": self.run_now,
             "job.skip": self.skip,
             "job.pause": self.pause,
+            "job.end": self.end,
             "job.resume": self.resume,
         }
 
@@ -113,13 +121,13 @@ class _Jobs:
         return len(self.world.changes)
 
     def find(self, job_id: str) -> ScheduledJob | None:
-        return next((one for one in self.file.jobs if one.id == job_id), None)
+        return next((one for one in self.jobs if one.id == job_id), None)
 
     def skipped(self) -> set[tuple[str, str]]:
         return {(skip.job_id, skip.due_at) for skip in self.skips}
 
     def due(
-        self, jobs: JobsFile, start: datetime, end: datetime
+        self, jobs: Sequence[ScheduledJob], start: datetime, end: datetime
     ) -> tuple[DueTime, ...]:
         return due_times(jobs, start, end, self.skipped())
 
@@ -129,13 +137,12 @@ class _Jobs:
 
     async def list(self, params: JobListParams) -> JobListReturns:
         now = self.world.clock.now()
-        found = tuple(job_record(one, "UTC", None, now) for one in self.file.jobs)
-        problem = self.world.jobs_problem
+        saved = [SavedJob(one, MADE_AT) for one in self.jobs]
+        found = tuple(job_record(one, None, now) for one in saved)
         return JobListReturns(
             jobs=found,
             drafts=(),
-            problem=problem,
-            rev=jobs_mark(found, (), problem, self.skips),
+            rev=jobs_mark(found, (), self.skips),
             at_pos=self.at_pos(),
         )
 
@@ -144,16 +151,15 @@ class _Jobs:
         if found is None:
             return refusal("no_such", NO_SUCH_JOB)
         now = self.world.clock.now()
-        alone = dataclasses.replace(self.file, jobs=(found,))
         resumed = None
-        if not found.enabled:
+        if job_state(found, now) != "on":
             never = not any(row.job_id == found.id for row in self.rows)
             resumed = ResumeFacts(
                 paused_since=found.paused_at, changed=(), never_ran=never
             )
         return JobGetReturns(
-            job=job_record(found, "UTC", None, now),
-            upcoming=self.due(alone, now, now + timedelta(days=31))[:5],
+            job=job_record(SavedJob(found, MADE_AT), None, now),
+            upcoming=self.due((found,), now, now + timedelta(days=31))[:5],
             if_resumed=resumed,
             at_pos=self.at_pos(),
         )
@@ -178,7 +184,7 @@ class _Jobs:
         on_day = [row for row in self.rows if row.due_at.startswith(params.day)]
         return JobDayReturns(
             occurrences=tuple(occurrence_record(row, None, 0) for row in on_day),
-            upcoming=self.due(self.file, max(start, now), start + _DAY),
+            upcoming=self.due(self.jobs, max(start, now), start + _DAY),
             at_pos=self.at_pos(),
         )
 
@@ -187,7 +193,7 @@ class _Jobs:
         # As the service: each job's next time, whatever the day.
         now = self.world.clock.now()
         return ActivityBoardReturns(
-            up_next=next_times(self.file, now, self.skipped()),
+            up_next=next_times(self.jobs, now, self.skipped()),
             running=(),
             needs_you=(),
             done=(),
@@ -215,7 +221,7 @@ class _Jobs:
             return refusal("no_such", NO_SUCH_JOB)
         now = self.world.clock.now()
         taken = {row.key for row in self.rows if row.job_id == found.id}
-        row = by_hand_row(found, self.file, {}, now, taken)
+        row = by_hand_row(found, {}, now, taken)
         self.rows.append(row)
         self.changed(found.id, "job_run_by_hand")
         return JobRunNowReturns(
@@ -234,24 +240,34 @@ class _Jobs:
         found = self.find(params.job)
         if found is None:
             return refusal("no_such", NO_SUCH_JOB)
-        if found.enabled:
-            at = utc_text(self.world.clock.now())
-            self.swap(dataclasses.replace(found, enabled=False, paused_at=at))
+        paused = paused_from(found, self.world.clock.now(), params.until)
+        if paused != found:
+            self.swap(paused)
             self.changed(found.id, "job_paused")
         return JobPauseReturns(at_pos=self.at_pos())
+
+    async def end(self, params: JobEndParams) -> JobEndReturns | Refusal:
+        found = self.find(params.job)
+        if found is None:
+            return refusal("no_such", NO_SUCH_JOB)
+        over = ended(found, self.world.clock.now())
+        if over != found:
+            self.swap(over)
+            self.changed(found.id, "job_ended")
+        return JobEndReturns(at_pos=self.at_pos())
 
     async def resume(self, params: JobResumeParams) -> JobResumeReturns | Refusal:
         found = self.find(params.job)
         if found is None:
             return refusal("no_such", NO_SUCH_JOB)
-        if found.enabled:
+        now = self.world.clock.now()
+        if job_state(found, now) == "on":
             return JobResumeReturns(at_pos=self.at_pos())
-        if job_hash(job_json(found, self.file.zone)) != params.job_hash:
+        if job_hash(job_json(found)) != params.job_hash:
             return refusal("changed_since_shown", CHANGED)
-        self.swap(dataclasses.replace(found, enabled=True, paused_at=None))
+        self.swap(turned_on(found, now))
         self.changed(found.id, "job_resumed")
         return JobResumeReturns(at_pos=self.at_pos())
 
     def swap(self, changed: ScheduledJob) -> None:
-        jobs = tuple(changed if one.id == changed.id else one for one in self.file.jobs)
-        self.file = dataclasses.replace(self.file, jobs=jobs)
+        self.jobs = tuple(changed if one.id == changed.id else one for one in self.jobs)

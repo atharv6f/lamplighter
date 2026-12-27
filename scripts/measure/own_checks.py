@@ -1,10 +1,10 @@
-"""Writes a measurement's checks and jobs file into its own store."""
+"""Writes a measurement's checks and its jobs into its own store."""
 
 import hashlib
 
 from lamplighter.adapters.script_check import write_script
 from lamplighter.app.check_parts import CHECKS_FOLDER
-from lamplighter.app.job_ticker import JOBS_FILE
+from scripts.made_up_jobs import write_jobs
 from scripts.measure.own_settings import Own
 
 
@@ -20,5 +20,5 @@ def check_written(own: Own, name: str, script: str) -> str:
 
 
 def jobs_written(own: Own, jobs: str) -> None:
-    """Write the jobs file, as you would by hand, in the zone UTC."""
-    (own.store / JOBS_FILE).write_text(f'v = 1\nzone = "UTC"\n\n{jobs}')
+    """Save the jobs of these tables, with their times in UTC."""
+    write_jobs(own.store, f'zone = "UTC"\n\n{jobs}')

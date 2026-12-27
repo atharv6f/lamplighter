@@ -23,28 +23,26 @@ from lamplighter.adapters import MadeUpWorld
 from lamplighter.adapters.in_memory import InMemoryTraceCursor, InMemoryTraceSink
 from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.config import Config
-from lamplighter.app.job_ticker import JOBS_FILE, code_repos
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.ports import (
     ApprovalAsk,
     Event,
-    Failure,
     JobResult,
     JsonObject,
     ModelRequest,
     Outbound,
     approval_code,
-    read_jobs_file,
     utc_text,
 )
 from lamplighter.ports.owner_records import Question, ReplyItem
+from scripts.made_up_jobs import write_jobs
 from tests.crash_table.world import nothing_left
 from tests.fake_bot_api import OWNER_ID
 from tests.faults.hook import Passed
 from tests.faults.plan import Fault
 from tests.hex_ids import HexIds
-from tests.invariants import Expected, Jobs, Saved, Seen, SeenRequest, SeenTick
+from tests.invariants import Expected, Saved, Seen, SeenRequest, SeenTick
 from tests.job_oracle import due_times
 from tests.model_by_request import Choose
 from tests.service_kit import service_config
@@ -61,7 +59,7 @@ from tests.sim.stretch import (
     Call,
     Message,
     Stretch,
-    jobs_file,
+    scheduled,
     tag_of,
 )
 from tests.sim.stretch_model import choose_for
@@ -180,10 +178,8 @@ class Outside:
         )
 
     def expected(self) -> Expected:
-        """Give the stretch's jobs, as the service reads them."""
-        read = read_jobs_file(jobs_file(self.stretch).encode(), code_repos(self.config))
-        assert not isinstance(read, Failure), read
-        return Expected(jobs=Jobs(read.zone, read.jobs))
+        """Give the stretch's jobs, as they are saved."""
+        return Expected(jobs=scheduled(self.stretch))
 
 
 def new_outside(stretch: Stretch, root: Path) -> Outside:
@@ -194,7 +190,7 @@ def new_outside(stretch: Stretch, root: Path) -> Outside:
     store = Path(config.store.dir)
     store.mkdir(mode=0o700, parents=True)
     assert write_owner(store, Owner(OWNER_ID, stretch.zone)) is None
-    (store / JOBS_FILE).write_text(jobs_file(stretch))
+    write_jobs(store, scheduled(stretch))
     time = LoopTime()
     clock = SimClock(time)
     hashes = _with_checks(store, stretch)
@@ -554,8 +550,8 @@ def _ticked_to_now(outside: Outside) -> bool:
     now = outside.clock.now()
     return all(
         job.id in horizons
-        and not due_times(job, jobs.zone, datetime.fromisoformat(horizons[job.id]), now)
-        for job in jobs.jobs
+        and not due_times(job, datetime.fromisoformat(horizons[job.id]), now)
+        for job in jobs
     )
 
 

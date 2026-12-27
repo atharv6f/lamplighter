@@ -9,17 +9,17 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.check_parts import CHECKS_FOLDER
-from lamplighter.app.link.job_acts import JOB_RUNNING, NO_SUCH_JOB, NOT_DUE, TIME_PASSED
-from lamplighter.core import JobsReading
+from lamplighter.app.link.job_acts import JOB_RUNNING, NOT_DUE, TIME_PASSED
+from lamplighter.app.link.saved_job import NO_SUCH_JOB
 from lamplighter.core.occurrence_facts import facts_of
 from lamplighter.ports import (
     JobSkip,
     OccurrenceState,
-    ScheduledJob,
     utc_text,
 )
+from scripts.made_up_jobs import set_jobs
 from tests.link.job_act_bench import JobActBench, job_act_bench
-from tests.schedule_kit import disabled, job, jobs_file, utc
+from tests.schedule_kit import job, paused, utc
 
 LIMIT = 200_000
 NOTES = dataclasses.replace(job("notes", every_minutes=60), check="tidy-notes")
@@ -35,14 +35,10 @@ CHECK_HASH = hashlib.sha256(CHECK).hexdigest()
 class Bench(JobActBench):
     """The act bench, with the notes' rows the tick would write."""
 
-    jobs: list[ScheduledJob] = dataclasses.field(default_factory=list[ScheduledJob])
-
     def scheduled(self, at: str, state: OccurrenceState) -> None:
         """Write the tick's row of the notes due at `at`, then move it to `state`."""
         instant = utc(at.removesuffix("Z").replace("T", " "))
-        facts = facts_of(
-            NOTES, jobs_file(*self.jobs), {"tidy-notes": CHECK_HASH}, instant
-        )
+        facts = facts_of(NOTES, {"tidy-notes": CHECK_HASH}, instant)
         if state == "skipped":
             # The tick writes a skipped row as it is, never claimed first.
             row = facts.skipped(instant, "collapsed")
@@ -62,9 +58,8 @@ def bench(tmp_path: Path) -> Iterator[Bench]:
     checks = tmp_path / CHECKS_FOLDER
     checks.mkdir()
     (checks / "tidy-notes.sh").write_bytes(CHECK)
-    jobs = [NOTES]
-    made = job_act_bench(tmp_path, lambda: JobsReading(jobs_file(*jobs), None, None))
-    yield Bench(**vars(made), jobs=jobs)
+    made = job_act_bench(tmp_path, [NOTES])
+    yield Bench(**vars(made))
     made.connection.close()
 
 
@@ -146,7 +141,7 @@ def test_a_skip_takes_only_a_time_the_job_is_due(bench: Bench) -> None:
 
 
 def test_a_paused_job_has_no_time_to_skip(bench: Bench) -> None:
-    bench.jobs[0] = disabled(NOTES)
+    asyncio.run(set_jobs(bench.connection, [paused(NOTES)]))
     assert bench.refused("job.skip", job="notes", at=NEXT).message.text == NOT_DUE
 
 
