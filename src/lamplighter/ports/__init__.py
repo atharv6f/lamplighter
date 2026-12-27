@@ -584,6 +584,12 @@ from lamplighter.ports.secret_store import (
     SecretStore,
     is_missing,
 )
+from lamplighter.ports.sent_link import (
+    MOST_MESSAGE_LINKS,
+    LinkedKind,
+    NewerTurns,
+    SentLink,
+)
 from lamplighter.ports.session_search import (
     FoundName,
     FoundSource,
@@ -786,6 +792,10 @@ __all__ = [
     "PageFault",
     "PageFaultKind",
     "PageTrial",
+    "SentLink",
+    "NewerTurns",
+    "LinkedKind",
+    "MOST_MESSAGE_LINKS",
     "ByLamplighter",
     "DELETED_KEPT",
     "DeletedStore",

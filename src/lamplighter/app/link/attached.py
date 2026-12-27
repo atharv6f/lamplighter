@@ -1,4 +1,4 @@
-"""What you added to a message, found by the ids the client names."""
+"""What you added to a message, found by the ids and links the client names."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -6,18 +6,26 @@ from dataclasses import dataclass
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.files import files_named
 from lamplighter.app.link.images import images_named
-from lamplighter.core.session_files import files_of
+from lamplighter.app.link.linked import links_named, shown_in
+from lamplighter.core.result_share import share_level
+from lamplighter.core.session_files import MOST_SHOWN_CHARS, files_of
 from lamplighter.core.session_images import own_images
-from lamplighter.ports import Failure, ImagePart, JsonObject, SentFile
+from lamplighter.core.session_links import links_of
+from lamplighter.ports import Failure, ImagePart, JsonObject, SentFile, SentLink
 from lamplighter.ports.owner_link import Refusal
 
 
 @dataclass(frozen=True, slots=True)
 class Attached:
-    """The images and files of one message."""
+    """The images, files and links of one message.
+
+    `private` says that one of the links is to something private.
+    """
 
     images: tuple[ImagePart, ...] = ()
     files: tuple[SentFile, ...] = ()
+    links: tuple[SentLink, ...] = ()
+    private: bool = False
 
 
 NOTHING_ATTACHED = Attached()
@@ -27,9 +35,10 @@ async def attached(
     context: LinkContext,
     images: Sequence[str] | None,
     files: Sequence[str] | None,
+    links: Sequence[str] | None,
     earlier: JsonObject | None = None,
 ) -> Attached | Refusal | Failure:
-    """Give the images and files with these ids, or why one is not here.
+    """Give the images, files and linked things named, or why one is not here.
 
     `earlier` is the payload of the message this one is sent in place of,
     whose own may be named again.
@@ -38,5 +47,15 @@ async def attached(
     kept = await images_named(context, images, own_images(payload))
     if isinstance(kept, Refusal | Failure):
         return kept
-    sent = await files_named(context, files, len(kept), files_of(payload))
-    return sent if isinstance(sent, Refusal | Failure) else Attached(kept, sent)
+    found = await links_named(context, links, links_of(payload))
+    if isinstance(found, Refusal | Failure):
+        return found
+    beside = [each.size for each in found]
+    sent = await files_named(context, files, len(kept), files_of(payload), beside)
+    if isinstance(sent, Refusal | Failure):
+        return sent
+    # The same sizes the files were fitted by, so all share one room.
+    sizes = [*(each.file.characters for each in sent), *beside]
+    level = share_level(sizes, MOST_SHOWN_CHARS)
+    shown = tuple(shown_in(each, level) for each in found)
+    return Attached(kept, sent, shown, any(each.private for each in found))

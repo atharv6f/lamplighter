@@ -51,15 +51,6 @@ public struct ChatState: Sendable, Equatable {
         guard let place = rows.firstIndex(where: { $0.shows(message) }) else { return [] }
         return Set(rows[(place + 1)...].map(\.id))
     }
-
-    /// The row of the first question still waiting for the owner, whose
-    /// answers the page keeps in view, since the question closes by itself.
-    /// Nil when none waits.
-    public var openQuestion: String? {
-        rows.first { row in
-            if case .question = row { true } else { false }
-        }?.id
-    }
 }
 
 /// A stretch of a chat read around one of its items, as a search hit opens
@@ -183,7 +174,8 @@ public struct ChatInputs: Sendable, Equatable {
             sends: isNewest ? inputs.sends : [], runs: store.runs, session: session,
             ahead: workAhead(of: session, store: store),
             leftAlone: inputs.leftAlone, holdsStart: timeline.earlier == nil,
-            writing: store.writing.calls[session.id], waitsForModel: inputs.waitsForModel))
+            writing: store.writing.calls[session.id], waitsForModel: inputs.waitsForModel,
+            chats: chatsRead(in: shown.items, of: session, store: store)))
     let changeable = isNewest ? changeableMessages(shown.items, runs: store.runs) : []
     for case (let index, .message(var message)) in rows.enumerated() {
         let id = ItemId(rawValue: message.id)
@@ -238,7 +230,8 @@ private func takeStuck(from rows: inout [ChatRow]) -> NoticeRow? {
             items: shown.items, waiting: [], sends: [],
             runs: told.merging(store.runs) { _, held in held }, session: session, ahead: nil,
             leftAlone: inputs.leftAlone, holdsStart: page.earlier == nil,
-            waitsForModel: inputs.waitsForModel))
+            waitsForModel: inputs.waitsForModel,
+            chats: chatsRead(in: shown.items, of: session, store: store)))
     var state = ChatState(
         session: session.id, title: chatTitle(session),
         note: headNote(session),

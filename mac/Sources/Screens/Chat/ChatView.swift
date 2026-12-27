@@ -25,9 +25,8 @@ struct ChatView: View {
     @State private var sentOnScreen: SentRowsOnScreen
 
     /// How many times the page was told to go to the talk's end, besides for
-    /// a message sent: for a question that began to wait, and when the owner
-    /// went from a stretch to the newest items, which keeps the page and its
-    /// place in the talk.
+    /// a message sent: when the owner went from a stretch to the newest items,
+    /// which keeps the page and its place in the talk.
     @State private var toldToEnd = 0
     /// The first row made at once, kept from when the page, or its stretch,
     /// opened: a row that moved from one stack to the other would be made
@@ -168,14 +167,6 @@ struct ChatView: View {
                     case nil: break
                     }
                 }
-                // A question that waits closes by itself, so its answers are
-                // brought into view wherever the owner was: they are at the
-                // talk's end, which then stays in view as the card grows. A
-                // card that fits shows from its title too; a taller one keeps
-                // its answers, with "Read all of it" above them.
-                .onChange(of: state.openQuestion) { _, question in
-                    if question != nil, state.stretch == nil { toldToEnd += 1 }
-                }
                 // An older page goes in above the rows the owner was
                 // reading, so the page stays on them rather than jumping to
                 // the new top, which would ask for the next page at once.
@@ -222,16 +213,19 @@ struct ChatView: View {
             }
             PartsHost(kind: .chatHeadNote, plugged: parts, context: context)
         } controls: {
-            IconButton(.more, ChatWords.more) { menuOpen.toggle() }
-                .overlay(alignment: .topTrailing) {
-                    if menuOpen {
-                        ChatHeadMenu(chat: chat, parts: parts, context: context) {
-                            menuOpen = false
+            HStack(spacing: Space.blocks) {
+                if context.takesLinks { ChatLinksButton(session: state.session, context: context) }
+                IconButton(.more, ChatWords.more) { menuOpen.toggle() }
+                    .overlay(alignment: .topTrailing) {
+                        if menuOpen {
+                            ChatHeadMenu(chat: chat, parts: parts, context: context) {
+                                menuOpen = false
+                            }
+                            .offset(y: 34)
+                            .fixedSize()
                         }
-                        .offset(y: 34)
-                        .fixedSize()
                     }
-                }
+            }
         } banner: {
             PartsHost(kind: .chatBand, plugged: parts, context: context)
         } talk: {
@@ -533,10 +527,17 @@ private struct ChatComposerView<Plugged: View>: View {
     var body: some View {
         Composer(
             ChatWords.message, prompt: composer.prompt, text: $chat.draft, onReturn: send,
-            added: { DraftAttachments(added: chat.attachments, context: context) },
-            note: { if let note { AttachmentsNoteLine(note: note, changeModel: changeModel) } },
+            added: {
+                DraftLinksRow(links: chat.links)
+                DraftAttachments(added: chat.attachments, context: context)
+            },
+            note: {
+                if let note { AttachmentsNoteLine(note: note, changeModel: changeModel) }
+                LinksPrivateLine(chat: chat)
+                LinksTooManyLine(links: chat.links)
+            },
             controls: {
-                AddFilesButton(added: chat.attachments)
+                AddButton(added: chat.attachments, picking: context.takesLinks ? chat : nil)
                 plugged
             },
             send: {
@@ -552,6 +553,7 @@ private struct ChatComposerView<Plugged: View>: View {
             }
         )
         .composerTakesTheKeyboard()
+        .linksThings(in: context.takesLinks ? chat : nil, asking: context.source.loader)
         .disabled(context.acts == nil)
         .overlay { DropHere() }
     }

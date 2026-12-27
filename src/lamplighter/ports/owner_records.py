@@ -177,6 +177,7 @@ ARTIFACT_CHANGE_KIND_VALUES: tuple[ArtifactChangeKind, ...] = (
 # Why something needs the owner.
 type AttentionKind = Literal[
     "question",
+    "choice",
     "failed_run",
     "unfinished_run",
     "unchecked_run",
@@ -188,6 +189,7 @@ type AttentionKind = Literal[
 ]
 ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
     "question",
+    "choice",
     "failed_run",
     "unfinished_run",
     "unchecked_run",
@@ -293,6 +295,16 @@ type AttachedFileKind = Literal["pdf", "text"]
 ATTACHED_FILE_KIND_VALUES: tuple[AttachedFileKind, ...] = (
     "pdf",
     "text",
+)
+
+# How a choice ended.
+type ChoiceEnding = Literal["answered", "skipped", "typed", "newer", "replaced"]
+CHOICE_ENDING_VALUES: tuple[ChoiceEnding, ...] = (
+    "answered",
+    "skipped",
+    "typed",
+    "newer",
+    "replaced",
 )
 
 # Where a working copy stands.
@@ -512,6 +524,22 @@ OPERATION_STATE_VALUES: tuple[OperationState, ...] = (
     "done",
     "failed",
     "cancelled",
+)
+
+# What a message can link.
+type LinkedKind = Literal["chat", "fact", "job"]
+LINKED_KIND_VALUES: tuple[LinkedKind, ...] = (
+    "chat",
+    "fact",
+    "job",
+)
+
+# Whether a linked thing can still be shown.
+type LinkedState = Literal["there", "deleted", "hidden"]
+LINKED_STATE_VALUES: tuple[LinkedState, ...] = (
+    "there",
+    "deleted",
+    "hidden",
 )
 
 # What a fact is about.
@@ -908,14 +936,15 @@ CONFIRM_LEVEL_VALUES: tuple[ConfirmLevel, ...] = (
     "strong",
 )
 
-# Why something needs the stronger confirmation. The first three are the code's own.
+# Why something needs the stronger confirmation. All but the last are the code's own.
 type StrongReason = Literal[
-    "cannot_undo", "outside_text", "standing_change", "adds_power"
+    "cannot_undo", "outside_text", "standing_change", "others_see", "adds_power"
 ]
 STRONG_REASON_VALUES: tuple[StrongReason, ...] = (
     "cannot_undo",
     "outside_text",
     "standing_change",
+    "others_see",
     "adds_power",
 )
 
@@ -1230,6 +1259,10 @@ class Session:
     # Its open question, when it has one.
     question: QuestionId | None = None
 
+    # Its open choice, whole: what Lamplighter asked the owner, when nothing has
+    # answered it yet. Its run has ended, so its state is `idle`.
+    choice: ChoiceItem | None = None
+
     # When its run waits because all work is kept on this Mac: what the run wants that
     # would leave this Mac, and since when. Null otherwise. Its state stays `working`.
     held: HeldWork | None = None
@@ -1302,6 +1335,10 @@ class MessageItem:
     # Its files, in order. Left out when it has none.
     files: tuple[MessageFile, ...] | None = None
 
+    # The things it links, in order, as they were when it was sent. Left out when it has
+    # none. `link.list` says what each is now.
+    links: tuple[MessageLink, ...] | None = None
+
     # What was open where it was typed, which it is about. Left out when nothing was.
     about: OpenThing | None = None
 
@@ -1310,6 +1347,10 @@ class MessageItem:
     # record, and the model no longer reads it. A client shows it only when asked. Left
     # out for any other message.
     replaces: ItemId | None = None
+
+    # The choice it answers, when the owner pressed an answer or Skip. The words are
+    # then Lamplighter's own. Left out for a message the owner typed.
+    answers: ItemId | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1487,6 +1528,68 @@ class MarkerItem:
 
     # One line that says it, in the harness's words.
     line: MarkedText
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ChoiceItem:
+    """One thing Lamplighter asked the owner because only they know it, with ready
+    answers. Its run ended with it, and the answer starts the next."""
+
+    # `choice`.
+    kind: Literal["choice"] = "choice"
+
+    # Its id.
+    id: ItemId
+
+    # Its session.
+    session: SessionId
+
+    # The run that asked.
+    run: RunId
+
+    # When it was asked.
+    at: Time
+
+    # The question, in the model's words.
+    question: MarkedText
+
+    # Two or three ready answers, in the model's words. A press sends one's text as a
+    # message.
+    answers: tuple[MarkedText, ...]
+
+    # How it ended. Null while it is open.
+    ending: ChoiceEnding | None = None
+
+    # When it ended.
+    ended_at: Time | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class HandedItem:
+    """Something only the owner can finish, such as a payment, with the page to open.
+    Lamplighter never opens it by itself, and it is not done until the owner does it."""
+
+    # `handed`.
+    kind: Literal["handed"] = "handed"
+
+    # Its id.
+    id: ItemId
+
+    # The run that handed it over.
+    run: RunId
+
+    # When.
+    at: Time
+
+    # What the owner finishes, in the model's words.
+    what: MarkedText
+
+    # The whole `https` address the button opens. One the owner typed, or a page or a
+    # search gave, or a web search.
+    opens: str
+
+    # The words of the web search, when it opens one. Null for a page.
+    search: MarkedText | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -3301,6 +3404,69 @@ class Operation:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class MessageLink:
+    """A thing a message links, as it was when the message was sent."""
+
+    # What it is.
+    thing_kind: LinkedKind
+
+    # Its id.
+    id: str
+
+    # A chat's name then, or the start of its first message, or the start of the fact,
+    # or the job's name.
+    title: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LinkChoice:
+    """A thing the owner can link."""
+
+    # What it is.
+    thing_kind: LinkedKind
+
+    # Its id.
+    id: str
+
+    # Its link, which the message names it by.
+    link: str
+
+    # Its name, or the start of what it says.
+    title: str
+
+    # When it last changed, or when a job was set up.
+    at: Time
+
+    # Whether it is private, or was once: linked in a new session, it makes that
+    # private.
+    private: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LinkInUse:
+    """A thing linked to a session, as it is now."""
+
+    # What it is.
+    thing_kind: LinkedKind
+
+    # Its id.
+    id: str
+
+    # Whether it can be shown.
+    state: LinkedState
+
+    # Its name now. Left out unless its state is `there`.
+    title: str | None = None
+
+    # When it was linked last.
+    at: Time
+
+    # For a chat the session uses: how many turns it has that the session's model has
+    # not been told of. 0 otherwise.
+    newer_turns: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Fact:
     """One fact kept across sessions. It follows the code's `MemoryItem`."""
 
@@ -3881,6 +4047,11 @@ class Question:
     # Why it needs the stronger confirmation, when it does.
     why_strong: StrongReason | None = None
 
+    # Whether its yes is given on the Mac and nowhere else, because it gives Lamplighter
+    # more power. A no is taken from anywhere. Null from a service older than this
+    # field.
+    only_on_mac: bool | None = None
+
     # The proofs the service takes for a yes, when it is strong.
     accepts: tuple[ProofKind, ...]
 
@@ -3907,6 +4078,11 @@ class Question:
 
     # Every argument, each with its marks.
     arguments: tuple[Argument, ...]
+
+    # The other changes the same question is put for, in the order they would run, after
+    # the one the fields above name. One answer is for all of them, and `shown` covers
+    # them all. Null for a question about one change.
+    also: tuple[AlsoAsked, ...] | None = None
 
     # Whether an undo would put it back.
     can_undo: bool
@@ -3978,6 +4154,35 @@ class Question:
 
     # Where the answer came from.
     ended_on: Place | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AlsoAsked:
+    """One more change that a question is put for, beside its first."""
+
+    # The step that asks.
+    step: ItemId
+
+    # The tool.
+    tool: str
+
+    # A fixed name for what the call would do, as in `Question`.
+    label: str | None = None
+
+    # What the call would touch, as in `Question`.
+    target: MarkedText | None = None
+
+    # What kind of change it is.
+    action_class: ActionClass
+
+    # Every argument, each with its marks.
+    arguments: tuple[Argument, ...]
+
+    # Whether an undo would put it back.
+    can_undo: bool
+
+    # Whether it sends something off this Mac.
+    outward: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -5023,6 +5228,8 @@ type Item = (
     | CopySavedItem
     | FactItem
     | MarkerItem
+    | ChoiceItem
+    | HandedItem
 )
 
 # One thing that starts a job. A client that does not know a value of `kind` says that
@@ -5060,6 +5267,8 @@ UNIONS = {
             "copy_saved": CopySavedItem,
             "fact": FactItem,
             "marker": MarkerItem,
+            "choice": ChoiceItem,
+            "handed": HandedItem,
         },
     ),
     "JobStart": Tagged(
@@ -5425,6 +5634,11 @@ class SessionStartParams:
     # `file.blob.id`.
     files: tuple[str, ...] | None = None
 
+    # The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`:
+    # a chat, a saved fact or a job. The model is told what each says now. One that is
+    # not there any more is `no_such`. A private one makes the chat private.
+    links: tuple[str, ...] | None = None
+
     # The name in the settings of the model that answers it, as `session.set_model` sets
     # one. Left out: the main model.
     model: str | None = None
@@ -5484,12 +5698,23 @@ class SessionSendParams:
     # `file.blob.id`.
     files: tuple[str, ...] | None = None
 
+    # The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`:
+    # a chat, a saved fact or a job. The model is told what each says now. One that is
+    # not there any more is `no_such`. A private one in a session that is not private is
+    # `private_thing`.
+    links: tuple[str, ...] | None = None
+
     # The message this one is sent in place of, when the owner changed it: one that
     # started a run and is not in an earlier version. A run that is open is stopped, and
     # all from that message on becomes an earlier version. It stays about the same
     # thing. `images` and `files` may name that message's own. Refused with nothing
     # saved at the day's limit, or when a private session's model is not answering.
     replaces: ItemId | None = None
+
+    # The choice this message answers by a press. `text` is then one of its answers, or
+    # "Skip this one.", and nothing is attached. Refused with nothing saved when the
+    # choice is closed, or when a press for it already waits.
+    answers: ItemId | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -6001,6 +6226,12 @@ class CodeStartParams:
     # The ids of the files to send with it, in order, each as `file.add` gave it in
     # `file.blob.id`.
     files: tuple[str, ...] | None = None
+
+    # The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`:
+    # a chat, a saved fact or a job. The model is told what each says now. One that is
+    # not there any more is `no_such`. A private one in a session that is not private is
+    # `private_thing`.
+    links: tuple[str, ...] | None = None
 
     # The name in the settings of the model that answers it, as `session.set_model` sets
     # one. Left out: the main model.
@@ -8486,6 +8717,60 @@ class OperationCancelReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LinkFindParams:
+    """Find what the owner can link, as they type its name. With no words, what
+    changed last."""
+
+    # What they typed. Each word must start a word of the name. A link finds the one
+    # thing it names.
+    words: str
+
+    # The session the message goes to. Private things are left out when it is not
+    # private, and so is the session itself. Left out for a new one.
+    session: SessionId | None = None
+
+    # How many. Left out: 8.
+    limit: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LinkFindReturns:
+    """Find what the owner can link, as they type its name. With no words, what
+    changed last."""
+
+    # The newest first.
+    choices: tuple[LinkChoice, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LinkListParams:
+    """What a session uses, and the sessions it is used in. A private session is left
+    out of what one that is not private is used in, and is not counted."""
+
+    # Which.
+    session: SessionId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LinkListReturns:
+    """What a session uses, and the sessions it is used in. A private session is left
+    out of what one that is not private is used in, and is not counted."""
+
+    # What its messages link, each thing once, the newest first. Messages of an earlier
+    # version are left out.
+    uses: tuple[LinkInUse, ...]
+
+    # The sessions whose messages link it, each once, the newest first.
+    used_in: tuple[LinkInUse, ...]
+
+    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -10991,6 +11276,8 @@ CALLS = {
             "cap_reached",
             "changed_since_shown",
             "session_gone",
+            "not_open",
+            "private_thing",
         ),
     ),
     "image.add": CallRow(
@@ -11163,6 +11450,7 @@ CALLS = {
             "local_model_down",
             "copy_problem",
             "no_key",
+            "private_thing",
         ),
     ),
     "code.review": CallRow(
@@ -12074,6 +12362,26 @@ CALLS = {
         returns=OperationCancelReturns,
         confirm="none",
         safe_mode="works",
+        reasons=(),
+    ),
+    "link.find": CallRow(
+        name="link.find",
+        kind="read",
+        capability="links",
+        params=LinkFindParams,
+        returns=LinkFindReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "link.list": CallRow(
+        name="link.list",
+        kind="read",
+        capability="links",
+        params=LinkListParams,
+        returns=LinkListReturns,
+        confirm=None,
+        safe_mode=None,
         reasons=(),
     ),
     "memory.list": CallRow(
@@ -13234,6 +13542,18 @@ CAPABILITIES = {
         ),
         ("watch",),
     ),
+    "links": CapabilityRow(
+        "links",
+        (
+            "link.find",
+            "link.list",
+        ),
+        (
+            "sessions",
+            "manage_sessions",
+            "memory",
+        ),
+    ),
     "memory": CapabilityRow(
         "memory",
         (
@@ -13429,6 +13749,7 @@ REASONS = {
     "not_anchored": ReasonRow("not_anchored", "denied", False),
     "version_not_spoken": ReasonRow("version_not_spoken", "invalid_input", False),
     "already_watching": ReasonRow("already_watching", "conflict", False),
+    "private_thing": ReasonRow("private_thing", "invalid_input", False),
     "bad_fact": ReasonRow("bad_fact", "invalid_input", False),
     "no_local_model": ReasonRow("no_local_model", "invalid_input", False),
     "hugging_face_down": ReasonRow("hugging_face_down", "unavailable", False),

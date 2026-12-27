@@ -40,6 +40,7 @@ struct QuestionsChatHelpers: View {
                 // thousands of points tall, and the window could not be made
                 // shorter than that. So it is never laid out narrower than
                 // this.
+                .environment(\.mostBoxHeight, NeedCard.mostBoxHeight)
                 .frame(minWidth: Self.leastWidth, alignment: .leading)
                 // The space over the composer is short, and a card squeezed
                 // into it cuts its own words; the card takes its full height.

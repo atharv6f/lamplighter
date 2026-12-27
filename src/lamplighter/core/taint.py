@@ -8,14 +8,14 @@ from lamplighter.ports import RUN_STARTED, USER_MESSAGE, Event
 def holds_outside_text(event: Event) -> bool:
     """Say whether an event holds text you did not type.
 
-    That is a tool result marked tainted, a message that is not your own
-    words, such as one you forwarded, a message about a fact that came after
-    text from outside, a message with an image or a file, whose
-    words you may never have read, a repair's first message, which the
-    model reads with the last attempt's reply and its check's evidence, or
-    the start of a run that lists connector tools from its first request,
-    as a job's does, or that works in a copy marked tainted, which another
-    session's outside text may have changed.
+    That is a tool result marked tainted, a message that is not your own words,
+    such as one you forwarded, a message about a fact that came after text from
+    outside, one that links such a fact or a chat with such text in it, a
+    message with an image or a file, whose words you may never have read, a
+    repair's first message, which the model reads with the last attempt's reply
+    and its check's evidence, or the start of a run that lists connector tools
+    from its first request, as a job's does, or that works in a copy marked
+    tainted, which another session's outside text may have changed.
     """
     if event.type == USER_MESSAGE:
         return (

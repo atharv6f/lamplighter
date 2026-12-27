@@ -21,6 +21,7 @@ from lamplighter.core import job_of
 from lamplighter.core.link import SessionFold
 from lamplighter.core.session_files import files_of
 from lamplighter.core.session_images import own_images
+from lamplighter.core.session_links import links_of
 from lamplighter.core.user_message import about_of
 from lamplighter.ports import (
     RUN_STARTED,
@@ -189,8 +190,10 @@ def _row(
     on_this_mac: bool,
     now: str,
 ) -> Inbound:
-    # Outside text sent again is still not your own words.
+    # Outside text sent again is still not your own words, nor is an answer
+    # you only pressed.
     payload = message.payload
+    answers = payload.get("answers")
     text, skill = payload.get("text"), payload.get("skill")
     row = mac_message(
         request_id,
@@ -204,9 +207,11 @@ def _row(
         row,
         images=own_images(payload),
         files=files_of(payload),
+        links=links_of(payload),
         outside=payload.get("outside") is True,
         on_this_mac=on_this_mac,
         about=about_of(payload),
+        answers=answers if isinstance(answers, str) else None,
     )
 
 

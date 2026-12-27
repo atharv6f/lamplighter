@@ -486,6 +486,11 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     /// `file.blob.id`.
     public let files: [String]?
 
+    /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a
+    /// saved fact or a job. The model is told what each says now. One that is not there any more is
+    /// `no_such`. A private one makes the chat private.
+    public let links: [String]?
+
     /// The name in the settings of the model that answers it, as `session.set_model` sets one. Left
     /// out: the main model.
     public let model: String?
@@ -496,7 +501,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     public let about: OpenThing?
 
     /// Makes the record from its fields.
-    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, model: String? = nil, about: OpenThing? = nil) {
+    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil, about: OpenThing? = nil) {
         self.text = text
         self.`private` = `private`
         self.mode = mode
@@ -504,6 +509,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         self.skill = skill
         self.images = images
         self.files = files
+        self.links = links
         self.model = model
         self.about = about
     }
@@ -516,6 +522,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         case skill
         case images
         case files
+        case links
         case model
         case about
     }
@@ -574,6 +581,11 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// `file.blob.id`.
     public let files: [String]?
 
+    /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a
+    /// saved fact or a job. The model is told what each says now. One that is not there any more is
+    /// `no_such`. A private one in a session that is not private is `private_thing`.
+    public let links: [String]?
+
     /// The message this one is sent in place of, when the owner changed it: one that started a run
     /// and is not in an earlier version. A run that is open is stopped, and all from that message
     /// on becomes an earlier version. It stays about the same thing. `images` and `files` may name
@@ -581,14 +593,21 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// session's model is not answering.
     public let replaces: ItemId?
 
+    /// The choice this message answers by a press. `text` is then one of its answers, or "Skip this
+    /// one.", and nothing is attached. Refused with nothing saved when the choice is closed, or
+    /// when a press for it already waits.
+    public let answers: ItemId?
+
     /// Makes the record from its fields.
-    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, replaces: ItemId? = nil) {
+    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, replaces: ItemId? = nil, answers: ItemId? = nil) {
         self.session = session
         self.text = text
         self.skill = skill
         self.images = images
         self.files = files
+        self.links = links
         self.replaces = replaces
+        self.answers = answers
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -597,7 +616,9 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         case skill
         case images
         case files
+        case links
         case replaces
+        case answers
     }
 }
 
@@ -1275,12 +1296,17 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
     /// `file.blob.id`.
     public let files: [String]?
 
+    /// The things to link in it, in order, each by its link, `lamplighter://<kind>/<id>`: a chat, a
+    /// saved fact or a job. The model is told what each says now. One that is not there any more is
+    /// `no_such`. A private one in a session that is not private is `private_thing`.
+    public let links: [String]?
+
     /// The name in the settings of the model that answers it, as `session.set_model` sets one. Left
     /// out: the main model.
     public let model: String?
 
     /// Makes the record from its fields.
-    public init(repos: [String], base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, model: String? = nil) {
+    public init(repos: [String], base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, links: [String]? = nil, model: String? = nil) {
         self.repos = repos
         self.base = base
         self.`private` = `private`
@@ -1289,6 +1315,7 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         self.skill = skill
         self.images = images
         self.files = files
+        self.links = links
         self.model = model
     }
 
@@ -1301,6 +1328,7 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         case skill
         case images
         case files
+        case links
         case model
     }
 }
@@ -4882,6 +4910,96 @@ public struct OperationCancelReturns: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Find what the owner can link, as they type its name. With no words, what changed last.
+public struct LinkFindParams: Codable, Sendable, Equatable {
+    /// What they typed. Each word must start a word of the name. A link finds the one thing it
+    /// names.
+    public let words: String
+
+    /// The session the message goes to. Private things are left out when it is not private, and so
+    /// is the session itself. Left out for a new one.
+    public let session: SessionId?
+
+    /// How many. Left out: 8.
+    public let limit: Int?
+
+    /// Makes the record from its fields.
+    public init(words: String, session: SessionId? = nil, limit: Int? = nil) {
+        self.words = words
+        self.session = session
+        self.limit = limit
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case words
+        case session
+        case limit
+    }
+}
+
+/// Find what the owner can link, as they type its name. With no words, what changed last.
+public struct LinkFindReturns: Codable, Sendable, Equatable {
+    /// The newest first.
+    public let choices: [LinkChoice]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(choices: [LinkChoice], atPos: Pos) {
+        self.choices = choices
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case choices
+        case atPos = "at_pos"
+    }
+}
+
+/// What a session uses, and the sessions it is used in. A private session is left out of what one
+/// that is not private is used in, and is not counted.
+public struct LinkListParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let session: SessionId
+
+    /// Makes the record from its fields.
+    public init(session: SessionId) {
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+    }
+}
+
+/// What a session uses, and the sessions it is used in. A private session is left out of what one
+/// that is not private is used in, and is not counted.
+public struct LinkListReturns: Codable, Sendable, Equatable {
+    /// What its messages link, each thing once, the newest first. Messages of an earlier version
+    /// are left out.
+    public let uses: [LinkInUse]
+
+    /// The sessions whose messages link it, each once, the newest first.
+    public let usedIn: [LinkInUse]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(uses: [LinkInUse], usedIn: [LinkInUse], atPos: Pos) {
+        self.uses = uses
+        self.usedIn = usedIn
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case uses
+        case usedIn = "used_in"
         case atPos = "at_pos"
     }
 }

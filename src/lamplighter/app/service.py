@@ -102,6 +102,7 @@ from lamplighter.app.phone_desk import PhoneDesk, PhoneParts
 from lamplighter.app.phone_line import PhoneLine
 from lamplighter.app.pings_noted import pings_began
 from lamplighter.app.policy_settings import check_rules
+from lamplighter.app.read_chat import ReadChat
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
@@ -165,6 +166,7 @@ from lamplighter.core import (
     WorkerParts,
     account_tools,
     artifact_run_spec,
+    asking_run_spec,
     held_to,
     none_coming,
     project_while_open,
@@ -294,7 +296,7 @@ class StoreTools:
     Only an ordinary one may propose or change a skill, since a skill's text
     goes to every model that loads it, and a candidate's to the bench's hosted
     model and to the proposer. Only a private one's
-    chat search reads private chats, and only its tools on the jobs see the
+    tools on chats read private chats, and only its tools on the jobs see the
     private jobs, since an ordinary session's model may not be on this Mac.
     """
 
@@ -680,9 +682,12 @@ def store_tools(
         on_jobs.skill_problem,
     )
     ordinary = tools_on_jobs(replace(on_jobs, asker="run"))
+    log, gone = opened.stores.log, opened.stores.deleted
+    chats = (opened.chat_search, ReadChat(log, gone, "run"))
+    private_chats = (opened.private_chat_search, ReadChat(log, gone, "private_run"))
     return StoreTools(
-        (jobs, *ordinary, opened.chat_search, parts.skill_tools, *skill_changes),
-        (jobs, *tools_on_jobs(on_jobs), opened.private_chat_search),
+        (jobs, *ordinary, *chats, parts.skill_tools, *skill_changes),
+        (jobs, *tools_on_jobs(on_jobs), *private_chats),
     )
 
 
@@ -1620,8 +1625,12 @@ class _Service:
             _log.warning("A connector is left out: %s", line)
         revision = parts.code_revision
         specs = {
-            False: self._with_artifacts(run_spec(config, tooling, revision, False)),
-            True: self._with_artifacts(run_spec(config, private, revision, True)),
+            False: self._with_artifacts(
+                asking_run_spec(run_spec(config, tooling, revision, False))
+            ),
+            True: self._with_artifacts(
+                asking_run_spec(run_spec(config, private, revision, True))
+            ),
         }
 
         def spec_of_chat(private: bool) -> RunSpec:
