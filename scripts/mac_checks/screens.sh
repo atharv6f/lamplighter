@@ -48,11 +48,12 @@ tart exec "$machine" zsh -lc \
     "cd check && make mac-ui-test SCREEN_TESTS='${SCREEN_TESTS:-}'" || passed=no
 # The tests run quietly, and what they left says how many ran, which failed
 # and why.
-summary="$(tart exec "$machine" zsh -lc \
-    'cd check && xcrun xcresulttool get test-results summary --path mac/build/ui-test.xcresult')"
-echo "$summary"
+tart exec "$machine" zsh -lc \
+    'cd check && xcrun xcresulttool get test-results summary --path mac/build/ui-test.xcresult' \
+    >screens-summary.json
+cat screens-summary.json
 # Asked for a class that is not there, Xcode runs no test and calls that well.
-if ! echo "$summary" | grep -Eq '"totalTestCount" *: *[1-9]'; then
+if ! grep -Eq '"totalTestCount" *: *[1-9]' screens-summary.json; then
     echo "No screen test ran." >&2
     exit 1
 fi
