@@ -6,6 +6,7 @@ import dataclasses
 import io
 import json
 from collections.abc import Iterator
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -25,9 +26,15 @@ from lamplighter.app.link.artifact_files import (
 )
 from lamplighter.app.link.artifacts import MOST_PIECE_CHARS, ArtifactParts
 from lamplighter.app.link.context import LinkContext
-from lamplighter.app.link.sheets import SheetParts, sheet_behind, sheet_values
+from lamplighter.app.link.sheets import (
+    SheetParts,
+    owner_day,
+    sheet_behind,
+    sheet_values,
+)
 from lamplighter.app.link.wire_sheets import wire_artifact_files, wire_sheets
 from lamplighter.app.link.wiring import WIRES
+from lamplighter.app.owner import Owner
 from lamplighter.app.readers import ArtifactReader
 from lamplighter.app.sheet_files import SheetFiles
 from lamplighter.core.sheet_view import MOST_ROWS_IN_VIEW
@@ -43,6 +50,8 @@ from lamplighter.ports.owner_records import (
     SheetValuesReturns,
 )
 from tests.artifact_kit import ARTIFACT, World, change, new, open_world, part_id, text
+from tests.fake_clock import FakeClock
+from tests.link.settings_kit import settings_parts
 from tests.link.test_notices import context_of
 from tests.sheet_kit import TODAY
 from tests.sqlite.helpers import run
@@ -315,3 +324,15 @@ def test_a_file_s_name_names_no_folder(title: str, name: str) -> None:
 
 def test_the_app_wires_both() -> None:
     assert wire_sheets in WIRES and wire_artifact_files in WIRES
+
+
+def test_today_in_a_sheet_is_the_day_in_your_own_zone(world: World) -> None:
+    clock = FakeClock()
+    clock.wall = datetime(2026, 1, 12, 23, 30, tzinfo=UTC)
+    for zone, day in (("Asia/Tokyo", 13), ("America/Los_Angeles", 12)):
+        there = dataclasses.replace(
+            context(world),
+            clock=clock,
+            settings=settings_parts(owner=Owner(zone=zone)),
+        )
+        assert owner_day(there) == date(2026, 1, day)
