@@ -121,13 +121,15 @@ private struct Page: View {
         + view.subviews.reduce(0) { $0 + covers(under: $1) }
 }
 
-/// Waits for the menu to open over the page, and for the composer to have no
-/// keyboard then.
+/// Waits for the menu to open over the page and to have the keyboard, which
+/// SwiftUI gives to the view that holds the whole page. The composer may lose
+/// it some time before that. What a test gave the keyboard to in between would
+/// lose it to the menu.
 @MainActor private func theMenuOpens(over state: PageState, in window: NSWindow) async throws {
     state.showsMenu = true
     #expect(
         try await comes(window) {
-            covers(under: window.contentView) == 1 && !(window.firstResponder is PlainTextView)
+            covers(under: window.contentView) == 1 && window.firstResponder === window.contentView
         })
 }
 

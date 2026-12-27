@@ -1,0 +1,319 @@
+"""Turns the changes a model asks for into the edits the store saves.
+
+A change names a part by its id, and says in plain text what it should be.
+What a part's text means is its form's to know. This decides where a change
+goes, and whether the part is still as the model read it.
+"""
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field, replace
+
+from lamplighter.core.artifact_edits import with_edits
+from lamplighter.ports import (
+    FIRST,
+    LAST,
+    ROW,
+    ArtifactAt,
+    ArtifactEdit,
+    ArtifactForm,
+    Failure,
+    JsonObject,
+    MovePart,
+    NewPartId,
+    Place,
+    TakeOutPart,
+    Unreadable,
+    WriteCells,
+    is_part_id,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Edited:
+    """The edits of a call, and the artifact as it is with them saved."""
+
+    at: ArtifactAt
+    edits: tuple[ArtifactEdit, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Refused:
+    """Why a change can't be made, in sentences for the model that asked."""
+
+    why: str
+
+
+@dataclass(frozen=True, slots=True)
+class Since:
+    """What others did to the artifact since the version the model read.
+
+    `before` is the artifact as the model read it. `changed` are the parts
+    that are other than they were then, the new ones included, and `gone`
+    those no longer there.
+    """
+
+    before: ArtifactAt
+    changed: frozenset[str] = field(default_factory=frozenset[str])
+    gone: frozenset[str] = field(default_factory=frozenset[str])
+
+
+def since(before: ArtifactAt, now: ArtifactAt) -> Since:
+    """Give what changed between the version the model read and now."""
+    here = {part.part_id for part in now.parts}
+    return Since(
+        before,
+        frozenset(
+            part.part_id
+            for part in now.parts
+            if max(part.contents_since, part.layout_since) > before.version
+        ),
+        frozenset(part.part_id for part in before.parts) - here,
+    )
+
+
+async def edits_for(
+    form: ArtifactForm,
+    now: ArtifactAt,
+    apart: Since,
+    changes: Sequence[JsonObject],
+    new_id: NewPartId,
+) -> Edited | Refused | Failure:
+    """Give the edits for all the changes, or why one of them can't be made.
+
+    The changes are made one after another, each on what the ones before it
+    leave. One that can't be made refuses them all, so what is saved is all
+    that was asked or nothing. `changes` have passed the tool's schema.
+    """
+    at, edits = now, list[ArtifactEdit]()
+    for number, change in enumerate(changes, start=1):
+        done = await _one(_Asked(form, at, apart, change, new_id))
+        if isinstance(done, Failure):
+            return done
+        if isinstance(done, Refused):
+            where = "" if len(changes) == 1 else f"Change {number}: "
+            return Refused(where + done.why)
+        if isinstance(done, Unreadable):
+            return Refused("\n".join(done.problems))
+        at = with_edits(at, done)
+        edits += done
+    return Edited(at, tuple(edits))
+
+
+@dataclass(frozen=True, slots=True)
+class _Asked:
+    """One change, and all that is needed to make it."""
+
+    form: ArtifactForm
+    at: ArtifactAt
+    apart: Since
+    change: JsonObject
+    new_id: NewPartId
+
+    def said(self, name: str) -> str | None:
+        """Give one of the change's texts, or None when it was left out."""
+        value = self.change.get(name)
+        return value if isinstance(value, str) else None
+
+    def has(self, part_id: str) -> bool:
+        """Say whether the part is there now."""
+        return any(part.part_id == part_id for part in self.at.parts)
+
+    def is_row(self, part_id: str) -> bool:
+        """Say whether the part is a row of cells."""
+        return any(p.part_id == part_id and p.kind == ROW for p in self.at.parts)
+
+    def parent_of(self, part_id: str) -> str | None:
+        """Give what the part is under."""
+        return next(p.parent for p in self.at.parts if p.part_id == part_id)
+
+    def roots(self, part_id: str) -> tuple[str, ...]:
+        """Give the parts of a scope that are under no other part of it."""
+        scope = self.form.scope(self.at, part_id)
+        return tuple(each for each in scope if self.parent_of(each) not in scope)
+
+
+type _Done = tuple[ArtifactEdit, ...] | Refused | Unreadable | Failure
+
+
+async def _one(asked: _Asked) -> _Done:
+    for name in ("part", "after", "before"):
+        named = asked.said(name)
+        if named is not None and not _is_there(asked, name, named):
+            return Refused(_not_there(asked, named))
+    match asked.said("do"):
+        case "replace":
+            return await _replace(asked)
+        case "write":
+            return await _write(asked)
+        case "add":
+            return await _add(asked)
+        case "remove":
+            return _remove(asked)
+        case _:
+            return _move(asked)
+
+
+def _is_there(asked: _Asked, name: str, named: str) -> bool:
+    return (name == "after" and named in (FIRST, LAST)) or asked.has(named)
+
+
+def _not_there(asked: _Asked, named: str) -> str:
+    if named in asked.apart.gone:
+        return f"The part {named} was taken out since you read it. {_READ_AGAIN}"
+    if is_part_id(named):
+        return f"No part has the id {named}. {_READ_AGAIN}"
+    return f'"{named}" is no part\'s id. An id is p- and 12 letters or digits.'
+
+
+_READ_AGAIN = "Read the artifact again."
+
+
+async def _replace(asked: _Asked) -> _Done:
+    # Words that are there exactly once can't land in the wrong place, so it
+    # doesn't matter that the part has changed since it was read.
+    old, new = asked.said("old"), asked.said("new")
+    if old is None or new is None:
+        return Refused("replace needs old and new.")
+    scope = asked.form.scope(asked.at, asked.said("part"))
+    text = asked.form.written(asked.at, scope)
+    count = text.count(old)
+    if count == 0:
+        return Refused(
+            f"The words {_quoted(old)} aren't there. Copy them exactly, with their"
+            " marks."
+        )
+    if count > 1:
+        return Refused(
+            f"The words {_quoted(old)} are there {count} times. Give more of the words"
+            " around them, or the part they are in."
+        )
+    return await asked.form.rewrite(
+        asked.at, scope, text.replace(old, new), asked.new_id
+    )
+
+
+async def _write(asked: _Asked) -> _Done:
+    text, part = asked.said("text"), asked.said("part")
+    if text is None:
+        return Refused("write needs text.")
+    if part is not None and asked.is_row(part):
+        return await _write_row(asked, part, text)
+    clash = _clash(asked, part)
+    if clash is not None:
+        return clash
+    scope = asked.form.scope(asked.at, part)
+    return await asked.form.rewrite(asked.at, scope, text, asked.new_id)
+
+
+async def _write_row(asked: _Asked, row: str, text: str) -> _Done:
+    # The store compares a row cell by cell, so two people can write in two
+    # cells of one row. It needs the version the writer read, not the newest.
+    scope = asked.form.scope(asked.at, row)
+    done = await asked.form.rewrite(asked.at, scope, text, asked.new_id)
+    if not isinstance(done, tuple):
+        return done
+    read_at = asked.apart.before.version
+    return tuple(
+        replace(edit, read_at=read_at) if isinstance(edit, WriteCells) else edit
+        for edit in done
+    )
+
+
+async def _add(asked: _Asked) -> _Done:
+    text = asked.said("text")
+    if text is None:
+        return Refused("add needs text.")
+    place = _place(asked, moved=())
+    if isinstance(place, Refused):
+        return place
+    return await asked.form.insert(asked.at, place, text, asked.new_id)
+
+
+def _remove(asked: _Asked) -> _Done:
+    part = asked.said("part")
+    if part is None:
+        return Refused("remove needs part.")
+    clash = _clash(asked, part)
+    if clash is not None:
+        return clash
+    return tuple(TakeOutPart(each, asked.at.version) for each in asked.roots(part))
+
+
+def _move(asked: _Asked) -> _Done:
+    part = asked.said("part")
+    if part is None:
+        return Refused("move needs part.")
+    clash = _clash(asked, part)
+    if clash is not None:
+        return clash
+    beside = asked.said("after") or asked.said("before")
+    if beside in asked.form.scope(asked.at, part):
+        return Refused("A part can't be moved to a place inside itself.")
+    moved = asked.roots(part)
+    place = _place(asked, moved)
+    if isinstance(place, Refused):
+        return place
+    edits: list[ArtifactEdit] = []
+    after = place.after
+    for each in moved:
+        edits.append(MovePart(each, asked.at.version, place.parent, after))
+        after = each
+    return tuple(edits)
+
+
+def _place(asked: _Asked, moved: Sequence[str]) -> Place | Refused:
+    """Give the place a change names, as if the parts to move were not there."""
+    after, before = asked.said("after"), asked.said("before")
+    if (after is None) == (before is None):
+        return Refused("Give either after or before.")
+    if after in (FIRST, LAST):
+        return Place(None, after)
+    if after is not None:
+        return Place(asked.parent_of(after), asked.roots(after)[-1])
+    if before is None:
+        raise ValueError("one of the two is given")
+    parent = asked.parent_of(before)
+    beside = [
+        part.part_id
+        for part in asked.at.parts
+        if part.parent == parent and part.part_id not in moved
+    ]
+    at = beside.index(before)
+    return Place(parent, FIRST if at == 0 else beside[at - 1])
+
+
+def _clash(asked: _Asked, part: str | None) -> Refused | None:
+    """Refuse a change that would undo what somebody else did since the read."""
+    apart, scope = asked.apart, asked.form.scope
+    touched = frozenset(scope(asked.at, part))
+    if part is None or _held(apart.before, part):
+        touched |= frozenset(scope(apart.before, part))
+    clashing = touched & (apart.changed | apart.gone)
+    if not clashing:
+        return None
+    named = ", ".join(sorted(clashing)[:10])
+    return Refused(
+        f"Somebody changed this since version {apart.before.version}: {named}."
+        f" {_READ_AGAIN}"
+    )
+
+
+def _held(at: ArtifactAt, part_id: str) -> bool:
+    return any(part.part_id == part_id for part in at.parts)
+
+
+def _quoted(words: str, most: int = 80) -> str:
+    line = " ".join(words.split())
+    return f'"{line}"' if len(line) <= most else f'"{line[:most]}…"'
+
+
+def part_ids(id_for: Callable[[int], str]) -> NewPartId:
+    """Give the ids of a call's new parts one after another, always the same ones."""
+    given = 0
+
+    def new_id() -> str:
+        nonlocal given
+        given += 1
+        return id_for(given)
+
+    return new_id
