@@ -122,7 +122,12 @@ def test_a_document_is_made_by_the_run_and_its_answer_names_every_part(
     at = now(chat, artifact_id)
     assert (at.head.type, at.head.title, version) == ("document", "Picnic plan", 1)
     assert whole(at) == PLAN
-    assert result["artifact"] == {"id": artifact_id, "version": 1, "what": "made"}
+    assert result["artifact"] == {
+        "id": artifact_id,
+        "version": 1,
+        "what": "made",
+        "type": "document",
+    }
     assert result["is_error"] is False
     assert all(part.part_id in str(result["text"]) for part in at.parts)
     versions = asyncio.run(chat.world.library.versions(artifact_id))
@@ -248,10 +253,37 @@ def test_words_are_replaced_and_everything_else_stays(chat: ArtifactChat) -> Non
     after = now(chat, artifact_id)
     assert whole(after) == PLAN.replace("at noon", "at one")
     assert [p.part_id for p in after.parts] == [p.part_id for p in before.parts]
-    assert result["artifact"] == {"id": artifact_id, "version": 2, "what": "changed"}
+    assert result["artifact"] == {
+        "id": artifact_id,
+        "version": 2,
+        "what": "changed",
+        "type": "document",
+    }
     versions = asyncio.run(chat.world.library.versions(artifact_id))
     assert not isinstance(versions, Failure)
     assert versions[0].line == "We meet at one."
+
+
+def test_the_answer_says_what_a_new_part_stands_after(chat: ArtifactChat) -> None:
+    artifact_id = made_by(chat)
+    soup = id_of(now(chat, artifact_id), "Soup")
+    (result,) = chat.run(
+        change(
+            artifact_id,
+            1,
+            {"do": "add", "after": soup, "text": "- Cake\n- Tea"},
+            {"do": "write", "part": soup, "text": "- Stew"},
+        )
+    )
+    said = plain_text(result)
+    # Only the first of the parts written together says it, and one that
+    # stays where it was doesn't.
+    assert "after" not in said
+    (result,) = chat.run(
+        change(artifact_id, 2, {"do": "add", "after": soup, "text": "- Salt"}),
+        session="again",
+    )
+    assert ' list item: Salt, now after "Stew"' in plain_text(result)
 
 
 def test_every_way_to_change_works_in_one_call(chat: ArtifactChat) -> None:
@@ -523,7 +555,12 @@ def test_a_change_saved_before_a_kill_is_told_as_saved(chat: ArtifactChat) -> No
     result = killed_in(
         chat, asked, lambda: you_write(chat, artifact_id, "Soup", "Cold soup")
     )
-    assert result["artifact"] == {"id": artifact_id, "version": 2, "what": "changed"}
+    assert result["artifact"] == {
+        "id": artifact_id,
+        "version": 2,
+        "what": "changed",
+        "type": "document",
+    }
     at = now(chat, artifact_id)
     assert at.version == 3
     assert whole(at).count("Cake") == 1 and "Cold soup" in whole(at)

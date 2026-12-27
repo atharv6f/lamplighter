@@ -120,8 +120,8 @@ async def run_artifact_call(
     """Save `tool_intent`, do the tool's work, and save its result.
 
     A result of a call that saved something has a field `artifact` with the
-    `id`, the `version` and whether it was `made` or `changed`, so a client
-    can show it without reading the text.
+    `id`, the `version`, the `type` and whether it was `made` or `changed`, so
+    a client can show it without reading the text.
     """
     arguments, artifacts = call.call.arguments, deps.artifacts
     if arguments is None or artifacts is None:
@@ -417,6 +417,7 @@ async def _saved(
         # It is saved all the same, and the model must know that.
         text = f"Saved {artifact_id} as version {saved.version}. Read it for the ids."
         return _Did(_told(text), fact)
+    fact["type"] = at.head.type
     lines = [replies.saved_text(at, form, saved.parts, theirs)]
     lines.append(await _faults(work, form, at))
     text = "\n".join(filter(None, lines))

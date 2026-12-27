@@ -12,13 +12,14 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 from lamplighter.core.connector_grant import opens_account
+from lamplighter.core.link.artifact_steps import artifact_label, saved_artifact_label
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import Folded, NewestReply, SessionFold
 from lamplighter.core.progress_text import steps_in
 from lamplighter.ports import Event
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports.json_value import JsonObject, JsonValue
 
 # Why a call its own tool refused, before any question, did not run. No
 # rule decided it, and the tool's own words are in its result.
@@ -93,6 +94,8 @@ _ASKED_FOR = {
     "search_chats": "words",
     "browser_press": "element",
     "load_skill": "name",
+    "make_artifact": "title",
+    "find_artifacts": "words",
     "remember": "text",
     "recall": "query",
     "look_at_jobs": "job",
@@ -223,7 +226,8 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
     step = replace(
         step,
         state=_state_of(harness, is_error),
-        label=_label_once_done(step, payload.get("memory")),
+        label=saved_artifact_label(payload.get("artifact"))
+        or _label_once_done(step, payload.get("memory")),
         ended_at=event.at,
         read_outside=payload.get("outside") is True or payload.get("tainted") is True,
     )
@@ -314,7 +318,7 @@ def _new_step(
         at=at,
         step=steps_in(fold.run_events),
         tool=tool,
-        label=step_label(tool),
+        label=artifact_label(tool, _arguments(fold, step_id)) or step_label(tool),
         asked_for=_asked_for(fold, step_id, tool),
         action_class=action_class,
         outward=False,
@@ -404,14 +408,19 @@ def step_target(target: JsonValue) -> records.MarkedText | None:
     return marked(target, "model")
 
 
+def _arguments(fold: SessionFold, step_id: str) -> JsonObject:
+    if fold.reply is None:
+        return {}
+    return fold.reply.calls[int(step_id.rsplit("/", 1)[1])].arguments or {}
+
+
 def _asked_for(fold: SessionFold, step_id: str, tool: str) -> records.MarkedText | None:
     # The start of the one argument that says what the call asked for. The
     # model wrote it, so it is marked as the model's words.
     argument = _ASKED_FOR.get(tool)
-    if argument is None or fold.reply is None:
+    if argument is None:
         return None
-    call = fold.reply.calls[int(step_id.rsplit("/", 1)[1])]
-    text = (call.arguments or {}).get(argument)
+    text = _arguments(fold, step_id).get(argument)
     if not isinstance(text, str) or not text:
         return None
     return replace(

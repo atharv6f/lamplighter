@@ -52,7 +52,9 @@ struct StepPhrase: Sendable {
 }
 
 /// The words of every label this app knows.
-let stepPhrases = ownToolPhrases.merging(accountPhrases) { own, _ in own }
+let stepPhrases = [accountPhrases, artifactPhrases].reduce(ownToolPhrases) { all, more in
+    all.merging(more) { own, _ in own }
+}
 
 /// What Lamplighter's own tools do.
 private let ownToolPhrases: [String: StepPhrase] = [

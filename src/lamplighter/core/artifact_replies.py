@@ -4,7 +4,8 @@ What kept a save from happening always starts with the words that nothing was
 saved, so a model never tells you of a change that isn't there.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
+from itertools import pairwise
 
 from lamplighter.core.run_view import CallRecord
 from lamplighter.ports import (
@@ -74,13 +75,29 @@ def _named(
     there = [part for part in at.parts if part.part_id in wanted]
     if not there:
         return []
+    places = _places(at, form, wanted)
     lines = [
         f"- {part.part_id} {form.word(part)}: {form.label(at, part.part_id)}"
+        f"{places.get(part.part_id, '')}"
         for part in there[:_MOST_NAMED]
     ]
     if len(there) > _MOST_NAMED:
         lines.append(f"- and {len(there) - _MOST_NAMED} more. Read it for their ids.")
     return [title, *lines]
+
+
+def _places(
+    at: ArtifactAt, form: ArtifactForm, wanted: Collection[str]
+) -> dict[str, str]:
+    """Say what each new or moved part stands after now.
+
+    A model that named the wrong part to put it after can see so.
+    """
+    return {
+        part.part_id: f', now after "{form.label(at, before.part_id)}"'
+        for before, part in pairwise(at.parts)
+        if part.layout_since == at.version and before.part_id not in wanted
+    }
 
 
 def faults_text(faults: Sequence[str], rounds: int) -> str:
