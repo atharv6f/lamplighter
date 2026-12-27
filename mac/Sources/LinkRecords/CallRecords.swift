@@ -5732,6 +5732,79 @@ public struct ModelStopTestReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The pages the service waits for now, the longest wait first. A page nobody lays out leaves the
+/// list by itself after some seconds.
+public struct PageLayoutWantedParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// The pages the service waits for now, the longest wait first. A page nobody lays out leaves the
+/// list by itself after some seconds.
+public struct PageLayoutWantedReturns: Codable, Sendable, Equatable {
+    /// The pages.
+    public let wanted: [PageLayoutWanted]
+
+    /// The mark of the `page_layouts` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(wanted: [PageLayoutWanted], rev: Rev, atPos: Pos) {
+        self.wanted = wanted
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case wanted
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// Tell the service where everything on a page stands. The first answer counts. One for a page
+/// nobody waits for any more changes nothing.
+public struct PageLayoutAnswerParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let layout: PageLayoutId
+
+    /// What was measured, as JSON in the form of the artifact's type. Null when the page could not
+    /// be laid out, or the artifact has another version by now.
+    public let found: String?
+
+    /// Makes the record from its fields.
+    public init(layout: PageLayoutId, found: String? = nil) {
+        self.layout = layout
+        self.found = found
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case layout
+        case found
+    }
+}
+
+/// Tell the service where everything on a page stands. The first answer counts. One for a page
+/// nobody waits for any more changes nothing.
+public struct PageLayoutAnswerReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// The phone's pairing.
 public struct PhoneGetParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.

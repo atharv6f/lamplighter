@@ -715,11 +715,14 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     /// Folders of chats.
     public static let folders = CollectionName(rawValue: "folders")
 
+    /// Pages the service waits for the app to lay out.
+    public static let pageLayouts = CollectionName(rawValue: "page_layouts")
+
     /// Long pieces of work the service does for a client.
     public static let operations = CollectionName(rawValue: "operations")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations]
+    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.pageLayouts, CollectionName.operations]
 }
 
 /// Where a piece of work stands.

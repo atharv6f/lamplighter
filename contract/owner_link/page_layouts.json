@@ -1,0 +1,82 @@
+{
+ "scalar": {
+  "PageLayoutId": {
+   "doc": "The id of one page the service waits for the app to lay out.",
+   "base": "string"
+  }
+ },
+ "record": {
+  "PageLayoutWanted": {
+   "doc": "An artifact the service waits for the app to lay out, since only the app has a browser's eye for where things stand.",
+   "fields": [
+    [
+     "id",
+     "PageLayoutId",
+     "The wait's id, which the answer names."
+    ],
+    [
+     "artifact",
+     "string",
+     "The artifact's id."
+    ],
+    [
+     "version",
+     "int",
+     "The version to lay out."
+    ]
+   ]
+  }
+ },
+ "capability": {
+  "page_layouts": {
+   "doc": "Laying out an artifact's page for the service, off the screen, and telling it where everything stands.",
+   "after": [
+    "watch"
+   ]
+  }
+ },
+ "method": {
+  "page_layout.wanted": {
+   "kind": "read",
+   "needs": "page_layouts",
+   "doc": "The pages the service waits for now, the longest wait first. A page nobody lays out leaves the list by itself after some seconds.",
+   "result": [
+    [
+     "wanted",
+     "[PageLayoutWanted]",
+     "The pages."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `page_layouts` collection."
+    ]
+   ]
+  },
+  "page_layout.answer": {
+   "kind": "act",
+   "needs": "page_layouts",
+   "doc": "Tell the service where everything on a page stands. The first answer counts. One for a page nobody waits for any more changes nothing.",
+   "params": [
+    [
+     "layout",
+     "PageLayoutId",
+     "Which."
+    ],
+    [
+     "found",
+     "string?",
+     "What was measured, as JSON in the form of the artifact's type. Null when the page could not be laid out, or the artifact has another version by now."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  }
+ },
+ "collection": {
+  "page_layouts": {
+   "doc": "Pages the service waits for the app to lay out.",
+   "read": "page_layout.wanted"
+  }
+ }
+}

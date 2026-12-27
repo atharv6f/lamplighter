@@ -94,7 +94,7 @@ class ArtifactForm(Protocol):
         """What a model is told of how to write one, with a small example."""
         ...
 
-    def read(self, text: str) -> tuple[PartDraft, ...] | Unreadable:
+    def read(self, text: str, new_id: NewPartId) -> tuple[AddPart, ...] | Unreadable:
         """Give the parts the text makes."""
         ...
 

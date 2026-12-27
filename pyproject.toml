@@ -13,6 +13,7 @@ dependencies = [
     "pillow>=13.0.0,<14",
     "pypdf>=7.4.2,<8",
     "pypdfium2>=5.16.0,<6",
+    "python-pptx>=1.0.2,<2",
 ]
 
 [project.scripts]
@@ -114,10 +115,12 @@ modules = [
     "lamplighter.adapters.pdfium_reader",
     "lamplighter.adapters.phoenix",
     "lamplighter.adapters.pillow_images",
+    "lamplighter.adapters.powerpoint",
     "lamplighter.adapters.redacting",
     "lamplighter.adapters.responses",
     "lamplighter.adapters.script_check",
     "lamplighter.adapters.seatbelt",
+    "lamplighter.adapters.slides",
     "lamplighter.adapters.sqlite",
     "lamplighter.adapters.telegram",
     "lamplighter.adapters.test_runner",
@@ -149,6 +152,18 @@ forbidden_modules = ["cryptography"]
 ignore_imports = [
     "lamplighter.adapters.ecdsa_proofs -> cryptography",
 ]
+
+[[tool.importlinter.contracts]]
+name = "only the PowerPoint writer uses the PowerPoint library"
+type = "forbidden"
+source_modules = [
+    "lamplighter.adapters.slides",
+    "lamplighter.app",
+    "lamplighter.core",
+    "lamplighter.ports",
+]
+forbidden_modules = ["pptx"]
+allow_indirect_imports = true
 
 # Pillow and PDFium open files from outside, so they are imported only by the
 # programs that run behind a wall, and never into the service itself.

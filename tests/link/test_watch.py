@@ -266,6 +266,7 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
         "model_tests",
         "models",
         "operations",
+        "page_layouts",
         "phone",
         "secrets",
         "settings",

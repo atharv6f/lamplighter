@@ -1594,6 +1594,30 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// The pages the service waits for now, the longest wait first. A page nobody lays out leaves
+    /// the list by itself after some seconds.
+    public static let pageLayoutWanted =
+        Call<PageLayoutWantedParams, PageLayoutWantedReturns>(
+        row: CallRow(
+            name: "page_layout.wanted",
+            kind: CallKind.read,
+            capability: "page_layouts",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Tell the service where everything on a page stands. The first answer counts. One for a page
+    /// nobody waits for any more changes nothing.
+    public static let pageLayoutAnswer =
+        Call<PageLayoutAnswerParams, PageLayoutAnswerReturns>(
+        row: CallRow(
+            name: "page_layout.answer",
+            kind: CallKind.act,
+            capability: "page_layouts",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
     /// The phone's pairing.
     public static let phoneGet =
         Call<PhoneGetParams, PhoneGetReturns>(
@@ -2140,6 +2164,8 @@ public enum Calls {
         modelTests.row,
         modelTest.row,
         modelStopTest.row,
+        pageLayoutWanted.row,
+        pageLayoutAnswer.row,
         phoneGet.row,
         phonePair.row,
         phoneUnpair.row,

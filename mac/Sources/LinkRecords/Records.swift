@@ -4479,6 +4479,32 @@ public struct ComparisonRow: Codable, Sendable, Equatable {
     }
 }
 
+/// An artifact the service waits for the app to lay out, since only the app has a browser's eye for
+/// where things stand.
+public struct PageLayoutWanted: Codable, Sendable, Equatable {
+    /// The wait's id, which the answer names.
+    public let id: PageLayoutId
+
+    /// The artifact's id.
+    public let artifact: String
+
+    /// The version to lay out.
+    public let version: Int
+
+    /// Makes the record from its fields.
+    public init(id: PageLayoutId, artifact: String, version: Int) {
+        self.id = id
+        self.artifact = artifact
+        self.version = version
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case artifact
+        case version
+    }
+}
+
 /// The phone's pairing.
 public struct Phone: Codable, Sendable, Equatable {
     /// Whether a phone is paired.
