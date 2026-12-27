@@ -49,6 +49,12 @@ TAINTED_OUTWARD = Guard(
     " this Mac waits for your yes, with the whole address shown. In Auto, a"
     " web page read does not wait.",
 )
+OTHERS_SKILL = Guard(
+    "others_skill",
+    True,
+    "Once a chat has used a skill someone else wrote, it asks you before it opens"
+    " a website or uses one of your accounts, in every mode.",
+)
 YOUR_YES = Guard(
     "your_yes",
     True,
@@ -95,6 +101,7 @@ WALLS = (
     SECRETS,
     PRIVATE,
     TAINTED_OUTWARD,
+    OTHERS_SKILL,
     YOUR_YES,
     HELD_MEMORY,
 )
