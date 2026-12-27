@@ -123,6 +123,15 @@ public func pieces(ofPlain text: String) -> [TextPiece] {
     return result
 }
 
+/// A plain string as a marked text, with each of its unseen characters
+/// marked, for a line that is drawn from marked texts.
+func markedText(ofPlain text: String, source: TextSource) -> MarkedText {
+    let unseen = text.unicodeScalars.enumerated().filter { isUnseen($0.element) }.map {
+        Unseen(start: $0.offset, end: $0.offset + 1, name: unseenName($0.element))
+    }
+    return MarkedText(text: text, source: source, unseen: unseen, cut: false)
+}
+
 /// Whether the app's own table spells the character out. Unicode's
 /// categories hold the four kinds: control characters are `Cc`; direction
 /// marks, embeddings, overrides and isolates, the characters with no width,

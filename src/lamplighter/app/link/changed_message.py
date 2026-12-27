@@ -1,18 +1,21 @@
 """A message you changed, planned as the inbox row that replaces the earlier one."""
 
+from collections.abc import Sequence
 from dataclasses import replace
 
 from lamplighter.app.link.act_runner import Plan, Saved
 from lamplighter.app.link.attached import attached
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.linked import newer_turns, not_linkable
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
 from lamplighter.app.link.quiet_lanes import going_on
-from lamplighter.core.live_path import Replaceable, replaceable
+from lamplighter.core.live_path import Replaceable, live_path, replaceable
 from lamplighter.core.user_message import about_of
 from lamplighter.ports import (
     JOBS_CHANNEL,
     ActChange,
+    Event,
     Failure,
     Inbound,
     inbound_event_id,
@@ -40,7 +43,8 @@ async def send_changed(
     """Plan the save of a message sent in place of the one named `message_id`.
 
     It keeps what the earlier one was about and whether it stayed on this
-    Mac, and may name its images and files again. The lane ends an open run for it.
+    Mac, and may name its images, files and links again. The lane ends an
+    open run for it.
     Expected refusals: `changed_since_shown` for a message no changed one
     can replace now, `work_going_on` while a job's brief or another changed
     message waits in the session, and what `session.send` refuses. At the
@@ -60,7 +64,7 @@ async def send_changed(
     earlier = replaceable(events, message_id)
     if earlier is None:
         return refusal("changed_since_shown", NOT_NOW)
-    row = await _row(context, params, session, earlier)
+    row = await _row(context, params, session, earlier, live_path(events))
     if not isinstance(row, Inbound):
         return row
     service = await context.feed.parts.service_now()
@@ -101,11 +105,19 @@ async def _row(
     params: records.SessionSendParams,
     session: records.Session,
     earlier: Replaceable,
+    path: Sequence[Event],
 ) -> Inbound | Refusal | Failure:
     payload = earlier.message.payload
-    added = await attached(context, params.images, params.files, payload)
+    added = await attached(context, params.images, params.files, params.links, payload)
     if isinstance(added, Refusal | Failure):
         return added
+    unlinkable = not_linkable(added.links, added.private, session)
+    if unlinkable is not None:
+        return unlinkable
+    before = [event for event in path if event.seq < earlier.message.seq]
+    newer = await newer_turns(context, before, session.private, added.links)
+    if isinstance(newer, Failure):
+        return newer
     row = mac_message(
         params.request_id,
         session.id,
@@ -120,6 +132,7 @@ async def _row(
         about=about_of(payload),
         on_this_mac=earlier.on_this_mac,
         replaces=earlier.message.event_id,
+        newer=newer,
     )
     return unfit(row, context.own.get(ChatParts).max_record_bytes) or row
 

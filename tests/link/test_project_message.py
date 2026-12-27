@@ -23,6 +23,7 @@ from lamplighter.ports import (
     Event,
     Inbound,
     Sender,
+    SentLink,
     inbound_event_id,
     out_id_for,
     to_plain,
@@ -121,6 +122,22 @@ def test_a_message_shows_its_images_by_the_files_they_are_kept_in() -> None:
         MessageImage(blob=kept, media_type="image/jpeg", width=1_120, height=840),
     )
     assert _item(fold(_started(Log()), _said(log)), MessageItem).images is None
+
+
+def test_a_message_shows_what_it_links_and_is_named_by_it_with_no_words() -> None:
+    link = SentLink("chat", "sess-b", "The made-up trip", "Go?", outside=False, at=9)
+    log = Log()
+    folded = fold(_started(log), _said(log, text="", links=[to_plain(link)]))
+    row = replace(_row(text=""), links=(link,))
+    waiting = waiting_message(row, new_fold(SESSION, Outside()), "auto")
+    shown = (records.MessageLink(thing_kind="chat", id="sess-b", title=link.title),)
+    for message, session in (
+        (_item(folded, MessageItem), _session(folded)),
+        (waiting.message, waiting.session),
+    ):
+        assert message.links == shown
+        assert session.first_words == marked("The made-up trip", "outside")
+    assert _item(fold(_started(Log()), _said(log)), MessageItem).links is None
 
 
 @pytest.mark.parametrize(

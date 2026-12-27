@@ -17,6 +17,7 @@ from lamplighter.app.link.attached import attached
 from lamplighter.app.link.chat_model import refused_model
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.link_coding import Copies, LinkCoding
+from lamplighter.app.link.linked import PRIVATE_THING
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message
 from lamplighter.app.link.session_start import Beside, new_session_plan
 from lamplighter.core import NoCoding
@@ -84,9 +85,11 @@ async def code_start(
     unusable = await refused_model(context, params.model)
     if unusable is not None:
         return unusable
-    added = await attached(context, params.images, params.files)
+    added = await attached(context, params.images, params.files, params.links)
     if isinstance(added, Refusal | Failure):
         return added
+    if added.private and not params.private:
+        return refusal("private_thing", PRIVATE_THING)
     session_id = session_id_for(MAC_CHANNEL, params.request_id)
     request = WorkspaceRequest(
         repo=repo,
@@ -102,7 +105,7 @@ async def code_start(
     row = _first_row(
         context, params.request_id, params.private, params.text, ask, params.skill
     )
-    row = replace(row, images=added.images, files=added.files)
+    row = replace(row, images=added.images, files=added.files, links=added.links)
 
     def answer(session: records.Session, kept: bool) -> records.CodeStartReturns:
         del kept

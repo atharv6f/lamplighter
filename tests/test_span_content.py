@@ -10,6 +10,7 @@ from lamplighter.ports import (
     ImagePart,
     JsonObject,
     ModelContent,
+    SentLink,
     Span,
     TextContent,
     TextPart,
@@ -112,6 +113,20 @@ def test_a_run_names_the_files_that_came_with_its_message() -> None:
     # Its second page is a scan, so the model was sent a picture of it.
     lines = ["Read it.", "[image, 1120 by 840 pixels]", "[file, tea.pdf]"]
     assert made.content.given == "\n\n".join(lines)
+
+
+def test_a_run_names_what_its_message_linked() -> None:
+    link = SentLink("chat", "sess-b", "The made-up trip", "Go?", outside=False, at=9)
+    run = MadeUpLog().run()
+    run.add("run_started", {"trigger": "message"})
+    run.add("user_message", {"text": "Read it.", "links": [to_plain(link)]})
+    run.answered()
+    run.end()
+
+    (made,) = of_kind(run, "run")
+
+    assert isinstance(made.content, TextContent)
+    assert made.content.given == "Read it.\n\n[chat, The made-up trip]"
 
 
 def test_a_tool_call_says_which_images_its_result_held() -> None:
