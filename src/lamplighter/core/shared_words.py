@@ -3,8 +3,9 @@
 What you typed may go out: you chose to say it. So may what a page or a
 search gave, since it is on the web already, and what you said yes to
 sending. Everything else the model has read is private: your files, those you
-added to a message too, your saved facts, your mail, your other chats, a
-message you forwarded and your standing instructions.
+added to a message too, your saved facts, your mail, your other chats, what
+you linked in a message, a message you forwarded and your standing
+instructions.
 """
 
 import json
@@ -21,6 +22,7 @@ from lamplighter.core.private_names import may_be_names
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.session_files import files_of
+from lamplighter.core.session_links import links_of
 from lamplighter.core.sub_run_kinds import READ_PAGES, RESEARCH
 from lamplighter.core.user_message import about_of, is_outside
 from lamplighter.ports import (
@@ -117,21 +119,7 @@ class _Sources:
         payload = event.payload
         match event.type:
             case event_types.USER_MESSAGE:
-                # A repair's first message quotes the reply it repairs.
-                typed = not is_outside(payload) and payload.get("repair") is None
-                self._put(typed, payload)
-                about = about_of(payload)
-                if about is not None and about.words is not None:
-                    # A saved fact's words, which you did not type here.
-                    self._put(False, {"text": about.words})
-                for told in answered_in(payload):
-                    # Your comment you typed. The rest a model wrote or read.
-                    self._put(True, {"text": told.words})
-                    names = (told.title, told.part or "", told.answer)
-                    self._put(False, {"text": "\n".join(names)})
-                for sent in files_of(payload):
-                    # What more a tool reads of it is a result of its own.
-                    self._put(False, {"text": f"{sent.file.name}\n{sent.shown}"})
+                self._read_message(payload)
             case event_types.MEMORY_SNAPSHOT:
                 self._put(False, payload)
             case event_types.APPROVAL_ASKED:
@@ -144,6 +132,25 @@ class _Sources:
                 self._read_result(event)
             case _:
                 pass
+
+    def _read_message(self, payload: JsonObject) -> None:
+        # A repair's first message quotes the reply it repairs.
+        typed = not is_outside(payload) and payload.get("repair") is None
+        self._put(typed, payload)
+        about = about_of(payload)
+        if about is not None and about.words is not None:
+            # A saved fact's words, which you did not type here.
+            self._put(False, {"text": about.words})
+        for told in answered_in(payload):
+            # Your comment you typed. The rest a model wrote or read.
+            self._put(True, {"text": told.words})
+            names = (told.title, told.part or "", told.answer)
+            self._put(False, {"text": "\n".join(names)})
+        for sent in files_of(payload):
+            # What more a tool reads of it is a result of its own.
+            self._put(False, {"text": f"{sent.file.name}\n{sent.shown}"})
+        for link in links_of(payload):
+            self._put(False, {"text": f"{link.title}\n{link.shown}"})
 
     def _read_result(self, event: Event) -> None:
         intent = self._intents.get(event.cause or "", {})

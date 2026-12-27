@@ -44,6 +44,10 @@ import Observation
     }
     /// The images and files the owner added and has not sent. Nil where no act can go.
     public var attachments: Attachments? { unsent.attachments }
+    /// The chats, jobs and saved facts the owner linked and has not sent.
+    public var links: DraftLinks { unsent.links }
+    /// The chat its messages go to, for the list of what they can link.
+    public var linksInto: SessionId? { session }
     /// How many times the owner asked for the list of modes from the chat's
     /// own rows. The mode's control opens its list at each.
     public private(set) var modeAsks = 0
@@ -120,15 +124,23 @@ import Observation
             store: source.store)
     }
 
-    /// Whether the draft holds anything to send: words, an image or a file.
+    /// Whether the draft holds anything to send: words, an image, a file or a
+    /// link.
     public var hasDraft: Bool {
-        hasWords || attachments?.all.isEmpty == false
+        hasWords || attachments?.all.isEmpty == false || !links.all.isEmpty
     }
 
     /// Whether the draft can go now. A file still on its way, or one that
-    /// did not come through, holds it.
+    /// did not come through, holds it, and so does a private thing linked in
+    /// a chat that isn't private.
     public var canSend: Bool {
-        hasDraft && attachments?.allReady != false
+        hasDraft && attachments?.allReady != false && !waitsForPrivate
+    }
+
+    /// Whether the draft links something that only a private chat may link,
+    /// and this chat isn't private.
+    public var waitsForPrivate: Bool {
+        links.holdsPrivate && source.store.sessions[session]?.private != true
     }
 
     private var hasWords: Bool {
@@ -146,9 +158,10 @@ import Observation
         let text = draft
         let skill = pickedSkill
         let added = attachments?.take() ?? []
+        let linked = links.take()
         draft = ""
         pickedSkill = nil
-        await sends.send(text, skill: skill, attachments: added)
+        await sends.send(text, skill: skill, attachments: added, links: linked)
         takeBack()
     }
 
@@ -297,8 +310,9 @@ import Observation
     private func putBack(_ back: GivenBack) {
         draft = back.text
         attachments?.putBack(back.attachments)
+        links.putBack(back.links)
         pickedSkill = pickedSkill ?? back.skill
     }
 }
 
-extension OpenChat: SkillPicking {}
+extension OpenChat: SkillPicking, LinkPicking {}

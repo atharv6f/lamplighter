@@ -40,6 +40,7 @@ public let reasonRows: [ReasonRow] = [
     ReasonRow(name: "not_anchored", kind: FailureKind.denied, anyCall: false),
     ReasonRow(name: "version_not_spoken", kind: FailureKind.invalidInput, anyCall: false),
     ReasonRow(name: "already_watching", kind: FailureKind.conflict, anyCall: false),
+    ReasonRow(name: "private_thing", kind: FailureKind.invalidInput, anyCall: false),
     ReasonRow(name: "bad_fact", kind: FailureKind.invalidInput, anyCall: false),
     ReasonRow(name: "no_local_model", kind: FailureKind.invalidInput, anyCall: false),
     ReasonRow(name: "hugging_face_down", kind: FailureKind.unavailable, anyCall: false),

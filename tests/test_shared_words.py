@@ -12,19 +12,21 @@ from lamplighter.core.private_detail import PrivateDetail
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import view_of
 from lamplighter.core.shared_words import Leaving, leaving
+from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
     AboutThing,
     BlobHandle,
     Failure,
     JsonObject,
     NameFinder,
+    SentLink,
     ToolCallPart,
     inbound_event_id,
     output_id,
     saved_json,
     to_plain,
 )
-from tests.run_history import SPEC, History, call
+from tests.run_history import SPEC, History, call, inbound
 from tests.test_file_messages import said, text_file
 
 EMAIL = "priya.raman@example.com"
@@ -74,6 +76,19 @@ def test_what_a_file_you_added_said_is_held() -> None:
     history = History().start("Look at this.")
     said(history, "Who wrote it?", text_file(f"From {EMAIL}"))
     assert _leaving(history) == Leaving(FOUND)
+
+
+@pytest.mark.parametrize("field", ["title", "shown"])
+def test_what_a_chat_you_linked_said_is_held(field: str) -> None:
+    # A street counts only when something private the model has read holds it.
+    linked = SentLink("chat", "sess-b", "The trip", "Go?", outside=False, at=9)
+    linked = dataclasses.replace(linked, **{field: "At 742 Alder Court, Boise"})
+    asked = dataclasses.replace(inbound("m2", "Where is it?"), links=(linked,))
+    history = History().start("Look at this.")
+    history.add("user_message", user_message_payload(asked))
+    made = call("w1", "web_search", query="food near 742 Alder Court Boise")
+    street = PrivateDetail("street", "742 Alder Court")
+    assert _leaving(history, made).details == (street,)
 
 
 def test_what_a_page_gave_may_go_out() -> None:

@@ -33,6 +33,7 @@ from lamplighter.ports import (
     ImagePart,
     Inbound,
     SentFile,
+    SentLink,
 )
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject, JsonValue
@@ -274,7 +275,9 @@ def waiting_session(
         id=side.session_id,
         session_kind=kind,
         name=side.named,
-        first_words=first_words(typed_text(row), row.outside, row.images, row.files),
+        first_words=first_words(
+            typed_text(row), row.outside, row.images, names_added(row.files, row.links)
+        ),
         began_on=began,
         reply_place=side.moved_to or side.outside.place or began,
         private=row.private,
@@ -300,21 +303,33 @@ def first_words(
     text: str,
     outside: bool,
     images: Sequence[ImagePart],
-    files: Sequence[SentFile],
+    named: Sequence[str],
 ) -> records.MarkedText:
     """Give the start of a session's first message, as a list shows it.
 
     A longer message is marked cut. Its whole text is the session's first
     message item, so no blob is named for it. A message of images alone is
-    named by their count, and one with files by the first one's name.
+    named by their count, and one with files or links alone by the first of
+    `named`, which `names_added` gives.
     """
-    if files and not text.strip():
-        return marked(files[0].file.name, "outside")
+    if named and not text.strip():
+        return marked(named[0], "outside")
     if images and not text.strip():
         words = "Image" if len(images) == 1 else f"{len(images)} images"
         return marked(words, "harness")
     source: records.TextSource = "outside" if outside else "you"
     return replace(marked(text[:FIRST_WORDS], source), cut=len(text) > FIRST_WORDS)
+
+
+def title_of(session: records.Session) -> str:
+    """Give the name of a session, or the start of its first message without one."""
+    first = session.first_words
+    return session.name or (first.text if first is not None else "")
+
+
+def names_added(files: Sequence[SentFile], links: Sequence[SentLink]) -> list[str]:
+    """Give the name of each file and each linked thing of a message."""
+    return [*(sent.file.name for sent in files), *(link.title for link in links)]
 
 
 def outside_of(own: Sequence[Event], channel: str | None) -> Outside:

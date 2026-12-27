@@ -223,16 +223,19 @@ struct ChatView: View {
             }
             PartsHost(kind: .chatHeadNote, plugged: parts, context: context)
         } controls: {
-            IconButton(.more, ChatWords.more) { menuOpen.toggle() }
-                .overlay(alignment: .topTrailing) {
-                    if menuOpen {
-                        ChatHeadMenu(chat: chat, parts: parts, context: context) {
-                            menuOpen = false
+            HStack(spacing: Space.blocks) {
+                if context.takesLinks { ChatLinksButton(session: state.session, context: context) }
+                IconButton(.more, ChatWords.more) { menuOpen.toggle() }
+                    .overlay(alignment: .topTrailing) {
+                        if menuOpen {
+                            ChatHeadMenu(chat: chat, parts: parts, context: context) {
+                                menuOpen = false
+                            }
+                            .offset(y: 34)
+                            .fixedSize()
                         }
-                        .offset(y: 34)
-                        .fixedSize()
                     }
-                }
+            }
         } banner: {
             PartsHost(kind: .chatBand, plugged: parts, context: context)
         } talk: {
@@ -562,10 +565,17 @@ private struct ChatComposerView<Plugged: View>: View {
     var body: some View {
         Composer(
             ChatWords.message, prompt: prompt, text: $chat.draft, onReturn: send,
-            added: { DraftAttachments(added: chat.attachments, context: context) },
-            note: { if let note { AttachmentsNoteLine(note: note, changeModel: changeModel) } },
+            added: {
+                DraftLinksRow(links: chat.links)
+                DraftAttachments(added: chat.attachments, context: context)
+            },
+            note: {
+                if let note { AttachmentsNoteLine(note: note, changeModel: changeModel) }
+                LinksPrivateLine(chat: chat)
+                LinksTooManyLine(links: chat.links)
+            },
             controls: {
-                AddFilesButton(added: chat.attachments)
+                AddButton(added: chat.attachments, picking: context.takesLinks ? chat : nil)
                 plugged
             },
             send: {
@@ -581,6 +591,7 @@ private struct ChatComposerView<Plugged: View>: View {
             }
         )
         .composerTakesTheKeyboard()
+        .linksThings(in: context.takesLinks ? chat : nil, asking: context.source.loader)
         // With no part pressed, Escape is for whatever else takes it.
         .onExitCommand(
             perform: chat.comments.pressed == nil ? nil : { chat.comments.letGo() }

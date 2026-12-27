@@ -94,6 +94,9 @@ private struct MessageRowView: View {
 
     private var words: some View {
         VStack(alignment: .trailing, spacing: Space.related) {
+            if !message.links.isEmpty {
+                MessageLinks(links: message.links, session: chat.session, context: context)
+            }
             if !message.images.isEmpty {
                 MessageImages(
                     images: message.images, box: CGSize(width: 320, height: 240),
