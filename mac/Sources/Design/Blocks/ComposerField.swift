@@ -58,7 +58,7 @@ struct ComposerField: NSViewRepresentable {
         if view.string != text {
             context.coordinator.write(text, in: view)
         }
-        view.takesPastedText = context.environment.composerTakesPastedText
+        view.textPaste = context.environment.composerTextPaste
         view.marks(cursor?.marked ?? 0, leaving: cursor?.after ?? 0)
         if view.awaitsKeyboard { view.takeAwaitedKeyboard() }
     }
@@ -139,6 +139,19 @@ public struct ComposerFilePaste {
     }
 }
 
+/// What takes a text pasted into a composer in place of the field, such as a
+/// link that becomes a chip. It is a type of its own, since an environment
+/// value that is a bare closure can redraw what reads it at every update.
+public struct ComposerTextPaste {
+    /// Takes it, and says whether it did.
+    let take: @MainActor (String) -> Bool
+
+    /// Makes it from what takes the text.
+    public init(take: @escaping @MainActor (String) -> Bool) {
+        self.take = take
+    }
+}
+
 /// The cursor of a composer whose screen opens something for what is typed at
 /// it, such as the list of an "@". A place is told by the characters after it.
 public struct ComposerCursor {
@@ -167,9 +180,8 @@ extension EnvironmentValues {
     /// How the composers inside take a pasted image or file. Nil: they take none.
     @Entry public var composerFilePaste: ComposerFilePaste? = nil
 
-    /// What takes a text pasted into the composers inside in place of the
-    /// field, and says whether it did, such as a link that becomes a chip.
-    @Entry public var composerTakesPastedText: (@MainActor (String) -> Bool)? = nil
+    /// What takes a text pasted into the composers inside. Nil: the field does.
+    @Entry public var composerTextPaste: ComposerTextPaste? = nil
 
     /// The cursor of the composers inside. Nil: their screen doesn't follow it.
     @Entry public var composerCursor: ComposerCursor? = nil
@@ -191,7 +203,7 @@ extension View {
 final class PlainTextView: NSTextView {
     var onReturn: () -> Void = {}
     var filePaste: ComposerFilePaste?
-    var takesPastedText: (@MainActor (String) -> Bool)?
+    var textPaste: ComposerTextPaste?
     /// Whether the field takes the keyboard: once as its page opens, and once
     /// each time a menu or an image over the page closes.
     var takesKeyboard = false
@@ -243,7 +255,7 @@ final class PlainTextView: NSTextView {
     override func paste(_ sender: Any?) {
         if let filePaste, filePaste.holdsFile(copied) {
             filePaste.take(copied)
-        } else if let text = copied.string(forType: .string), takesPastedText?(text) == true {
+        } else if let text = copied.string(forType: .string), textPaste?.take(text) == true {
             // It stands beside the draft now, and not in it.
         } else {
             super.paste(sender)

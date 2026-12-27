@@ -102,7 +102,7 @@ import Testing
     view.copied.clearContents()
     view.copied.setString("lamplighter://chat/made-up", forType: .string)
     var asked: [String] = []
-    view.takesPastedText = {
+    view.textPaste = ComposerTextPaste {
         asked.append($0)
         return true
     }

@@ -50,9 +50,9 @@ extension View {
     func linksThings(in picking: (any LinkPicking)?, asking loader: ReadLoader) -> some View {
         environment(\.composerCursor, picking.map(composerCursor))
             .environment(
-                \.composerTakesPastedText,
-                picking.map { picking -> @MainActor (String) -> Bool in
-                    { text in
+                \.composerTextPaste,
+                picking.map { picking in
+                    ComposerTextPaste { text in
                         guard let link = copiedLink(text) else { return false }
                         Task {
                             // One that leads nowhere is a text like any other.
